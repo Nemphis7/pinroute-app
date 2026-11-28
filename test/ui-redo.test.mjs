@@ -34,6 +34,7 @@ before(async () => {
   const v = await call('choose_route', { trip_id: trip.id, option: 'A' });
   const taormina = v.stays.find((x) => x.place === 'Taormina');
   await call('choose_stay', { trip_id: trip.id, stay_key: taormina.key, name: 'Villa Sole', booked: true });
+  await call('save_activity', { trip_id: trip.id, place: 'Taormina', name: 'Etna jeep tour', booked: true });
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.on('pageerror', (e) => console.error('page error:', e.message));
@@ -53,13 +54,13 @@ test('the card in the chat has Redo route: it opens the planner with the three w
   await frame().locator('#redo-map').waitFor();
 });
 
-test('picking another option names the booked stay it takes off the route before switching', { skip }, async () => {
+test('picking another option names the booked stay and activity it takes off the route before switching', { skip }, async () => {
   await frame().locator('#redo-options').click();
   await frame().locator('.route-opt', { hasText: 'Slow west' }).click();
   await frame().getByRole('button', { name: 'Use this route' }).click();
   const dlg = frame().locator('[role="dialog"]', { hasText: 'Switch to "Slow west"?' });
   await dlg.waitFor();
-  assert.match(await dlg.textContent(), /your stay at Villa Sole in Taormina \(marked booked\).*Pinroute keeps it saved, so it shows again if you switch back.*cancelling with the hotel/);
+  assert.match(await dlg.textContent(), /your stay at Villa Sole in Taormina \(marked booked\).*Etna jeep tour in Taormina \(marked booked\).*Pinroute keeps them saved, so they show again if you switch back.*cancelling with the hotel/);
   await frame().locator('#dlg-keep').click();
   assert.equal(sig(await call('open_planner', { trip_id: trip.id })), CLASSIC, 'Keep leaves the route as it is');
   await frame().getByRole('button', { name: 'Routes', exact: true }).click();

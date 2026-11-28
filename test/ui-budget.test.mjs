@@ -29,7 +29,8 @@ before(async () => {
   await client.callTool({ name: 'choose_flight', arguments: { trip_id: tripId, leg_key: KBV_BKK, summary: 'Thai AirAsia FD 3104, 11:40 KBV → 12:55 DMK', price: 120, currency: 'EUR' } });
   const lanta = t.stays.find((x) => x.place === 'Koh Lanta');
   await client.callTool({ name: 'choose_stay', arguments: { trip_id: tripId, stay_key: lanta.key, name: 'Lanta Sand Resort', price: 240, currency: 'EUR' } });
-  await client.callTool({ name: 'save_local_picks', arguments: { place: 'Khao Lak', picks: [{ name: 'Similan Islands snorkel day', kind: 'activity', why: 'Clear water.', source_url: 'https://www.getyourguide.com/s', book_url: 'https://www.getyourguide.com/s', price_from: 95, currency: 'EUR' }] } });
+  await client.callTool({ name: 'save_local_picks', arguments: { place: 'Khao Lak', picks: [{ name: 'Similan Islands snorkel day', kind: 'activity', why: 'Clear water.', source_url: 'https://www.getyourguide.com/s', book_url: 'https://www.getyourguide.com/s', price_from: 95, currency: 'EUR' },
+    { name: 'Elephant camp visit', kind: 'activity', why: 'Skipped in the day plan.', source_url: 'https://www.getyourguide.com/e', book_url: 'https://www.getyourguide.com/e', price_from: 60, currency: 'EUR', status: 'skip' }] } });
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1200, height: 1400 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
   page.on('pageerror', (e) => console.error('page error:', e.message));
@@ -91,6 +92,8 @@ test('activities: a kept tour added, booked with its confirmation, in the total'
   await frame().locator('#budget-open').click();
   const d = frame().locator('.detail');
   const kept = d.locator('.kept-tours .bline', { hasText: 'Similan Islands snorkel day' });
+  await kept.waitFor();
+  assert.doesNotMatch(await d.locator('.kept-tours').textContent(), /Elephant camp/, 'a tour skipped in the day plan is not a kept one');
   await kept.getByRole('button', { name: 'Add' }).click();
   const day = addDays(START, 3);
   await d.locator('input[type="date"]').fill(day);
