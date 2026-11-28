@@ -6,7 +6,7 @@
 // It talks to the Pinroute server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, Sparkles, PartyPopper, Ticket, Star, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, Clock, MapPinPlus, Shuffle, Pin, PinOff, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan } from 'lucide';
+import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, Sparkles, PartyPopper, Ticket, Star, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, Clock, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, hm, clock, today } from './dom.js';
@@ -14,7 +14,7 @@ import { takeHome, homeCard, homeScreen } from './home.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
-import { tripMenu, tripDialog } from './tripmenu.js';
+import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
 import { applyInsets } from './keyboard.js';
 import { scene, kindOf } from './scene.js';
 import { stageEl, updateStage } from './stage.js';
@@ -164,10 +164,11 @@ function renderTrip(L) {
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [tripMenu(V.trip)]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   $('strip').replaceChildren(strip());
   $('open-row').hidden = L !== 'card';
   $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'),
+    unplanned() ? null : h('button', { id: 'redo-card', onclick: async () => { await openAt(null); openRedo(); } }, icon(RotateCcw), 'Redo route'),
     canFull() ? h('button', { onclick: () => go('open_planner', {}) }, 'All trips') : null, pinButton()));
   $('panes').hidden = L === 'card';
   if (L !== 'card' && builderOn()) {
@@ -384,7 +385,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [unplanned() ? planCallout() : routesRow(), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [unplanned() ? planCallout() : redoEntry(), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
 }
@@ -404,10 +405,10 @@ function startBuilder() {
   openBuilder(V, { onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
 }
 
-function askPlan() {
+function askPlan(note = '') {
   const t = V.trip.ticket, first = V.stops[0].place, last = V.stops.at(-1).place;
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
-  const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '';
+  const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = (V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '') + (note ? ` This time: "${note}".` : '');
   const booked = t.own ? ` My flights are booked: ${[t.out, t.back ? `home ${t.back}` : null].filter(Boolean).join('; ')} (local times). Plan the first and last day around them: how long the first day really is after landing, and leaving the last stop in time for the flight home.` : '';
   return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends with ${last} with 0 nights, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. If the trip really suits one place only, save that one with update_trip instead.`,
     { poll: refresh, done: () => !!V.options?.length || V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
@@ -427,17 +428,19 @@ function previewRoute(id) {
   pane = 'detail';
   render();
 }
-function routesRow() {
+// The way back into planning on a planned trip: route options, fresh ideas from Claude, or a fresh start on the map
+function redoEntry() {
   const n = V.options?.length || 0;
-  return h('div', { class: 'routes-row' },
-    n ? h('button', { class: 'ghost', onclick: () => { comparing = true; previewId = null; pane = 'list'; render(); } }, icon(Shuffle), `Compare routes (${n})`)
-      : h('button', { class: 'ghost', disabled: !!waiting.routes, onclick: askRoutes }, icon(Shuffle), waiting.routes ? 'Claude is suggesting routes…' : 'Other route ideas'),
+  return h('div', { class: 'redo-wrap' },
+    h('button', { class: 'build-entry redo-entry', id: 'redo-open', onclick: openRedo }, icon(RotateCcw), h('span', { class: 'main' },
+      h('b', { text: 'Redo route planning' }),
+      h('span', { class: 'small', text: waiting.routes ? 'Claude is suggesting routes; they appear here once saved.' : n ? `Pick another of your ${n} routes, ask Claude for new ones, or start over` : 'Ask Claude for new routes, or start over on the map' }))),
     answerBlock('routes', { poll: refresh }));
 }
-function askRoutes() {
+function askRoutes(note = '') {
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last with 0 nights, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set.` : '';
-  return ask('routes', `Suggest 2 or 3 other routes for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
+  return ask('routes', `Suggest 2 or 3 other routes for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
     { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
 }
 function routesList(shown) {
@@ -476,13 +479,79 @@ function routeDetail(o) {
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Routes'), ...body.filter(Boolean)];
   return [h('div', { class: 'content' }, body)];
 }
-async function useRoute(o) {
+function useRoute(o) {
+  const gone = offRoute(o.stops, o.legs.map((l) => l.key));
+  if (!gone.length) return switchRoute(o);
+  openConfirm({ title: `Switch to "${o.name}"?`, text: keptText(gone), action: 'Switch route', run: () => switchRoute(o) });
+}
+async function switchRoute(o) {
   const r = await save('choose_route', { trip_id: V.trip.id, option: o.id }, `the traveller picked route ${o.id}, "${o.name}": ${chain(o)}.`);
   if (!r) return;
   comparing = false; previewId = null; sel = null; pane = 'list';
   render();
   const first = V.legs.find((l) => !settled(l));
   celebrate(`Route set: ${o.name}`, first ? { kind: 'stop', index: 0 } : null);
+}
+
+// ---------------------------------------------------------------- redo route planning
+// Flights, dates and travellers stay; only the stops in between change. Anything chosen on the route now that a new
+// route leaves out is named first: Pinroute keeps it, and it shows again if the route comes back.
+const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
+function offRoute(stops, legKeys) {
+  const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
+  const ride = (l) => (l.mode === 'flight' ? 'flight' : groundWord(l).toLowerCase());
+  return [
+    ...(V.stays || []).filter((x) => x.chosen && !stays.has(x.key)).map((x) => `your stay${x.chosen.name ? ` at ${x.chosen.name}` : ''} in ${x.place}${x.chosen.booked ? ' (marked booked)' : ''}`),
+    ...V.legs.filter((l) => (l.chosen || l.booked) && !legs.has(l.key)).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
+    ...[...new Set(V.stops.map((x) => x.place))].filter((p) => !places.has(p) && (V.picks[p] || []).length).map((p) => `${V.picks[p].length} local pick${V.picks[p].length === 1 ? '' : 's'} for ${p}`),
+  ];
+}
+const listed = (xs) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
+const keptText = (gone) => `This takes ${listed(gone)} off your route. Pinroute keeps ${gone.length === 1 ? 'it' : 'them'} saved, so ${gone.length === 1 ? 'it shows' : 'they show'} again if you switch back.${gone.some((x) => x.includes('marked booked')) ? ' Anything you booked still needs changing or cancelling with the hotel or company.' : ''}`;
+
+const redo = { note: '' };
+function openRedo() {
+  redo.note = '';
+  const opt = (id, ic, title, sub, run) => h('button', { class: 'cal-opt', id, onclick: run },
+    h('span', { class: 'kind-ic' }, icon(ic)), h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: title }), h('span', { class: 'kind', text: sub })));
+  openPanel({
+    title: 'Redo route planning',
+    body: () => {
+      const n = V.options?.length || 0, current = V.options?.find((o) => o.current);
+      return [
+        h('p', { class: 'meta', text: `Your ${V.trip.ticket ? 'flights, ' : ''}dates (${span(V.trip.start, V.trip.end)}) and ${V.trip.adults} traveller${V.trip.adults === 1 ? '' : 's'} stay as they are. Only the stops change.` }),
+        h('div', { class: 'cal-opts' },
+          n ? opt('redo-options', Shuffle, `Pick from your ${n} route options`, current ? `Route ${current.id} is your route now. Compare them on the map.` : 'Compare them side by side on the map.', () => { closeDialog(); comparing = true; previewId = null; pane = 'list'; render(); }) : null,
+          opt('redo-ask', MessageSquare, 'Ask Claude for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); }),
+          opt('redo-map', MapPinPlus, 'Start over on the map', 'Clear the stops in between and tap places to build it again.', startOver)),
+        h('label', { class: 'field', for: 'redo-note' }, h('span', { text: 'Anything different this time? (optional, for Claude)' }),
+          h('textarea', { id: 'redo-note', rows: 2, maxlength: 300, placeholder: 'e.g. more beach days, fewer drives, an island or two', value: redo.note, oninput: (e) => { redo.note = e.target.value; } })),
+      ];
+    },
+    actions: () => [h('span', { class: 'grow' }), h('button', { class: 'ghost', onclick: closeDialog }, 'Cancel')],
+  });
+}
+// Back to the first stop with every night, and the last stop where the flight home leaves; the route now stays an option
+function startOver() {
+  const first = V.stops[0], last = V.stops.at(-1), total = V.stops.reduce((k, x) => k + x.nights, 0);
+  const ends = V.stops.length > 1 && last.nights === 0;
+  const stop = (x, nights) => ({ place: x.place, nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) });
+  const stops = ends ? [stop(first, total), stop(last, 0)] : [stop(first, total)];
+  const kept = V.legs.filter((l) => l.kind === 'out' || l.kind === 'home').map((l) => l.key);
+  const gone = offRoute([{ place: first.place, nights: total, arrive: first.arrive, depart: ends ? last.arrive : V.trip.end }, ...(ends ? [{ place: last.place, nights: 0 }] : [])], kept);
+  const was = V.stops.filter((x, i) => x.nights > 0 || i === V.stops.length - 1).map((x) => x.place).join(' → ');
+  const both = ends && last.place !== first.place;
+  openConfirm({
+    title: 'Start the route over?',
+    text: `${first.place}${both ? ` and ${last.place}` : ''} stay${both ? '' : 's'}, with all ${nightsTxt(total)}. The stops in between go, and you tap places on the map to build it again. Your route now (${was}) is kept as a route option, so you can switch back.${gone.length ? ` ${keptText(gone)}` : ''}`,
+    action: 'Start over',
+    run: async () => {
+      const r = await save('update_trip', { trip_id: V.trip.id, stops, keep_route: true }, `the traveller started the route of "${V.trip.name}" (${V.trip.id}) over: it was ${was}, and it is now ${stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')} while they build it again on the map. The old route is kept as a route option.`);
+      if (!r) throw new Error('The route could not be saved. Try again.');
+      comparing = false; previewId = null; sel = null;
+      startBuilder();
+    },
+  });
 }
 
 // Each stop's postcard: the same place always gets the same picture

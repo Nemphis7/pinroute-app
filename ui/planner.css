@@ -1389,3 +1389,8 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .hp-hint { margin: 0; color: var(--ink-3); }
 #app[data-narrow="true"] .hp-price button { min-height: 40px; }
 #app[data-narrow="true"] .hp-chip { min-height: 40px; }
+
+/* Redo route planning: the way back into planning on a planned trip, above Change the route on the map */
+.redo-entry { border-style: solid; border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); background: var(--accent-soft); }
+.redo-entry > svg.i { color: var(--accent); }
+.redo-wrap > .redo-entry + * { margin-bottom: var(--s-3); }

@@ -261,3 +261,16 @@ test('the places to tap elsewhere are the cities with flights, named as travelle
   for (const n of ['Sapporo', 'Fukuoka', 'Hiroshima', 'Sendai']) assert.ok(names.includes(n), n);
   assert.ok(!names.includes('Natori'));
 });
+
+test('starting a route over with keep_route keeps the route it replaces as an option', async () => {
+  const c = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
+  const t = (await c('create_trip', { name: 'Keep route', start: '2027-02-04', adults: 2, stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Koh Lanta', nights: 3 }, { place: 'Bangkok', nights: 0 }] })).trip;
+  await c('suggest_routes', { trip_id: t.id, options: [{ name: 'North', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 3 }] }, { name: 'South', stops: [{ place: 'Bangkok', nights: 1 }, { place: 'Krabi', nights: 4 }] }] });
+  const v = await c('update_trip', { trip_id: t.id, stops: [{ place: 'Bangkok', nights: 5 }, { place: 'Bangkok', nights: 0 }], keep_route: true });
+  assert.deepEqual(v.options.map((o) => `${o.id} ${o.name}`), ['A North', 'B South', 'C Your previous route']);
+  assert.equal(v.options[2].stops.map((x) => `${x.place}:${x.nights}`).join(), 'Bangkok:2,Koh Lanta:3,Bangkok:0');
+  const back = await c('choose_route', { trip_id: t.id, option: 'C' });
+  assert.equal(back.stops.map((x) => x.place).join(), 'Bangkok,Koh Lanta,Bangkok');
+  const again = await c('update_trip', { trip_id: t.id, stops: [{ place: 'Bangkok', nights: 5 }], keep_route: true });
+  assert.equal(again.options.length, 3, 'a route already among the options is not added twice');
+});
