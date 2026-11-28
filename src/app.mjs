@@ -261,18 +261,27 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       adults: z.number().int().min(1).max(9).optional(),
       home_airport: IATA.optional(),
       stops: z.array(stopSchema).min(1).max(20).optional(),
+      keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
-  }, mine(async ({ trip_id, name, start, adults, home_airport, stops }) => {
+  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (stops) next.stops = resolveStops(stops);
+    if (stops && keep_route) next.options = keepRoute(t);
     return viewResult(store.putTrip(owner, next));
   }));
 
   // ---- route options: two or three ways to travel around, compared on the map before one becomes the route
   const totalNights = (stops) => stops.reduce((n, x) => n + x.nights, 0);
+  // Starting the route over keeps the route it replaces among the options (at most three), so it is one tap to go back
+  function keepRoute(t) {
+    const opts = t.options || [];
+    if (t.stops.filter((x) => x.nights > 0).length < 2 || opts.some((o) => routeSig(o.stops) === routeSig(t.stops))) return opts.length ? opts : undefined;
+    const prev = { name: 'Your previous route', why: 'The route you had before starting over.', stops: t.stops };
+    return [...opts.slice(0, 2), prev].map((o, i) => ({ ...o, id: 'ABC'[i] }));
+  }
   server.registerTool('suggest_routes', {
     title: 'Suggest route options',
     description: 'Saves two or three different routes for a trip that travels around, for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends with 0 nights where the flight home leaves. New options replace the ones saved before.',

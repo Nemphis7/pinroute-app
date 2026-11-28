@@ -221,7 +221,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   await frame().getByRole('button', { name: 'Use this route' }).click();
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).waitFor();
   assert.equal(await frame().locator('.callout').count(), 0, 'once planned, the route stands on its own');
-  await frame().getByRole('button', { name: 'Compare routes (2)' }).waitFor();
+  assert.match(await frame().locator('#redo-open').textContent(), /Redo route planning.*Pick another of your 2 routes/);
   assert.match(await frame().locator('#status').textContent(), /2 of 4 flights chosen · 0 of 1 ferry or drive booked/);
 });
 
