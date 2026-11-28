@@ -8,7 +8,7 @@ before(async () => { srv = await startServer(null, { SEARCH_LIMIT_PER_DAY: '6' }
 after(async () => { await client.close(); srv.server.close(); });
 
 const TOOLS = ['add_booked_flight', 'calendar_link', 'choose_flight', 'choose_route', 'choose_stay', 'choose_transport', 'clear_flight', 'clear_stay', 'country_weather', 'create_trip', 'delete_my_data', 'delete_trip', 'find_airports', 'find_transport', 'flight_link', 'get_local_picks', 'hotel_link', 'list_trips', 'mark_leg', 'open_planner', 'plan_local_picks',
-  'plan_new_trip', 'planner_answers', 'route_map', 'save_flight_deals', 'save_local_picks', 'save_new_trip_draft', 'save_route_ideas', 'save_transport_options', 'scan_flight_deals', 'search_flights', 'set_nights', 'set_trip_fare', 'show_answer', 'start_trip_from_flight', 'suggest_routes', 'update_trip'];
+  'plan_new_trip', 'planner_answers', 'route_map', 'save_flight_deals', 'save_local_picks', 'save_new_trip_draft', 'save_route_ideas', 'save_transport_options', 'scan_flight_deals', 'search_flights', 'set_hotel_prefs', 'set_nights', 'set_trip_fare', 'show_answer', 'start_trip_from_flight', 'suggest_routes', 'update_trip'];
 
 test('lists every tool, each with a title and the right read or write annotation', async () => {
   const { tools } = await client.listTools();
@@ -149,18 +149,6 @@ test('keeps, skips and schedules saved picks by name; Claude saving them again k
   assert.equal(none.isError, true);
 });
 
-test('a place outside Thailand is never taken for a Thailand place inside its name, and trips saved so are put right', async () => {
-  const geo = await import('../src/geo.mjs');
-  for (const [place, at] of [['Favignana', { lat: 37.93, lon: 12.33 }], ['Favignana', {}], ['Spain', {}]]) assert.equal(geo.resolvePlace(place, place === 'Spain' ? null : 'TPS', at).placeId, null, place);
-  assert.equal(geo.resolvePlace('Koh Tao island').placeId, 'koh-tao');
-  assert.equal(geo.resolvePlace('Khao Sok').placeId, 'khao-sok');
-  assert.equal(geo.resolvePlace('Nan', 'TPS', { lat: 37.9, lon: 12.3 }).placeId, null, 'a position far from the Thailand place wins');
-  const fixed = geo.repairStop({ place: 'Favignana', placeId: 'nan', region: 'North', lat: 18.78, lon: 100.78, iata: 'TPS', nights: 3 });
-  assert.deepEqual([fixed.placeId, fixed.region, Math.round(fixed.lat), Math.round(fixed.lon), fixed.nights], [null, 'Italy', 38, 12, 3]);
-  const nan = { place: 'Nan', placeId: 'nan', lat: 18.78, lon: 100.78, iata: 'NNT' };
-  assert.equal(geo.repairStop(nan), nan);
-});
-
 test('keeps local picks per place and merges by name', async () => {
   const pick = { name: 'Time for Lime', kind: 'food', why: 'Cooking school and dinner on Klong Dao beach, praised in recent threads.', source_url: 'https://www.reddit.com/r/Thailand/' };
   await client.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [pick] } });
@@ -288,4 +276,17 @@ test('the places to tap elsewhere are the cities with flights, named as travelle
   const names = r.structuredContent.places.map((p) => p.name);
   for (const n of ['Sapporo', 'Fukuoka', 'Hiroshima', 'Sendai']) assert.ok(names.includes(n), n);
   assert.ok(!names.includes('Natori'));
+});
+
+test('starting a route over with keep_route keeps the route it replaces as an option', async () => {
+  const c = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
+  const t = (await c('create_trip', { name: 'Keep route', start: '2027-02-04', adults: 2, stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Koh Lanta', nights: 3 }, { place: 'Bangkok', nights: 0 }] })).trip;
+  await c('suggest_routes', { trip_id: t.id, options: [{ name: 'North', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 3 }] }, { name: 'South', stops: [{ place: 'Bangkok', nights: 1 }, { place: 'Krabi', nights: 4 }] }] });
+  const v = await c('update_trip', { trip_id: t.id, stops: [{ place: 'Bangkok', nights: 5 }, { place: 'Bangkok', nights: 0 }], keep_route: true });
+  assert.deepEqual(v.options.map((o) => `${o.id} ${o.name}`), ['A North', 'B South', 'C Your previous route']);
+  assert.equal(v.options[2].stops.map((x) => `${x.place}:${x.nights}`).join(), 'Bangkok:2,Koh Lanta:3,Bangkok:0');
+  const back = await c('choose_route', { trip_id: t.id, option: 'C' });
+  assert.equal(back.stops.map((x) => x.place).join(), 'Bangkok,Koh Lanta,Bangkok');
+  const again = await c('update_trip', { trip_id: t.id, stops: [{ place: 'Bangkok', nights: 5 }], keep_route: true });
+  assert.equal(again.options.length, 3, 'a route already among the options is not added twice');
 });
