@@ -1,0 +1,140 @@
+// What a trip costs: the flights, ferries and buses, hotels and activities picked or booked, added up per currency
+// (Pinroute converts nothing: a trip priced in euros and baht shows both), per person, what is booked already and
+// what still has no price because nothing is picked yet. Worked out from the trip view, so it follows every change.
+import { z } from 'zod';
+import { schedule } from './trips.mjs';
+
+const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
+const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
+const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
+const text = (t) => ({ type: 'text', text: t });
+const fail = (msg) => ({ isError: true, content: [text(msg)] });
+
+// An activity is kept per trip by its place and name, so the same tour on two trips is booked on each
+export const activityKey = (place, name) => `${place}|${String(name).trim().toLowerCase()}`;
+
+// The activities saved for the stops on the route now (one for a place no longer on it stays saved, out of sight)
+export function outings(trip) {
+  const rows = schedule(trip);
+  const places = new Set(rows.map((s) => s.place));
+  return Object.entries(trip.activities || {})
+    .filter(([, a]) => places.has(a.place))
+    .map(([key, a]) => ({ key, ...a }))
+    .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || a.name.localeCompare(b.name));
+}
+
+const money = (n, c) => `${c} ${Math.round(n).toLocaleString('en-GB')}`;
+
+// view: the trip view's legs, stays and outings; adults; target: the trip's budget in euros, if one was set
+export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null }) {
+  const lines = [];
+  for (const l of legs) {
+    const c = l.chosen, paid = l.paid;
+    const inFare = !paid && c?.part === 'return';                 // the flight home of a return fare: priced on the way out
+    const price = paid ? paid.price : c ? c.price : null;
+    lines.push({
+      kind: l.mode === 'flight' ? 'flight' : 'transfer', key: l.key, date: l.date,
+      label: l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`,
+      price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare,
+      state: l.booked ? 'booked' : c ? 'chosen' : 'open',
+    });
+  }
+  for (const s of stays) {
+    const c = s.chosen;
+    lines.push({ kind: 'hotel', key: s.key, stop: s.stop, date: s.checkin, label: c ? `${c.name}, ${s.place}` : s.place,
+      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open' });
+  }
+  for (const a of acts) {
+    lines.push({ kind: 'activity', key: a.key, date: a.date || null, label: `${a.name}, ${a.place}`,
+      price: a.price ?? null, currency: a.currency || null, inFare: false, state: a.booked ? 'booked' : 'chosen' });
+  }
+  const by = new Map();
+  for (const x of lines) {
+    if (x.price == null || !x.currency) continue;
+    const t = by.get(x.currency) || { currency: x.currency, total: 0, booked: 0, flights: 0, transfers: 0, hotels: 0, activities: 0 };
+    t.total += x.price;
+    if (x.state === 'booked') t.booked += x.price;
+    t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels', activity: 'activities' }[x.kind]] += x.price;
+    by.set(x.currency, t);
+  }
+  const n = Math.max(1, adults || 1);
+  const priced = (c) => lines.filter((x) => x.currency === c && x.price != null).length;
+  const totals = [...by.values()].sort((a, b) => (b.currency === 'EUR') - (a.currency === 'EUR') || priced(b.currency) - priced(a.currency))
+    .map((t) => ({ ...t, perPerson: Math.round((t.total / n) * 100) / 100, toPay: t.total - t.booked }));
+  const count = (kind, pred) => lines.filter((x) => x.kind === kind && pred(x)).length;
+  const open = {
+    flights: count('flight', (x) => x.state === 'open'),
+    transfers: count('transfer', (x) => x.state === 'open'),
+    hotels: count('hotel', (x) => x.state === 'open'),
+  };
+  // Picked but without a price: the total leaves them out, so it says how many
+  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare).length;
+  const eur = totals.find((t) => t.currency === 'EUR');
+  const goal = target ? { amount: target, currency: 'EUR', left: Math.round(target - (eur?.total || 0)), over: (eur?.total || 0) > target } : null;
+  return { adults: n, totals, lines, open, unpriced, target: goal };
+}
+
+// One line for Claude: "Cost so far: EUR 2,340 (EUR 1,170 per person), EUR 1,800 of it booked. No price yet: 2 hotels."
+export function budgetLine(b) {
+  if (!b) return '';
+  const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
+  const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} ferr${b.open.transfers === 1 ? 'y or drive' : 'ies and drives'}`,
+    b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
+  const goal = b.target ? ` Budget ${money(b.target.amount, 'EUR')}: ${b.target.over ? `${money(-b.target.left, 'EUR')} over` : `${money(b.target.left, 'EUR')} left`}.` : '';
+  if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line
+  return ` Cost so far: ${parts.join(' + ')}.${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
+}
+
+// Activities on a trip: a tour or ticket the traveller plans or booked at a stop, with its day, price and confirmation
+export function registerActivityTools(server, { owner, store, mine, noTrip, viewResult }) {
+  server.registerTool('save_activity', {
+    title: 'Save an activity on a trip',
+    description: 'Saves a tour, ticket or activity the traveller plans or booked at one stop of a trip, with its day, time, total price and booking link, and whether it is booked with its confirmation number. '
+      + 'It counts in the trip\'s cost and shows in the planner\'s budget and bookings; a dated one goes in the trip\'s calendar. The same place and name updates the one saved before. Booking itself happens on the activity\'s own site.',
+    inputSchema: {
+      trip_id: z.string().max(40),
+      place: z.string().min(1).max(80).describe('The stop\'s place, as the trip names it'),
+      name: z.string().min(1).max(120),
+      date: DATE.optional().describe('The day, during the stay at that place'),
+      time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional(),
+      price: z.number().nonnegative().max(1e6).optional().describe('Total for all travellers'),
+      currency: CURRENCY.optional(),
+      link: z.string().url().max(2000).optional(),
+      booked: z.boolean().optional(),
+      confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
+      note: z.string().max(120).optional(),
+    },
+    annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
+    const t = store.getTrip(owner, trip_id);
+    if (!t) return noTrip(trip_id);
+    const rows = schedule(t);
+    const at = rows.filter((s) => s.place.toLowerCase() === place.trim().toLowerCase());
+    if (!at.length) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(rows.map((s) => s.place))].join(', ')}.`);
+    if (price != null && !currency) return fail('Give the currency with the price.');
+    if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(`${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
+    const key = activityKey(at[0].place, name);
+    const was = t.activities?.[key] || {};
+    const a = {
+      place: at[0].place, name: name.trim(), date: date ?? was.date ?? null, time: time ?? was.time ?? null,
+      price: price ?? was.price ?? null, currency: currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
+      booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
+    };
+    const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
+    return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
+  }));
+
+  server.registerTool('clear_activity', {
+    title: 'Remove an activity from a trip',
+    description: 'Removes an activity saved on a trip with save_activity, by its place and name. It does not cancel any booking.',
+    inputSchema: { trip_id: z.string().max(40), place: z.string().min(1).max(80), name: z.string().min(1).max(120) },
+    annotations: { title: 'Remove an activity from a trip', readOnlyHint: false, destructiveHint: true },
+  }, mine(async ({ trip_id, place, name }) => {
+    const t = store.getTrip(owner, trip_id);
+    if (!t) return noTrip(trip_id);
+    const key = Object.keys(t.activities || {}).find((k) => k.toLowerCase() === activityKey(place.trim(), name).toLowerCase());
+    if (!key) return fail(`No activity "${name}" is saved for ${place} on this trip.`);
+    const { [key]: gone, ...rest } = t.activities;
+    return viewResult(store.putTrip(owner, { ...t, activities: rest }), `Removed ${gone.name} from ${gone.place}.${gone.booked ? ' It was marked booked: cancel it with the activity\'s site if needed.' : ''}`);
+  }));
+}

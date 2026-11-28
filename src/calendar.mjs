@@ -111,6 +111,19 @@ export function tripEvents(trip, picks = {}) {
         url: p.book_url || p.source_url || null,
       });
     }
+    // Activities saved on the trip (save_activity) with a day during this stay, unless a dated pick already shows it
+    for (const a of Object.values(trip.activities || {})) {
+      if (a.place !== s.place || !a.date || a.date < s.arrive || a.date > s.depart) continue;
+      if (here.some((p) => p.date && p.name.toLowerCase() === a.name.toLowerCase())) continue;
+      const t = timesIn(a.time);
+      list.push({
+        uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,
+        end: t ? at(a.date, [Math.min(23, t.dep[0] + 2), t.dep[1]]) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
+        summary: `🎟️ ${a.name}`, location: placeLine(s),
+        description: [a.booked ? `Booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, a.note, a.link].filter(Boolean).join('\n'),
+        url: a.link || null,
+      });
+    }
   }
 
   for (const l of legs(trip)) {

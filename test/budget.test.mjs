@@ -1,0 +1,101 @@
+// What a trip costs, and what is booked: flights, ferries and drives, hotels and activities added up per currency and
+// per person, following every pick, booking and price paid; activities saved on a trip with their confirmation.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
+import { tripBudget, budgetLine } from '../src/budget.mjs';
+import { tripEvents } from '../src/calendar.mjs';
+
+let srv, client, trip;
+const call = async (name, args) => client.callTool({ name, arguments: args });
+before(async () => {
+  srv = await startServer();
+  client = await connect(srv.url);
+  trip = (await call('create_trip', { ...THAILAND_TRIP, budget: 3000 })).structuredContent;
+});
+after(async () => { await client.close(); srv.server.close(); });
+
+test('a new trip costs nothing yet and says what is still to pick', () => {
+  const b = trip.budget;
+  assert.deepEqual(b.totals, []);
+  assert.equal(b.adults, 2);
+  assert.equal(b.open.hotels, 7);
+  assert.ok(b.open.flights >= 1 && b.open.transfers >= 1);
+  assert.deepEqual(b.target, { amount: 3000, currency: 'EUR', left: 3000, over: false });
+});
+
+test('picks add up per currency and per person; booked and paid prices count', async () => {
+  const hop = trip.legs.find((l) => l.mode !== 'flight');
+  await call('choose_flight', { trip_id: trip.trip.id, leg_key: KBV_BKK, summary: 'Thai AirAsia FD 3104, 11:40 KBV → 12:55 DMK', price: 120, currency: 'EUR' });
+  const [bkk, sok] = trip.stays;
+  await call('choose_stay', { trip_id: trip.trip.id, stay_key: bkk.key, name: 'Riva Surya', price: 140, currency: 'EUR', booked: true, note: 'Confirmation 4471' });
+  await call('choose_stay', { trip_id: trip.trip.id, stay_key: sok.key, name: 'Our Jungle House', currency: 'THB' });
+  let r = await call('mark_leg', { trip_id: trip.trip.id, leg_key: hop.key, booked: true, note: 'Booking reference 12GO-77', price: 1800, currency: 'thb' });
+  assert.ok(!r.isError, r.content[0].text);
+  const leg = r.structuredContent.legs.find((l) => l.key === hop.key);
+  assert.deepEqual([leg.booked, leg.note, leg.paid], [true, 'Booking reference 12GO-77', { price: 1800, currency: 'THB' }]);
+  let b = r.structuredContent.budget;
+  const eur = b.totals.find((t) => t.currency === 'EUR'), thb = b.totals.find((t) => t.currency === 'THB');
+  assert.deepEqual([eur.total, eur.booked, eur.flights, eur.hotels, eur.perPerson, eur.toPay], [260, 140, 120, 140, 130, 120]);
+  assert.deepEqual([thb.total, thb.booked, thb.transfers], [1800, 1800, 1800]);
+  assert.equal(b.unpriced, 1, 'the jungle house has no price yet');
+  assert.equal(b.open.hotels, 5);
+  assert.deepEqual(b.target, { amount: 3000, currency: 'EUR', left: 2740, over: false });
+  assert.match(r.content[0].text, /Cost so far: EUR 260 \(EUR 130 per person\), EUR 140 of it booked \+ THB 1,800/);
+  assert.match(r.content[0].text, /Budget EUR 3,000: EUR 2,740 left/);
+  // Marking it not booked keeps the leg's note but drops the price paid
+  r = await call('mark_leg', { trip_id: trip.trip.id, leg_key: hop.key, booked: false });
+  assert.equal(r.structuredContent.legs.find((l) => l.key === hop.key).paid, null);
+  assert.equal(r.structuredContent.budget.totals.find((t) => t.currency === 'THB'), undefined);
+  const bad = await call('mark_leg', { trip_id: trip.trip.id, leg_key: hop.key, booked: true, price: 10 });
+  assert.ok(bad.isError);
+});
+
+test('activities: saved at a stop, booked with a confirmation, in the cost and the calendar, removed again', async () => {
+  const id = trip.trip.id;
+  const day = addDays(START, 3);                       // in Khao Lak
+  let r = await call('save_activity', { trip_id: id, place: 'khao lak', name: 'Similan Islands snorkel day', date: day, time: '07:30', price: 190, currency: 'EUR', link: 'https://www.getyourguide.com/x' });
+  assert.ok(!r.isError, r.content[0].text);
+  let a = r.structuredContent.outings[0];
+  assert.deepEqual([a.place, a.name, a.date, a.booked, a.price], ['Khao Lak', 'Similan Islands snorkel day', day, false, 190]);
+  // Booking it later keeps what was saved
+  r = await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day', booked: true, confirmation: 'GYG-88A' });
+  a = r.structuredContent.outings[0];
+  assert.deepEqual([r.structuredContent.outings.length, a.booked, a.confirmation, a.price, a.time], [1, true, 'GYG-88A', 190, '07:30']);
+  const eur = r.structuredContent.budget.totals.find((t) => t.currency === 'EUR');
+  assert.deepEqual([eur.activities, eur.total, eur.booked], [190, 450, 330]);
+  assert.match(r.content[0].text, /confirmation GYG-88A/);
+
+  const wrongDay = await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Elephant sanctuary', date: START });
+  assert.ok(wrongDay.isError);
+  assert.match(wrongDay.content[0].text, /not during the stay/);
+  assert.ok((await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Cooking class' })).isError);
+  assert.ok((await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'X', price: 5 })).isError, 'a price needs its currency');
+
+  const { events } = tripEvents({ ...THAILAND_TRIP, id: 'trp_x', activities: { k: { place: 'Khao Lak', name: 'Similan Islands snorkel day', date: day, time: '07:30', booked: true, confirmation: 'GYG-88A', price: 190, currency: 'EUR' } } });
+  const ev = events.find((e) => e.summary.includes('Similan'));
+  assert.ok(ev && /Booked, confirmation GYG-88A/.test(ev.description) && !ev.allDay);
+
+  r = await call('clear_activity', { trip_id: id, place: 'Khao Lak', name: 'similan islands snorkel day' });
+  assert.ok(!r.isError);
+  assert.deepEqual(r.structuredContent.outings, []);
+  assert.match(r.content[0].text, /marked booked/);
+});
+
+test('the budget moves with the trip budget set or cleared', async () => {
+  let r = await call('update_trip', { trip_id: trip.trip.id, budget: 200 });
+  assert.equal(r.structuredContent.budget.target.over, true);
+  assert.match(budgetLine(r.structuredContent.budget), /EUR 60 over/);
+  r = await call('update_trip', { trip_id: trip.trip.id, budget: 0 });
+  assert.equal(r.structuredContent.budget.target, null);
+  assert.equal(r.structuredContent.trip.budget, null);
+});
+
+test('the flight home of a return fare counts once, on the way out', () => {
+  const b = tripBudget({ adults: 2, legs: [
+    { key: 'a', mode: 'flight', from: 'FRA', to: 'BKK', date: START, chosen: { price: 900, currency: 'EUR', part: 'out' }, booked: true },
+    { key: 'b', mode: 'flight', from: 'BKK', to: 'FRA', date: addDays(START, 9), chosen: { price: 0, currency: 'EUR', part: 'return' }, booked: true },
+  ] });
+  assert.deepEqual([b.totals[0].total, b.totals[0].perPerson, b.unpriced], [900, 450, 0]);
+  assert.equal(b.lines[1].inFare, true);
+});

@@ -1394,3 +1394,36 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .redo-entry { border-style: solid; border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); background: var(--accent-soft); }
 .redo-entry > svg.i { color: var(--accent); }
 .redo-wrap > .redo-entry + * { margin-bottom: var(--s-3); }
+
+/* ---- budget & bookings: the row above the route, the totals, each line, and the booked-it form */
+.build-entry.budget-entry { border: 1px solid var(--line); background: var(--paper); }
+.build-entry.budget-entry > svg.i:first-child { color: var(--accent); }
+.build-entry.budget-entry > svg.i:last-child { color: var(--ink-3); width: 16px; height: 16px; margin-left: auto; }
+.build-entry.budget-entry.sel { border-color: var(--accent); background: var(--accent-soft); }
+.budget-head { display: grid; gap: var(--s-2); }
+.btotals { display: flex; flex-wrap: wrap; gap: var(--s-3) var(--s-6); }
+.btotal { display: grid; gap: 2px; }
+.btotal b { font-size: 28px; line-height: 34px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.bbar { height: 8px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); overflow: hidden; }
+.bbar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.bbar.over i { background: var(--warn); }
+.over-text { color: var(--warn); }
+.blines { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.bline { width: 100%; display: flex; align-items: center; gap: var(--s-3); text-align: left; padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-2); background: var(--paper); color: var(--ink); min-width: 0; }
+button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
+.bline .main { flex: 1; display: grid; min-width: 0; }
+.bline .main { gap: 2px; }
+.bline .bline-t { overflow-wrap: anywhere; }
+.bline .state { justify-content: flex-start; }
+.bline.done .leg-ic { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); color: var(--accent); }
+.bprice { flex: none; min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; font-weight: var(--medium); font-size: 13px; color: var(--ink-2); }
+.bform { display: grid; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper-2); }
+.bform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-3); align-items: end; }
+.bform-row.target { grid-template-columns: minmax(0, 1fr) auto; }
+.bform input.cur { text-transform: uppercase; }
+.bform select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
+.booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); }
+.booking-info svg.i { width: 14px; height: 14px; }
+.kept-tours { display: grid; gap: var(--s-2); }
+@media (max-width: 480px) { .bprice { min-width: 0; } }
+.bprice:empty { display: none; }
