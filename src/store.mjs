@@ -119,6 +119,29 @@ export function mergePicks(owner, place, picks) {
   });
 }
 
+// The traveller's choices on saved picks, by name: keep or skip (null: undecided again), and the day and part of the
+// day it is planned for (null: back to Pinroute's own plan). Returns the list and the names it did not find.
+export function choosePicks(owner, place, choices) {
+  const key = placeKey(place), now = new Date().toISOString();
+  return tx((d) => {
+    const r = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+    const list = r ? JSON.parse(r.data) : [];
+    const byName = new Map(list.map((p) => [p.name.toLowerCase(), p]));
+    const missing = [];
+    for (const c of choices) {
+      const p = byName.get(c.name.toLowerCase());
+      if (!p) { missing.push(c.name); continue; }
+      for (const f of ['status', 'date', 'slot']) {
+        if (c[f] === undefined) continue;
+        if (c[f] === null) delete p[f]; else p[f] = c[f];
+      }
+      if (p.status === 'skip') { delete p.date; delete p.slot; }
+    }
+    if (r) d.prepare('UPDATE picks SET data = ?, updated = ? WHERE owner = ? AND place = ?').run(JSON.stringify(list), now, owner, key);
+    return { picks: list, missing };
+  });
+}
+
 // ---- the new-trip draft: one per owner, the trip being looked for before it exists
 export function getDraft(owner) {
   const r = open().prepare('SELECT data, updated FROM drafts WHERE owner = ?').get(owner);
