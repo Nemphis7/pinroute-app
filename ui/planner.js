@@ -21,6 +21,7 @@ import { stageEl, updateStage } from './stage.js';
 import { builderOn, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
+import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 
 let screen = null;         // 'home', 'new' or 'trip'
 let V = null;              // the trip as the server sent it
@@ -186,7 +187,7 @@ function renderTrip(L) {
     $('list').replaceChildren(...listView());
     const det = $('detail'), key = JSON.stringify(sel);
     det.replaceChildren(...detailView());
-    updateStage({ V, M: MAP, sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
+    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
     // Phone full screen scrolls as one page: a stop or leg opens at its top, the route comes back where it was
     const scr = $('screen');
@@ -223,7 +224,8 @@ function tally() {
   const parts = [];
   if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
   if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ferr${tr.length === 1 ? 'y or drive' : 'ies and drives'} booked`);
-  return parts.join(' · ');
+  const cost = costLine(V);
+  return [parts.join(' · '), cost].filter(Boolean).join('\n');
 }
 
 // The trip's picture: the kind most of its nights are spent in
@@ -253,6 +255,7 @@ function progress() {
     h('span', { class: 'pchips' },
       fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen') : null,
       tr.length ? chip(Ship, tr.filter(settled).length, tr.length, 'Ferries and drives booked') : null,
+      (V.stays || []).length ? chip(BedDouble, V.stays.filter((x) => x.chosen?.booked).length, V.stays.length, 'Hotels booked') : null,
       chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks'))];
 }
 // The next thing to settle, in travel order, from today on
@@ -385,7 +388,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [unplanned() ? planCallout() : redoEntry(), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
 }
@@ -603,7 +606,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
@@ -723,7 +726,7 @@ function nextStopAfter(cur) {
   return o ? V.stops[o.index] : null;
 }
 function guide() {
-  if (!sel || unplanned()) return null;
+  if (!sel || unplanned() || sel.kind === 'budget') return null;
   const cur = sel.kind === 'leg' ? legByKey(sel.key) : null;
   if (cur && !settled(cur)) {                                  // the step on screen comes first; offer only to skip it
     const nx = nextAfter(sel);
@@ -784,6 +787,8 @@ function hotelBlock(x) {
         h('p', { class: 'small', text: [c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
       h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
         h('span', { class: 'small', text: nightsTxt(st.nights) }))) : null,
+    c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+      `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
     hotelPrefsEl(),
     waiting[key] ? skeleton(`Claude is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
@@ -847,8 +852,12 @@ function prefsWords() {
 }
 
 const clearStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const setStayBooked = (st, booked) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'note'].includes(k))), booked },
-  `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'note', 'booked'].includes(k))), ...change }, told);
+const setStayBooked = async (st, booked) => {
+  const r = await saveStay(st, { booked }, `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
+  if (r && booked && !refOf(st.chosen.note)) { openForm(`stay|${st.key}`, { price: st.chosen.price ?? '', currency: st.chosen.currency || 'EUR' }); render(); }
+  return r;
+};
 function askStay(x, st) {
   const n = V.trip.adults;
   const before = JSON.stringify(st.chosen);
@@ -884,12 +893,17 @@ function legDetail(l) {
 }
 
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
+// A booked leg's confirmation number and what was paid, or the form to add them
+const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l.note), price: l.paid?.price ?? null, currency: l.paid?.currency || l.chosen?.currency || null },
+  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+    `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
 function flightBlock(l) {
   if (l.chosen) {
     return [ticket(l.chosen),
-      l.note ? h('p', { class: 'meta', text: l.note }) : null,
+      l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
+      legBooking(l),
       h('div', { class: 'acts' },
         bookedButton(l),
         l.chosen.link ? h('button', { onclick: () => app.openLink({ url: l.chosen.link }) }, icon(ExternalLink), 'Booking page') : null,
@@ -945,7 +959,8 @@ function transferBlock(l) {
   const shop = r?.sites?.find((x) => x.sells) || null;
   return [
     c ? rideTicket(l, c) : null,
-    l.booked && l.note ? h('p', { class: 'meta', text: l.note }) : null,
+    l.booked && l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
+    legBooking(l),
     c ? h('div', { class: 'acts' },
       c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
       bookedButton(l),
@@ -1062,6 +1077,7 @@ async function save(name, args, told) {
 const setNights = (x, n) => save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`);
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
+  if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }
   if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key });
   return r;
 };

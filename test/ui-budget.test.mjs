@@ -1,0 +1,110 @@
+// The trip's budget and bookings in the planner: the cost on the card, the Budget & bookings screen with its totals,
+// a confirmation number and price paid kept for a booked hotel and ferry, a budget set, and an activity added and
+// booked. SHOTS=<dir> also saves screenshots there. Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, THAILAND_TRIP, START, KBV_BKK, addDays } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser, page, tripId, hostJs;
+const frame = () => page.frameLocator('#planner');
+const server = async () => (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent;
+const shot = async (name) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+
+before(async () => {
+  if (!chromium) return;
+  hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  const t = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent;
+  tripId = t.trip.id;
+  await client.callTool({ name: 'choose_flight', arguments: { trip_id: tripId, leg_key: KBV_BKK, summary: 'Thai AirAsia FD 3104, 11:40 KBV → 12:55 DMK', price: 120, currency: 'EUR' } });
+  const lanta = t.stays.find((x) => x.place === 'Koh Lanta');
+  await client.callTool({ name: 'choose_stay', arguments: { trip_id: tripId, stay_key: lanta.key, name: 'Lanta Sand Resort', price: 240, currency: 'EUR' } });
+  await client.callTool({ name: 'save_local_picks', arguments: { place: 'Khao Lak', picks: [{ name: 'Similan Islands snorkel day', kind: 'activity', why: 'Clear water.', source_url: 'https://www.getyourguide.com/s', book_url: 'https://www.getyourguide.com/s', price_from: 95, currency: 'EUR' }] } });
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1200, height: 1400 }, deviceScaleFactor: process.env.SHOTS ? 2 : 1 });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, tripId]);
+  await frame().locator('#strip .seg').first().waitFor();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('the card says what the trip costs so far, per person', { skip }, async () => {
+  assert.match(await frame().locator('#status').textContent(), /€360 so far · €180 each/);
+});
+
+test('Budget & bookings: totals, lines to tap, a budget set', { skip }, async () => {
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#budget-open').click();
+  const d = frame().locator('.detail');
+  await d.locator('.btotal').first().waitFor();
+  assert.match(await d.locator('.btotal').first().textContent(), /€360.*€180 per person.*nothing booked yet/);
+  assert.match(await d.textContent(), /Not in the total yet: 3 flights, 5 ferries and drives, 6 hotels to pick/);
+  assert.match(await d.locator('.block', { hasText: 'Hotels' }).textContent(), /Lanta Sand Resort, Koh Lanta.*Chosen.*€240/);
+  await d.getByRole('button', { name: 'Set a budget for the trip' }).click();
+  await d.getByLabel('Trip budget in euros, everyone together').fill('3000');
+  await d.getByRole('button', { name: 'Save', exact: true }).click();
+  await d.getByText('€2,640 left of your €3,000 budget').waitFor();
+  assert.equal((await server()).trip.budget, 3000);
+  await shot('budget');
+  // A line opens what it is about
+  await d.locator('.bline', { hasText: 'Lanta Sand Resort' }).click();
+  await frame().locator('.detail .stay').waitFor();
+});
+
+test('a booked hotel keeps its confirmation number and the price paid', { skip }, async () => {
+  const stay = frame().locator('.detail .stay');
+  await stay.getByRole('button', { name: 'Mark booked' }).click();
+  await stay.getByLabel('Confirmation number').fill('4471-XB');
+  await stay.getByLabel('Price paid').fill('228');
+  await stay.getByRole('button', { name: 'Save details' }).click();
+  await stay.getByText(/Confirmation 4471-XB · paid €228/).waitFor();
+  const st = (await server()).stays.find((x) => x.place === 'Koh Lanta').chosen;
+  assert.deepEqual([st.booked, st.note, st.price], [true, 'Confirmation 4471-XB', 228]);
+});
+
+test('a booked ferry keeps its confirmation and what was paid, in its own currency', { skip }, async () => {
+  const hop = (await server()).legs.find((l) => l.mode !== 'flight');
+  await frame().locator(`.row[data-leg="${hop.key}"]`).click();
+  const d = frame().locator('.detail');
+  await d.getByRole('button', { name: 'Mark booked' }).click();
+  await d.getByLabel('Confirmation number').fill('12GO-77');
+  await d.getByLabel('Price paid').fill('1800');
+  await d.getByLabel('Currency').fill('thb');
+  await d.getByRole('button', { name: 'Save details' }).click();
+  await d.getByText(/Confirmation 12GO-77/).waitFor();
+  const l = (await server()).legs.find((x) => x.key === hop.key);
+  assert.deepEqual([l.booked, l.note, l.paid], [true, 'Confirmation 12GO-77', { price: 1800, currency: 'THB' }]);
+});
+
+test('activities: a kept tour added, booked with its confirmation, in the total', { skip }, async () => {
+  await frame().locator('#budget-open').click();
+  const d = frame().locator('.detail');
+  const kept = d.locator('.kept-tours .bline', { hasText: 'Similan Islands snorkel day' });
+  await kept.getByRole('button', { name: 'Add' }).click();
+  const day = addDays(START, 3);
+  await d.locator('input[type="date"]').fill(day);
+  await d.getByLabel('Confirmation number').fill('GYG-88A');
+  await d.getByRole('button', { name: 'Save activity' }).click();
+  const card = d.locator('.acts-block .pick', { hasText: 'Similan Islands snorkel day' });
+  await card.waitFor();
+  assert.match(await card.textContent(), /Khao Lak.*€190.*Booked.*Confirmation GYG-88A/);
+  const a = (await server()).outings[0];
+  assert.deepEqual([a.place, a.date, a.price, a.booked, a.confirmation], ['Khao Lak', day, 190, true, 'GYG-88A']);
+  assert.match(await d.locator('.btotal').first().textContent(), /€538.*€418 booked/);
+  assert.match(await d.locator('.btotal').nth(1).textContent(), /฿1,800|THB/);
+  await shot('budget-activities');
+  await card.getByRole('button', { name: 'Remove' }).click();
+  await d.locator('.kept-tours').waitFor();
+  assert.deepEqual((await server()).outings, []);
+});
