@@ -31,7 +31,8 @@ Claude (the traveller's own plan)
 | `create_trip` / `update_trip` / `delete_trip` / `list_trips` | Multi-stop trips with nights per stop; dates and legs are worked out; stops anywhere by coordinates | writes / changes / deletes / reads |
 | `save_route_ideas` | Places worth a stop on a trip, with coordinates, airport and a why, shown as pins to tap on the planner's map | writes |
 | `route_map` | For the planner only: the places to tap when building a route on the map (Pinroute's Thailand places, the cities with flights elsewhere, Claude's ideas) and the map around them | reads |
-| `set_nights` / `mark_leg` | Nights at one stop; a leg booked, with a note | writes |
+| `set_nights` / `mark_leg` | Nights at one stop; a leg booked, with a note such as the confirmation number and the price paid | writes |
+| `save_activity` / `clear_activity` | A tour, ticket or activity planned or booked at a stop of a trip: its day and time, total price, link, booked and confirmation number; dated ones go in the calendar | writes / deletes |
 | `choose_flight` / `clear_flight` | Saves or removes the flight picked for a leg, such as a fare from `search_flights` or the new-trip draft | writes / deletes |
 | `search_flights` | Airline fares for one day or a return, cheapest first; daily limit per person | reads |
 | `find_airports` | Airports by city, name or code, or within a distance of a point (with a map for the picker); works without signing in | reads |
@@ -45,6 +46,7 @@ Claude (the traveller's own plan)
 | `save_local_picks` / `get_local_picks` | Local favourites per place, each with its source link; a kept tour also has its booking link and price | writes / reads |
 | `plan_local_picks` | The traveller's choices on saved picks: keep or skip each one, and the day and part of the day a kept one is planned for; the planner arranges the rest into the days of the stay | changes |
 | `calendar_link` | A trip in the traveller's own calendar (Apple, Google/Android, Outlook): a secret subscription address `/calendar/<token>.ics` with each stop and its hotel, each flight, ferry and drive at its times when known, and dated tours; calendars follow changes; `new` renews the link, `stop` switches it off. Needs `PUBLIC_URL` (or Railway's domain) | writes |
+| Trip budget | Every trip view carries `budget`: the flights, ferries and drives, hotels and activities picked or booked, added up per currency (nothing is converted) and per person, booked versus still to book, what has no price yet, and the trip's budget in euros (`budget` on `create_trip` / `update_trip`, carried over from the new-trip draft). The planner shows it under **Budget & bookings** | reads |
 | `delete_my_data` | Deletes everything the person saved | deletes |
 
 Every tool has a title and a read-only or destructive annotation, and its description says what it does without steering Claude, as the [directory review](https://claude.com/docs/connectors/building/review-criteria) asks.

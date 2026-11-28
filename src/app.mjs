@@ -23,6 +23,7 @@ import { airlineName, withAirlineName, namedFare } from './airlines.mjs';
 import * as cal from './calendar.mjs';
 import * as hotels from './hotels.mjs';
 import * as transport from './transport.mjs';
+import * as costs from './budget.mjs';
 import { applyFilters, sortFares, dedupe, facets } from './flightfilter.mjs';
 import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
@@ -53,7 +54,7 @@ function plannerHtml() {
 
 function summary(v) {
   const route = v.stops.map((s) => `${s.place} (${s.nights}n)`).join(' → ');
-  return `${v.trip.name}: ${v.trip.start} to ${v.trip.end}, ${v.trip.adults} traveller${v.trip.adults === 1 ? '' : 's'}. ${route}. Trip id ${v.trip.id}.${movedNote(v)}`;
+  return `${v.trip.name}: ${v.trip.start} to ${v.trip.end}, ${v.trip.adults} traveller${v.trip.adults === 1 ? '' : 's'}. ${route}. Trip id ${v.trip.id}.${costs.budgetLine(v.budget)}${movedNote(v)}`;
 }
 
 // What a change of dates left behind: flights and hotels saved for the old dates, so Claude can say what to pick again.
@@ -125,16 +126,19 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       const chosen = choices[l.key] || null;
       const old = chosen ? null : Object.entries(choices).find(([k]) => k !== l.key && legRoute(k) === legRoute(l.key));
       const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key);
-      return { ...l, chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, ...(rides && { rides }) };
+      return { ...l, chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;
+    const stayList = hotels.stays(trip, env), outings = costs.outings(trip);
     return {
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, home: trip.home || null, choices, country: d ? d.name : null, countryId: trip.country || null,
-        ticket: trip.ticket ? namedFare(trip.ticket) : null, wishes: trip.wishes || null, area: trip.area || null },
+        ticket: trip.ticket ? namedFare(trip.ticket) : null, wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
       legs: legList,
-      stays: hotels.stays(trip, env),
+      stays: stayList,
+      outings,
+      budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults, target: trip.budget || null }),
       picks,
       flights: { provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env) },
       hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
@@ -172,7 +176,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   const viewResult = (trip, line) => {
     const v = tripView(trip);
     const opts = v.options.length ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.` : '';
-    return { content: [text((line ?? summary(v)) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v)) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -239,12 +243,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       adults: z.number().int().min(1).max(9),
       home_airport: IATA.optional().describe('Where the traveller flies from and back to'),
       stops: z.array(stopSchema).min(1).max(20),
+      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, in euros, all travellers'),
     },
     annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false },
-  }, mine(async ({ name, start, adults, home_airport, stops }) => {
+  }, mine(async ({ name, start, adults, home_airport, stops, budget: target }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const resolved = resolveStops(stops);
-    const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, created: new Date().toISOString() });
+    const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target) } : {}), created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
     const r = viewResult(trip);
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
@@ -262,14 +267,16 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       home_airport: IATA.optional(),
       stops: z.array(stopSchema).min(1).max(20).optional(),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
+      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, in euros, all travellers; 0 for none'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
-  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route }) => {
+  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, budget: target }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (stops) next.stops = resolveStops(stops);
     if (stops && keep_route) next.options = keepRoute(t);
+    if (target !== undefined) { if (target > 0) next.budget = Math.round(target); else delete next.budget; }
     return viewResult(store.putTrip(owner, next));
   }));
 
@@ -435,15 +442,19 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('mark_leg', {
     title: 'Mark a leg booked',
-    description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference.',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), booked: z.boolean(), note: z.string().max(120).optional() },
+    description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
+    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), booked: z.boolean(), note: z.string().max(120).optional(),
+      price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional() },
     annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-  }, mine(async ({ trip_id, leg_key, booked, note }) => {
+  }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const keys = legs(t).map((l) => l.key);
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? t.marks?.[leg_key]?.note ?? null, at: new Date().toISOString() } };
+    if (price != null && !currency) return fail('Give the currency with the price.');
+    const was = t.marks?.[leg_key];
+    const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), at: new Date().toISOString() } };
     return viewResult(store.putTrip(owner, { ...t, marks }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}.`);
   }));
 
@@ -1283,7 +1294,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const fit = fitToFare({ stops: [], choices: {} }, x);
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${diffDays(x.depart, x.return)} nights, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it.`);
   }));
@@ -1441,7 +1452,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => ({ ...cur, booked: { trip: saved.id, at: new Date().toISOString() } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${fit.total} nights, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.`);
@@ -1461,6 +1472,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   // ---- hotels per stop: a Booking.com search for each stop's dates, and the stay the traveller picked
   hotels.registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult });
   transport.registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult });
+  costs.registerActivityTools(server, { owner, store, mine, noTrip, viewResult });
   // ---- tours and activities: found with Amadeus Travel Builder, booked through GetYourGuide or Klook partner links
   if (acts.configured(env)) {
     const money = (n, c) => (n == null ? null : `${c === 'EUR' ? '€' : `${c} `}${Math.round(n).toLocaleString('en-GB')}`);
