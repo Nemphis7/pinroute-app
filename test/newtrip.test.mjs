@@ -158,6 +158,21 @@ test('the sites the traveller picks to search, how each search went, and every s
   assert.deepEqual((await call('plan_new_trip', {})).structuredContent.draft.siteStatus.expedia.status, 'not_connected');
   assert.match((await call('save_flight_deals', { country: 'Sri Lanka' })).content[0].text, /Give the fares to save/);
 });
+test('every route searched for the same dates keeps its cheapest fare in the planner, even when dearer than the top 12', async () => {
+  const day = addDays(FROM, 3), back = addDays(FROM, 14);
+  const cheap = Array.from({ length: 14 }, (_, i) => ({ from: 'FRA', to: 'LIM', depart: addDays(FROM, 4 + (i % 6)), return: addDays(FROM, 15 + (i % 3)), price: 1200 + i * 10, currency: 'EUR', adults: 2, airline: 'Iberia', source: 'Kiwi.com' }));
+  const routes = [['FRA', 'LIM'], ['MUC', 'LIM'], ['FRA', 'CUZ'], ['MUC', 'CUZ']];
+  const dear = routes.flatMap(([from, to], i) => [0, 1].map((k) => ({ from, to, depart: day, return: back, price: 3000 + i * 100 + k * 50, currency: 'EUR', adults: 2, airline: 'LATAM', source: 'Kiwi.com' })));
+  const r = await call('save_flight_deals', { country: 'Peru', deals: [...cheap, ...dear] });
+  assert.ok(!r.isError, JSON.stringify(r.content));
+  const shown = (await call('plan_new_trip', {})).structuredContent.deals['604'];
+  for (const [from, to] of routes) {
+    const same = shown.filter((x) => x.from === from && x.to === to && x.depart === day && x.return === back);
+    assert.equal(same.length, 1, `${from} → ${to}: its cheapest fare for those dates, once`);
+    assert.equal(same[0].price, Math.min(...dear.filter((x) => x.from === from && x.to === to).map((x) => x.price)));
+  }
+  assert.ok(shown.slice(0, 12).every((x) => x.price < 3000), 'the 12 cheapest still come first');
+});
 
 test('starts a trip from a fare: from landing to the flight home, with the fare on both flights', async () => {
   const draft = (await call('plan_new_trip', {})).structuredContent;

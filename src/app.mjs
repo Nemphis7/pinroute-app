@@ -709,9 +709,16 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }
 
   // The n cheapest fares, and each source's `per` cheapest besides, so the planner can set the sites side by side
-  function eachSource(list, n, per) {
-    const seen = new Map();
-    return list.filter((x, i) => { const k = (seen.get(x.source) || 0) + 1; seen.set(x.source, k); return i < n || k <= per; });
+  // (with eachRoute, also the cheapest fare of every route on every pair of dates, so the planner's table comparing
+  // departure and arrival airports has a price in each route searched, not only in the cheap ones)
+  function eachSource(list, n, per, { eachRoute = false } = {}) {
+    const seen = new Map(), routes = new Set();
+    return list.filter((x, i) => {
+      const k = (seen.get(x.source) || 0) + 1; seen.set(x.source, k);
+      const r = `${x.from}>${x.to}|${x.depart}|${x.return}`, first = eachRoute && !routes.has(r);
+      routes.add(r);
+      return i < n || k <= per || first;
+    });
   }
   function draftResult(dr, line) {
     const homes = homesOf(dr);
@@ -720,7 +727,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const warnings = [];
     if (diffDays(dr.from, dr.until) < dr.minNights) warnings.push(`The window is ${diffDays(dr.from, dr.until)} days, shorter than the ${dr.minNights} nights wanted.`);
     if (!homes.length) warnings.push('No departure airport yet.');
-    const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2).map(namedFare)]));
+    const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
       draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, budget: dr.budget,
