@@ -109,7 +109,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   const legOf = (t, leg_key) => {
     const l = groundLeg(t, leg_key);
     if (!l) return { error: fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`) };
-    if (l.mode === 'flight') return { error: fail(`${leg_key} is a flight; search_flights finds fares for it.`) };
+    if (l.mode === 'flight') return { error: fail(`${leg_key} is a flight; flight_link or a flight search finds fares for it.`) };
     return { l };
   };
 

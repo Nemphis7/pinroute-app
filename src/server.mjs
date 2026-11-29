@@ -6,14 +6,15 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { pathToFileURL } from 'node:url';
 import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
-import { flightProvider } from './providers/index.mjs';
+import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn } from './auth.mjs';
-import { helpPage, privacyPage, ICON_SVG } from './pages.mjs';
+import { helpPage, privacyPage, termsPage, ICON_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
+import { scheduleBackups } from './backup.mjs';
 
 // On Railway (it sets RAILWAY_PROJECT_ID) the server listens on all interfaces and accepts its public domain by itself
 const onRailway = (env) => !!(env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT_NAME);
@@ -85,6 +86,7 @@ export function createApp(env = process.env) {
   // Public pages for people and for the directory listing
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
+  app.get('/terms', (req, res) => res.type('html').send(termsPage(env)));
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(ICON_SVG));
 
   // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
@@ -93,12 +95,12 @@ export function createApp(env = process.env) {
     const site = `https://${req.headers.host || '<this domain>'}`;
     res.type('text').send([
       `Pinroute MCP server ${VERSION} is running.`,
-      `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}.`,
+      `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}; Pinroute's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,
       `Address for Claude: ${site}${auth || !env.MCP_SECRET ? '/mcp' : '/mcp/<your MCP_SECRET>'}`,
-      `Help: ${site}/help · Privacy: ${site}/privacy`,
+      `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
   });
   return { app, path, auth };
@@ -118,6 +120,7 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
   // The log shows the address without the secret: logs are read in more places than the settings
+  scheduleBackups();
   start().then(({ shown, auth }) => console.log(`Pinroute MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

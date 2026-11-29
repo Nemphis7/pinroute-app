@@ -16,7 +16,7 @@ import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces } from './places.mjs';
-import { flightProvider } from './providers/index.mjs';
+import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import * as acts from './providers/activities.mjs';
 import { airlineName, withAirlineName, namedFare } from './airlines.mjs';
@@ -84,21 +84,26 @@ function fareLine(f) {
 
 // What Pinroute is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
 // to prefer them over other tools, which the Claude directory does not allow.
-export const INSTRUCTIONS = 'Pinroute Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Pinroute account. '
+const INSTRUCTIONS_TEXT = 'Pinroute Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Pinroute account. '
   + 'It fits when someone wants to plan a trip, is deciding where to go for the days they are free or when to visit a country, '
   + 'wants to compare flight deals for a trip, or wants a day-by-day route with flights, ferries, hotels and local favourites. '
   + 'A trip usually starts from the traveller\'s own words ("I want to go to Japan in April"): plan_new_trip takes those words as wishes, with every field they give, '
   + 'and the planner opens at the next step that still needs the traveller; its "I know when" and "I know where" set-up is there for when the words don\'t say enough. '
   + 'create_trip fits when they already know their stops. For a trip that travels around, suggest_routes keeps two or three route options the traveller compares on the planner\'s map. '
   + 'open_planner shows trips they saved before. '
-  + 'Its own lookups cover live airline fares with a Trip.com search to compare (search_flights, scan_flight_deals), a Booking.com search for each stop\'s dates (hotel_link), '
+  + 'Its own lookups cover OWN_FLIGHTS, a Booking.com search for each stop\'s dates (hotel_link), '
   + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Pinroute never books or pays for anything. '
   + 'A planner already showing in the conversation refreshes itself after every change saved with these tools, so a change does not need open_planner or plan_new_trip to show it; '
   + 'save_new_trip_draft changes the new-trip draft without showing another planner. '
   + 'A message sent from the planner names a key when the traveller wants the answer in the planner: show_answer puts it there.';
+// With its own airline search hidden (see ownSearchOn), flights are compared on Trip.com and the traveller's flight-search sites
+export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
+  ? 'live airline fares with a Trip.com search to compare (search_flights, scan_flight_deals)'
+  : 'a Trip.com search for any flight (flight_link), fares found with any flight search kept per country to compare (save_flight_deals)');
+export const INSTRUCTIONS = instructions({});
 
 export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
-  const server = new McpServer({ name: 'pinroute', title: 'Pinroute Trip Planner', version: VERSION }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'pinroute', title: 'Pinroute Trip Planner', version: VERSION }, { instructions: instructions(env) });
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
@@ -111,6 +116,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   // Every tool except find_airports works on one person's data. With sign-in on, the HTTP layer already refuses
   // these calls without a valid token (401, so Claude can show its Connect card); this is the second lock.
   const provider = flightProvider(env);
+  // Pinroute's own airline search: its two tools exist only when it is on, so its prices never reach travellers otherwise
+  const ownSearch = ownSearchOn(env);
+  const ownTool = (...a) => (ownSearch ? server.registerTool(...a) : null);
   const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Pinroute to use this.'));
   const noTrip = (id) => fail(`No trip with id ${id} in your Pinroute account. list_trips shows the trips you have.`);
 
@@ -140,7 +148,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       outings,
       budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults, target: trip.budget || null }),
       picks,
-      flights: { provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env) },
+      flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env) },
       hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
       transport: { partnerLinks: transport.linksOn(env) },
       activities: { on: acts.configured(env), partnerLinks: tp.linksOn(env) },
@@ -404,7 +412,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('choose_flight', {
     title: 'Choose a flight for a leg',
-    description: 'Saves the flight the traveller picked for one leg of a trip, identified by leg_key from the trip\'s legs, with its summary, price and booking link, such as a fare from search_flights or one saved in the new-trip draft. Booking itself happens on the airline\'s or booking site.',
+    description: 'Saves the flight the traveller picked for one leg of a trip, identified by leg_key from the trip\'s legs, with its summary, price and booking link, such as a fare from a flight search or one saved in the new-trip draft. Booking itself happens on the airline\'s or booking site.',
     inputSchema: {
       trip_id: z.string().max(40),
       leg_key: z.string().max(80),
@@ -567,7 +575,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     }));
   }
 
-  server.registerTool('search_flights', {
+  ownTool('search_flights', {
     title: 'Search flights',
     description: (provider.name === 'Demo data'
       ? 'Shows sample fares (demo data, not real prices) for one day, or a return trip, between two airport or city codes. '
@@ -738,7 +746,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       deals,
       windows: Object.fromEntries(Object.entries(dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
       arrivals: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, arrivalsOf(destById(id), dr.focus)])),
-      flights: { provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
+      flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
         recent: tp.configured(env), partnerLinks: tp.linksOn(env) },
       warnings,
     };
@@ -1069,7 +1077,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     };
   }
 
-  server.registerTool('scan_flight_deals', {
+  ownTool('scan_flight_deals', {
     title: 'Scan for flight deals',
     description: `Looks up return fares to a country and saves the cheapest to the new-trip draft. By default it goes from the traveller's main departure airport to the country's main airport across the draft's window; with origins, destinations and exact dates it compares those airports for those dates instead. ${tp.configured(env) ? 'Recent prices come from Aviasales (what travellers found in the last days, low-cost airlines included, to be checked before booking); live fares ' : 'Live fares '}${provider.name === 'Demo data' ? 'are sample data, not real prices' : `come from ${provider.name}, mostly full-service airlines`}, and each route and date searched live counts as one search toward the daily limit.`,
     inputSchema: {

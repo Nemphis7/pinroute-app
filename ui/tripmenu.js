@@ -132,8 +132,11 @@ function faresDialog() {
   };
   const askClaude = () => {
     const since = new Date().toISOString();
-    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${plural(t.adults, 'adult')}. Search only with Pinroute's own scan_flight_deals (live airline fares), which saves the fares it finds; don't use other flight tools or sites. Then I can pick one in the planner's Change flights.`,
-      { poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
+    const own = D.flights.own !== false;           // Pinroute's own fare search, or the traveller's flight sites when it is off
+    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${plural(t.adults, 'adult')}. ${own
+      ? 'Search only with Pinroute\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
+      : `Search with the flight-search connectors I have in Claude (Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected) and save the best fares with Pinroute's save_flight_deals for country "${t.countryId}", each with its source and booking link. If I have none of them connected, say so.`} Then I can pick one in the planner's Change flights.`,
+      { own, poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
   };
   const row = (x) => {
     const n = days(x.arrive || x.depart, x.return), dn = n - nights;
@@ -150,9 +153,9 @@ function faresDialog() {
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
         : h('p', { class: 'meta', text: `No other fares saved for ${t.country} yet.` }),
-    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: 'Claude is searching with Pinroute; the fares appear here as Claude saves them.' }) : null,
+    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Pinroute'}; the fares appear here as Claude saves them.` }) : null,
   ], [
-    h('button', { disabled: D.scanning, onclick: scanSame }, D.scanning ? 'Looking…' : 'Other fares, same dates'),
+    D.flights.own === false ? null : h('button', { disabled: D.scanning, onclick: scanSame }, D.scanning ? 'Looking…' : 'Other fares, same dates'),
     h('button', { class: 'ghost', onclick: askClaude }, icon(MessageSquare), 'Ask Claude'),
     h('span', { class: 'grow' }),
     h('button', { class: 'ghost', onclick: close }, 'Close'),

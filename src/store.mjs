@@ -225,3 +225,9 @@ export function adoptLocal(owner) {
 
 // For tests: start from an empty store
 export function _reset() { open().exec('DELETE FROM trips; DELETE FROM picks; DELETE FROM usage; DELETE FROM drafts; DELETE FROM answers;'); }
+
+// ---- backups
+// A consistent copy of the whole database in one file, taken while it is in use (SQLite's VACUUM INTO)
+export function copyTo(file) {
+  open().exec(`VACUUM INTO '${String(file).replace(/'/g, "''")}'`);
+}

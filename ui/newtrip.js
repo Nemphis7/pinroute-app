@@ -18,7 +18,7 @@ import { openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
-import { sitePicker, siteCompare, sitesMessage, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark } from './sources.js';
+import { sitePicker, siteCompare, sitesMessage, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 
 // A country's postcard, from what it is known for
 const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
@@ -35,6 +35,7 @@ export function takeNew(sc) {
   N.homes = sc.homes || [];
   N.deals = sc.deals || {};
   N.flights = sc.flights || {};
+  setOwnSearch(N.flights.own);
 }
 export const newState = N;
 
@@ -447,6 +448,7 @@ function countryDeals({ d, list, fit }) {
 // Every travel window of the right length in the dates free, from Aviasales's day-by-day calendar: the cheapest return
 // for each departure day. Tapping one checks the live airline fare for exactly that window (one search).
 function windowStrip(d) {
+  if (!ownSearch()) return null;
   const ws = (N.view.windows?.[d.id] || []).filter(stopsOk);
   if (ws.length < 2) return null;
   const low = Math.min(...ws.map((w) => w.perAdult)), high = Math.max(...ws.map((w) => w.perAdult));
@@ -479,7 +481,7 @@ async function checkWindow(d, w) {
 // A table of departure airports (rows) and the country's arrival airports (columns), each switchable; a cell holds the
 // cheapest fare per person on that route for the fare's dates. Each route switched on is one search.
 function compareBlock(d, x) {
-  if (!N.homes.length) return null;
+  if (!N.homes.length || !ownSearch()) return null;
   const arrivals = N.view.arrivals?.[d.id] || [];
   const tos = arrivals.some((a) => a.code === x.to) ? arrivals : [{ code: x.to, city: x.to }, ...arrivals];
   const key = `${x.depart}|${x.return}`;
@@ -555,7 +557,8 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false } = {})
 }
 // One Find flights button, as on a trip's flight legs: Pinroute's own search, recent Aviasales prices from every home
 // airport first (when the server has them), then airline fares from the main one.
-const findTitle = () => [N.flights.recent ? 'Recent Aviasales prices from each of your airports' : null, N.flights.live ? 'live airline fares' : 'demo fares'].filter(Boolean).join(', then ');
+const findTitle = () => (!ownSearch() ? 'Claude searches the flight sites you picked'
+  : [N.flights.recent ? 'Recent Aviasales prices from each of your airports' : null, N.flights.live ? 'live airline fares' : 'demo fares'].filter(Boolean).join(', then '));
 export const commissionNote = () => h('p', { class: 'small foot', text: 'Trip.com links carry Pinroute\'s partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.' });
 // A link to compare and book any flight on Trip.com, made on the server (with the partner ID when it has one)
 export async function openFlightLink(args) {
@@ -566,12 +569,12 @@ export async function openFlightLink(args) {
 // Find flights: Pinroute's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
   if (connectorsPicked(N.d).length) askSites(ids);
-  if (pickedSites(N.d).includes('pinroute')) await findOwn(ids);
+  if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }
 function toggleSite(id) {
   const cur = pickedSites(N.d);
   const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-  const list = next.length ? next : ['pinroute'];
+  const list = next.length ? next : defaultSites();
   save({ sites: list }, `the traveller set the Flights step to search on: ${list.join(', ')}.`);
 }
 // Claude searches the connector sites picked, across the dates and every departure and arrival airport, and saves the
@@ -679,7 +682,7 @@ function seasonStep() {
           dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : h('span', { class: 'mdeal' }));
       })),
       h('p', { class: 'small', text: `Bars show the weather, taller is better; under each month, the cheapest return per person found for ${nightsRange()} nights. Choose a month to see its flights.` })),
-    h('div', { class: 'acts' },
+    !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
         onclick: () => findMonths(d, check) }, icon(Plane), scanning ? 'Searching…' : 'Find flights')),

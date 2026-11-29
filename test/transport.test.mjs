@@ -58,7 +58,7 @@ test('any two places and a day work without a trip; a flight leg is refused', as
   const fl = (await call('open_planner', { trip_id: trip.id })).structuredContent.legs.find((l) => l.mode === 'flight');
   const no = await call('find_transport', { trip_id: trip.id, leg_key: fl.key });
   assert.equal(no.isError, true);
-  assert.match(no.content[0].text, /search_flights/);
+  assert.match(no.content[0].text, /is a flight; flight_link/);
 });
 
 test('saves the options for a leg, shows them with the trip, and the one picked goes in the calendar with its times', async () => {

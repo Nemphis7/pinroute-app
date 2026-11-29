@@ -19,8 +19,19 @@ const mark = (id, name) => {
   return h('span', { class: 'site-mark', style: `--hue:${hue}`, 'aria-hidden': 'true', text: t });
 };
 
-// The sites picked, never none: Pinroute's own search when nothing else is
-export const pickedSites = (d) => (d.sites?.length ? d.sites : ['pinroute']);
+// Pinroute's own airline search is offered only when the server has it on (flights.own; AMADEUS_FLIGHTS); otherwise the
+// traveller's flight-search sites are the only ones, and Kiwi.com, which searches whole date ranges, is the default.
+let ownOn = true;
+export const setOwnSearch = (on) => { ownOn = on !== false; };
+export const ownSearch = () => ownOn;
+export const shownSites = () => SITES.filter((x) => ownOn || !x.own);
+export const defaultSites = () => (ownOn ? ['pinroute'] : ['kiwi']);
+
+// The sites picked, never none: Pinroute's own search (or Kiwi.com without it) when nothing else is
+export const pickedSites = (d) => {
+  const l = (d.sites || []).filter((id) => ownOn || !siteById(id)?.own);
+  return l.length ? l : defaultSites();
+};
 export const connectorsPicked = (d) => pickedSites(d).filter((id) => !siteById(id)?.own);
 
 // ---------------------------------------------------------------- the chips
@@ -36,7 +47,7 @@ export function sitePicker(d, { toggle, busy }) {
       h('p', { class: 'eyebrow', text: 'Search on' }),
       h('span', { class: 'small', text: on.size > 1 ? `${plural(on.size, 'site')}, compared side by side` : 'Tap the sites to compare' })),
     h('div', { class: 'site-chips', role: 'group', 'aria-label': 'Flight search sites' },
-      SITES.map((x) => {
+      shownSites().map((x) => {
         const sel = on.has(x.id), st = status[x.id]?.status;
         return h('button', {
           class: `site-chip${sel ? ' on' : ''}${sel && st === 'not_connected' ? ' miss' : ''}`, 'aria-pressed': String(sel), disabled: busy,
@@ -51,7 +62,7 @@ export function sitePicker(d, { toggle, busy }) {
     missing.length ? connectHelp(missing) : null,
     failed.length ? h('p', { class: 'note warn site-failed', title: failed.map((id) => status[id].note).filter(Boolean).join(' · ') || null,
       text: `${listOf(failed.map((id) => siteById(id).name))} couldn't be searched this time, so ${failed.length > 1 ? 'they are' : 'it is'} left out of the results.` }) : null,
-    h('p', { class: 'small foot', text: 'Kiwi.com, Expedia, eDreams and lastminute.com are searched by Claude with your own connectors; Pinroute\'s search runs on its server. Skyscanner and Google Flights have no Claude connector yet.' }));
+    h('p', { class: 'small foot', text: `Kiwi.com, Expedia, eDreams and lastminute.com are searched by Claude with your own connectors${ownOn ? '; Pinroute\'s search runs on its server' : ''}. Skyscanner and Google Flights have no Claude connector yet.` }));
 }
 
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
@@ -127,7 +138,7 @@ export function sitesMessage(dr, { countries, homes, stops }) {
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
   const nights = `${dr.minNights}–${dr.maxNights} nights`;
   const lines = [
-    `Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search (Pinroute's own search already runs in the planner).`,
+    `Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Pinroute\'s own search already runs in the planner)' : ''}.`,
     `The trip: return flights for ${plural(dr.adults, 'adult')}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
     `From: ${homes.join(', ')}.`,

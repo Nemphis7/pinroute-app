@@ -76,6 +76,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 
 | Variable | What it does |
 | --- | --- |
+| `AMADEUS_FLIGHTS` | Off by default: Pinroute's own airline-fare search (`search_flights`, `scan_flight_deals`, the Pinroute chip on the Flights step, a trip leg's own search) is hidden, because Amadeus's prices were often above the flight sites'. Trip.com links and the flight-search sites in the traveller's Claude (Kiwi.com by default) give the prices, and a leg's **Find flights** asks Claude to search them. `on` shows the own search again; `FLIGHT_PROVIDER` also turns it on. The code stays either way. |
 | `AMADEUS_API_KEY` | Live fares and tours and activities from Amadeus Travel Builder. Without it, demo fares and no activity search. `ACTIVITY_LIMIT_PER_DAY`: activity searches per person per day (default 100). |
 | `TRAVELPAYOUTS_TOKEN` | The Links API (partner links), and recent prices from Aviasales (Travelpayouts Data API) when `AVIASALES_PRICES=on`. Profile → API token. |
 | `AVIASALES_PRICES` | Off by default: Aviasales's recent prices were often far from what travellers could book, so flight prices come from the live airline search alone. `on` brings back the recent-price scans, the Best time month prices and the Aviasales quote next to each search. |
@@ -88,7 +89,8 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `SEARCH_LIMIT_PER_DAY` | Live airline searches per person per day (default 150). A search asked again within 20 minutes, by anyone, comes from the server's cache and doesn't count; past the limit, searches answer with Aviasales's recent prices and a link to Aviasales's own search instead of an error. `TRIP_LIMIT`: trips per person (default 200). |
 | `ADOPT_LOCAL_DATA` | `true` for one sign-in: the first signed-in person with no trips takes over the ones saved before sign-in. Remove it afterwards. |
 | `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Only for sign-in services that don't put the MCP address in the token's audience, or don't publish their keys in discovery. |
-| `HOSTING_REGION`, `PRIVACY_UPDATED` | Wording on the privacy page: where the server runs (default "the United States") and the date of the last change. |
+| `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns them off). They sit on the same volume, so also switch on Railway's volume backups (the volume → **Backups**) to survive losing the volume. |
+| `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
 | `DATA_DIR`, `HOST`, `ALLOWED_HOSTS`, `PORT` | Set by themselves on Railway. Elsewhere: `HOST=0.0.0.0`, your domain in `ALLOWED_HOSTS`, and `DATA_DIR` on a disk that persists. |
 
 ## Your Amadeus key
