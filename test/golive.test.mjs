@@ -1,0 +1,114 @@
+// Go-live settings: Pinroute's own airline search hidden unless AMADEUS_FLIGHTS=on (Trip.com and the traveller's
+// flight sites give the prices), the terms page, and daily database backups.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { build } from 'esbuild';
+import { startServer, connect, THAILAND_TRIP, START } from './helpers.mjs';
+import { backupNow, keepDays } from '../src/backup.mjs';
+import { ownSearchOn } from '../src/providers/index.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+const HIDDEN = { FLIGHT_PROVIDER: '', AMADEUS_FLIGHTS: '' };    // as on Railway: no source forced, the switch not on
+let off, client, hostJs, browser;
+before(async () => {
+  hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  off = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  }, { ...HIDDEN, OPERATOR_NAME: 'Pinroute Test Ltd', SUPPORT_EMAIL: 'help@pinroute.example', TRAVELPAYOUTS_MARKER: '123', TRANSPORT_PARTNER_LINKS: '12go' });
+  client = await connect(off.url);
+  if (chromium) browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); off?.server.close(); });
+
+test('the own fare search is off unless AMADEUS_FLIGHTS is on or a source is forced', () => {
+  assert.equal(ownSearchOn({}), false);
+  assert.equal(ownSearchOn({ AMADEUS_API_KEY: 'k' }), false, 'a key alone keeps it hidden');
+  assert.equal(ownSearchOn({ AMADEUS_FLIGHTS: 'on' }), true);
+  assert.equal(ownSearchOn({ AMADEUS_FLIGHTS: 'ON' }), true);
+  assert.equal(ownSearchOn({ FLIGHT_PROVIDER: 'demo' }), true);
+});
+
+test('hidden: Claude gets no Amadeus fare tools, the planner is told, and the pages say where prices come from', async () => {
+  const names = (await client.listTools()).tools.map((t) => t.name);
+  assert.ok(!names.includes('search_flights') && !names.includes('scan_flight_deals'));
+  for (const n of ['flight_link', 'save_flight_deals', 'choose_flight']) assert.ok(names.includes(n), n);
+  assert.match(client.getInstructions(), /flight_link/);
+  assert.doesNotMatch(client.getInstructions(), /scan_flight_deals/);
+  const sc = (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent;
+  assert.equal(sc.flights.own, false);
+  const help = await (await fetch(`${off.base}/help`)).text();
+  assert.match(help, /flight-search sites you have connected in Claude/);
+  assert.doesNotMatch(help, /<code>search_flights<\/code>/);
+  const home = await (await fetch(`${off.base}/`)).text();
+  assert.match(home, /own fare search hidden/);
+});
+
+test('on: AMADEUS_FLIGHTS=on brings both tools back', async () => {
+  const on = await startServer(null, { ...HIDDEN, AMADEUS_FLIGHTS: 'on' });
+  const c = await connect(on.url);
+  const names = (await c.listTools()).tools.map((t) => t.name);
+  assert.ok(names.includes('search_flights') && names.includes('scan_flight_deals'));
+  assert.equal((await c.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent.flights.own, true);
+  await c.close(); on.server.close();
+});
+
+test('the terms page: no bookings by Pinroute, prices a guide, partner links named, operator and contact', async () => {
+  const r = await fetch(`${off.base}/terms`);
+  assert.match(r.headers.get('content-type'), /text\/html/);
+  const text = await r.text();
+  for (const part of ['Pinroute never books, sells or pays for anything', 'Prices and information', 'Partner links', 'Liability', 'Pinroute Test Ltd', 'mailto:help@pinroute.example']) assert.match(text, new RegExp(part), part);
+  assert.match(text, /Links to Trip\.com and 12Go carry Pinroute's partner ID/);
+  assert.match(await (await fetch(`${off.base}/privacy`)).text(), /href="[^"]*\/terms">Terms<\/a>/, 'every page links to the terms');
+});
+
+test('the privacy policy names every partner and the backups', async () => {
+  const text = await (await fetch(`${off.base}/privacy`)).text();
+  assert.match(text, /Links to Trip\.com and 12Go carry Pinroute's partner ID/);
+  assert.match(text, /daily copy of its database for 7 days/);
+  assert.doesNotMatch(text, /keeps no backup copy/);
+});
+
+test('backups: one copy a day, the oldest removed beyond the days kept, 0 turns them off', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-bk-'));
+  for (const d of ['2026-11-01', '2026-11-02', '2026-11-03']) writeFileSync(join(dir, `pinroute-${d}.db`), '');
+  writeFileSync(join(dir, 'notes.txt'), 'kept');
+  const now = new Date('2026-11-04T10:00:00Z');
+  const r = backupNow({ dir, keep: 3, now });
+  assert.match(r.made, /pinroute-2026-11-04\.db$/);
+  assert.deepEqual(r.removed, ['pinroute-2026-11-01.db']);
+  assert.deepEqual(readdirSync(dir).sort(), ['notes.txt', 'pinroute-2026-11-02.db', 'pinroute-2026-11-03.db', 'pinroute-2026-11-04.db']);
+  assert.equal(backupNow({ dir, keep: 3, now }).made, null, 'one copy a day');
+  assert.equal(backupNow({ dir, keep: 0, now }).made, null);
+  assert.equal(keepDays({}), 7);
+  assert.equal(keepDays({ BACKUP_DAYS: '0' }), 0);
+  assert.equal(keepDays({ BACKUP_DAYS: 'x' }), 7);
+});
+
+test('hidden, in the planner: a flight leg asks Claude to search the traveller\'s sites, with Trip.com a tap away', { skip }, async () => {
+  const tripId = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip.id;
+  const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${off.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [off.url, tripId]);
+  const frame = page.frameLocator('#planner');
+  await frame.locator('#strip .seg').first().waitFor();
+  await frame.getByRole('button', { name: 'Open planner' }).click();
+  await frame.locator(`.row[data-leg="out|FRA|BKK|${START}"]`).click();
+  const acts = await frame.locator('.detail .acts').first().locator('button').allTextContents();
+  assert.deepEqual(acts.map((t) => t.trim()), ['Find flights', 'Compare on Trip.com']);
+  await frame.getByRole('button', { name: 'Find flights' }).click();
+  await page.waitForFunction(() => window.__messages.length > 0);
+  const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
+  assert.match(msg, /flight-search connectors I have in Claude/);
+  assert.match(msg, /choose_flight \(trip_id/);
+  assert.doesNotMatch(msg, /use only Pinroute's own tools/);
+  await page.close();
+});

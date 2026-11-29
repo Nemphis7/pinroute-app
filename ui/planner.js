@@ -11,7 +11,7 @@ import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, n
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
-import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, refresh as refreshNew } from './newtrip.js';
+import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
@@ -869,8 +869,19 @@ function flightBlock(l) {
   ].filter(Boolean);
 }
 
-// One button finds flights with Pinroute's own search: Amadeus airline fares and a Trip.com search, the days around too
-const findButton = (l, cls) => h('button', { class: cls || null, disabled: fares[l.key]?.state === 'loading', onclick: () => findFlights(l) }, icon(Plane), 'Find flights');
+// One button finds flights with Pinroute's own search: Amadeus airline fares and a Trip.com search, the days around too.
+// With that search off on the server (flights.own), Claude searches the traveller's flight sites and Trip.com is a tap away.
+const findButton = (l, cls) => (V.flights.own === false
+  ? [h('button', { class: cls || null, disabled: !!waiting[`fly|${l.key}`], onclick: () => askLegFlights(l) }, icon(Plane), waiting[`fly|${l.key}`] ? 'Claude is searching…' : 'Find flights'),
+    h('button', { class: 'ghost', onclick: () => openFlightLink({ from: l.from, to: l.to, depart: l.date, adults: V.trip.adults }) }, icon(ExternalLink), 'Compare on Trip.com')]
+  : h('button', { class: cls || null, disabled: fares[l.key]?.state === 'loading', onclick: () => findFlights(l) }, icon(Plane), 'Find flights'));
+// Claude searches the flight-search sites the traveller has in Claude for this leg, and saves the one they pick
+function askLegFlights(l) {
+  const n = V.trip.adults, before = JSON.stringify(legByKey(l.key)?.chosen || null);
+  return ask(`fly|${l.key}`,
+    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, for my Pinroute trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected), and Pinroute's flight_link for a Trip.com search. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so and give me the Trip.com link.`,
+    { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
+}
 function results(l) {
   const st = fares[l.key] || {};
   return [

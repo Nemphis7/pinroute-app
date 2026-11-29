@@ -1,11 +1,13 @@
 // Public pages, for travellers and for the Claude directory listing: /help (setup, example prompts, tools),
-// /privacy and /icon.svg. Who runs the server and how to reach them come from OPERATOR_NAME and SUPPORT_EMAIL,
+// /privacy, /terms and /icon.svg. Who runs the server and how to reach them come from OPERATOR_NAME and SUPPORT_EMAIL,
 // never from code; until they are set the pages say so plainly.
 import { authConfig, publicUrl } from './auth.mjs';
 import { VERSION } from './app.mjs';
-import { flightProvider } from './providers/index.mjs';
+import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
+import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
+import { keepDays } from './backup.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -20,6 +22,7 @@ export const EXAMPLE_PROMPTS = [
   'Delete my Pinroute data.',
 ];
 
+const OWN_SEARCH_TOOLS = new Set(['scan_flight_deals', 'search_flights']);
 const TOOLS = [
   ['open_planner', 'Shows the start screen, or the planner for a saved trip', 'Reads'],
   ['plan_new_trip', 'Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks 60 countries by the weather then', 'Writes'],
@@ -73,9 +76,26 @@ function page(title, body, env) {
 <title>${esc(title)}</title><link rel="icon" href="/icon.svg"><style>${CSS}</style></head><body><main>
 <header><img src="/icon.svg" alt=""><div><h1>${esc(title)}</h1></div></header>
 ${body}
-<footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · Pinroute ${esc(VERSION)}</footer>
+<footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · Pinroute ${esc(VERSION)}</footer>
 </main></body></html>`;
 }
+
+// The Flights section of /help: Pinroute's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
+const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} Amadeus Travel Builder, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Claude can also search with other flight tools you have connected in Claude, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
+const SITES_FLIGHTS = '<p>Flight prices come from the flight-search sites you have connected in Claude, such as Kiwi.com, Expedia, eDreams and lastminute.com: on the Flights step, tap the sites to search, Claude searches them for your dates and airports, and the planner shows each site\'s best fare side by side. Claude can also search them for one leg of a trip and save the flight you pick. Booking always happens on the airline\'s or booking site.</p>';
+
+// The sites whose links carry Pinroute's partner ID, for the disclosures on /privacy and /terms
+function partners(env) {
+  const tracked = trackedSites(env);
+  return [
+    ...(env.TRAVELPAYOUTS_MARKER ? ['Trip.com'] : []),
+    ...(env.TRAVELPAYOUTS_MARKER && env.AMADEUS_API_KEY ? ['GetYourGuide', 'Klook'] : []),
+    ...(bookingLinksOn(env) ? ['Booking.com'] : []),
+    ...(tracked.has('12go') ? ['12Go'] : []),
+    ...(tracked.has('omio') ? ['Omio'] : []),
+  ];
+}
+const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
 
 // Until OPERATOR_NAME and SUPPORT_EMAIL are set, bracketed placeholders show where they go
 const contact = (env) => (env.SUPPORT_EMAIL ? `<a href="mailto:${esc(env.SUPPORT_EMAIL)}">${esc(env.SUPPORT_EMAIL)}</a>` : '[support email]');
@@ -108,14 +128,14 @@ export function helpPage(env = process.env) {
 <h2>Try these</h2>
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>
-<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} Amadeus Travel Builder, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Claude can also search with other flight tools you have connected in Claude, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>
+${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 ${env.AMADEUS_API_KEY ? `<p><b>Tours and activities</b> at each stop come from Amadeus Travel Builder: the most popular ones, or ones matching what you ask for. Prices are a guide. You book on GetYourGuide or Klook, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Pinroute\'s partner ID with Travelpayouts: if you book through one, Pinroute may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>` : ''}
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Pinroute\'s partner ID with Travelpayouts: if you book through one, Pinroute may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Pinroute never books a hotel.${bookingLinksOn(env) ? ' These links carry Pinroute\'s Booking.com partner ID: if you book through one, Pinroute may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}</p>
 <h2>What Pinroute can do</h2>
 <div class="table"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
-${TOOLS.map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
+${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
 </tbody></table></div>
 <h2>Your data</h2>
 <p>Pinroute keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask Claude to <i>delete my Pinroute data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
@@ -139,7 +159,7 @@ export function privacyPage(env = process.env) {
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
 </ul>
-<p>Pinroute uses this data only to provide the planner you asked for. It has no ads, does not sell or share your data for marketing, does not track you across sites and sets no cookies.${env.TRAVELPAYOUTS_MARKER ? ' Links to Trip.com carry Pinroute\'s partner ID, so a booking made through one can earn Pinroute a commission; the partner ID identifies Pinroute, not you.' : ''}</p>
+<p>Pinroute uses this data only to provide the planner you asked for. It has no ads, does not sell or share your data for marketing, does not track you across sites and sets no cookies.${partners(env).length ? ` Links to ${listOf(partners(env))} carry Pinroute's partner ID, so a booking made through one can earn Pinroute a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Pinroute, not you.` : ''}</p>
 <h2>What Pinroute does not keep</h2>
 <ul>
 <li><b>Your conversations with Claude.</b> Pinroute only receives what Claude sends to its tools, such as the places and dates of a trip.</li>
@@ -150,17 +170,47 @@ export function privacyPage(env = process.env) {
 <li><b>Anthropic</b> runs Claude, through which you use Pinroute. Your conversations are covered by Anthropic's privacy policy.</li>
 ${auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Pinroute uses only your account id.</li>' : ''}
 <li><b>Railway</b> hosts the Pinroute server and its database in ${esc(region)}.</li>
-<li><b>Amadeus</b> receives each live flight search (airports, dates, number of travellers and cabin) and each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>
-${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? '<li><b>Travelpayouts</b> (an affiliate network) receives the Trip.com, GetYourGuide and Klook links Pinroute turns into partner links (route, dates, number of travellers, or a tour\'s name and place), without your account id. When you open such a link, that site\'s and Travelpayouts\'s own policies apply.</li>' : ''}
+${env.AMADEUS_API_KEY || ownSearchOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
+${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? '<li><b>Travelpayouts</b> (an affiliate network) receives the Trip.com, GetYourGuide, Klook, 12Go and Omio links Pinroute turns into partner links (route, dates, number of travellers, or a tour\'s name and place), without your account id. When you open such a link, that site\'s and Travelpayouts\'s own policies apply.</li>' : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
 </ul>
 <h2>How long it is kept</h2>
-<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask Claude to delete a trip, or to <i>delete my Pinroute data</i> to remove everything at once; it is gone immediately and Pinroute keeps no backup copy. The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
+<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask Claude to delete a trip, or to <i>delete my Pinroute data</i> to remove everything at once; it is gone from Pinroute immediately. ${keepDays(env) ? `To recover from a fault, Pinroute keeps a daily copy of its database for ${keepDays(env)} days, so deleted data also leaves the backups within ${keepDays(env)} days; backups are used for nothing else.` : 'Pinroute keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
 <h2>Your rights</h2>
 <p>You can see your data in the planner, change it through Claude, delete it at any time as described above, and ask us for a copy or with any other request at ${contact(env)}. If you are in the EU or UK, you also have the right to complain to your data protection authority.</p>
 <h2>Changes</h2>
 <p>When this policy changes, the new version is posted here with a new date.</p>`, env);
+}
+
+export function termsPage(env = process.env) {
+  const updated = env.TERMS_UPDATED || '29 November 2026';
+  const paid = partners(env);
+  return page('Pinroute terms of use', `
+<p class="muted">Last updated ${esc(updated)}.</p>
+<p>These terms apply when you use Pinroute, a trip planner that runs inside Claude. Pinroute is run by ${operator(env)}; you can reach us at ${contact(env)}. By using Pinroute you agree to them.</p>
+<h2>What Pinroute is</h2>
+<p>Pinroute helps you plan trips: where and when to go, a route with dates, and links to compare and book flights, ferries, hotels and tours on other sites. <b>Pinroute never books, sells or pays for anything.</b> Every booking is made by you, on the airline's, hotel's or booking site, under that site's own terms; any contract is between you and that site.</p>
+<h2>Prices and information</h2>
+<ul>
+<li>Fares, hotel and tour prices, times and timetables come from other sites and from Claude. They change quickly, may be out of date or incomplete, and are a guide only. Always check the price, times and conditions on the booking site before you book.</li>
+<li>Weather by month is a ten-year average, not a forecast. Deal ratings compare a price with a rough fare for the distance; they are not advice or a prediction.</li>
+<li>Route ideas, local picks and other suggestions are written by Claude, an AI, and can be wrong. Check entry rules, visas, health advice, opening times and safety yourself before you travel.</li>
+</ul>
+<h2>Partner links</h2>
+<p>${paid.length ? `Links to ${listOf(paid)} carry Pinroute's partner ID: if you book through one, Pinroute may earn a commission from that site. The price you pay is the same, and results are never ranked by commission.` : 'Pinroute\'s links to booking sites are plain links: Pinroute earns nothing from them.'}</p>
+<h2>Your account and use</h2>
+<ul>
+<li>Use Pinroute for planning your own trips and those of the people you travel with. Do not misuse it: no automated scraping, attempts to get around the daily search limits, to reach other people's data, or to disrupt the service.</li>
+<li>You are responsible for what you save, and for keeping your calendar links private: anyone with a trip's calendar address can see that trip.</li>
+<li>How your data is handled is set out in the <a href="${esc(publicUrl(env))}/privacy">privacy policy</a>. You can delete everything at any time by asking Claude to <i>delete my Pinroute data</i>.</li>
+</ul>
+<h2>Availability</h2>
+<p>Pinroute is free and provided as it is. It may change, be unavailable at times, or stop, and features or partners may come and go. Keep your own record of bookings you make; Pinroute is not a booking record.</p>
+<h2>Liability</h2>
+<p>To the extent the law allows, Pinroute is not liable for bookings you make, prices or availability on other sites, missed connections, changes to your travel, or decisions you make based on its information. Nothing in these terms limits liability that cannot be limited by law, such as for intent or gross negligence, or your rights as a consumer.</p>
+<h2>Changes</h2>
+<p>When these terms change, the new version is posted here with a new date. Questions: ${contact(env)}.</p>`, env);
 }
 
 // A pin at the end of a dotted route, on a deep teal tile
