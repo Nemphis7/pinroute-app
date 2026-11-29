@@ -78,17 +78,26 @@ function errorText(status, body) {
   return `HTTP ${status}`;
 }
 
-export async function searchFlights(query, { fetchImpl = fetch, env = process.env } = {}) {
+// A search that hangs would keep the planner spinning until Claude gives up, so each try is cut off and the
+// caller falls back to recent prices and a Trip.com link, as for any other failure
+export const SEARCH_TIMEOUT_MS = 20000;
+
+export async function searchFlights(query, { fetchImpl = fetch, env = process.env, timeoutMs = SEARCH_TIMEOUT_MS } = {}) {
   const key = env.AMADEUS_API_KEY;
   if (!key) throw Object.assign(new Error('AMADEUS_API_KEY is not set'), { code: 'no_key' });
   const url = buildUrl(query, env.AMADEUS_GATEWAY_URL || 'https://api.amadeus.com');
-  let res;
+  const slow = () => Object.assign(new Error(`Amadeus took over ${timeoutMs / 1000}s to answer, so the live search was stopped.`), { code: 'timeout' });
+  let res, body;
   for (let attempt = 0; attempt < 2; attempt++) {                 // a 500 is retried once, nothing else is
-    try { res = await fetchImpl(url, { headers: { 'X-API-Key': key, Accept: 'application/json' } }); }
-    catch (e) { throw Object.assign(new Error(`Could not reach Amadeus from this server (${e.cause?.code || e.message}).`), { code: 'network' }); }
+    const signal = AbortSignal.timeout(timeoutMs);                // covers the answer's body too, not just its headers
+    try { res = await fetchImpl(url, { headers: { 'X-API-Key': key, Accept: 'application/json' }, signal }); }
+    catch (e) {
+      if (e?.name === 'TimeoutError') throw slow();
+      throw Object.assign(new Error(`Could not reach Amadeus from this server (${e.cause?.code || e.message}).`), { code: 'network' });
+    }
+    try { body = await res.text(); } catch (e) { throw e?.name === 'TimeoutError' ? slow() : e; }
     if (res.status !== 500) break;
   }
-  const body = await res.text();
   if (res.status === 429) throw Object.assign(new Error('Amadeus rate limit reached: try again in a few minutes.'), { code: 'rate_limited' });
   if (!res.ok) throw Object.assign(new Error(`Amadeus refused the search: ${errorText(res.status, body)}`), { code: res.status === 400 || res.status === 401 ? 'bad_request' : 'provider_error' });
   const j = JSON.parse(body);

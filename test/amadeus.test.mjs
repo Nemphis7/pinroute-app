@@ -67,3 +67,24 @@ test('explains refusals and rate limits', async () => {
   const down = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); };
   await assert.rejects(searchFlights({ origin: 'LON', destination: 'PAR', date: '2027-01-03' }, { fetchImpl: down, env: { AMADEUS_API_KEY: 'k' } }), (e) => e.code === 'network' && /ECONNREFUSED/.test(e.message));
 });
+
+test('a search that hangs is stopped instead of spinning, and a 500 is still retried once', async (t) => {
+  const q = { origin: 'LON', destination: 'PAR', date: '2027-01-03' };
+  const awake = setInterval(() => {}, 1000);                      // AbortSignal.timeout's timer alone doesn't keep the test alive
+  t.after(() => clearInterval(awake));
+  // headers never come: the request is aborted by its own signal
+  const hang = (url, init) => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+  const t0 = Date.now();
+  await assert.rejects(searchFlights(q, { fetchImpl: hang, env: { AMADEUS_API_KEY: 'k' }, timeoutMs: 50 }), (e) => e.code === 'timeout' && /took over 0.05s/.test(e.message));
+  assert.ok(Date.now() - t0 < 2000);
+  // headers come but the body stalls
+  const slowBody = async (url, init) => ({ status: 200, ok: true, text: () => new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason))) });
+  await assert.rejects(searchFlights(q, { fetchImpl: slowBody, env: { AMADEUS_API_KEY: 'k' }, timeoutMs: 50 }), (e) => e.code === 'timeout');
+  // every try carries a signal, and the retry after a 500 gets a fresh one
+  const signals = [];
+  const flaky = async (url, init) => { signals.push(init.signal); return signals.length === 1 ? new Response('oops', { status: 500 }) : new Response(JSON.stringify(SAMPLE), { status: 200 }); };
+  const r = await searchFlights(q, { fetchImpl: flaky, env: { AMADEUS_API_KEY: 'k' } });
+  assert.equal(signals.length, 2);
+  assert.ok(signals.every((s) => s instanceof AbortSignal) && signals[0] !== signals[1]);
+  assert.equal(r.fares.length, 1);
+});
