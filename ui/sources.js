@@ -4,7 +4,7 @@
 // then save the fares with save_flight_deals. Each country then shows every site's best fare side by side.
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
-import { dealPP, addDays, diffDays } from '../src/discover.mjs';
+import { dealPP, dealPPeur, addDays, diffDays } from '../src/discover.mjs';
 import { app } from './core.js';
 import { h, icon, money, day, plural } from './dom.js';
 
@@ -88,7 +88,7 @@ export function siteCompare(list, { active, pick }) {
   const by = new Map();
   for (const x of list) {
     const k = siteOf(x.source) || x.source;
-    if (!by.has(k) || dealPP(x) < dealPP(by.get(k))) by.set(k, x);
+    if (!by.has(k) || dealPPeur(x) < dealPPeur(by.get(k))) by.set(k, x);
   }
   if (by.size < 2) return null;
   const rows = [...by.entries()].sort((a, b) => dealPP(a[1]) - dealPP(b[1]));
@@ -124,7 +124,7 @@ function datePairs(dr, windows, deals) {
   const seen = new Set(), out = [];
   const add = (a, b) => { const k = `${a}|${b}`; if (!seen.has(k) && a >= dr.from && b <= dr.until && out.length < 3) { seen.add(k); out.push([a, b]); } };
   for (const w of (windows || []).slice().sort((a, b) => a.perAdult - b.perAdult)) add(w.depart, w.return);
-  for (const x of (deals || []).slice().sort((a, b) => dealPP(a) - dealPP(b))) add(x.depart, x.return);
+  for (const x of (deals || []).slice().sort((a, b) => dealPPeur(a) - dealPPeur(b))) add(x.depart, x.return);
   const n = Math.round((dr.minNights + dr.maxNights) / 2), last = addDays(dr.until, -n), span = Math.max(0, diffDays(dr.from, last));
   for (const f of [0, 0.5, 1]) { const a = addDays(dr.from, Math.round(span * f)); add(a, addDays(a, n)); }
   return out;

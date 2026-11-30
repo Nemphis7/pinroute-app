@@ -52,7 +52,7 @@ test('Budget & bookings: totals, lines to tap, a budget set', { skip }, async ()
   assert.match(await d.textContent(), /Not in the total yet: 3 flights, 5 transfers, 6 hotels to pick/);
   assert.match(await d.locator('.block', { hasText: 'Hotels' }).textContent(), /Lanta Sand Resort, Koh Lanta.*Chosen.*€240/);
   await d.getByRole('button', { name: 'Set a budget for the trip' }).click();
-  await d.getByLabel('Trip budget in euros, everyone together').fill('3000');
+  await d.getByLabel('Trip budget in EUR, everyone together').fill('3000');
   await d.getByRole('button', { name: 'Save', exact: true }).click();
   await d.getByText('€2,640 left of your €3,000 budget').waitFor();
   assert.equal((await server()).trip.budget, 3000);
