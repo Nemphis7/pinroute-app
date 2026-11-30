@@ -1381,11 +1381,17 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
   box-shadow: var(--sh-2); overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; --keep: 0; --skip: 0;
   transition: transform 260ms var(--ease), opacity 260ms var(--ease), box-shadow var(--fast) var(--ease); }
 .dcard.front { cursor: grab; z-index: 3; animation: rise 260ms var(--ease) both; }
+.dcard.settled { animation: none; }
 .dcard.front:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dcard.drag { transition: none; cursor: grabbing; box-shadow: var(--sh-3); }
-.dcard.fly { opacity: 0; pointer-events: none; }
-.dcard.behind { transform: translateY(calc(var(--d) * 10px)) scale(calc(1 - var(--d) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
+.dcard.fly { pointer-events: none; }
+/* The cards behind move up a place as the top one is dragged away (--p, 0 to 1, set by the swipe), so the next card
+   is already in place, its text fading in, by the time the top one has gone */
+.deck { --p: 0; }
+.dcard.behind { --at: max(0, calc(var(--d) - var(--p))); transform: translateY(calc(var(--at) * 10px)) scale(calc(1 - var(--at) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
+.deck.dragging .dcard { transition: none; }
 .dcard.behind .dbody { opacity: 0; }
+.dcard.behind[style*="--d:1"] .dbody { opacity: calc(var(--p) * 1.4 - 0.4); }
 .dcard.behind[style*="--d:2"] { opacity: 0.6; }
 .poster { position: relative; height: 168px; flex: none; background: var(--paper-2); overflow: hidden; }
 .poster > svg, .poster > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
@@ -1528,4 +1534,47 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .kept-tours { display: grid; gap: var(--s-2); }
 @media (max-width: 480px) { .bprice { min-width: 0; } }
 .bprice:empty { display: none; }
+
+/* ---- feel, after .claude/skills/apple-design. A press answers the moment the finger lands (no 300 ms wait, no grey
+   tap flash), with a small give that is the same everywhere; lifts on hover stay with pointers that can hover, so a
+   tapped card on a phone doesn't stay raised; tracking tightens as type grows; glass turns solid, and sheets arrive
+   from where they sit, unless the system asks for less. */
+button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.trip, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (hover: none) {
+  button.primary:hover, button.next:hover, .seg:hover, .tile > .row.trip:hover, .picks .pick:hover, .dest:hover, .mcell:hover, .fare:hover, .route-opt:hover,
+  button.round.no:hover, button.round.yes:hover { transform: none; }
+  .tile > .row.trip:hover .tile-art svg.scene, .row:hover:not(.sel):not(.hl) .thumb, .dest:hover:not(.on) .dthumb { transform: none; }
+  .fare:hover .fpl { animation: none; }
+  .tile > .row.trip:hover { box-shadow: var(--sh-2); }
+}
+button:not(:disabled):active { transform: scale(0.97); transition-duration: 80ms; }
+button.round:not(:disabled):active { transform: scale(0.92); }
+button.link:not(:disabled):active { transform: none; opacity: 0.6; }
+.am-row:active { background: var(--paper-2); }
+.row:not(:disabled):active, .route-opt:not(:disabled):active, .pi-main:not(:disabled):active { transform: scale(0.985); }
+.dest:active, .fare:active, .mcell:active, .picks .pick:active, .tile > .row.trip:not(:disabled):active { transform: scale(0.98); transition-duration: 80ms; }
+.seg:not(:disabled):active { transform: scale(0.96); }
+
+.dname, .lh-text h2, .banner.art h3, .pp, .bl-head h2, .pday-date b, .price, .quote .qprice { letter-spacing: -0.01em; }
+.hero h1, .stop-hero h2, .btotal b { letter-spacing: -0.015em; }
+.small, .tab.bottom { letter-spacing: 0.01em; }
+
+/* A dialog arrives once (planner.js marks it), rising from the bottom on a phone, where it fills the screen */
+.am-wrap.opening { animation: fade 200ms var(--ease) both; }
+.am-wrap.opening > .am-box { animation: sheet-in 320ms var(--ease) both; }
+@keyframes sheet-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
+@media (max-width: 640px) { .am-wrap.opening > .am-box { animation-name: sheet-up; } }
+@keyframes sheet-up { from { transform: translateY(32px); opacity: 0.4; } }
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active, button.round:not(:disabled):active, .row:not(:disabled):active, .route-opt:not(:disabled):active, .pi-main:not(:disabled):active,
+  .dest:active, .fare:active, .mcell:active, .picks .pick:active, .tile > .row.trip:not(:disabled):active, .seg:not(:disabled):active { transform: none; filter: brightness(0.94); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+  .stepnav { background: var(--paper); }
+  .stage-btn, .stage-cap { background: var(--paper); }
+  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero .pring, .tile .row-acts .icon,
+  .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
+}
 .acts .leg-sites { flex-basis: 100%; margin: 0; }

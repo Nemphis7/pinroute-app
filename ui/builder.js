@@ -7,6 +7,7 @@
 import { Plane, Ship, Car, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural } from './dom.js';
+import { tracker } from './motion.js';
 
 const B = { on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -463,17 +464,37 @@ function zoom(f, cx, cy) {
 let dragged = false;
 function wireGestures() {
   const P = new Map();
-  let start = null;
+  let start = null, glide = 0;
+  const v = tracker();
+  const stopGlide = () => { cancelAnimationFrame(glide); glide = 0; };
+  // Let go while moving, and the map carries on and slows as a scrolled page does (the same deceleration as project())
+  const coast = ({ x: vx, y: vy }) => {
+    if (reduced() || Math.hypot(vx, vy) < 120 || !B.vb) return;
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(64, now - last); last = now;
+      const r = B.el.getBoundingClientRect(), k = B.vb.w / (r.width || 1);
+      apply({ ...B.vb, x: B.vb.x - (vx * dt / 1000) * k, y: B.vb.y - (vy * dt / 1000) * k });
+      const f = 0.998 ** dt; vx *= f; vy *= f;
+      glide = Math.hypot(vx, vy) > 12 ? requestAnimationFrame(step) : 0;
+    };
+    glide = requestAnimationFrame(step);
+  };
   const toMap = (e) => { const r = B.el.getBoundingClientRect(); return [B.vb.x + ((e.clientX - r.left) / r.width) * B.vb.w, B.vb.y + ((e.clientY - r.top) / r.height) * B.vb.h]; };
   B.wrap.addEventListener('pointerdown', (e) => {
     if (!B.vb) return;
+    const gliding = !!glide;
+    stopGlide();                                     // a finger on a moving map stops it there
+    v.reset(); v.add(e);
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
     start = { vb: { ...B.vb }, pts: new Map([...P].map(([k, v]) => [k, { ...v }])) };
-    dragged = false;
+    dragged = gliding;                               // caught: it follows the finger from there, and is no tap on what is under it
+    if (gliding) B.wrap.setPointerCapture?.(e.pointerId);
   });
   B.wrap.addEventListener('pointermove', (e) => {
     if (!P.has(e.pointerId) || !start) return;
     P.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (P.size === 1) v.add(e);
     const r = B.el.getBoundingClientRect(), k = start.vb.w / (r.width || 1);
     const [a, b] = [...P.values()], [a0, b0] = [...start.pts.values()];
     if (P.size === 1 && a0) {
@@ -488,10 +509,15 @@ function wireGestures() {
       B.vb = start.vb; zoom(f, ...toMap({ clientX: (a0.x + b0.x) / 2, clientY: (a0.y + b0.y) / 2 }));
     }
   });
-  const up = (e) => { P.delete(e.pointerId); if (!P.size) { start = null; setTimeout(() => { dragged = false; }, 0); } else start = { vb: { ...B.vb }, pts: new Map([...P].map(([k, v]) => [k, { ...v }])) }; };
+  const up = (e) => {
+    const was = P.size, moved = dragged;
+    P.delete(e.pointerId);
+    if (!P.size) { start = null; setTimeout(() => { dragged = false; }, 0); if (was === 1 && moved && e.type === 'pointerup') coast(v.velocity(e.timeStamp)); }
+    else { v.reset(); start = { vb: { ...B.vb }, pts: new Map([...P].map(([k, v]) => [k, { ...v }])) }; }
+  };
   B.wrap.addEventListener('pointerup', up);
   B.wrap.addEventListener('pointercancel', up);
-  B.wrap.addEventListener('wheel', (e) => { if (!B.vb) return; e.preventDefault(); zoom(e.deltaY > 0 ? 1.15 : 0.87, ...toMap(e)); }, { passive: false });
+  B.wrap.addEventListener('wheel', (e) => { if (!B.vb) return; e.preventDefault(); stopGlide(); zoom(e.deltaY > 0 ? 1.15 : 0.87, ...toMap(e)); }, { passive: false });
   B.wrap.addEventListener('click', () => { if (!dragged && B.sel != null) { B.sel = null; render(); } });
 }
 function focusStop(i) {
