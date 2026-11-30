@@ -2,6 +2,7 @@
 // (Pinroute converts nothing: a trip priced in euros and baht shows both), per person, what is booked already and
 // what still has no price because nothing is picked yet. Worked out from the trip view, so it follows every change.
 import { z } from 'zod';
+import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
@@ -107,7 +108,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional(),
       price: z.number().nonnegative().max(1e6).optional().describe('Total for all travellers'),
       currency: CURRENCY.optional(),
-      link: z.string().url().max(2000).optional(),
+      link: webLink().optional(),
       booked: z.boolean().optional(),
       confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
       note: z.string().max(120).optional(),

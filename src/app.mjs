@@ -27,6 +27,7 @@ import * as costs from './budget.mjs';
 import { applyFilters, sortFares, dedupe, facets } from './flightfilter.mjs';
 import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
+import { webLink } from './links.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -424,7 +425,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       summary: z.string().min(1).max(200).describe('One line: airline, flight numbers, times'),
       price: z.number().nonnegative().max(1e6).describe('Total for all travellers'),
       currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code'),
-      link: z.string().url().max(2000).optional(),
+      link: webLink().optional(),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
     },
     annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: false },
@@ -1235,7 +1236,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     out: z.string().max(160).optional().describe('Outbound flight: numbers and times, e.g. "QR 70, 21:10 FRA → 13:40 SGN"'),
     back: z.string().max(160).optional().describe('Flight home: numbers and times'),
     stops: z.number().int().min(0).max(6).optional().describe('Most changes in either direction'),
-    link: z.string().url().max(2000).optional().describe('The booking link the site gave; left out, the Book button opens the same search on the site'),
+    link: webLink().optional().describe('The booking link the site gave; left out, the Book button opens the same search on the site'),
     source: z.string().min(1).max(40).describe('Where the fare was found, e.g. the airline or Trip.com'),
   });
 
@@ -1634,8 +1635,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     kind: z.enum(['food', 'drink', 'beach', 'view', 'activity', 'stay', 'shop', 'other']),
     why: z.string().min(1).max(300).describe('What locals or recent visitors say, in one or two sentences'),
     area: z.string().max(80).optional(),
-    source_url: z.string().url().max(2000).describe('The post, thread or article the pick comes from'),
-    book_url: z.string().url().max(2000).optional().describe('For a tour or ticket: where to book it, e.g. its GetYourGuide or Klook link from find_activities'),
+    source_url: webLink().describe('The post, thread or article the pick comes from'),
+    book_url: webLink().optional().describe('For a tour or ticket: where to book it, e.g. its GetYourGuide or Klook link from find_activities'),
     price_from: z.number().nonnegative().max(100000).optional(),
     currency: CURRENCY.optional(),
     date: DATE.optional().describe('For a tour or ticket the traveller plans on a set day: that day, so it shows in their calendar'),
@@ -1720,7 +1721,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     inputSchema: {
       key: ANSWER_KEY.describe('The key named in the planner\'s message'),
       answer: z.string().min(1).max(6000),
-      links: z.array(z.object({ title: z.string().min(1).max(120), url: z.string().url().max(500).refine((u) => /^https?:\/\//.test(u), 'An http or https link') })).max(12).optional()
+      links: z.array(z.object({ title: z.string().min(1).max(120), url: webLink(500) })).max(12).optional()
         .describe('Booking pages, timetables or sources the answer mentions'),
     },
     annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true },

@@ -8,6 +8,7 @@
 // - BOOKING_LINK_TEMPLATE: a tracking link from an affiliate network (CJ, CityAds, ...) with {url} where the
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
+import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
 
@@ -175,7 +176,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       name: z.string().min(1).max(120),
       price: z.number().nonnegative().max(1e6).optional().describe('Total for all nights and rooms'),
       currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional(),
-      link: z.string().url().max(2000).optional(),
+      link: webLink().optional(),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. Booking.com'),
       booked: z.boolean().optional(),
       note: z.string().max(120).optional().describe('e.g. a booking reference, free cancellation until, breakfast included'),
