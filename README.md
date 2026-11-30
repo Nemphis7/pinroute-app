@@ -98,7 +98,8 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `ADOPT_LOCAL_DATA` | `true` for one sign-in: the first signed-in person with no trips takes over the ones saved before sign-in. Remove it afterwards. |
 | `MOVE_ACCOUNT` | `<old account id>:<new account id>`, for one deploy: moves a person's trips, picks, draft and answers to their new account id after the sign-in service changes (WorkOS Staging to Production gives everyone new ids). The log says what moved; remove it afterwards. |
 | `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Only for sign-in services that don't put the MCP address in the token's audience, or don't publish their keys in discovery. |
-| `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns them off). They sit on the same volume, so also switch on Railway's volume backups (the volume → **Backups**) to survive losing the volume. |
+| `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns them off). They sit on the same volume, so they don't help if the volume is lost: set the `BACKUP_S3_*` variables below as well. |
+| `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | An S3-compatible bucket (a Railway Bucket works) for the off-volume copy: each day's backup is gzipped and uploaded over https, and the last `BACKUP_OFFSITE_DAYS` (default 14) kept. `BACKUP_S3_REGION` (default `auto`), `BACKUP_S3_PATH_STYLE=1` for stores that need path-style addresses. Unset = no off-volume copy. |
 | `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
 | `DATA_DIR`, `HOST`, `ALLOWED_HOSTS`, `PORT` | Set by themselves on Railway. Elsewhere: `HOST=0.0.0.0`, your domain in `ALLOWED_HOSTS`, and `DATA_DIR` on a disk that persists. |
 
@@ -185,7 +186,21 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 **Data:**
 - Everything lives in `pinroute.db` on the volume.
 - Version 0.1's `store.json` is imported automatically, then kept as `store.json.imported`.
-- Copy `pinroute.db` now and then, or use Railway's volume backups.
+- Backups: see below.
+
+**Backups:** the app copies its database every day to `<volume>/backups` (7 days) and, when the `BACKUP_S3_*` variables
+are set, to a private bucket (14 days), which is what survives losing the volume (Railway's own volume backups need
+the Pro plan). On Railway, create a Bucket in the project, then on the service set
+`BACKUP_S3_ENDPOINT=${{<bucket>.ENDPOINT}}`, `BACKUP_S3_BUCKET=${{<bucket>.BUCKET}}`,
+`BACKUP_S3_ACCESS_KEY_ID=${{<bucket>.ACCESS_KEY_ID}}`, `BACKUP_S3_SECRET_ACCESS_KEY=${{<bucket>.SECRET_ACCESS_KEY}}`.
+Cost: $0.015 per GB-month, operations and egress free; with a small database, cents a year. The log says
+"Off-volume backup saved" once a day.
+
+**Restore** (from your computer, with the Railway CLI linked to the project):
+1. `railway run node scripts/restore-backup.mjs list` shows the copies; `railway run node scripts/restore-backup.mjs get pinroute-2026-11-30.db.gz restored.db` downloads one (the newest if no name) and checks it (`integrity ok, N trips`).
+2. Stop writes: in Railway, scale the service down or remove it from deploys, then put the file on the volume as `pinroute.db`
+   (`railway ssh`, or a one-off service with the volume mounted), deleting any `pinroute.db-wal` and `pinroute.db-shm` beside it.
+3. Start the service again and open the status page.
 
 ## Public pages
 
