@@ -73,3 +73,22 @@ test('a one-stop option can be kept, and a train hop reads Train in the preview'
   await frame().getByRole('button', { name: 'Keep this route' }).click();
   await frame().getByText('Where to stay').first().waitFor();
 });
+
+test('a trip from home by train opens on the first place to stay, with its two train legs listed', { skip }, async () => {
+  const MUC = { place: 'Munich', nights: 0, lat: 48.1351, lon: 11.582 };
+  const t = await call('create_trip', { name: 'Vienna weekend', start: START, adults: 2, stops: [MUC, { place: 'Vienna', nights: 2, airport: 'VIE', lat: 48.2082, lon: 16.3738 }, MUC] });
+  await open(t.trip.id);
+  await frame().getByText('Things to do in Vienna').first().waitFor();
+  assert.equal(await frame().getByText(/Train · /).count(), 2);
+});
+
+test('a weekend flight search is one line once fares are in, and Edit search opens the whole card', { skip }, async () => {
+  await call('plan_new_trip', { reset: true, adults: 2, home_airports: ['MUC'], free_from: addDays(START, 20), free_until: addDays(START, 40), min_nights: 2, max_nights: 3, compare: ['Portugal'], step: 'flights' });
+  await call('save_flight_deals', { country: 'Portugal', deals: [{ from: 'MUC', to: 'LIS', depart: addDays(START, 20), return: addDays(START, 22), price: 579, currency: 'EUR', adults: 2, airline: 'TAP Portugal', source: 'Kiwi.com', stops: 0 }] });
+  await page.evaluate(([u]) => { document.querySelector('#planner')?.remove(); return window.startHost(u, {}, 'light', { inline: [760, 420], full: [1100, 900], tool: 'plan_new_trip' }); }, [srv.url]);
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('.fsearch.fs-sum').waitFor();
+  assert.equal(await frame().locator('.fs-go').count(), 0);
+  await frame().getByRole('button', { name: 'Edit search' }).click();
+  await frame().locator('.fs-go').waitFor();
+});
