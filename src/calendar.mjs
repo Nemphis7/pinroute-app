@@ -6,6 +6,7 @@
 // Times are "floating": 21:10 is 21:10 wherever the phone is, which is how tickets give them (local at each airport).
 // A trip gets a secret link (calendar_link): calendar apps subscribe to it and pick up changes by themselves.
 import { createHash, randomBytes } from 'node:crypto';
+import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
 
@@ -66,7 +67,7 @@ function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location,
   if (location) lines.push(`LOCATION:${esc(location)}`);
   if (geo && Number.isFinite(geo.lat) && Number.isFinite(geo.lon)) lines.push(`GEO:${geo.lat.toFixed(5)};${geo.lon.toFixed(5)}`);
   if (description) lines.push(`DESCRIPTION:${esc(description)}`);
-  if (url && /^https?:\/\//.test(url)) lines.push(`URL:${url}`);
+  if (isWebLink(url)) lines.push(`URL:${url}`);
   lines.push('END:VEVENT');
 }
 

@@ -116,3 +116,28 @@ test('the status page says sign-in is on', async () => {
   assert.match(t, /Address for Claude: https:\/\/127\.0\.0\.1:\d+\/mcp\n/);
   assert.doesNotMatch(t, /ignored-when-sign-in-is-on/);
 });
+
+// Every tool that takes a trip id, called by someone else with that trip's id: none may change it or show it
+test('no tool lets one person read or change another person\'s trip', async () => {
+  const ana = await connect(srv.url, await token('user_ana2'));
+  const ben = await connect(srv.url, await token('user_ben2'));
+  const t = (await ana.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Ana secret trip' } })).structuredContent.trip;
+  const before = JSON.stringify((await ana.callTool({ name: 'open_planner', arguments: { trip_id: t.id } })).structuredContent.trip);
+  const { tools } = await ben.listTools();
+  const withTrip = tools.filter((x) => x.inputSchema?.properties?.trip_id);
+  assert.ok(withTrip.length >= 10, `only ${withTrip.length} tools take a trip id`);
+  // Plausible values for whatever else a tool asks for, so a call gets past the input check to the ownership check
+  const guess = (k, p) => (p.enum ? p.enum[0] : p.type === 'boolean' ? true : p.type === 'number' || p.type === 'integer' ? 1
+    : p.type === 'array' ? [] : p.type === 'object' ? {} : /date|start/.test(k) ? THAILAND_TRIP.start : k === 'leg_key' ? KBV_BKK : /url|link/.test(k) ? 'https://example.com' : 'x');
+  for (const tool of withTrip) {
+    const props = tool.inputSchema.properties;
+    const args = { trip_id: t.id };
+    for (const k of tool.inputSchema.required || []) if (k !== 'trip_id') args[k] = guess(k, props[k]);
+    const r = await ben.callTool({ name: tool.name, arguments: args });
+    assert.doesNotMatch(JSON.stringify(r), /Ana secret trip/, `${tool.name} showed someone else's trip`);
+  }
+  const after_ = (await ana.callTool({ name: 'open_planner', arguments: { trip_id: t.id } })).structuredContent.trip;
+  assert.ok(after_, 'the trip still exists');
+  assert.equal(JSON.stringify(after_), before, 'the trip is unchanged');
+  await ana.close(); await ben.close();
+});

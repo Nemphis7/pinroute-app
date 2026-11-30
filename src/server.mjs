@@ -15,6 +15,7 @@ import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { scheduleBackups } from './backup.mjs';
+import { makeLimiter, limits as rateLimits } from './ratelimit.mjs';
 
 // On Railway (it sets RAILWAY_PROJECT_ID) the server listens on all interfaces and accepts its public domain by itself
 const onRailway = (env) => !!(env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT_NAME);
@@ -30,6 +31,25 @@ export function createApp(env = process.env) {
   const named = env.PUBLIC_URL ? [new URL(env.PUBLIC_URL).hostname] : [];
   const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named].map((s) => s.trim()).filter(Boolean))];
   const app = createMcpExpressApp(local ? { host } : { host, ...(allowed.length ? { allowedHosts: allowed } : {}) });
+  app.disable('x-powered-by');
+  // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
+  if (onRailway(env)) app.set('trust proxy', 1);
+  // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,
+  // nothing may frame them, and no address leaks to the sites people go on to.
+  app.use((req, res, next) => {
+    res.set({
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      ...(local ? {} : { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }),
+    });
+    next();
+  });
+  const rate = rateLimits(env);
+  const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
+  const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Pinroute. Try again in ${wait} seconds.`));
   // With sign-in, the address is /mcp for everyone. Without it, a long random MCP_SECRET in the path keeps strangers
   // out: the URL itself is the password.
   const path = !auth && env.MCP_SECRET ? `/mcp/${env.MCP_SECRET}` : '/mcp';
@@ -38,6 +58,8 @@ export function createApp(env = process.env) {
 
   app.post(path, async (req, res) => {
     try {
+      const busy = perAddress(req.ip || 'unknown');
+      if (busy) return tooMany(res, busy);
       let owner = auth ? null : LOCAL;               // null: not signed in, only the open tools work
       if (auth) {
         const token = bearer(req);
@@ -49,6 +71,8 @@ export function createApp(env = process.env) {
           }
         }
         if (!owner && needsSignIn(req.body)) return unauthorized(res);
+        const wait = owner ? perAccount(owner) : 0;
+        if (wait) return tooMany(res, wait);
       }
       const server = buildServer({ owner, env });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
