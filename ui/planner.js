@@ -1091,7 +1091,7 @@ function ticket(c) {
 // ---- ferries, buses and trains: where to book the leg (12Go, Omio, Rome2Rio), the ways Claude worked out, the one picked
 // Driving yourself (own or rental car): the drive and its time, nothing to book
 function selfDriveBlock(l) {
-  return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, with stops more` : ''}. Nothing to book.`),
+  return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
     h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its road legs are to book again.') }, 'Not driving myself'))];
 }
 function transferBlock(l) {
