@@ -91,7 +91,7 @@ export function siteCompare(list, { active, pick }) {
     if (!by.has(k) || dealPPeur(x) < dealPPeur(by.get(k))) by.set(k, x);
   }
   if (by.size < 2) return null;
-  const rows = [...by.entries()].sort((a, b) => dealPP(a[1]) - dealPP(b[1]));
+  const rows = [...by.entries()].sort((a, b) => dealPPeur(a[1]) - dealPPeur(b[1]));
   const lo = dealPP(rows[0][1]), hi = Math.max(...rows.map(([, x]) => dealPP(x)));
   return h('section', { class: 'site-cmp', 'aria-label': 'Cheapest fare on each site' },
     h('p', { class: 'small', text: active ? 'Showing one site\'s fares. Tap it again for all.' : 'Cheapest on each site, per person. Tap one to see only its fares.' }),

@@ -399,7 +399,7 @@ function bestDeal(rows) {
     const best = pool.slice().sort((a, b) => dealScore(r.d, a) - dealScore(r.d, b) || dealPPeur(a) - dealPPeur(b))[0];
     return best ? { ...r, best, wished: wished.length > 0 } : null;
   }).filter(Boolean);
-  return picks.sort((a, b) => (b.wished - a.wished) || dealScore(a.d, a.best) - dealScore(b.d, b.best) || dealPP(a.best) - dealPP(b.best))[0] || null;
+  return picks.sort((a, b) => (b.wished - a.wished) || dealScore(a.d, a.best) - dealScore(b.d, b.best) || dealPPeur(a.best) - dealPPeur(b.best))[0] || null;
 }
 
 // One page for the whole search: a search card (from, to, when, the sites to search and one Find flights), then every
@@ -456,7 +456,7 @@ function results(rows, scanning) {
   const dated = pool.filter(({ x }) => (!out || x.depart === out) && (!back || x.return === back));
   if (N.site && !dated.some(({ x }) => key(x) === N.site)) N.site = null;
   const list = dated.filter(({ x }) => !N.site || key(x) === N.site)
-    .sort((a, b) => (b.x.fits ? 1 : 0) - (a.x.fits ? 1 : 0) || wish(b) - wish(a) || sortKey[N.sort](a) - sortKey[N.sort](b) || dealPP(a.x) - dealPP(b.x));
+    .sort((a, b) => (b.x.fits ? 1 : 0) - (a.x.fits ? 1 : 0) || wish(b) - wish(a) || sortKey[N.sort](a) - sortKey[N.sort](b) || dealPPeur(a.x) - dealPPeur(b.x));
   const cheapest = list.filter(({ x }) => x.fits).reduce((m, y) => (!m || dealPPeur(y.x) < dealPPeur(m.x) ? y : m), null);
   const sites = new Set(dated.map(({ x }) => key(x)));
   const one = inCountry.length === 1 ? inCountry[0] : null;
@@ -726,7 +726,7 @@ function seasonStep() {
   const all = N.deals[d.id] || [], monthly = N.monthly[d.id] || {};
   const cheapest = (mo) => monthly[mo.ym] || all.filter((x) => x.depart.startsWith(mo.ym)).sort((a, b) => dealPPeur(a) - dealPPeur(b))[0] || null;
   const priced = ms.filter(cheapest);
-  const byPrice = (a, b) => dealPP(cheapest(a)) - dealPP(cheapest(b));
+  const byPrice = (a, b) => dealPPeur(cheapest(a)) - dealPPeur(cheapest(b));
   const best = priced.filter((mo) => d.months[mo.m] === 'G').sort(byPrice)[0] || priced.filter((mo) => d.months[mo.m] === 'o').sort(byPrice)[0] || null;
   const off = offSeason(d, priced, best, cheapest);
   const scanning = check.some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading';
@@ -774,7 +774,7 @@ function seasonStep() {
 function offSeason(d, priced, best, cheapest) {
   if (!best) return null;
   const base = dealPP(cheapest(best)), cur = cheapest(best).currency;
-  const mo = priced.filter((x) => x !== best && d.months[x.m] !== 'G' && cheapest(x).currency === cur).sort((a, b) => dealPP(cheapest(a)) - dealPP(cheapest(b)))[0];
+  const mo = priced.filter((x) => x !== best && d.months[x.m] !== 'G' && cheapest(x).currency === cur).sort((a, b) => dealPPeur(cheapest(a)) - dealPPeur(cheapest(b)))[0];
   if (!mo) return null;
   const x = cheapest(mo), save = base - dealPP(x);
   return save >= Math.max(20, base * 0.1) ? { mo, x, save } : null;

@@ -322,7 +322,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       stops: z.array(stopSchema).min(1).max(20).optional(),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
       budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
-      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the trip\'s current one when left out'),
+      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
   }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, budget: target, budget_currency }) => {
@@ -331,6 +331,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (stops) next.stops = resolveStops(stops);
     if (stops && keep_route) next.options = keepRoute(t);
+    if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     return viewResult(store.putTrip(owner, next));
   }));

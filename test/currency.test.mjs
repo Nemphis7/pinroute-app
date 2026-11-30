@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect } from './helpers.mjs';
 import { dealRatio, dealPPeur } from '../src/discover.mjs';
+import { tripBudget } from '../src/budget.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(undefined, { FLIGHT_PROVIDER: '' }); client = await connect(srv.url); });
@@ -31,7 +32,17 @@ test('the trip budget counts in its own currency', async () => {
   assert.match(r.content[0].text, /Budget USD 9,000: USD 6,000 left/);
   assert.equal(r.structuredContent.budget.target.currency, 'USD');
   assert.equal(r.structuredContent.budget.target.left, 6000);
-  // A budget set without a currency on a trip priced in dollars follows the dollars
+  // A new amount keeps the budget's currency; a currency alone changes it
   const u = await call('update_trip', { trip_id: id, budget: 5000 });
   assert.match(u.content[0].text, /USD 2,000 left/);
+  const g = await call('update_trip', { trip_id: id, budget_currency: 'gbp' });
+  assert.equal(g.structuredContent.budget.target.currency, 'GBP');
+  assert.equal(g.structuredContent.budget.target.left, 5000, 'nothing is priced in pounds yet');
+});
+
+test('a trip with no budget offers the currency most of it is priced in, euros on a tie', () => {
+  const leg = (c, p) => ({ key: c + p, mode: 'road', fromName: 'A', toName: 'B', chosen: { price: p, currency: c } });
+  assert.equal(tripBudget({ legs: [leg('USD', 10), leg('USD', 20), leg('EUR', 5)] }).currency, 'USD');
+  assert.equal(tripBudget({ legs: [leg('USD', 10), leg('EUR', 5)] }).currency, 'EUR');
+  assert.equal(tripBudget({}).currency, 'EUR');
 });
