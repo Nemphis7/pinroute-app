@@ -21,32 +21,80 @@ export function timeSaid(words) {
   return null;
 }
 
+// The minutes in "HH:MM" (a time said in words works too: "20:15 LIS"), or null
+const mins = (t) => { const m = /([01]?\d|2[0-3])[:.]([0-5]\d)/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+// The latest a part of the day can still start after landing (ready = landing + the way to the hotel), and the earliest
+// the leaving day's parts can end before the way to the airport or station begins
+const START_BY = { morning: 600, afternoon: 930, evening: 1290 }, END_AT = { morning: 630, afternoon: 900, evening: 1200 };
+const FLIGHT_IN = 90, FLIGHT_OUT = 180, GROUND_IN = 30, GROUND_OUT = 60;
+// The times in a flight or ride summary: "TAP Air Portugal TP 555, 17:30 MUC → 20:15 LIS" leaves at 17:30 and lands at 20:15
+export function timesOf(summary) {
+  const t = String(summary || '');
+  const pair = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);
+  if (pair) return { dep: `${pair[1]}:${pair[2]}`, arr: `${pair[3]}:${pair[4]}` };
+  const one = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:h\b|hrs?\b|min|EUR|USD|GBP|€|\$|£))/.exec(t);
+  return one ? { dep: `${one[1]}:${one[2]}`, arr: null } : null;
+}
+// A day trip is one outing that takes a whole day (the pick says so, or its name does)
+export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
+const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours', 'visit', 'museum', 'palace', 'castle', 'tower', 'island', 'islands', 'market', 'church', 'with', 'from', 'trip']);
+const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
+// A booked ticket that is the same outing as a kept pick: they share the place it is at or a distinctive word
+const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
+
 // stop: { arrive, depart, nights }; picks as saved; next: where the trip goes after, for the leaving day.
 // fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Pinroute.
-export function planDays(stop, picks = [], { next = null, fixed = [] } = {}) {
+// arriveAt / leaveAt: when the way in lands and the way out leaves ("20:15"), with arriveBy / leaveBy 'flight' or
+// 'ground': the arrival day and the leaving day have as much of them as is left (a 20:15 landing has no afternoon).
+export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight' } = {}) {
   if (!stop?.nights || !stop.arrive) return null;
   const n = stop.nights;
   const days = Array.from({ length: n + 1 }, (_, i) => {
     const date = addDays(stop.arrive, i);
-    const open = i === 0 ? ['afternoon', 'evening'] : i === n ? ['morning'] : SLOTS;
-    return { date, i, open, tag: i === 0 ? 'Arrive' : i === n ? (next ? `Leave for ${next}` : 'Leave') : null, slots: { morning: [], afternoon: [], evening: [] } };
+    let open = i === 0 ? ['afternoon', 'evening'] : i === n ? ['morning'] : SLOTS;
+    const lands = i === 0 ? mins(arriveAt) : null, leaves = i === n ? mins(leaveAt) : null;
+    if (lands != null) { const ready = lands + (arriveBy === 'flight' ? FLIGHT_IN : GROUND_IN); open = SLOTS.filter((s) => ready <= START_BY[s]); }
+    if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = SLOTS.filter((s) => by >= END_AT[s]); }
+    const at = i === 0 ? hhmm(arriveAt) : i === n ? hhmm(leaveAt) : null;
+    const tag = i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : 'Arrive')
+      : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : ''}` : null;
+    return { date, i, open, tag, slots: { morning: [], afternoon: [], evening: [] } };
   });
   const kept = picks.filter((p) => p.status === 'keep' && p.kind !== 'stay');
   const load = (d) => SLOTS.reduce((a, s) => a + d.slots[s].length, 0);
+  const covered = new Set();
   for (const a of fixed) {
     const d = a.date && days.find((x) => x.date === a.date);
     if (!d) continue;
-    const slot = slotAt(a.time) || d.open.find((s) => s !== 'evening') || d.open[0];
-    d.slots[slot].push({ ...a, kind: 'ticket', fixed: true, pinned: true, slot });
+    const slot = slotAt(a.time) || d.open.find((s) => s !== 'evening') || d.open[0] || 'morning';
+    // A kept day trip that is this booked outing is one plan, the ticket's: the day is its day
+    const same = kept.filter((p) => !p.date && isDayTrip(p) && sameOuting(p, a, stop.place));
+    same.forEach((p) => covered.add(p.name));
+    d.slots[slot].push({ ...a, kind: 'ticket', fixed: true, pinned: true, slot, ...(same.length ? { covers: same.map((p) => p.name) } : {}) });
+    if (same.length) d.open = d.open.filter((s) => s === slot || (s === 'evening'));
   }
   const rest = [];
-  for (const p of kept) {
+  for (const p of kept.filter((q) => !covered.has(q.name))) {
     const d = p.date && days.find((x) => x.date === p.date);
     if (!d) { rest.push(p); continue; }
-    const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0];
-    d.slots[slot].push({ ...p, pinned: true, slot });
+    const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
+    const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
+    if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
+    d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}) });
+  }
+  // A day trip takes the morning and the afternoon of one free day, never the day of arrival or leaving when another is free
+  const placedTrips = new Set();
+  for (const p of rest.filter(isDayTrip)) {
+    const free = days.filter((d) => d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length);
+    const d = free.find((x) => x.i > 0 && x.i < n) || free[0];
+    if (!d) continue;
+    d.slots.morning.push({ ...p, pinned: false, slot: 'morning', wholeDay: true });
+    d.open = d.open.filter((s) => s !== 'afternoon');
+    placedTrips.add(p);
   }
   for (const p of rest) {
+    if (placedTrips.has(p)) continue;
     const said = timeSaid(`${p.why || ''} ${p.name || ''}`);
     const kindSuits = SUITS[p.kind] || SUITS.other;
     const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
@@ -58,6 +106,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [] } = {}) {
       const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
       if (!best || score < best.score) best = { d, s, score };
     }
+    if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick
     best.d.slots[best.s].push({ ...p, pinned: false, slot: best.s });
   }
   return days;
