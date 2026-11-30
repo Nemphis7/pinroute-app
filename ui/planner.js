@@ -241,16 +241,20 @@ function tripWhen() {
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
 const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!l.booked);
-// What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks
+// What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
+// A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
-  const done = V.legs.filter(settled).length, all = V.legs.length || 1, f = done / all;
+  const open = unplanned() ? 1 : 0;
+  const ready = V.legs.filter(settled).length, legs = V.legs.length;
+  const done = ready, all = (legs + open) || 1, f = done / all;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
   const chip = (ic, a, b, label) => h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` }));
-  return [h('span', { class: 'pring', title: `${done} of ${all} legs settled` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    h('span', { class: 'plabel' }, h('b', { text: done === all ? 'All settled' : `${all - done} to settle` }), h('span', { class: 'small', text: `${done} of ${all} legs ready` })),
+  const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
+  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
+    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs ready` })),
     h('span', { class: 'pchips' },
       fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen') : null,
       tr.length ? chip(Ship, tr.filter(settled).length, tr.length, 'Ferries and drives booked') : null,
