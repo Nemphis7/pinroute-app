@@ -1,6 +1,6 @@
 // Dates and legs of a trip, worked out the same way Pinroute does.
 import { airport, km } from './geo.mjs';
-import { hopMode, railOnly } from './hop.mjs';
+import { hopMode, railOnly, overlandMode, driveMinutes } from './hop.mjs';
 
 export const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -48,9 +48,12 @@ export function legs(trip) {
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
-    const mode = hopMode(a, b, dist);
+    const route = `leg|${a.iata || a.place}|${b.iata || b.place}`;
+    // A hop the traveller moved to the ground (trip.modes, by hop): a long leg Pinroute would fly, by train, ferry or road
+    const mode = trip.modes?.[route] ? overlandMode(a, b, dist) : hopMode(a, b, dist);
     const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
-    const leg = { key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }) };
+    const leg = { key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }),
+      ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist) }), ...(mode === 'road' && trip.selfDrive && { selfDrive: true }), ...(trip.modes?.[route] && { overland: true }) };
     out.push(mode === 'flight' ? withAccess(leg, a, b) : leg);
   }
   const last = rows[rows.length - 1];

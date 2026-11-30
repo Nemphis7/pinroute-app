@@ -4,7 +4,7 @@
 // A flight when the hop is long and has an airport at both ends; a ferry to or from an island; a train between two
 // places on the same fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to
 // about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a
-// place no road reaches (Aguas Calientes, below Machu Picchu); else the road.
+// place no road reaches (a traveller can also switch a leg to the road or rail: `trip.modes` in trips.mjs) (Aguas Calientes, below Machu Picchu); else the road.
 
 // Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
 const RAIL = {
@@ -14,7 +14,8 @@ const RAIL = {
   eu: {
     in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
     // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
-    out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4]],
+    // Islands whose railways don't link the places a traveller goes between (Mallorca's only line runs Palma to Inca)
+    out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4], [38.5, 1, 40.2, 4.5], [41.3, 8.5, 43.1, 9.6], [38.8, 8.1, 41.3, 9.9], [34.4, 32, 35.8, 34.8]],
   },
 };
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
@@ -42,3 +43,13 @@ export function hopMode(a, b, dist) {
   if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
   return fly ? 'flight' : 'road';
 }
+
+// A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island, else the road
+export function overlandMode(a, b, dist) {
+  if (a.island || b.island) return 'ferry';
+  if (railOnly(a) || railOnly(b)) return 'train';
+  const rail = railArea(a);
+  return rail && rail === railArea(b) ? 'train' : 'road';
+}
+// About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
+export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);

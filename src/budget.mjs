@@ -44,8 +44,8 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     lines.push({
       kind: l.mode === 'flight' ? 'flight' : 'transfer', key: l.key, date: l.leaves || l.date,
       label: l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`,
-      price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare,
-      state: l.booked ? 'booked' : c ? 'chosen' : 'open',
+      price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare: inFare || (!!l.selfDrive && !c && !paid),
+      state: l.booked ? 'booked' : c || l.selfDrive ? 'chosen' : 'open',
     });
   }
   for (const s of stays) {
