@@ -29,7 +29,7 @@ jobs:
         run: |
           want="Build ${SHA:0:7}"
           for i in $(seq 1 40); do
-            body=$(curl -fsS --max-time 10 "$BASE/" 2>/dev/null || true)
+            body=$(curl -fsSL --max-time 10 "$BASE/" 2>/dev/null || true)
             if echo "$body" | grep -q "$want"; then echo "Live: $want"; exit 0; fi
             echo "Waiting ($i/40): $(echo "$body" | head -1)"; sleep 15
           done
@@ -37,7 +37,7 @@ jobs:
       - name: Status and public pages
         run: |
           for p in / /help /privacy /terms; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
+            code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
             [ "$code" = 200 ] || { echo "::error::$p answered $code"; exit 1; }
           done
       - name: MCP endpoint lists its tools
