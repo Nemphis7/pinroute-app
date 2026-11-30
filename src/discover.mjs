@@ -146,16 +146,21 @@ export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.le
 
 // ---- deals: return fares saved for a country, from Pinroute's own search or from the traveller's flight tools
 export const dealPP = (x) => x.price / Math.max(1, x.adults || 1);
+// Roughly what one unit of a currency is in euros: enough to rate a fare against the typical one and to order fares in
+// mixed currencies, never shown as a price. A currency not listed is not converted (null).
+const EUR_PER = { EUR: 1, GBP: 1.17, USD: 0.92, CAD: 0.67, AUD: 0.6, NZD: 0.55, CHF: 1.05, SEK: 0.09, NOK: 0.087, DKK: 0.134, PLN: 0.23, CZK: 0.04, HUF: 0.0026, RON: 0.2, JPY: 0.0062, CNY: 0.128, HKD: 0.118, SGD: 0.69, THB: 0.027, INR: 0.011, KRW: 0.00068, MXN: 0.05, BRL: 0.17, ZAR: 0.05, AED: 0.25, TRY: 0.027 };
+export const toEur = (n, cur) => (EUR_PER[String(cur || 'EUR').toUpperCase()] != null ? n * EUR_PER[String(cur || 'EUR').toUpperCase()] : null);
+export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
 // Nights away by the calendar: the day the flight leaves to the day the flight home leaves (14 → 30 June is 16 nights),
 // whatever time the flights leave or land. The traveller counts so, and so does every screen and message.
 export const dealNights = (x) => diffDays(x.depart, x.return);
 export const dealFits = (x, draft) => dealNights(x) >= draft.minNights && dealNights(x) <= draft.maxNights;
-export const dealRatio = (x) => (x.currency === 'EUR' && x.km ? dealPP(x) / typicalFare(x.km) : null);
+export const dealRatio = (x) => (x.km && toEur(dealPP(x), x.currency) != null ? toEur(dealPP(x), x.currency) / typicalFare(x.km) : null);
 // The fares for a window, cheapest first; fares outside the trip length go last
 export function dealsFor(list, draft) {
   return (list || []).filter((x) => x.depart >= draft.from && x.depart <= draft.until)
     .map((x) => ({ ...x, fits: dealFits(x, draft) }))
-    .sort((a, b) => (b.fits - a.fits) || dealPP(a) - dealPP(b));
+    .sort((a, b) => (b.fits - a.fits) || dealPPeur(a) - dealPPeur(b));
 }
 
 // ---- times of year that change a trip: a sight worth going for (cherry blossom) or a holiday that fills trains, planes
@@ -214,5 +219,5 @@ export function valuePP(x) {
 }
 // Ranking for the Deal sort and the best deal: the value against a typical fare for the distance; a busy holiday counts
 // against a fare. Lower is better.
-export const dealScore = (d, x) => (x.currency === 'EUR' && x.km ? valuePP(x) / typicalFare(x.km) : valuePP(x) / 1000)
+export const dealScore = (d, x) => (x.km && toEur(1, x.currency) != null ? toEur(valuePP(x), x.currency) / typicalFare(x.km) : valuePP(x) / 1000)
   * (tripEvents(d, x.depart, x.return).some((e) => e.busy) ? 1.1 : 1);

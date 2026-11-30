@@ -78,8 +78,8 @@ function mixedTotals(b) {
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
-  const eur = b.totals.find((t) => t.currency === 'EUR');
-  const share = goal ? Math.min(1, (eur?.total || 0) / Math.max(1, goal.amount)) : 0;
+  const spent = goal ? (b.totals.find((t) => t.currency === goal.currency)?.total || 0) : 0;
+  const share = goal ? Math.min(1, spent / Math.max(1, goal.amount)) : 0;
   const openN = (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
   const head = h('div', { class: 'dhead budget-head' },
     h('span', { class: 'eyebrow', text: 'Budget & bookings' }),
@@ -92,7 +92,7 @@ export function budgetDetail(V, ctx) {
     openN || b.unpriced ? h('p', { class: 'small', text: [openN ? `Not in the total yet: ${[b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`, b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean).join(', ')} to pick.` : null,
       b.unpriced ? `${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : null].filter(Boolean).join(' ') }) : null,
     goal ? h('div', { class: `bbar${goal.over ? ' over' : ''}`, role: 'img', 'aria-label': `${Math.round(share * 100)}% of the budget` }, h('i', { style: `width:${Math.round(share * 100)}%` })) : null,
-    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${money(-goal.left, 'EUR')} over your ${money(goal.amount, 'EUR')} budget` : `${money(goal.left, 'EUR')} left of your ${money(goal.amount, 'EUR')} budget` }) : null,
+    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
     targetForm(V, ctx));
   const sections = Object.entries(KIND).map(([kind, [label, ic]]) => {
     const list = b.lines.filter((x) => x.kind === kind);
@@ -115,17 +115,18 @@ function lineRow(x, ic, onclick) {
     h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.price != null ? money(x.price, x.currency) : x.state === 'open' ? '' : 'no price' })));
 }
 
-// The trip's budget in euros: set, changed or cleared
+// The trip's budget, in the currency of the trip: set, changed or cleared
 function targetForm(V, ctx) {
   const key = 'budget-target';
+  const cur = V.budget?.currency || 'EUR';
   const f = forms[key];
   if (!f?.open) return h('div', { class: 'acts' }, h('button', { class: 'link', id: 'budget-set', onclick: () => { openForm(key, { price: V.trip.budget ?? '' }); render(); } }, V.trip.budget ? 'Change budget' : 'Set a budget for the trip'));
   return h('div', { class: 'bform-row target' },
-    input(key, 'price', 'Trip budget in euros, everyone together', { inputmode: 'decimal' }),
+    input(key, 'price', `Trip budget in ${cur}, everyone together`, { inputmode: 'decimal' }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
         const n = amount(f.price) ?? 0;
-        const r = await ctx.save('update_trip', { trip_id: V.trip.id, budget: n }, n ? `the traveller set the budget for "${V.trip.name}" to €${Math.round(n)}.` : `the traveller cleared the budget for "${V.trip.name}".`);
+        const r = await ctx.save('update_trip', { trip_id: V.trip.id, budget: n, budget_currency: cur }, n ? `the traveller set the budget for "${V.trip.name}" to ${money(n, cur)}.` : `the traveller cleared the budget for "${V.trip.name}".`);
         if (r) { closeForm(key); render(); }
       } }, 'Save'),
       h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Cancel')));

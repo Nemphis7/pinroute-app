@@ -98,6 +98,8 @@ export function movedNote(v) {
 }
 
 const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;
+// An amount in its own currency (£147, US$589, €118), never assumed to be euros
+const cash = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
 const shortDate = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 const cityOf = (a) => String(a?.city || a?.code || '').replace(/\s*\(.*\)\s*$/, '');      // "Hanoi (Soc Son)" → "Hanoi"
 const hhmm = (iso) => String(iso || '').slice(11, 16);
@@ -183,7 +185,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       legs: legList,
       stays: stayList,
       outings,
-      budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults, target: trip.budget || null }),
+      budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults, target: trip.budget || null, targetCurrency: trip.budget ? trip.budgetCurrency || 'EUR' : null }),
       picks,
       // sites: the flight-search connectors the traveller picked on the new-trip planner, for a leg's Find flights to ask Claude
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env),
@@ -297,13 +299,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       adults: z.number().int().min(1).max(9),
       home_airport: IATA.optional().describe('Where the traveller flies from and back to'),
       stops: z.array(stopSchema).min(1).max(20),
-      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, in euros, all travellers'),
+      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
+      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
     },
     annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false },
-  }, mine(async ({ name, start, adults, home_airport, stops, budget: target }) => {
+  }, mine(async ({ name, start, adults, home_airport, stops, budget: target, budget_currency }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const resolved = resolveStops(stops);
-    const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target) } : {}), created: new Date().toISOString() });
+    const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
     const r = viewResult(trip);
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
@@ -322,10 +325,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       stops: z.array(stopSchema).min(1).max(20).optional(),
       route_done: z.boolean().optional().describe('The route is settled as it is, for example one city for a weekend: the planner stops asking for route options'),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
-      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, in euros, all travellers; 0 for none'),
+      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
+      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
-  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, route_done, budget: target }) => {
+  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, route_done, budget: target, budget_currency }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
@@ -333,7 +337,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (stops || route_done) next.routed = true;
     if (route_done === false && !stops) delete next.routed;
     if (stops && keep_route) next.options = keepRoute(t);
-    if (target !== undefined) { if (target > 0) next.budget = Math.round(target); else delete next.budget; }
+    if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
+    if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     return viewResult(store.putTrip(owner, next));
   }));
 
@@ -775,7 +780,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const dealLine = (y) => {
     const x = namedFare(y), dl = dealLabel(dealRatio(x));
     const notes = fareNotes({ id: x.country }, x, draftOf().wishes).map(([, t]) => t).join('; ');
-    return `${eur(dealPP(x))} pp${x.adults > 1 ? ` (${eur(x.price)} for ${x.adults})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${diffDays(x.depart, x.return)} nights), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}${notes ? ` (${notes})` : ''}; deal id ${x.id}`;
+    return `${cash(dealPP(x), x.currency)} pp${x.adults > 1 ? ` (${cash(x.price, x.currency)} for ${x.adults})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${diffDays(x.depart, x.return)} nights), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}${notes ? ` (${notes})` : ''}; deal id ${x.id}`;
   };
 
   // Where a trip to a country can land: its main airport first, then its busiest others with flights abroad
@@ -1419,7 +1424,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const fit = fitToFare({ stops: [], choices: {} }, x);
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: 'EUR' } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${diffDays(x.depart, x.return)} nights, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
@@ -1578,7 +1583,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: 'EUR' } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${fit.total} nights, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`);

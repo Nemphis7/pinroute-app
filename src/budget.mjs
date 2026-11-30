@@ -34,8 +34,8 @@ export function outings(trip) {
 
 const money = (n, c) => `${c} ${Math.round(n).toLocaleString('en-GB')}`;
 
-// view: the trip view's legs, stays and outings; adults; target: the trip's budget in euros, if one was set
-export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null }) {
+// view: the trip view's legs, stays and outings; adults; target: the trip's budget and its currency, if one was set
+export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null, targetCurrency = null }) {
   const lines = [];
   for (const l of legs) {
     const c = l.chosen, paid = l.paid;
@@ -78,9 +78,12 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   };
   // Picked but without a price: the total leaves them out, so it says how many
   const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare).length;
-  const eur = totals.find((t) => t.currency === 'EUR');
-  const goal = target ? { amount: target, currency: 'EUR', left: Math.round(target - (eur?.total || 0)), over: (eur?.total || 0) > target } : null;
-  return { adults: n, totals, lines, open, unpriced, target: goal };
+  // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
+  const dominant = [...totals].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
+  const currency = (targetCurrency || dominant).toUpperCase();
+  const spent = totals.find((t) => t.currency === currency)?.total || 0;
+  const goal = target ? { amount: target, currency, left: Math.round(target - spent), over: spent > target } : null;
+  return { adults: n, totals, lines, open, unpriced, currency, target: goal };
 }
 
 // One line for Claude: "Cost so far: EUR 2,340 (EUR 1,170 per person), EUR 1,800 of it booked. No price yet: 2 hotels."
@@ -89,7 +92,7 @@ export function budgetLine(b) {
   const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
   const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`,
     b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
-  const goal = b.target ? ` Budget ${money(b.target.amount, 'EUR')}: ${b.target.over ? `${money(-b.target.left, 'EUR')} over` : `${money(b.target.left, 'EUR')} left`}.` : '';
+  const goal = b.target ? ` Budget ${money(b.target.amount, b.target.currency)}: ${b.target.over ? `${money(-b.target.left, b.target.currency)} over` : `${money(b.target.left, b.target.currency)} left`}.` : '';
   if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line
   return ` Cost so far: ${parts.join(' + ')}.${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
 }
