@@ -23,10 +23,10 @@ export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360 } = {})
   let coords = known.map((s) => [s.lon, s.lat]);
   const lons = coords.map((c) => c[0]), lats = coords.map((c) => c[1]);
   const span = Math.max(Math.max(...lons) - Math.min(...lons), Math.max(...lats) - Math.min(...lats));
-  // A trip around one town still shows its coast: at least about 1.2° across
-  if (span < 1.2) {
+  // A trip around one town still shows its coast: at least about 3° across
+  if (span < 3) {
     const cx = (Math.max(...lons) + Math.min(...lons)) / 2, cy = (Math.max(...lats) + Math.min(...lats)) / 2;
-    coords = [...coords, [cx - 0.6, cy - 0.6], [cx + 0.6, cy + 0.6]];
+    coords = [...coords, [cx - 1.5, cy - 1.5], [cx + 1.5, cy + 1.5]];
   }
   if (!w || !h) {
     const unit = geoMercator().scale(1).translate([0, 0]);

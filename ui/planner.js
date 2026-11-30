@@ -897,12 +897,12 @@ function hotelPrefsEl(st) {
   const askOnly = p.wants.filter((k) => NO_FILTER.has(k)).map((k) => WANT_CHIPS.find((c) => c[0] === k)[1].toLowerCase());
   const filtered = `Booking.com opens filtered to match${askOnly.length ? `; Claude also looks for ${askOnly.join(' and ')}` : ''}.`;
   const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : 'Tap what matters. Booking.com opens filtered to match, and Claude looks for it too.')
-    : own ? `${filtered} Only for ${st.place}.` : `${filtered} Same for every stop.`;
+    : own ? `${filtered} Only for ${st.place}.` : `${filtered}${V.stops.filter((x) => x.nights > 0).length > 1 ? ' Same for every stop.' : ''}`;
   const change = (next) => setHotelPrefs(next, { place: own ? st.place : null });
   return h('div', { class: 'hprefs' },
     h('div', { class: 'hp-head' }, h('span', { class: 'hp-title', text: 'What matters to you' }),
       n ? h('button', { class: 'link', onclick: () => change({ price: null, wants: [] }) }, 'Clear') : null),
-    st ? h('div', { class: 'hp-scope', role: 'group', 'aria-label': 'Where these choices apply' },
+    st && V.stops.filter((x) => x.nights > 0).length > 1 ? h('div', { class: 'hp-scope', role: 'group', 'aria-label': 'Where these choices apply' },
       h('button', { 'aria-pressed': String(!own), onclick: () => own && setHotelPrefs(null, { place: st.place, sameAsTrip: true }) }, 'Every stop'),
       h('button', { 'aria-pressed': String(own), onclick: () => !own && setHotelPrefs(p, { place: st.place }) }, h('span', { class: 'hp-label', text: `Only ${st.place}` }))) : null,
     h('div', { class: 'hp-price', role: 'group', 'aria-label': 'Price level' },
