@@ -83,17 +83,24 @@ export function accessNote(v) {
 // but whose day would change (the airline has to change them first). `dropped`: booked flights, hotels and tours whose
 // stop or hop is no longer on the route.
 export function bookedFallout(t, next) {
-  const before = legs(t), after = legs(next), marks = t.marks || {};
+  const after = legs(next), marks = t.marks || {};
   const moves = [], dropped = [];
-  for (const l of before) {
-    if (!marks[l.key]?.booked || l.mode !== 'flight' || !(t.choices || {})[l.key]) continue;
-    if (after.some((x) => x.key === l.key)) continue;
+  for (const l of legs(t)) {
+    if (!marks[l.key]?.booked || after.some((x) => x.key === l.key)) continue;
     const kin = after.find((x) => legRoute(x.key) === legRoute(l.key));
-    (kin ? moves : dropped).push(`the flight ${l.fromName} → ${l.toName} on ${l.date}${kin ? `, which would move to ${kin.date}` : ''}`);
+    const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${l.date}`;
+    // A flight that would move is refused; a ride that would move only gets the usual "dates moved" note
+    if (kin && l.mode !== 'flight') continue;
+    (kin ? moves : dropped).push(kin ? `${what}, which would move to ${kin.date}` : what);
   }
-  const places = new Set(schedule(next).filter((r) => r.nights > 0).map((r) => r.place));
-  for (const st of hotels.stays(t)) if (st.chosen?.booked && !places.has(st.place)) dropped.push(`${st.chosen.name} in ${st.place} (${st.checkin} to ${st.checkout})`);
-    const inRoute = new Set(schedule(next).map((r) => r.place));
+  // A booked hotel is dropped when no stop of the new route takes it, on its dates or left on old ones
+  const nowStays = hotels.stays(next);
+  for (const st of hotels.stays(t)) {
+    if (!st.chosen?.booked || nowStays.some((x) => x.key === st.key || (x.stale && x.stale.name === st.chosen.name && x.stale.checkin === st.checkin))) continue;
+    dropped.push(`${st.chosen.name} in ${st.place} (${st.checkin} to ${st.checkout})`);
+  }
+  // A tour stays while its place is on the route at all, even as a stop with no nights
+  const inRoute = new Set(schedule(next).map((r) => r.place));
   for (const a of costs.outings(t)) if (a.booked && !inRoute.has(a.place)) dropped.push(`${a.name} in ${a.place}${a.date ? ` (${a.date})` : ''}`);
   return { moves, dropped };
 }
@@ -336,7 +343,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('update_trip', {
     title: 'Change a trip',
-    description: 'Changes a saved trip. Fields left out stay as they are; "stops", when given, replaces the whole route. Flights chosen for legs that no longer exist stay saved but are not shown; a hotel chosen for a stop whose dates moved shows as needing a new choice.',
+    description: 'Changes a saved trip. Fields left out stay as they are; "stops", when given, replaces the whole route. Flights chosen for legs that no longer exist stay saved but are not shown; a hotel chosen for a stop whose dates moved shows as needing a new choice. A change that would move a flight the traveller marked booked is refused (mark_leg with booked false first, once the booking is changed); booked hotels and tours that leave the route are named in the reply.',
     inputSchema: {
       trip_id: z.string().max(40),
       name: z.string().min(1).max(80).optional(),
@@ -366,7 +373,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (gone.moves.length) return fail(movesRefusal('change the trip', gone));
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
-    return viewResult(store.putTrip(owner, next), gone.dropped.length ? `Saved.${droppedNote(gone)}` : undefined);
+    const saved = store.putTrip(owner, next);
+    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined);
   }));
 
   // ---- route options: two or three ways to travel around, compared on the map before one becomes the route
@@ -403,7 +411,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('choose_route', {
     title: 'Choose a route option',
-    description: 'Makes one of the route options saved with suggest_routes the trip\'s route. The other options stay saved, so the traveller can switch back. Flights chosen for legs that no longer exist stay saved but are not shown.',
+    description: 'Makes one of the route options saved with suggest_routes the trip\'s route. The other options stay saved, so the traveller can switch back. Flights chosen for legs that no longer exist stay saved but are not shown. Refused while it would move a flight marked booked; booked hotels and tours that leave the route are named in the reply.',
     inputSchema: { trip_id: z.string().max(40), option: z.string().min(1).max(4).describe('The option\'s letter: A, B or C') },
     annotations: { title: 'Choose a route option', readOnlyHint: false, destructiveHint: true },
   }, mine(async ({ trip_id, option }) => {

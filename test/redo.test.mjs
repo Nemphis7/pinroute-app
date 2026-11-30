@@ -2,7 +2,7 @@
 // what drops off the route is named, and a pick left on old dates still counts in the cost.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect, START } from './helpers.mjs';
+import { startServer, connect, START, addDays } from './helpers.mjs';
 
 let srv, client;
 const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -42,7 +42,7 @@ test('changing nights is refused while it would move a booked flight; the reply 
   assert.ok(r.isError);
   assert.match(text(r), /Bangkok → Chiang Mai/);
   assert.match(text(r), /booked/);
-  const r2 = await call('update_trip', { trip_id: t.trip.id, start: START.replace(/\d\d$/, '28') });
+  const r2 = await call('update_trip', { trip_id: t.trip.id, start: addDays(START, 1) });
   assert.ok(r2.isError, 'a new start date moves it too');
   const kept = (await call('set_nights', { trip_id: t.trip.id, stop: 1, nights: 3 }));
   assert.ok(!kept.isError, 'nights after the flight leave it where it is');
@@ -56,4 +56,16 @@ test('a booked hotel on a stop that leaves the route is named in the reply', asy
   assert.ok(!r.isError, text(r));
   assert.match(text(r), /Lanna House in Chiang Mai/);
   assert.match(text(r), /cancel or change/);
+});
+
+test('a booked hotel on a removed second visit is named, and a booked flight is guarded without a saved pick', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }, { place: 'Bangkok', nights: 2 }]);
+  await call('choose_stay', { trip_id: t.trip.id, stay_key: t.stays[2].key, name: 'Second Stay', price: 50, currency: 'EUR', booked: true });
+  const r = await call('update_trip', { trip_id: t.trip.id, stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }] });
+  assert.match(text(r), /Second Stay in Bangkok/);
+  assert.match(text(r), /Trip id/, 'the trip summary stays in the reply');
+  const u = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }]);
+  const leg = u.legs.find((l) => l.kind === 'flight');
+  await call('mark_leg', { trip_id: u.trip.id, leg_key: leg.key, booked: true });
+  assert.ok((await call('set_nights', { trip_id: u.trip.id, stop: 0, nights: 3 })).isError);
 });

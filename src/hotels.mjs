@@ -103,7 +103,7 @@ export function stays(trip, env = process.env) {
   // the nearest stop by check-in takes it
   const gap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
   const taken = new Map();
-  for (const k of Object.keys(saved).filter((k) => !current.has(k))) {
+  for (const k of Object.keys(saved).filter((k) => !current.has(k)).sort((a, b) => a.split('|')[2].localeCompare(b.split('|')[2]))) {
     const open = rows.filter((s) => stayPlace(k) === s.place && !saved[stayKey(s)] && !taken.has(stayKey(s)));
     const near = open.sort((a, b) => gap(a.arrive, k.split('|')[2]) - gap(b.arrive, k.split('|')[2]))[0];
     if (near) taken.set(stayKey(near), k);
