@@ -89,18 +89,22 @@ export function accessNote(v) {
 // fall on the same day. A pick that knows its two places (names) is dropped from a leg between other places; one that
 // was booked is named so it is not lost without a word.
 export function dropForeignPicks(trip) {
-  const ls = legs(trip), same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase(), lost = [];
+  const ls = legs(trip), lost = [], marks = { ...(trip.marks || {}) };
+  const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const stops = new Set(schedule(trip).map((r) => norm(r.place)));
   const clean = (saved, what) => {
     if (!saved) return saved;
     return Object.fromEntries(Object.entries(saved).filter(([k, v]) => {
       const l = ls.find((x) => x.key === k);
-      if (!l || !v?.names || (same(v.names[0], l.fromName) && same(v.names[1], l.toName))) return true;
-      if (what === 'choice' && trip.marks?.[k]?.booked) lost.push(`${v.summary || 'the ride'} (${v.names[0]} → ${v.names[1]})`);
+      if (!l || l.mode === 'flight' || !v?.names || (norm(v.names[0]) === norm(l.fromName) && norm(v.names[1]) === norm(l.toName))) return true;
+      // Still a pair of stops of this route, now in another place on the route: not a renamed stop
+      if (!stops.has(norm(v.names[0])) && !stops.has(norm(v.names[1]))) return true;
+      if (what === 'choice') { if (marks[k]?.booked) lost.push(`${v.summary || 'the ride'} (${v.names[0]} → ${v.names[1]})`); delete marks[k]; }
       return false;
     }));
   };
   const choices = clean(trip.choices, 'choice'), rides = clean(trip.rides, 'ride');
-  return { trip: { ...trip, ...(trip.choices && { choices }), ...(trip.rides && { rides }) }, lost };
+  return { trip: { ...trip, ...(trip.choices && { choices }), ...(trip.rides && { rides }), ...(trip.marks && { marks }) }, lost };
 }
 
 export function bookedFallout(t, next) {
@@ -395,7 +399,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (stops && keep_route) next.options = keepRoute(t);
     const gone = bookedFallout(t, next);
     if (gone.moves.length) return fail(movesRefusal('change the trip', gone));
-    if (stops) { const f = dropForeignPicks(next); next.choices = f.trip.choices; if (t.rides) next.rides = f.trip.rides; gone.dropped.push(...f.lost); }
+    if (stops) { const f = dropForeignPicks(next); next.choices = f.trip.choices; if (t.rides) next.rides = f.trip.rides; if (t.marks) next.marks = f.trip.marks; gone.dropped.push(...f.lost); }
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const saved = store.putTrip(owner, next);
@@ -413,7 +417,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }
   server.registerTool('suggest_routes', {
     title: 'Suggest route options',
-    description: 'Saves two or three different routes for a trip that travels around, for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends where the flight home leaves: with the last night there, or there with 0 nights only when the last stay is within about an hour of it, so the trip to the airport is not on the morning of the flight. Between places on a fast rail network (Japan, Korea, Taiwan, Western Europe) the legs are trains. New options replace the ones saved before.',
+    description: 'Saves one to three different routes for a trip that travels around (two or three when the traveller wants to compare), for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends where the flight home leaves: with the last night there, or there with 0 nights only when the last stay is within about an hour of it, so the trip to the airport is not on the morning of the flight. Between places on a fast rail network (Japan, Korea, Taiwan, Western Europe) the legs are trains. New options replace the ones saved before.',
     inputSchema: {
       trip_id: z.string().max(40),
       options: z.array(z.object({
@@ -552,7 +556,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const cur = currency.toUpperCase();
     // A choice for the same hop on an earlier date gives way to this one
     const choices = withoutLeg(t.choices, all, leg_key);
-    choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, names: [all.find((l) => l.key === leg_key).fromName, all.find((l) => l.key === leg_key).toName], at: new Date().toISOString() };
+    choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, at: new Date().toISOString() };
     return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${leg_key}: ${choices[leg_key].summary} (${cur} ${price}).`);
   }));
 

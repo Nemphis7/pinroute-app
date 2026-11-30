@@ -456,7 +456,7 @@ function changes() {
     if (!a.moved) continue;
     const to = newDayFor(a);
     out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: a.booked, title: `${a.name}, ${a.place}`,
-      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `Rebooked for ${day(to)}` : `Move to ${day(to)}`, open: { kind: 'budget' },
+      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `I rebooked it for ${day(to)}` : `Move to ${day(to)}`, open: { kind: 'budget' },
       run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, after the trip's dates changed.`) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));

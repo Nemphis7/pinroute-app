@@ -80,3 +80,32 @@ test('a ride picked for one hop between island places is not pinned on another h
   const other = redo.legs.find((l) => l.fromName === 'Pollença');
   assert.ok(!other.chosen && !other.stale, 'the Alcúdia pick does not show on Pollença → Cala Millor');
 });
+
+test('a booked ride that lands on another pair is dropped and named, its booked mark cleared; a flight pick survives a stop rename', async () => {
+  const S = (place, nights, lat, lon) => ({ place, nights, airport: 'PMI', lat, lon });
+  const t = await trip([S('Alcúdia', 2, 39.853, 3.121), S('Palma', 2, 39.57, 2.65), S('Cala Millor', 2, 39.59, 3.38)]);
+  const hop = t.legs.find((l) => l.fromName === 'Alcúdia');
+  await call('save_transport_options', { trip_id: t.trip.id, leg_key: hop.key, options: [{ mode: 'taxi', price: 75, currency: 'EUR' }] });
+  await call('choose_transport', { trip_id: t.trip.id, leg_key: hop.key, option: 0 });
+  await call('mark_leg', { trip_id: t.trip.id, leg_key: hop.key, booked: true });
+  const out = t.legs.find((l) => l.kind === 'out');
+  await call('choose_flight', { trip_id: t.trip.id, leg_key: out.key, summary: 'LH 1, 08:00 FRA → 10:00 PMI', price: 200, currency: 'EUR' });
+  const r = await call('update_trip', { trip_id: t.trip.id, stops: [S('Alcudia', 2, 39.853, 3.121), S('Cala Millor', 2, 39.59, 3.38), S('Palma', 2, 39.57, 2.65)] });
+  assert.ok(!r.isError, text(r));
+  assert.ok(r.structuredContent.legs.find((l) => l.kind === 'out').chosen, 'the flight pick stays through the spelling change');
+  const first = r.structuredContent.legs.find((l) => l.fromName === 'Alcudia');
+  assert.ok(!first.chosen && !first.booked, 'no pick and no booked mark on the other pair');
+  assert.match(text(r), /Alcúdia → Palma/, 'the booked ride that was dropped is named');
+});
+
+test('choose_route drops a pick that lands on another pair too', async () => {
+  const S = (place, nights, lat, lon) => ({ place, nights, airport: 'PMI', lat, lon });
+  const t = await trip([S('Alcúdia', 2, 39.853, 3.121), S('Palma', 2, 39.57, 2.65), S('Cala Millor', 2, 39.59, 3.38)]);
+  const hop = t.legs.find((l) => l.fromName === 'Alcúdia');
+  await call('save_transport_options', { trip_id: t.trip.id, leg_key: hop.key, options: [{ mode: 'taxi', price: 75, currency: 'EUR' }] });
+  await call('choose_transport', { trip_id: t.trip.id, leg_key: hop.key, option: 0 });
+  await call('suggest_routes', { trip_id: t.trip.id, options: [{ name: 'Other', stops: [S('Pollença', 2, 39.9, 3.08), S('Cala Millor', 2, 39.59, 3.38), S('Palma', 2, 39.57, 2.65)] }] });
+  const r = await call('choose_route', { trip_id: t.trip.id, option: 'A' });
+  assert.ok(!r.isError, text(r));
+  assert.ok(!r.structuredContent.legs.find((l) => l.fromName === 'Pollença').chosen);
+});
