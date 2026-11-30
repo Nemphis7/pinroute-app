@@ -202,7 +202,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
-    rides[leg_key] = { options: clean, at: new Date().toISOString() };
+    rides[leg_key] = { options: clean, names: [l.fromName, l.toName], at: new Date().toISOString() };
     return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l.fromName} to ${l.toName} on ${l.date}:\n${clean.map(optionText).join('\n')}`);
   }));
 
@@ -226,7 +226,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
     const total = o.price == null ? null : o.per_person === false ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, at: new Date().toISOString() };
+    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
   }));
 
@@ -240,11 +240,11 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const booked = !!t.marks?.[oldKey]?.booked;
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country }).slice(0, 1), { env });
     const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
-    others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, at: new Date().toISOString() };
+    others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
-    else if (opts?.length) rides[l.key] = { options: opts.map(fresh), at: new Date().toISOString() };
+    else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const saved = store.putTrip(owner, { ...t, choices: others, rides });
     return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). Check its times on ${book.site} for the new day.${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
