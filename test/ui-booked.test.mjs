@@ -74,7 +74,7 @@ test('the Flights step: flights filled in by hand start the trip', { skip }, asy
   page = await openHost('plan_new_trip', {});
   await page.evaluate(() => window.__bridge.setHostContext({ theme: 'light', displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'], locale: 'en-GB' }));
   await page.evaluate(() => { document.getElementById('planner').style.cssText = 'width:1100px;height:900px;border:0;display:block'; });
-  await frame().locator('.toolbar').waitFor();
+  await frame().locator('.fsearch').waitFor();
   await frame().getByRole('button', { name: 'Start from your flights' }).click();
   await frame().getByText('Or fill it in yourself').click();
   const f = (side, k) => frame().locator(`#own-new-${side}-${k}`);

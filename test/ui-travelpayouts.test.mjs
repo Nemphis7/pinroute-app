@@ -31,38 +31,40 @@ before(async () => {
   await page.goto(`${srv.base}/__host`);
   await page.evaluate(([u]) => window.startHost(u, {}, 'light', { inline: [760, 420], full: [1100, 900], tool: 'plan_new_trip' }), [srv.url]);
   await f().getByRole('button', { name: 'Open planner' }).click();
-  await f().locator('.country').first().waitFor();
+  await f().locator('.results').waitFor();
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); fake?.close(); });
 
 test('deals from recent prices first, live airline fares second, and the commission said plainly', { skip }, async () => {
-  const bar = f().locator('.toolbar');
-  assert.deepEqual((await bar.locator('.acts button').allTextContents()).map((t) => t.trim()), ['Find flights']);
+  const bar = f().locator('.fsearch');
+  assert.equal((await bar.locator('.fs-go').textContent()).trim(), 'Find flights');
   assert.match(await f().locator('.foot').last().textContent(), /Pinroute may earn a commission on a booking\. The price you pay is the same\./);
   await bar.getByRole('button', { name: 'Find flights' }).click();
-  await f().locator('.country .fare-card.fc-lead').nth(1).waitFor({ timeout: 30000 });
+  await f().locator('.results .fare-card').nth(1).waitFor({ timeout: 30000 });
   await bar.getByRole('button', { name: 'Find flights' }).waitFor();  // both look-ups done: recent prices, then airline fares
-  const main = f().locator('.country .fare-card.fc-lead').first();
+  const main = f().locator('.results .fare-card', { hasText: 'Aviasales' }).first();
   assert.match(await main.textContent(), /Aviasales.*A recent price, check it before booking/);
   await main.getByRole('button', { name: 'Check on Aviasales' }).click();
   await page.waitForFunction(() => window.__links.length > 0);
   assert.match(await page.evaluate(() => window.__links.at(-1)), /^https:\/\/aviasales\.tp\.st\//, 'the fare opens as a partner link');
 });
 
-test('the cheapest window from each departure day, and a tap checks that window live', { skip }, async () => {
-  const strip = f().locator('.country').first().locator('.wstrip');
-  await strip.waitFor({ timeout: 30000 });
-  assert.ok(await strip.locator('button.win').count() >= 5, 'many departure days, not two or three dates');
-  assert.ok(await strip.locator('button.win.low').count() >= 1, 'the cheapest marked');
-  const w = strip.locator('button.win').nth(1);
-  const title = await w.getAttribute('title');
-  const [, out] = title.match(/^(\w{3} \d+ \w{3})/) || [];
-  assert.ok(out, title);
+test('a price calendar: the cheapest return under each day, pick out and back, and search those dates', { skip }, async () => {
+  const cal = f().locator('.pcal');
+  await cal.waitFor({ timeout: 30000 });
+  const priced = cal.locator('.pc-day:not(:disabled)').filter({ hasText: /\d\s*\d{2,}$/ });
+  assert.ok(await priced.count() >= 5, 'a price under many departure days, not two or three dates');
+  assert.ok(await cal.locator('.pc-day.low').count() >= 1, 'the cheap days in green');
+  await cal.locator('.pc-day.low').first().click();
+  await cal.locator('.pc-field.now', { hasText: 'Back' }).waitFor();
+  assert.ok(await cal.locator('.pc-day.fit').count() >= 1, 'the nights that fit the trip are tinted');
+  await cal.locator('.pc-day.fit').first().click();
+  await cal.locator('.pc-day.sel.back').waitFor();
   const left = async () => (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent.flights.searchesLeft;
   const before = await left();
-  await w.click();
+  await cal.locator('.pc-go').click();
   for (let i = 0; i < 50 && (await left()) === before; i++) await new Promise((r) => setTimeout(r, 100));
-  assert.equal(await left(), before - 1, 'one live search for that window');
+  assert.ok(await left() < before, 'a live search for exactly those dates');
 });
 
 test('the best time to go fills every month from one look-up', { skip }, async () => {

@@ -77,8 +77,10 @@ test('Escape closes the map without adding anything', { skip }, async () => {
 
 test('compares the same dates from every departure airport to the airports chosen, cheapest marked', { skip }, async () => {
   await f().locator('.step', { hasText: 'Flights' }).click();
-  await f().locator('.country').first().getByRole('button', { name: 'Find flights' }).click();
-  await f().locator('.country .fare-card.fc-lead').waitFor({ timeout: 30000 });
+  await f().locator('.fsearch .fs-go').click();
+  await f().locator('.results .fare-card.fc-lead').waitFor({ timeout: 30000 });
+  const vn = f().locator('.cfilter .chip', { hasText: 'Vietnam' });                // one country in view: its airports to compare
+  if (await vn.count()) await vn.click();
   const block = f().locator('details.compare');
   await block.locator('summary').click();
   const homes = (await draft()).draft.homes;

@@ -5,7 +5,7 @@
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
 import { dealPP, addDays, diffDays } from '../src/discover.mjs';
-import { app, waiting } from './core.js';
+import { app } from './core.js';
 import { h, icon, money, day, plural } from './dom.js';
 
 // Where the traveller adds a connector in Claude
@@ -35,34 +35,33 @@ export const pickedSites = (d) => {
 export const connectorsPicked = (d) => pickedSites(d).filter((id) => !siteById(id)?.own);
 
 // ---------------------------------------------------------------- the chips
-// One chip per site, tapped on and off; a status line under them for a site that isn't connected or failed
+// One compact chip per site inside the search card, tapped on and off; a site that isn't connected or failed says so on
+// its chip, with how to connect it underneath
 export function sitePicker(d, { toggle, busy }) {
   const on = new Set(pickedSites(d));
   const status = d.siteStatus || {};
   const missing = [...on].filter((id) => status[id]?.status === 'not_connected');
   const failed = [...on].filter((id) => status[id]?.status === 'failed');
-  const searching = waiting.sites;
   return h('section', { class: 'sites', 'aria-label': 'Where to search' },
     h('div', { class: 'sites-head' },
-      h('p', { class: 'eyebrow', text: 'Search on' }),
-      h('span', { class: 'small', text: on.size > 1 ? `${plural(on.size, 'site')}, compared side by side` : 'Tap the sites to compare' })),
+      h('span', { class: 'fs-label', text: 'Search on' }),
+      h('span', { class: 'small', text: on.size > 1 ? `${plural(on.size, 'site')} at once` : 'Tap the sites to search' })),
     h('div', { class: 'site-chips', role: 'group', 'aria-label': 'Flight search sites' },
       shownSites().map((x) => {
         const sel = on.has(x.id), st = status[x.id]?.status;
+        const note = sel && st === 'not_connected' ? 'Not connected' : sel && st === 'failed' ? 'Failed' : null;
         return h('button', {
-          class: `site-chip${sel ? ' on' : ''}${sel && st === 'not_connected' ? ' miss' : ''}`, 'aria-pressed': String(sel), disabled: busy,
+          class: `site-chip${sel ? ' on' : ''}${note ? ' miss' : ''}`, 'aria-pressed': String(sel), disabled: busy,
           title: x.own ? 'Pinroute\'s own search of airline fares' : `Search ${x.name} with your ${x.name} connector in Claude`,
           onclick: () => toggle(x.id),
         },
         mark(x.id, x.name),
-        h('span', { class: 'site-txt' }, h('b', { text: x.name }), h('span', { text: sel && st === 'not_connected' ? 'Not connected' : x.own ? x.sub : 'Your connector' })),
+        h('span', { class: 'site-txt' }, h('b', { text: x.name }), note ? h('span', { text: note }) : null),
         h('span', { class: 'site-tick' }, icon(sel ? Check : Plus)));
       })),
-    searching ? h('p', { class: 'meta busy', text: `Claude is searching ${connectorsPicked(d).map((id) => siteById(id).name).join(', ')}…` }) : null,
     missing.length ? connectHelp(missing) : null,
     failed.length ? h('p', { class: 'note warn site-failed', title: failed.map((id) => status[id].note).filter(Boolean).join(' · ') || null,
-      text: `${listOf(failed.map((id) => siteById(id).name))} couldn't be searched this time, so ${failed.length > 1 ? 'they are' : 'it is'} left out of the results.` }) : null,
-    h('p', { class: 'small foot', text: `Kiwi.com, Expedia, eDreams and lastminute.com are searched by Claude with your own connectors${ownOn ? '; Pinroute\'s search runs on its server' : ''}. Skyscanner and Google Flights have no Claude connector yet.` }));
+      text: `${listOf(failed.map((id) => siteById(id).name))} couldn't be searched this time, so ${failed.length > 1 ? 'they are' : 'it is'} left out of the results.` }) : null);
 }
 
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
@@ -84,8 +83,8 @@ function connectHelp(ids) {
 }
 
 // ---------------------------------------------------------------- the side by side
-// Each site's cheapest fare for a country, per person, as bars; the cheapest marked. Tapping a site shows its fare.
-export function siteCompare(d, list, { picked, pick }) {
+// Each site's cheapest fare per person, as bars, the cheapest marked; tapping a site narrows the list to its fares
+export function siteCompare(list, { active, pick }) {
   const by = new Map();
   for (const x of list) {
     const k = siteOf(x.source) || x.source;
@@ -94,15 +93,15 @@ export function siteCompare(d, list, { picked, pick }) {
   if (by.size < 2) return null;
   const rows = [...by.entries()].sort((a, b) => dealPP(a[1]) - dealPP(b[1]));
   const lo = dealPP(rows[0][1]), hi = Math.max(...rows.map(([, x]) => dealPP(x)));
-  return h('section', { class: 'site-cmp', 'aria-label': `${d.name}: best fare on each site` },
-    h('p', { class: 'small', text: 'Best fare on each site, per person' }),
+  return h('section', { class: 'site-cmp', 'aria-label': 'Cheapest fare on each site' },
+    h('p', { class: 'small', text: active ? 'Showing one site\'s fares. Tap it again for all.' : 'Cheapest on each site, per person. Tap one to see only its fares.' }),
     rows.map(([k, x], i) => {
       const site = siteById(k);
       const save = i === 0 && rows[1] ? dealPP(rows[1][1]) - lo : 0;
-      return h('button', { class: `sc-row${i === 0 ? ' sc-win' : ''}${picked === x.id ? ' sc-picked' : ''}`, 'aria-pressed': String(picked === x.id), onclick: () => pick(x) },
+      return h('button', { class: `sc-row${i === 0 ? ' sc-win' : ''}${active === k ? ' sc-picked' : ''}`, 'aria-pressed': String(active === k), onclick: () => pick(k) },
         mark(site?.id, site?.name || k),
         h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, x.currency)} less`) : null),
-          h('span', { class: 'small', text: `${day(x.depart)} → ${day(x.return)} · ${x.from} → ${x.to} · ${x.airline}` })),
+          h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline].filter(Boolean).join(' · ') })),
         h('span', { class: 'sc-bar' }, h('i', { style: `--w:${hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (dealPP(x) - lo)) / (hi - lo)))}%` })),
         h('b', { class: 'sc-price', text: money(dealPP(x), x.currency) }));
     }));
@@ -132,7 +131,7 @@ function datePairs(dr, windows, deals) {
 }
 const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export function sitesMessage(dr, { countries, homes, stops }) {
+export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
   const ids = connectorsPicked(dr), names = ids.map((id) => siteById(id).name);
   const lastOut = addDays(dr.until, -dr.minNights);
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
@@ -142,13 +141,21 @@ export function sitesMessage(dr, { countries, homes, stops }) {
     `The trip: return flights for ${plural(dr.adults, 'adult')}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
     `From: ${homes.join(', ')}.`,
+    nearby.length ? `Also nearby, often cheaper on a long flight: ${nearby.join(', ')}. Search the cheapest dates from these too, and keep a fare from one when it beats the main airport.` : null,
     ...countries.map((c) => `To ${c.name} (country "${c.id}"): ${c.airports.join(', ')}. Search every one of these airports on each site, the small ones too: low-cost airlines often fly cheapest to them.`),
+    ...countries.filter((c) => c.openJaw?.length).map((c) => `${c.name} is spread out: also try flying into one airport and home from another (${c.openJaw.map(([a, b]) => `into ${a}, home from ${b}`).join('; ')}) with each site's multi-city or open-jaw search where it has one, and save such a fare with back_from.`),
   ];
-  if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight) searches date ranges: for each departure airport and each arrival airport, one search with departureDate ${ddmmyyyy(dr.from)}, departureDateTo ${ddmmyyyy(lastOut)}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency EUR, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl.`);
-  const exact = ids.filter((id) => id !== 'kiwi');
-  if (exact.length) {
-    lines.push(`${exact.map((id) => siteById(id).name).join(', ')} search exact dates: for each departure and arrival airport, search these date pairs${ids.includes('kiwi') ? ', and the cheapest dates Kiwi.com finds' : ''}:`);
-    for (const c of countries) lines.push(`- ${c.name}: ${c.pairs.map(([a, b]) => `${a} to ${b}`).join('; ')}`);
+  if (exact) {
+    const [out, back] = exact[0];
+    lines.push(`Search exactly these dates on every site: out ${out}, back ${back} (${diffDays(out, back)} nights), the traveller picked them on the planner's price calendar.`);
+    if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight): departureDate and departureDateTo ${ddmmyyyy(out)}, returnDate and returnDateTo ${ddmmyyyy(back)}, adults ${dr.adults}, currency EUR, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. price is for all travellers; link is bookingUrl.`);
+  } else if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight) searches date ranges: for each departure airport and each arrival airport, one search with departureDate ${ddmmyyyy(dr.from)}, departureDateTo ${ddmmyyyy(lastOut)}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency EUR, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl.`);
+  const fixed = ids.filter((id) => id !== 'kiwi');
+  if (fixed.length) {
+    if (!exact) {
+      lines.push(`${fixed.map((id) => siteById(id).name).join(', ')} search exact dates: for each departure and arrival airport, search these date pairs${ids.includes('kiwi') ? ', and the cheapest dates Kiwi.com finds' : ''}:`);
+      for (const c of countries) lines.push(`- ${c.name}: ${c.pairs.map(([a, b]) => `${a} to ${b}`).join('; ')}`);
+    }
     lines.push('Keep to about 16 searches per site: every arrival airport at least once from the main departure airport first, then the other departure airports and dates for the cheapest routes.');
     if (ids.includes('expedia')) lines.push(`Expedia (search_flights): origin and destination as airport codes, departure_date and return_date as YYYY-MM-DD, adult_count ${dr.adults}, filter_nearby_airport true, sort_type PRICE, client_device_info with device_type and agent_name, and query_text. The price is options[].price.total_price (all travellers, in its own currency, often USD: save it in that currency). Expedia gives no booking link: leave link out and Pinroute adds one. An error that says no (additional) flights were found or all results were returned means no fares on that route, not a failure: go on with the next search.`);
     if (ids.includes('edreams')) lines.push(`eDreams (search_flights): origin and destination as 3-letter airport codes, departure_date and return_date as YYYY-MM-DD, adults ${dr.adults}, market a European locale such as en-GB or de-DE so prices come in EUR. Each fare is in itineraries[]: price total_booking_price (the regular price for all travellers, not the Prime price), the currency at the top, flights from departure_leg and return_leg, link clickout_url. Save the fares from the tool result itself; if a result holds only a count and no itineraries, report eDreams as failed with the note "no fares in the result".`);
@@ -156,10 +163,10 @@ export function sitesMessage(dr, { countries, homes, stops }) {
   }
   lines.push(
     'If a search on a site returns an error, try it once more. If that site still fails, report it as failed and go on with the other sites: one site failing never stops the search.',
-    `Then save each country's cheapest fares from each site, up to 5 per site, with Pinroute's save_flight_deals: source exactly ${names.map((n) => `"${n}"`).join(' / ')}, price the total for all travellers both ways, the fare's currency, the airline, out and back with flight numbers and times, stops, and link the site's booking link.`,
+    `Then save ${exact ? 'each country\'s cheapest fares from each site, up to 5 per site' : 'each country\'s fares from each site for the planner\'s price calendar: the cheapest fare for each day you can leave, up to 15 per site, so the calendar has a price under as many days as possible'}, with Pinroute's save_flight_deals: source exactly ${names.map((n) => `"${n}"`).join(' / ')}, price the total for all travellers both ways, the fare's currency, the airline, out and back with flight numbers and times, stops, and link the site's booking link.`,
     `In the same call, report each site in sites (${ids.join(', ')}): searched, no_fares, not_connected if you don't have that connector, or failed with a short note. Report every site for every country, even with no fares.`,
     'The planner shows the fares as cards, cheapest first, each with its Book button, and refreshes itself. Don\'t list the fares or compare them in the chat: one short line on the best deal is enough.',
   );
-  return lines.join('\n');
+  return lines.filter(Boolean).join('\n');
 }
 export const pairsFor = datePairs;

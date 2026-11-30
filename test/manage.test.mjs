@@ -72,7 +72,8 @@ test('changing a trip\'s flights moves it to the fare: nights to the longest sta
   assert.match((await call('set_trip_fare', { trip_id: tripId, deal_id: 'dl_nope' })).content[0].text, /No fare with id dl_nope/);
 });
 
-test('starting over keeps the airports and travellers, and drops the wishes and focus', async () => {
-  const d = (await call('plan_new_trip', { reset: true })).structuredContent.draft;
-  assert.deepEqual([d.homes, d.wishes, d.focus, d.country], [['FRA'], '', {}, null]);
+test('starting over drops the airports, wishes and focus, and offers the airports used before', async () => {
+  const v = (await call('plan_new_trip', { reset: true })).structuredContent, d = v.draft;
+  assert.deepEqual([d.homes, d.wishes, d.focus, d.country], [[], '', {}, null]);
+  assert.ok(v.usedHomes.some((a) => a.code === 'FRA'));
 });
