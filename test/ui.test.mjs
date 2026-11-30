@@ -138,8 +138,9 @@ test('a flight leg has one Find flights button: Pinroute searches and Claude sea
 
 test('asks Claude for local picks and shows them once saved', { skip }, async () => {
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
+  const before = await page.evaluate(() => window.__messages.length);   // the flight ask before it is already there
   await frame().getByRole('button', { name: 'Ask Claude for local picks' }).click();
-  await page.waitForFunction(() => window.__messages.length > 0);
+  await page.waitForFunction((n) => window.__messages.length > n, before);
   assert.match(await lastMessage(), /save_local_picks \(place: "Koh Lanta"\)/);
   await client.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [{ name: 'Time for Lime', kind: 'food', why: 'Cooking class and dinner on Klong Dao beach.', source_url: 'https://www.reddit.com/r/Thailand/' }] } });
   await frame().getByRole('button', { name: 'Refresh' }).click();
