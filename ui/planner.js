@@ -303,7 +303,7 @@ function nextCard() {
   if (ch.length) return h('button', { class: 'next warn', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(CalendarClock)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up · your dates moved' }), h('b', { text: `Sort ${ch.length} change${ch.length === 1 ? '' : 's'}: ${ch.map((c) => c.title.split(',')[0]).slice(0, 2).join(', ')}${ch.length > 2 ? '…' : ''}` })), icon(ChevronRight));
   if (unplanned() && V.options?.length) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Shuffle)),
-    h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
+    h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: V.options.length === 1 ? 'Look at the route' : `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
   if (unplanned()) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Route)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
   const l = nextTodo();
@@ -458,7 +458,7 @@ function changes() {
     if (!a.moved) continue;
     const to = newDayFor(a);
     out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: a.booked, title: `${a.name}, ${a.place}`,
-      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: `Move to ${day(to)}`, open: { kind: 'budget' },
+      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `I rebooked it for ${day(to)}` : `Move to ${day(to)}`, open: { kind: 'budget' },
       run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, after the trip's dates changed.`) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));

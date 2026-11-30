@@ -3,7 +3,7 @@
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, Ship, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
-import { h, icon, day, money } from './dom.js';
+import { h, icon, day, money, plural } from './dom.js';
 import { ui, render } from './core.js';
 
 const KIND = { flight: ['Flights', Plane], transfer: ['Getting around', Ship], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
@@ -86,7 +86,7 @@ export function budgetDetail(V, ctx) {
     b.totals.length > 1 ? mixedTotals(b) : b.totals.length
       ? h('div', { class: 'btotals' }, b.totals.map((t) => h('div', { class: 'btotal' },
         h('b', { text: money(t.total, t.currency) }),
-        h('span', { class: 'small', text: [b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : 'nothing booked yet', t.toPay > 0 && t.booked ? `${money(t.toPay, t.currency)} still to book` : null].filter(Boolean).join(' · ') }))))
+        h('span', { class: 'small', text: [b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : (b.lines.some((x) => x.state === 'booked') ? `${plural(b.lines.filter((x) => x.state === 'booked').length, 'pick')} booked, no price` : 'nothing booked yet'), t.toPay > 0 && t.booked ? `${money(t.toPay, t.currency)} still to book` : null].filter(Boolean).join(' · ') }))))
       : h('p', { class: 'meta', text: 'Nothing is priced yet. Prices come in as you choose flights, ferries, hotels and activities.' }),
     b.totals.length > 1 ? h('p', { class: 'small', text: 'Prices stay in the currency they were found in; Pinroute doesn\'t convert them.' }) : null,
     openN || b.unpriced ? h('p', { class: 'small', text: [openN ? `Not in the total yet: ${[b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`, b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean).join(', ')} to pick.` : null,
