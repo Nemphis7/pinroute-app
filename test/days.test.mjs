@@ -34,3 +34,33 @@ test('a pick the traveller put on a day stays there; a day outside the stay is i
   assert.equal(w.Erice, '2027-06-20 evening', 'its day kept, the part of the day its kind suits');
   assert.ok(w.Old && !w.Old.startsWith('2026'));
 });
+
+test('a late landing leaves no afternoon on the arrival day, an early flight out no afternoon on the leaving day', () => {
+  const days = planDays(stop, [], { arriveAt: '18:00', leaveAt: '18:55' });
+  assert.deepEqual(days[0].open, ['evening']);
+  assert.match(days[0].tag, /lands 18:00/);
+  assert.deepEqual(days[3].open, ['morning', 'afternoon']);
+  assert.match(days[3].tag, /flight 18:55/);
+  const early = planDays(stop, [], { leaveAt: '08:30' });
+  assert.deepEqual(early[3].open, []);
+});
+
+test('a train in and out leaves more of the arrival and leaving days than a flight', () => {
+  const days = planDays(stop, [], { arriveAt: '13:00', arriveBy: 'ground', leaveAt: '16:00', leaveBy: 'ground' });
+  assert.ok(days[0].open.includes('afternoon'));
+  assert.deepEqual(days[3].open, ['morning', 'afternoon']);
+});
+
+test('a day trip takes a whole free day, and a booked ticket for the same outing is its one plan', () => {
+  const trip = pick('Sintra day trip', 'activity', { day_trip: true, area: 'Sintra' });
+  const days = planDays(stop, [trip], {});
+  const day = days.find((d) => d.slots.morning.some((p) => p.name === trip.name));
+  assert.ok(day.i > 0 && day.i < 3);
+  assert.equal(day.slots.morning[0].wholeDay, true);
+  assert.equal(day.slots.afternoon.length, 0);
+  const booked = [{ name: 'Sintra Palaces Tickets', place: 'Lisbon', date: '2027-06-21', time: '10:00' }];
+  const one = planDays(stop, [trip], { fixed: booked });
+  const all = one.flatMap((d) => ['morning', 'afternoon', 'evening'].flatMap((s) => d.slots[s]));
+  assert.equal(all.length, 1);
+  assert.deepEqual(all[0].covers, ['Sintra day trip']);
+});

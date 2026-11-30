@@ -1722,6 +1722,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     currency: CURRENCY.optional(),
     date: DATE.optional().describe('For a tour or ticket the traveller plans on a set day: that day, so it shows in their calendar'),
     time: z.string().max(20).optional().describe('Its start time as HH:MM local, or "HH:MM–HH:MM"'),
+    day_trip: z.boolean().optional().describe('True when it is a whole-day outing away from the stop (Sintra, a boat trip), so the day plan gives it a whole day'),
     status: z.enum(['keep', 'skip']).optional().describe('Only when the traveller already said: "keep" for one they want to do, "skip" for one they don\'t'),
   });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
