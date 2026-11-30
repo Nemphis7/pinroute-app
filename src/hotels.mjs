@@ -99,10 +99,19 @@ export function stays(trip, env = process.env) {
   const saved = trip.stays || {};
   const rows = schedule(trip).filter((s) => s.nights > 0);
   const current = new Set(rows.map(stayKey));
+  // A stay left on old dates belongs to one stop only: a place visited twice does not show it on both,
+  // the nearest stop by check-in takes it
+  const gap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
+  const taken = new Map();
+  for (const k of Object.keys(saved).filter((k) => !current.has(k)).sort((a, b) => a.split('|')[2].localeCompare(b.split('|')[2]))) {
+    const open = rows.filter((s) => stayPlace(k) === s.place && !saved[stayKey(s)] && !taken.has(stayKey(s)));
+    const near = open.sort((a, b) => gap(a.arrive, k.split('|')[2]) - gap(b.arrive, k.split('|')[2]))[0];
+    if (near) taken.set(stayKey(near), k);
+  }
   return rows.map((s) => {
     const key = stayKey(s);
     const chosen = saved[key] || null;
-    const old = chosen ? null : Object.entries(saved).find(([k]) => !current.has(k) && stayPlace(k) === s.place);
+    const oldKey = chosen ? null : taken.get(key), old = oldKey && [oldKey, saved[oldKey]];
     const prefs = prefsFor(trip, s.place), own = !!trip.placePrefs?.[s.place];
     const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, rooms: trip.rooms || 1, prefs }), env);
     return { key, stop: s.i, place: s.place, checkin: s.arrive, checkout: s.depart, nights: s.nights, link, chosen, prefs, ownPrefs: own,
