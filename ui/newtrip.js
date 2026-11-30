@@ -179,7 +179,7 @@ export async function startFromWords(text) {
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
 }
-export const startPrompt = () => go('plan_new_trip', { way: 'prompt' });
+export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: true });
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
@@ -728,5 +728,5 @@ async function quickYear(d) {
   await refresh(true);
 }
 // Used by the start screen
-export const startWay = (way) => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when' });
+export const startWay = (way) => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when', fresh: true });
 export const continueDraft = () => go('plan_new_trip', {});

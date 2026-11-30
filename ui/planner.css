@@ -1577,3 +1577,4 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero .pring, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
+.acts .leg-sites { flex-basis: 100%; margin: 0; }
