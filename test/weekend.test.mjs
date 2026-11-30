@@ -1,0 +1,69 @@
+// A weekend city break as a new traveller plans one: Central European countries exist, a long flight loses to a near
+// city for two nights, and a one-place trip needs no route to plan (it is routed from the start, or in one tap).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+import { findDest, rankDests } from '../src/discover.mjs';
+import { airport } from '../src/geo.mjs';
+
+let srv, client;
+before(async () => { srv = await startServer(); client = await connect(srv.url); });
+after(async () => { await client.close(); srv.server.close(); });
+const call = async (name, args = {}) => client.callTool({ name, arguments: args });
+
+test('the weekend countries Munich travellers book are there, by name or by other name', () => {
+  for (const [q, name] of [['Czechia', 'Czechia'], ['Czech Republic', 'Czechia'], ['Austria', 'Austria'], ['Hungary', 'Hungary'], ['Holland', 'Netherlands'],
+    ['Germany', 'Germany'], ['Switzerland', 'Switzerland'], ['Poland', 'Poland'], ['Belgium', 'Belgium'], ['Denmark', 'Denmark']]) assert.equal(findDest(q)?.name, name, q);
+});
+
+test('for two nights from Munich a near city beats Dubai or Seoul', () => {
+  const draft = { from: '2027-03-05', until: '2027-03-14', minNights: 2, maxNights: 3, adults: 2, budget: 0, regions: [], interests: ['city'] };
+  const top = rankDests(draft, airport('MUC')).slice(0, 8);
+  assert.ok(top.every((r) => r.hours <= 4), top.map((r) => `${r.d.name} ${r.hours} h`).join(', '));
+  const week = rankDests({ ...draft, minNights: 6, maxNights: 8 }, airport('MUC')).slice(0, 8);
+  assert.ok(week.some((r) => r.hours > 4), 'a week still reaches further');
+});
+
+test('an unknown country says how to plan it anyway', async () => {
+  const r = await call('plan_new_trip', { country: 'Atlantis' });
+  assert.match(r.content[0].text, /create_trip/);
+});
+
+const fare = (nights) => ({ from: 'MUC', to: 'LIS', depart: addDays(START, 20), return: addDays(START, 20 + nights), price: 580, currency: 'EUR', adults: 2, airline: 'TAP Portugal', source: 'Kiwi.com', stops: 0 });
+
+test('a trip of two nights from a fare is routed from the start; a week-long one still has a route to plan', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, home_airports: ['MUC'] });
+  const saved = await call('save_flight_deals', { country: 'Portugal', deals: [fare(2), fare(7)] });
+  const [short, long] = ['2', '7'].map((n) => saved.structuredContent.deals.find((x) => x.nights == n || x.return === addDays(START, 20 + Number(n))));
+  const a = await call('start_trip_from_flight', { deal_id: short.id });
+  assert.equal(a.structuredContent.trip.routed, true);
+  assert.match(a.content[0].text, /short trip/);
+  const b = await call('start_trip_from_flight', { deal_id: long.id });
+  assert.equal(b.structuredContent.trip.routed, false);
+  assert.match(b.content[0].text, /route is still one stop/);
+});
+
+test('"just this place" and choosing a route settle the route', async () => {
+  const mk = async () => (await call('create_trip', { name: 'Lisbon', start: START, adults: 2, home_airport: 'MUC', stops: [{ place: 'Lisbon', nights: 6, airport: 'LIS', lat: 38.72, lon: -9.14 }] })).structuredContent.trip.id;
+  const id = await mk();
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, false);
+  const r = await call('update_trip', { trip_id: id, route_done: true });
+  assert.equal(r.structuredContent.trip.routed, true);
+  const id2 = await mk();
+  await call('suggest_routes', { trip_id: id2, options: [
+    { name: 'One base', stops: [{ place: 'Lisbon', nights: 6, airport: 'LIS', lat: 38.72, lon: -9.14 }] },
+    { name: 'Two places', stops: [{ place: 'Lisbon', nights: 3, airport: 'LIS', lat: 38.72, lon: -9.14 }, { place: 'Porto', nights: 3, airport: 'OPO', lat: 41.15, lon: -8.61 }] }] });
+  const c = await call('choose_route', { trip_id: id2, option: 'A' });
+  assert.equal(c.structuredContent.trip.routed, true);
+});
+
+test('a trip is short by its nights now, not by how it started; route_done false takes it back', async () => {
+  const id = (await call('create_trip', { name: 'Porto', start: START, adults: 2, home_airport: 'MUC', stops: [{ place: 'Porto', nights: 2, airport: 'OPO', lat: 41.15, lon: -8.61 }] })).structuredContent.trip.id;
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, true, 'two nights is one base');
+  const longer = await call('set_nights', { trip_id: id, stop: 0, nights: 8 });
+  assert.equal(longer.structuredContent.trip.routed, false, 'eight nights has a route to plan again');
+  await call('update_trip', { trip_id: id, route_done: true });
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, true);
+  await call('update_trip', { trip_id: id, route_done: false });
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, false);
+});

@@ -71,7 +71,7 @@ test('a spread-out country gets into-one, home-from-another routes to search', a
 });
 
 test('refuses what it cannot use, saying what to fix', async () => {
-  assert.match((await call('plan_new_trip', { compare: ['Narnia'] })).content[0].text, /60 countries and "Narnia" isn't one of them/);
+  assert.match((await call('plan_new_trip', { compare: ['Narnia'] })).content[0].text, /\d+ countries and "Narnia" isn't one of them/);
   assert.match((await call('plan_new_trip', { free_from: '2020-01-01' })).content[0].text, /already passed/);
   assert.match((await call('plan_new_trip', { free_until: addDays(FROM, -2) })).content[0].text, /has to come after/);
   assert.match((await call('plan_new_trip', { home_airports: ['QQQ'] })).content[0].text, /No airport with the code QQQ/);
