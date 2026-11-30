@@ -75,3 +75,21 @@ test('a trip from home by train: home as a 0-night stop at both ends gives train
   assert.deepEqual(legs.map((l) => `${l.mode} ${l.fromName}>${l.toName}`), ['train Munich>Vienna', 'train Vienna>Munich']);
   assert.equal(r.structuredContent.trip.routed, true, 'two nights: one base');
 });
+
+test('for two or three nights in winter from Munich the cities an hour or two away lead, Egypt and Jordan are further down', () => {
+  const draft = { from: '2027-02-18', until: '2027-03-10', minNights: 2, maxNights: 3, adults: 2, budget: 0, regions: [], interests: ['city'] };
+  const names = rankDests(draft, airport('MUC')).map((r) => r.d.name);
+  for (const near of ['Austria', 'Czechia', 'Hungary']) assert.ok(names.indexOf(near) < 12, `${near} is in the first twelve`);
+  for (const far of ['Egypt', 'Jordan']) assert.ok(names.indexOf(far) > 12, `${far} is further down`);
+  assert.ok(names.includes('Egypt'), 'still on the list');
+});
+
+test('the weekend lean does not hurt a week or a beach trip: Italy and Spain still beat a 17 h flight, a beach 3 h away beats a city 1 h away', () => {
+  const rank = (home, d) => rankDests({ adults: 2, budget: 0, regions: [], ...d }, airport(home)).map((r) => r.d.name);
+  const week = rank('MUC', { from: '2027-01-10', until: '2027-01-31', minNights: 5, maxNights: 8, interests: ['city'] });
+  for (const far of ['Argentina', 'Singapore']) for (const near of ['Italy', 'Spain']) assert.ok(week.indexOf(near) < week.indexOf(far), `${near} before ${far}`);
+  const beach = rank('FRA', { from: '2027-07-05', until: '2027-07-25', minNights: 4, maxNights: 5, interests: ['beach'] });
+  assert.ok(beach.indexOf('Greece') < beach.indexOf('Germany'), 'Greece before Germany for a beach');
+  const ny = rank('JFK', { from: '2027-07-05', until: '2027-07-25', minNights: 5, maxNights: 8, interests: ['beach'] });
+  assert.ok(ny.indexOf('Mexico') < ny.indexOf('Malaysia'));
+});
