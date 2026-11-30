@@ -219,5 +219,9 @@ export function valuePP(x) {
 }
 // Ranking for the Deal sort and the best deal: the value against a typical fare for the distance; a busy holiday counts
 // against a fare. Lower is better.
+// A weekend-shaped fare (out Thursday or Friday, back Sunday or Monday, 2 to 4 nights) counts as a better deal than the
+// same price on other days: nobody takes a Monday-to-Thursday city break to save a few euros.
+const weekday = (iso) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+export const weekendShaped = (x) => { const n = diffDays(x.depart, x.return); return n >= 2 && n <= SHORT_TRIP_NIGHTS && [4, 5].includes(weekday(x.depart)) && [0, 1].includes(weekday(x.return)); };
 export const dealScore = (d, x) => (x.km && toEur(1, x.currency) != null ? toEur(valuePP(x), x.currency) / typicalFare(x.km) : valuePP(x) / 1000)
-  * (tripEvents(d, x.depart, x.return).some((e) => e.busy) ? 1.1 : 1);
+  * (tripEvents(d, x.depart, x.return).some((e) => e.busy) ? 1.1 : 1) * (weekendShaped(x) ? 0.88 : 1);
