@@ -3,7 +3,8 @@
 //   for it and the local picks there
 // - each flight, ferry and drive: at its times when the chosen flight (or the leg's note) has them, else all day
 // - each kept tour or activity that has a date
-// Times are "floating": 21:10 is 21:10 wherever the phone is, which is how tickets give them (local at each airport).
+// A flight between two airports whose time zones are known is set in UTC (tz.mjs); every other time is "floating": 21:10 is 21:10
+// wherever the phone is, which is how tickets give them (local at each airport).
 // A trip gets a secret link (calendar_link): calendar apps subscribe to it and pick up changes by themselves.
 import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
@@ -143,7 +144,12 @@ export function tripEvents(trip, picks = {}) {
         let arrDay = day;
         if (t.plus != null) arrDay = addDays(day, t.plus);
         else if (l.kind === 'out' && trip.ticket?.arrive && trip.ticket.arrive > day) arrDay = trip.ticket.arrive;
-        else if (arrMin <= depMin) arrDay = addDays(day, 1);
+        else {
+          // With both zones known the next day is when the landing would not be after the take-off; else the wall clocks guess
+          const zs = l.mode === 'flight' ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : [];
+          const a = zs[0] && zs[1] ? [utcFrom(at(day, t.dep), zs[0]), utcFrom(at(day, t.arr), zs[1])] : null;
+          if (a && a[0] && a[1]) { if (a[1] <= a[0]) arrDay = addDays(day, 1); } else if (arrMin <= depMin) arrDay = addDays(day, 1);
+        }
         fin = at(arrDay, t.arr);
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
