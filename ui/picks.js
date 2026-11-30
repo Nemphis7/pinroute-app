@@ -56,7 +56,7 @@ export function picksSection(x) {
   // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
   const inLeg = V.legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = V.legs.find((l) => l.after === x.index);
-  const lands = timesOf(inLeg?.chosen?.summary || inLeg?.note)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary || outLeg?.note)?.dep || null;
+  const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
   const days = kept.length || fixed.length ? planDays(x, picks, { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves,
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
@@ -349,7 +349,7 @@ function planItem(x, p, days, at) {
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
       at ? h('div', { class: 'chips' }, days.map((d, i) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
-        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0]) }, `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
+        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot) }, `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },
