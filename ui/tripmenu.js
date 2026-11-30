@@ -3,7 +3,7 @@
 // header full screen; the start screen's trip rows have Rename and Delete.
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download } from 'lucide';
 import { app, call, render, show, tell, ask, waiting, nav } from './core.js';
-import { h, icon, day, money, nightsTxt, days, plural } from './dom.js';
+import { h, icon, day, money, nightsTxt, days, plural, travellers } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares' or 'calendar'
@@ -31,7 +31,7 @@ document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.tr
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
 export function openEdit(trip, onDone) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', f: { name: trip.name, start: trip.start, adults: trip.adults, home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', f: { name: trip.name, start: trip.start, adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
   render();
 }
 function editDialog() {
@@ -42,6 +42,11 @@ function editDialog() {
     if (f.name.trim() && f.name.trim() !== t.name) args.name = f.name.trim();
     if (detail && f.start && f.start !== t.start) args.start = f.start;
     if (detail && Number(f.adults) !== t.adults) args.adults = Number(f.adults);
+    if (detail) {
+      const typed = String(f.kids).split(/[,\s]+/).filter(Boolean);
+      if (!typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) || typed.length > 8) { D.err = 'Children\'s ages are numbers from 0 to 17, up to 8, like 6, 9.'; render(); return; }
+      if (typed.map(Number).join(',') !== (t.children || []).join(',')) args.children = typed.map(Number);
+    }
     if (detail && f.home.trim().toUpperCase() !== (t.home || '')) {
       if (!/^[A-Za-z]{3}$/.test(f.home.trim())) { D.err = 'The home airport is a 3-letter code, such as FRA.'; render(); return; }
       args.home_airport = f.home.trim().toUpperCase();
@@ -60,7 +65,8 @@ function editDialog() {
     field('Name', h('input', { id: 'ed-name', type: 'text', maxlength: 80, value: f.name, oninput: set('name') }), 'ed-name'),
     detail ? h('div', { class: 'grid2' },
       field('First night', h('input', { id: 'ed-start', type: 'date', value: f.start, oninput: set('start') }), 'ed-start'),
-      field('Travellers', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
+      field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
+    detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
     detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', oninput: set('home') }), 'ed-home') : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
   ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save }, D.busy ? 'Saving…' : 'Save')]);
@@ -119,7 +125,7 @@ function faresDialog() {
       const r = await call('set_trip_fare', { trip_id: t.id, deal_id: x.id });
       D.kind = null;
       show(r);
-      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults}).`);
+      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
@@ -133,7 +139,7 @@ function faresDialog() {
   const askClaude = () => {
     const since = new Date().toISOString();
     const own = D.flights.own !== false;           // Pinroute's own fare search, or the traveller's flight sites when it is off
-    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${plural(t.adults, 'adult')}. ${own
+    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
       ? 'Search only with Pinroute\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
       : `Search with the flight-search connectors I have in Claude (Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected) and save the best fares with Pinroute's save_flight_deals for country "${t.countryId}", each with its source and booking link. If I have none of them connected, say so.`} Then I can pick one in the planner's Change flights.`,
       { own, poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
@@ -142,13 +148,13 @@ function faresDialog() {
     const n = days(x.arrive || x.depart, x.return), dn = n - nights;
     return h('li', { class: 'fare-row' },
       h('div', { class: 'fr-main' },
-        h('b', { class: 'pp', text: money(dealPP(x), x.currency) }), h('span', { class: 'small', text: ` per person · ${money(x.price, x.currency)} for ${x.adults}` }),
+        h('b', { class: 'pp', text: money(dealPP(x), x.currency) }), h('span', { class: 'small', text: ` per person · ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}` }),
         h('p', { class: 'meta', text: `${day(x.depart)} → ${day(x.return)} · ${nightsTxt(n)}${dn ? ` (${dn > 0 ? '+' : '−'}${Math.abs(dn)})` : ''} · ${x.from} → ${x.to}` }),
         h('p', { class: 'small', text: `${x.airline}${x.stops == null ? '' : x.stops ? ` · ${plural(x.stops, 'change')}` : ' · direct'} · via ${x.source}${x.recent ? ' · a recent price' : ''}` })),
       h('button', { disabled: D.busy, onclick: () => use(x) }, 'Use this fare', icon(ArrowRight)));
   };
   return box('Change flights', [
-    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${t.adults}` }),
+    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${t.adults + (t.children?.length || 0)}` }),
     h('p', { class: 'small', text: 'The trip moves to the fare you pick: nights go to or come from the longest stays, and a new arrival or departure airport joins the route.' }),
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))

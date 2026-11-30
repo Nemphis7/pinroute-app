@@ -138,8 +138,9 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   const nights = `${dr.minNights}–${dr.maxNights} nights`;
   const lines = [
     `Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Pinroute\'s own search already runs in the planner)' : ''}.`,
-    `The trip: return flights for ${plural(dr.adults, 'adult')}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
+    (dr.children || []).length ? `Search with the children on every site, in the site's own way, and save each fare with adults ${dr.adults} and children ${dr.children.filter((a) => a >= 2).length} (the price is for all of them).` : null,
     `From: ${homes.join(', ')}.`,
     nearby.length ? `Also nearby, often cheaper on a long flight: ${nearby.join(', ')}. Search the cheapest dates from these too, and keep a fare from one when it beats the main airport.` : null,
     ...countries.map((c) => `To ${c.name} (country "${c.id}"): ${c.airports.join(', ')}. Search every one of these airports on each site, the small ones too: low-cost airlines often fly cheapest to them.`),
