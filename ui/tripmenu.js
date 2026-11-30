@@ -4,7 +4,7 @@
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download } from 'lucide';
 import { app, call, render, show, tell, ask, waiting, nav } from './core.js';
 import { h, icon, day, money, nightsTxt, days, plural } from './dom.js';
-import { dealPP } from '../src/discover.mjs';
+import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares' or 'calendar'
 const M = { open: false };                      // the trip menu
@@ -112,7 +112,7 @@ function faresDialog() {
   const t = D.trip, k = t.ticket, nights = days(k.arrive || k.depart, k.return);
   const same = (x) => x.from === k.from && x.to === k.to && x.depart === k.depart && x.return === k.return && x.price === k.price && x.airline === k.airline;
   const list = (D.fares || []).filter((x) => !same(x))
-    .sort((a, b) => (Math.abs(days(k.depart, a.depart)) - Math.abs(days(k.depart, b.depart))) || dealPP(a) - dealPP(b)).slice(0, 12);
+    .sort((a, b) => (Math.abs(days(k.depart, a.depart)) - Math.abs(days(k.depart, b.depart))) || dealPPeur(a) - dealPPeur(b)).slice(0, 12);
   const use = async (x) => {
     busy(true);
     try {
