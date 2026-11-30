@@ -1,7 +1,7 @@
 # After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
 # The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
 # Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
-# variable (Settings > Variables > Actions): PROD_URL, e.g. https://pinroute-app-production.up.railway.app
+# variable (Settings > Variables > Actions): PROD_URL; without it the Railway address below is used.
 name: Deploy check
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      BASE: ${{ vars.PROD_URL }}
+      BASE: ${{ vars.PROD_URL || 'https://pinroute-app-production.up.railway.app' }}
       SHA: ${{ github.sha }}
     steps:
       - name: Address is set
