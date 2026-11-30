@@ -1,4 +1,4 @@
-// Hotels per stop through Booking.com. Pinroute has no hotel API: Booking.com keeps its Demand API for Managed
+// Hotels per stop through Booking.com. Got a Plan has no hotel API: Booking.com keeps its Demand API for Managed
 // Affiliate Partners with a contract, so each stop gets a Booking.com search for its place and dates, where the
 // traveller compares and books. Claude can search hotels with whatever tools the traveller has connected (the
 // Booking.com connector, for one) and saves the stay picked with choose_stay, the way flights work.
@@ -128,7 +128,7 @@ const wantsLine = (prefs) => (prefs ? `\nThe traveller wants: ${prefsAsk(prefs)}
 const MEAL = z.enum(Object.keys(MEALS));
 
 export function registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult }) {
-  const commission = linksOn(env) ? ' The link carries Pinroute\'s Booking.com partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.' : '';
+  const commission = linksOn(env) ? ' The link carries Got a Plan\'s Booking.com partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : '';
 
   server.registerTool('hotel_link', {
     title: 'Hotel link on Booking.com',

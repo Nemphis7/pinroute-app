@@ -179,7 +179,7 @@ test('with no live searches left, a live scan answers with recent Aviasales pric
     assert.equal(first.structuredContent.searches_left, 0);
     const r = await c.callTool({ name: 'scan_flight_deals', arguments: { country: 'Vietnam', source: 'live', earliest: addDays(FROM, 1) } });
     assert.ok(!r.isError, JSON.stringify(r.content));
-    assert.match(r.content[0].text, /^Today's 1 live airline searches in Pinroute are used up \(they start again at 00:00 UTC\), so these are recent Aviasales prices instead\.\nRecent prices on Aviasales/);
+    assert.match(r.content[0].text, /^Today's 1 live airline searches in Got a Plan are used up \(they start again at 00:00 UTC\), so these are recent Aviasales prices instead\.\nRecent prices on Aviasales/);
     assert.equal(r.structuredContent.fallback, 'recent');
     assert.ok(r.structuredContent.deals.length && r.structuredContent.deals.every((x) => x.source === 'Aviasales'));
   } finally { await c.close(); tight.server.close(); }

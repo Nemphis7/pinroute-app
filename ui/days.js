@@ -44,7 +44,7 @@ const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g
 const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
 
 // stop: { arrive, depart, nights }; picks as saved; next: where the trip goes after, for the leaving day.
-// fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Pinroute.
+// fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Got a Plan.
 // arriveAt / leaveAt: when the way in lands and the way out leaves ("20:15"), with arriveBy / leaveBy 'flight' or
 // 'ground': the arrival day and the leaving day have as much of them as is left (a 20:15 landing has no afternoon).
 export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight' } = {}) {

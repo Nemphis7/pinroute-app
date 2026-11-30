@@ -21,7 +21,7 @@ async function openHost(full, context) {
   await page.evaluate(([u, o]) => window.startHost(u, {}, 'light', o), [srv.url, { inline: [390, 420], full, context }]);
   const f = page.frameLocator('#planner');
   await f.locator('#app[data-screen]').waitFor();
-  await f.getByRole('button', { name: 'Open Pinroute' }).click();
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
   await f.getByRole('button', { name: /I know when/ }).click();
   await f.locator('#w-air').waitFor();

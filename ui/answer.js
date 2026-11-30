@@ -40,7 +40,7 @@ export function answerBlock(key, follow = {}) {
     const t = (drafts[key] || '').trim();
     if (!t) return;
     drafts[key] = '';
-    ask(key, `${t} (A follow-up to my question in the Pinroute planner.)`, follow);
+    ask(key, `${t} (A follow-up to my question in the Got a Plan planner.)`, follow);
   };
   return h('section', { class: 'answer', 'aria-label': 'Claude\'s answer' },
     h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Claude' }), a.at ? ` · ${when(a.at)}` : ''),

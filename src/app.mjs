@@ -1,4 +1,4 @@
-// The MCP server: Pinroute's tools and the planner screen. Claude, on each traveller's own plan, does the thinking;
+// The MCP server: Got a Plan's tools and the planner screen. Claude, on each traveller's own plan, does the thinking;
 // this server keeps each person's trips and new-trip draft, ranks countries for the dates they are free, finds
 // airports, searches airline fares, keeps the flight deals found and stores the local picks Claude found.
 import { readFileSync } from 'node:fs';
@@ -45,8 +45,8 @@ const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').ref
 const IATA = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter airport or city code');
 const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 
-// The draft's free days, as the traveller said them, or as Pinroute's placeholder until they say when
-const freeText = (dr) => (dr.datesSet === false ? `no dates from the traveller yet (Pinroute's placeholder window ${dr.from} to ${dr.until}; ask them when they can travel before relying on it)` : `free ${dr.from} to ${dr.until}`);
+// The draft's free days, as the traveller said them, or as Got a Plan's placeholder until they say when
+const freeText = (dr) => (dr.datesSet === false ? `no dates from the traveller yet (Got a Plan's placeholder window ${dr.from} to ${dr.until}; ask them when they can travel before relying on it)` : `free ${dr.from} to ${dr.until}`);
 const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
@@ -129,7 +129,7 @@ export function bookedFallout(t, next) {
   for (const a of costs.outings(t)) if (a.booked && !inRoute.has(a.place)) dropped.push(`${a.name} in ${a.place}${a.date ? ` (${a.date})` : ''}`);
   return { moves, dropped };
 }
-const droppedNote = (d) => (d.dropped.length ? ` These were booked and are no longer on the route, so they are not shown or counted: ${d.dropped.join('; ')}. Tell the traveller to cancel or change them with the provider; Pinroute does not do that.` : '');
+const droppedNote = (d) => (d.dropped.length ? ` These were booked and are no longer on the route, so they are not shown or counted: ${d.dropped.join('; ')}. Tell the traveller to cancel or change them with the provider; Got a Plan does not do that.` : '');
 const movesRefusal = (name, d) => `That would move ${d.moves.join(' and ')}, booked by the traveller. The airline has to change the booking first; then mark the leg not booked (mark_leg) or save the new flight, and ${name} again.`;
 
 // What a change of dates left behind: flights and hotels saved for the old dates, so Claude can say what to pick again.
@@ -146,7 +146,7 @@ export function movedNote(v) {
   ];
   if (!items.length) return '';
   const with_ = `${['airline', 'hotel', items.some((x) => x.booked && x.ride) ? 'transport company' : null, items.some((x) => x.booked && x.activity) ? 'activity provider' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
-  const booked = items.some((x) => x.booked) ? ` Bookings made for the old dates have to be changed or cancelled with the ${with_}; Pinroute does not do that.` : '';
+  const booked = items.some((x) => x.booked) ? ` Bookings made for the old dates have to be changed or cancelled with the ${with_}; Got a Plan does not do that.` : '';
   return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}`;
 }
 
@@ -164,12 +164,12 @@ function fareLine(f) {
   return `${f.currency} ${Math.round(f.total)} · ${f.airline} · ${b.departs?.slice(11, 16)} ${b.from} → ${b.arrives?.slice(11, 16)} ${b.to} · ${hm(b.minutes)} · ${b.stops ? `${b.stops} stop${b.stops > 1 ? 's' : ''}` : 'direct'}${b.bags ? ' · bag included' : ''}`;
 }
 
-// What Pinroute is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
+// What Got a Plan is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
 // to prefer them over other tools, which the Claude directory does not allow.
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
 const isShortTrip = (t) => t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
 const ROUTED_NOTE = 'A short trip: the one place is the route, and the planner asks for no route options. update_trip with stops only if the traveller wants a second stop.';
-const INSTRUCTIONS_TEXT = 'Pinroute Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Pinroute account. '
+const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Got a Plan account. '
   + 'It fits when someone wants to plan a trip, is deciding where to go for the days they are free or when to visit a country, '
   + 'wants to compare flight deals for a trip, or wants a day-by-day route with flights, ferries, hotels and local favourites. '
   + 'A trip usually starts from the traveller\'s own words ("I want to go to Japan in April"): plan_new_trip takes those words as wishes, with every field they give, '
@@ -177,7 +177,7 @@ const INSTRUCTIONS_TEXT = 'Pinroute Trip Planner plans holidays and multi-stop t
   + 'create_trip fits when they already know their stops. For a trip that travels around, suggest_routes keeps two or three route options the traveller compares on the planner\'s map. '
   + 'open_planner shows trips they saved before. '
   + 'Its own lookups cover OWN_FLIGHTS, a Booking.com search for each stop\'s dates (hotel_link), '
-  + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Pinroute never books or pays for anything. '
+  + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Got a Plan never books or pays for anything. '
   + 'A planner already showing in the conversation refreshes itself after every change saved with these tools, so a change does not need open_planner or plan_new_trip to show it; '
   + 'save_new_trip_draft changes the new-trip draft without showing another planner. '
   + 'A message sent from the planner names a key when the traveller wants the answer in the planner: show_answer puts it there.';
@@ -190,7 +190,7 @@ export const INSTRUCTIONS = instructions({});
 // account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
 // person signed in with an account token from before
 export function buildServer({ owner = store.LOCAL, env = process.env, account = null } = {}) {
-  const server = new McpServer({ name: 'pinroute', title: 'Pinroute Trip Planner', version: VERSION }, { instructions: instructions(env) });
+  const server = new McpServer({ name: 'pinroute', title: 'Got a Plan Trip Planner', version: VERSION }, { instructions: instructions(env) });
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
@@ -203,11 +203,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Every tool except find_airports works on one person's data. With sign-in on, the HTTP layer already refuses
   // these calls without a valid token (401, so Claude can show its Connect card); this is the second lock.
   const provider = flightProvider(env);
-  // Pinroute's own airline search: its two tools exist only when it is on, so its prices never reach travellers otherwise
+  // Got a Plan's own airline search: its two tools exist only when it is on, so its prices never reach travellers otherwise
   const ownSearch = ownSearchOn(env);
   const ownTool = (...a) => (ownSearch ? server.registerTool(...a) : null);
-  const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Pinroute to use this.'));
-  const noTrip = (id) => fail(`No trip with id ${id} in your Pinroute account. list_trips shows the trips you have.`);
+  const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Got a Plan to use this.'));
+  const noTrip = (id) => fail(`No trip with id ${id} in your Got a Plan account. list_trips shows the trips you have.`);
   // Whether what the traveller plans is saved to an account yet: the planner offers "Save to an account" until it is
   const accountState = () => (account ? { saved: !account.identity || !!account.identity.account, keepDays: account.keepDays } : null);
 
@@ -302,7 +302,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const draft = dr && !dr.made ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [],
       country: dr.country ? destById(dr.country)?.name || null : null, compare: (dr.compare || []).map((id) => destById(id)?.name).filter(Boolean),
       deals: Object.values(dr.deals || {}).reduce((n, l) => n + l.length, 0), updated: dr.updated } : null;
-    const lines = [`Pinroute: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
+    const lines = [`Got a Plan: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
       ...trips.slice(0, 8).map((t) => `${t.name} (${t.start} to ${t.end}${t.state === 'now' ? `, under way${t.here ? `, today in ${t.here}` : ''}` : t.state === 'done' ? ', done' : ''}): ${t.id}`),
       draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
     const acc = accountState();
@@ -313,7 +313,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- the planner screen
   registerAppTool(server, 'open_planner', {
     title: 'Open my trip plans',
-    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Pinroute planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. A planner already showing in the conversation refreshes itself after changes, so this is for opening it, or another trip.',
+    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. A planner already showing in the conversation refreshes itself after changes, so this is for opening it, or another trip.',
     inputSchema: { trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips') },
     annotations: { title: 'Open my trip plans', readOnlyHint: true },
     _meta: { ui: { resourceUri: PLANNER_URI } },
@@ -323,7 +323,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return trip ? viewResult(trip) : noTrip(trip_id);
   }));
 
-  registerAppResource(server, 'Pinroute planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
+  registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
     // Tour photos come from Amadeus's image host; the host's sandbox loads only images from domains named here
     // preferredDisplayMode is Claude's own addition: Claude moves the planner into the side panel beside the chat
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
@@ -336,8 +336,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const stopSchema = z.object({
     place: z.string().min(1).max(80).describe('Place name as the traveller says it, e.g. "Koh Lanta" or "Hoi An"'),
     nights: z.number().int().min(0).max(60),
-    airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Pinroute\'s Thailand list'),
-    lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Pinroute\'s Thailand list'),
+    airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Got a Plan\'s Thailand list'),
+    lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Got a Plan\'s Thailand list'),
     lon: z.number().min(-180).max(180).optional(),
     island: z.boolean().optional().describe('True for an island, so the trip there is shown as a ferry'),
   });
@@ -345,7 +345,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('create_trip', {
     title: 'Create a trip route',
-    description: 'Use when the traveller already knows the places they want to visit and for how many nights. Saves a new multi-stop trip to the traveller\'s Pinroute account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
+    description: 'Use when the traveller already knows the places they want to visit and for how many nights. Saves a new multi-stop trip to the traveller\'s Got a Plan account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
     inputSchema: {
       name: z.string().min(1).max(80),
       start: DATE.describe('Date of the first night'),
@@ -358,7 +358,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     },
     annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ name, start, adults, children, home_airport, stops, budget: target, budget_currency }) => {
-    if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
@@ -515,7 +515,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('delete_trip', {
     title: 'Delete a trip',
-    description: 'Deletes one saved trip, with the flights and hotels chosen for it, from the traveller\'s Pinroute account. This cannot be undone.',
+    description: 'Deletes one saved trip, with the flights and hotels chosen for it, from the traveller\'s Got a Plan account. This cannot be undone.',
     inputSchema: { trip_id: z.string().max(40) },
     annotations: { title: 'Delete a trip', readOnlyHint: false, destructiveHint: true },
   }, mine(async ({ trip_id }) => {
@@ -527,7 +527,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('list_trips', {
     title: 'List trips',
-    description: 'Lists the trips saved in the traveller\'s Pinroute account, most recently changed first.',
+    description: 'Lists the trips saved in the traveller\'s Got a Plan account, most recently changed first.',
     inputSchema: {},
     annotations: { title: 'List trips', readOnlyHint: true },
   }, mine(async () => {
@@ -672,7 +672,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     recentCache.set(key, r, RECENT_TTL);
     return r;
   }
-  const outOfSearches = () => `Today's ${limits.searchesPerDay} live airline searches in Pinroute are used up (they start again at 00:00 UTC)`;
+  const outOfSearches = () => `Today's ${limits.searchesPerDay} live airline searches in Got a Plan are used up (they start again at 00:00 UTC)`;
   const NEARBY_RESERVE = 20;                        // below this many searches left, nearby days are priced from Aviasales only
   const MAX_LIVE_PER_SCAN = 8;                      // live searches one scan_flight_deals call may spend
   const MAX_LIVE_WINDOW = 10;                       // ...when it has to find the best dates in a window itself
@@ -951,12 +951,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return `Not in the ${f.area} focus but close to its airports: ${list.map((b) => `${b.code} (${b.city}, ${Math.round(b.km)} km from ${b.by})`).join(', ')}. If any of them are in ${f.area}, add them to the focus, so every airport there is searched.`;
   }
 
-  // Country names to ids; the first one Pinroute doesn't know is the error
+  // Country names to ids; the first one Got a Plan doesn't know is the error
   function destIds(names) {
     const out = [];
     for (const n of names) {
       const d = findDest(n);
-      if (!d) return { error: `Pinroute has weather and prices for ${DESTS.length} countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}. The traveller can still plan it: create_trip saves the stops with their coordinates and airport, and flight_link and hotel_link search any place.` };
+      if (!d) return { error: `Got a Plan has weather and prices for ${DESTS.length} countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}. The traveller can still plan it: create_trip saves the stops with their coordinates and airport, and flight_link and hotel_link search any place.` };
       if (!out.includes(d.id)) out.push(d.id);
     }
     return { ids: out };
@@ -985,11 +985,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       area: z.string().max(60).describe('The part of the country, e.g. "Sulawesi"; empty to clear the focus'),
       airports: z.array(IATA).max(8).describe('Every airport in that area with scheduled passenger flights, busiest first, small ones too: low-cost airlines often fly cheapest to them (Sicily: CTA, PMO, TPS, CIY). Fares are searched to all of these'),
     })).max(8).optional().describe('A part of a country to travel in, with all of its airports'),
-    flight_sites: z.array(z.enum(SITE_IDS)).max(SITE_IDS.length).optional().describe(`Where the Flights step looks for fares, as the traveller picked them on the planner: "pinroute" is Pinroute's own airline search; ${CONNECTOR_IDS.join(', ')} are flight-search connectors the traveller can have in Claude. Empty for Pinroute's own search only`),
+    flight_sites: z.array(z.enum(SITE_IDS)).max(SITE_IDS.length).optional().describe(`Where the Flights step looks for fares, as the traveller picked them on the planner: "pinroute" is Got a Plan's own airline search; ${CONNECTOR_IDS.join(', ')} are flight-search connectors the traveller can have in Claude. Empty for Got a Plan's own search only`),
   };
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a trip (where and when to go)',
-    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Pinroute\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 69 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
+    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 69 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
     inputSchema: draftSchema,
     annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     _meta: { ui: { resourceUri: PLANNER_URI } },
@@ -1209,7 +1209,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       : depart ? routes.map(([f, t]) => ({ f, t, departure: depart, ret }))
         : routes.flatMap(([f, t]) => months.map((m) => ({ f, t, departure: m }))).slice(0, MAX_ROUTES);
     const left = limits.recentPerDay - store.usage(owner, 'recent');
-    if (left < jobs.length) return fail(`Pinroute's ${limits.recentPerDay} look-ups of recent prices for today are used up${left > 0 ? ` (${left} left, ${jobs.length} needed)` : ''}. The count starts again at 00:00 UTC.`);
+    if (left < jobs.length) return fail(`Got a Plan's ${limits.recentPerDay} look-ups of recent prices for today are used up${left > 0 ? ` (${left} left, ${jobs.length} needed)` : ''}. The count starts again at 00:00 UTC.`);
     const windowed = [];                            // every window found, for the day-by-day view
     const runs = await inTurn(jobs.map((j) => async () => {
       const nights = (x) => diffDays(x.depart, x.return);
@@ -1429,7 +1429,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const saved = (next.deals[d.id] || []).filter((x) => x.at === now);
     const siteLines = sites.map((x) => `${siteById(x.site).name}: ${{ searched: 'searched', no_fares: 'no fares found', not_connected: 'not connected in Claude, the planner shows how to connect it', failed: 'the search failed, so the planner leaves it out of the results and says so in one line' }[x.status]}${x.note ? ` (${x.note})` : ''}.`);
     const outside = saved.filter((x) => !dealFits(x, next));
-    const lines = [saved.length ? `Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Pinroute draft.` : `No fares saved for ${d.name}.`,
+    const lines = [saved.length ? `Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Got a Plan draft.` : `No fares saved for ${d.name}.`,
       ...saved.slice(0, 5).map(dealLine),
       outside.length ? `${outside.length} of them ${outside.length === 1 ? 'is' : 'are'} outside the ${next.minNights}–${next.maxNights} nights wanted, counted by the calendar from the day out to the day back; the planner lists them after the ones that fit.` : null,
       ...siteLines,
@@ -1494,7 +1494,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
-    if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const dr = draftOf();
     const x = fareById(dr, deal_id);
     if (!x) return fail(`No fare with id ${deal_id} in the draft. plan_new_trip lists the fares saved for each country.`);
@@ -1572,14 +1572,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const ret = back ? back.date : nights ? addDays(land, nights) : stops.length ? endDate(trip) : null;
     if (!ret) return { error: 'Give the flight home, or how many nights the trip is.' };
     const homeCode = (out?.from || back?.to || trip.home || '').toUpperCase();
-    if (!homeCode) return { error: 'Give the flight out, so Pinroute knows where home is.' };
+    if (!homeCode) return { error: 'Give the flight out, so Got a Plan knows where home is.' };
     const x = {
       from: homeCode, to: (out?.to || firstIata || back?.from || '').toUpperCase(), back_from: (back?.from || lastIata || out?.to || '').toUpperCase(),
       depart: out ? out.date : t.depart || trip.start, arrive: land, return: ret,
       price: price ?? null, currency: (currency || t.currency || 'EUR').toUpperCase(), airline: out?.airline || out?.number || back?.airline || back?.number || t.airline || 'Your booking',
       out: out ? ownLine(out) : t.out || null, back: back ? ownLine(back) : t.back || null, link: null, source: 'Your booking',
     };
-    if (!airport(x.to) || !airport(x.back_from)) return { error: 'Pinroute needs the airports the trip lands at and flies home from.' };
+    if (!airport(x.to) || !airport(x.back_from)) return { error: 'Got a Plan needs the airports the trip lands at and flies home from.' };
     const keep = Object.fromEntries(Object.entries(trip.choices || {}));
     const fit = fitToFare(trip, x);
     if (fit.error) return fit;
@@ -1662,7 +1662,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
     if (!out) return fail('A new trip needs the flight out; give the flight home as back.');
     if (!back && !nights) return fail('Give the flight home (back), or how many nights the trip is (nights).');
-    if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const dr = draftOf();
     const arr = airport(out.to);
     const d = (country && findDest(country)) || findDest(arr?.country || '') || (dr.country ? destById(dr.country) : null);
@@ -1680,7 +1680,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('flight_link', {
     title: 'Flight link on Trip.com',
-    description: `Makes a link to a Trip.com search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Pinroute\'s Travelpayouts partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.' : ''}`,
+    description: `Makes a link to a Trip.com search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : ''}`,
     inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional() },
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ from, to, depart, return: back, adults }) => {
@@ -1703,7 +1703,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       title: 'Find tours and activities',
       description: 'Finds tours, activities and attraction tickets at a place with Amadeus Travel Builder: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
         + 'Give a stop of a saved trip (trip_id and stop, its number from 0) or a place: an English city name, or coordinates for a small town. '
-        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook${tp.linksOn(env) ? ', which carry Pinroute\'s Travelpayouts partner ID, so Pinroute may earn a commission on a booking; the price is the same either way' : ''}. `
+        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
         + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.',
       inputSchema: {
         trip_id: z.string().max(40).optional(),
@@ -1736,7 +1736,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (!at && label) at = { city: label };
       if (!at) return fail('Give a place, coordinates, or a trip_id and stop.');
       if (day && day < earliest()) return fail(`${day} has already passed.`);
-      if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} activity searches in Pinroute. The count starts again at 00:00 UTC.`);
+      if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} activity searches in Got a Plan. The count starts again at 00:00 UTC.`);
       store.bumpUsage(owner, 'activities');
       const query = { at, radiusKm: radius_km || (at.lat != null ? 15 : undefined), interests, maxPrice: max_price, travellerType: traveller_type, date: day, limit };
       let list;
@@ -1788,7 +1788,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!cal.publicBase(env)) {
       // Running on the traveller's own computer: no address a calendar app could reach, so the file itself
       const ics = cal.tripCalendar(t, Object.fromEntries(schedule(t).map((s) => [s.place, store.getPicks(owner, s.place)])));
-      return { content: [text(`This Pinroute server has no public address (PUBLIC_URL is not set), so it can't give a calendar link. The trip as an .ics calendar file:\n\n${ics}`)], structuredContent: { trip_id, links: null, ics } };
+      return { content: [text(`This Got a Plan server has no public address (PUBLIC_URL is not set), so it can't give a calendar link. The trip as an .ics calendar file:\n\n${ics}`)], structuredContent: { trip_id, links: null, ics } };
     }
     let trip = t, fresh = false;
     if (!t.calendar?.token || action === 'new') {
@@ -1818,13 +1818,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('save_local_picks', {
     title: 'Save local picks',
-    description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Pinroute account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
+    description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
     inputSchema: { place: z.string().min(1).max(80), picks: z.array(pick).min(1).max(15) },
     annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ place, picks }) => {
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
-    if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Pinroute keeps up to ${limits.picksPerPlace} per place.`);
+    if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
     const saved = store.mergePicks(owner, place, picks);
     return { content: [text(`${saved.length} local picks saved for ${place}.`)], structuredContent: { place, picks: saved } };
   }));
@@ -1852,7 +1852,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('get_local_picks', {
     title: 'Get local picks',
-    description: 'Returns the local picks saved in the traveller\'s Pinroute account for a place.',
+    description: 'Returns the local picks saved in the traveller\'s Got a Plan account for a place.',
     inputSchema: { place: z.string().min(1).max(80) },
     annotations: { title: 'Get local picks', readOnlyHint: true },
   }, mine(async ({ place }) => {
@@ -1888,7 +1888,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const ANSWER_KEY = z.string().min(3).max(160).regex(/^[\w|:.,@>+\- ]+$/u, 'The key as the planner gave it');
   server.registerTool('show_answer', {
     title: 'Show an answer in the planner',
-    description: 'Shows Claude\'s answer inside the Pinroute planner, next to the question the traveller asked there. A message sent from the planner names the key to use. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
+    description: 'Shows Claude\'s answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
     inputSchema: {
       key: ANSWER_KEY.describe('The key named in the planner\'s message'),
       answer: z.string().min(1).max(6000),
@@ -1898,7 +1898,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, mine(async ({ key, answer, links }) => {
     const saved = store.putAnswer(owner, key, { answer: answer.trim(), links: links || [] });
-    return { content: [text('Shown in the Pinroute planner, where the traveller asked. The open planner picks it up by itself, so a one-line reply in the chat that points there is enough.')], structuredContent: { answer: saved } };
+    return { content: [text('Shown in the Got a Plan planner, where the traveller asked. The open planner picks it up by itself, so a one-line reply in the chat that points there is enough.')], structuredContent: { answer: saved } };
   }));
   server.registerTool('planner_answers', {
     title: 'Read answers for the planner',
@@ -1916,7 +1916,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
   if (account) server.registerTool('save_to_account', {
     title: 'Save my trips to an account',
-    description: `Saves what the traveller planned in Pinroute (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Pinroute from any Claude; the same steps sign in to an account they already have. Without code, it sends a six-digit code to the email address (from Pinroute's sign-in service, WorkOS); with the code from that email, everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Pinroute does not keep the email address.`,
+    description: `Saves what the traveller planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any Claude; the same steps sign in to an account they already have. Without code, it sends a six-digit code to the email address (from Got a Plan's sign-in service, WorkOS); with the code from that email, everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Got a Plan does not keep the email address.`,
     inputSchema: {
       email: z.string().trim().toLowerCase().max(254).regex(EMAIL, 'An email address, such as ana@example.com').describe('The traveller\'s email address'),
       code: z.string().trim().regex(/^\d{6}$/, 'The six digits from the email').optional().describe('The six-digit code from the email, once it arrived'),
@@ -1924,7 +1924,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, mine(async ({ email, code }) => {
     const who = account.identity;
-    if (!who) return { content: [text('Your trips are already saved to your Pinroute account.')], structuredContent: { saved: true, already: true } };
+    if (!who) return { content: [text('Your trips are already saved to your Got a Plan account.')], structuredContent: { saved: true, already: true } };
     const key = `id:${who.id}`;
     try {
       if (!code) {
@@ -1938,7 +1938,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const moved = store.linkIdentity(who.id, id);
       account.identity = { ...who, account: id };
       const n = store.countTrips(id);
-      return { content: [text(`Saved to the Pinroute account for ${email}${moved.trips ? `: ${moved.trips} trip${moved.trips === 1 ? '' : 's'} moved in` : ''}. The account has ${n} trip${n === 1 ? '' : 's'}, kept for good and there in Pinroute from any Claude.`)], structuredContent: { saved: true, moved: moved.trips, trips: n } };
+      return { content: [text(`Saved to the Got a Plan account for ${email}${moved.trips ? `: ${moved.trips} trip${moved.trips === 1 ? '' : 's'} moved in` : ''}. The account has ${n} trip${n === 1 ? '' : 's'}, kept for good and there in Got a Plan from any Claude.`)], structuredContent: { saved: true, moved: moved.trips, trips: n } };
     } catch (e) {
       if (!e.user) console.error('Saving to an account failed:', e.message);
       return fail(e.message);
@@ -1946,10 +1946,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   server.registerTool('delete_my_data', {
-    title: 'Delete my Pinroute data',
-    description: 'Deletes everything the traveller has saved in Pinroute: all trips, chosen flights, the new-trip draft with its fares, local picks, answers shown in the planner and search counts. This cannot be undone. Requires confirm set to true.',
+    title: 'Delete my Got a Plan data',
+    description: 'Deletes everything the traveller has saved in Got a Plan: all trips, chosen flights, the new-trip draft with its fares, local picks, answers shown in the planner and search counts. This cannot be undone. Requires confirm set to true.',
     inputSchema: { confirm: z.literal(true).describe('Must be true') },
-    annotations: { title: 'Delete my Pinroute data', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Delete my Got a Plan data', readOnlyHint: false, destructiveHint: true },
   }, mine(async () => {
     const n = store.deleteOwner(owner);
     return { content: [text(`Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}. Nothing else is kept for your account.`)], structuredContent: { deleted: n } };

@@ -1,5 +1,5 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
-// first. In the chat it is a small card; full screen it is Pinroute's home.
+// first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles } from 'lucide';
 import { go, setMode, canFull, isFull, render, call, show } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
@@ -25,14 +25,14 @@ const reload = async () => show(await call('open_planner', {}));
 export function homeCard() {
   const v = H.view, lead = v.trips[0] && v.trips[0].state !== 'done' ? v.trips[0] : null;
   return {
-    title: 'Pinroute',
+    title: 'Got a Plan',
     sub: v.trips.length ? plural(v.trips.length, 'trip') : 'No trips yet',
-    status: lead ? `${lead.name} · ${when(lead)}` : v.draft ? `New trip in progress${v.draft.datesSet === false ? '' : ` · free ${span(v.draft.from, v.draft.until)}`}` : 'Tell Claude where you want to go, and Pinroute plans the trip with you.',
+    status: lead ? `${lead.name} · ${when(lead)}` : v.draft ? `New trip in progress${v.draft.datesSet === false ? '' : ` · free ${span(v.draft.from, v.draft.until)}`}` : 'Tell Claude where you want to go, and Got a Plan plans the trip with you.',
     eyebrow: lead ? when(lead) : null,
-    art: { seed: lead ? lead.name : 'Pinroute', kind: 'island', sky: 'golden' },
+    art: { seed: lead ? lead.name : 'Got a Plan', kind: 'island', sky: 'golden' },
     side: null,
     actions: [
-      h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Pinroute'),
+      h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Got a Plan'),
       h('button', { onclick: startPrompt }, 'Plan a new trip'),
     ],
   };
@@ -48,7 +48,7 @@ export function homeScreen() {
     h('header', { class: 'home-hero' },
       h('div', { class: 'hero-art' }, scene('Where to next', 'beach', { sky: 'golden', w: 1200, h: 260 })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'home-hero-t' },
-        h('span', { class: 'eyebrow', text: v.trips.length ? `${plural(v.trips.length, 'trip')} planned` : 'Pinroute' }),
+        h('span', { class: 'eyebrow', text: v.trips.length ? `${plural(v.trips.length, 'trip')} planned` : 'Got a Plan' }),
         h('h2', { text: 'Where to next?' }),
         h('p', { class: 'meta lead', text: 'Say it the way you would tell a friend. Claude fills in the trip, and you pick from there.' }))),
     h('section', { class: 'prompt' },

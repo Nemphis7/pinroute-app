@@ -122,7 +122,7 @@ test('marks the flight booked, then removes it', { skip }, async () => {
   assert.match(await leg(KBV_BKK).textContent(), /To choose/);
 });
 
-test('a flight leg has one Find flights button: Pinroute searches and Claude searches the flight sites too', { skip }, async () => {
+test('a flight leg has one Find flights button: Got a Plan searches and Claude searches the flight sites too', { skip }, async () => {
   await leg(OUT).click();
   const acts = await frame().locator('.detail .acts').first().locator('button').allTextContents();
   assert.deepEqual(acts.map((t) => t.trim()), ['Find flights']);
@@ -133,7 +133,7 @@ test('a flight leg has one Find flights button: Pinroute searches and Claude sea
   await page.waitForFunction((n) => window.__messages.length > n, before);
   const msg = await lastMessage();
   assert.match(msg, /^Find flights from Frankfurt.*\(FRA\) to .*\(BKK\)/);
-  assert.match(msg, /flight-search connectors I have in Claude \(Kiwi\.com, Expedia, eDreams or lastminute\.com, whichever are connected\); Pinroute's own airline search already runs/);
+  assert.match(msg, /flight-search connectors I have in Claude \(Kiwi\.com, Expedia, eDreams or lastminute\.com, whichever are connected\); Got a Plan's own airline search already runs/);
   assert.match(msg, new RegExp(`choose_flight \\(trip_id "${tripId}", leg_key "${OUT.replaceAll('|', '\\|')}"`));
   assert.match(await frame().locator('.leg-sites').textContent(), /Claude is also searching your flight sites/);
 });
@@ -187,7 +187,7 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   assert.ok((await lastMessage()).includes(`choose_stay (trip_id "${tripId}", stay_key "${key}")`));
   assert.ok((await lastMessage()).includes(`hotel_link (trip_id "${tripId}", stop `), 'the stop\'s Booking.com search comes with the answer');
   assert.match(await lastMessage(), /hotel-search connector in Claude/, 'the traveller\'s own hotel connectors have the places and prices');
-  assert.match(await lastMessage(), /For flights, tours and getting between places, use only Pinroute's own tools/);
+  assert.match(await lastMessage(), /For flights, tours and getting between places, use only Got a Plan's own tools/);
   assert.doesNotMatch(await lastMessage(), /cleanliness and quiet/, 'reviews are pointed at only for what the traveller asked');
   await client.callTool({ name: 'choose_stay', arguments: { trip_id: tripId, stay_key: key, name: 'Lanta Sand Resort', price: 240, currency: 'EUR', source: 'Booking.com', link: 'https://www.booking.com/hotel/th/lanta-sand.html' } });
   await stay.getByRole('button', { name: 'Refresh' }).click();
@@ -247,7 +247,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   const ferry = (await server()).legs.find((l) => l.fromName === 'Koh Phi Phi' && l.toName === 'Koh Lanta');
   await leg(ferry.key).click();
   assert.match(await frame().locator('.detail .meta').first().textContent(), /^Ferry · .* · about \d+ km/);
-  // Pinroute's own search gives the booking sites for the leg's day straight away
+  // Got a Plan's own search gives the booking sites for the leg's day straight away
   await frame().getByRole('button', { name: `Search 12Go for ${shortDay(ferry.date)}` }).click();
   await page.waitForFunction(() => window.__links.some((u) => u.startsWith('https://12go.asia/en/travel/koh-phi-phi/koh-lanta?date=')));
   await frame().getByRole('button', { name: 'Routes on Rome2Rio' }).waitFor();
@@ -255,7 +255,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await page.waitForFunction(() => /Find the ferries, buses, minivans or trains from Koh Phi Phi to Koh Lanta/.test(window.__messages.at(-1).content[0].text));
   const msg = await lastMessage();
   assert.ok(msg.includes(`save_transport_options (trip_id "${tripId}", leg_key "${ferry.key}")`) && msg.includes('find_transport'));
-  assert.match(msg, /From what you know.*use only Pinroute's own tools/s, 'getting around is answered without other travel tools');
+  assert.match(msg, /From what you know.*use only Got a Plan's own tools/s, 'getting around is answered without other travel tools');
   await frame().getByText(/Claude is working out the ferries/).waitFor();
   // Claude saves two ways; the open planner shows them as they land
   await client.callTool({ name: 'save_transport_options', arguments: { trip_id: tripId, leg_key: ferry.key, options: [

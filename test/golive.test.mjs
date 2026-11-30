@@ -1,4 +1,4 @@
-// Go-live settings: Pinroute's own airline search hidden unless AMADEUS_FLIGHTS=on (Trip.com and the traveller's
+// Go-live settings: Got a Plan's own airline search hidden unless AMADEUS_FLIGHTS=on (Trip.com and the traveller's
 // flight sites give the prices), the terms page, and daily database backups.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +22,7 @@ before(async () => {
   off = await startServer((app) => {
     app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
     app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
-  }, { ...HIDDEN, OPERATOR_NAME: 'Pinroute Test Ltd', SUPPORT_EMAIL: 'help@pinroute.example', TRAVELPAYOUTS_MARKER: '123', TRANSPORT_PARTNER_LINKS: '12go' });
+  }, { ...HIDDEN, OPERATOR_NAME: 'Got a Plan Test Ltd', SUPPORT_EMAIL: 'help@pinroute.example', TRAVELPAYOUTS_MARKER: '123', TRANSPORT_PARTNER_LINKS: '12go' });
   client = await connect(off.url);
   if (chromium) browser = await chromium.launch();
 });
@@ -60,18 +60,18 @@ test('on: AMADEUS_FLIGHTS=on brings both tools back', async () => {
   await c.close(); on.server.close();
 });
 
-test('the terms page: no bookings by Pinroute, prices a guide, partner links named, operator and contact', async () => {
+test('the terms page: no bookings by Got a Plan, prices a guide, partner links named, operator and contact', async () => {
   const r = await fetch(`${off.base}/terms`);
   assert.match(r.headers.get('content-type'), /text\/html/);
   const text = await r.text();
-  for (const part of ['Pinroute never books, sells or pays for anything', 'Prices and information', 'Partner links', 'Liability', 'Pinroute Test Ltd', 'mailto:help@pinroute.example']) assert.match(text, new RegExp(part), part);
-  assert.match(text, /Links to Trip\.com and 12Go carry Pinroute's partner ID/);
+  for (const part of ['Got a Plan never books, sells or pays for anything', 'Prices and information', 'Partner links', 'Liability', 'Got a Plan Test Ltd', 'mailto:help@pinroute.example']) assert.match(text, new RegExp(part), part);
+  assert.match(text, /Links to Trip\.com and 12Go carry Got a Plan's partner ID/);
   assert.match(await (await fetch(`${off.base}/privacy`)).text(), /href="[^"]*\/terms">Terms<\/a>/, 'every page links to the terms');
 });
 
 test('the privacy policy names every partner and the backups', async () => {
   const text = await (await fetch(`${off.base}/privacy`)).text();
-  assert.match(text, /Links to Trip\.com and 12Go carry Pinroute's partner ID/);
+  assert.match(text, /Links to Trip\.com and 12Go carry Got a Plan's partner ID/);
   assert.match(text, /daily copy of its database for 7 days/);
   assert.doesNotMatch(text, /keeps no backup copy/);
 });
@@ -109,6 +109,6 @@ test('hidden, in the planner: a flight leg asks Claude to search the traveller\'
   const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
   assert.match(msg, /flight-search connectors I have in Claude/);
   assert.match(msg, /choose_flight \(trip_id/);
-  assert.doesNotMatch(msg, /use only Pinroute's own tools/);
+  assert.doesNotMatch(msg, /use only Got a Plan's own tools/);
   await page.close();
 });

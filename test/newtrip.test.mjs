@@ -1,4 +1,4 @@
-// A new trip, the two ways Pinroute plans one: from the days off (When → Where → Flights) and from a country
+// A new trip, the two ways Got a Plan plans one: from the days off (When → Where → Flights) and from a country
 // (Country → Best time → Flights), ending with a trip started from a fare. Fares are demo data here.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -131,7 +131,7 @@ test('at the daily search limit a scan still answers: the fares saved and a Trip
   assert.equal(left, 0);
   const over = await call('scan_flight_deals', { country: 'Mexico', earliest: addDays(FROM, 2), latest: addDays(FROM, 25), source: 'live' });
   assert.ok(!over.isError, JSON.stringify(over.content));
-  assert.match(over.content[0].text, /^Today's 12 live airline searches in Pinroute are used up \(they start again at 00:00 UTC\)\./);
+  assert.match(over.content[0].text, /^Today's 12 live airline searches in Got a Plan are used up \(they start again at 00:00 UTC\)\./);
   assert.match(over.content[0].text, /Fares already saved for Mexico:/);
   assert.equal(over.structuredContent.limited, true);
   assert.match(over.structuredContent.link, /^https:\/\/www\.trip\.com\/flights\/showfarefirst\?dcity=fra&/);
@@ -152,10 +152,10 @@ test('saves fares Claude found with the traveller\'s own flight tools', async ()
 });
 
 test('the sites the traveller picks to search, how each search went, and every site kept for the side by side', async () => {
-  assert.deepEqual((await call('plan_new_trip', {})).structuredContent.draft.sites, ['pinroute'], 'Pinroute\'s own search until the traveller picks more');
+  assert.deepEqual((await call('plan_new_trip', {})).structuredContent.draft.sites, ['pinroute'], 'Got a Plan\'s own search until the traveller picks more');
   const picked = await call('save_new_trip_draft', { flight_sites: ['edreams', 'kiwi', 'pinroute'] });
   assert.deepEqual(picked.structuredContent.draft.sites, ['pinroute', 'kiwi', 'edreams'], 'kept in the order the planner shows them');
-  assert.deepEqual((await call('save_new_trip_draft', { flight_sites: [] })).structuredContent.draft.sites, ['pinroute'], 'none picked is Pinroute\'s own search');
+  assert.deepEqual((await call('save_new_trip_draft', { flight_sites: [] })).structuredContent.draft.sites, ['pinroute'], 'none picked is Got a Plan\'s own search');
   assert.ok((await call('save_new_trip_draft', { flight_sites: ['skyscanner'] })).isError, 'only sites with a Claude connector');
   await call('save_new_trip_draft', { flight_sites: ['pinroute', 'kiwi', 'edreams'] });
 

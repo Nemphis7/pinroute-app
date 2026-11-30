@@ -50,7 +50,7 @@ export const LAST_DAY = addDays(START, 14);                 // Ao Nang → Bangk
 export const KBV_BKK = `leg|KBV|BKK|${LAST_DAY}`;
 export const shortDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 
-// The route from Pinroute's Plan B, without anything personal in it
+// The route from Got a Plan's Plan B, without anything personal in it
 export const THAILAND_TRIP = {
   name: 'Thailand island hop', start: START, adults: 2, home_airport: 'FRA',
   stops: [

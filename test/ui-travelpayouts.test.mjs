@@ -1,5 +1,5 @@
 // The planner with Travelpayouts on: recent prices for the deals and the months, Aviasales partner links on fares and
-// flight legs, and the note that Pinroute may earn a commission. Stand-in host and a stand-in Travelpayouts API.
+// flight legs, and the note that Got a Plan may earn a commission. Stand-in host and a stand-in Travelpayouts API.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -38,7 +38,7 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 test('deals from recent prices first, live airline fares second, and the commission said plainly', { skip }, async () => {
   const bar = f().locator('.fsearch');
   assert.equal((await bar.locator('.fs-go').textContent()).trim(), 'Find flights');
-  assert.match(await f().locator('.foot').last().textContent(), /Pinroute may earn a commission on a booking\. The price you pay is the same\./);
+  assert.match(await f().locator('.foot').last().textContent(), /Got a Plan may earn a commission on a booking\. The price you pay is the same\./);
   await bar.getByRole('button', { name: 'Find flights' }).click();
   await f().locator('.results .fare-card').nth(1).waitFor({ timeout: 30000 });
   await bar.getByRole('button', { name: 'Find flights' }).waitFor();  // both look-ups done: recent prices, then airline fares
@@ -95,6 +95,6 @@ test('a flight search links to Aviasales for its route and date', { skip }, asyn
   await p2.waitForFunction(() => window.__links.length > 0);
   const made = fake.calls.filter((c) => c.path === '/links/v1/create').flatMap((c) => c.body.links.map((x) => x.url));
   assert.ok(made.some((u) => u.startsWith(`https://www.aviasales.com/search/KBV${addDays(START, 2).slice(8, 10)}${addDays(START, 2).slice(5, 7)}BKK`)), made.join(' '));
-  assert.match(await g.locator('.detail').textContent(), /Pinroute may earn a commission/);
+  assert.match(await g.locator('.detail').textContent(), /Got a Plan may earn a commission/);
   await p2.close();
 });

@@ -93,7 +93,7 @@ test('Claude adds places to tap; the map picks them up', { skip }, async () => {
   await frame().getByRole('button', { name: 'Ask Claude for places' }).click();
   const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
   assert.match(msg, new RegExp(`save_route_ideas.*${tripId}|${tripId}.*save_route_ideas`));
-  assert.match(msg, /use only Pinroute's own tools/);
+  assert.match(msg, /use only Got a Plan's own tools/);
   await client.callTool({ name: 'save_route_ideas', arguments: { trip_id: tripId, places: [{ place: 'Khanom', lat: 9.2, lon: 99.86, why: 'Quiet beaches and pink dolphins' }] } });
   await frame().locator('.bm .cand.from-claude[aria-label="Add Khanom"]').waitFor({ timeout: 15000 });
 });

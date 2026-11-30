@@ -1,9 +1,9 @@
-// The Pinroute planner, shown inside Claude. Three screens share one view:
+// The Got a Plan planner, shown inside Claude. Three screens share one view:
 //   the start screen (home.js): a new trip from the traveller's words (or set up by hand) and the traveller's trips;
 //   the new-trip planner (newtrip.js): When → Where → Flights, or Country → Best time → Flights;
 //   a trip (this file): in the chat a compact card with the nights strip, how much is settled, a small map and one
 //   action; full screen the route on the left and the selected stop or leg on the right (one pane on phones).
-// It talks to the Pinroute server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
+// It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
 import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
@@ -125,7 +125,7 @@ function bar(L) {
   if (el.hidden) { tabs.replaceChildren(); return; }
   const trip = screen === 'trip' && V ? V.trip : null;
   const where = { where: screen, tripName: trip?.name, tripId: trip?.id };
-  const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Pinroute';
+  const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Got a Plan';
   // One pane at a time: Back on top goes from a stop or leg to the route first
   const toList = screen === 'trip' && narrow() && pane === 'detail' ? () => { pane = 'list'; render(); } : null;
   el.replaceChildren(...navBar({ layout: L, phone, title, steps: screen === 'new' ? newSteps() : null, onBack: toList, ...where }));
@@ -237,7 +237,7 @@ function nowAndNext() {
 }
 
 // What the ground legs are, in words: "trains", "ferries and drives", "a train, a ferry and a drive". A ride picked
-// for a leg says what it really is (the train to Machu Picchu on a leg Pinroute drew as a road)
+// for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
 const legKind = (l) => { const m = l.chosen?.ride || l.mode; return m === 'ferry' || m === 'speedboat' ? 'ferry' : m === 'train' ? 'train' : 'road'; };
 const groundNoun = (tr) => {
   const kinds = ['train', 'ferry', 'road'].filter((k) => tr.some((l) => legKind(l) === k));
@@ -524,7 +524,7 @@ function askPlan(note = '') {
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
   const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = (V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '') + (note ? ` This time: "${note}".` : '');
   const booked = t.own ? ` My flights are booked: ${[t.out, t.back ? `home ${t.back}` : null].filter(Boolean).join('; ')} (local times). Plan the first and last day around them: how long the first day really is after landing, and leaving the last stop in time for the flight home.` : '';
-  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${travellers(V.trip.adults, V.trip.children)}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.${days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS ? ' This is a short trip: make the first option one base with day trips from it, and any other option at most two places, with a night each at least.' : ''}`,
+  return ask('plan', `Plan the route for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${travellers(V.trip.adults, V.trip.children)}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.${days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS ? ' This is a short trip: make the first option one base with day trips from it, and any other option at most two places, with a night each at least.' : ''}`,
     { poll: refresh, done: () => !!V.options?.length || V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
 }
 
@@ -554,7 +554,7 @@ function redoEntry() {
 function askRoutes(note = '') {
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
-  return ask('routes', `Suggest 2 or 3 other routes for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
+  return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
     { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
 }
 function routesList(shown) {
@@ -609,7 +609,7 @@ async function switchRoute(o) {
 
 // ---------------------------------------------------------------- redo route planning
 // Flights, dates and travellers stay; only the stops in between change. Anything chosen on the route now that a new
-// route leaves out is named first: Pinroute keeps it, and it shows again if the route comes back.
+// route leaves out is named first: Got a Plan keeps it, and it shows again if the route comes back.
 const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
 function offRoute(stops, legKeys) {
   const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
@@ -622,7 +622,7 @@ function offRoute(stops, legKeys) {
   ];
 }
 const listed = (xs) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-const keptText = (gone) => `This takes ${listed(gone)} off your route. Pinroute keeps ${gone.length === 1 ? 'it' : 'them'} saved, so ${gone.length === 1 ? 'it shows' : 'they show'} again if you switch back.${gone.some((x) => x.includes('marked booked')) ? ' Anything you booked still needs changing or cancelling with the hotel or company.' : ''}`;
+const keptText = (gone) => `This takes ${listed(gone)} off your route. Got a Plan keeps ${gone.length === 1 ? 'it' : 'them'} saved, so ${gone.length === 1 ? 'it shows' : 'they show'} again if you switch back.${gone.some((x) => x.includes('marked booked')) ? ' Anything you booked still needs changing or cancelling with the hotel or company.' : ''}`;
 
 const redo = { note: '' };
 function openRedo() {
@@ -861,7 +861,7 @@ function hotelBlock(x) {
       c?.link ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: st.link }) }, icon(ExternalLink), 'Compare on Booking.com') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Remove') : null),
-    V.hotels?.partnerLinks ? h('p', { class: 'small foot', text: 'Booking.com links carry Pinroute\'s partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.' }) : null);
+    V.hotels?.partnerLinks ? h('p', { class: 'small foot', text: 'Booking.com links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' }) : null);
 }
 // What matters in a hotel: one price level and any number of wishes, for the whole trip or for one place only (a
 // jungle lodge or a one-night stop seldom wants what the resort weeks do). A tap shows at once and is saved a moment
@@ -942,11 +942,11 @@ function askStay(x, st) {
   const p = hotelPrefs(st), wish = prefsWords(st);
   // Reviews say most about cleanliness and quiet: point Claude at them only when the traveller asked for them
   const byReviews = ['clean', 'quiet'].filter((k) => p.wants.includes(k)).map((k) => (k === 'clean' ? 'cleanliness' : 'quiet'));
-  const wants = wish.length ? ` What matters to me: ${wish.join('; ')}. Pick the area and the kind of place that fits all of that, and tell me what to check on Booking.com for it: Pinroute's link is already filtered for what Booking.com can filter${byReviews.length ? `, and for ${byReviews.join(' and ')} the reviews count most` : ''}.` : '';
+  const wants = wish.length ? ` What matters to me: ${wish.join('; ')}. Pick the area and the kind of place that fits all of that, and tell me what to check on Booking.com for it: Got a Plan's link is already filtered for what Booking.com can filter${byReviews.length ? `, and for ${byReviews.join(' and ')} the reviews count most` : ''}.` : '';
   const trip = V.trip.wishes ? ` What I have in mind for the whole trip, in my words: "${V.trip.wishes}".` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${n} adult${n === 1 ? '' : 's'}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and name two or three places that fit, with their price for the stay and what meals it includes; otherwise answer from what you know. Give me Pinroute's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). When I tell you the place I picked, save it to Pinroute with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Pinroute's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${n} adult${n === 1 ? '' : 's'}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and name two or three places that fit, with their price for the stay and what meals it includes; otherwise answer from what you know. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). When I tell you the place I picked, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
 }
 
@@ -1034,9 +1034,9 @@ function flightBlock(l) {
   ].filter(Boolean);
 }
 
-// One button finds flights on every site: Pinroute's own search (Amadeus airline fares and a Trip.com search, the days
+// One button finds flights on every site: Got a Plan's own search (Amadeus airline fares and a Trip.com search, the days
 // around too) runs here, and Claude searches the leg with the traveller's flight-search connectors at the same time.
-// With Pinroute's search off on the server (flights.own), Claude's search is the only one and Trip.com is a tap away.
+// With Got a Plan's search off on the server (flights.own), Claude's search is the only one and Trip.com is a tap away.
 const findButton = (l, cls) => {
   const own = V.flights.own !== false, asking = !!waiting[`fly|${l.key}`], loading = fares[l.key]?.state === 'loading';
   return [h('button', { class: cls || null, disabled: asking || loading, onclick: () => findLeg(l) }, icon(Plane),
@@ -1057,7 +1057,7 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
 function askLegFlights(l) {
   const n = V.trip.adults, before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
   return ask(`fly|${l.key}`,
-    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, for my Pinroute trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Pinroute\'s own airline search already runs in the planner, so don\'t run it again' : ', and Pinroute\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
@@ -1122,7 +1122,7 @@ function transferBlock(l) {
     c || waiting[key] ? null : h('div', { class: 'acts' },
       h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
       c ? null : bookedButton(l)),
-    shop?.partner ? h('p', { class: 'small foot', text: `${shop.site} links carry Pinroute's partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.` }) : null,
+    shop?.partner ? h('p', { class: 'small foot', text: `${shop.site} links carry Got a Plan's partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.` }) : null,
   ].filter(Boolean);
 }
 
@@ -1164,7 +1164,7 @@ function rideTicket(l, c) {
     c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: `usual, for ${V.trip.adults}` })) : null);
 }
 
-// Where to book, from Pinroute's own search: straight away, without Claude
+// Where to book, from Got a Plan's own search: straight away, without Claude
 async function findRides(l) {
   rides[l.key] = { state: 'loading' };
   try {
@@ -1177,11 +1177,11 @@ async function findRides(l) {
   render();
 }
 
-// The ways to make the leg: Claude works them out and saves them with Pinroute, and the planner shows them as they land
+// The ways to make the leg: Claude works them out and saves them with Got a Plan, and the planner shows them as they land
 function askRides(l) {
   const before = JSON.stringify(l.rides || null), n = V.trip.adults;
   return ask(`route|${l.key}`,
-    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}. Pinroute's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its mode (ferry, bus, train and so on), operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
+    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}. Got a Plan's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its mode (ferry, bus, train and so on), operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
     { answer: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.rides || null) !== before });
 }
 
@@ -1255,11 +1255,11 @@ function ownLeg(l) {
   const mine = () => V.legs.find((x) => x.kind === l.kind && (ends || x.key === l.key))?.chosen?.own;
   return {
     mode: 'leg', leg: l,
-    intro: `Paste your booking confirmation, or just the flight number and times. Pinroute skips the search, marks it booked and puts it in your calendar at its times.${ends ? ' A flight on another day moves the trip to it.' : ''}`,
+    intro: `Paste your booking confirmation, or just the flight number and times. Got a Plan skips the search, marks it booked and puts it in your calendar at its times.${ends ? ' A flight on another day moves the trip to it.' : ''}`,
     save: (args) => save('add_booked_flight', { trip_id: V.trip.id, leg_key: l.key, replace: true, ...args },
       `the traveller added the flight they booked themselves for ${l.from} → ${l.to}: ${args.out.number || ''} ${args.out.date}${args.out.departs ? ` ${args.out.departs}` : ''}, marked booked.`)
       .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`, { kind: 'leg', key: r.structuredContent.legs.find((x) => x.kind === l.kind && (ends || x.key === l.key))?.key || l.key }); return r; }),
-    ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. If it changes a flight already booked on this trip, pass replace true. In the chat, one line is enough; the planner I'm looking at shows it.`,
+    ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. If it changes a flight already booked on this trip, pass replace true. In the chat, one line is enough; the planner I'm looking at shows it.`,
       { poll: refresh, done: () => !!mine(), answer: false, tries: 45 }),
   };
 }

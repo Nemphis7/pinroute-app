@@ -1,6 +1,6 @@
 // The world map for the new-trip screens, drawn once at build time and bundled into the planner: every country
 // (Natural Earth 1:110m, public domain, via world-atlas) projected to a fixed frame, keyed by its ISO numeric code,
-// plus where each of Pinroute's countries sits, so small islands too small for this scale still get a dot.
+// plus where each of Got a Plan's countries sits, so small islands too small for this scale still get a dot.
 import { createRequire } from 'node:module';
 import { feature } from 'topojson-client';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';

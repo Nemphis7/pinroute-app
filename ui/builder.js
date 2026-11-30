@@ -1,7 +1,7 @@
 // Building a trip's route on the map: tap a place to add it as a stop where it fits best, tap a stop to pick it, then
 // set its nights, move it or take it out. The legs between the stops draw themselves as the route changes, each as
-// what Pinroute would make it (a flight when the hop is long and has airports at both ends, a ferry to or from an
-// island, a train on a fast rail network such as Japan's or Europe's, else the road). The pins are Pinroute's own places where it has them, the cities with flights elsewhere,
+// what Got a Plan would make it (a flight when the hop is long and has airports at both ends, a ferry to or from an
+// island, a train on a fast rail network such as Japan's or Europe's, else the road). The pins are Got a Plan's own places where it has them, the cities with flights elsewhere,
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
@@ -266,7 +266,7 @@ function askIdeas() {
   const where = B.countries.length ? ` in ${B.countries.join(' and ')}` : '';
   const route = B.stops.map((x) => x.place).join(' → ');
   const wish = B.trip.wishes ? ` What I have in mind: "${B.trip.wishes}".` : '';
-  return ask('ideas', `Suggest 8 to 12 places worth a stop on my Pinroute trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Don't change the route itself; I'll tap the ones I want.`,
+  return ask('ideas', `Suggest 8 to 12 places worth a stop on my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Don't change the route itself; I'll tap the ones I want.`,
     { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
 }
 

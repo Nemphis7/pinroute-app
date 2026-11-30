@@ -1,4 +1,4 @@
-// A stand-in for the Travelpayouts API: the two Data API calls Pinroute makes and the Links API, answering the way the
+// A stand-in for the Travelpayouts API: the two Data API calls Got a Plan makes and the Links API, answering the way the
 // documentation shows (prices per adult in euros, relative Aviasales links). It records what it was asked.
 import { createServer } from 'node:http';
 

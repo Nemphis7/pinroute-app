@@ -119,7 +119,7 @@ test('the planner adds a trip to Apple or Google Calendar', { skip: !chromium &&
   await page.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [760, 420], full: [1100, 900], tool: 'open_planner' }), [srv.url, { trip_id: tripId }]);
   const f = page.frameLocator('#planner');
   await f.locator('#app[data-screen]').waitFor();
-  await f.getByRole('button', { name: /^Open (planner|Pinroute)$/ }).click();
+  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
   await f.locator('#trip-cal').click();
   const dlg = f.getByRole('dialog', { name: 'Add to your calendar' });

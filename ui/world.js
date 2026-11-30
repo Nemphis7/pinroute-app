@@ -1,4 +1,4 @@
-// The world map of the new-trip screens. Countries come pre-drawn (src/world.mjs, at build time); Pinroute's 60 are
+// The world map of the new-trip screens. Countries come pre-drawn (src/world.mjs, at build time); Got a Plan's 60 are
 // shaded on one teal scale by how good the weather is in the traveller's months, darker is better, and the ones being
 // compared are outlined and named. Islands too small for the map are dots. Every country has a hover title.
 import WORLD from 'pinroute:world';
@@ -8,7 +8,7 @@ import { h, s } from './dom.js';
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 export const SCALE = [[3, 'Great'], [2, 'Good'], [1, 'Mixed'], [0, 'Off season']];
 
-// mode 'season': shaded by the months; 'pick': every country of Pinroute's list is a target to tap
+// mode 'season': shaded by the months; 'pick': every country of Got a Plan's list is a target to tap
 export function worldSvg({ months = [], compare = [], target = null, regions = [], onPick = null, mini = false, mode = 'season' } = {}) {
   const svg = s('svg', { class: `world${mini ? ' mini' : ''}`, viewBox: `0 0 ${WORLD.w} ${WORLD.h}`, role: 'img',
     'aria-label': mode === 'pick' ? 'World map: tap a country to choose it' : 'World map shaded by the weather in your months' });
