@@ -682,8 +682,7 @@ function stopRow(x) {
 
 function legState(l) {
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.selfDrive) return { text: 'By car', tone: 'done' };
-  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : { text: 'To book', tone: 'todo' };
+  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
@@ -969,7 +968,8 @@ function legDetail(l) {
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
-  ...(l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l), l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null])].filter(Boolean);
+  ...(l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
+  l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
 // A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.

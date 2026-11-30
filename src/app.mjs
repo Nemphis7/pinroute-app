@@ -7,7 +7,7 @@ import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km } from './geo.mjs';
 import * as store from './store.mjs';
-import { schedule, legs, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
+import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -336,6 +336,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (self_drive !== undefined) { if (self_drive) next.selfDrive = true; else delete next.selfDrive; }
     if (stops) next.stops = resolveStops(stops);
+    // A hop switched to overland stays so only while the route still has that hop
+    if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
     if (stops || route_done) next.routed = true;
     if (route_done === false && !stops) delete next.routed;
     if (stops && keep_route) next.options = keepRoute(t);

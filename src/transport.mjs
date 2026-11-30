@@ -185,9 +185,13 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const hop = groundLeg(t, leg_key) || legs(t).find((x) => x.key === leg_key);
       if (!hop) return fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`);
       if (hop.kind === 'out' || hop.kind === 'home') return fail('The flights from and to home stay flights. Overland applies to legs between stops.');
+      if (t.marks?.[hop.key]?.booked) return fail(`${hop.fromName} → ${hop.toName} is marked booked: unmark it before changing how it is travelled.`);
       const modes = { ...(t.modes || {}) }, route = legRoute(hop.key);
       if (overland) modes[route] = true; else delete modes[route];
-      t = store.putTrip(owner, { ...t, ...(Object.keys(modes).length ? { modes } : { modes: undefined }) });
+      // What was picked for the leg was a flight or a ride: it does not carry over to the other way of travelling
+      const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
+      delete choices[hop.key]; delete rides[hop.key];
+      t = store.putTrip(owner, { ...t, choices, rides, ...(Object.keys(modes).length ? { modes } : { modes: undefined }) });
       if (!overland || !options?.length) return viewResult(t, overland ? `${hop.fromName} → ${hop.toName} is now an overland leg; save_transport_options with its options, or find_transport for where to book it.` : `${hop.fromName} → ${hop.toName} is a flight leg again.`);
     }
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
