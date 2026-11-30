@@ -83,3 +83,13 @@ test('for two or three nights in winter from Munich the cities an hour or two aw
   for (const far of ['Egypt', 'Jordan']) assert.ok(names.indexOf(far) > 12, `${far} is further down`);
   assert.ok(names.includes('Egypt'), 'still on the list');
 });
+
+test('the weekend lean does not hurt a week or a beach trip: Italy and Spain still beat a 17 h flight, a beach 3 h away beats a city 1 h away', () => {
+  const rank = (home, d) => rankDests({ adults: 2, budget: 0, regions: [], ...d }, airport(home)).map((r) => r.d.name);
+  const week = rank('MUC', { from: '2027-01-10', until: '2027-01-31', minNights: 5, maxNights: 8, interests: ['city'] });
+  for (const far of ['Argentina', 'Singapore']) for (const near of ['Italy', 'Spain']) assert.ok(week.indexOf(near) < week.indexOf(far), `${near} before ${far}`);
+  const beach = rank('FRA', { from: '2027-07-05', until: '2027-07-25', minNights: 4, maxNights: 5, interests: ['beach'] });
+  assert.ok(beach.indexOf('Greece') < beach.indexOf('Germany'), 'Greece before Germany for a beach');
+  const ny = rank('JFK', { from: '2027-07-05', until: '2027-07-25', minNights: 5, maxNights: 8, interests: ['beach'] });
+  assert.ok(ny.indexOf('Mexico') < ny.indexOf('Malaysia'));
+});
