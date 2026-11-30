@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, THAILAND_TRIP, KBV_BKK, START, LAST_DAY, addDays } from './helpers.mjs';
 import { tripCalendar, timesIn, calendarLinks } from '../src/calendar.mjs';
+import { utcFrom } from '../src/tz.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -61,8 +62,8 @@ test('calendar_link gives Apple, Google and file links, and the calendar has eve
   assert.equal(stays[0]['DTSTART;VALUE=DATE'], START.replace(/-/g, ''));
   assert.equal(stays[0]['DTEND;VALUE=DATE'], addDays(START, 1).replace(/-/g, ''));
   const kbv = ev.find((e) => e.SUMMARY.includes('KBV → BKK'));
-  assert.equal(kbv.DTSTART, `${LAST_DAY.replace(/-/g, '')}T180500`);
-  assert.equal(kbv.DTEND, `${LAST_DAY.replace(/-/g, '')}T193000`);
+  assert.equal(kbv.DTSTART, utcFrom(`${LAST_DAY.replace(/-/g, '')}T180500`, 'Asia/Bangkok'));   // both airports are in Thailand: set in UTC
+  assert.equal(kbv.DTEND, utcFrom(`${LAST_DAY.replace(/-/g, '')}T193000`, 'Asia/Bangkok'));
   assert.match(kbv.DESCRIPTION, /Booked: Ref ABC123/);
   assert.equal(kbv.URL, 'https://airasia.example/b');
   assert.ok(ev.some((e) => e.SUMMARY.startsWith('⛴️ Ferry')), 'ferries');

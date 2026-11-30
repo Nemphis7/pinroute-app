@@ -9,6 +9,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { zoneOf, utcFrom } from './tz.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -146,6 +147,10 @@ export function tripEvents(trip, picks = {}) {
         fin = at(arrDay, t.arr);
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
+    // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
+    const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;
+    const utc = zf && zf[0] && zf[1] && start && fin ? [utcFrom(start, zf[0]), utcFrom(fin, zf[1])] : null;
+    if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride];
     const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
@@ -154,7 +159,7 @@ export function tripEvents(trip, picks = {}) {
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
       mark.booked ? `Booked${mark.note ? `: ${mark.note}` : ''}` : mark.note ? mark.note : l.mode === 'flight' || chosen ? 'Not booked yet.' : null,
-      t ? 'Times are local at each end.' : null,
+      t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
       chosen?.link ? chosen.link : null,
     ].filter(Boolean).join('\n');
     list.push({
