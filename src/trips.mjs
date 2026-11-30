@@ -48,6 +48,27 @@ export function legs(trip) {
 // A leg without the date: the same hop keeps this when nights change and its date moves
 export const legRoute = (key) => String(key).split('|').slice(0, 3).join('|');
 
+// What was saved for a leg before its date moved (a flight, a ride or its options, kept by leg key), matched to the leg
+// it belongs to now: current leg key → the old key. Island hops can share airport codes (Koh Phi Phi, Koh Lanta and
+// Ao Nang are all KBV), so a key only matches a leg of the same hop that has nothing saved, and each old key goes to
+// the nearest such leg by date. A key of a leg still on the route is never taken for another.
+export function movedKeys(saved, list) {
+  const now = new Set(list.map((l) => l.key)), out = new Map();
+  const days = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
+  const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => a.split('|')[3].localeCompare(b.split('|')[3]));
+  for (const k of old) {
+    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k));
+    const near = free.sort((a, b) => days(a.date, k.split('|')[3]) - days(b.date, k.split('|')[3]))[0];
+    if (near) out.set(near.key, k);
+  }
+  return out;
+}
+// Saved entries without the one for this leg and the one left on its old date, the others kept
+export function withoutLeg(saved, list, key) {
+  const was = movedKeys(saved, list).get(key);
+  return Object.fromEntries(Object.entries(saved || {}).filter(([k]) => k !== key && k !== was));
+}
+
 export const endDate = (trip) => {
   const rows = schedule(trip);
   return rows.length ? rows[rows.length - 1].depart : trip.start;

@@ -9,7 +9,7 @@
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
 // - the one the traveller picks (choose_transport), saved like a chosen flight, so the calendar gets its times.
 import { z } from 'zod';
-import { schedule, legs, legRoute } from './trips.mjs';
+import { schedule, legs, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 
@@ -176,28 +176,51 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country }).slice(0, 1), { env });
     const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
     // Options for this hop on another date give way to these
-    const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => legRoute(k) !== legRoute(leg_key)));
+    const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, at: new Date().toISOString() };
     return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l.fromName} to ${l.toName} on ${l.date}:\n${clean.map(optionText).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {
     title: 'Choose a ferry, bus or train for a leg',
-    description: 'Saves the ride the traveller picked for one ferry or road leg of a trip: option is its position in the options saved for the leg, counted from 0. Booking itself happens on the booking site; mark_leg marks it booked. clear_flight removes the choice again.',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), option: z.number().int().min(0).max(7) },
+    description: 'Saves the ride the traveller picked for one ferry or road leg of a trip: option is its position in the options saved for the leg, counted from 0. After the trip\'s dates moved, same_ride keeps the ride chosen for the old date on the leg\'s new date instead (not booked; its times are the usual ones, to check on the booking site). Booking itself happens on the booking site; mark_leg marks it booked. clear_flight removes the choice again.',
+    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), option: z.number().int().min(0).max(7).optional(),
+      same_ride: z.boolean().optional().describe('True to keep the ride chosen for this hop before its date moved, on the new date') },
     annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: false },
-  }, mine(async ({ trip_id, leg_key, option }) => {
+  }, mine(async ({ trip_id, leg_key, option, same_ride }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
+    const all = legs(t);
+    if (same_ride) return keepRide(t, l, all);
+    const others = withoutLeg(t.choices, all, leg_key);
+    if (option == null) return fail('Give option, the position of the ride in the options saved for the leg, or same_ride to keep the ride chosen before the date moved.');
     const list = ridesFor(t, leg_key) || [];
     const o = list[option];
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
     const total = o.price == null ? null : o.per_person === false ? o.price : o.price * (t.adults || 1);
-    const choices = Object.fromEntries(Object.entries(t.choices || {}).filter(([k]) => legRoute(k) !== legRoute(leg_key)));
     const line = rideLine(o, l);
-    choices[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${t.adults})` : ''}.`);
+    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, at: new Date().toISOString() };
+    return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${t.adults})` : ''}.`);
   }));
+
+  // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the
+  // options worked out for the hop come along (usual times and prices don't change with the day). Not booked: a ride
+  // booked for the old day has to be changed with the company.
+  async function keepRide(t, l, all) {
+    const oldKey = t.choices?.[l.key] ? null : movedKeys(t.choices, all).get(l.key), c = oldKey && t.choices[oldKey];
+    if (!c) return fail(`No ride was chosen for ${l.fromName} → ${l.toName} before its date moved.`);
+    const others = withoutLeg(t.choices, all, l.key);
+    const booked = !!t.marks?.[oldKey]?.booked;
+    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country }).slice(0, 1), { env });
+    const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
+    others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, at: new Date().toISOString() };
+    const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
+    const opts = t.rides?.[oldKey]?.options;
+    if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
+    else if (opts?.length) rides[l.key] = { options: opts.map(fresh), at: new Date().toISOString() };
+    const saved = store.putTrip(owner, { ...t, choices: others, rides });
+    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). Check its times on ${book.site} for the new day.${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
+  }
 }

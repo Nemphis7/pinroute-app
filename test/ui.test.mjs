@@ -44,15 +44,17 @@ const lastMessage = () => page.evaluate(() => window.__messages.at(-1).content[0
 const lastContext = () => page.evaluate(() => window.__context.at(-1)?.content[0].text || '');
 const server = async () => (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent;
 
-test('in the chat: a trip card with the nights strip, what is settled, a map and one main action', { skip }, async () => {
+test('in the chat: a trip card with the nights strip, the next step, a map and two actions', { skip }, async () => {
   assert.equal(await frame().locator('#app').getAttribute('data-layout'), 'card');
   assert.equal(await frame().locator('#name').textContent(), 'Thailand island hop');
   assert.match(await frame().locator('#sub').textContent(), /2 travellers · 14 nights/);
   assert.equal(await frame().locator('#strip .seg').count(), 7, 'one segment per stay; the last stop has no nights');
   assert.match(await frame().locator('#strip .seg').nth(4).getAttribute('aria-label'), /^Koh Phi Phi, 3 nights/);
-  assert.match(await frame().locator('#status').textContent(), /0 of 4 flights chosen · 0 of 5 ferries and drives booked/);
+  assert.equal(await frame().locator('#status').textContent(), '', 'the settled count is in the planner, not on the card');
+  assert.equal(await frame().locator('#progress .pring').count(), 0);
   assert.equal(await frame().locator('.side svg.map.mini').count(), 1);
-  assert.equal(await frame().locator('button.primary').count(), 1, 'one main action');
+  assert.equal(await frame().locator('button.next').count(), 1, 'the next step is the main action');
+  assert.deepEqual(await frame().locator('#open-row button').allTextContents(), ['Open planner']);
   assert.ok(await frame().locator('#panes').isHidden());
 });
 

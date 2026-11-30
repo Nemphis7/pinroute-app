@@ -41,7 +41,7 @@ Claude (the traveller's own plan)
 | `set_hotel_prefs` | What matters in a hotel for the whole trip: a price level (budget, mid-range, luxury) and any of very clean, great location, breakfast, pool, family-friendly, quiet and free cancellation. Each stop's Booking.com search is filtered by them where Booking.com has a filter, and Claude is asked to look for all of them; the planner shows them as chips | writes |
 | `choose_stay` / `clear_stay` | Saves or removes the hotel picked for a stop, such as one the traveller found through the stop's Booking.com search, with price, link, booked and a note; it shows as needing a new pick when the stop's dates move | writes / deletes |
 | `find_transport` | Where to book a ferry, bus, minivan or train between two stops on the leg's own day: a 12Go search in Asia, an Omio search in Europe and the Rome2Rio route everywhere; 12Go and Omio as partner links when Travelpayouts is set up. No booking site gives partners a timetable feed, so times and prices come from the sites and from Claude | reads |
-| `save_transport_options` / `choose_transport` | The ways to make a ferry or road leg (kind, operator, usual times, journey length, usual price, pier or station), each with the leg's booking search, and the one the traveller picked; the pick goes in the calendar with its times, and `clear_flight` removes it | writes |
+| `save_transport_options` / `choose_transport` | The ways to make a ferry or road leg (kind, operator, usual times, journey length, usual price, pier or station), each with the leg's booking search, and the one the traveller picked; the pick goes in the calendar with its times, and `clear_flight` removes it. After the trip's dates move, `same_ride` keeps the ride picked for the old day on the new one (not booked, the booking search for the new day) | writes |
 | `find_activities` | Tours, activities and tickets at a trip stop or place (Amadeus Travel Builder), popular or matching interests, budget, traveller type and day; each with GetYourGuide and Klook links, as partner links when Travelpayouts is set up; daily limit per person | reads |
 | `save_local_picks` / `get_local_picks` | Local favourites per place, each with its source link; a kept tour also has its booking link and price | writes / reads |
 | `plan_local_picks` | The traveller's choices on saved picks: keep or skip each one, and the day and part of the day a kept one is planned for; the planner arranges the rest into the days of the stay | changes |
@@ -50,6 +50,12 @@ Claude (the traveller's own plan)
 | `delete_my_data` | Deletes everything the person saved | deletes |
 
 Every tool has a title and a read-only or destructive annotation, and its description says what it does without steering Claude, as the [directory review](https://claude.com/docs/connectors/building/review-criteria) asks.
+
+## When the dates move
+
+Changing nights or dates leaves things saved for the old dates: flights, ferries and buses, hotels, and tours planned for a day no longer in their stay. Each is marked "Date moved" where it sits, Claude's trip summary lists them, and a **Changes to sort** list at the top of the trip settles each in one tap: search flights for the new day, keep the same ride on its new day, keep the same hotel for the new nights (not booked, no old price), or move the tour into its stay. A booking made for the old dates still has to be changed with the company, and the list says so. The chat card's next step points to the list while it has anything in it. Island hops that share an airport code (Koh Phi Phi, Koh Lanta and Ao Nang are all KBV) keep their own picks: an old pick goes to the nearest leg of the same hop that has nothing saved (`movedKeys` in `src/trips.mjs`).
+
+The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare.
 
 ## Flight search on the traveller's own sites
 

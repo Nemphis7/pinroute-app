@@ -7,7 +7,7 @@ import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km } from './geo.mjs';
 import * as store from './store.mjs';
-import { schedule, legs, endDate, legRoute, TIGHT_KM } from './trips.mjs';
+import { schedule, legs, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -73,13 +73,15 @@ export function tightNote(v) {
 export function movedNote(v) {
   const was = (dates, booked) => `saved for ${dates}${booked ? ', marked booked' : ''}`;
   const items = [
-    ...v.legs.filter((l) => l.stale).map((l) => ({ booked: l.stale.booked, text: `the flight ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)})` })),
+    ...v.legs.filter((l) => l.stale).map((l) => ({ booked: l.stale.booked, ride: !!l.mode && l.mode !== 'flight',
+      text: !l.mode || l.mode === 'flight' ? `the flight ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)})`
+        : `the ${transport.modeWord(l.stale.ride || (l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'bus')).toLowerCase()} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => ({ booked: s.stale.booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, s.stale.booked)})` })),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart})` })),
   ];
   if (!items.length) return '';
-  const with_ = items.some((x) => x.booked && x.activity) ? 'airline, hotel or activity provider' : 'airline or hotel';
+  const with_ = `${['airline', 'hotel', items.some((x) => x.booked && x.ride) ? 'transport company' : null, items.some((x) => x.booked && x.activity) ? 'activity provider' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
   const booked = items.some((x) => x.booked) ? ` Bookings made for the old dates have to be changed or cancelled with the ${with_}; Pinroute does not do that.` : '';
   return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}`;
 }
@@ -144,9 +146,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const picks = Object.fromEntries(rows.map((s) => [s.place, store.getPicks(owner, s.place)]));
     const marks = trip.marks || {};
     const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...c, summary: withAirlineName(c.summary) }]));
-    const legList = legs(trip).map((l) => {
+    const all = legs(trip), moved = movedKeys(choices, all);
+    const legList = all.map((l) => {
       const chosen = choices[l.key] || null;
-      const old = chosen ? null : Object.entries(choices).find(([k]) => k !== l.key && legRoute(k) === legRoute(l.key));
+      const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
       const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key);
       return { ...l, chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
@@ -443,11 +446,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }, mine(async ({ trip_id, leg_key, summary: line, price, currency, link, source }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const keys = legs(t).map((l) => l.key);
+    const all = legs(t), keys = all.map((l) => l.key);
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
     const cur = currency.toUpperCase();
     // A choice for the same hop on an earlier date gives way to this one
-    const choices = Object.fromEntries(Object.entries(t.choices || {}).filter(([k]) => legRoute(k) !== legRoute(leg_key)));
+    const choices = withoutLeg(t.choices, all, leg_key);
     choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, at: new Date().toISOString() };
     return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${leg_key}: ${choices[leg_key].summary} (${cur} ${price}).`);
   }));
@@ -460,7 +463,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }, mine(async ({ trip_id, leg_key }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const choices = Object.fromEntries(Object.entries(t.choices || {}).filter(([k]) => legRoute(k) !== legRoute(leg_key)));
+    const choices = withoutLeg(t.choices, legs(t), leg_key);
     if (Object.keys(choices).length === Object.keys(t.choices || {}).length) return fail(`No flight is saved for ${leg_key}.`);
     return viewResult(store.putTrip(owner, { ...t, choices }), `Removed the flight saved for ${leg_key}.`);
   }));
@@ -768,6 +771,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       return i < n || k <= per || first;
     });
   }
+  // The cheapest fare saved for each month a flight leaves, per country, from every fare kept (not only the few the
+  // planner lists), so the Best time step can price the off-season months too. A fare for the trip length wins over a
+  // cheaper one that doesn't fit it. Nothing is searched for this: it reads the fares already found.
+  function monthlyFares(dr) {
+    const out = {};
+    for (const [id, l] of Object.entries(dr.deals || {})) {
+      const by = {};
+      for (const x of l) {
+        const ym = String(x.depart || '').slice(0, 7), cur = by[ym], fits = dealFits(x, dr);
+        if (!ym || (cur && (cur.fits > fits || (cur.fits === fits && dealPP(cur.x) <= dealPP(x))))) continue;
+        by[ym] = { x, fits };
+      }
+      if (Object.keys(by).length) out[id] = Object.fromEntries(Object.entries(by).map(([ym, v]) => [ym, namedFare(v.x)]));
+    }
+    return out;
+  }
   function draftResult(dr, line) {
     const homes = homesOf(dr);
     const ranked = rankDests(dr, homes[0]);
@@ -786,6 +805,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       nearbyHomes: nearbyHomes(dr),
       top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, dr.budget)?.[1] || null })),
       deals,
+      monthly: monthlyFares(dr),
       windows: Object.fromEntries(Object.entries(dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
       arrivals: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, arrivalsOf(destById(id), dr.focus)])),
       openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
@@ -1501,7 +1521,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
         return viewResult(saved, `Saved your booked flight ${l.kind === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${movedNote(tripView(saved))}`);
       }
       if (f.date !== l.date) return fail(`The leg ${l.fromName} → ${l.toName} is on ${l.date}, the flight leaves on ${f.date}. Change the nights before it with set_nights first, so the leg falls on that day.`);
-      const choices = Object.fromEntries(Object.entries(t.choices || {}).filter(([k]) => legRoute(k) !== legRoute(leg_key)));
+      const choices = withoutLeg(t.choices, legs(t), leg_key);
       choices[leg_key] = ownChoice(f, money);
       const marks = { ...(t.marks || {}), [leg_key]: { booked: true, note: booking_ref ? `Booking reference ${booking_ref}` : null, at: new Date().toISOString() } };
       return viewResult(store.putTrip(owner, { ...t, choices, marks }), `Saved your booked flight for ${l.fromName} → ${l.toName}: ${ownLine(f)} on ${f.date}, marked booked.`);

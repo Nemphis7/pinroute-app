@@ -1,0 +1,106 @@
+// What new dates leave behind, in the planner: the card's next step says so, a "Changes to sort" list at the top of
+// the trip settles each one in one tap (a ride kept on its new day, a hotel kept for the new nights, a tour moved into
+// its stay, flights searched again), a ferry shows "Date moved" like a flight, and the card keeps to two actions.
+// The Best time step shows what the off season saves. Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, THAILAND_TRIP, START, addDays, shortDay } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser, page, tripId, hostJs, v;
+const frame = () => page.frameLocator('#planner');
+const call = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
+const server = () => call('open_planner', { trip_id: tripId });
+
+before(async () => {
+  if (!chromium) return;
+  hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  v = await call('create_trip', THAILAND_TRIP);
+  tripId = v.trip.id;
+  const flight = v.legs.find((l) => l.kind === 'flight' && l.mode === 'flight');
+  await call('choose_flight', { trip_id: tripId, leg_key: flight.key, summary: 'Thai AirAsia FD 3125, 07:10 DMK → 08:20 URT', price: 96, currency: 'EUR' });
+  const ferry = v.legs.find((l) => l.fromName === 'Khao Lak');
+  await call('save_transport_options', { trip_id: tripId, leg_key: ferry.key, options: [{ mode: 'ferry', operator: 'Koh Yao Noi Express', depart: '09:00', arrive: '11:30', price: 950, currency: 'THB', per_person: true }] });
+  await call('choose_transport', { trip_id: tripId, leg_key: ferry.key, option: 0 });
+  const lanta = v.stays.find((x) => x.place === 'Koh Lanta');
+  await call('choose_stay', { trip_id: tripId, stay_key: lanta.key, name: 'Pimalai Resort', price: 780, currency: 'EUR', booked: true });
+  await call('save_activity', { trip_id: tripId, place: 'Koh Lanta', name: 'Four islands snorkel trip', date: lanta.checkin });
+  v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 2 });          // every later date moves a day
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1200, height: 1400 } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, tripId]);
+  await frame().locator('#strip .seg').first().waitFor();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('the card: the next step is sorting the changes, and Open planner is the only other action', { skip }, async () => {
+  const f = frame();
+  assert.match(await f.locator('.next').textContent(), /your dates moved.*Sort 4 changes: Flight BKK → URT/);
+  assert.deepEqual(await f.locator('#open-row button').allTextContents(), ['Open planner']);
+  assert.equal(await f.locator('#progress .pring').count(), 0, 'no settled count on the card');
+});
+
+test('the list at the top of the trip settles each change in one tap', { skip }, async () => {
+  const f = frame();
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  const box = f.locator('.changes');
+  await box.waitFor();
+  assert.match(await box.locator('#changes-t').textContent(), /4 changes to sort/);
+  assert.match(await box.textContent(), /A booking also needs changing/);
+  const ferry = v.legs.find((l) => l.fromName === 'Khao Lak'), lanta = v.stays.find((x) => x.place === 'Koh Lanta');
+  assert.match(await f.locator(`.row[data-leg="${ferry.key}"]`).textContent(), /Date moved/);
+
+  await box.locator('.ch-row', { hasText: 'Khao Lak' }).getByRole('button', { name: `Keep it on ${shortDay(ferry.date)}` }).click();
+  await box.locator('.ch-row', { hasText: 'Khao Lak' }).waitFor({ state: 'detached' });
+  assert.match((await server()).legs.find((l) => l.key === ferry.key).chosen.summary, /Koh Yao Noi Express/);
+
+  await box.locator('.ch-row', { hasText: 'Pimalai' }).getByRole('button', { name: /^Keep it for / }).click();
+  await box.locator('.ch-row', { hasText: 'Pimalai' }).waitFor({ state: 'detached' });
+  const stay = (await server()).stays.find((x) => x.key === lanta.key);
+  assert.deepEqual([stay.chosen.name, stay.chosen.booked, stay.chosen.price], ['Pimalai Resort', false, null]);
+
+  const day = addDays(lanta.checkin, 1);                                 // not the day of arriving
+  await box.locator('.ch-row', { hasText: 'Four islands' }).getByRole('button', { name: `Move to ${shortDay(day)}` }).click();
+  await box.locator('.ch-row', { hasText: 'Four islands' }).waitFor({ state: 'detached' });
+  assert.equal((await server()).outings[0].date, day);
+
+  // the flight: opens the leg and searches it
+  await box.locator('.ch-row', { hasText: 'Flight' }).getByRole('button', { name: 'Find flights' }).click();
+  await f.locator('.leg-hero').waitFor();
+  assert.match(await f.locator('.leg-hero').textContent(), /Bangkok → Khao Sok/);
+  assert.equal(await f.locator('.changes .ch-row').count(), 1);
+  await f.locator('.changes .ch-row').getByRole('button').first().click();
+  await f.locator('.note.warn', { hasText: 'before the dates moved' }).getByRole('button', { name: 'Remove it' }).click();
+  await f.locator('.changes').waitFor({ state: 'detached' });
+  assert.ok(START);
+});
+
+test('a ferry whose date moved says so in its leg, with one tap to keep it', { skip }, async () => {
+  await call('clear_flight', { trip_id: tripId, leg_key: v.legs.find((l) => l.fromName === 'Khao Lak').key });
+  await call('save_transport_options', { trip_id: tripId, leg_key: v.legs.find((l) => l.fromName === 'Khao Lak').key, options: [{ mode: 'ferry', operator: 'Koh Yao Noi Express', depart: '09:00' }] });
+  await call('choose_transport', { trip_id: tripId, leg_key: v.legs.find((l) => l.fromName === 'Khao Lak').key, option: 0 });
+  v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 3 });
+  const ferry = v.legs.find((l) => l.fromName === 'Khao Lak');
+  assert.ok(ferry.stale);
+  const f = frame();
+  await f.locator('.changes').waitFor();
+  await f.locator(`.row[data-leg="${ferry.key}"]`).click();
+  const note = f.locator('.stale-ride');
+  await note.waitFor();
+  assert.match(await note.textContent(), /Ferry chosen for .*, before the dates moved: Ferry, Koh Yao Noi Express/);
+  await note.getByRole('button', { name: `Keep it on ${shortDay(ferry.date)}` }).click();
+  await note.waitFor({ state: 'detached' });
+  await f.locator('.ride-ticket').waitFor();
+});

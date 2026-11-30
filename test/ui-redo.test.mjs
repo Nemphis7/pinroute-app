@@ -44,9 +44,11 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-test('the card in the chat has Redo route: it opens the planner with the three ways to redo it', { skip }, async () => {
-  await frame().locator('#redo-card').click();
+test('Redo route, from the route in the planner the card opens, offers the three ways to redo it', { skip }, async () => {
+  assert.equal(await frame().locator('#redo-card').count(), 0, 'the card keeps to two actions; Redo route is in the planner');
+  await frame().getByRole('button', { name: 'Open planner' }).click();
   await frame().locator('#app[data-layout="app"]').waitFor();
+  await frame().locator('#redo-open').click();
   await frame().locator('[role="dialog"]', { hasText: 'Redo route planning' }).waitFor();
   assert.match(await frame().locator('.dlg-body .meta').first().textContent(), /Your flights, dates \(.+\) and 2 travellers stay as they are/);
   assert.match(await frame().locator('#redo-options').textContent(), /Pick from your 2 route options.*Route A is your route now/);

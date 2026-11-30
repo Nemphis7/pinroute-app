@@ -40,12 +40,11 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-test('the card says what the trip costs so far, per person', { skip }, async () => {
-  assert.match(await frame().locator('#status').textContent(), /€360 so far · €180 each/);
-});
-
 test('Budget & bookings: totals, lines to tap, a budget set', { skip }, async () => {
+  assert.doesNotMatch(await frame().locator('#status').textContent(), /so far/, 'the card in the chat keeps to a few facts');
   await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#app[data-layout="app"]').waitFor();
+  assert.match(await frame().locator('#status').textContent(), /€360 so far · €180 each/, 'what the trip costs so far, per person');
   await frame().locator('#budget-open').click();
   const d = frame().locator('.detail');
   await d.locator('.btotal').first().waitFor();

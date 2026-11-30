@@ -6,7 +6,7 @@
 // It talks to the Pinroute server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan } from 'lucide';
+import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today } from './dom.js';
@@ -67,7 +67,7 @@ const cardFrame = () => [
   h('div', { id: 'strip' }), h('div', { id: 'open-row', class: 'open-row', hidden: true }),
 ];
 // A wide banner gets a wide drawing, so the picture isn't blown up to fill it
-const artSize = (L) => (L === 'card' ? { w: 760, h: 170 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
+const artSize = (L) => (L === 'card' ? { w: 760, h: 112 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
 // The postcard's picture changes only with what it shows, so it isn't drawn again on every render
 function art(key, make) {
   const el = $('hero-art');
@@ -149,8 +149,8 @@ function fillCard(c) {
 // Keeping the card in sight while the chat goes on: where the host offers picture-in-picture, Pin floats the card in a
 // small window that stays on screen, and Unpin puts it back in the chat. Hosts without pip show no button.
 export function pinButton() {
-  if (isPip()) return h('button', { class: 'ghost', title: 'Put the planner back in the chat', onclick: () => setMode('inline') }, icon(PinOff), 'Unpin');
-  return canPip() ? h('button', { class: 'ghost', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin), 'Pin') : null;
+  if (isPip()) return h('button', { class: 'ghost icon pin', 'aria-label': 'Unpin', title: 'Put the planner back in the chat', onclick: () => setMode('inline') }, icon(PinOff));
+  return canPip() ? h('button', { class: 'ghost icon pin', 'aria-label': 'Pin', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin)) : null;
 }
 
 function renderTrip(L) {
@@ -165,11 +165,12 @@ function renderTrip(L) {
   $('eyebrow').textContent = tripWhen();
   $('sub').textContent = `${span(V.trip.start, V.trip.end)} · ${V.trip.adults} traveller${V.trip.adults === 1 ? '' : 's'} · ${nightsTxt(total)}`;
   const st = $('status');
-  st.textContent = [L === 'card' ? nowAndNext() : null, tally(), unplanned() && L === 'card' ? 'Route not planned yet' : null].filter(Boolean).join('\n');
+  // The card keeps to a few facts: the name, the dates, where the traveller is today, the next step and the nights
+  st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
   st.hidden = !st.textContent;
   const inHero = L !== 'card' && !narrow();
-  $('progress').hidden = inHero;
-  $('progress').replaceChildren(...(inHero ? [] : progress()));
+  $('progress').hidden = inHero || L === 'card';
+  $('progress').replaceChildren(...(inHero || L === 'card' ? [] : progress()));
   $('hero-progress').hidden = !inHero;
   $('hero-progress').replaceChildren(...(inHero ? progress() : []));
   const nx = L === 'card' ? nextCard() : null;
@@ -178,9 +179,8 @@ function renderTrip(L) {
   $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   $('strip').replaceChildren(strip());
   $('open-row').hidden = L !== 'card';
-  $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'),
-    unplanned() ? null : h('button', { id: 'redo-card', onclick: async () => { await openAt(null); openRedo(); } }, icon(RotateCcw), 'Redo route'),
-    canFull() ? h('button', { onclick: () => go('open_planner', {}) }, 'All trips') : null, pinButton()));
+  // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
+  $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
   $('panes').hidden = L === 'card';
   if (L !== 'card' && builderOn()) {
     $('list').replaceChildren(...builderList());
@@ -285,8 +285,11 @@ function nextTodo() {
   return V.legs.filter((l) => l.date >= t || t < V.trip.start).find((l) => !settled(l)) || null;
 }
 const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : 'Choose flight')
-  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
+  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
+  const ch = changes();
+  if (ch.length) return h('button', { class: 'next warn', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(CalendarClock)),
+    h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up · your dates moved' }), h('b', { text: `Sort ${ch.length} change${ch.length === 1 ? '' : 's'}: ${ch.map((c) => c.title.split(',')[0]).slice(0, 2).join(', ')}${ch.length > 2 ? '…' : ''}` })), icon(ChevronRight));
   if (unplanned() && V.options?.length) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Shuffle)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
   if (unplanned()) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Route)),
@@ -409,9 +412,74 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [changesBlock(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
+}
+
+// ---------------------------------------------------------------- changes to sort
+// What new dates left behind, in one place at the top of the trip: flights, rides and hotels saved for the old dates
+// and tours planned for a day that is no longer in their stay. Each has the one tap that settles it, and a tap on
+// the row opens it. One booked for the old dates also needs changing with the company, so the row says so.
+function changes() {
+  const out = [];
+  const was = (what, booked) => `${booked ? 'Booked' : 'Saved'} for ${what}`;
+  for (const l of V.legs) {
+    if (!l.stale || l.chosen) continue;
+    const o = l.stale;
+    if (l.mode === 'flight') {
+      out.push({ id: `leg|${l.key}`, date: l.date, ic: Plane, booked: o.booked, title: `Flight ${l.from} → ${l.to}`,
+        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: 'Find flights', open: { kind: 'leg', key: l.key },
+        run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
+    } else {
+      out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${staleWord(l)} ${l.fromName} → ${l.toName}`,
+        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
+    }
+  }
+  for (const st of V.stays || []) {
+    if (!st.stale || st.chosen) continue;
+    out.push({ id: `stay|${st.key}`, date: st.checkin, ic: BedDouble, booked: st.stale.booked, title: `${st.stale.name}, ${st.place}`,
+      sub: `${was(span(st.stale.checkin, st.stale.checkout), st.stale.booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`,
+      open: { kind: 'stop', index: st.stop }, run: () => keepStay(st) });
+  }
+  for (const a of V.outings || []) {
+    if (!a.moved) continue;
+    const to = newDayFor(a);
+    out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: a.booked, title: `${a.name}, ${a.place}`,
+      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: `Move to ${day(to)}`, open: { kind: 'budget' },
+      run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, after the trip's dates changed.`) });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+// A tour's new day: the same date when it falls in the stay, else the nearest whole day there (not the day of
+// arriving or leaving when the stay has two nights or more)
+function newDayFor(a) {
+  const { arrive, depart } = a.moved, n = days(arrive, depart);
+  const lo = n >= 2 ? addDay(arrive, 1) : arrive, hi = n >= 2 ? addDay(depart, -1) : depart;
+  return a.date < lo ? lo : a.date > hi ? hi : a.date;
+}
+const addDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+// The same hotel on the new dates: not booked, and without the old price (the nights changed)
+const keepStay = (st) => {
+  const o = st.stale;
+  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.note && !o.booked ? { note: o.note } : {}) },
+    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}).`);
+};
+async function fixChange(c) {
+  const r = await c.run();
+  if (r && !changes().length) celebrate('Every change is sorted', sel);
+}
+function changesBlock() {
+  const list = changes();
+  if (!list.length) return null;
+  return h('section', { class: 'changes', 'aria-labelledby': 'changes-t' },
+    h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
+      h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
+        h('span', { class: 'small', text: `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
+    h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
+      h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
+        h('span', { class: 'ch-main' }, h('span', { class: 'ch-name', text: c.title }), h('span', { class: 'small', text: c.sub }))),
+      h('button', { class: 'ch-fix', disabled: ui.busy, onclick: () => fixChange(c) }, c.fix)))));
 }
 
 function planCallout() {
@@ -597,7 +665,7 @@ function stopRow(x) {
 
 function legState(l) {
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : { text: 'To book', tone: 'todo' };
+  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
@@ -968,6 +1036,7 @@ function transferBlock(l) {
   const c = l.chosen, list = l.rides || [], key = `route|${l.key}`;
   const shop = r?.sites?.find((x) => x.sells) || null;
   return [
+    !c && l.stale ? staleRide(l) : null,
     c ? rideTicket(l, c) : null,
     l.booked && l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
     legBooking(l),
@@ -989,6 +1058,19 @@ function transferBlock(l) {
     shop?.partner ? h('p', { class: 'small foot', text: `${shop.site} links carry Pinroute's partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.` }) : null,
   ].filter(Boolean);
 }
+
+// A ride chosen for this hop before the trip's dates moved: keep it on the new day in one tap, or choose another
+const staleWord = (l) => RIDE_WORD[l.stale?.ride] || groundWord(l);
+function staleRide(l) {
+  const o = l.stale;
+  return h('div', { class: 'note warn stale-ride' },
+    h('span', { text: `${staleWord(l)} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', disabled: ui.busy, onclick: () => keepRide(l) }, icon(Check), `Keep it on ${day(l.date)}`),
+      h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove it')));
+}
+const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, same_ride: true },
+  `the traveller kept the ${staleWord(l).toLowerCase()} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
 
 const mins = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 function rideCard(l, o, i) {
