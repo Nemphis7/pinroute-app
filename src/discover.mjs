@@ -145,7 +145,7 @@ export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.le
   .map((d) => scoreDest(d, draft, home)).sort((a, b) => b.score - a.score);
 
 // ---- deals: return fares saved for a country, from Pinroute's own search or from the traveller's flight tools
-export const dealPP = (x) => x.price / Math.max(1, x.adults || 1);
+export const dealPP = (x) => x.price / Math.max(1, (x.adults || 1) + (x.children || 0));
 // Roughly what one unit of a currency is in euros: enough to rate a fare against the typical one and to order fares in
 // mixed currencies, never shown as a price. A currency not listed is not converted (null).
 const EUR_PER = { EUR: 1, GBP: 1.17, USD: 0.92, CAD: 0.67, AUD: 0.6, NZD: 0.55, CHF: 1.05, SEK: 0.09, NOK: 0.087, DKK: 0.134, PLN: 0.23, CZK: 0.04, HUF: 0.0026, RON: 0.2, JPY: 0.0062, CNY: 0.128, HKD: 0.118, SGD: 0.69, THB: 0.027, INR: 0.011, KRW: 0.00068, MXN: 0.05, BRL: 0.17, ZAR: 0.05, AED: 0.25, TRY: 0.027 };

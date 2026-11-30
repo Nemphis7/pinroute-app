@@ -49,7 +49,7 @@ test('the calendar has the booked flights at their times', async () => {
 
 test('a later flight home moves the end; the flight out stays booked', async () => {
   const later = addDays(BACK, 2);
-  const r = await call('add_booked_flight', { trip_id: tripId, back: { from: 'HAN', to: 'FRA', date: later, departs: '23:30', arrives: '06:05', number: 'VN 37' } });
+  const r = await call('add_booked_flight', { trip_id: tripId, replace: true, back: { from: 'HAN', to: 'FRA', date: later, departs: '23:30', arrives: '06:05', number: 'VN 37' } });
   assert.ok(!r.isError, r.content?.[0]?.text);
   const v = r.structuredContent;
   assert.equal(v.trip.end, later);

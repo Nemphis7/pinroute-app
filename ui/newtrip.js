@@ -11,7 +11,7 @@ import {
 } from '../src/discover.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today } from './dom.js';
+import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers } from './dom.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
@@ -44,7 +44,7 @@ export function takeNew(sc) {
 export const newState = N;
 
 // ---------------------------------------------------------------- saving the draft
-const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', budget: 'budget',
+const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget',
   homes: 'home_airports', regions: 'regions', interests: 'interests', compare: 'compare', country: 'country', way: 'way', step: 'step', wishes: 'wishes', focus: 'focus', sites: 'flight_sites' };
 async function save(patch, line) {
   Object.assign(N.d, patch);
@@ -80,7 +80,7 @@ const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` 
 // ---------------------------------------------------------------- the card in the chat
 export function newCard() {
   const d = N.d, target = d.way === 'where' ? destById(d.country) : null;
-  const sub = [target && d.step !== 'flights' ? null : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, plural(d.adults, 'traveller'),
+  const sub = [target && d.step !== 'flights' ? null : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children),
     N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ');
   let status;
   if (d.step === 'flights') {
@@ -225,6 +225,9 @@ function numInput(id, value, min, max, onSet, extra = {}) {
   return h('input', { id, type: 'number', inputmode: 'numeric', min, max, value: value === '' ? '' : String(value), ...extra,
     onchange: (e) => { const v = parseInt(e.target.value, 10); onSet(Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min); } });
 }
+// Ages of the children, typed as "6, 9": each is one child, 0 to 17
+const agesInput = (id, ages, onSet) => h('input', { id, type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: (ages || []).join(', '),
+  onchange: (e) => onSet(String(e.target.value).split(/[^0-9]+/).filter(Boolean).map(Number).filter((n) => n <= 17).slice(0, 8)) });
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -253,10 +256,11 @@ function whenStep() {
         : h('p', { class: 'meta', text: `Any ${nightsRange()} nights between ${day(d.from)} and ${day(d.until)} · ${months().map((m) => MONTHS[m]).join(', ')}` })),
     box(
       h('div', { class: 'grid2' },
-        field('Travellers', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
+        field('Adults', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
+        field('Children\'s ages (optional)', agesInput('w-kids', d.children, (v) => save({ children: v })), 'w-kids'),
         field('Budget for the whole trip, € (optional)', numInput('w-budget', d.budget || '', 0, 1000000, (v) => save({ budget: v }), { step: 100, placeholder: 'e.g. 4000' }), 'w-budget')),
       fromField('w')),
-    stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, plural(d.adults, 'traveller'), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
+    stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
   ];
 }
 
@@ -372,7 +376,7 @@ function monthStrip(d, ms) {
 function askTake() {
   const d = N.d, top = rankDests(d, home()).slice(0, 8).map((r) => `${r.d.name} (${fitLabel(r.fit)[1].toLowerCase()})`).join(', ');
   const wants = d.interests.length ? `, and we like ${d.interests.map((t) => INTEREST_NAME[t].toLowerCase()).join(', ')}` : '';
-  ask('take', `I'm free between ${longDay(d.from)} and ${longDay(d.until)} for ${nightsRange()} nights, ${plural(d.adults, 'traveller')}${home() ? ` flying from ${home().city}` : ''}${wants}. Pinroute ranks these countries by the weather then: ${top}. Which 2 or 3 would you pick for exactly these dates, and why? Think of festivals and holidays, crowds, prices and weather caveats. Keep it short.`);
+  ask('take', `I'm free between ${longDay(d.from)} and ${longDay(d.until)} for ${nightsRange()} nights, ${travellers(d.adults, d.children)}${home() ? ` flying from ${home().city}` : ''}${wants}. Pinroute ranks these countries by the weather then: ${top}. Which 2 or 3 would you pick for exactly these dates, and why? Think of festivals and holidays, crowds, prices and weather caveats. Keep it short.`);
 }
 
 // ---------------------------------------------------------------- Flights
@@ -410,7 +414,7 @@ function flightsStep() {
   const top = bestDeal(rows.slice());
   const scanning = rows.some((x) => N.scan[x.d.id] === 'loading');
   return [
-    head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${plural(d.adults, 'traveller')}. Every site you pick is searched at once and the fares land in one list.`),
+    head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
     searchCard(rows, scanning),
     top ? bestBanner(top) : null,
     rows.length ? results(rows, scanning)
@@ -434,7 +438,7 @@ function searchCard(rows, scanning) {
     h('div', { class: 'fs-list' },
       row('From', fromField('f', { inline: true }), null, 'fs-from'),
       row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where')]),
-      row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${plural(d.adults, 'traveller')}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
+      row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
     sitePicker(d, { toggle: toggleSite, busy }),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
       icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search' : busy ? 'Searching…' : `Find flights${n > 1 ? ` on ${n} sites` : ''}`));
@@ -765,7 +769,7 @@ function seasonStep() {
       h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => pickMonth(d, best) }, `See flights in ${MONTHS[best.m]}`, icon(ArrowRight)))) : null,
     box(
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
-      h('div', { class: 'grid2' }, field('Travellers', numInput('s-adults', N.d.adults, 1, 9, (v) => save({ adults: v })), 's-adults'), h('span')),
+      h('div', { class: 'grid2' }, field('Adults', numInput('s-adults', N.d.adults, 1, 9, (v) => save({ adults: v })), 's-adults'), field('Children\'s ages (optional)', agesInput('s-kids', N.d.children, (v) => save({ children: v })), 's-kids')),
       fromField('s')),
     stepNav(['Country', () => goStep('country')], null),
   ];
@@ -786,7 +790,7 @@ function askMonths(d, list) {
   const tos = (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 4 : 3);
   ask(`months|${d.id}`, [
     `For my new trip in Pinroute: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}.`,
-    `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${plural(N.d.adults, 'adult')}, ${nightsRange()} nights, prices in EUR where the site lets me choose. With Kiwi.com, one search per month: departureDate the month's first day, departureDateTo its last day, sort price.`,
+    `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${travellers(N.d.adults, N.d.children)}, ${nightsRange()} nights, prices in EUR where the site lets me choose. With Kiwi.com, one search per month: departureDate the month's first day, departureDateTo its last day, sort price.`,
     `Keep it to one or two searches per month. Save the cheapest fare of each month with save_flight_deals (country "${d.id}"). Then say in one line which month is cheapest. This is one search now, not something to repeat or watch.`,
   ].join(' '), { own: false, answer: false, poll: refresh, every: 8000, tries: 30, done: () => list.every((mo) => N.monthly[d.id]?.[mo.ym]) });
 }

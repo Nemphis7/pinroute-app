@@ -45,6 +45,8 @@ export const span = (a, b) => {
 export const days = (a, b) => Math.round((date(b) - date(a)) / 864e5);
 export const nightsTxt = (n) => `${n} night${n === 1 ? '' : 's'}`;
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+// "2 adults and 2 children", or "3 travellers" with none
+export const travellers = (adults, kids = []) => (kids.length ? `${plural(adults, 'adult')} and ${plural(kids.length, 'child', 'children')}` : plural(adults, 'traveller'));
 export const money = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
 export const hm = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
 export const clock = (iso) => String(iso || '').slice(11, 16);            // times are local at each airport, shown as given

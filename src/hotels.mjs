@@ -75,11 +75,14 @@ export function bookingFilters(p) {
   return { ...(parts.length && { nflt: [...new Set(parts)].join(';') }), ...(c.price && PRICE_LEVELS[c.price].order && { order: PRICE_LEVELS[c.price].order }) };
 }
 
-export function searchUrl({ place, checkin, checkout, adults = 2, rooms = 1, prefs = null }) {
+// children: their ages; Booking.com wants one age per child
+export function searchUrl({ place, checkin, checkout, adults = 2, rooms = 1, children = [], prefs = null }) {
+  const kids = (children || []).slice(0, 10);
   const q = new URLSearchParams({
-    ss: place, checkin, checkout, group_adults: String(Math.max(1, Math.min(30, adults))), no_rooms: String(Math.max(1, Math.min(30, rooms))), group_children: '0',
+    ss: place, checkin, checkout, group_adults: String(Math.max(1, Math.min(30, adults))), no_rooms: String(Math.max(1, Math.min(30, rooms))), group_children: String(kids.length),
     ...bookingFilters(prefs),
   });
+  for (const a of kids) q.append('age', String(Math.max(0, Math.min(17, a))));
   return `https://www.booking.com/searchresults.html?${q}`;
 }
 
@@ -113,7 +116,7 @@ export function stays(trip, env = process.env) {
     const chosen = saved[key] || null;
     const oldKey = chosen ? null : taken.get(key), old = oldKey && [oldKey, saved[oldKey]];
     const prefs = prefsFor(trip, s.place), own = !!trip.placePrefs?.[s.place];
-    const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, rooms: trip.rooms || 1, prefs }), env);
+    const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, children: trip.children, rooms: trip.rooms || 1, prefs }), env);
     return { key, stop: s.i, place: s.place, checkin: s.arrive, checkout: s.depart, nights: s.nights, link, chosen, prefs, ownPrefs: own,
       stale: old ? { ...old[1], checkin: old[0].split('|')[2], checkout: old[0].split('|')[3] } : null };
   });
@@ -137,17 +140,18 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       checkin: DATE.optional(),
       checkout: DATE.optional(),
       adults: z.number().int().min(1).max(30).optional(),
+      children: z.array(z.number().int().min(0).max(17)).max(10).optional().describe('The ages of the children, one each; a trip uses its own'),
       rooms: z.number().int().min(1).max(30).optional(),
       price: PRICE.optional().describe('Price level for a search by place; a trip uses its saved hotel preferences'),
       wants: WANTS.optional().describe('What matters for a search by place; a trip uses its saved hotel preferences'),
     },
     annotations: { title: 'Hotel link on Booking.com', readOnlyHint: true, openWorldHint: true },
-  }, mine(async ({ trip_id, stop, place, checkin, checkout, adults, rooms, price, wants }) => {
+  }, mine(async ({ trip_id, stop, place, checkin, checkout, adults, children, rooms, price, wants }) => {
     const partner = linksOn(env);
     if (trip_id) {
       const t = store.getTrip(owner, trip_id);
       if (!t) return noTrip(trip_id);
-      let list = stays({ ...t, ...(adults && { adults }), ...(rooms && { rooms }) }, env);
+      let list = stays({ ...t, ...(adults && { adults }), ...(children && { children }), ...(rooms && { rooms }) }, env);
       if (stop != null) {
         if (!t.stops[stop]) return fail(`Trip ${trip_id} has ${t.stops.length} stops, numbered 0 to ${t.stops.length - 1}.`);
         list = list.filter((s) => s.stop === stop);
@@ -161,7 +165,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (!place || !checkin || !checkout) return fail('Give trip_id, or place with checkin and checkout.');
     if (checkout <= checkin) return fail('The check-out date must be after the check-in date.');
     const prefs = cleanPrefs({ price, wants });
-    const url = partnerUrl(searchUrl({ place, checkin, checkout, adults: adults || 2, rooms: rooms || 1, prefs }), env);
+    const url = partnerUrl(searchUrl({ place, checkin, checkout, adults: adults || 2, children, rooms: rooms || 1, prefs }), env);
     return { content: [text(url + wantsLine(prefs))], structuredContent: { url, prefs, partner } };
   }));
 
