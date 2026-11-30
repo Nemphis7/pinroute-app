@@ -147,7 +147,7 @@ function activitiesBlock(V, ctx, lines) {
       h('ul', { class: 'blines' }, kept.map(({ x, p }) => h('li', {}, h('div', { class: 'bline' },
         h('span', { class: 'leg-ic' }, icon(Ticket)),
         h('span', { class: 'main' }, h('span', { text: p.name }), h('span', { class: 'small', text: [x.place, p.price_from != null ? `from ${money(p.price_from, p.currency)} each` : null].filter(Boolean).join(' · ') })),
-        h('button', { class: 'ghost', onclick: () => { openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * V.trip.adults) : '', currency: p.currency || 'EUR', date: p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : '', time: p.time || '', booked: false }); render(); document.getElementById(idOf('act-new', 'name'))?.scrollIntoView?.({ block: 'center' }); } }, icon(Plus), 'Add'))))))
+        h('button', { class: 'ghost', onclick: () => { openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || 'EUR', date: p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : '', time: p.time || '', booked: false }); render(); document.getElementById(idOf('act-new', 'name'))?.scrollIntoView?.({ block: 'center' }); } }, icon(Plus), 'Add'))))))
       : null,
     forms['act-new']?.open ? newActivityForm(V, ctx) : h('div', { class: 'acts' }, h('button', { id: 'act-add', onclick: () => { openForm('act-new', { place: stays[0]?.place || '', currency: 'EUR', booked: true }); render(); } }, icon(Plus), 'Add an activity')));
 }

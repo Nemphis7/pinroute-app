@@ -224,10 +224,10 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const list = ridesFor(t, leg_key) || [];
     const o = list[option];
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
-    const total = o.price == null ? null : o.per_person === false ? o.price : o.price * (t.adults || 1);
+    const total = o.price == null ? null : o.per_person === false ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
     const line = rideLine(o, l);
     others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${t.adults})` : ''}.`);
+    return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the
