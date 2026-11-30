@@ -1,4 +1,4 @@
-// Getting around Pinroute when it is open full screen, the way an app does: Back to the screen before, three places
+// Getting around Got a Plan when it is open full screen, the way an app does: Back to the screen before, three places
 // that are always one tap away (Home, New trip, Trips) and the way back to the chat. On a computer they sit in a bar
 // along the top; on a phone the bar on top keeps Back, the title and the way out, and the three places move to tabs
 // at the bottom, in thumb reach. Trips opens a list of the traveller's trips, the one under way first.
@@ -72,7 +72,7 @@ export function navBar({ layout, phone, where, title, tripName, tripId, steps })
     : null;
   const row = phone
     ? h('div', { class: 'bar-row' }, back, h('span', { class: 'bar-title', text: title }), out)
-    : h('div', { class: 'bar-row' }, back, h('span', { class: 'sep', 'aria-hidden': 'true' }), h('nav', { class: 'places', 'aria-label': 'Pinroute' }, places(where, tripName, tripId, false)), h('span', { class: 'grow' }), out);
+    : h('div', { class: 'bar-row' }, back, h('span', { class: 'sep', 'aria-hidden': 'true' }), h('nav', { class: 'places', 'aria-label': 'Got a Plan' }, places(where, tripName, tripId, false)), h('span', { class: 'grow' }), out);
   return [row, steps ? h('div', { class: 'bar-row sub' }, steps) : null].filter(Boolean);
 }
 

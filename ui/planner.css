@@ -1,5 +1,5 @@
-/* Pinroute planner. Quiet chrome on a 4 px grid: neutrals come from Claude's theme when it sends them, one accent
-   (Pinroute's teal) marks the selection and the single main action, type uses two weights. Weather and season use
+/* Got a Plan planner. Quiet chrome on a 4 px grid: neutrals come from Claude's theme when it sends them, one accent
+   (Got a Plan's teal) marks the selection and the single main action, type uses two weights. Weather and season use
    one sequential scale of that teal: the darker, the better the weather. */
 :root {
   --ink: var(--color-text-primary, #1f1e1d);

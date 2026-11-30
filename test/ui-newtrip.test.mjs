@@ -42,10 +42,10 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 
 test('in the chat: the start screen is a small card with one main action', { skip }, async () => {
   assert.equal(await frame().locator('#app').getAttribute('data-layout'), 'card');
-  assert.equal(await frame().locator('#name').textContent(), 'Pinroute');
+  assert.equal(await frame().locator('#name').textContent(), 'Got a Plan');
   assert.match(await frame().locator('#status').textContent(), /^Island hop · Starts in /);
   assert.equal(await frame().locator('button.primary').count(), 1);
-  await frame().getByRole('button', { name: 'Open Pinroute' }).click();
+  await frame().getByRole('button', { name: 'Open Got a Plan' }).click();
   await frame().locator('#app[data-layout="app"] .home').waitFor();
   assert.equal(await frame().locator('.way').count(), 2);
   assert.match(await frame().locator('.trips').textContent(), /Island hop.*Koh Lanta, Ao Nang/);
@@ -83,7 +83,7 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
   await frame().getByRole('button', { name: 'Ask Claude about these' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
-  assert.match(await lastMessage(), /for 13–16 nights, 2 travellers flying from .*, and we like beaches\. Pinroute ranks these countries by the weather then: /);
+  assert.match(await lastMessage(), /for 13–16 nights, 2 travellers flying from .*, and we like beaches\. Got a Plan ranks these countries by the weather then: /);
 });
 
 test('Flights: a quick check prices every country, the best deal leads', { skip }, async () => {
@@ -102,7 +102,7 @@ test('asks Claude to search with the traveller\'s own flight tools and shows wha
   await frame().getByRole('button', { name: 'Ask Claude to find deals' }).click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
   const asked = await lastMessage();
-  assert.match(asked, /^Find return flights for my new trip in Pinroute: from .*\(FRA\).* staying 13–16 nights, for 2 adults\. Use my flight search tools/);
+  assert.match(asked, /^Find return flights for my new trip in Got a Plan: from .*\(FRA\).* staying 13–16 nights, for 2 adults\. Use my flight search tools/);
   assert.match(asked, /save_flight_deals/);
   await frame().getByText('Claude is searching with your flight tools').waitFor();
   const d = await draft();
@@ -123,7 +123,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   await frame().locator('.row.leg').last().click();
   assert.match(await frame().locator('.ticket').textContent(), /In the return fare/);
   await frame().getByRole('button', { name: 'Ask Claude to plan the route' }).click();
-  await page.waitForFunction(() => /^Plan the route for my Pinroute trip/.test(window.__messages.at(-1).content[0].text));
+  await page.waitForFunction(() => /^Plan the route for my Got a Plan trip/.test(window.__messages.at(-1).content[0].text));
   assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*update_trip: keep Bangkok first, end with Bangkok with 0 nights`));
   await client.callTool({ name: 'update_trip', arguments: { trip_id: trip.id, stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Koh Lanta', nights: 6 }, { place: 'Ao Nang', nights: 5 }, { place: 'Bangkok', nights: 0 }] } });
   await frame().locator('.callout').getByRole('button', { name: 'Refresh' }).click();

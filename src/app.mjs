@@ -1,4 +1,4 @@
-// The MCP server: Pinroute's tools and the planner screen. Claude, on each traveller's own plan, does the thinking;
+// The MCP server: Got a Plan's tools and the planner screen. Claude, on each traveller's own plan, does the thinking;
 // this server keeps each person's trips and new-trip draft, ranks countries for the dates they are free, finds
 // airports, searches airline fares, keeps the flight deals found and stores the local picks Claude found.
 import { readFileSync } from 'node:fs';
@@ -64,8 +64,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   // Every tool except find_airports works on one person's data. With sign-in on, the HTTP layer already refuses
   // these calls without a valid token (401, so Claude can show its Connect card); this is the second lock.
   const provider = flightProvider(env);
-  const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Pinroute to use this.'));
-  const noTrip = (id) => fail(`No trip with id ${id} in your Pinroute account. list_trips shows the trips you have.`);
+  const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Got a Plan to use this.'));
+  const noTrip = (id) => fail(`No trip with id ${id} in your Got a Plan account. list_trips shows the trips you have.`);
 
   // Everything the planner needs for one trip, kept small: this also goes to the model. Each leg carries its state:
   // the flight chosen, whether it's booked (with a note), or a flight chosen before its date moved ("stale").
@@ -111,7 +111,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const draft = dr ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults,
       country: dr.country ? destById(dr.country)?.name || null : null, compare: (dr.compare || []).map((id) => destById(id)?.name).filter(Boolean),
       deals: Object.values(dr.deals || {}).reduce((n, l) => n + l.length, 0), updated: dr.updated } : null;
-    const lines = [`Pinroute: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
+    const lines = [`Got a Plan: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
       ...trips.slice(0, 8).map((t) => `${t.name} (${t.start} to ${t.end}${t.state === 'now' ? `, under way${t.here ? `, today in ${t.here}` : ''}` : t.state === 'done' ? ', done' : ''}): ${t.id}`),
       draft ? `New-trip draft: free ${draft.from} to ${draft.until}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
     return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft } };
@@ -119,10 +119,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   // ---- the planner screen
   registerAppTool(server, 'open_planner', {
-    title: 'Open the Pinroute planner',
-    description: 'Shows the interactive Pinroute planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip.',
+    title: 'Open the Got a Plan planner',
+    description: 'Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip.',
     inputSchema: { trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips') },
-    annotations: { title: 'Open the Pinroute planner', readOnlyHint: true },
+    annotations: { title: 'Open the Got a Plan planner', readOnlyHint: true },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id }) => {
     if (!trip_id) return homeResult();
@@ -130,7 +130,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     return trip ? viewResult(trip) : noTrip(trip_id);
   }));
 
-  registerAppResource(server, 'Pinroute planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
+  registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml() }],
   }));
 
@@ -138,8 +138,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   const stopSchema = z.object({
     place: z.string().min(1).max(80).describe('Place name as the traveller says it, e.g. "Koh Lanta" or "Hoi An"'),
     nights: z.number().int().min(0).max(60),
-    airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Pinroute\'s Thailand list'),
-    lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Pinroute\'s Thailand list'),
+    airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Got a Plan\'s Thailand list'),
+    lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Got a Plan\'s Thailand list'),
     lon: z.number().min(-180).max(180).optional(),
     island: z.boolean().optional().describe('True for an island, so the trip there is shown as a ferry'),
   });
@@ -147,7 +147,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('create_trip', {
     title: 'Create a trip',
-    description: 'Saves a new multi-stop trip to the traveller\'s Pinroute account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
+    description: 'Saves a new multi-stop trip to the traveller\'s Got a Plan account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
     inputSchema: {
       name: z.string().min(1).max(80),
       start: DATE.describe('Date of the first night'),
@@ -157,7 +157,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     },
     annotations: { title: 'Create a trip', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ name, start, adults, home_airport, stops }) => {
-    if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
@@ -201,7 +201,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('delete_trip', {
     title: 'Delete a trip',
-    description: 'Deletes one saved trip, with the flights chosen for it, from the traveller\'s Pinroute account. This cannot be undone.',
+    description: 'Deletes one saved trip, with the flights chosen for it, from the traveller\'s Got a Plan account. This cannot be undone.',
     inputSchema: { trip_id: z.string().max(40) },
     annotations: { title: 'Delete a trip', readOnlyHint: false, destructiveHint: true },
   }, mine(async ({ trip_id }) => {
@@ -213,7 +213,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('list_trips', {
     title: 'List trips',
-    description: 'Lists the trips saved in the traveller\'s Pinroute account, most recently changed first.',
+    description: 'Lists the trips saved in the traveller\'s Got a Plan account, most recently changed first.',
     inputSchema: {},
     annotations: { title: 'List trips', readOnlyHint: true },
   }, mine(async () => {
@@ -319,7 +319,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     if (origin.toUpperCase() === destination.toUpperCase()) return fail('Origin and destination are the same airport.');
     if (date < earliest()) return fail(`${date} has already passed; search today or a later date.`);
     if (return_date && return_date < date) return fail('The return date is before the departure date.');
-    if (store.usage(owner, 'search') >= limits.searchesPerDay) return fail(`You have used today's ${limits.searchesPerDay} flight searches in Pinroute. The count starts again at 00:00 UTC.`);
+    if (store.usage(owner, 'search') >= limits.searchesPerDay) return fail(`You have used today's ${limits.searchesPerDay} flight searches in Got a Plan. The count starts again at 00:00 UTC.`);
     store.bumpUsage(owner, 'search');
     try {
       const r = await provider.searchFlights({ origin, destination, date, returnDate: return_date, adults, cabin, nonstop, currency: 'EUR' }, { env });
@@ -396,12 +396,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     return { content: [text(lines.join('\n'))], structuredContent: view };
   }
 
-  // Country names to ids; the first one Pinroute doesn't know is the error
+  // Country names to ids; the first one Got a Plan doesn't know is the error
   function destIds(names) {
     const out = [];
     for (const n of names) {
       const d = findDest(n);
-      if (!d) return { error: `Pinroute has weather and prices for 60 countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}.` };
+      if (!d) return { error: `Got a Plan has weather and prices for 60 countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}.` };
       if (!out.includes(d.id)) out.push(d.id);
     }
     return { ids: out };
@@ -409,7 +409,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a new trip',
-    description: 'Shows Pinroute\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 60 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
+    description: 'Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 60 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
     inputSchema: {
       way: z.enum(['when', 'where']).optional().describe('"when": the traveller knows their free dates; "where": they know the country'),
       step: z.enum(['when', 'where', 'flights', 'country', 'season']).optional().describe('Screen to show: when, where, flights; or country, season for the "where" way'),
@@ -534,7 +534,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       : depart ? routes.map(([f, t]) => ({ f, t, departure: depart, ret }))
         : routes.flatMap(([f, t]) => months.map((m) => ({ f, t, departure: m }))).slice(0, 16);
     const left = limits.recentPerDay - store.usage(owner, 'recent');
-    if (left < jobs.length) return fail(`Pinroute's ${limits.recentPerDay} look-ups of recent prices for today are used up${left > 0 ? ` (${left} left, ${jobs.length} needed)` : ''}. The count starts again at 00:00 UTC.`);
+    if (left < jobs.length) return fail(`Got a Plan's ${limits.recentPerDay} look-ups of recent prices for today are used up${left > 0 ? ` (${left} left, ${jobs.length} needed)` : ''}. The count starts again at 00:00 UTC.`);
     const runs = await inTurn(jobs.map((j) => async () => {
       store.bumpUsage(owner, 'recent');
       const list = by_month
@@ -610,7 +610,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     if (by_month && (source === 'live' || !tp.configured(env))) return fail('by_month works with recent prices, which need Travelpayouts on the server.');
     if (recentScan) return scanRecent({ d, dr, froms, tos, routes, depart, ret, lo, hi, by_month });
     const left = limits.searchesPerDay - store.usage(owner, 'search');
-    if (left <= 0) return fail(`You have used today's ${limits.searchesPerDay} flight searches in Pinroute. The count starts again at 00:00 UTC.`);
+    if (left <= 0) return fail(`You have used today's ${limits.searchesPerDay} flight searches in Got a Plan. The count starts again at 00:00 UTC.`);
     if (depart && routes.length > left) return fail(`Comparing ${routes.length} routes needs ${routes.length} searches and ${left} are left today. Switch some airports off.`);
     const pairs = depart ? [[depart, ret]] : datePairs(lo, hi, dr.minNights, dr.maxNights, Math.max(1, Math.min(dates || 3, Math.floor(left / routes.length))));
     const jobs = routes.flatMap(([f, t]) => pairs.map(([out, back]) => ({ f, t, out, back }))).slice(0, left);
@@ -680,7 +680,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       return { ...cur, deals: all };
     }, freshDraft);
     const saved = next.deals[d.id].filter((x) => x.at === now);
-    return { content: [text([`Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Pinroute draft.`, ...saved.slice(0, 5).map(dealLine)].join('\n'))], structuredContent: { country: d.id, deals: saved } };
+    return { content: [text([`Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Got a Plan draft.`, ...saved.slice(0, 5).map(dealLine)].join('\n'))], structuredContent: { country: d.id, deals: saved } };
   }));
 
   // Fits a trip to a return fare: it starts the day the flight lands and ends the day the flight home leaves. Nights
@@ -728,7 +728,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
-    if (store.countTrips(owner) >= limits.trips) return fail(`Your Pinroute account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const dr = draftOf();
     const x = fareById(dr, deal_id);
     if (!x) return fail(`No fare with id ${deal_id} in the draft. plan_new_trip lists the fares saved for each country.`);
@@ -761,7 +761,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('flight_link', {
     title: 'Flight link on Aviasales',
-    description: `Makes a link to an Aviasales search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Pinroute\'s Travelpayouts partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.' : ''}`,
+    description: `Makes a link to an Aviasales search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : ''}`,
     inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional() },
     annotations: { title: 'Flight link on Aviasales', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ from, to, depart, return: back, adults }) => {
@@ -781,20 +781,20 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('save_local_picks', {
     title: 'Save local picks',
-    description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Pinroute account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
+    description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
     inputSchema: { place: z.string().min(1).max(80), picks: z.array(pick).min(1).max(15) },
     annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ place, picks }) => {
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
-    if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Pinroute keeps up to ${limits.picksPerPlace} per place.`);
+    if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
     const saved = store.mergePicks(owner, place, picks);
     return { content: [text(`${saved.length} local picks saved for ${place}.`)], structuredContent: { place, picks: saved } };
   }));
 
   server.registerTool('get_local_picks', {
     title: 'Get local picks',
-    description: 'Returns the local picks saved in the traveller\'s Pinroute account for a place.',
+    description: 'Returns the local picks saved in the traveller\'s Got a Plan account for a place.',
     inputSchema: { place: z.string().min(1).max(80) },
     annotations: { title: 'Get local picks', readOnlyHint: true },
   }, mine(async ({ place }) => {
@@ -804,10 +804,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   // ---- the traveller's own data
   server.registerTool('delete_my_data', {
-    title: 'Delete my Pinroute data',
-    description: 'Deletes everything the traveller has saved in Pinroute: all trips, chosen flights, the new-trip draft with its fares, local picks and search counts. This cannot be undone. Requires confirm set to true.',
+    title: 'Delete my Got a Plan data',
+    description: 'Deletes everything the traveller has saved in Got a Plan: all trips, chosen flights, the new-trip draft with its fares, local picks and search counts. This cannot be undone. Requires confirm set to true.',
     inputSchema: { confirm: z.literal(true).describe('Must be true') },
-    annotations: { title: 'Delete my Pinroute data', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Delete my Got a Plan data', readOnlyHint: false, destructiveHint: true },
   }, mine(async () => {
     const n = store.deleteOwner(owner);
     return { content: [text(`Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}. Nothing else is kept for your account.`)], structuredContent: { deleted: n } };

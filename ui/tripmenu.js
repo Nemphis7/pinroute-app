@@ -127,7 +127,7 @@ function faresDialog() {
   };
   const askClaude = () => {
     const since = new Date().toISOString();
-    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${plural(t.adults, 'adult')}. Use my flight search tools, and save the best 3 to 5 with Pinroute's save_flight_deals (country "${t.country}") so I can pick one in the planner's Change flights.`,
+    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${plural(t.adults, 'adult')}. Use my flight search tools, and save the best 3 to 5 with Got a Plan's save_flight_deals (country "${t.country}") so I can pick one in the planner's Change flights.`,
       { poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
   };
   const row = (x) => {

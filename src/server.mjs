@@ -8,7 +8,7 @@ import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
 import { flightProvider } from './providers/index.mjs';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn } from './auth.mjs';
-import { helpPage, privacyPage, ICON_SVG } from './pages.mjs';
+import { helpPage, privacyPage, impressumPage, ICON_SVG } from './pages.mjs';
 import { LOCAL } from './store.mjs';
 
 // On Railway (it sets RAILWAY_PROJECT_ID) the server listens on all interfaces and accepts its public domain by itself
@@ -29,7 +29,7 @@ export function createApp(env = process.env) {
   // out: the URL itself is the password.
   const path = !auth && env.MCP_SECRET ? `/mcp/${env.MCP_SECRET}` : '/mcp';
 
-  const unauthorized = (res, why) => res.status(401).set('WWW-Authenticate', challenge(auth, why)).json({ error: 'invalid_token', error_description: why || 'Sign in to Pinroute to use this tool' });
+  const unauthorized = (res, why) => res.status(401).set('WWW-Authenticate', challenge(auth, why)).json({ error: 'invalid_token', error_description: why || 'Sign in to Got a Plan to use this tool' });
 
   app.post(path, async (req, res) => {
     try {
@@ -38,9 +38,9 @@ export function createApp(env = process.env) {
         const token = bearer(req);
         if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
-            if (e.invalid) return unauthorized(res, 'Your Pinroute sign-in has expired or is not valid');
+            if (e.invalid) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
             console.error('Sign-in check failed:', e.message);
-            return res.status(503).json(rpcError('Pinroute cannot check sign-ins right now. Try again in a minute.'));
+            return res.status(503).json(rpcError('Got a Plan cannot check sign-ins right now. Try again in a minute.'));
           }
         }
         if (!owner && needsSignIn(req.body)) return unauthorized(res);
@@ -52,7 +52,7 @@ export function createApp(env = process.env) {
       await transport.handleRequest(req, res, req.body);
     } catch (e) {
       console.error('MCP request failed:', e.message);       // never the body: it can hold someone's trip
-      if (!res.headersSent) res.status(500).json(rpcError('Pinroute had an internal error. Try again.', -32603));
+      if (!res.headersSent) res.status(500).json(rpcError('Got a Plan had an internal error. Try again.', -32603));
     }
   });
   const notAllowed = (req, res) => res.status(405).json(rpcError('Method not allowed.'));
@@ -69,6 +69,7 @@ export function createApp(env = process.env) {
   // Public pages for people and for the directory listing
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
+  app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(ICON_SVG));
 
   // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
@@ -76,7 +77,7 @@ export function createApp(env = process.env) {
     const p = flightProvider(env);
     const site = `https://${req.headers.host || '<this domain>'}`;
     res.type('text').send([
-      `Pinroute MCP server ${VERSION} is running.`,
+      `Got a Plan MCP server ${VERSION} is running.`,
       `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}.`,
       `Recent prices (Aviasales via Travelpayouts): ${env.TRAVELPAYOUTS_TOKEN ? 'on' : 'off (TRAVELPAYOUTS_TOKEN is not set)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,
@@ -101,6 +102,6 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
   // The log shows the address without the secret: logs are read in more places than the settings
-  start().then(({ shown, auth }) => console.log(`Pinroute MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${process.env.TRAVELPAYOUTS_TOKEN ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
+  start().then(({ shown, auth }) => console.log(`Got a Plan MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${process.env.TRAVELPAYOUTS_TOKEN ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

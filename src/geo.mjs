@@ -1,7 +1,7 @@
-// Airports and places: the lists Pinroute already uses.
+// Airports and places: the lists Got a Plan already uses.
 // airports.json rows: [iata, city, name, countryCode, lat, lon, large, scheduled, airportsServed, foreignServed]
 // (OurAirports, public domain; the route counts say how busy an airport is)
-// places-th.json: Pinroute's curated Thailand stops, each with its nearest useful airport.
+// places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
@@ -33,7 +33,7 @@ export function findAirports(query, limit = 8) {
   return [...(exact ? [exact] : []), ...hits.slice(0, limit).map((h) => airport(h[2]))].slice(0, limit);
 }
 
-// A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Pinroute's
+// A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
   const q = norm(text);
@@ -45,7 +45,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
     const a = hint || nearestAirport({ lat, lon });
     return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
-  // The stop keeps the traveller's own words ("Khao Sok"), Pinroute's list adds where it is and its airport
+  // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   const a = hint || findAirports(text, 1)[0];
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };

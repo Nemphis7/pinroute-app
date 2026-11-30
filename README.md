@@ -1,6 +1,6 @@
-# Pinroute app
+# Got a Plan app
 
-Pinroute as an **MCP App**: a trip planner that runs inside Claude. A trip starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time → Flights) and ends with a trip planned around the fare they picked. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 60 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
+Got a Plan as an **MCP App**: a trip planner that runs inside Claude. A trip starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time → Flights) and ends with a trip planned around the fare they picked. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 60 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
 
 Why inside Claude: Anthropic does not allow other apps to offer a Claude login or to run on people's Claude plans ([policy](https://code.claude.com/docs/en/legal-and-compliance)). An app that runs inside Claude, as a connector with its own screen, is the supported way.
 
@@ -9,7 +9,7 @@ Why inside Claude: Anthropic does not allow other apps to offer a Claude login o
 ```
 Claude (the traveller's own plan)
  ├─ talks with the traveller; researches flights, routes and local picks with its own tools
- ├─ calls this server's tools ──── token from the sign-in service ────► Pinroute server (this repo)
+ ├─ calls this server's tools ──── token from the sign-in service ────► Got a Plan server (this repo)
  └─ shows the planner (ui/, one HTML; Back, Home, New trip, Trips)       ├─ checks the token (src/auth.mjs)
       ├─ start screen: I know when / I know where, the trips              ├─ trips, draft, fares, picks per person (SQLite on the volume)
       ├─ new trip: When → Where → Flights, Country → Best time → Flights  ├─ 60 countries by season and price level (src/discover.mjs)
@@ -63,7 +63,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `AUTH_ISSUER` | Turns sign-in on: the sign-in service's issuer URL, e.g. `https://<name>.authkit.app`. |
 | `PUBLIC_URL` | The server's public address, e.g. `https://pinroute.app`. On Railway, the generated domain is used until you set this. |
 | `MCP_SECRET` | Without sign-in only: makes the address `/mcp/<secret>`, so only people with the link can connect. Ignored once sign-in is on. |
-| `OPERATOR_NAME`, `SUPPORT_EMAIL` | Who runs the server and how to reach you, shown on `/help` and `/privacy`. |
+| `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` | Who runs the server and how to reach you, shown on `/help`, `/privacy` and `/impressum`. The address can be a c/o or mailbox address; separate lines with `|`. |
 | `SEARCH_LIMIT_PER_DAY` | Flight searches per person per day (default 50). `TRIP_LIMIT`: trips per person (default 200). |
 | `ADOPT_LOCAL_DATA` | `true` for one sign-in: the first signed-in person with no trips takes over the ones saved before sign-in. Remove it afterwards. |
 | `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Only for sign-in services that don't put the MCP address in the token's audience, or don't publish their keys in discovery. |
@@ -83,9 +83,9 @@ Amadeus Travel Builder covers a set of mostly full-service airlines; many region
 
 Amadeus has no low-cost airlines. Travelpayouts, Aviasales's partner network, fills that gap for prices and pays a commission on bookings:
 
-- **Recent prices** (`/aviasales/v3/prices_for_dates`, `/aviasales/v3/grouped_prices`): the cheapest fares Aviasales travellers found in the last days, per adult, low-cost airlines included. Pinroute uses them for the deal scan across a window and for "Best time" (the cheapest fare for each month ahead, in one look-up). They are a guide, not live; every fare links to Aviasales to check it. They don't use the 50 daily airline searches.
+- **Recent prices** (`/aviasales/v3/prices_for_dates`, `/aviasales/v3/grouped_prices`): the cheapest fares Aviasales travellers found in the last days, per adult, low-cost airlines included. Got a Plan uses them for the deal scan across a window and for "Best time" (the cheapest fare for each month ahead, in one look-up). They are a guide, not live; every fare links to Aviasales to check it. They don't use the 50 daily airline searches.
 - **Partner links** (`/links/v1/create`): every Aviasales link (fares, and **Compare on Aviasales** on deals and flight legs) becomes your partner link, ten to a request and each made once. If the API can't be reached, the link carries your partner ID as `marker=`.
-- The planner says next to these links that Pinroute may earn a commission; so do `/help`, `/privacy` and the listing answers.
+- The planner says next to these links that Got a Plan may earn a commission; so do `/help`, `/privacy` and the listing answers.
 
 Set it up: create a Travelpayouts account, join the Aviasales program, then set `TRAVELPAYOUTS_TOKEN`, `TRAVELPAYOUTS_MARKER` and `TRAVELPAYOUTS_TRS` in Railway. The status page at `/` says when recent prices and partner links are on.
 
@@ -98,7 +98,7 @@ Any OAuth service that issues JWT access tokens works. AuthKit is free for the f
 3. Add your MCP address, `https://<your domain>/mcp`, as a **Resource Indicator**, so tokens name it as their audience.
 4. If WorkOS asks for redirect URIs, add Claude's: `https://claude.ai/api/mcp/auth_callback`.
 5. In Railway, set `AUTH_ISSUER` to your AuthKit domain (`https://<name>.authkit.app`) and `ADOPT_LOCAL_DATA` to `true`, then deploy.
-6. In Claude, remove the old connector and add `https://<your domain>/mcp`. Ask *"list my Pinroute trips"*, click **Connect**, and sign in. Your trips from before sign-in move to your account.
+6. In Claude, remove the old connector and add `https://<your domain>/mcp`. Ask *"list my Got a Plan trips"*, click **Connect**, and sign in. Your trips from before sign-in move to your account.
 7. Remove `ADOPT_LOCAL_DATA` in Railway.
 
 What the server does: it publishes `/.well-known/oauth-protected-resource`, which tells Claude where to sign in. It checks each token's signature, issuer, audience and expiry. Tool calls that need an account get `401` with a pointer to that document, so Claude shows its Connect card and then retries the call.
@@ -111,7 +111,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 2. **Variables:**
    - `AMADEUS_API_KEY`;
    - `MCP_SECRET` until sign-in is on, then `AUTH_ISSUER`;
-   - `OPERATOR_NAME` and `SUPPORT_EMAIL`.
+   - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).
 4. Open `https://<your domain>/`. It says whether live fares and sign-in are on, and never shows a key or the secret.
 5. In Claude, go to **Settings → Connectors → Add custom connector** and enter the address shown there.
@@ -146,7 +146,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 `listing/README.md` has a ready answer for every step of the [submission portal](https://claude.ai/directory/manage), and `listing/` also holds the carousel screenshots and the icon. These are left for you to do:
 - your own domain and Railway Hobby;
 - sign-in with AuthKit;
-- `OPERATOR_NAME` and `SUPPORT_EMAIL`;
+- `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`;
 - a reviewer test account with a filled-in trip;
 - reading the privacy policy through for your situation; it's a plain-language starting point, not legal advice.
 
@@ -160,7 +160,7 @@ src/discover.mjs      the new-trip rules, shared with the planner: seasons, rank
 src/store.mjs         SQLite on the volume: trips, drafts, picks and search counts per owner; imports 0.1's store.json
 src/pages.mjs         /help, /privacy and the icon
 src/providers/        amadeus.mjs (live fares), travelpayouts.mjs (recent prices, partner links), demo.mjs, index.mjs
-src/geo.mjs           airports (OurAirports, public domain), Pinroute's Thailand places, airports near a point and per country
+src/geo.mjs           airports (OurAirports, public domain), Got a Plan's Thailand places, airports near a point and per country
 src/data/             airports.json, places-th.json, destinations.json (60 countries: seasons, gateway, price level)
 src/trips.mjs         dates and legs of a trip
 src/map.mjs           a trip's coastline map and the map around a point for picking airports; src/world.mjs the world map, drawn at build time

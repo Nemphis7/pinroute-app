@@ -1,4 +1,4 @@
-// Amadeus Travel Builder flight search (GET /api/v3/search/), mapped to Pinroute's fare shape.
+// Amadeus Travel Builder flight search (GET /api/v3/search/), mapped to Got a Plan's fare shape.
 // Rules from Amadeus's own guide: times are shown as returned (local, with offset); door-to-door time is first departure to
 // last arrival using the offsets (bound.duration can be an hour off over a clock change); results are sorted here; deep links
 // are used as returned and never stored, because prices are live.

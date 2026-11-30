@@ -1,4 +1,4 @@
-// A stand-in for Claude: embeds the planner in an iframe and connects it to the real Pinroute server through
+// A stand-in for Claude: embeds the planner in an iframe and connects it to the real Got a Plan server through
 // the MCP Apps host bridge, recording what the planner asks the host to do. Like Claude, it resizes the frame when
 // the planner asks for full screen and tells the planner its new display mode.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';

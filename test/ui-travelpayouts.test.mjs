@@ -1,5 +1,5 @@
 // The planner with Travelpayouts on: recent prices for the deals and the months, Aviasales partner links on fares and
-// flight legs, and the note that Pinroute may earn a commission. Stand-in host and a stand-in Travelpayouts API.
+// flight legs, and the note that Got a Plan may earn a commission. Stand-in host and a stand-in Travelpayouts API.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -39,7 +39,7 @@ test('deals from recent prices first, live airline fares second, and the commiss
   const bar = f().locator('.toolbar');
   // with Amadeus set the last one reads "Live airline fares"; here the live source is demo data
   assert.deepEqual(await bar.locator('.acts button').allTextContents(), ['Ask Claude to find deals', 'Quick check: recent prices', 'Quick check: demo fares']);
-  assert.match(await f().locator('.foot').last().textContent(), /Pinroute may earn a commission on a booking\. The price you pay is the same\./);
+  assert.match(await f().locator('.foot').last().textContent(), /Got a Plan may earn a commission on a booking\. The price you pay is the same\./);
   await bar.getByRole('button', { name: 'Quick check: recent prices' }).click();
   await f().locator('.country .deal.main').nth(1).waitFor({ timeout: 30000 });
   const main = f().locator('.country .deal.main').first();
@@ -74,6 +74,6 @@ test('a flight leg links to Aviasales for its route and date', { skip }, async (
   await p2.waitForFunction(() => window.__links.length > 0);
   const asked = fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links[0].url;
   assert.equal(asked, `https://www.aviasales.com/search/KBV${addDays(START, 2).slice(8, 10)}${addDays(START, 2).slice(5, 7)}BKK2`);
-  assert.match(await g.locator('.detail').textContent(), /Pinroute may earn a commission/);
+  assert.match(await g.locator('.detail').textContent(), /Got a Plan may earn a commission/);
   await p2.close();
 });

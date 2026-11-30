@@ -1,5 +1,5 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
-// first. In the chat it is a small card; full screen it is Pinroute's home.
+// first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2 } from 'lucide';
 import { go, setMode, canFull, isFull, render, call, show } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
@@ -22,12 +22,12 @@ const reload = async () => show(await call('open_planner', {}));
 export function homeCard() {
   const v = H.view, lead = v.trips[0] && v.trips[0].state !== 'done' ? v.trips[0] : null;
   return {
-    title: 'Pinroute',
+    title: 'Got a Plan',
     sub: v.trips.length ? plural(v.trips.length, 'trip') : 'No trips yet',
     status: lead ? `${lead.name} · ${when(lead)}` : v.draft ? `New trip in progress · free ${span(v.draft.from, v.draft.until)}` : 'Plan a trip from the days you are free, or from where you want to go.',
     side: null,
     actions: [
-      h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Pinroute'),
+      h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Got a Plan'),
       h('button', { onclick: () => startWay('when') }, 'Plan a new trip'),
     ],
   };

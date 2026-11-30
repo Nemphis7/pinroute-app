@@ -1,4 +1,4 @@
-// Sign-in. Pinroute is an OAuth resource server: a sign-in service (WorkOS AuthKit, or any OAuth server that issues
+// Sign-in. Got a Plan is an OAuth resource server: a sign-in service (WorkOS AuthKit, or any OAuth server that issues
 // JWT access tokens) signs people in, Claude sends their token with every request, and this file checks it.
 // Nothing here is on until AUTH_ISSUER is set, so a server without sign-in keeps working as before.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -25,7 +25,7 @@ export function authConfig(env = process.env) {
   };
 }
 
-// Pinroute needs only to know who is signing in, not their email or profile: Claude asks for this scope alone
+// Got a Plan needs only to know who is signing in, not their email or profile: Claude asks for this scope alone
 // (plus offline_access, which it adds itself for refresh tokens), so the consent screen stays short.
 export const SCOPES = ['openid'];
 
@@ -35,12 +35,12 @@ export const resourceMetadata = (cfg) => ({
   authorization_servers: [cfg.issuer],
   scopes_supported: SCOPES,
   bearer_methods_supported: ['header'],
-  resource_name: 'Pinroute',
+  resource_name: 'Got a Plan',
   resource_documentation: `${cfg.base}/help`,
 });
 
 // The challenge that makes Claude show its Connect card, then retry the same call with a token
-export const challenge = (cfg, why = 'Sign in to Pinroute to use this tool') =>
+export const challenge = (cfg, why = 'Sign in to Got a Plan to use this tool') =>
   `Bearer error="invalid_token", error_description="${why}", resource_metadata="${cfg.metadataUrl}", scope="${SCOPES.join(' ')}"`;
 
 // Where the issuer publishes its signing keys: AUTH_JWKS_URL, or its RFC 8414 / OpenID discovery document

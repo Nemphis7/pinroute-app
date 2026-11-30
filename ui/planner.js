@@ -1,9 +1,9 @@
-// The Pinroute planner, shown inside Claude. Three screens share one view:
+// The Got a Plan planner, shown inside Claude. Three screens share one view:
 //   the start screen (home.js): the two ways to plan a new trip and the traveller's trips;
 //   the new-trip planner (newtrip.js): When → Where → Flights, or Country → Best time → Flights;
 //   a trip (this file): in the chat a compact card with the nights strip, how much is settled, a small map and one
 //   action; full screen the route on the left and the selected stop or leg on the right (one pane on phones).
-// It talks to the Pinroute server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
+// It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
 import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, Maximize2, MessageSquare, Route } from 'lucide';
@@ -77,7 +77,7 @@ function bar(L) {
   if (el.hidden) { tabs.replaceChildren(); return; }
   const trip = screen === 'trip' && V ? V.trip : null;
   const where = { where: screen, tripName: trip?.name, tripId: trip?.id };
-  const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Pinroute';
+  const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Got a Plan';
   el.replaceChildren(...navBar({ layout: L, phone, title, steps: screen === 'new' ? newSteps() : null, ...where }));
   tabs.replaceChildren(...(phone ? navTabs(where) : []));
 }
@@ -223,7 +223,7 @@ function askPlan() {
   const t = V.trip.ticket, first = V.stops[0].place, last = V.stops.at(-1).place;
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
   const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '';
-  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${area}${wish} Suggest the stops in travel order with the nights at each, at a relaxed pace, and say in a few lines why. Then save it with update_trip: keep ${first} first, end with ${last} with 0 nights, and give every stop its nearest airport code, its lat and lon, and island true for islands.`,
+  return ask('plan', `Plan the route for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${area}${wish} Suggest the stops in travel order with the nights at each, at a relaxed pace, and say in a few lines why. Then save it with update_trip: keep ${first} first, end with ${last} with 0 nights, and give every stop its nearest airport code, its lat and lon, and island true for islands.`,
     { poll: refresh, done: () => V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
 }
 
@@ -457,7 +457,7 @@ function askFlights(l) {
   const n = V.trip.adults;
   const before = JSON.stringify(l.chosen);
   return ask(`flights|${l.key}`,
-    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to} or another airport nearby) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, using my flight search tools. Show me the best options, and when I pick one, save it to Pinroute with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}").`,
+    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to} or another airport nearby) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, using my flight search tools. Show me the best options, and when I pick one, save it to Got a Plan with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}").`,
     { poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen) !== before });
 }
 
@@ -471,7 +471,7 @@ function askPicks(x) {
 
 function askRoute(l) {
   return ask(`route|${l.key}`,
-    `How do I get from ${l.fromName} to ${l.toName} on ${longDay(l.date)}? Give me the ferry or transfer options with times, journey length, price and how to book. When I've booked, mark that leg booked in Pinroute with mark_leg (trip_id "${V.trip.id}", leg_key "${l.key}").`);
+    `How do I get from ${l.fromName} to ${l.toName} on ${longDay(l.date)}? Give me the ferry or transfer options with times, journey length, price and how to book. When I've booked, mark that leg booked in Got a Plan with mark_leg (trip_id "${V.trip.id}", leg_key "${l.key}").`);
 }
 
 async function refresh(quiet) {

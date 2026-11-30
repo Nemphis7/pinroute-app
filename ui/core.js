@@ -1,9 +1,9 @@
 // The planner's link to Claude and the state every screen shares: which screen is up, the host's display mode,
-// calling Pinroute's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
+// calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
-export const app = new App({ name: 'Pinroute planner', version: '0.7.0' }, {}, { autoResize: false });
+export const app = new App({ name: 'Got a Plan planner', version: '0.7.0' }, {}, { autoResize: false });
 export const $ = (id) => document.getElementById(id);
 export const ui = { ctx: {}, busy: false };
 
@@ -64,7 +64,7 @@ export async function setMode(mode) {
   render();
 }
 
-export const tell = (line) => app.updateModelContext({ content: [{ type: 'text', text: `In the Pinroute planner, ${line}` }] }).catch(() => {});
+export const tell = (line) => app.updateModelContext({ content: [{ type: 'text', text: `In the Got a Plan planner, ${line}` }] }).catch(() => {});
 
 // Asking Claude: a message in the conversation, then the screen watches the server for what Claude saves.
 // poll() fetches the latest state; done() says whether what was asked for has arrived.

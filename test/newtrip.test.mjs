@@ -1,4 +1,4 @@
-// A new trip, the two ways Pinroute plans one: from the days off (When → Where → Flights) and from a country
+// A new trip, the two ways Got a Plan plans one: from the days off (When → Where → Flights) and from a country
 // (Country → Best time → Flights), ending with a trip started from a fare. Fares are demo data here.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';

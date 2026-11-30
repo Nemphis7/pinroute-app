@@ -36,7 +36,7 @@ test('serves the planner as one self-contained MCP App page', async () => {
   const r = await client.readResource({ uri: 'ui://pinroute/planner' });
   const c = r.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');
-  assert.match(c.text, /<title>Pinroute planner<\/title>/);
+  assert.match(c.text, /<title>Got a Plan planner<\/title>/);
   assert.doesNotMatch(c.text, /<script[^>]+src=/i, 'no outside scripts: the sandbox would block them');
 });
 
