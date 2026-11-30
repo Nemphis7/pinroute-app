@@ -67,3 +67,11 @@ test('a trip is short by its nights now, not by how it started; route_done false
   await call('update_trip', { trip_id: id, route_done: false });
   assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, false);
 });
+
+test('a trip from home by train: home as a 0-night stop at both ends gives train legs and no flights', async () => {
+  const MUC = { place: 'Munich', nights: 0, lat: 48.1351, lon: 11.582 };
+  const r = await call('create_trip', { name: 'Vienna weekend', start: START, adults: 2, stops: [MUC, { place: 'Vienna', nights: 2, airport: 'VIE', lat: 48.2082, lon: 16.3738 }, MUC] });
+  const legs = r.structuredContent.legs;
+  assert.deepEqual(legs.map((l) => `${l.mode} ${l.fromName}>${l.toName}`), ['train Munich>Vienna', 'train Vienna>Munich']);
+  assert.equal(r.structuredContent.trip.routed, true, 'two nights: one base');
+});

@@ -6,7 +6,7 @@
 // own search, behind one Find flights button: recent Aviasales prices and live airline fares.
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
-  REGIONS, DESTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
+  REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow } from './core.js';
@@ -113,7 +113,7 @@ function startOver() {
     title: 'Start this new trip over?',
     text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
     action: 'Start over',
-    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -434,6 +434,12 @@ function searchCard(rows, scanning) {
   const row = (label, body, edit, cls = '') => h('div', { class: `fs-row ${cls}` }, h('span', { class: 'fs-label', text: label }), h('div', { class: 'fs-val' }, body),
     edit ? h('button', { class: 'ghost fs-edit', onclick: edit[1] }, edit[0]) : null);
   const to = rows.map(({ d: c }) => (d.focus?.[c.id] ? `${c.name} (${d.focus[c.id].area})` : c.name));
+  // On a weekend search, once fares are in, the search is one line (the fares are what the traveller came for); Edit opens the whole card again
+  if (d.maxNights <= SHORT_TRIP_NIGHTS && !noFrom && !busy && !N.searchOpen && !N.dates.out && !N.dates.back && rows.length && rows.every((r) => r.list.length)) {
+    return h('section', { class: 'fsearch fs-sum', 'aria-label': 'Flight search' },
+      h('span', { class: 'fs-text', text: `${N.homes.map((a) => a.code).join(', ')} → ${to.join(', ')} · ${dm(d.from)} – ${dm(d.until)} · ${plural(d.adults, 'traveller')}` }),
+      h('button', { class: 'ghost fs-edit', onclick: () => { N.searchOpen = true; render(); } }, 'Edit search'));
+  }
   return h('section', { class: `fsearch${noFrom ? ' needs-from' : ''}`, 'aria-label': 'Flight search' },
     h('div', { class: 'fs-list' },
       row('From', fromField('f', { inline: true }), null, 'fs-from'),
@@ -629,6 +635,7 @@ export async function openFlightLink(args) {
 
 // Find flights: Pinroute's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
+  N.searchOpen = false;
   if (connectorsPicked(N.d).length) askSites(ids);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }

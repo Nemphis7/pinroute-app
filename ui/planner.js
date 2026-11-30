@@ -221,7 +221,9 @@ const unplanned = () => !!V.trip.ticket && !V.trip.routed && V.stops.filter((x) 
 function startingPoint() {
   const t = today();
   const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
-  return { kind: 'stop', index: here ? here.index : 0 };
+  // A trip that starts from home by train or car opens on its first place to stay, not on home
+  const first = V.stops.find((x) => x.nights > 0);
+  return { kind: 'stop', index: here ? here.index : first && V.stops.length > 1 ? first.index : 0 };
 }
 
 // During the trip: where the traveller is today and the next hop
