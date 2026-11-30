@@ -33,9 +33,13 @@ export function createApp(env = process.env) {
   const anon = anonConfig(env, auth);       // planning before signing up: Got a Plan issues the tokens (src/oauth.mjs)
   // Local: DNS-rebinding protection on. Hosted: only requests addressed to the public host name(s) are answered.
   const named = env.PUBLIC_URL ? [new URL(env.PUBLIC_URL).hostname] : [];
-  const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named].map((s) => s.trim()).filter(Boolean))];
+  // With PUBLIC_URL set, the Railway-generated address and www. are only doorways: they send people on to PUBLIC_URL
+  const doorways = env.PUBLIC_URL ? [env.RAILWAY_PUBLIC_DOMAIN, `www.${named[0]}`].filter(Boolean).filter((h) => h !== named[0]) : [];
+  const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named, ...doorways].map((s) => s.trim()).filter(Boolean))];
   const app = createMcpExpressApp(local ? { host } : { host, ...(allowed.length ? { allowedHosts: allowed } : {}) });
   app.disable('x-powered-by');
+  // 308 keeps the method and body, so even a POST from an old connector address reaches the new one
+  if (doorways.length) app.use((req, res, next) => doorways.includes(req.hostname) ? res.redirect(308, `${env.PUBLIC_URL.replace(/\/+$/, '')}${req.originalUrl}`) : next());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);
   // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,

@@ -48,6 +48,25 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
   } finally { srv.close(); }
 });
 
+test('with PUBLIC_URL: the Railway address and www. redirect to it, the public host answers', async () => {
+  const env = { ...RAILWAY, MCP_SECRET: '', PUBLIC_URL: 'https://gotaplan.example' };
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const port = srv.address().port;
+  try {
+    for (const host of [RAILWAY.RAILWAY_PUBLIC_DOMAIN, 'www.gotaplan.example']) {
+      const r = await new Promise((resolve, reject) => {
+        const q = request({ host: '127.0.0.1', port, path: '/mcp?x=1', method: 'POST', headers: { Host: host } }, (res) => { res.resume(); resolve({ status: res.statusCode, location: res.headers.location }); });
+        q.on('error', reject); q.end();
+      });
+      assert.equal(r.status, 308);
+      assert.equal(r.location, 'https://gotaplan.example/mcp?x=1');
+    }
+    const home = await call(port, '/', 'gotaplan.example');
+    assert.equal(home.status, 200);
+  } finally { srv.close(); }
+});
+
 // The post-deploy check (.github/workflows/deploy-check.yml) greps the status page for "Build <first 7 of the commit>".
 test('status page shows the build, and marks a test copy', async () => {
   const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678', RAILWAY_ENVIRONMENT_NAME: 'staging' };

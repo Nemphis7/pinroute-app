@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      BASE: ${{ vars.PROD_URL || 'https://pinroute-app-production.up.railway.app' }}
+      BASE: ${{ vars.PROD_URL || 'https://gotaplan.app' }}
       SHA: ${{ github.sha }}
     steps:
       - name: Address is set
