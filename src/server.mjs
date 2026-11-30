@@ -17,6 +17,7 @@ import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { scheduleBackups } from './backup.mjs';
+import { restoreAtStart } from './restore.mjs';
 import { makeLimiter, limits as rateLimits } from './ratelimit.mjs';
 
 // On Railway (it sets RAILWAY_PROJECT_ID) the server listens on all interfaces and accepts its public domain by itself
@@ -198,6 +199,7 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
+  if (process.env.RESTORE_FROM) await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();
