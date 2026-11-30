@@ -431,7 +431,7 @@ function searchCard(rows, scanning) {
     edit ? h('button', { class: 'ghost fs-edit', onclick: edit[1] }, edit[0]) : null);
   const to = rows.map(({ d: c }) => (d.focus?.[c.id] ? `${c.name} (${d.focus[c.id].area})` : c.name));
   // On a weekend search, once fares are in, the search is one line (the fares are what the traveller came for); Edit opens the whole card again
-  if (d.maxNights <= SHORT_TRIP_NIGHTS && !noFrom && !busy && !N.searchOpen && rows.some((r) => r.list.length)) {
+  if (d.maxNights <= SHORT_TRIP_NIGHTS && !noFrom && !busy && !N.searchOpen && !N.dates.out && !N.dates.back && rows.length && rows.every((r) => r.list.length)) {
     return h('section', { class: 'fsearch fs-sum', 'aria-label': 'Flight search' },
       h('span', { class: 'fs-text', text: `${N.homes.map((a) => a.code).join(', ')} → ${to.join(', ')} · ${dm(d.from)} – ${dm(d.until)} · ${plural(d.adults, 'traveller')}` }),
       h('button', { class: 'ghost fs-edit', onclick: () => { N.searchOpen = true; render(); } }, 'Edit search'));
@@ -631,6 +631,7 @@ export async function openFlightLink(args) {
 
 // Find flights: Pinroute's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
+  N.searchOpen = false;
   if (connectorsPicked(N.d).length) askSites(ids);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }
