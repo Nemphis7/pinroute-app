@@ -48,6 +48,18 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
   } finally { srv.close(); }
 });
 
+// The post-deploy check (.github/workflows/deploy-check.yml) greps the status page for "Build <first 7 of the commit>".
+test('status page shows the build, and marks a test copy', async () => {
+  const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678', RAILWAY_ENVIRONMENT_NAME: 'staging' };
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    const home = await call(srv.address().port, '/', env.RAILWAY_PUBLIC_DOMAIN);
+    assert.match(home.text, /is running\. Build abc1234\./);
+    assert.match(home.text, /Environment: staging \(test copy, not live\)/);
+  } finally { srv.close(); }
+});
+
 test('trips go to the attached volume', () => {
   const vol = mkdtempSync(join(tmpdir(), 'vol-'));
   const store = new URL('../src/store.mjs', import.meta.url).href;

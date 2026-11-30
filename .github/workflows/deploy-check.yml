@@ -1,16 +1,18 @@
 # After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
+# The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
 # Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
 # variable (Settings > Variables > Actions): PROD_URL, e.g. https://pinroute-app-production.up.railway.app
 name: Deploy check
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'listing/**']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: deploy-check
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -20,7 +22,9 @@ jobs:
       SHA: ${{ github.sha }}
     steps:
       - name: Address is set
-        run: test -n "$BASE" || { echo "::error::Set the repository variable PROD_URL to the live address"; exit 1; }
+        run: |
+          case "$BASE" in https://*) ;; *) echo "::error::Set the repository variable PROD_URL to the live address, starting with https://"; exit 1;; esac
+          echo "BASE=${BASE%/}" >> "$GITHUB_ENV"
       - name: Wait for this build to be live
         run: |
           want="Build ${SHA:0:7}"
@@ -42,5 +46,5 @@ jobs:
           init=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}')
           echo "$init" | grep -q '"serverInfo"' || { echo "::error::initialize failed: $init"; exit 1; }
           tools=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
-          n=$(echo "$tools" | grep -o '"name":"[a-z_]*"' | wc -l); echo "tools: $n"
+          n=$(echo "$tools" | sed -n 's/^data: //p;/^{/p' | jq -s '[.[].result.tools // [] | length] | add // 0'); echo "tools: $n"
           [ "$n" -ge 10 ] || { echo "::error::only $n tools listed"; exit 1; }
