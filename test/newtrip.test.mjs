@@ -56,6 +56,18 @@ test('starts a draft and saves what the traveller said', async () => {
   assert.match(r.content[0].text, /free .* 9–12 nights, 2 adults, budget €5,000, from FRA, MUC\.\nBest matches for /);
   const again = await call('plan_new_trip', {});
   assert.equal(again.structuredContent.draft.budget, 5000, 'an empty call reads the draft');
+  assert.deepEqual(v.nearbyHomes.map((a) => a.code), ['DUS', 'CGN', 'STR'], 'airports near the main one, to search too; MUC is already in');
+  assert.ok(v.nearbyHomes.every((a) => a.km > 0 && a.km <= 260));
+});
+
+test('a spread-out country gets into-one, home-from-another routes to search', async () => {
+  const before = (await call('plan_new_trip', {})).structuredContent.draft;
+  const v = (await call('save_new_trip_draft', { compare: ['Japan', 'Singapore'] })).structuredContent;
+  await call('save_new_trip_draft', { compare: before.compare.length ? before.compare : [], step: before.step });
+  const jp = v.openJaw['392'];
+  assert.ok(jp?.length >= 2, JSON.stringify(v.arrivals['392']));
+  assert.ok(jp.some(([a, b]) => b === 'KIX' || a === 'KIX'), 'Tokyo and Osaka');
+  assert.equal(v.openJaw['702'], undefined, 'one airport, nothing to combine');
 });
 
 test('refuses what it cannot use, saying what to fix', async () => {
@@ -200,7 +212,8 @@ test('New trip after a trip was started from a fare starts fresh, and the trip k
   const fresh = (await call('plan_new_trip', { fresh: true })).structuredContent;
   assert.equal(fresh.draft.step, 'prompt');
   assert.deepEqual([fresh.draft.country, fresh.draft.compare, fresh.draft.wishes], [null, [], '']);
-  assert.deepEqual(fresh.draft.homes, before.draft.homes, 'the departure airports stay');
+  assert.deepEqual(fresh.draft.homes, [], 'where the traveller flies from is asked again, not assumed');
+  assert.deepEqual(fresh.usedHomes.map((a) => a.code), before.draft.homes, 'the airports used before are offered to tap');
   assert.deepEqual(Object.keys(fresh.deals), ['704'], 'only the started trip\'s country keeps its fares');
   assert.ok(fresh.deals['704'].some((x) => x.id === dealId));
   // A draft that is not a trip yet carries on
@@ -247,7 +260,11 @@ test('the I-know-where way: a country, its best months, then flights for one mon
   assert.match(r.content[0].text, /Country: Japan, best Mar–May, Oct–Nov\./);
   const reset = await call('plan_new_trip', { reset: true });
   const d = reset.structuredContent.draft;
-  assert.deepEqual([d.homes, d.adults, d.compare, d.country, d.step], [['FRA', 'MUC'], 2, [], null, 'prompt'], 'a new draft keeps only the airports and travellers, and starts from the words');
+  assert.deepEqual([d.homes, d.adults, d.compare, d.country, d.step], [[], 2, [], null, 'prompt'], 'a new draft assumes no airport and starts from the words');
+  assert.deepEqual(reset.structuredContent.usedHomes.map((a) => a.code), ['FRA', 'MUC'], 'the airports used before are offered, not filled in');
+  assert.match(reset.content[0].text, /No departure airport yet: ask the traveller where they fly from rather than assume one/);
+  const given = (await call('plan_new_trip', { reset: true, home_airports: ['LIS'] })).structuredContent;
+  assert.deepEqual([given.draft.homes, given.usedHomes.map((a) => a.code).slice(0, 2)], [['LIS'], ['FRA', 'MUC']], 'airports given with the reset are kept');
   assert.deepEqual(reset.structuredContent.deals, {});
 });
 

@@ -59,13 +59,17 @@ test('I know when: the days off, the length and the airports, saved as the trave
   await frame().locator('#w-until').fill(UNTIL);
   await frame().getByRole('button', { name: /About two weeks/ }).click();
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'About two weeks' }).waitFor();
+  // nothing is taken from the earlier trip: its airport is offered as one tap
+  assert.equal(await frame().locator('.token').count(), 0, 'no airport assumed');
+  await frame().locator('.chips.used .chip', { hasText: 'FRA' }).click();
+  await frame().locator('.token', { hasText: 'FRA' }).waitFor();
   await frame().locator('#w-air').fill('Munich');
   await frame().getByRole('option', { name: /MUC/ }).click();
   await frame().locator('.token', { hasText: 'MUC' }).waitFor();
   const d = (await draft()).draft;
   assert.deepEqual([d.from, d.until, d.minNights, d.maxNights], [FROM, UNTIL, 13, 16]);
   assert.ok(d.homes.includes('MUC'));
-  assert.ok(d.homes.includes('FRA'), 'the last trip\'s airport was already there');
+  assert.ok(d.homes.includes('FRA'), 'the earlier trip\'s airport, tapped');
   assert.match(await frame().locator('.box .meta').textContent(), /^Any 13–16 nights between /);
 });
 
@@ -88,19 +92,21 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
 
 test('Flights: one Find flights button prices every country, the best deal leads', { skip }, async () => {
   await frame().locator('.stepnav button.primary').click();
-  await frame().locator('.country').first().waitFor();
-  assert.equal(await frame().locator('.country').count(), 5);
-  assert.deepEqual((await frame().locator('.toolbar .acts button').allTextContents()).map((t) => t.trim()), ['Find flights'], 'no Ask Claude or quick-check buttons');
-  await frame().locator('.toolbar').getByRole('button', { name: 'Find flights' }).click();
+  await frame().locator('.results').waitFor();
+  assert.equal(await frame().locator('.cfilter .chip').count(), 6, 'All and the five countries');
+  assert.equal(await frame().locator('.fsearch button.primary').count(), 1, 'one Find flights, no Ask Claude or quick-check buttons');
+  await frame().locator('.fsearch').getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.banner').waitFor({ timeout: 30000 });
-  await frame().locator('.country .fare-card.fc-lead').nth(4).waitFor({ timeout: 30000 });
+  await frame().locator('.cfilter .chip .num').nth(4).waitFor({ timeout: 30000 });   // a best price for every country
   assert.match(await frame().locator('.banner h3').textContent(), /^.+ from €[\d,]+ per person$/);
-  assert.match(await frame().locator('.country .fare-card.fc-lead').first().textContent(), /per person · €[\d,]+ for 2/);
+  assert.match(await frame().locator('.results .fare-card.fc-lead').textContent(), /per person · €[\d,]+ for 2/);
 });
 
 test('Flights: every fare is a card, cheapest first, each with a Book button, and Stops narrows them to direct or one change', { skip }, async () => {
-  const card = frame().locator('.country').first();
-  assert.match(await card.locator('.eyebrow').first().textContent(), /^\d+ fares? found, cheapest first$/);
+  const card = frame().locator('.results');
+  assert.match(await card.locator('.res-head h3').textContent(), /^\d+ fares? from \d+ sites?$/);
+  await frame().locator('.sorter[aria-label="Sort"]').getByRole('button', { name: 'Price' }).click();
+  assert.equal(await card.locator('.fare-card .fc-place').count() > 0, true, 'every country in one list, each card says its country');
   const cards = card.locator('.fare-cards').first().locator('.fare-card:not(.outside)');
   assert.ok(await cards.count() >= 2, 'more than one fare to choose from');
   const pp = (await cards.locator('.pp').allTextContents()).map((t) => Number(t.replace(/[^\d.]/g, '')));
@@ -111,8 +117,9 @@ test('Flights: every fare is a card, cheapest first, each with a Book button, an
   const stops = frame().locator('.sorter[aria-label="Changes"]');
   assert.deepEqual((await stops.locator('button').allTextContents()), ['Any', 'Max 1', 'Direct']);
   await stops.getByRole('button', { name: 'Direct' }).click();
-  for (const t of await frame().locator('.country .fare-card .small:not(.fc-leg):not(.fc-when)').allTextContents()) if (/ → /.test(t)) assert.match(t, /Direct/);
+  for (const t of await frame().locator('.results .fare-card .small:not(.fc-leg):not(.fc-when)').allTextContents()) if (/ → /.test(t)) assert.match(t, /Direct/);
   await stops.getByRole('button', { name: 'Any' }).click();
+  await frame().locator('.sorter[aria-label="Sort"]').getByRole('button', { name: 'Deal' }).click();
 });
 
 test('fares Claude saves show up on the Flights step', { skip }, async () => {
@@ -120,7 +127,7 @@ test('fares Claude saves show up on the Flights step', { skip }, async () => {
   const first = d.draft.compare[0];
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 300, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
   await frame().locator('.stepnav button').first().click();               // back to Where and on again: the step loads the draft afresh
-  await frame().locator('.country').first().waitFor({ state: 'detached' });
+  await frame().locator('.results').waitFor({ state: 'detached' });
   await frame().locator('.stepnav button.primary').click();
   await frame().locator('.banner', { hasText: '€150 per person' }).waitFor({ timeout: 15000 });
   assert.match(await frame().locator('.banner').textContent(), /Exceptional deal.*via LetsFG/);
@@ -137,7 +144,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.deepEqual((await draft()).draft.sites, ['pinroute', 'kiwi', 'edreams']);
 
   const before = await page.evaluate(() => window.__messages.length);
-  await frame().locator('.toolbar').getByRole('button', { name: 'Find flights' }).click();
+  await frame().locator('.fsearch').getByRole('button', { name: 'Find flights' }).click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
   const msg = await lastMessage();
   assert.match(msg, /^Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: Kiwi\.com, eDreams\./);
@@ -148,10 +155,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /If that site still fails, report it as failed and go on with the other sites/);
   assert.match(msg, /Don't list the fares or compare them in the chat/);
   assert.match(msg, /eDreams search exact dates: for each departure and arrival airport, search these date pairs, and the cheapest dates Kiwi\.com finds:\n- /);
-  assert.match(msg, /From: (FRA, MUC|MUC, FRA)\./);
+  assert.match(msg, /From: (FRA, MUC|MUC, FRA)\.\nAlso nearby, often cheaper on a long flight: [A-Z]{3} \(/);
   assert.match(msg, /save_flight_deals: source exactly "Kiwi\.com" \/ "eDreams"/);
   assert.doesNotMatch(msg, /use only Pinroute's own tools/, 'this one message lets Claude use the traveller\'s connectors');
-  await frame().locator('.sites .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
+  await frame().locator('.res-head .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
   const first = (await draft()).draft.compare[0];
@@ -161,21 +168,23 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await frame().locator('.connect', { hasText: 'eDreams isn\'t connected in your Claude yet' }).waitFor({ timeout: 20000 });
   assert.match(await frame().locator('.connect ol').textContent(), /Settings → Connectors/);
   assert.equal(await frame().locator('.site-chip.miss').textContent().then((t) => /eDreams.*Not connected/.test(t)), true);
-  await frame().locator('.sites .busy').waitFor({ state: 'detached', timeout: 20000 });
+  await frame().locator('.res-head .busy').waitFor({ state: 'detached', timeout: 20000 });
 
-  const cmp = frame().locator('.country').first().locator('.site-cmp');
+  const cmp = frame().locator('.results .site-cmp');
   await cmp.waitFor();
   const rows = await cmp.locator('.sc-who .sc-name').allTextContents();
   assert.equal(rows[0], 'LetsFG', 'the cheapest site first, a source Claude used before by its own name');
   assert.ok(rows.includes('Kiwi.com'));
   assert.match(await cmp.locator('.sc-row.sc-win').textContent(), /LetsFG€\d+ less.*€150$/);
   await cmp.locator('.sc-row').nth(1).click();
-  await frame().locator('.country').first().locator('.sc-row.sc-picked').nth(0).waitFor();
-  assert.match(await frame().locator('.country').first().locator('.fare-card.fc-lead .fc-site').textContent(), new RegExp(await cmp.locator('.sc-row.sc-picked .sc-name').textContent()), 'the fare picked leads the cards');
-  await cmp.locator('.sc-row').first().click();
+  await cmp.locator('.sc-row.sc-picked').waitFor();
+  const only = await cmp.locator('.sc-row.sc-picked .sc-name').textContent();
+  for (const t of await frame().locator('.results .fare-card .fc-site').allTextContents()) assert.match(t, new RegExp(only), 'only that site\'s fares');
+  await cmp.locator('.sc-row.sc-picked').click();
+  await cmp.locator('.sc-row.sc-picked').waitFor({ state: 'detached' });
 
   // the Kiwi.com fare books on Kiwi.com, with the link Claude saved
-  const kiwi = frame().locator('.country').first().locator('.fare-card', { hasText: 'Kiwi Air' }).first();
+  const kiwi = frame().locator('.results .fare-card', { hasText: 'Kiwi Air' }).first();
   assert.equal((await kiwi.locator('button.book').textContent()).trim(), 'Book on Kiwi.com');
   await kiwi.locator('button.book').click();
   await page.waitForFunction(() => window.__links.at(-1) === 'https://www.kiwi.com/deep?x=1');
@@ -245,14 +254,18 @@ test('I know where: a country, its best months with fares, then the flights of o
   assert.deepEqual(await frame().locator('.clim .cmon').allTextContents(), await frame().locator('.mcell .mlbl').allTextContents());
   assert.match(await frame().locator('.clim .ccol').first().getAttribute('aria-label'), /^\w+: -?\d+° to -?\d+°C, \d+ mm of rain on \d+ days, [\d.]+ hours of sun a day/);
   assert.equal(await frame().locator('.clim .cfact').count(), 3, 'warmest, driest and sunniest; Japan has no beach tag, so no sea');
+  // a new trip assumes no airport: Find flights waits for one, and the ones flown from before are a tap away
+  assert.equal(await frame().getByRole('button', { name: 'Find flights' }).isDisabled(), true);
+  await frame().locator('.chips.used .chip').first().click();
+  await frame().locator('.token').first().waitFor();
   await frame().getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.banner', { hasText: 'Cheapest good month' }).waitFor({ timeout: 30000 });
   const month = await frame().locator('.banner h3').textContent();
   await frame().locator('.banner button.primary').click();
-  await frame().locator('.country').waitFor();
-  assert.equal(await frame().locator('.country').count(), 1);
-  assert.equal(await frame().locator('.country h3').textContent(), 'Japan');
-  assert.ok(await frame().locator('.country .fare-card').count() >= 1, `fares for ${month}`);
+  await frame().locator('.results').waitFor();
+  assert.equal(await frame().locator('.cfilter').count(), 0, 'one country, no country filter');
+  assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
+  assert.ok(await frame().locator('.results .fare-card').count() >= 1, `fares for ${month}`);
   assert.equal(await frame().locator('.step[aria-current="step"]').textContent(), '3Flights');
 });
 
@@ -263,7 +276,7 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
   assert.match(await f.locator('#status').textContent(), /^Best deal: Japan from €/);
   assert.equal(await f.locator('.side svg.world.mini').count(), 1);
   await f.getByRole('button', { name: 'Open planner' }).click();
-  await f.locator('#app[data-layout="app"] .country').waitFor();
+  await f.locator('#app[data-layout="app"] .results').waitFor();
   await p.close();
 });
 
@@ -279,7 +292,7 @@ test('a new trip starts from the traveller\'s words; Claude fills it and the pla
   assert.equal(await f.locator('#words').inputValue(), 'I want to go on a trip to Japan in April for two weeks');
   assert.equal((await draft()).draft.step, 'prompt');
   await client.callTool({ name: 'save_new_trip_draft', arguments: { country: 'Japan', free_from: addDays(FROM, 30), free_until: addDays(FROM, 50), min_nights: 13, max_nights: 15 } });
-  await f.locator('.country h3', { hasText: 'Japan' }).waitFor({ timeout: 30000 });
+  await f.locator('.fsearch .fs-text', { hasText: 'Japan' }).waitFor({ timeout: 30000 });
   assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '3Flights', 'straight to the flights for Japan');
   await p.close();
 });

@@ -700,13 +700,33 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   const MAX_ROUTES = 16;                            // routes one scan looks up; more are trimmed to a spread, never refused
   function freshDraft() {
     const today = new Date().toISOString().slice(0, 10);
-    const last = store.listTrips(owner).find((t) => t.home);
     const from = addDays(today, 30);
-    return { way: 'prompt', step: 'prompt', datesSet: false, from, until: addDays(from, 20), minNights: 9, maxNights: 12, adults: last?.adults || 2, budget: 0,
-      homes: last ? [last.home] : [], regions: [], interests: [], compare: [], country: null, deals: {}, windows: {}, wishes: '', focus: {}, sites: DEFAULT_SITES, siteStatus: {} };
+    // Nothing is taken from the traveller's earlier trips: a new trip asks where they fly from (airports used before
+    // are offered to tap, see usedHomes) and starts at two travellers
+    return { way: 'prompt', step: 'prompt', datesSet: false, from, until: addDays(from, 20), minNights: 9, maxNights: 12, adults: 2, budget: 0,
+      homes: [], regions: [], interests: [], compare: [], country: null, deals: {}, windows: {}, wishes: '', focus: {}, sites: DEFAULT_SITES, siteStatus: {} };
   }
   const draftOf = () => store.getDraft(owner) || { ...freshDraft(), updated: null };
   const homesOf = (dr) => dr.homes.map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
+  // Airports the traveller flew from before (an earlier draft, their trips), offered on the planner as one tap each,
+  // never filled in by themselves
+  // Other airports with flights abroad within a short train or drive of the main departure airport: on a long-haul
+  // route the fare from the next airport is often much lower, so the search tries them too
+  const nearbyHomes = (dr) => {
+    const main = airport(dr.homes[0]);
+    if (!main) return [];
+    return airportsNear(main, 260).filter((a) => a.code !== main.code && !dr.homes.includes(a.code) && a.served >= 20).slice(0, 3)
+      .map((a) => ({ code: a.code, city: cityOf(a), country: a.country, km: Math.round(a.km) }));
+  };
+  // Into one airport and home from another, for a country whose airports are far apart (into Tokyo, home from Osaka):
+  // the main airport paired with each other arrival airport 300 km or more away, both ways round
+  const openJaws = (list) => {
+    const [a, ...rest] = list;
+    if (!a) return [];
+    return rest.filter((b) => distOf(a.code, b.code) >= 300).slice(0, 2).flatMap((b) => [[a.code, b.code], [b.code, a.code]]);
+  };
+  const usedHomes = (dr) => [...new Set([...(dr.lastHomes || []), ...store.listTrips(owner).map((t) => t.home)].filter((c) => c && !dr.homes.includes(c)))]
+    .slice(0, 3).map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   const dealLine = (y) => {
     const x = namedFare(y), dl = dealLabel(dealRatio(x));
     return `${eur(dealPP(x))} pp${x.adults > 1 ? ` (${eur(x.price)} for ${x.adults})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${diffDays(x.depart, x.return)} nights), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}; deal id ${x.id}`;
@@ -739,7 +759,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const months = windowMonths(dr.from, dr.until);
     const warnings = [];
     if (diffDays(dr.from, dr.until) < dr.minNights) warnings.push(`The window is ${diffDays(dr.from, dr.until)} days, shorter than the ${dr.minNights} nights wanted.`);
-    if (!homes.length) warnings.push('No departure airport yet.');
+    if (!homes.length) warnings.push('No departure airport yet: ask the traveller where they fly from rather than assume one, or let them set it on the planner, which asks for it. Don\'t use an airport from earlier trips unless they say so.');
     const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
@@ -747,10 +767,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
         homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null,
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
+      usedHomes: usedHomes(dr),
+      nearbyHomes: nearbyHomes(dr),
       top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, dr.budget)?.[1] || null })),
       deals,
       windows: Object.fromEntries(Object.entries(dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
       arrivals: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, arrivalsOf(destById(id), dr.focus)])),
+      openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
         recent: tp.configured(env), partnerLinks: tp.linksOn(env) },
       warnings,
@@ -806,12 +829,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     max_nights: z.number().int().min(1).max(60).optional(),
     adults: z.number().int().min(1).max(9).optional(),
     budget: z.number().min(0).max(1e6).optional().describe('Budget for the whole trip in euros, all travellers, flights included; 0 for none'),
-    home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first'),
+    home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. Left out when they didn\'t say, the planner asks them'),
     regions: z.array(z.enum(REGIONS)).max(12).optional(),
     interests: z.array(z.enum(INTERESTS)).max(4).optional(),
     compare: z.array(z.string().min(2).max(60)).max(8).optional().describe('Countries to compare flights for'),
     country: z.string().min(2).max(60).optional().describe('The country, when the traveller knows where to go'),
-    reset: z.boolean().optional().describe('Start a new draft, keeping only the departure airports and travellers'),
+    reset: z.boolean().optional().describe('Start a new draft: nothing of the old one is kept but the flight sites picked; the departure airports and travellers are asked again unless given in the same call'),
     fresh: z.boolean().optional().describe('Start a new draft only when the current one has already become a trip (the planner\'s New trip button); otherwise carry on with it'),
     wishes: z.string().max(500).optional().describe('What the traveller has in mind, in their own words; empty to clear'),
     focus: z.array(z.object({
@@ -867,7 +890,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       // Change flights can still offer them
       const restart = a.reset || (a.fresh && cur.made);
       const kept = cur.made?.country && cur.deals?.[cur.made.country] ? { [cur.made.country]: cur.deals[cur.made.country] } : {};
-      let d = restart ? { ...freshDraft(), homes: cur.homes?.length ? cur.homes : freshDraft().homes, adults: cur.adults || 2, sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept } : { ...freshDraft(), ...cur };
+      let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept } : { ...freshDraft(), ...cur };
       const fromWords = d.way === 'prompt' && !a.way && !a.step;
       if (a.free_from || a.free_until) d.datesSet = true;
       if (a.free_from) { d.from = a.free_from; if (!a.free_until && d.until <= d.from) d.until = addDays(d.from, Math.max(d.maxNights, 7)); }
@@ -920,8 +943,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const today = new Date().toISOString().slice(0, 10);
     const kept = (cur[id] || []).filter((x) => x.depart >= today && !(x.source === source && seen.has(`${x.from}>${x.to}|${x.depart.slice(0, 7)}`)));
     const all = [...fresh, ...kept].sort((a, b) => dealPP(a) - dealPP(b));
-    // the 30 cheapest, and each source's 4 cheapest besides, so every site stays in the side-by-side comparison
-    return { ...cur, [id]: eachSource(all, 30, 4) };
+    // the 60 cheapest, and each source's 15 cheapest besides, so every site stays in the side by side and the price calendar
+    return { ...cur, [id]: eachSource(all, 60, 15) };
   }
   const distOf = (from, to) => km(airport(from), airport(to));
 
