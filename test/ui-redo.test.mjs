@@ -62,7 +62,7 @@ test('picking another option names the booked stay and activity it takes off the
   await frame().getByRole('button', { name: 'Use this route' }).click();
   const dlg = frame().locator('[role="dialog"]', { hasText: 'Switch to "Slow west"?' });
   await dlg.waitFor();
-  assert.match(await dlg.textContent(), /your stay at Villa Sole in Taormina \(marked booked\).*Etna jeep tour in Taormina \(marked booked\).*Pinroute keeps them saved, so they show again if you switch back.*cancelling with the hotel/);
+  assert.match(await dlg.textContent(), /your stay at Villa Sole in Taormina \(marked booked\).*Etna jeep tour in Taormina \(marked booked\).*Got a Plan keeps them saved, so they show again if you switch back.*cancelling with the hotel/);
   await frame().locator('#dlg-keep').click();
   assert.equal(sig(await call('open_planner', { trip_id: trip.id })), CLASSIC, 'Keep leaves the route as it is');
   await frame().getByRole('button', { name: 'Routes', exact: true }).click();

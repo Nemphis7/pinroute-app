@@ -1,5 +1,5 @@
 // "I already have my flight": for travellers who booked their flight themselves. They paste the booking confirmation
-// (or type the flight numbers) and Claude reads it, or they fill in the flight here. Pinroute then skips the flight
+// (or type the flight numbers) and Claude reads it, or they fill in the flight here. Got a Plan then skips the flight
 // search, marks the flight booked and plans the trip around its times (add_booked_flight on the server).
 import { Check, ClipboardPaste, X } from 'lucide';
 import { ui, waiting, render } from './core.js';
@@ -82,7 +82,7 @@ export function ownPanel(key, { mode, leg, intro, ask: askClaude, save }) {
   return h('section', { class: 'own box', 'aria-label': 'Your booked flight' },
     h('div', { class: 'own-head' },
       h('div', {}, h('h3', { text: mode === 'trip' ? 'Start from the flights you booked' : 'Add the flight you booked' }),
-        h('p', { class: 'small', text: intro || 'Paste your booking confirmation, or just the flight numbers and dates. Claude reads it, Pinroute skips the flight search, marks the flight booked and plans around its times.' })),
+        h('p', { class: 'small', text: intro || 'Paste your booking confirmation, or just the flight numbers and dates. Claude reads it, Got a Plan skips the flight search, marks the flight booked and plans around its times.' })),
       h('button', { class: 'ghost icon', 'aria-label': 'Close', title: 'Close', onclick: () => openOwn(key, false) }, icon(X))),
     h('label', { class: 'sr-only', for: `own-text-${key.replace(/[^\w]/g, '-')}`, text: 'Your booking' }),
     h('textarea', { id: `own-text-${key.replace(/[^\w]/g, '-')}`, rows: 3, maxlength: 4000, value: st.text,

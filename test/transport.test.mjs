@@ -32,19 +32,19 @@ test('booking searches follow the part of the world: 12Go in Asia, Omio in Europ
   assert.deepEqual(transport.searchSites({ from: 'Cusco', to: 'Puno', date: '2027-05-02', country: 'Peru' }).map((x) => x.site), ['PeruRail', 'Busbud', 'Rome2Rio']);
 });
 
-test('finds where to book a ferry leg of a trip, for its day, as plain links until a program accepts Pinroute', async () => {
+test('finds where to book a ferry leg of a trip, for its day, as plain links until a program accepts Got a Plan', async () => {
   assert.ok(ferry && ferry.mode === 'ferry', 'the Thailand trip has a ferry from Koh Phi Phi to Koh Lanta');
   const r = await call('find_transport', { trip_id: trip.id, leg_key: ferry.key });
   assert.equal(r.isError, undefined, r.content[0].text);
   const s = r.structuredContent;
   assert.deepEqual([s.leg.from, s.leg.to, s.leg.date, s.leg.country, s.leg.adults], ['Koh Phi Phi', 'Koh Lanta', ferry.date, 'Thailand', 2]);
   assert.deepEqual(s.sites.map((x) => x.site), ['12Go', 'Rome2Rio']);
-  assert.equal(s.sites[0].url, `https://12go.asia/en/travel/koh-phi-phi/koh-lanta?date=${ferry.date}&people=2`, 'a plain 12Go link: Pinroute is not in the program yet');
+  assert.equal(s.sites[0].url, `https://12go.asia/en/travel/koh-phi-phi/koh-lanta?date=${ferry.date}&people=2`, 'a plain 12Go link: Got a Plan is not in the program yet');
   assert.equal(s.sites[0].partner, false);
   assert.equal(s.sites[1].url, 'https://www.rome2rio.com/map/Koh-Phi-Phi/Koh-Lanta');
   assert.equal(s.partner, false);
   assert.doesNotMatch(r.content[0].text, /commission/);
-  assert.ok(!fake.calls.some((c) => c.body?.links?.some((l) => l.url.includes('12go.asia'))), 'no Links API call for a program Pinroute is not in');
+  assert.ok(!fake.calls.some((c) => c.body?.links?.some((l) => l.url.includes('12go.asia'))), 'no Links API call for a program Got a Plan is not in');
   const tool = (await client.listTools()).tools.find((t) => t.name === 'find_transport');
   assert.doesNotMatch(tool.description, /commission/);
   assert.deepEqual(s.options, []);
@@ -107,7 +107,7 @@ test('TRANSPORT_PARTNER_LINKS turns on partner links for the programs named, and
   const c2 = await connect(s2.url);
   try {
     const tool = (await c2.listTools()).tools.find((t) => t.name === 'find_transport');
-    assert.match(tool.description, /12Go links carry Pinroute's Travelpayouts partner ID/);
+    assert.match(tool.description, /12Go links carry Got a Plan's Travelpayouts partner ID/);
     const r = await c2.callTool({ name: 'find_transport', arguments: { from: 'Krabi', to: 'Koh Lanta', date: START, country: 'Thailand' } });
     assert.equal(r.structuredContent.partner, true);
     assert.equal(r.structuredContent.sites[0].partner, true);

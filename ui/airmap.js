@@ -1,4 +1,4 @@
-// Picking departure airports on a map, as in Pinroute's artifact: the map opens around the traveller's main airport,
+// Picking departure airports on a map, as in Got a Plan's artifact: the map opens around the traveller's main airport,
 // a tap moves the pin, the slider sets how far they would travel to an airport, and every airport with scheduled
 // flights inside the circle is listed, busiest first, the bigger ones ticked. "Add" puts the ticked ones in the list.
 // The map comes from the server (find_airports with near_lat and near_lon); the circle and the airports are drawn here.

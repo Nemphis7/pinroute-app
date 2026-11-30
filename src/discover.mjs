@@ -1,4 +1,4 @@
-// Finding the next trip, the way Pinroute's artifact did it: when the traveller is free, which countries have good
+// Finding the next trip, the way Got a Plan's artifact did it: when the traveller is free, which countries have good
 // weather then, roughly what a trip there costs, and whether a fare is a deal. Plain functions with no Node imports,
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
@@ -144,7 +144,7 @@ export function scoreDest(d, draft, home) {
 export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.length || draft.regions.includes(d.region))
   .map((d) => scoreDest(d, draft, home)).sort((a, b) => b.score - a.score);
 
-// ---- deals: return fares saved for a country, from Pinroute's own search or from the traveller's flight tools
+// ---- deals: return fares saved for a country, from Got a Plan's own search or from the traveller's flight tools
 // Everyone a fare's price covers
 export const dealHeads = (x) => Math.max(1, (x.adults || 1) + (x.children || 0));
 export const dealPP = (x) => x.price / dealHeads(x);

@@ -38,7 +38,7 @@ test('every code in the list is two letters or digits, with one name each', () =
     assert.match(c, /[A-Z]/, c);
     assert.ok(AIRLINES[c].length >= 2 && AIRLINES[c].length <= 40 && !/[|\n]/.test(AIRLINES[c]), `${c}: "${AIRLINES[c]}"`);
   }
-  // the airlines most of Pinroute's trips fly
+  // the airlines most of Got a Plan's trips fly
   for (const [c, n] of [['TG', 'Thai Airways'], ['FD', 'Thai AirAsia'], ['PG', 'Bangkok Airways'], ['VN', 'Vietnam Airlines'], ['LH', 'Lufthansa'],
     ['QR', 'Qatar Airways'], ['EK', 'Emirates'], ['TK', 'Turkish Airlines'], ['FR', 'Ryanair'], ['W6', 'Wizz Air'], ['SQ', 'Singapore Airlines'], ['DE', 'Condor']]) {
     assert.equal(AIRLINES[c], n);

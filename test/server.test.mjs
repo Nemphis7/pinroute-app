@@ -32,8 +32,8 @@ test('tool descriptions describe what a tool does, without steering Claude', asy
   }
 });
 
-test('introduces itself as Pinroute Trip Planner and says when it fits, without asking to be preferred', () => {
-  assert.equal(client.getServerVersion().title, 'Pinroute Trip Planner');
+test('introduces itself as Got a Plan Trip Planner and says when it fits, without asking to be preferred', () => {
+  assert.equal(client.getServerVersion().title, 'Got a Plan Trip Planner');
   const text = client.getInstructions();
   assert.match(text, /plan a trip/);
   assert.match(text, /plan_new_trip/);
@@ -44,7 +44,7 @@ test('serves the planner as one self-contained MCP App page', async () => {
   const r = await client.readResource({ uri: 'ui://pinroute/planner' });
   const c = r.contents[0];
   assert.equal(c.mimeType, 'text/html;profile=mcp-app');
-  assert.match(c.text, /<title>Pinroute planner<\/title>/);
+  assert.match(c.text, /<title>Got a Plan planner<\/title>/);
   assert.doesNotMatch(c.text, /<script[^>]+src=/i, 'no outside scripts: the sandbox would block them');
 });
 
@@ -120,7 +120,7 @@ test('the same search again comes from the cache; past the daily limit a search 
   let last;
   for (let i = 1; i <= 6; i++) last = await client.callTool({ name: 'search_flights', arguments: { origin: 'HKT', destination: 'BKK', date: addDays(START, i) } });
   assert.ok(!last.isError, 'the limit is 6 here: no error, a way on');
-  assert.match(last.content[0].text, /^Today's 6 live airline searches in Pinroute are used up (\(.*\))?\. Trip\.com's search for it: https:\/\/www\.trip\.com\/flights\/showfarefirst\?dcity=hkt&acity=bkk/);
+  assert.match(last.content[0].text, /^Today's 6 live airline searches in Got a Plan are used up (\(.*\))?\. Trip\.com's search for it: https:\/\/www\.trip\.com\/flights\/showfarefirst\?dcity=hkt&acity=bkk/);
   assert.equal(last.structuredContent.limited, true);
 });
 
@@ -239,18 +239,18 @@ test('deletes one trip, then everything', async () => {
 test('a booked flight left on old dates is named as booked, with what to do about it', async () => {
   const { movedNote } = await import('../src/app.mjs');
   const v = { legs: [{ fromName: 'Ao Nang', toName: 'Bangkok', stale: { date: '2027-03-02', booked: true } }, { fromName: 'A', toName: 'B', stale: null }], stays: [] };
-  assert.equal(movedNote(v), ' The dates moved, so these need a new pick: the flight Ao Nang → Bangkok (saved for 2027-03-02, marked booked). Bookings made for the old dates have to be changed or cancelled with the airline or hotel; Pinroute does not do that.');
+  assert.equal(movedNote(v), ' The dates moved, so these need a new pick: the flight Ao Nang → Bangkok (saved for 2027-03-02, marked booked). Bookings made for the old dates have to be changed or cancelled with the airline or hotel; Got a Plan does not do that.');
   assert.equal(movedNote({ legs: [], stays: [] }), '');
 });
 
-test('the map to build a route on: Pinroute\'s places to tap, Claude\'s ideas first, the projection to place them', async () => {
+test('the map to build a route on: Got a Plan\'s places to tap, Claude\'s ideas first, the projection to place them', async () => {
   const id = (await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Map build' } })).structuredContent.trip.id;
   const { tools } = await client.listTools();
   assert.deepEqual(tools.find((t) => t.name === 'route_map')._meta.ui.visibility, ['app']);
   let r = await client.callTool({ name: 'route_map', arguments: { trip_id: id } });
   assert.deepEqual(r.structuredContent.countries, ['Thailand']);
   const names = r.structuredContent.places.map((p) => p.name);
-  assert.ok(names.includes('Koh Samui') && names.includes('Chiang Mai'), 'Pinroute\'s Thailand places');
+  assert.ok(names.includes('Koh Samui') && names.includes('Chiang Mai'), 'Got a Plan\'s Thailand places');
   const m = r._meta.map;
   assert.ok(m.land.length > 1000 && m.k > 0 && Number.isFinite(m.tx) && Number.isFinite(m.ty));
   const rad = (d) => (d * Math.PI) / 180;

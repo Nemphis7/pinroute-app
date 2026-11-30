@@ -1,15 +1,15 @@
 // The planner's link to Claude and the state every screen shares: which screen is up, the host's display mode,
-// calling Pinroute's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
+// calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
 // full screen is the side panel beside the chat when the panel can open; pip is a small window that stays on screen)
-export const app = new App({ name: 'Pinroute planner', version: '0.8.0' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
+export const app = new App({ name: 'Got a Plan planner', version: '0.8.0' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);
-app.openLink = (params) => (/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || '')) ? openWeb(params) : Promise.reject(new Error('Pinroute only opens web links.')));
+app.openLink = (params) => (/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || '')) ? openWeb(params) : Promise.reject(new Error('Got a Plan only opens web links.')));
 export const $ = (id) => document.getElementById(id);
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
 export const ui = { ctx: {}, busy: false, scope: '' };
@@ -73,7 +73,7 @@ export async function setMode(mode) {
   render();
 }
 
-export const tell = (line) => app.updateModelContext({ content: [{ type: 'text', text: `In the Pinroute planner (open in this conversation; it refreshes itself after changes), ${line}` }] }).catch(() => {});
+export const tell = (line) => app.updateModelContext({ content: [{ type: 'text', text: `In the Got a Plan planner (open in this conversation; it refreshes itself after changes), ${line}` }] }).catch(() => {});
 
 // Asking Claude: a message in the conversation, then the screen watches the server for what Claude saves, and for
 // Claude's answer, which Claude puts in the planner with show_answer under the key the message names. The key is the
@@ -92,11 +92,11 @@ export async function loadAnswers(prefix = ui.scope) {
     return fresh;
   } catch { return false; }
 }
-// Every message the planner sends keeps the lookups inside Pinroute: its own tools for flights, hotels, tours and getting around
-export const OWN_TOOLS = ' For flights, hotels, tours and getting between places, use only Pinroute\'s own tools and what you know, not other travel tools or booking sites.';
-const inPlanner = (k) => ` Put your full answer in the Pinroute planner with show_answer (key "${k}"), where I asked; in the chat, one short line is enough. The planner I'm looking at refreshes itself.`;
+// Every message the planner sends keeps the lookups inside Got a Plan: its own tools for flights, hotels, tours and getting around
+export const OWN_TOOLS = ' For flights, hotels, tours and getting between places, use only Got a Plan\'s own tools and what you know, not other travel tools or booking sites.';
+const inPlanner = (k) => ` Put your full answer in the Got a Plan planner with show_answer (key "${k}"), where I asked; in the chat, one short line is enough. The planner I'm looking at refreshes itself.`;
 
-// own: false leaves out the line that keeps Claude to Pinroute's own tools, for a message that names the tools to use
+// own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
 export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {
   const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '';
   waiting[key] = true;

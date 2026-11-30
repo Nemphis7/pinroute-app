@@ -1,4 +1,4 @@
-// The flight results for a leg, drawn like the rest of the planner: a plane crossing a dotted arc while Pinroute
+// The flight results for a leg, drawn like the rest of the planner: a plane crossing a dotted arc while Got a Plan
 // searches; then the two quotes (Amadeus and Aviasales) as a price duel, the cheapest day around the date as a row of
 // calendar days, a filter bar, and every fare as a boarding pass with a tear-off price stub.
 // Filters run here on the offers already found, with the same rules as the server, so a tap costs no search.

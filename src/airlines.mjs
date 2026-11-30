@@ -1,6 +1,6 @@
 // Airline names for the two-letter IATA codes that fare sources send in place of a name (Aviasales's recent prices
 // give "VJ", Amadeus gives a merchant code when its carrier list has no name, and other flight tools pass codes on).
-// A curated list of airlines flying today, most of all the ones Pinroute's travellers meet between Europe, the Gulf
+// A curated list of airlines flying today, most of all the ones Got a Plan's travellers meet between Europe, the Gulf
 // and Asia. A code that isn't listed is kept as it is: a code is better than a wrong name. Codes are reused over the
 // years, so the list names only the airline flying under each code now, and leaves out airlines that stopped flying.
 const LIST = `

@@ -1,6 +1,6 @@
-// Where the Flights step looks for fares: Pinroute's own airline search and the flight-search connectors the traveller
+// Where the Flights step looks for fares: Got a Plan's own airline search and the flight-search connectors the traveller
 // can have in their own Claude (Kiwi.com, Expedia, eDreams, lastminute.com). The traveller taps the sites to use;
-// Find flights runs Pinroute's search here and asks Claude to search the other sites across the dates and airports,
+// Find flights runs Got a Plan's search here and asks Claude to search the other sites across the dates and airports,
 // then save the fares with save_flight_deals. Each country then shows every site's best fare side by side.
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
@@ -19,7 +19,7 @@ const mark = (id, name) => {
   return h('span', { class: 'site-mark', style: `--hue:${hue}`, 'aria-hidden': 'true', text: t });
 };
 
-// Pinroute's own airline search is offered only when the server has it on (flights.own; AMADEUS_FLIGHTS); otherwise the
+// Got a Plan's own airline search is offered only when the server has it on (flights.own; AMADEUS_FLIGHTS); otherwise the
 // traveller's flight-search sites are the only ones, and Kiwi.com, which searches whole date ranges, is the default.
 let ownOn = true;
 export const setOwnSearch = (on) => { ownOn = on !== false; };
@@ -27,7 +27,7 @@ export const ownSearch = () => ownOn;
 export const shownSites = () => SITES.filter((x) => ownOn || !x.own);
 export const defaultSites = () => (ownOn ? ['pinroute'] : ['kiwi']);
 
-// The sites picked, never none: Pinroute's own search (or Kiwi.com without it) when nothing else is
+// The sites picked, never none: Got a Plan's own search (or Kiwi.com without it) when nothing else is
 export const pickedSites = (d) => {
   const l = (d.sites || []).filter((id) => ownOn || !siteById(id)?.own);
   return l.length ? l : defaultSites();
@@ -52,7 +52,7 @@ export function sitePicker(d, { toggle, busy }) {
         const note = sel && st === 'not_connected' ? 'Not connected' : sel && st === 'failed' ? 'Failed' : null;
         return h('button', {
           class: `site-chip${sel ? ' on' : ''}${note ? ' miss' : ''}`, 'aria-pressed': String(sel), disabled: busy,
-          title: x.own ? 'Pinroute\'s own search of airline fares' : `Search ${x.name} with your ${x.name} connector in Claude`,
+          title: x.own ? 'Got a Plan\'s own search of airline fares' : `Search ${x.name} with your ${x.name} connector in Claude`,
           onclick: () => toggle(x.id),
         },
         mark(x.id, x.name),
@@ -137,7 +137,7 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
   const nights = `${dr.minNights}–${dr.maxNights} nights`;
   const lines = [
-    `Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Pinroute\'s own search already runs in the planner)' : ''}.`,
+    `Find flight deals for my new trip in Got a Plan with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Got a Plan\'s own search already runs in the planner)' : ''}.`,
     `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
     (dr.children || []).length ? `Search with the children on every site, in the site's own way, and save each fare with adults ${dr.adults} and children ${dr.children.filter((a) => a >= 2).length} (the price is for all of them).` : null,
@@ -158,13 +158,13 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
       for (const c of countries) lines.push(`- ${c.name}: ${c.pairs.map(([a, b]) => `${a} to ${b}`).join('; ')}`);
     }
     lines.push('Keep to about 16 searches per site: every arrival airport at least once from the main departure airport first, then the other departure airports and dates for the cheapest routes.');
-    if (ids.includes('expedia')) lines.push(`Expedia (search_flights): origin and destination as airport codes, departure_date and return_date as YYYY-MM-DD, adult_count ${dr.adults}, filter_nearby_airport true, sort_type PRICE, client_device_info with device_type and agent_name, and query_text. The price is options[].price.total_price (all travellers, in its own currency, often USD: save it in that currency). Expedia gives no booking link: leave link out and Pinroute adds one. An error that says no (additional) flights were found or all results were returned means no fares on that route, not a failure: go on with the next search.`);
+    if (ids.includes('expedia')) lines.push(`Expedia (search_flights): origin and destination as airport codes, departure_date and return_date as YYYY-MM-DD, adult_count ${dr.adults}, filter_nearby_airport true, sort_type PRICE, client_device_info with device_type and agent_name, and query_text. The price is options[].price.total_price (all travellers, in its own currency, often USD: save it in that currency). Expedia gives no booking link: leave link out and Got a Plan adds one. An error that says no (additional) flights were found or all results were returned means no fares on that route, not a failure: go on with the next search.`);
     if (ids.includes('edreams')) lines.push(`eDreams (search_flights): origin and destination as 3-letter airport codes, departure_date and return_date as YYYY-MM-DD, adults ${dr.adults}, market a European locale such as en-GB or de-DE so prices come in EUR. Each fare is in itineraries[]: price total_booking_price (the regular price for all travellers, not the Prime price), the currency at the top, flights from departure_leg and return_leg, link clickout_url. Save the fares from the tool result itself; if a result holds only a count and no itineraries, report eDreams as failed with the note "no fares in the result".`);
     if (ids.includes('lastminute')) lines.push(`lastminute.com (search_flights): departure and arrival as airport codes, start_date and end_date as YYYY-MM-DD, adults ${dr.adults}, max_results 5. price_amount is in cents; the link is deeplink.`);
   }
   lines.push(
     'If a search on a site returns an error, try it once more. If that site still fails, report it as failed and go on with the other sites: one site failing never stops the search.',
-    `Then save ${exact ? 'each country\'s cheapest fares from each site, up to 5 per site' : 'each country\'s fares from each site for the planner\'s price calendar: the cheapest fare for each day you can leave, up to 15 per site, so the calendar has a price under as many days as possible'}, with Pinroute's save_flight_deals: source exactly ${names.map((n) => `"${n}"`).join(' / ')}, price the total for all travellers both ways, the fare's currency, the airline, out and back with flight numbers and times, stops, bags the checked bags included per traveller (0 when only a cabin bag is included) and hours the longest journey time either way, when the site shows them, and link the site's booking link.`,
+    `Then save ${exact ? 'each country\'s cheapest fares from each site, up to 5 per site' : 'each country\'s fares from each site for the planner\'s price calendar: the cheapest fare for each day you can leave, up to 15 per site, so the calendar has a price under as many days as possible'}, with Got a Plan's save_flight_deals: source exactly ${names.map((n) => `"${n}"`).join(' / ')}, price the total for all travellers both ways, the fare's currency, the airline, out and back with flight numbers and times, stops, bags the checked bags included per traveller (0 when only a cabin bag is included) and hours the longest journey time either way, when the site shows them, and link the site's booking link.`,
     `In the same call, report each site in sites (${ids.join(', ')}): searched, no_fares, not_connected if you don't have that connector, or failed with a short note. Report every site for every country, even with no fares.`,
     'The planner shows the fares as cards, cheapest first, each with its Book button, and refreshes itself. Don\'t list the fares or compare them in the chat: one short line on the best deal is enough.',
   );

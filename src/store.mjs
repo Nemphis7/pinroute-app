@@ -125,7 +125,7 @@ export function mergePicks(owner, place, picks) {
 }
 
 // The traveller's choices on saved picks, by name: keep or skip (null: undecided again), and the day and part of the
-// day it is planned for (null: back to Pinroute's own plan). Returns the list and the names it did not find.
+// day it is planned for (null: back to Got a Plan's own plan). Returns the list and the names it did not find.
 export function choosePicks(owner, place, choices) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
@@ -267,7 +267,7 @@ export function claimOwner(from, to) {
   });
 }
 
-// ---- identities: who Claude's Pinroute token stands for. One is made when Claude connects, with no sign-up; it is
+// ---- identities: who Claude's Got a Plan token stands for. One is made when Claude connects, with no sign-up; it is
 // anonymous (account null) until the traveller saves it to an account with an emailed code. The data's owner is the
 // account once there is one, the identity's own id until then.
 export function makeIdentity(device = null) {
@@ -292,7 +292,7 @@ export function setDevice(id, device) { open().prepare('UPDATE identities SET de
 // Saves the identity to an account: what it planned joins the account, and from now on it stands for the account
 export function linkIdentity(id, account) {
   const who = getIdentity(id);
-  if (!who) throw new Error('This Pinroute connection is no longer known. Connect Pinroute in Claude again.');
+  if (!who) throw new Error('This Got a Plan connection is no longer known. Connect Got a Plan in Claude again.');
   const moved = who.account ? { trips: 0 } : claimOwner(who.id, account);
   open().prepare('UPDATE identities SET account = ? WHERE id = ?').run(account, id);
   return { ...moved, was: who.account };
@@ -301,7 +301,7 @@ export function countIdentitiesSince(iso) {
   return open().prepare('SELECT COUNT(*) AS n FROM identities WHERE created >= ?').get(iso).n;
 }
 
-// ---- Pinroute's own sign-in records (src/oauth.mjs): registered clients (Claude) and the codes and tokens issued.
+// ---- Got a Plan's own sign-in records (src/oauth.mjs): registered clients (Claude) and the codes and tokens issued.
 // Codes and tokens are kept only as a SHA-256 hash, so a copy of the database can't be used to sign in.
 export function putClient(client) {
   open().prepare('INSERT INTO oauth_clients (id, data, created) VALUES (?, ?, ?)').run(client.client_id, JSON.stringify(client), new Date().toISOString());

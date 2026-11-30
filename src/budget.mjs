@@ -1,5 +1,5 @@
 // What a trip costs: the flights, ferries and buses, hotels and activities picked or booked, added up per currency
-// (Pinroute converts nothing: a trip priced in euros and baht shows both), per person, what is booked already and
+// (Got a Plan converts nothing: a trip priced in euros and baht shows both), per person, what is booked already and
 // what still has no price because nothing is picked yet. Worked out from the trip view, so it follows every change.
 import { z } from 'zod';
 import { webLink } from './links.mjs';

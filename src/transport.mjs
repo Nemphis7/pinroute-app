@@ -1,9 +1,9 @@
 // Getting between stops on the ground: ferries, buses, minivans, trains and transfers. No booking site offers its
-// timetable to partners like Pinroute (12Go, Bookaway and Omio give Travelpayouts partners links and search forms,
+// timetable to partners like Got a Plan (12Go, Bookaway and Omio give Travelpayouts partners links and search forms,
 // not a data API), so each ground leg gets:
 // - searches on the sites that sell those tickets for that part of the world, for the leg's own day: 12Go in Asia,
 //   Omio in Europe, and Rome2Rio everywhere, which shows each operator and how to get between two places.
-//   They are plain links until a program accepts Pinroute: TRANSPORT_PARTNER_LINKS names the programs that did
+//   They are plain links until a program accepts Got a Plan: TRANSPORT_PARTNER_LINKS names the programs that did
 //   (e.g. "12go" or "12go,omio"), and only those become Travelpayouts partner links.
 // - the options Claude works out from what it knows (operator, usual times, journey length, usual price), saved with
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
@@ -65,7 +65,7 @@ export function searchSites({ from, to, date, adults, country }) {
   return out;
 }
 
-// The booking sites whose Travelpayouts program accepted Pinroute, from TRANSPORT_PARTNER_LINKS ("12go,omio");
+// The booking sites whose Travelpayouts program accepted Got a Plan, from TRANSPORT_PARTNER_LINKS ("12go,omio");
 // it needs TRAVELPAYOUTS_MARKER too. Every other site keeps a plain link and no Links API call is made for it.
 export function trackedSites(env = process.env) {
   if (!tp.linksOn(env)) return new Set();
@@ -115,7 +115,7 @@ export function optionText(o, i) {
 export function registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const partner = () => linksOn(env);
   const named = [...trackedSites(env)].map((k) => ({ '12go': '12Go', omio: 'Omio' })[k] || k);
-  const commission = named.length ? ` ${named.join(' and ')} links carry Pinroute's Travelpayouts partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.` : '';
+  const commission = named.length ? ` ${named.join(' and ')} links carry Got a Plan's Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.` : '';
   const legOf = (t, leg_key, { flightOk = false } = {}) => {
     const l = groundLeg(t, leg_key);
     if (!l) return { error: fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`) };
@@ -125,7 +125,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
 
   server.registerTool('find_transport', {
     title: 'Find ferries, buses and trains',
-    description: `Finds where to book a ferry, bus, minivan or train between two places on a day: a 12Go search in Asia, an Omio search in Europe, Busbud in Latin America, PeruRail and Inca Rail for Peru's trains, and the Rome2Rio route, each for the leg's own route and date, with the ride options saved for the leg. Give trip_id and leg_key for a ground leg of a saved trip, or from, to and date. Pinroute has no timetable feed: times and prices are on the booking sites, and options worked out for a leg are saved with save_transport_options.${commission}`,
+    description: `Finds where to book a ferry, bus, minivan or train between two places on a day: a 12Go search in Asia, an Omio search in Europe, Busbud in Latin America, PeruRail and Inca Rail for Peru's trains, and the Rome2Rio route, each for the leg's own route and date, with the ride options saved for the leg. Give trip_id and leg_key for a ground leg of a saved trip, or from, to and date. Got a Plan has no timetable feed: times and prices are on the booking sites, and options worked out for a leg are saved with save_transport_options.${commission}`,
     inputSchema: {
       trip_id: z.string().max(40).optional(),
       leg_key: z.string().max(80).optional(),
@@ -176,7 +176,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     title: 'Save ferry, bus or train options',
     description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
-      overland: z.boolean().optional().describe('True for a leg Pinroute worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
+      overland: z.boolean().optional().describe('True for a leg Got a Plan worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ trip_id, leg_key, options, overland }) => {
     let t = store.getTrip(owner, trip_id);

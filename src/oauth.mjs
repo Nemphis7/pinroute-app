@@ -1,5 +1,5 @@
-// Planning before signing up. With this on, Pinroute is its own sign-in service for Claude (an OAuth authorization
-// server, through the MCP SDK's auth router): when someone connects Pinroute in Claude, the sign-in window closes again
+// Planning before signing up. With this on, Got a Plan is its own sign-in service for Claude (an OAuth authorization
+// server, through the MCP SDK's auth router): when someone connects Got a Plan in Claude, the sign-in window closes again
 // at once with a new anonymous identity, and they can plan straight away. When they want to keep what they planned,
 // "Save to an account" in the planner (or the save_to_account tool) sends a six-digit code to their email through
 // WorkOS Magic Auth; with the code, the identity joins that WorkOS account, which is the same account as signing in
@@ -50,8 +50,8 @@ function newLimiter(cfg, now = () => Date.now()) {
     const t = now(), hour = 3600_000;
     for (const [k, list] of byAddress) if (list.at(-1) < t - hour) byAddress.delete(k);
     const list = (byAddress.get(ip) || []).filter((x) => x > t - hour);
-    if (list.length >= cfg.newPerAddressHour) return 'Too many new Pinroute connections from this network. Try again in an hour.';
-    if (store.countIdentitiesSince(new Date(t - 86400_000).toISOString()) >= cfg.newPerDay) return 'Pinroute is taking no new connections for a few hours. Try again later.';
+    if (list.length >= cfg.newPerAddressHour) return 'Too many new Got a Plan connections from this network. Try again in an hour.';
+    if (store.countIdentitiesSince(new Date(t - 86400_000).toISOString()) >= cfg.newPerDay) return 'Got a Plan is taking no new connections for a few hours. Try again later.';
     byAddress.set(ip, [...list, t]);
     return null;
   };
@@ -72,9 +72,9 @@ export function makeProvider(cfg) {
     },
 
     // No sign-in screen: the window goes straight back to Claude with a code for an identity. The same browser gets
-    // its unsaved identity back (a cookie on Pinroute's own address), so connecting again keeps what was planned.
+    // its unsaved identity back (a cookie on Got a Plan's own address), so connecting again keeps what was planned.
     async authorize(client, params, res) {
-      if (params.resource && params.resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
+      if (params.resource && params.resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Got a Plan\'s /mcp address only.');
       const req = res.req;
       const known = cookie(req, DEVICE_COOKIE);
       // Only an identity not yet saved to an account comes back this way: an account always needs its emailed code
@@ -106,16 +106,16 @@ export function makeProvider(cfg) {
       const g = store.takeGrant(hash(code), 'code');
       if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The sign-in code is not valid or has expired.');
       if (redirectUri && redirectUri !== g.data.redirectUri) throw new InvalidGrantError('The redirect address does not match.');
-      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
-      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Pinroute connection is no longer known.');
+      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Got a Plan\'s /mcp address only.');
+      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Got a Plan connection is no longer known.');
       return issue(client.client_id, g.identity, g.data.scopes);
     },
 
     async exchangeRefreshToken(client, refreshToken, scopes, resource) {
       const g = store.takeGrant(hash(refreshToken), 'refresh');
       if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The refresh token is not valid or has expired.');
-      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
-      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Pinroute connection is no longer known.');
+      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Got a Plan\'s /mcp address only.');
+      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Got a Plan connection is no longer known.');
       return issue(client.client_id, g.identity, scopes?.length ? scopes : g.data.scopes);
     },
 
@@ -134,7 +134,7 @@ export function makeProvider(cfg) {
   };
 }
 
-// The identity behind one of Pinroute's access tokens, or null for an unknown or expired one
+// The identity behind one of Got a Plan's access tokens, or null for an unknown or expired one
 export function identityFor(token) {
   if (!isOwnToken(token)) return null;
   const g = store.getGrant(hash(token), 'access');
@@ -159,11 +159,11 @@ export async function sendCode(cfg, email) {
   if (r.ok) return true;                          // the answer also holds the code: it never leaves this function
   if (r.status === 422 || r.status === 400) throw Object.assign(new Error('That email address doesn\'t look right. Check it and try again.'), { user: true });
   if (r.status === 429) throw Object.assign(new Error('Too many codes asked for. Wait a few minutes and try again.'), { user: true });
-  throw new Error(`Pinroute could not send the code right now (${r.status}). Try again in a minute.`);
+  throw new Error(`Got a Plan could not send the code right now (${r.status}). Try again in a minute.`);
 }
 export async function checkCode(cfg, email, code) {
   const r = await workos(cfg, '/user_management/authenticate', { client_id: cfg.clientId, client_secret: cfg.apiKey, grant_type: 'urn:workos:oauth:grant-type:magic-auth:code', email, code });
   if (r.ok && r.data?.user?.id) return String(r.data.user.id);
   if (r.status >= 400 && r.status < 500) throw Object.assign(new Error('That code doesn\'t match or has expired. Check the latest email, or ask for a new code.'), { user: true });
-  throw new Error(`Pinroute could not check the code right now (${r.status}). Try again in a minute.`);
+  throw new Error(`Got a Plan could not check the code right now (${r.status}). Try again in a minute.`);
 }

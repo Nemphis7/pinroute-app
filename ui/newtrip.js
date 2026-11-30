@@ -2,7 +2,7 @@
 // draft from them and the planner moves on to the first step the words leave open. Set up by hand, two ways in:
 //   I know when:  When (days off, length, airports) → Where (countries ranked for those months) → Flights (deals)
 //   I know where: Country → Best time (weather and fares by month) → Flights
-// Both end with "Plan <country> with this flight", which creates the trip from the fare. Fares come from Pinroute's
+// Both end with "Plan <country> with this flight", which creates the trip from the fare. Fares come from Got a Plan's
 // own search, behind one Find flights button: recent Aviasales prices and live airline fares.
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
@@ -141,7 +141,7 @@ async function askWishes() {
   N.wish = null;
   const since = N.d.updated;
   const where = N.d.way === 'where';
-  ask('wish', `Here is what I have in mind for my new trip in Pinroute: "${text}". Set up my Pinroute draft to match with save_new_trip_draft (the planner is open and follows): ${where ? 'the country (country)' : 'the countries worth comparing (compare)'}, and the regions, interests, trip length (min_nights, max_nights), dates and travellers if I said them. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY), so Pinroute looks up fares to all of them. Leave my wishes as they are. Then say in two or three lines what you set.`,
+  ask('wish', `Here is what I have in mind for my new trip in Got a Plan: "${text}". Set up my Got a Plan draft to match with save_new_trip_draft (the planner is open and follows): ${where ? 'the country (country)' : 'the countries worth comparing (compare)'}, and the regions, interests, trip length (min_nights, max_nights), dates and travellers if I said them. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY), so Got a Plan looks up fares to all of them. Leave my wishes as they are. Then say in two or three lines what you set.`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45 });
 }
 
@@ -175,7 +175,7 @@ function manualWays() {
 function askStart(text) {
   N.wish = null;
   const since = N.d.updated;
-  ask('start', `I want to plan a new trip in Pinroute. In my words: "${text}". Set up my Pinroute draft from it with save_new_trip_draft (the planner is open and follows; leave way and step out, so it moves on by itself): the country if I named one, or the countries worth comparing; my free dates (free_from, free_until; a month or season counts as its first and last day) and the trip length (min_nights, max_nights) if I said them; travellers, budget and departure airports if I said them; regions and interests. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY). Leave my wishes as they are. Then say in two or three lines what you set. If my words don't say enough to choose a country or dates, set what they do say and ask me one short question.`,
+  ask('start', `I want to plan a new trip in Got a Plan. In my words: "${text}". Set up my Got a Plan draft from it with save_new_trip_draft (the planner is open and follows; leave way and step out, so it moves on by itself): the country if I named one, or the countries worth comparing; my free dates (free_from, free_until; a month or season counts as its first and last day) and the trip length (min_nights, max_nights) if I said them; travellers, budget and departure airports if I said them; regions and interests. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY). Leave my wishes as they are. Then say in two or three lines what you set. If my words don't say enough to choose a country or dates, set what they do say and ask me one short question.`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || '') && N.d.step !== 'prompt', tries: 45 });
 }
 // From the start screen: a fresh draft with the words, then Claude fills it in
@@ -376,7 +376,7 @@ function monthStrip(d, ms) {
 function askTake() {
   const d = N.d, top = rankDests(d, home()).slice(0, 8).map((r) => `${r.d.name} (${fitLabel(r.fit)[1].toLowerCase()})`).join(', ');
   const wants = d.interests.length ? `, and we like ${d.interests.map((t) => INTEREST_NAME[t].toLowerCase()).join(', ')}` : '';
-  ask('take', `I'm free between ${longDay(d.from)} and ${longDay(d.until)} for ${nightsRange()} nights, ${travellers(d.adults, d.children)}${home() ? ` flying from ${home().city}` : ''}${wants}. Pinroute ranks these countries by the weather then: ${top}. Which 2 or 3 would you pick for exactly these dates, and why? Think of festivals and holidays, crowds, prices and weather caveats. Keep it short.`);
+  ask('take', `I'm free between ${longDay(d.from)} and ${longDay(d.until)} for ${nightsRange()} nights, ${travellers(d.adults, d.children)}${home() ? ` flying from ${home().city}` : ''}${wants}. Got a Plan ranks these countries by the weather then: ${top}. Which 2 or 3 would you pick for exactly these dates, and why? Think of festivals and holidays, crowds, prices and weather caveats. Keep it short.`);
 }
 
 // ---------------------------------------------------------------- Flights
@@ -622,18 +622,18 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }
-// One Find flights button, as on a trip's flight legs: Pinroute's own search, recent Aviasales prices from every home
+// One Find flights button, as on a trip's flight legs: Got a Plan's own search, recent Aviasales prices from every home
 // airport first (when the server has them), then airline fares from the main one.
 const findTitle = () => (!ownSearch() ? 'Claude searches the flight sites you picked'
   : [N.flights.recent ? 'Recent Aviasales prices from each of your airports' : null, N.flights.live ? 'live airline fares' : 'demo fares'].filter(Boolean).join(', then '));
-export const commissionNote = () => h('p', { class: 'small foot', text: 'Trip.com links carry Pinroute\'s partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.' });
+export const commissionNote = () => h('p', { class: 'small foot', text: 'Trip.com links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' });
 // A link to compare and book any flight on Trip.com, made on the server (with the partner ID when it has one)
 export async function openFlightLink(args) {
   try { const r = await call('flight_link', args); await app.openLink({ url: r.structuredContent.url }); }
   catch (e) { showError(e.message || String(e)); }
 }
 
-// Find flights: Pinroute's own search when it is picked (or nothing else is), and Claude for the connector sites picked
+// Find flights: Got a Plan's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
   N.searchOpen = false;
   if (connectorsPicked(N.d).length) askSites(ids);
@@ -693,7 +693,7 @@ const ownTrip = {
   },
   ask: (words, key) => {
     const since = N.d.booked?.at || '';
-    ask(key, `I already booked my flights for a new trip. Here is my booking, or what I know of it: """${words}""". Read the flights from it: airports as IATA codes, the day each flight leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, flight numbers, the airline, the booking reference and what I paid if it says. Save them in Pinroute with add_booked_flight, without trip_id: out is the flight there, back the flight home${N.d.adults ? `, adults ${N.d.adults} unless the booking says otherwise` : ''}. If there is no flight home, ask me how many nights I stay first. If something can't be read, ask me rather than guess. Don't search for flights. In the chat, one line on what you saved is enough; the planner I'm looking at opens the trip.`,
+    ask(key, `I already booked my flights for a new trip. Here is my booking, or what I know of it: """${words}""". Read the flights from it: airports as IATA codes, the day each flight leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, flight numbers, the airline, the booking reference and what I paid if it says. Save them in Got a Plan with add_booked_flight, without trip_id: out is the flight there, back the flight home${N.d.adults ? `, adults ${N.d.adults} unless the booking says otherwise` : ''}. If there is no flight home, ask me how many nights I stay first. If something can't be read, ask me rather than guess. Don't search for flights. In the chat, one line on what you saved is enough; the planner I'm looking at opens the trip.`,
       { poll: refresh, done: () => (N.d.booked?.at || '') > since, then: () => go('open_planner', { trip_id: N.d.booked.trip }), answer: false, tries: 45 });
   },
 };
@@ -722,7 +722,7 @@ function countryGroups() {
   const groups = REGIONS.filter((r) => list.some((d) => d.region === r)).map((r) => h('section', { class: 'region' }, h('h3', { text: r }),
     h('div', { class: 'picks-grid' }, list.filter((d) => d.region === r).map((d) => h('button', { class: 'dp', 'aria-pressed': String(N.d.country === d.id), onclick: () => pickCountry(d.id) },
       h('b', { text: d.name }), h('span', { class: 'small', text: `Best ${bestMonthsText(d)}` }))))));
-  return groups.length ? groups : [h('p', { class: 'meta', text: 'No country matches. Pinroute has weather and prices for 69 countries so far.' })];
+  return groups.length ? groups : [h('p', { class: 'meta', text: 'No country matches. Got a Plan has weather and prices for 69 countries so far.' })];
 }
 const pickCountry = (id) => save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
 
@@ -796,7 +796,7 @@ function askMonths(d, list) {
   const names = connectorsPicked(N.d).map((id) => siteById(id)?.name).filter(Boolean);
   const tos = (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 4 : 3);
   ask(`months|${d.id}`, [
-    `For my new trip in Pinroute: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}.`,
+    `For my new trip in Got a Plan: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}.`,
     `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${travellers(N.d.adults, N.d.children)}, ${nightsRange()} nights, prices in EUR where the site lets me choose. With Kiwi.com, one search per month: departureDate the month's first day, departureDateTo its last day, sort price.`,
     `Keep it to one or two searches per month. Save the cheapest fare of each month with save_flight_deals (country "${d.id}"). Then say in one line which month is cheapest. This is one search now, not something to repeat or watch.`,
   ].join(' '), { own: false, answer: false, poll: refresh, every: 8000, tries: 30, done: () => list.every((mo) => N.monthly[d.id]?.[mo.ym]) });
