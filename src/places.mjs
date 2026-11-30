@@ -1,5 +1,5 @@
 // The places a traveller can tap to build a route on the map: Pinroute's curated places where it has them
-// (Thailand), the cities with scheduled flights elsewhere, and the places Claude suggested for the trip
+// (Thailand, Japan's sights), the cities with scheduled flights elsewhere, and the places Claude suggested for the trip
 // (save_route_ideas). One pin per place: a stop already on the route, or a place Claude named, wins over a city
 // close to it.
 import { countryOf, countryName, countryCities, curatedPlaces, km } from './geo.mjs';

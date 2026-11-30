@@ -1,18 +1,19 @@
 // Building a trip's route on the map: tap a place to add it as a stop where it fits best, tap a stop to pick it, then
 // set its nights, move it or take it out. The legs between the stops draw themselves as the route changes, each as
 // what Pinroute would make it (a flight when the hop is long and has airports at both ends, a ferry to or from an
-// island, else the road). The pins are Pinroute's own places where it has them, the cities with flights elsewhere,
+// island, a train on a fast rail network such as Japan's or Europe's, else the road). The pins are Pinroute's own places where it has them, the cities with flights elsewhere,
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
-import { Plane, Ship, Car, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
+import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
+import { hopMode } from '../src/hop.mjs';
 
 const B = { on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
-const MODE_IC = { flight: Plane, ferry: Ship, road: Car };
-const MODE_WORD = { flight: 'flight', ferry: 'ferry', road: 'road' };
+const MODE_IC = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
+const MODE_WORD = { flight: 'flight', ferry: 'ferry', train: 'train', road: 'road' };
 const rad = (d) => (d * Math.PI) / 180;
 const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2))];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
@@ -23,11 +24,7 @@ export function km(a, b) {
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(x)));
 }
 // What the server makes of a hop (legs() in src/trips.mjs), so a leg shows as soon as a stop is added
-export function modeOf(a, b) {
-  const d = km(a, b);
-  if (a.iata && b.iata && a.iata !== b.iata && (d == null || d >= 250)) return 'flight';
-  return a.island || b.island ? 'ferry' : 'road';
-}
+export const modeOf = (a, b) => hopMode(a, b, km(a, b));
 const same = (a, b) => a.place.toLowerCase() === b.name?.toLowerCase() || (has(a) && has(b) && km(a, b) < 12);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const nightsIn = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
@@ -192,7 +189,7 @@ const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return
 export function builderList() {
   const L = legsOf(B.stops), n = nightsIn(B.stops);
   const count = (m) => L.filter((l) => l.mode === m).length;
-  const kinds = [[count('flight'), 'flight'], [count('ferry'), 'ferry', 'ferries'], [count('road'), 'drive']].filter(([c]) => c).map(([c, one, many]) => plural(c, one, many));
+  const kinds = [[count('flight'), 'flight'], [count('train'), 'train'], [count('ferry'), 'ferry', 'ferries'], [count('road'), 'drive']].filter(([c]) => c).map(([c, one, many]) => plural(c, one, many));
   const diff = B.total != null ? n - B.total : 0;
   const rows = [];
   B.stops.forEach((x, i) => {
@@ -237,7 +234,7 @@ function stopRow(x, i) {
 }
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },
-    icon(MODE_IC[l.mode]), h('span', { text: `${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : 'Road'}${l.km != null ? ` · ${l.km.toLocaleString('en-GB')} km` : ''}` }));
+    icon(MODE_IC[l.mode]), h('span', { text: `${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road'}${l.km != null ? ` · ${l.km.toLocaleString('en-GB')} km` : ''}` }));
 }
 
 // A place that isn't a pin: typed, found among the pins or the cities with airports

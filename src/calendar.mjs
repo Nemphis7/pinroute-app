@@ -74,7 +74,7 @@ const countryOf = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.c
 const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
-const MODE = { flight: '✈️', ferry: '⛴️', road: '🚗' };
+const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 export function tripEvents(trip, picks = {}) {
@@ -144,7 +144,7 @@ export function tripEvents(trip, picks = {}) {
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
-    const what = l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : 'By road';
+    const what = l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
     const summary = `${MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,

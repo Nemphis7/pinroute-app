@@ -1,0 +1,35 @@
+// How a hop between two stops is travelled, worked out the same way on the server (legs() in trips.mjs) and on the
+// map builder, so a leg shows as soon as a stop is added. Shared, so it has no imports.
+//
+// A flight when the hop is long and has an airport at both ends; a ferry to or from an island; a train between two
+// places on the same fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to
+// about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); else the road.
+
+// Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
+const RAIL = {
+  jp: { in: [[31, 129.5, 45.6, 146]] },
+  kr: { in: [[34.6, 126, 38.4, 129.5]] },
+  tw: { in: [[22.5, 120, 25.3, 121.6]] },
+  eu: {
+    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
+    // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
+    out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4]],
+  },
+};
+const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
+const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
+// The rail network a place is on, or null
+export function railArea(p) {
+  if (!has(p) || p.island) return null;
+  for (const [id, r] of Object.entries(RAIL)) if (r.in.some((b) => inBox(p, b)) && !(r.out || []).some((b) => inBox(p, b))) return id;
+  return null;
+}
+export const RAIL_KM = 800;
+// flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
+export function hopMode(a, b, dist) {
+  const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  if (a.island || b.island) return fly ? 'flight' : 'ferry';
+  const rail = railArea(a);
+  if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
+  return fly ? 'flight' : 'road';
+}

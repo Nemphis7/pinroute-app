@@ -113,7 +113,11 @@ test('finds the best dates in the window live: spread over it, then around the c
   dealId = deals[0].id;
   const again = await call('scan_flight_deals', { country: 'Vietnam', dates: 1 });
   const kept = (await call('plan_new_trip', {})).structuredContent.deals['704'];
-  assert.ok(!kept.some((x) => x.id === dealId), 'a new scan replaces the fares from the same source in the same months');
+  const first = deals[0], on = (s) => (x) => x.from === s.from && x.to === s.to && x.depart === s.depart && x.return === s.return;
+  const redone = again.structuredContent.searched;
+  assert.equal(kept.some((x) => x.id === dealId), !redone.some((s) => on(s)(first)), 'a new scan keeps the fares for the dates it did not search again');
+  const before = new Set(deals.map((x) => x.id));
+  for (const s of redone) assert.ok(!kept.filter(on(s)).some((x) => before.has(x.id)), `the fares for ${s.depart} → ${s.return} are the new ones`);
   dealId = again.structuredContent.deals[0].id;
 });
 

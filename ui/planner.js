@@ -41,12 +41,12 @@ const tours = {};          // trip id|stop|place → { state, list, more, error,
 const fares = {};          // leg key → { state, fares, note, live, error, filter, sort, facets, calendar, compare }
 const rides = {};          // ground leg key → { state, sites, error }: where to book it, from find_transport
 
-const MODE = { flight: Plane, ferry: Ship, road: Car };
+const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car };
 const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive' };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
-const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : 'Road');
+const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
 const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
@@ -219,15 +219,22 @@ function nowAndNext() {
   const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
   if (!here) return null;
   const next = V.legs.find((l) => l.after === here.index);
-  const what = next ? `${next.mode === 'flight' ? 'flight' : next.mode === 'ferry' ? 'ferry' : 'drive'} to ${next.toName}, ${day(next.date)}` : null;
+  const what = next ? `${next.mode === 'flight' ? 'flight' : next.mode === 'ferry' ? 'ferry' : next.mode === 'train' ? 'train' : 'drive'} to ${next.toName}, ${day(next.date)}` : null;
   return `Today in ${here.place}${what ? ` · Next: ${what}` : ''}`;
 }
 
+// What the ground legs are, in a word: ferries and drives, trains, or trains and transfers
+const groundNoun = (tr) => {
+  const one = tr.length === 1, trains = tr.filter((l) => l.mode === 'train').length;
+  if (!trains) return one ? 'ferry or drive' : 'ferries and drives';
+  if (trains === tr.length) return one ? 'train' : 'trains';
+  return 'trains and transfers';
+};
 function tally() {
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
   const parts = [];
   if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
-  if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ferr${tr.length === 1 ? 'y or drive' : 'ies and drives'} booked`);
+  if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ${groundNoun(tr)} booked`);
   const cost = costLine(V);
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
 }
@@ -262,7 +269,7 @@ function progress() {
     h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs ready` })),
     h('span', { class: 'pchips' },
       fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen') : null,
-      tr.length ? chip(Ship, tr.filter(settled).length, tr.length, 'Ferries and drives booked') : null,
+      tr.length ? chip(tr.every((l) => l.mode === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, 'Trains, ferries and drives booked') : null,
       (V.stays || []).length ? chip(BedDouble, V.stays.filter((x) => x.chosen?.booked).length, V.stays.length, 'Hotels booked') : null,
       chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks'))];
 }
@@ -272,7 +279,7 @@ function nextTodo() {
   return V.legs.filter((l) => l.date >= t || t < V.trip.start).find((l) => !settled(l)) || null;
 }
 const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : 'Choose flight')
-  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : 'Find a bus or transfer');
+  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
   if (unplanned() && V.options?.length) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Shuffle)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
@@ -407,7 +414,7 @@ function planCallout() {
     h('p', { class: 'meta', text: `You land in ${V.stops[0].place} and fly home from ${V.stops.at(-1).place}. Claude suggests two or three routes in between, and you pick one on the map.` }),
     waiting.plan ? skeleton('Claude is planning; the route options appear here once saved.', 2) : null,
     answerBlock('plan', { poll: refresh }),
-    h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: !t, onclick: askPlan }, icon(Route), 'Ask Claude for route options'),
+    h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: !t, onclick: () => askPlan() }, icon(Route), 'Ask Claude for route options'),
       h('button', { id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), 'Pick stops on the map')));
 }
 // Building the route on the map (builder.js): the route list and the map make way for it until Done
@@ -417,11 +424,12 @@ function startBuilder() {
 }
 
 function askPlan(note = '') {
+  if (typeof note !== 'string') note = '';   // a handler passed straight to onclick would hand over the click event
   const t = V.trip.ticket, first = V.stops[0].place, last = V.stops.at(-1).place;
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
   const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = (V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '') + (note ? ` This time: "${note}".` : '');
   const booked = t.own ? ` My flights are booked: ${[t.out, t.back ? `home ${t.back}` : null].filter(Boolean).join('; ')} (local times). Plan the first and last day around them: how long the first day really is after landing, and leaving the last stop in time for the flight home.` : '';
-  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends with ${last} with 0 nights, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. If the trip really suits one place only, save that one with update_trip instead.`,
+  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.`,
     { poll: refresh, done: () => !!V.options?.length || V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
 }
 
@@ -432,7 +440,7 @@ const shownOption = () => V.options.find((o) => o.id === previewId) || V.options
 const chain = (o) => o.stops.filter((x, i) => x.nights > 0 || i === o.stops.length - 1).map((x) => x.place).join(' → ');
 const legCount = (o) => {
   const n = (m) => o.legs.filter((l) => l.kind !== 'out' && l.kind !== 'home' && l.mode === m).length;
-  return [[n('flight'), 'flight', 'flights'], [n('ferry'), 'ferry', 'ferries'], [n('road'), 'drive', 'drives']].filter(([k]) => k).map(([k, one, many]) => `${k} ${k === 1 ? one : many}`).join(' · ');
+  return [[n('flight'), 'flight', 'flights'], [n('train'), 'train', 'trains'], [n('ferry'), 'ferry', 'ferries'], [n('road'), 'drive', 'drives']].filter(([k]) => k).map(([k, one, many]) => `${k} ${k === 1 ? one : many}`).join(' · ');
 };
 function previewRoute(id) {
   previewId = id;
@@ -450,7 +458,7 @@ function redoEntry() {
 }
 function askRoutes(note = '') {
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
-  const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last with 0 nights, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set.` : '';
+  const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
   return ask('routes', `Suggest 2 or 3 other routes for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
     { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
 }
@@ -835,7 +843,7 @@ function skeleton(line, rows = 3) {
 }
 
 function legDetail(l) {
-  const what = l.mode === 'flight' ? `Flight · ${longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
+  const what = l.mode === 'flight' ? `Flight · ${longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
   const a = l.after >= 0 ? V.stops[l.after] : null, b = V.stops[l.after + 1] || null;
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
@@ -846,7 +854,22 @@ function legDetail(l) {
     h('div', { class: 'lh-text' },
       h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
-  ...(l.mode === 'flight' ? flightBlock(l) : transferBlock(l))];
+  l.tight ? tightNote(l) : null,
+  ...(l.mode === 'flight' ? flightBlock(l) : transferBlock(l))].filter(Boolean);
+}
+// The leg into the city the flight home leaves from is on the morning of that flight: offer to spend the last night
+// there instead, one night fewer at the stop before
+function tightNote(l) {
+  const a = V.stops[l.after], b = V.stops[l.after + 1];
+  const can = a && b && a.nights > 1;
+  return h('div', { class: 'note warn tight' },
+    `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
+    can ? h('button', { class: 'link', disabled: ui.busy, onclick: () => lastNightAt(a, b) }, `Move a night to ${b.place}`) : null);
+}
+function lastNightAt(a, b) {
+  const stops = V.stops.map((x) => ({ place: x.place, nights: x.index === a.index ? x.nights - 1 : x.index === b.index ? x.nights + 1 : x.nights,
+    ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) }));
+  return save('update_trip', { trip_id: V.trip.id, stops }, `the traveller moved a night from ${a.place} to ${b.place}, so the last night is in ${b.place} where the flight home leaves.`);
 }
 
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
@@ -955,7 +978,7 @@ function transferBlock(l) {
     r?.sites?.length ? h('div', { class: 'acts sites' },
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
     c || waiting[key] ? null : h('div', { class: 'acts' },
-      h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : 'Find buses, trains and transfers'),
+      h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
       c ? null : bookedButton(l)),
     shop?.partner ? h('p', { class: 'small foot', text: `${shop.site} links carry Pinroute's partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.` }) : null,
   ].filter(Boolean);
@@ -1059,7 +1082,7 @@ const setNights = (x, n) => save('set_nights', { trip_id: V.trip.id, stop: x.ind
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }
-  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key });
+  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key });
   return r;
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too

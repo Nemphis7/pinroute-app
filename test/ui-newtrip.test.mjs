@@ -213,7 +213,8 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.match(await frame().locator('.ticket').textContent(), /In the return fare/);
   await frame().getByRole('button', { name: 'Ask Claude for route options' }).click();
   await page.waitForFunction(() => /^Plan the route for my Pinroute trip/.test(window.__messages.at(-1).content[0].text));
-  assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*Suggest 2 or 3 routes.*suggest_routes.*keeps Bangkok first and ends with Bangkok with 0 nights, uses all 14 nights`));
+  assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*Suggest 2 or 3 routes.*suggest_routes.*keeps Bangkok first and ends in Bangkok, uses all 14 nights.*end with a stay of a night or more in Bangkok.*plan the train, not a flight`));
+  assert.doesNotMatch(await lastMessage(), /\[object /, 'the click event never ends up in the message');
   const bad = await client.callTool({ name: 'suggest_routes', arguments: { trip_id: trip.id, options: [{ name: 'Short', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Bangkok', nights: 0 }] }, { name: 'Also short', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Bangkok', nights: 0 }] }] } });
   assert.match(bad.content[0].text, /"Short" has 3 nights; the trip's flights leave room for 14/);
   await client.callTool({ name: 'suggest_routes', arguments: { trip_id: trip.id, options: [
