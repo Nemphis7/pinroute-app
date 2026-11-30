@@ -1,0 +1,50 @@
+# After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
+# The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
+# Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
+# variable (Settings > Variables > Actions): PROD_URL; without it the Railway address below is used.
+name: Deploy check
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'listing/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-check
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BASE: ${{ vars.PROD_URL || 'https://pinroute-app-production.up.railway.app' }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Address is set
+        run: |
+          case "$BASE" in https://*) ;; *) echo "::error::Set the repository variable PROD_URL to the live address, starting with https://"; exit 1;; esac
+          echo "BASE=${BASE%/}" >> "$GITHUB_ENV"
+      - name: Wait for this build to be live
+        run: |
+          want="Build ${SHA:0:7}"
+          for i in $(seq 1 40); do
+            body=$(curl -fsS --max-time 10 "$BASE/" 2>/dev/null || true)
+            if echo "$body" | grep -q "$want"; then echo "Live: $want"; exit 0; fi
+            echo "Waiting ($i/40): $(echo "$body" | head -1)"; sleep 15
+          done
+          echo "::error::$want never came up at $BASE (deploy failed, crashed or is still building)"; exit 1
+      - name: Status and public pages
+        run: |
+          for p in / /help /privacy /terms; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
+            [ "$code" = 200 ] || { echo "::error::$p answered $code"; exit 1; }
+          done
+      - name: MCP endpoint lists its tools
+        run: |
+          H=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+          init=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}')
+          echo "$init" | grep -q '"serverInfo"' || { echo "::error::initialize failed: $init"; exit 1; }
+          tools=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+          n=$(echo "$tools" | sed -n 's/^data: //p;/^{/p' | jq -s '[.[].result.tools // [] | length] | add // 0'); echo "tools: $n"
+          [ "$n" -ge 10 ] || { echo "::error::only $n tools listed"; exit 1; }
