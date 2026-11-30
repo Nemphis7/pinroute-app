@@ -10,7 +10,7 @@ import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn } from './auth.mjs';
 import { helpPage, privacyPage, termsPage, ICON_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
@@ -130,6 +130,17 @@ export function createApp(env = process.env) {
   return { app, path, auth };
 }
 
+// MOVE_ACCOUNT=<old id>:<new id> moves one person's saved trips to their new account id when the sign-in service
+// changes (for example from WorkOS Staging to Production). Runs at start; running it again moves nothing more.
+// Remove it once the log says it moved.
+export function moveAccount(env = process.env, log = console) {
+  const m = /^\s*([^:\s]+)\s*:\s*([^:\s]+)\s*$/.exec(env.MOVE_ACCOUNT || '');
+  if (!m) { if (env.MOVE_ACCOUNT) log.error('MOVE_ACCOUNT should be <old account id>:<new account id>; nothing moved.'); return null; }
+  const moved = moveOwner(m[1], m[2]);
+  log.log(`MOVE_ACCOUNT: moved ${moved.trips} trips, ${moved.picks} places of picks, ${moved.drafts} drafts and ${moved.answers} answers to the new account. Remove MOVE_ACCOUNT now.`);
+  return moved;
+}
+
 export function start({ port = Number(process.env.PORT ?? 3000), host = defaultHost(process.env) } = {}) {
   const { app, path, auth } = createApp({ ...process.env, HOST: host });
   return new Promise((resolve, reject) => {
@@ -143,6 +154,7 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
+  moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();
   start().then(({ shown, auth }) => console.log(`Pinroute MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))

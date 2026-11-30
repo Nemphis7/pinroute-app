@@ -44,6 +44,19 @@ test('hands the trips saved before sign-in to the first signed-in person with no
   assert.deepEqual(out, { moved: 1, again: 0, dev: ['trp_a'], picks: 1, local: 0 });
 });
 
+test('moves one account\'s trips, picks and draft to a new account id, and nobody else\'s', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-move-'));
+  const out = run(dir, `
+    s.putTrip('user_old', { id: 'trp_o', name: 'Japan', start: '2027-04-01', adults: 2, stops: [] });
+    s.putTrip('user_ben', { id: 'trp_b', name: 'Ben', start: '2027-04-01', adults: 1, stops: [] });
+    s.mergePicks('user_old', 'Kyoto', [{ name: 'Nishiki', kind: 'food', why: 'x', source_url: 'https://example.com' }]);
+    s.updateDraft('user_old', (d) => ({ ...d, wishes: 'Japan in April' }), () => ({}));
+    const moved = s.moveOwner('user_old', 'user_new');
+    return { moved, again: s.moveOwner('user_old', 'user_new').trips, mine: s.listTrips('user_new').map((t) => t.id), ben: s.listTrips('user_ben').length,
+      picks: s.getPicks('user_new', 'Kyoto').length, wishes: s.getDraft('user_new')?.wishes, old: s.listTrips('user_old').length, local: s.moveOwner('user_ben', s.LOCAL).trips };`);
+  assert.deepEqual(out, { moved: { trips: 1, picks: 1, drafts: 1, answers: 0 }, again: 0, mine: ['trp_o'], ben: 1, picks: 1, wishes: 'Japan in April', old: 0, local: 0 });
+});
+
 test('counts searches per owner and day', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-use-'));
   assert.deepEqual(run(dir, `s.bumpUsage('ana', 'search'); s.bumpUsage('ana', 'search'); s.bumpUsage('ben', 'search');

@@ -59,3 +59,13 @@ test('the limiter counts per key and starts again each minute', () => {
   t = 60_000;
   assert.equal(hit('a'), 0);
 });
+
+test('MOVE_ACCOUNT moves only when written as <old id>:<new id>', async () => {
+  const { moveAccount } = await import('../src/server.mjs');
+  const logs = [];
+  const log = { log: (m) => logs.push(m), error: (m) => logs.push(m) };
+  assert.equal(moveAccount({}, log), null);
+  assert.equal(moveAccount({ MOVE_ACCOUNT: 'just-one-id' }, log), null);
+  assert.deepEqual(moveAccount({ MOVE_ACCOUNT: 'user_nobody:user_someone' }, log), { trips: 0, picks: 0, drafts: 0, answers: 0 });
+  assert.match(logs.at(-1), /Remove MOVE_ACCOUNT/);
+});
