@@ -6,6 +6,7 @@ import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
 import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.js';
 import { openEdit, openDelete } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
+import { saveRow } from './account.js';
 import { destById } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
@@ -61,6 +62,7 @@ export function homeScreen() {
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
           way('when', CalendarDays, 'I know when', 'When → Where → Flights'),
           way('where', Globe, 'I know where', 'Country → Best time → Flights')))),
+    saveRow(v.account),
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),
       h('div', { class: 'resume-t' }, h('b', { text: d.country ? `New trip: ${d.country}` : 'New trip in progress' }),

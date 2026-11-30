@@ -11,6 +11,7 @@ import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, n
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
+import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
@@ -176,7 +177,7 @@ function renderTrip(L) {
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   $('strip').replaceChildren(strip());
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
@@ -194,7 +195,7 @@ function renderTrip(L) {
       settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id] })) : [], onGhost: previewRoute });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
   } else if (L !== 'card') {
-    $('list').replaceChildren(...listView());
+    $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
     const det = $('detail'), key = JSON.stringify(sel);
     det.replaceChildren(...detailView());
     updateStage({ V, M: MAP, sel: sel?.kind === 'budget' ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });

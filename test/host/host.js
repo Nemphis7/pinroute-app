@@ -11,7 +11,7 @@ window.__messages = []; window.__links = []; window.__context = []; window.__mod
 window.startHost = async (mcpUrl, args, theme = 'light', opts = {}) => {
   const inline = opts.inline || [760, 1500], full = opts.full || [1100, 760];
   const client = new Client({ name: 'test-host', version: '1.0.0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(mcpUrl), opts.token ? { requestInit: { headers: { Authorization: `Bearer ${opts.token}` } } } : undefined));
   const res = await client.readResource({ uri: 'ui://pinroute/planner' });
 
   const iframe = document.createElement('iframe');
