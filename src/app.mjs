@@ -151,7 +151,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       outings,
       budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults, target: trip.budget || null }),
       picks,
-      flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env) },
+      // sites: the flight-search connectors the traveller picked on the new-trip planner, for a leg's Find flights to ask Claude
+      flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env),
+        sites: (store.getDraft(owner)?.sites || []).filter((id) => CONNECTOR_IDS.includes(id)) },
       hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
       transport: { partnerLinks: transport.linksOn(env) },
       activities: { on: acts.configured(env), partnerLinks: tp.linksOn(env) },
@@ -203,7 +205,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
     const dr = store.getDraft(owner);
-    const draft = dr ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults,
+    const draft = dr && !dr.made ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults,
       country: dr.country ? destById(dr.country)?.name || null : null, compare: (dr.compare || []).map((id) => destById(id)?.name).filter(Boolean),
       deals: Object.values(dr.deals || {}).reduce((n, l) => n + l.length, 0), updated: dr.updated } : null;
     const lines = [`Pinroute: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
@@ -810,6 +812,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     compare: z.array(z.string().min(2).max(60)).max(8).optional().describe('Countries to compare flights for'),
     country: z.string().min(2).max(60).optional().describe('The country, when the traveller knows where to go'),
     reset: z.boolean().optional().describe('Start a new draft, keeping only the departure airports and travellers'),
+    fresh: z.boolean().optional().describe('Start a new draft only when the current one has already become a trip (the planner\'s New trip button); otherwise carry on with it'),
     wishes: z.string().max(500).optional().describe('What the traveller has in mind, in their own words; empty to clear'),
     focus: z.array(z.object({
       country: z.string().min(2).max(60),
@@ -838,7 +841,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }));
 
   async function saveDraft(a) {
-    const changes = Object.keys(a).filter((k) => a[k] !== undefined);
+    const changes = Object.keys(a).filter((k) => a[k] !== undefined && !(k === 'fresh' && !draftOf().made));
     if (!changes.length) return draftResult(draftOf());
     if (a.free_from && a.free_from < earliest()) return fail(`${a.free_from} has already passed; the window has to start today or later.`);
     const homes = a.home_airports?.map((c) => c.toUpperCase());
@@ -860,7 +863,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     }
     let bad = null;
     const dr = store.updateDraft(owner, (cur) => {
-      let d = a.reset ? { ...freshDraft(), homes: cur.homes?.length ? cur.homes : freshDraft().homes, adults: cur.adults || 2, sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {} } : { ...freshDraft(), ...cur };
+      // A draft that became a trip starts over for the next one; the fares of the trip's country stay, so the trip's
+      // Change flights can still offer them
+      const restart = a.reset || (a.fresh && cur.made);
+      const kept = cur.made?.country && cur.deals?.[cur.made.country] ? { [cur.made.country]: cur.deals[cur.made.country] } : {};
+      let d = restart ? { ...freshDraft(), homes: cur.homes?.length ? cur.homes : freshDraft().homes, adults: cur.adults || 2, sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept } : { ...freshDraft(), ...cur };
       const fromWords = d.way === 'prompt' && !a.way && !a.step;
       if (a.free_from || a.free_until) d.datesSet = true;
       if (a.free_from) { d.from = a.free_from; if (!a.free_until && d.until <= d.from) d.until = addDays(d.from, Math.max(d.maxNights, 7)); }
@@ -1314,6 +1321,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
       country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
+    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${diffDays(x.depart, x.return)} nights, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it.`);
   }));
 
@@ -1472,7 +1480,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
       country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
-    if (store.getDraft(owner)) store.updateDraft(owner, (cur) => ({ ...cur, booked: { trip: saved.id, at: new Date().toISOString() } }), freshDraft);
+    if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${fit.total} nights, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.`);
   }));
 

@@ -1528,3 +1528,4 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .kept-tours { display: grid; gap: var(--s-2); }
 @media (max-width: 480px) { .bprice { min-width: 0; } }
 .bprice:empty { display: none; }
+.acts .leg-sites { flex-basis: 100%; margin: 0; }
