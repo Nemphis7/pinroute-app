@@ -3,12 +3,14 @@
 //   for it and the local picks there
 // - each flight, ferry and drive: at its times when the chosen flight (or the leg's note) has them, else all day
 // - each kept tour or activity that has a date
-// Times are "floating": 21:10 is 21:10 wherever the phone is, which is how tickets give them (local at each airport).
+// A flight between two airports whose time zones are known is set in UTC (tz.mjs); every other time is "floating": 21:10 is 21:10
+// wherever the phone is, which is how tickets give them (local at each airport).
 // A trip gets a secret link (calendar_link): calendar apps subscribe to it and pick up changes by themselves.
 import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { zoneOf, utcFrom } from './tz.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -142,10 +144,19 @@ export function tripEvents(trip, picks = {}) {
         let arrDay = day;
         if (t.plus != null) arrDay = addDays(day, t.plus);
         else if (l.kind === 'out' && trip.ticket?.arrive && trip.ticket.arrive > day) arrDay = trip.ticket.arrive;
-        else if (arrMin <= depMin) arrDay = addDays(day, 1);
+        else {
+          // With both zones known the next day is when the landing would not be after the take-off; else the wall clocks guess
+          const zs = l.mode === 'flight' ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : [];
+          const a = zs[0] && zs[1] ? [utcFrom(at(day, t.dep), zs[0]), utcFrom(at(day, t.arr), zs[1])] : null;
+          if (a && a[0] && a[1]) { if (a[1] <= a[0]) arrDay = addDays(day, 1); } else if (arrMin <= depMin) arrDay = addDays(day, 1);
+        }
         fin = at(arrDay, t.arr);
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
+    // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
+    const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;
+    const utc = zf && zf[0] && zf[1] && start && fin ? [utcFrom(start, zf[0]), utcFrom(fin, zf[1])] : null;
+    if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride];
     const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
@@ -154,7 +165,7 @@ export function tripEvents(trip, picks = {}) {
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
       mark.booked ? `Booked${mark.note ? `: ${mark.note}` : ''}` : mark.note ? mark.note : l.mode === 'flight' || chosen ? 'Not booked yet.' : null,
-      t ? 'Times are local at each end.' : null,
+      t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
       chosen?.link ? chosen.link : null,
     ].filter(Boolean).join('\n');
     list.push({

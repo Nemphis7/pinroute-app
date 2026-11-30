@@ -1,4 +1,5 @@
 // Flights the traveller booked themselves: a new trip from them, a trip fitted to them, one leg booked, the calendar.
+import { utcFrom } from '../src/tz.mjs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
@@ -43,8 +44,8 @@ test('the calendar has the booked flights at their times', async () => {
   const r = await call('calendar_link', { trip_id: tripId });
   assert.ok(!r.isError, r.content?.[0]?.text);
   const ics = (await (await fetch(r.structuredContent.links.ics.replace('https://pinroute.example', srv.base))).text()).replace(/\r\n /g, '');
-  assert.match(ics, new RegExp(`DTSTART:${OUT.replace(/-/g, '')}T211000`));
-  assert.match(ics, new RegExp(`DTEND:${addDays(OUT, 1).replace(/-/g, '')}T134000`));
+  assert.match(ics, new RegExp(`DTSTART:${utcFrom(`${OUT.replace(/-/g, '')}T211000`, 'Europe/Berlin')}`));
+  assert.match(ics, new RegExp(`DTEND:${utcFrom(`${addDays(OUT, 1).replace(/-/g, '')}T134000`, 'Asia/Ho_Chi_Minh')}`));
 });
 
 test('a later flight home moves the end; the flight out stays booked', async () => {
