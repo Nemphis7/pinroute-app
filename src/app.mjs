@@ -328,7 +328,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       name: z.string().min(1).max(80),
       start: DATE.describe('Date of the first night'),
       adults: z.number().int().min(1).max(9),
-      home_airport: IATA.optional().describe('Where the traveller flies from and back to. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich): the trip then has no flights to and from home'),
+      children: AGES.optional().describe('The ages of the children travelling, one each (they are not counted in adults)'),
       home_airport: IATA.optional().describe('Where the traveller flies from and back to. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights'),
       stops: z.array(stopSchema).min(1).max(20),
       budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
