@@ -120,7 +120,7 @@ test('marks the flight booked, then removes it', { skip }, async () => {
   assert.match(await leg(KBV_BKK).textContent(), /To choose/);
 });
 
-test('a flight leg has one Find flights button, which searches with Pinroute only', { skip }, async () => {
+test('a flight leg has one Find flights button: Pinroute searches and Claude searches the flight sites too', { skip }, async () => {
   await leg(OUT).click();
   const acts = await frame().locator('.detail .acts').first().locator('button').allTextContents();
   assert.deepEqual(acts.map((t) => t.trim()), ['Find flights']);
@@ -128,7 +128,12 @@ test('a flight leg has one Find flights button, which searches with Pinroute onl
   const before = await page.evaluate(() => window.__messages.length);
   await frame().getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.fare').first().waitFor();
-  assert.equal(await page.evaluate(() => window.__messages.length), before, 'no message to Claude: the search is Pinroute\'s own');
+  await page.waitForFunction((n) => window.__messages.length > n, before);
+  const msg = await lastMessage();
+  assert.match(msg, /^Find flights from Frankfurt.*\(FRA\) to .*\(BKK\)/);
+  assert.match(msg, /flight-search connectors I have in Claude \(Kiwi\.com, Expedia, eDreams or lastminute\.com, whichever are connected\); Pinroute's own airline search already runs/);
+  assert.match(msg, new RegExp(`choose_flight \\(trip_id "${tripId}", leg_key "${OUT.replaceAll('|', '\\|')}"`));
+  assert.match(await frame().locator('.leg-sites').textContent(), /Claude is also searching your flight sites/);
 });
 
 test('asks Claude for local picks and shows them once saved', { skip }, async () => {

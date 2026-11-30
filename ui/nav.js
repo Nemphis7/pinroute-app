@@ -55,7 +55,8 @@ function places(where, tripName, tripId, phone) {
     icon(ic), h('span', { class: 'tab-l', text: label }), extra['aria-haspopup'] && !phone ? icon(ChevronDown) : null);
   return [
     tab('home', House, 'Home', () => goPlace('open_planner', {})),
-    tab('new', Plus, 'New trip', () => goPlace('plan_new_trip', {})),
+    // A draft that already became a trip starts over (fresh), so New trip never reopens the last trip's fares
+    tab('new', Plus, 'New trip', () => goPlace('plan_new_trip', { fresh: true })),
     h('div', { class: 'trips-wrap' },
       tab('trip', Luggage, where === 'trip' && tripName && !phone ? tripName : 'Trips', toggleTrips,
         { id: 'trips-tab', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), 'aria-controls': 'trips-menu', title: where === 'trip' ? tripName : 'Your trips' }),

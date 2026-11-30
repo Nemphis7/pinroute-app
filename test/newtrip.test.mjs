@@ -193,6 +193,22 @@ test('starts a trip from a fare: from landing to the flight home, with the fare 
   assert.match((await call('start_trip_from_flight', { deal_id: 'dl_nope' })).content[0].text, /No fare with id dl_nope/);
 });
 
+test('New trip after a trip was started from a fare starts fresh, and the trip keeps its fares to change to', async () => {
+  const before = (await call('plan_new_trip', {})).structuredContent;
+  assert.equal(before.draft.step, 'flights', 'the draft that became a trip is still there for Back and Change flights');
+  assert.equal((await call('open_planner', {})).structuredContent.draft, null, 'Home no longer offers to continue it');
+  const fresh = (await call('plan_new_trip', { fresh: true })).structuredContent;
+  assert.equal(fresh.draft.step, 'prompt');
+  assert.deepEqual([fresh.draft.country, fresh.draft.compare, fresh.draft.wishes], [null, [], '']);
+  assert.deepEqual(fresh.draft.homes, before.draft.homes, 'the departure airports stay');
+  assert.deepEqual(Object.keys(fresh.deals), ['704'], 'only the started trip\'s country keeps its fares');
+  assert.ok(fresh.deals['704'].some((x) => x.id === dealId));
+  // A draft that is not a trip yet carries on
+  await call('plan_new_trip', { compare: ['Peru'], step: 'flights' });
+  const again = (await call('plan_new_trip', { fresh: true })).structuredContent;
+  assert.deepEqual([again.draft.step, again.draft.compare], ['flights', ['604']]);
+});
+
 test('plans the route anywhere: stops by coordinates get their nearest airport, islands their ferries', async () => {
   const trips = (await call('list_trips')).structuredContent.trips;
   const id = trips[0].id;
@@ -219,8 +235,9 @@ test('the start screen lists the trips, the one under way first, and the draft',
   assert.equal(v.screen, 'home');
   assert.deepEqual(v.trips.map((t) => [t.name, t.state]).map(([n, s]) => `${n}:${s}`), ['Under way:now', `${v.trips[1].name}:ahead`, 'Last year:done']);
   assert.equal(v.trips[0].here, 'Koh Lanta');
-  assert.deepEqual(v.draft.compare, ['Vietnam', 'Sri Lanka', 'Mexico']);
-  assert.ok(v.draft.deals >= 3);
+  // The draft started over after the Vietnam trip (New trip, above) and compares Peru; the trip's fares stay with it
+  assert.deepEqual(v.draft.compare, ['Peru']);
+  assert.ok(v.draft.deals >= 1);
   assert.match(r.content[0].text, /Under way \(.*under way, today in Koh Lanta\)/);
 });
 
