@@ -38,7 +38,10 @@ export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360 } = {})
     else { w = long; h = Math.round(Math.min(long, Math.max(short, long / r + 2 * pad))); }
   }
   const proj = geoMercator().fitExtent([[pad, pad], [w - pad, h - pad]], { type: 'MultiPoint', coordinates: coords });
-  proj.clipExtent([[0, 0], [w, h]]);
+  // The planner's stage shows more than the frame: it fills a tall phone column or zooms out around a stop, so the land
+  // reaches well past the frame on every side; clipped at the frame it ended in straight edges in mid-continent
+  const over = Math.max(w, h) * 1.2;
+  proj.clipExtent([[-over, -over], [w + over, h + over]]);
   const round = (v) => Math.round(v * 10) / 10;
   const map = {
     w, h,

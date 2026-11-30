@@ -76,6 +76,8 @@ const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
+// The ride picked for a ground leg says how it really goes: a train picked on a leg Pinroute drew as a road is a train
+const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'] };
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 export function tripEvents(trip, picks = {}) {
@@ -145,8 +147,9 @@ export function tripEvents(trip, picks = {}) {
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
-    const what = l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
-    const summary = `${MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
+    const ride = l.mode !== 'flight' && RIDE[chosen?.ride];
+    const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
+    const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,

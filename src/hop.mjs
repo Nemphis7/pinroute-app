@@ -3,7 +3,8 @@
 //
 // A flight when the hop is long and has an airport at both ends; a ferry to or from an island; a train between two
 // places on the same fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to
-// about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); else the road.
+// about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a
+// place no road reaches (Aguas Calientes, below Machu Picchu); else the road.
 
 // Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
 const RAIL = {
@@ -24,11 +25,19 @@ export function railArea(p) {
   for (const [id, r] of Object.entries(RAIL)) if (r.in.some((b) => inBox(p, b)) && !(r.out || []).some((b) => inBox(p, b))) return id;
   return null;
 }
+// Places with no road in: the only way there is the train (Machu Picchu's town is reached from Ollantaytambo or Cusco)
+const RAIL_ONLY = [{ name: 'Aguas Calientes', lat: -13.155, lon: -72.525, km: 12 }];
+const near = (p, q, r) => {
+  const dLat = (q.lat - p.lat) * 111, dLon = (q.lon - p.lon) * 111 * Math.cos((p.lat * Math.PI) / 180);
+  return Math.hypot(dLat, dLon) <= r;
+};
+export const railOnly = (p) => has(p) && !p.island && RAIL_ONLY.some((q) => near(p, q, q.km));
 export const RAIL_KM = 800;
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
   if (a.island || b.island) return fly ? 'flight' : 'ferry';
+  if (!fly && (railOnly(a) || railOnly(b))) return 'train';
   const rail = railArea(a);
   if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
   return fly ? 'flight' : 'road';

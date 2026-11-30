@@ -189,7 +189,7 @@ export function fareNotes(d, x, wishes) {
   for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
   if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
   const exp = flightHours(x.km);
-  if (x.hours && exp && x.hours > exp * 1.3) notes.push(['warn', `${Math.round(x.hours)} h each way, ${Math.round(x.hours - exp)} h more than usual`]);
+  if (x.hours && exp && x.hours > exp * 1.3) notes.push(['warn', `Up to ${Math.round(x.hours)} h one way, ${Math.round(x.hours - exp)} h more than usual`]);
   return notes;
 }
 // What a fare is worth per person: its price, plus a checked bag it leaves out and the hours it adds to the usual

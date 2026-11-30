@@ -185,8 +185,10 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   await page.waitForFunction(() => window.__messages.length > 1);
   const key = (await server()).stays.find((x) => x.place === 'Koh Lanta').key;
   assert.ok((await lastMessage()).includes(`choose_stay (trip_id "${tripId}", stay_key "${key}")`));
-  assert.ok((await lastMessage()).includes(`hotel_link (trip_id "${tripId}")`), 'hotels come from Pinroute\'s own Booking.com search');
-  assert.match(await lastMessage(), /use only Pinroute's own tools and what you know, not other travel tools or booking sites/);
+  assert.ok((await lastMessage()).includes(`hotel_link (trip_id "${tripId}", stop `), 'the stop\'s Booking.com search comes with the answer');
+  assert.match(await lastMessage(), /hotel-search connector in Claude/, 'the traveller\'s own hotel connectors have the places and prices');
+  assert.match(await lastMessage(), /For flights, tours and getting between places, use only Pinroute's own tools/);
+  assert.doesNotMatch(await lastMessage(), /cleanliness and quiet/, 'reviews are pointed at only for what the traveller asked');
   await client.callTool({ name: 'choose_stay', arguments: { trip_id: tripId, stay_key: key, name: 'Lanta Sand Resort', price: 240, currency: 'EUR', source: 'Booking.com', link: 'https://www.booking.com/hotel/th/lanta-sand.html' } });
   await stay.getByRole('button', { name: 'Refresh' }).click();
   await stay.locator('.stay-ticket', { hasText: 'Lanta Sand Resort' }).waitFor();

@@ -21,7 +21,7 @@ export function stageEl() {
   S.play = h('button', { class: 'stage-btn', title: 'Play your trip', 'aria-label': 'Play your trip', onclick: () => (S.playing ? stopPlay() : playTrip()) }, icon(Play), h('span', { text: 'Play your trip' }));
   S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); flyTo(fullBox()); } }, icon(Expand));
   S.wrap = h('div', { class: 'stage-map' });
-  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, h('div', { class: 'stage-ctl' }, S.play, S.fit), S.cap, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()));
+  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit), S.cap);
   S.wrap.addEventListener('pointerdown', () => stopPlay());
   window.addEventListener('resize', () => { if (S.svg && S.target) flyTo(S.target, 0); });
   return S.el;
