@@ -6,7 +6,7 @@ import { Wallet, Plane, Ship, BedDouble, Ticket, Check, ExternalLink, Plus, Chev
 import { h, icon, day, money } from './dom.js';
 import { ui, render } from './core.js';
 
-const KIND = { flight: ['Flights', Plane], transfer: ['Ferries, buses and drives', Ship], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
+const KIND = { flight: ['Flights', Plane], transfer: ['Getting around', Ship], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
 
 // What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place }
@@ -63,6 +63,16 @@ export function bookingInfo(key, item, onSave) {
 // "Booking reference X" / "Confirmation X" in a saved note → X
 export const refOf = (note) => (/^(?:Booking reference|Confirmation)\s+(.+)$/i.exec(String(note || '').trim()) || [])[1] || null;
 
+// A trip priced in two currencies: one headline with both sums, and under it what each currency pays for, so
+// "€2,610 + US$9,560" reads as flights in euros and the rest in dollars rather than two rival totals
+const PART = { flights: 'flights', transfers: 'getting around', hotels: 'hotels', activities: 'activities' };
+function mixedTotals(b) {
+  return h('div', { class: 'btotals mixed' },
+    h('b', { class: 'bmix', text: b.totals.map((t) => money(t.total, t.currency)).join(' + ') }),
+    b.totals.map((t) => h('span', { class: 'small', text: [`${money(t.total, t.currency)} for ${Object.keys(PART).filter((k) => t[k]).map((k) => PART[k]).join(', ') || 'the trip'}`,
+      b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : null].filter(Boolean).join(' · ') })));
+}
+
 // ---------------------------------------------------------------- the budget screen
 // ctx: { save(name, args, told), pick(sel), tripId }
 export function budgetDetail(V, ctx) {
@@ -73,7 +83,7 @@ export function budgetDetail(V, ctx) {
   const openN = (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
   const head = h('div', { class: 'dhead budget-head' },
     h('span', { class: 'eyebrow', text: 'Budget & bookings' }),
-    b.totals.length
+    b.totals.length > 1 ? mixedTotals(b) : b.totals.length
       ? h('div', { class: 'btotals' }, b.totals.map((t) => h('div', { class: 'btotal' },
         h('b', { text: money(t.total, t.currency) }),
         h('span', { class: 'small', text: [b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : 'nothing booked yet', t.toPay > 0 && t.booked ? `${money(t.toPay, t.currency)} still to book` : null].filter(Boolean).join(' · ') }))))

@@ -227,9 +227,12 @@ function numInput(id, value, min, max, onSet, extra = {}) {
 }
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
+// The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
 function lengthChips() {
+  const own = !LENGTHS.some(([a, b]) => N.d.minNights === a && N.d.maxNights === b);
   return h('div', { class: 'chips' }, LENGTHS.map(([a, b, l]) => h('button', { class: 'chip', 'aria-pressed': String(N.d.minNights === a && N.d.maxNights === b),
-    onclick: () => save({ minNights: a, maxNights: b }) }, l, h('span', { class: 'num', text: `${a}–${b}` }))));
+    onclick: () => save({ minNights: a, maxNights: b }) }, l, h('span', { class: 'num', text: `${a}–${b}` }))),
+    own ? h('button', { class: 'chip', 'aria-pressed': 'true', onclick: () => {} }, 'Your own', h('span', { class: 'num', text: nightsRange() })) : null);
 }
 
 // ---------------------------------------------------------------- When
@@ -275,7 +278,7 @@ function fromField(p, { inline = false } = {}) {
     used.length ? h('div', { class: 'chips used' }, h('span', { class: 'small', text: N.homes.length ? 'Also flown from' : 'Flown from before' }),
       used.map((a) => h('button', { class: 'chip', onclick: () => addHome(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`))) : null,
     // Airports near the main one, often cheaper on a long flight: Find flights tries them too, and a tap adds one
-    near.length ? h('div', { class: 'chips used near' }, h('span', { class: 'small', text: 'Nearby, also searched' }),
+    near.length ? h('div', { class: 'chips used near' }, h('span', { class: 'small', text: 'Nearby, tap to search from here too' }),
       near.map((a) => h('button', { class: 'chip', title: `${a.city}, ${a.km} km from ${N.homes[0].city}: add as a departure airport`, onclick: () => addHome(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`, h('span', { class: 'num', text: ` ${a.km} km` })))) : null,
     N.homes.length || inline ? null : h('p', { class: 'small', text: 'Add an airport to see flight times and to search fares.' }));
 }
@@ -514,7 +517,7 @@ const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} 
 function fareFacts(d, x) {
   const notes = fareNotes(d, x, N.d.wishes);
   if (x.bags > 0) notes.unshift(['ok', `${plural(x.bags, 'checked bag')} each`]);
-  if (x.hours && !notes.some(([, t]) => / h each way/.test(t))) notes.push(['', `About ${Math.round(x.hours)} h each way`]);
+  if (x.hours && !notes.some(([, t]) => / h one way/.test(t))) notes.push(['', `Up to ${Math.round(x.hours)} h one way`]);
   return notes.length ? h('ul', { class: 'fc-notes' }, notes.map(([k, t]) => h('li', { class: `small ${k}`, text: t }))) : null;
 }
 function bestBanner(x) {
@@ -522,7 +525,7 @@ function bestBanner(x) {
   const notes = fareNotes(x.d, x.best, N.d.wishes).filter(([k]) => k === 'warn');
   return h('section', { class: 'banner art' },
     h('div', { class: 'hero-art' }, destArt(x.d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
-    h('p', { class: 'eyebrow', text: 'Best deal right now' }),
+    h('p', { class: 'eyebrow', text: dl?.[0] === 'dealx' ? 'Cheapest fare found' : 'Best deal right now' }),
     h('div', { class: 'bhead' }, h('h3', { text: `${x.d.name} from ${money(dealPP(x.best), x.best.currency)} per person` }), dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
     h('p', { class: 'meta', text: `${x.wished ? fareNotes(x.d, x.best, N.d.wishes).find(([k]) => k === 'ok')[1] : fitLabel(x.fit)[1]} · ${day(x.best.depart)} → ${day(x.best.return)} · ${x.best.from} → ${x.best.to} · ${x.best.airline} · via ${x.best.source}` }),
     notes.length ? h('p', { class: 'meta bnotes', text: notes.map(([, t]) => t).join(' · ') }) : null,

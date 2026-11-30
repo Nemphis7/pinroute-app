@@ -44,6 +44,8 @@ const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').ref
 const IATA = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter airport or city code');
 const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 
+// The draft's free days, as the traveller said them, or as Pinroute's placeholder until they say when
+const freeText = (dr) => (dr.datesSet === false ? `no dates from the traveller yet (Pinroute's placeholder window ${dr.from} to ${dr.until}; ask them when they can travel before relying on it)` : `free ${dr.from} to ${dr.until}`);
 const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
@@ -66,6 +68,14 @@ export function tightNote(v) {
   if (!l) return '';
   const prev = v.stops[l.after];
   return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${l.date}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
+}
+
+// Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
+export function accessNote(v) {
+  const list = v.legs.flatMap((l) => (l.access || []).map((x) => (x.side === 'from'
+    ? `${x.place} → ${x.city} airport (${x.code}) by ${x.by}${x.km ? `, about ${x.km} km` : ''}, before the flight on ${l.date}`
+    : `${x.city} airport (${x.code}) → ${x.place} by ${x.by}${x.km ? `, about ${x.km} km` : ''}, after the flight on ${l.date}`)));
+  return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.` : '';
 }
 
 // What a change of dates left behind: flights and hotels saved for the old dates, so Claude can say what to pick again.
@@ -151,7 +161,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       const chosen = choices[l.key] || null;
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
       const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key);
-      return { ...l, chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
+      // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
+      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date ? trip.ticket.depart : null;
+      return { ...l, ...(leaves && { leaves }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;
     const stayList = hotels.stays(trip, env), outings = costs.outings(trip);
@@ -202,8 +214,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   // The map goes in _meta: the planner draws it, the model never needs the coastline
   const viewResult = (trip, line) => {
     const v = tripView(trip);
-    const opts = v.options.length ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.` : '';
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v)) + tightNote(v) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    // The options in full while the traveller compares them or when the trip is shown; once one is the route, a name each
+    const chosen = v.options.some((o) => o.current);
+    const opts = !v.options.length ? '' : line == null || !chosen
+      ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
+      : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -219,12 +235,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
     const dr = store.getDraft(owner);
-    const draft = dr && !dr.made ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults,
+    const draft = dr && !dr.made ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults,
       country: dr.country ? destById(dr.country)?.name || null : null, compare: (dr.compare || []).map((id) => destById(id)?.name).filter(Boolean),
       deals: Object.values(dr.deals || {}).reduce((n, l) => n + l.length, 0), updated: dr.updated } : null;
     const lines = [`Pinroute: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
       ...trips.slice(0, 8).map((t) => `${t.name} (${t.start} to ${t.end}${t.state === 'now' ? `, under way${t.here ? `, today in ${t.here}` : ''}` : t.state === 'done' ? ', done' : ''}): ${t.id}`),
-      draft ? `New-trip draft: free ${draft.from} to ${draft.until}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
+      draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
     return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft } };
   }
 
@@ -797,7 +813,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
-      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, budget: dr.budget,
+      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, budget: dr.budget,
         homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null,
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
@@ -818,7 +834,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
       line,
-      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): free ${dr.from} to ${dr.until}, ${dr.minNights}–${dr.maxNights} nights, ${dr.adults} adult${dr.adults === 1 ? '' : 's'}${dr.budget ? `, budget ${eur(dr.budget)}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
+      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${dr.minNights}–${dr.maxNights} nights, ${dr.adults} adult${dr.adults === 1 ? '' : 's'}${dr.budget ? `, budget ${eur(dr.budget)}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
       ...Object.entries(dr.focus || {}).flatMap(([id, f]) => [`Focus for ${name(id)}: ${f.area} (fares to ${f.airports.join(', ')}).`, nearbyLine(f)]),

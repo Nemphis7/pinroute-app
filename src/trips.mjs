@@ -1,6 +1,6 @@
 // Dates and legs of a trip, worked out the same way Pinroute does.
 import { airport, km } from './geo.mjs';
-import { hopMode } from './hop.mjs';
+import { hopMode, railOnly } from './hop.mjs';
 
 export const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -25,22 +25,37 @@ export function schedule(trip) {
 // A train, ferry or drive into the last stop on the day the flight home leaves (that stop has no nights), more than an hour's
 // travel away is marked `tight`: the trip there takes the morning of the flight, so the planner and Claude say so.
 export const TIGHT_KM = 80;
+// A flight from or to a stop far from its airport (Paracas uses Lima's, 230 km away) or one no road reaches: the ride
+// between the stop and the airport, on the day of the flight, so the planner and Claude don't hide it behind "Fly".
+export const ACCESS_KM = 60;
+function access(stop, code, side) {
+  const ap = code && airport(code);
+  if (!stop || !ap || !Number.isFinite(stop.lat) || !Number.isFinite(ap.lat)) return null;
+  const d = km(stop, ap), rail = railOnly(stop);
+  if (!rail && (d == null || d < ACCESS_KM)) return null;
+  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), place: stop.place, code: ap.code, city: ap.city };
+}
+const withAccess = (leg, a, b) => {
+  const list = [access(a, leg.from, 'from'), access(b, leg.to, 'to')].filter(Boolean);
+  return list.length ? { ...leg, access: list } : leg;
+};
 export function legs(trip) {
   const rows = schedule(trip), out = [];
   const home = trip.home ? airport(trip.home) : null;
   if (home && rows[0]?.iata && rows[0].iata !== home.code) {
-    out.push({ key: `out|${home.code}|${rows[0].iata}|${trip.start}`, kind: 'out', mode: 'flight', after: -1, from: home.code, to: rows[0].iata, fromName: home.city, toName: rows[0].place, date: trip.start });
+    out.push(withAccess({ key: `out|${home.code}|${rows[0].iata}|${trip.start}`, kind: 'out', mode: 'flight', after: -1, from: home.code, to: rows[0].iata, fromName: home.city, toName: rows[0].place, date: trip.start }, null, rows[0]));
   }
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
     const mode = hopMode(a, b, dist);
     const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
-    out.push({ key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }) });
+    const leg = { key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }) };
+    out.push(mode === 'flight' ? withAccess(leg, a, b) : leg);
   }
   const last = rows[rows.length - 1];
   if (home && last?.iata && last.iata !== home.code) {
-    out.push({ key: `home|${last.iata}|${home.code}|${last.depart}`, kind: 'home', mode: 'flight', after: rows.length - 1, from: last.iata, to: home.code, fromName: last.place, toName: home.city, date: last.depart });
+    out.push(withAccess({ key: `home|${last.iata}|${home.code}|${last.depart}`, kind: 'home', mode: 'flight', after: rows.length - 1, from: last.iata, to: home.code, fromName: last.place, toName: home.city, date: last.depart }, last, null));
   }
   return out;
 }

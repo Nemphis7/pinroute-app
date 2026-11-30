@@ -10,10 +10,14 @@ import { scene } from './scene.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, planDays } from './days.js';
 
-export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other' };
-export const KIND_ICON = { food: Utensils, drink: Wine, beach: Umbrella, view: Mountain, activity: Compass, stay: BedDouble, shop: ShoppingBag, other: Sparkles };
-const SCENE = { food: 'city', drink: 'city', shop: 'city', stay: 'city', beach: 'beach', view: 'nature', activity: 'island', other: 'nature' };
-const SKY = { food: 'golden', drink: 'dusk', shop: 'morning', stay: 'golden', beach: 'tropic', view: 'dusk', activity: 'tropic', other: 'morning' };
+export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
+export const KIND_ICON = { food: Utensils, drink: Wine, beach: Umbrella, view: Mountain, activity: Compass, stay: BedDouble, shop: ShoppingBag, other: Sparkles, ticket: Ticket };
+const SCENE = { food: 'city', drink: 'city', shop: 'city', stay: 'city', beach: 'beach', view: 'nature', activity: 'nature', other: 'nature' };
+// An outing's picture from its own words: islands for the sea, streets for markets and tours of a town, hills otherwise,
+// so Rainbow Mountain gets mountains and not a palm tree
+const wordScene = (t) => (/island|snorkel|div(e|ing)|boat|kayak|beach|lagoon|reef|sail|ferry|isla/i.test(t) ? 'island'
+  : /market|city|town|old quarter|museum|food|cook|street|tasting|cathedral|plaza/i.test(t) ? 'city' : null);
+const SKY = { food: 'golden', drink: 'dusk', shop: 'morning', stay: 'golden', beach: 'tropic', view: 'dusk', activity: 'morning', other: 'morning' };
 
 const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
 const SLOT_ICON = { morning: Sunrise, afternoon: Sun, evening: Moon };
@@ -46,16 +50,21 @@ export function picksSection(x) {
   const t = C.tourState(x);
   const researching = waiting[`picks|${x.place}`];
   const nextStop = V.stops[x.index + 1]?.place || null;
-  const days = kept.length ? planDays(x, picks, { next: nextStop }) : null;
+  // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
+  const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart)));
+  const fixed = outings.filter((a) => a.date);
+  const days = kept.length || fixed.length ? planDays(x, picks, { next: nextStop, fixed }) : null;
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
   const plan = days ? daysBlock(x, days, kept) : kept.length && !x.nights ? keptList(x, kept) : null;
+  const undated = outings.filter((a) => !a.date || !days);
   return [
+    undated.length ? ticketsBlock(x, undated) : null,
     deckEl,
     !queue.length && picks.length && !researching ? doneBlock(x, kept, skipped) : null,
     !picks.length && !queue.length && !researching && t.state !== 'loading' ? h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h3', { text: `Things to do in ${x.place}` })),
       h('div', { class: 'empty-state' }, h('span', { class: 'kind-ic' }, icon(Sparkles)),
-        h('p', { class: 'meta', text: `Nothing here yet. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.on ? ', and Pinroute can find tours' : ''}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
+        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.on ? ', and Pinroute can find tours' : ''}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
       h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null)) : null,
     researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,
@@ -94,10 +103,12 @@ function deckBlock(x, queue, total) {
 function poster(it, w = 480, ht = 200) {
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
-      onerror: (e) => e.currentTarget.replaceWith(scene(it.name, 'island', { w, h: ht, sky: 'tropic' })) }));
+      onerror: (e) => e.currentTarget.replaceWith(scene(it.name, wordScene(it.name) || 'nature', { w, h: ht, sky: 'morning' })) }));
   }
   const kind = it.type === 'tour' ? 'activity' : it.p.kind;
-  return h('div', { class: 'poster' }, scene(it.name, SCENE[kind] || 'nature', { w, h: ht, sky: SKY[kind] }));
+  const words = `${it.name} ${it.p?.why || it.p?.note || ''}`;
+  const sc = kind === 'activity' || kind === 'other' ? wordScene(words) || SCENE[kind] : SCENE[kind] || 'nature';
+  return h('div', { class: 'poster' }, scene(it.name, sc, { w, h: ht, sky: sc === 'island' ? 'tropic' : SKY[kind] }));
 }
 
 function card(x, it, depth) {
@@ -304,7 +315,23 @@ function daysBlock(x, days, kept) {
             : h('span', { class: 'slot-free', text: d.open.includes(s) ? 'Free time' : '' }))))))));
 }
 
+// A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed
+function ticketItem(p) {
+  return h('div', { class: 'plan-item k-ticket' },
+    h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
+      h('span', { class: 'kind-ic' }, icon(Ticket)),
+      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
+        h('span', { class: 'kind', text: [p.time || null, p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null].filter(Boolean).join(' · ') })),
+      p.booked ? h('span', { class: 'tick-dot', title: 'Booked' }, icon(Check)) : null));
+}
+function ticketsBlock(x, list) {
+  return h('section', { class: 'block plan' },
+    h('div', { class: 'block-head' }, h('h3', { text: `Booked and planned in ${x.place}` })),
+    h('div', { class: 'slot-items' }, list.map((a) => ticketItem(a))));
+}
+
 function planItem(x, p, days, at) {
+  if (p.fixed) return ticketItem(p);
   const kind = KIND[p.kind] ? p.kind : 'other';
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;

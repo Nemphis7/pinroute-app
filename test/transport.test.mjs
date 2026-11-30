@@ -29,7 +29,7 @@ test('booking searches follow the part of the world: 12Go in Asia, Omio in Europ
   const europe = transport.searchSites({ from: 'Florence', to: 'Rome', date: '2027-05-02', adults: 1, country: 'Italy' });
   assert.deepEqual(europe.map((x) => x.site), ['Omio', 'Rome2Rio']);
   assert.equal(europe[0].url, 'https://www.omio.com/trains/florence/rome');
-  assert.deepEqual(transport.searchSites({ from: 'Cusco', to: 'Puno', date: '2027-05-02', country: 'Peru' }).map((x) => x.site), ['Rome2Rio']);
+  assert.deepEqual(transport.searchSites({ from: 'Cusco', to: 'Puno', date: '2027-05-02', country: 'Peru' }).map((x) => x.site), ['PeruRail', 'Busbud', 'Rome2Rio']);
 });
 
 test('finds where to book a ferry leg of a trip, for its day, as plain links until a program accepts Pinroute', async () => {

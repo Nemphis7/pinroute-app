@@ -103,8 +103,9 @@ test('activities: a kept tour added, booked with its confirmation, in the total'
   assert.match(await card.textContent(), /Khao Lak.*€190.*Booked.*Confirmation GYG-88A/);
   const a = (await server()).outings[0];
   assert.deepEqual([a.place, a.date, a.price, a.booked, a.confirmation], ['Khao Lak', day, 190, true, 'GYG-88A']);
-  assert.match(await d.locator('.btotal').first().textContent(), /€538.*€418 booked/);
-  assert.match(await d.locator('.btotal').nth(1).textContent(), /฿1,800|THB/);
+  // Two currencies: one headline with both, then what each pays for
+  assert.match(await d.locator('.bmix').textContent(), /€538 \+ (฿1,800|THB)/);
+  assert.match(await d.locator('.btotals.mixed .small').first().textContent(), /€538 for .*€418 booked/);
   await shot('budget-activities');
   await card.getByRole('button', { name: 'Remove' }).click();
   await d.locator('.kept-tours').waitFor();

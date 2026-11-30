@@ -229,12 +229,14 @@ function nowAndNext() {
   return `Today in ${here.place}${what ? ` · Next: ${what}` : ''}`;
 }
 
-// What the ground legs are, in a word: ferries and drives, trains, or trains and transfers
+// What the ground legs are, in words: "trains", "ferries and drives", "a train, a ferry and a drive". A ride picked
+// for a leg says what it really is (the train to Machu Picchu on a leg Pinroute drew as a road)
+const legKind = (l) => { const m = l.chosen?.ride || l.mode; return m === 'ferry' || m === 'speedboat' ? 'ferry' : m === 'train' ? 'train' : 'road'; };
 const groundNoun = (tr) => {
-  const one = tr.length === 1, trains = tr.filter((l) => l.mode === 'train').length;
-  if (!trains) return one ? 'ferry or drive' : 'ferries and drives';
-  if (trains === tr.length) return one ? 'train' : 'trains';
-  return 'trains and transfers';
+  const kinds = ['train', 'ferry', 'road'].filter((k) => tr.some((l) => legKind(l) === k));
+  const word = { train: ['train', 'trains'], ferry: ['ferry', 'ferries'], road: ['drive', 'drives'] };
+  if (tr.length === 1) return word[kinds[0]][0];
+  return listed(kinds.map((k) => word[k][1]));
 };
 function tally() {
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
@@ -264,19 +266,21 @@ const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!l.boo
 function progress() {
   const open = unplanned() ? 1 : 0;
   const ready = V.legs.filter(settled).length, legs = V.legs.length;
-  const done = ready, all = (legs + open) || 1, f = done / all;
+  // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
+  const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
+  const done = ready + slept, all = (legs + stays.length + open) || 1, f = done / all;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
   const chip = (ic, a, b, label) => h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` }));
   const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
-  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs ready` })),
+  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
+    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays ready` })),
     h('span', { class: 'pchips' },
       fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen') : null,
-      tr.length ? chip(tr.every((l) => l.mode === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, 'Trains, ferries and drives booked') : null,
-      (V.stays || []).length ? chip(BedDouble, V.stays.filter((x) => x.chosen?.booked).length, V.stays.length, 'Hotels booked') : null,
+      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`) : null,
+      stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen') : null,
       chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks'))];
 }
 // The next thing to settle, in travel order, from today on
@@ -670,14 +674,15 @@ function legState(l) {
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.date)}` : `${groundWord(l)} · ${day(l.date)}`);
+const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : `${groundWord(l)} · ${day(l.date)}`);
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = nextTodo()?.key === l.key;
   return h('li', { class: `rl rl-leg ${st.tone}${l.mode === 'flight' ? ' fly' : ''}${up ? ' up' : ''}` }, h('button', { class: `row leg${on ? ' sel' : ''}`, 'aria-current': on ? 'true' : null, 'data-leg': l.key, id: `row-leg-${l.key}`, onclick: () => pick({ kind: 'leg', key: l.key }),
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
-    h('span', { class: 'main' }, h('span', { text: legLine(l) })),
+    h('span', { class: 'main' }, h('span', { text: legLine(l) }),
+      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
     h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text)));
 }
@@ -725,7 +730,7 @@ function stopDetail(x) {
 
 // ---- tours and activities at a stop: found with Amadeus, booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
-initPicks({ view: () => V, render: () => render(), refresh, askPicks, findTours, skeleton, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 async function findTours(x) {
   const k = tourKey(x);
@@ -936,7 +941,7 @@ function skeleton(line, rows = 3) {
 }
 
 function legDetail(l) {
-  const what = l.mode === 'flight' ? `Flight · ${longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
+  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
   const a = l.after >= 0 ? V.stops[l.after] : null, b = V.stops[l.after + 1] || null;
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
@@ -948,7 +953,21 @@ function legDetail(l) {
       h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight ? tightNote(l) : null,
+  l.access ? accessNote(l) : null,
   ...(l.mode === 'flight' ? flightBlock(l) : transferBlock(l))].filter(Boolean);
+}
+// A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
+// A tour planned at that stop on the same day is named, since both rarely fit.
+const hours = (km, by) => { const hr = km / (by === 'train' ? 35 : 65); return hr < 1 ? 'about an hour' : `about ${Math.round(hr * 2) / 2} h`; };
+const accessText = (x) => (x.side === 'from'
+  ? `${x.place} has ${x.by === 'train' ? 'no road: the train to' : 'no airport of its own: the ride to'} ${x.city} (${x.code})${x.km ? `, ${x.km} km,` : ''} comes first, ${hours(x.km || 60, x.by)}.`
+  : `From ${x.city} (${x.code}) it is ${x.by === 'train' ? 'the train' : 'the road'} on to ${x.place}${x.km ? `, ${x.km} km` : ''}, ${hours(x.km || 60, x.by)}.`);
+function accessNote(l) {
+  const from = l.access.find((x) => x.side === 'from');
+  const clash = from ? (V.outings || []).filter((a) => a.place === from.place && a.date === l.date) : [];
+  return h('div', { class: 'note warn access' },
+    l.access.map(accessText).join(' '),
+    clash.length ? ` ${listed(clash.map((a) => `${a.name}${a.time ? ` at ${a.time}` : ''}`))} ${clash.length === 1 ? 'is' : 'are'} planned in ${from.place} the same day: leave time for both, or take a later flight.` : '');
 }
 // The leg into the city the flight home leaves from is on the morning of that flight: offer to spend the last night
 // there instead, one night fewer at the stop before
@@ -1133,7 +1152,7 @@ async function findRides(l) {
 function askRides(l) {
   const before = JSON.stringify(l.rides || null), n = V.trip.adults;
   return ask(`route|${l.key}`,
-    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}. Pinroute's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its kind, operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
+    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}. Pinroute's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its mode (ferry, bus, train and so on), operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
     { answer: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.rides || null) !== before });
 }
 

@@ -58,7 +58,7 @@ test('the season wished for, a busy holiday, no bag and a long journey count in 
   assert.match(notes[0], /^Misses the cherry blossom/);
   assert.ok(notes.some((t) => /^Golden Week/.test(t)));
   assert.ok(notes.includes('No checked bag included'));
-  assert.ok(notes.some((t) => /^24 h each way/.test(t)));
+  assert.ok(notes.some((t) => /^Up to 24 h one way/.test(t)));
   assert.equal(valuePP({ ...blossom, bags: 0 }), 860, 'a missing bag costs about €60');
   assert.ok(dealScore(jp, late) > dealScore(jp, { ...late, depart: '2027-04-14', return: '2027-04-27' }), 'Golden Week counts against a fare');
 });
@@ -84,7 +84,7 @@ test('a search for exact dates keeps the calendar\'s other fares; bags and hours
   const fare = (n, price) => ({ from: 'FRA', to: 'HND', depart: day(n), return: day(n + 13), price, currency: 'EUR', airline: 'Lufthansa', source: 'Kiwi.com' });
   await call('save_flight_deals', { country: 'Japan', deals: [fare(0, 1500), fare(1, 1400), fare(2, 1600)] });
   const r = await call('save_flight_deals', { country: 'Japan', deals: [{ ...fare(1, 1350), bags: 0, hours: 22 }] });
-  assert.match(r.content[0].text, /No checked bag included; 22 h each way/);
+  assert.match(r.content[0].text, /No checked bag included; Up to 22 h one way/);
   const kept = (await call('plan_new_trip', {})).structuredContent.deals[findDest('Japan').id].filter((x) => x.source === 'Kiwi.com');
   assert.deepEqual(kept.map((x) => [x.depart, x.price]).sort(), [[day(0), 1500], [day(1), 1350], [day(2), 1600]], 'only the same dates are replaced');
   assert.deepEqual([kept.find((x) => x.price === 1350).bags, kept.find((x) => x.price === 1350).hours], [0, 22]);

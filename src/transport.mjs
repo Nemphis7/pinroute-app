@@ -25,6 +25,11 @@ const ASIA = new Set(['Thailand', 'Vietnam', 'Viet Nam', 'Cambodia', 'Laos', "La
 const EUROPE = new Set(['Germany', 'France', 'Italy', 'Spain', 'Portugal', 'Netherlands', 'Belgium', 'Luxembourg', 'Austria', 'Switzerland', 'Czechia', 'Czech Republic',
   'Poland', 'Hungary', 'Slovakia', 'Slovenia', 'Croatia', 'Denmark', 'Sweden', 'Norway', 'Finland', 'United Kingdom', 'Ireland', 'Greece', 'Romania', 'Bulgaria']);
 
+// South and Central America: buses on Busbud, and Peru's tourist trains, which sell their own tickets
+const LATAM = new Set(['Peru', 'Bolivia', 'Ecuador', 'Colombia', 'Chile', 'Argentina', 'Brazil', 'Uruguay', 'Paraguay', 'Venezuela', 'Mexico',
+  'Guatemala', 'Belize', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama']);
+const PERU_RAIL = /aguas calientes|machu picchu|ollantaytambo|sacred valley|urubamba|cusco|cuzco|puno|titicaca|arequipa/i;
+
 export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive'];
 const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive' };
 export const modeWord = (m) => MODE_WORD[m] || 'Transfer';
@@ -51,6 +56,11 @@ export function searchSites({ from, to, date, adults, country }) {
   const out = [];
   if (!country || ASIA.has(country)) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
   if (country && EUROPE.has(country)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
+  if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
+    out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
+    if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });
+  }
+  if (country && LATAM.has(country)) out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
   out.push({ site: 'Rome2Rio', what: 'Every way to get there, with operators and journey times', url: rome2rioSearch({ from, to }), sells: false });
   return out;
 }
@@ -115,7 +125,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
 
   server.registerTool('find_transport', {
     title: 'Find ferries, buses and trains',
-    description: `Finds where to book a ferry, bus, minivan or train between two places on a day: a 12Go search in Asia, an Omio search in Europe and the Rome2Rio route, each for the leg's own route and date, with the ride options saved for the leg. Give trip_id and leg_key for a ground leg of a saved trip, or from, to and date. Pinroute has no timetable feed: times and prices are on the booking sites, and options worked out for a leg are saved with save_transport_options.${commission}`,
+    description: `Finds where to book a ferry, bus, minivan or train between two places on a day: a 12Go search in Asia, an Omio search in Europe, Busbud in Latin America, PeruRail and Inca Rail for Peru's trains, and the Rome2Rio route, each for the leg's own route and date, with the ride options saved for the leg. Give trip_id and leg_key for a ground leg of a saved trip, or from, to and date. Pinroute has no timetable feed: times and prices are on the booking sites, and options worked out for a leg are saved with save_transport_options.${commission}`,
     inputSchema: {
       trip_id: z.string().max(40).optional(),
       leg_key: z.string().max(80).optional(),
@@ -164,7 +174,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
 
   server.registerTool('save_transport_options', {
     title: 'Save ferry, bus or train options',
-    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its kind (ferry, speedboat, bus, minivan, train, taxi, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
+    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8) },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ trip_id, leg_key, options }) => {
