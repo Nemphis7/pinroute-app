@@ -120,10 +120,13 @@ test('with a menu open, the next tap still does what it says', { skip }, async (
   await page.close();
 });
 
-test('in the chat: a trip card also leads to all trips', { skip }, async () => {
+test('in the chat: a trip card keeps to Open planner, and Home there leads to all trips', { skip }, async () => {
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   const { page, f } = await openHost({ trip_id: trips[0].id }, [1100, 800]);
-  await f.getByRole('button', { name: 'All trips' }).click();
+  assert.deepEqual(await f.locator('#open-row button').allTextContents(), ['Open planner']);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.getByRole('navigation', { name: 'Pinroute' }).getByRole('button', { name: 'Home' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
   await f.getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();

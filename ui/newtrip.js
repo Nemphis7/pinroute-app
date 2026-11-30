@@ -4,7 +4,7 @@
 //   I know where: Country → Best time (weather and fares by month) → Flights
 // Both end with "Plan <country> with this flight", which creates the trip from the fare. Fares come from Pinroute's
 // own search, behind one Find flights button: recent Aviasales prices and live airline fares.
-import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe } from 'lucide';
+import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
   addDays, diffDays, dealPP, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, roughCost, bestMonthsText, nextMonths, monthsToCheck,
@@ -25,7 +25,7 @@ import { siteById } from '../src/sites.mjs';
 // A country's postcard, from what it is known for
 const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
 
-const N = { view: null, d: null, homes: [], deals: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mx: {} };
+const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mx: {} };
 const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves };
 const STEPS = { when: [['when', 'When'], ['where', 'Where'], ['flights', 'Flights']], where: [['country', 'Country'], ['season', 'Best time'], ['flights', 'Flights']] };
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -37,6 +37,7 @@ export function takeNew(sc) {
   N.d = { ...sc.draft };
   N.homes = sc.homes || [];
   N.deals = sc.deals || {};
+  N.monthly = sc.monthly || {};
   N.flights = sc.flights || {};
   setOwnSearch(N.flights.own);
 }
@@ -717,25 +718,36 @@ function seasonStep() {
   const d = destById(N.d.country);
   if (!d) return [head('Best time to go'), h('div', { class: 'empty' }, h('p', { text: 'Pick a country first.' }), h('button', { class: 'primary', onclick: () => goStep('country') }, 'Choose a country'))];
   const ms = nextMonths(today()), check = monthsToCheck(d, today());
-  const all = N.deals[d.id] || [];
-  const cheapest = (mo) => all.filter((x) => x.depart.startsWith(mo.ym)).sort((a, b) => dealPP(a) - dealPP(b))[0] || null;
+  // Every month's cheapest fare found so far, whatever its weather (the server reads them from every fare kept), so
+  // what the off season saves shows next to the good months
+  const all = N.deals[d.id] || [], monthly = N.monthly[d.id] || {};
+  const cheapest = (mo) => monthly[mo.ym] || all.filter((x) => x.depart.startsWith(mo.ym)).sort((a, b) => dealPP(a) - dealPP(b))[0] || null;
   const priced = ms.filter(cheapest);
   const byPrice = (a, b) => dealPP(cheapest(a)) - dealPP(cheapest(b));
   const best = priced.filter((mo) => d.months[mo.m] === 'G').sort(byPrice)[0] || priced.filter((mo) => d.months[mo.m] === 'o').sort(byPrice)[0] || null;
+  const off = offSeason(d, priced, best, cheapest);
   const scanning = check.some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading';
+  const unpriced = ms.filter((mo) => !cheapest(mo));
   return [
-    head(`When is best for ${N.d.focus?.[d.id] ? `${N.d.focus[d.id].area}, ${d.name}` : d.name}?`, `${d.why} Weather by month for the next year, and fares from ${N.homes.map((a) => a.code).join(' or ') || 'your airport'}${N.d.focus?.[d.id] ? ` to ${N.d.focus[d.id].airports[0]}` : ''} for the good months.`),
+    head(`When is best for ${N.d.focus?.[d.id] ? `${N.d.focus[d.id].area}, ${d.name}` : d.name}?`, `${d.why} Weather by month for the next year, and the cheapest fare found from ${N.homes.map((a) => a.code).join(' or ') || 'your airport'}${N.d.focus?.[d.id] ? ` to ${N.d.focus[d.id].airports[0]}` : ''} in each month.`),
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     h('section', { class: 'months', 'aria-label': 'Weather and fares by month' },
       h('div', { class: 'mgrid' }, ms.map((mo) => {
         const c = d.months[mo.m], x = cheapest(mo), dl = x && dealLabel(dealRatio(x)), st = N.scan[`m|${mo.ym}`];
-        return h('button', { class: `mcell${best === mo ? ' sel' : ''}`, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
+        return h('button', { class: `mcell${best === mo ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
           h('span', { class: `mbar w${c}` }, h('span', { style: `height:${W[c][0]}%` })),
           h('span', { class: 'mlbl', text: MON[mo.m] }),
           h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? money(dealPP(x), x.currency) : '' }),
           dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : h('span', { class: 'mdeal' }));
       })),
-      h('p', { class: 'small', text: `Bars show the weather, taller is better; under each month, the cheapest return per person found for ${nightsRange()} nights. Choose a month to see its flights.` })),
+      h('p', { class: 'small', text: `Bars show the weather, taller is better; under each month, the cheapest return per person found so far, for ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
+      off ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
+        h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),
+          h('span', { class: 'small', text: ` · from ${money(dealPP(off.x), off.x.currency)}, ${W[d.months[off.mo.m]][1].toLowerCase()} weather, against ${money(dealPP(cheapest(best)), off.x.currency)} in ${MONTHS[best.m]}` })),
+        h('button', { class: 'link', onclick: () => pickMonth(d, off.mo) }, `See ${MON[off.mo.m]} flights`)) : null),
+    ownSearch() || !unpriced.length || !N.homes.length ? null : h('div', { class: 'acts' },
+      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: () => askMonths(d, unpriced) }, icon(Sparkles),
+        waiting[`months|${d.id}`] ? 'Claude is pricing the months…' : unpriced.length === 1 ? `Ask Claude to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask Claude to price the other ${unpriced.length} months` : 'Ask Claude for a fare in every month')),
     !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
@@ -754,6 +766,26 @@ function seasonStep() {
       fromField('s')),
     stepNav(['Country', () => goStep('country')], null),
   ];
+}
+// The month that saves the most against the cheapest good one, when it is a mixed or poor one and saves at least a tenth
+function offSeason(d, priced, best, cheapest) {
+  if (!best) return null;
+  const base = dealPP(cheapest(best)), cur = cheapest(best).currency;
+  const mo = priced.filter((x) => x !== best && d.months[x.m] !== 'G' && cheapest(x).currency === cur).sort((a, b) => dealPP(cheapest(a)) - dealPP(cheapest(b)))[0];
+  if (!mo) return null;
+  const x = cheapest(mo), save = base - dealPP(x);
+  return save >= Math.max(20, base * 0.1) ? { mo, x, save } : null;
+}
+// Once, when the traveller asks: Claude prices the months still without a fare with their own flight-search sites
+// (Kiwi.com searches a whole month at a time) and keeps the cheapest of each with save_flight_deals
+function askMonths(d, list) {
+  const names = connectorsPicked(N.d).map((id) => siteById(id)?.name).filter(Boolean);
+  const tos = (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 4 : 3);
+  ask(`months|${d.id}`, [
+    `For my new trip in Pinroute: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}.`,
+    `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${plural(N.d.adults, 'adult')}, ${nightsRange()} nights, prices in EUR where the site lets me choose. With Kiwi.com, one search per month: departureDate the month's first day, departureDateTo its last day, sort price.`,
+    `Keep it to one or two searches per month. Save the cheapest fare of each month with save_flight_deals (country "${d.id}"). Then say in one line which month is cheapest. This is one search now, not something to repeat or watch.`,
+  ].join(' '), { own: false, answer: false, poll: refresh, every: 8000, tries: 30, done: () => list.every((mo) => N.monthly[d.id]?.[mo.ym]) });
 }
 const pickMonth = (d, mo) => save({ from: mo.from, until: addDays(mo.to, N.d.maxNights), compare: [d.id], step: 'flights' });
 

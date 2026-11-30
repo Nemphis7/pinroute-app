@@ -22,6 +22,8 @@ const BG = { light: '#faf9f5', dark: '#262624' };
 
 const hostJs = (await build({ entryPoints: [new URL('../test/host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
 const { app, path } = createApp({ ...process.env, HOST: '127.0.0.1' });
+// The stand-in Claude host page runs scripts and frames the planner, which the real pages' headers forbid
+app.use((req, res, next) => { if (req.path.startsWith('/__')) { res.removeHeader('Content-Security-Policy'); res.removeHeader('X-Frame-Options'); } next(); });
 app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
 app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
 const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });

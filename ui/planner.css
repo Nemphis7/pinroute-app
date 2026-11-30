@@ -500,6 +500,14 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .mlbl { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .mprice { font-size: 11px; line-height: 16px; color: var(--ink); min-height: 16px; }
 .mdeal { font-size: 10px; line-height: 14px; color: var(--accent); }
+.mcell.save { border-style: dashed; border-color: color-mix(in srgb, var(--good, #23824a) 55%, var(--line-2)); }
+.mcell.save .mprice { color: var(--good, #23824a); font-weight: var(--medium); }
+/* What the off season saves: one line under the months, the month dashed in the grid */
+.offseason { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-2);
+  background: var(--good-soft, var(--paper-2)); font-size: 13px; line-height: 20px; }
+.offseason b { font-weight: var(--medium); color: var(--good, #23824a); }
+.off-ic { display: inline-grid; place-items: center; color: var(--good, #23824a); }
+.offseason .link { margin-left: auto; }
 #app[data-narrow="true"] .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 
 /* ---- weather by month (climate.js): temperature capsules, rain bars, sun and sea, one column per month */
@@ -1589,6 +1597,47 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .kept-tours { display: grid; gap: var(--s-2); }
 @media (max-width: 480px) { .bprice { min-width: 0; } }
 .bprice:empty { display: none; }
+
+/* ---- changes to sort: what new dates left behind, at the top of the route, one tap each. Warm, like every other
+   "date moved" mark; it arrives without a flourish (the planner redraws it on every tap) */
+.changes { width: calc(100% - var(--s-2)); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--warn-soft);
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, var(--line)); display: grid; gap: var(--s-2); }
+.ch-head { display: flex; gap: var(--s-3); align-items: flex-start; }
+.ch-ic { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--warn); color: var(--paper); }
+.ch-t { display: grid; gap: 2px; min-width: 0; }
+.ch-t b { font-size: 14px; line-height: 20px; font-weight: var(--semibold); letter-spacing: -0.005em; }
+.ch-t .small { color: var(--ink-2); }
+.ch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.ch-row { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1); border-radius: var(--r-2); background: var(--paper); box-shadow: var(--sh-1); }
+.ch-open { flex: 1; min-width: 0; border: 0; background: none; padding: var(--s-1) var(--s-2); text-align: left; gap: var(--s-2); }
+.ch-open:hover { background: var(--paper-2); }
+.ch-kind { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--warn-soft); color: var(--warn); }
+.ch-kind svg.i { width: 16px; height: 16px; }
+.ch-main { display: grid; min-width: 0; }
+.ch-name { font-weight: var(--medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-fix { flex: none; color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line-2)); font-weight: var(--medium); }
+.ch-fix:hover { background: var(--accent-soft); }
+/* In a narrow column (the route beside the map, or a phone) the fix sits under its row, so the names keep their room */
+.changes { container-type: inline-size; }
+@container (max-width: 460px) {
+  .ch-row { flex-wrap: wrap; }
+  .ch-open { flex-basis: 100%; }
+  .ch-fix { flex: 1; justify-content: center; margin: 0 var(--s-1) var(--s-1) 44px; }
+}
+.stale-ride { display: grid; gap: var(--s-2); margin-bottom: var(--s-3); }
+.next.warn { border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: linear-gradient(100deg, var(--warn-soft), var(--paper) 70%); }
+.next.warn .next-ic { background: var(--warn); color: var(--paper); box-shadow: none; }
+button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, var(--warn) 16%, var(--paper)), var(--paper) 70%); }
+
+/* ---- the card in the chat keeps to two actions (the next step, Open planner) and a few facts: a lower postcard,
+   no settled count (full screen has it), 12 px between the parts, and Pin as a quiet icon at the end of the row */
+#app[data-layout="card"] .hero { min-height: 112px; padding: var(--s-4) var(--s-5); }
+#app[data-layout="card"] .hero h1 { font-size: 22px; line-height: 28px; letter-spacing: -0.015em; }
+#app[data-layout="card"] .side .map { width: 152px; }
+#app[data-layout="card"] .strip, #app[data-layout="card"] .open-row { margin-top: var(--s-3); }
+#app[data-layout="card"] .open-row .acts > .pin { margin-left: auto; color: var(--ink-3); }
+#app[data-layout="card"] .open-row .acts > .pin:hover { color: var(--ink); }
 
 /* ---- feel, after .claude/skills/apple-design. A press answers the moment the finger lands (no 300 ms wait, no grey
    tap flash), with a small give that is the same everywhere; lifts on hover stay with pointers that can hover, so a
