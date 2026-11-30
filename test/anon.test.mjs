@@ -1,4 +1,4 @@
-// Planning before signing up, as Claude meets it: Pinroute is its own sign-in service, connecting needs no sign-in
+// Planning before signing up, as Claude meets it: Got a Plan is its own sign-in service, connecting needs no sign-in
 // screen, each connection gets its own anonymous identity with its own trips, and an emailed code (a stand-in for
 // WorkOS Magic Auth) saves what was planned to the account of that email, the same account a WorkOS token names.
 import { test, before, after } from 'node:test';
@@ -79,7 +79,7 @@ async function connectAnon(client, opts) {
 }
 const trips = async (c) => (await c.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
 
-test('points Claude to Pinroute\'s own sign-in service, which registers clients', async () => {
+test('points Claude to Got a Plan\'s own sign-in service, which registers clients', async () => {
   const prm = await (await fetch(`${srv.base}/.well-known/oauth-protected-resource/mcp`)).json();
   assert.deepEqual(prm.authorization_servers, [`${PUBLIC}/`]);
   const as = await (await fetch(`${srv.base}/.well-known/oauth-authorization-server`)).json();
@@ -191,7 +191,7 @@ test('limits new anonymous connections per network address', async () => {
   for (let i = 0; i < 2; i++) assert.ok((await authorize(client, { base: tight.base })).to.searchParams.get('code'));
   const third = await authorize(client, { base: tight.base });
   assert.equal(third.to.searchParams.get('error'), 'temporarily_unavailable');
-  assert.match(third.to.searchParams.get('error_description'), /Too many new Pinroute connections/);
+  assert.match(third.to.searchParams.get('error_description'), /Too many new Got a Plan connections/);
   tight.server.close();
 });
 

@@ -42,10 +42,10 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 
 test('in the chat: the start screen is a small card with one main action', { skip }, async () => {
   assert.equal(await frame().locator('#app').getAttribute('data-layout'), 'card');
-  assert.equal(await frame().locator('#name').textContent(), 'Pinroute');
+  assert.equal(await frame().locator('#name').textContent(), 'Got a Plan');
   assert.match(await frame().locator('#status').textContent(), /^Island hop · Starts in /);
   assert.equal(await frame().locator('button.primary').count(), 1);
-  await frame().getByRole('button', { name: 'Open Pinroute' }).click();
+  await frame().getByRole('button', { name: 'Open Got a Plan' }).click();
   await frame().locator('#app[data-layout="app"] .home').waitFor();
   assert.equal(await frame().locator('.way').count(), 2);
   assert.match(await frame().locator('.trips').textContent(), /Island hop.*Koh Lanta, Ao Nang/);
@@ -87,7 +87,7 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
   await frame().getByRole('button', { name: 'Ask Claude about these' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
-  assert.match(await lastMessage(), /for 13–16 nights, 2 travellers flying from .*, and we like beaches\. Pinroute ranks these countries by the weather then: /);
+  assert.match(await lastMessage(), /for 13–16 nights, 2 travellers flying from .*, and we like beaches\. Got a Plan ranks these countries by the weather then: /);
 });
 
 test('Flights: one Find flights button prices every country, the best deal leads', { skip }, async () => {
@@ -135,8 +135,8 @@ test('fares Claude saves show up on the Flights step', { skip }, async () => {
 
 test('Flights: the traveller taps the sites to search, Claude searches them, the sites compared side by side', { skip }, async () => {
   const chips = frame().locator('.site-chip');
-  assert.deepEqual((await frame().locator('.site-chip .site-txt b').allTextContents()), ['Pinroute', 'Kiwi.com', 'Expedia', 'eDreams', 'lastminute.com']);
-  assert.equal(await frame().locator('.site-chip.on').count(), 1, 'Pinroute\'s own search to start with');
+  assert.deepEqual((await frame().locator('.site-chip .site-txt b').allTextContents()), ['Got a Plan', 'Kiwi.com', 'Expedia', 'eDreams', 'lastminute.com']);
+  assert.equal(await frame().locator('.site-chip.on').count(), 1, 'Got a Plan\'s own search to start with');
   await chips.filter({ hasText: 'Kiwi.com' }).click();
   await frame().locator('.site-chip.on', { hasText: 'Kiwi.com' }).waitFor();
   await chips.filter({ hasText: 'eDreams' }).click();
@@ -147,7 +147,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await frame().locator('.fsearch').getByRole('button', { name: 'Find flights' }).click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
   const msg = await lastMessage();
-  assert.match(msg, /^Find flight deals for my new trip in Pinroute with my own flight-search connectors in Claude: Kiwi\.com, eDreams\./);
+  assert.match(msg, /^Find flight deals for my new trip in Got a Plan with my own flight-search connectors in Claude: Kiwi\.com, eDreams\./);
   assert.match(msg, /Kiwi\.com \(search-flight\) searches date ranges: .*nights_in_dst_from 12, nights_in_dst_to 16, adults 2/);
   assert.match(msg, /Nights count by the calendar, from the day the flight leaves to the day the flight home leaves/);
   assert.match(msg, /Search every one of these airports on each site/);
@@ -157,7 +157,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /eDreams search exact dates: for each departure and arrival airport, search these date pairs, and the cheapest dates Kiwi\.com finds:\n- /);
   assert.match(msg, /From: (FRA, MUC|MUC, FRA)\.\nAlso nearby, often cheaper on a long flight: [A-Z]{3} \(/);
   assert.match(msg, /save_flight_deals: source exactly "Kiwi\.com" \/ "eDreams"/);
-  assert.doesNotMatch(msg, /use only Pinroute's own tools/, 'this one message lets Claude use the traveller\'s connectors');
+  assert.doesNotMatch(msg, /use only Got a Plan's own tools/, 'this one message lets Claude use the traveller\'s connectors');
   await frame().locator('.res-head .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
@@ -212,7 +212,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   await frame().locator('.row.leg').last().click();
   assert.match(await frame().locator('.ticket').textContent(), /In the return fare/);
   await frame().getByRole('button', { name: 'Ask Claude for route options' }).click();
-  await page.waitForFunction(() => /^Plan the route for my Pinroute trip/.test(window.__messages.at(-1).content[0].text));
+  await page.waitForFunction(() => /^Plan the route for my Got a Plan trip/.test(window.__messages.at(-1).content[0].text));
   assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*Suggest 2 or 3 routes.*suggest_routes.*keeps Bangkok first and ends in Bangkok, uses all 14 nights.*end with a stay of a night or more in Bangkok.*plan the train, not a flight`));
   assert.doesNotMatch(await lastMessage(), /\[object /, 'the click event never ends up in the message');
   const bad = await client.callTool({ name: 'suggest_routes', arguments: { trip_id: trip.id, options: [{ name: 'Short', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Bangkok', nights: 0 }] }, { name: 'Also short', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Bangkok', nights: 0 }] }] } });
@@ -284,11 +284,11 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
 test('a new trip starts from the traveller\'s words; Claude fills it and the planner moves on', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
-  await f.getByRole('button', { name: 'Open Pinroute' }).click();
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('I want to go on a trip to Japan in April for two weeks');
   assert.equal(await f.locator('.way').count(), 2, 'setting it up by hand stays, as two small buttons');
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
-  await p.waitForFunction(() => /^I want to plan a new trip in Pinroute\. In my words: "I want to go on a trip to Japan in April/.test(window.__messages?.at(-1)?.content[0].text));
+  await p.waitForFunction(() => /^I want to plan a new trip in Got a Plan\. In my words: "I want to go on a trip to Japan in April/.test(window.__messages?.at(-1)?.content[0].text));
   await f.locator('#words').waitFor();
   assert.equal(await f.locator('#words').inputValue(), 'I want to go on a trip to Japan in April for two weeks');
   assert.equal((await draft()).draft.step, 'prompt');

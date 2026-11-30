@@ -1,4 +1,4 @@
-// Keeping what was planned: Pinroute works without an account, and "Save to an account" keeps it. One sheet, three
+// Keeping what was planned: Got a Plan works without an account, and "Save to an account" keeps it. One sheet, three
 // steps: the email, the six-digit code from that email, done. The code field fills from the phone's suggestion
 // (autocomplete one-time-code) and saves by itself once the six digits are in, so there is no extra tap.
 import { CloudUpload, Check, Mail } from 'lucide';
@@ -56,7 +56,7 @@ async function checkCode() {
     const r = await call('save_to_account', { email: A.email, code: A.code });
     A.result = r.structuredContent || {};
     A.step = 'done';
-    tell(`the traveller saved their Pinroute plans to their account${A.result.trips != null ? ` (${A.result.trips} trip${A.result.trips === 1 ? '' : 's'} in it now)` : ''}.`);
+    tell(`the traveller saved their Got a Plan plans to their account${A.result.trips != null ? ` (${A.result.trips} trip${A.result.trips === 1 ? '' : 's'} in it now)` : ''}.`);
   } catch (e) { A.err = e.message || String(e); A.code = ''; }
   A.busy = false; render();
 }
@@ -72,7 +72,7 @@ function body() {
     return [
       h('div', { class: 'saved-mark', 'aria-hidden': 'true' }, icon(Check)),
       h('p', { class: 'lead-t', text: 'Saved to your account' }),
-      h('p', { class: 'meta', text: `${n != null ? `Your account has ${n} trip${n === 1 ? '' : 's'}. ` : ''}It's kept for good, and Pinroute opens it in any Claude where you sign in with ${A.email}.` }),
+      h('p', { class: 'meta', text: `${n != null ? `Your account has ${n} trip${n === 1 ? '' : 's'}. ` : ''}It's kept for good, and Got a Plan opens it in any Claude where you sign in with ${A.email}.` }),
     ];
   }
   if (A.step === 'code') {
@@ -95,7 +95,7 @@ function body() {
         oninput: (e) => { A.email = e.target.value; A.err = ''; },
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); sendCode(); } } })),
     A.err ? h('p', { class: 'note warn', role: 'alert', text: A.err }) : null,
-    h('p', { class: 'small', text: 'Have an account already? The same email signs you in, and what you planned here joins it. Pinroute doesn\'t keep your email address.' }),
+    h('p', { class: 'small', text: 'Have an account already? The same email signs you in, and what you planned here joins it. Got a Plan doesn\'t keep your email address.' }),
   ];
 }
 

@@ -3,8 +3,8 @@
 // - Recommended products (POST /recommendation/v1/products): the same, filtered by interests, price, traveller type
 //   and travel date, up to 1000.
 // Both locate a search by coordinates, IATA code or English city name. Products come with Amadeus's own booking link
-// (Holibob, which pays Pinroute nothing), so each one also gets a GetYourGuide and a Klook search for its title, made
-// into Travelpayouts partner links when the partner ID is set: a booking through those can earn Pinroute a commission.
+// (Holibob, which pays Got a Plan nothing), so each one also gets a GetYourGuide and a Klook search for its title, made
+// into Travelpayouts partner links when the partner ID is set: a booking through those can earn Got a Plan a commission.
 // Rules from Amadeus's guide: productId is the product's identity (id changes per call); description is supplier HTML
 // and is reduced to plain text here; galleryImages come in no fixed order; bookingUrl can be missing.
 import * as tp from './travelpayouts.mjs';
@@ -32,7 +32,7 @@ export function plainText(html, max = 220) {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max - 30)).replace(/[\s,.;:–-]+$/, '')}…`;
 }
 
-// Where a traveller can book something like this, and earn Pinroute a commission
+// Where a traveller can book something like this, and earn Got a Plan a commission
 export const gygSearch = (q) => `https://www.getyourguide.com/s/?q=${encodeURIComponent(q)}`;
 export const klookSearch = (q) => `https://www.klook.com/search/result/?query=${encodeURIComponent(q)}`;
 const SITES = [['GetYourGuide', gygSearch], ['Klook', klookSearch]];

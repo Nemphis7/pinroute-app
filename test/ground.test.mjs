@@ -1,4 +1,4 @@
-// Ground travel that fits the traveller: overland where Pinroute would fly, a car they drive themselves, no train
+// Ground travel that fits the traveller: overland where Got a Plan would fly, a car they drive themselves, no train
 // on an island without one.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -38,7 +38,7 @@ test('a drive takes about as long as the roads wind', () => {
 });
 
 let id, flightLeg;
-test('a hop Pinroute would fly can be made overland: it becomes a ground leg that rides are saved for', async () => {
+test('a hop Got a Plan would fly can be made overland: it becomes a ground leg that rides are saved for', async () => {
   const r = await call('create_trip', { name: 'SE Asia', start: '2027-02-21', adults: 1, home_airport: 'DUB', stops: [S('Bangkok', 3, 'BKK', 13.7563, 100.5018), S('Chiang Mai', 4, 'CNX', 18.7883, 98.9853), S('Bangkok', 0, 'BKK', 13.7563, 100.5018)] });
   id = r.structuredContent.trip.id;
   flightLeg = r.structuredContent.legs.find((l) => l.fromName === 'Bangkok' && l.toName === 'Chiang Mai');

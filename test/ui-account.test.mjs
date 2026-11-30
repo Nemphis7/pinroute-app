@@ -58,7 +58,7 @@ async function open(token, tool, args, viewport = { width: 1200, height: 1000 })
   await page.evaluate(([u, a, t, tk, w, hh]) => window.startHost(u, a, 'light', { inline: [760, 420], full: [w, hh], tool: t, token: tk }), [srv.url, args, tool, token, viewport.width - 100, viewport.height - 100]);
   const f = page.frameLocator('#planner');
   await f.locator('#app[data-screen]').waitFor();
-  await f.getByRole('button', { name: /^Open (planner|Pinroute)$/ }).click();
+  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
   return { page, f };
 }

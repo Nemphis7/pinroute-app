@@ -42,9 +42,9 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 
 test('on a computer: Home, New trip and Trips along the top, and Back retraces the way', { skip }, async () => {
   const { page, f } = await openHost({}, [1100, 800]);
-  await f.getByRole('button', { name: 'Open Pinroute' }).click();
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
-  const places = f.getByRole('navigation', { name: 'Pinroute' });
+  const places = f.getByRole('navigation', { name: 'Got a Plan' });
   assert.deepEqual(await places.getByRole('button').allTextContents(), ['Home', 'New trip', 'Trips']);
   assert.equal(await places.locator('[aria-current="page"]').textContent(), 'Home');
   assert.equal(await f.getByRole('button', { name: 'Back', exact: true }).isDisabled(), true, 'nowhere to go back to yet');
@@ -82,9 +82,9 @@ test('on a computer: Home, New trip and Trips along the top, and Back retraces t
 
 test('on a phone: Back, the title and the way out on top; Home, New trip and Trips as tabs at the bottom', { skip }, async () => {
   const { page, f } = await openHost({}, [390, 760]);
-  await f.getByRole('button', { name: 'Open Pinroute' }).click();
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
-  assert.equal(await f.locator('.bar-title').textContent(), 'Pinroute');
+  assert.equal(await f.locator('.bar-title').textContent(), 'Got a Plan');
   assert.equal(await f.locator('#tabs .tab.bottom').count(), 3);
   assert.equal(await f.locator('.bar .places').count(), 0, 'the places move to the bottom');
   const box = await f.locator('#tabs').boundingBox();
@@ -105,7 +105,7 @@ test('with a menu open, the next tap still does what it says', { skip }, async (
   const { page, f } = await openHost({ trip_id: trips[0].id }, [1100, 800]);
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"][data-screen="trip"]').waitFor();
-  const places = f.getByRole('navigation', { name: 'Pinroute' });
+  const places = f.getByRole('navigation', { name: 'Got a Plan' });
   await f.locator('#trip-menu').click();
   await f.getByRole('menuitem', { name: /Rename/ }).waitFor();
   await places.getByRole('button', { name: 'Home' }).click();
@@ -126,7 +126,7 @@ test('in the chat: a trip card keeps to Open planner, and Home there leads to al
   assert.deepEqual(await f.locator('#open-row button').allTextContents(), ['Open planner']);
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
-  await f.getByRole('navigation', { name: 'Pinroute' }).getByRole('button', { name: 'Home' }).click();
+  await f.getByRole('navigation', { name: 'Got a Plan' }).getByRole('button', { name: 'Home' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
   await f.getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();

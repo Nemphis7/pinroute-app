@@ -138,10 +138,10 @@ function faresDialog() {
   };
   const askClaude = () => {
     const since = new Date().toISOString();
-    const own = D.flights.own !== false;           // Pinroute's own fare search, or the traveller's flight sites when it is off
-    ask('fares', `Find other return flights for my Pinroute trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
-      ? 'Search only with Pinroute\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
-      : `Search with the flight-search connectors I have in Claude (Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected) and save the best fares with Pinroute's save_flight_deals for country "${t.countryId}", each with its source and booking link. If I have none of them connected, say so.`} Then I can pick one in the planner's Change flights.`,
+    const own = D.flights.own !== false;           // Got a Plan's own fare search, or the traveller's flight sites when it is off
+    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
+      ? 'Search only with Got a Plan\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
+      : `Search with the flight-search connectors I have in Claude (Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected) and save the best fares with Got a Plan's save_flight_deals for country "${t.countryId}", each with its source and booking link. If I have none of them connected, say so.`} Then I can pick one in the planner's Change flights.`,
       { own, poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
   };
   const row = (x) => {
@@ -159,7 +159,7 @@ function faresDialog() {
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
         : h('p', { class: 'meta', text: `No other fares saved for ${t.country} yet.` }),
-    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Pinroute'}; the fares appear here as Claude saves them.` }) : null,
+    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Got a Plan'}; the fares appear here as Claude saves them.` }) : null,
   ], [
     D.flights.own === false ? null : h('button', { disabled: D.scanning, onclick: scanSame }, D.scanning ? 'Looking…' : 'Other fares, same dates'),
     h('button', { class: 'ghost', onclick: askClaude }, icon(MessageSquare), 'Ask Claude'),
@@ -182,7 +182,7 @@ async function calendarCall(action) {
     const r = await call('calendar_link', { trip_id: D.trip.id, action });
     D.links = r.structuredContent?.links || null;
     D.off = action === 'stop';
-    if (!D.links && !D.off) D.err = 'This Pinroute server has no public address yet, so it can\'t give a calendar link. Ask Claude for the trip as an .ics file instead.';
+    if (!D.links && !D.off) D.err = 'This Got a Plan server has no public address yet, so it can\'t give a calendar link. Ask Claude for the trip as an .ics file instead.';
     if (action !== 'get') tell(`the traveller ${action === 'new' ? 'made a new calendar link (the old one stopped working)' : 'switched off the calendar link'} for "${D.trip.name}" (${D.trip.id}).`);
   } catch (e) { D.err = e.message || String(e); }
   D.busy = false; render();
@@ -207,7 +207,7 @@ function calendarDialog() {
     L ? field('Calendar address', h('div', { class: 'cal-url' },
       h('input', { id: 'cal-url', type: 'text', readonly: true, value: L.ics, onfocus: (e) => e.target.select() }),
       h('button', { class: 'ghost', onclick: copy }, icon(Copy), D.copied ? 'Copied' : 'Copy')), 'cal-url') : null,
-    L ? h('p', { class: 'small', text: 'Your calendar follows the trip: changes you make in Pinroute show up there by themselves, usually within a few hours. Anyone with this address can see the trip.' }) : null,
+    L ? h('p', { class: 'small', text: 'Your calendar follows the trip: changes you make in Got a Plan show up there by themselves, usually within a few hours. Anyone with this address can see the trip.' }) : null,
     D.off ? h('p', { class: 'note', text: 'The calendar link is off. Calendars that subscribed to it stop updating.' }) : null,
     !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making your calendar link…' }) : null,
   ], [

@@ -1,7 +1,7 @@
 // What to do at a stop: the local picks Claude researched and the tours found there, one card at a time to keep or
 // skip (a swipe, the two round buttons, or the arrow keys), and the ones kept arranged into the days of the stay:
 // morning, afternoon and evening, the arrival day from the afternoon, the leaving day a morning. A pick the traveller
-// moves to another day or part of the day stays there (plan_local_picks); the rest follow Pinroute's arrangement.
+// moves to another day or part of the day stays there (plan_local_picks); the rest follow Got a Plan's arrangement.
 import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, PlaneLanding, Luggage, Trash2 } from 'lucide';
 import { app, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
@@ -69,7 +69,7 @@ export function picksSection(x) {
     !picks.length && !queue.length && !researching && t.state !== 'loading' ? h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h3', { text: `Things to do in ${x.place}` })),
       h('div', { class: 'empty-state' }, h('span', { class: 'kind-ic' }, icon(Sparkles)),
-        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.on ? ', and Pinroute can find tours' : ''}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
+        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.on ? ', and Got a Plan can find tours' : ''}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
       h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null)) : null,
     researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,
@@ -79,7 +79,7 @@ export function picksSection(x) {
     plan,
     skipped.length ? skippedBlock(x, skipped) : null,
     t.more?.length ? h('p', { class: 'small' }, `More tours in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
-    t.state === 'done' && V.activities?.partnerLinks ? h('p', { class: 'small foot', text: 'GetYourGuide and Klook links carry Pinroute\'s partner ID: Pinroute may earn a commission on a booking. The price you pay is the same.' }) : null,
+    t.state === 'done' && V.activities?.partnerLinks ? h('p', { class: 'small foot', text: 'GetYourGuide and Klook links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' }) : null,
   ];
 }
 
@@ -354,7 +354,7 @@ function planItem(x, p, days, at) {
         onclick: () => move(x, p, at, s) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },
         p.book_url || p.source_url ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: p.book_url || p.source_url }) }, icon(ExternalLink), p.book_url ? 'Book' : 'Source') : null,
-        p.pinned ? h('button', { class: 'ghost', onclick: () => { editing = null; choose(x, [{ name: p.name, date: null, slot: null }]); } }, icon(CalendarDays), 'Let Pinroute place it') : null,
+        p.pinned ? h('button', { class: 'ghost', onclick: () => { editing = null; choose(x, [{ name: p.name, date: null, slot: null }]); } }, icon(CalendarDays), 'Let Got a Plan place it') : null,
         h('button', { class: 'ghost danger', onclick: () => { editing = null; choose(x, [{ name: p.name, status: 'skip' }], `the traveller took ${p.name} out of their plan for ${x.place}.`); } }, icon(Trash2), 'Remove'))) : null);
 }
 

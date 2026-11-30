@@ -1,4 +1,4 @@
-// Finding the next trip, the way Pinroute's artifact did it: when the traveller is free, which countries have good
+// Finding the next trip, the way Got a Plan's artifact did it: when the traveller is free, which countries have good
 // weather then, roughly what a trip there costs, and whether a fare is a deal. Plain functions with no Node imports,
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
@@ -131,10 +131,14 @@ export function scoreDest(d, draft, home) {
   if (hours != null) {
     const shortTrip = draft.maxNights <= 9;
     travel = hours > 13 ? (shortTrip ? 0.3 : 0.12) : hours > 9 ? (shortTrip ? 0.15 : 0.04) : 0;
-    // A weekend loses most of its days to a long flight: past 3½ hours each way every extra hour counts heavily, so Dubai or
-    // Seoul for two nights fall below the cities an hour or two away. The weight eases off from a 4-night to an 8-night trip.
+    // A weekend loses most of its days to a long flight: past two hours each way every extra hour counts heavily, so Egypt,
+    // Dubai or Seoul for two nights fall below the cities an hour or two away (they stay in the list, further down). The weight eases off from a 4-night to an 8-night trip.
     const mid = (draft.minNights + draft.maxNights) / 2, w = Math.max(0, Math.min(1, (8 - mid) / 4));
     if (w > 0 && hours > 3.5) travel = Math.max(travel, w * Math.min(1.6, 0.18 * (hours - 3.5)));
+    // ...and for a weekend even the 3 to 4 hour places (Egypt, Morocco, Jordan) fall behind the cities an hour or two away:
+    // a step from 2½ to 4 hours that eases with the trip's length, and is never more than a few days' worth of weather
+    const near = Math.max(0, Math.min(1, (hours - 2.5) / 1.5));
+    travel = Math.max(travel, w ** 3 * 0.7 * near * near * (3 - 2 * near));
   }
   const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;
@@ -144,7 +148,7 @@ export function scoreDest(d, draft, home) {
 export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.length || draft.regions.includes(d.region))
   .map((d) => scoreDest(d, draft, home)).sort((a, b) => b.score - a.score);
 
-// ---- deals: return fares saved for a country, from Pinroute's own search or from the traveller's flight tools
+// ---- deals: return fares saved for a country, from Got a Plan's own search or from the traveller's flight tools
 // Everyone a fare's price covers
 export const dealHeads = (x) => Math.max(1, (x.adults || 1) + (x.children || 0));
 export const dealPP = (x) => x.price / dealHeads(x);

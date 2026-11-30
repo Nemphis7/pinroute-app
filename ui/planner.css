@@ -1,6 +1,6 @@
-/* Pinroute planner. Calm chrome on a 4 px grid, and pictures where the trip is: every trip, stop and country gets an
+/* Got a Plan planner. Calm chrome on a 4 px grid, and pictures where the trip is: every trip, stop and country gets an
    illustrated postcard (scene.js), the route map is drawn with depth and motion. Neutrals come from Claude's theme when
-   it sends them; Pinroute's teal marks the selection and the main action, a warm coral marks what moves (the plane on
+   it sends them; Got a Plan's teal marks the selection and the main action, a warm coral marks what moves (the plane on
    the map, the next step). Weather and season use one sequential scale of the teal: the darker, the better. */
 :root {
   --ink: var(--color-text-primary, #1f1e1d);
@@ -1320,7 +1320,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .alt b { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; color: var(--ink); }
 .alt:hover { border-color: var(--accent); }
 
-/* Where the Flights step searches: a chip per site (Pinroute's own search and the traveller's Claude connectors),
+/* Where the Flights step searches: a chip per site (Got a Plan's own search and the traveller's Claude connectors),
    how to connect a missing one, and each country's best fare on each site side by side */
 .sites { display: grid; gap: var(--s-2); }
 .sites-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }

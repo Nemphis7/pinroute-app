@@ -11,7 +11,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { helpPage, privacyPage, termsPage, ICON_SVG } from './pages.mjs';
+import { helpPage, privacyPage, termsPage, impressumPage, ICON_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -30,7 +30,7 @@ export function createApp(env = process.env) {
   const host = defaultHost(env);
   const local = host === '127.0.0.1' || host === 'localhost';
   const auth = authConfig(env);
-  const anon = anonConfig(env, auth);       // planning before signing up: Pinroute issues the tokens (src/oauth.mjs)
+  const anon = anonConfig(env, auth);       // planning before signing up: Got a Plan issues the tokens (src/oauth.mjs)
   // Local: DNS-rebinding protection on. Hosted: only requests addressed to the public host name(s) are answered.
   const named = env.PUBLIC_URL ? [new URL(env.PUBLIC_URL).hostname] : [];
   const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named].map((s) => s.trim()).filter(Boolean))];
@@ -53,32 +53,32 @@ export function createApp(env = process.env) {
   });
   const rate = rateLimits(env);
   const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
-  const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Pinroute. Try again in ${wait} seconds.`));
+  const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Got a Plan. Try again in ${wait} seconds.`));
   // With sign-in, the address is /mcp for everyone. Without it, a long random MCP_SECRET in the path keeps strangers
   // out: the URL itself is the password.
   const path = !auth && env.MCP_SECRET ? `/mcp/${env.MCP_SECRET}` : '/mcp';
 
-  const unauthorized = (res, why) => res.status(401).set('WWW-Authenticate', challenge(auth, why)).json({ error: 'invalid_token', error_description: why || 'Sign in to Pinroute to use this tool' });
+  const unauthorized = (res, why) => res.status(401).set('WWW-Authenticate', challenge(auth, why)).json({ error: 'invalid_token', error_description: why || 'Sign in to Got a Plan to use this tool' });
 
   app.post(path, async (req, res) => {
     try {
       const busy = perAddress(req.ip || 'unknown');
       if (busy) return tooMany(res, busy);
       let owner = auth ? null : LOCAL;               // null: not signed in, only the open tools work
-      let identity = null;                           // Pinroute's own identity behind the token, saved to an account or not
+      let identity = null;                           // Got a Plan's own identity behind the token, saved to an account or not
       if (auth) {
         const token = bearer(req);
         if (token && isOwnToken(token)) {
           const found = anon ? identityFor(token) : null;
-          if (!found) return unauthorized(res, 'Your Pinroute sign-in has expired or is not valid');
+          if (!found) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
           identity = found.identity;
           touchIdentity(identity);
           owner = ownerOf(identity);
         } else if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
-            if (e.invalid) return unauthorized(res, 'Your Pinroute sign-in has expired or is not valid');
+            if (e.invalid) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
             console.error('Sign-in check failed:', e.message);
-            return res.status(503).json(rpcError('Pinroute cannot check sign-ins right now. Try again in a minute.'));
+            return res.status(503).json(rpcError('Got a Plan cannot check sign-ins right now. Try again in a minute.'));
           }
         }
         if (!owner && needsSignIn(req.body)) return unauthorized(res);
@@ -92,7 +92,7 @@ export function createApp(env = process.env) {
       await transport.handleRequest(req, res, req.body);
     } catch (e) {
       console.error('MCP request failed:', e.message);       // never the body: it can hold someone's trip
-      if (!res.headersSent) res.status(500).json(rpcError('Pinroute had an internal error. Try again.', -32603));
+      if (!res.headersSent) res.status(500).json(rpcError('Got a Plan had an internal error. Try again.', -32603));
     }
   });
   const notAllowed = (req, res) => res.status(405).json(rpcError('Method not allowed.'));
@@ -105,7 +105,7 @@ export function createApp(env = process.env) {
     app.get('/.well-known/oauth-protected-resource', prm);
     app.get('/.well-known/oauth-protected-resource/mcp', prm);
   }
-  // Pinroute's own sign-in service, with no sign-in screen (see src/oauth.mjs): its metadata, client registration,
+  // Got a Plan's own sign-in service, with no sign-in screen (see src/oauth.mjs): its metadata, client registration,
   // /authorize, /token and /revoke. Claude registers and swaps tokens from its own servers, where many travellers share
   // a few addresses, so those limits sit well above the SDK's defaults; /authorize comes from each traveller's browser.
   if (anon) {
@@ -116,7 +116,7 @@ export function createApp(env = process.env) {
       resourceServerUrl: new URL(auth.resource),
       serviceDocumentationUrl: new URL(`${auth.base}/help`),
       scopesSupported: [...SCOPES, 'offline_access'],
-      resourceName: 'Pinroute Trip Planner',
+      resourceName: 'Got a Plan Trip Planner',
       clientRegistrationOptions: per(600, 3600_000),
       tokenOptions: per(3000, 900_000),
       revocationOptions: per(600, 900_000),
@@ -129,7 +129,7 @@ export function createApp(env = process.env) {
   app.get('/calendar/:file', (req, res) => {
     const m = /^(.+)\.ics$/.exec(req.params.file);
     const found = m && TOKEN.test(m[1]) ? tripByCalendar(m[1]) : null;
-    if (!found) return res.status(404).type('text').send('No calendar at this address. The link may have been renewed or switched off in Pinroute.');
+    if (!found) return res.status(404).type('text').send('No calendar at this address. The link may have been renewed or switched off in Got a Plan.');
     const { owner, trip } = found;
     const picks = Object.fromEntries(schedule(trip).map((s) => [s.place, getPicks(owner, s.place)]));
     const name = String(trip.name).replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'trip';
@@ -139,6 +139,7 @@ export function createApp(env = process.env) {
   // Public pages for people and for the directory listing
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
+  app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
   app.get('/terms', (req, res) => res.type('html').send(termsPage(env)));
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(ICON_SVG));
 
@@ -147,12 +148,12 @@ export function createApp(env = process.env) {
     const p = flightProvider(env);
     const site = `https://${req.headers.host || '<this domain>'}`;
     res.type('text').send([
-      `Pinroute MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
-      `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}; Pinroute's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
+      `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
+      `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,
-      ...(auth ? [`Planning before signing up: ${anon ? `on; Pinroute connects people without a sign-in screen, saves to an account with an emailed code, and deletes unsaved plans after ${anon.keepDays} days unused` : 'off (WORKOS_API_KEY and WORKOS_CLIENT_ID are not both set, or ANONYMOUS_START is off): connecting needs a sign-in'}.`] : []),
+      ...(auth ? [`Planning before signing up: ${anon ? `on; Got a Plan connects people without a sign-in screen, saves to an account with an emailed code, and deletes unsaved plans after ${anon.keepDays} days unused` : 'off (WORKOS_API_KEY and WORKOS_CLIENT_ID are not both set, or ANONYMOUS_START is off): connecting needs a sign-in'}.`] : []),
       `Address for Claude: ${site}${auth || !env.MCP_SECRET ? '/mcp' : '/mcp/<your MCP_SECRET>'}`,
       `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
@@ -167,7 +168,7 @@ export function scheduleSweep(anon, log = console) {
   const run = () => {
     try {
       const n = sweepIdentities(anon.keepDays);
-      if (n.identities) log.log(`Removed ${n.identities} unsaved Pinroute connection${n.identities === 1 ? '' : 's'} not used for ${anon.keepDays} days, with what they planned.`);
+      if (n.identities) log.log(`Removed ${n.identities} unsaved Got a Plan connection${n.identities === 1 ? '' : 's'} not used for ${anon.keepDays} days, with what they planned.`);
     } catch (e) { log.error('Clearing unsaved plans failed:', e.message); }
   };
   run();
@@ -203,6 +204,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();
-  start().then(({ shown, auth }) => console.log(`Pinroute MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
+  start().then(({ shown, auth }) => console.log(`Got a Plan MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

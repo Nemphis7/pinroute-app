@@ -1,4 +1,4 @@
-// Filters, sorting and a summary ("facets") for fares in Pinroute's shape, whatever the source.
+// Filters, sorting and a summary ("facets") for fares in Got a Plan's shape, whatever the source.
 // Amadeus Travel Builder only takes nonstop as a hint (each airline decides whether to apply it), so every filter is
 // applied here too, on the offers that come back. Times are compared as the airport's local clock time, as returned.
 

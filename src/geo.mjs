@@ -1,7 +1,7 @@
-// Airports and places: the lists Pinroute already uses.
+// Airports and places: the lists Got a Plan already uses.
 // airports.json rows: [iata, city, name, countryCode, lat, lon, large, scheduled, airportsServed, foreignServed]
 // (OurAirports, public domain; the route counts say how busy an airport is)
-// places-th.json: Pinroute's curated Thailand stops, each with its nearest useful airport.
+// places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
@@ -62,7 +62,7 @@ export function findAirports(query, limit = 8) {
   return list.slice(0, limit);
 }
 
-// Pinroute's Thailand place a typed stop names, if any. The whole name, or its words as words: "Khao Sok" and
+// Got a Plan's Thailand place a typed stop names, if any. The whole name, or its words as words: "Khao Sok" and
 // "Koh Lanta Yai" find theirs, "Favignana" is not "Nan" and "Paisley" is not "Pai".
 const words = (s) => ` ${norm(s)} `;
 function curatedFor(text) {
@@ -74,7 +74,7 @@ function curatedFor(text) {
     || null;
 }
 
-// A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Pinroute's
+// A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
 export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
@@ -87,7 +87,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
     const a = hint || nearestAirport({ lat, lon });
     return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
-  // The stop keeps the traveller's own words ("Khao Sok"), Pinroute's list adds where it is and its airport
+  // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   const a = hint || findAirports(text, 1)[0];
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
@@ -163,7 +163,7 @@ export const countryOf = (code) => BY.get(String(code || '').toUpperCase())?.[3]
 export const countryName = (cc) => COUNTRY[cc] || null;
 
 // Places to visit in a country that a traveller can reach: one per city with scheduled flights (its busiest airport),
-// busiest first. Used as the pins to tap when building a route on the map, where Pinroute has no curated list.
+// busiest first. Used as the pins to tap when building a route on the map, where Got a Plan has no curated list.
 export function countryCities(cc, limit = 24) {
   const byCity = new Map();
   for (const r of AIR.a) {
@@ -192,6 +192,6 @@ const SIGHTS = {
 };
 const sightId = (cc, name) => `${cc.toLowerCase()}-${name.toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, '-')}`;
 
-// Pinroute's curated places for a country, when it has them (Thailand's full list, Japan's sights)
+// Got a Plan's curated places for a country, when it has them (Thailand's full list, Japan's sights)
 export const curatedPlaces = (cc) => (cc === 'TH' ? PLACES.map((p) => ({ id: p.id, name: p.name.split(' & ')[0], lat: p.lat, lon: p.lon, iata: p.iata, region: p.region, island: !!p.island }))
   : (SIGHTS[cc] || []).map(([name, lat, lon, iata, region, island]) => ({ id: sightId(cc, name), name, lat, lon, iata, region, island: !!island })));

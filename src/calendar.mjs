@@ -78,7 +78,7 @@ const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
-// The ride picked for a ground leg says how it really goes: a train picked on a leg Pinroute drew as a road is a train
+// The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
 const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'] };
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
@@ -181,8 +181,8 @@ export function tripCalendar(trip, picks = {}) {
   const { events } = tripEvents(trip, picks);
   const dtstamp = stamp(trip.updated);
   const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Pinroute//Trip planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-    `X-WR-CALNAME:${esc(trip.name)}`, `X-WR-CALDESC:${esc(`Your Pinroute trip "${trip.name}": where to be when.`)}`,
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Got a Plan//Trip planner//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    `X-WR-CALNAME:${esc(trip.name)}`, `X-WR-CALDESC:${esc(`Your Got a Plan trip "${trip.name}": where to be when.`)}`,
     'REFRESH-INTERVAL;VALUE=DURATION:PT4H', 'X-PUBLISHED-TTL:PT4H',
   ];
   for (const e of events) event(lines, { ...e, dtstamp });
