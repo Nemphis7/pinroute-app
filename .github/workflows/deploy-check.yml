@@ -1,7 +1,7 @@
 # After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
 # The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
 # Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
-# variable (Settings > Variables > Actions): PROD_URL; without it the Railway address below is used.
+# variable (Settings > Variables > Actions): PROD_URL; without it https://gotaplan.app is used.
 name: Deploy check
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      BASE: ${{ vars.PROD_URL || 'https://pinroute-app-production.up.railway.app' }}
+      BASE: ${{ vars.PROD_URL || 'https://gotaplan.app' }}
       SHA: ${{ github.sha }}
     steps:
       - name: Address is set
@@ -29,7 +29,7 @@ jobs:
         run: |
           want="Build ${SHA:0:7}"
           for i in $(seq 1 40); do
-            body=$(curl -fsS --max-time 10 "$BASE/" 2>/dev/null || true)
+            body=$(curl -fsSL --max-time 10 "$BASE/" 2>/dev/null || true)
             if echo "$body" | grep -q "$want"; then echo "Live: $want"; exit 0; fi
             echo "Waiting ($i/40): $(echo "$body" | head -1)"; sleep 15
           done
@@ -37,7 +37,7 @@ jobs:
       - name: Status and public pages
         run: |
           for p in / /help /privacy /terms; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
+            code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
             [ "$code" = 200 ] || { echo "::error::$p answered $code"; exit 1; }
           done
       - name: MCP endpoint lists its tools

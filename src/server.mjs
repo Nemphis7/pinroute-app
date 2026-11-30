@@ -33,9 +33,16 @@ export function createApp(env = process.env) {
   const anon = anonConfig(env, auth);       // planning before signing up: Got a Plan issues the tokens (src/oauth.mjs)
   // Local: DNS-rebinding protection on. Hosted: only requests addressed to the public host name(s) are answered.
   const named = env.PUBLIC_URL ? [new URL(env.PUBLIC_URL).hostname] : [];
-  const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named].map((s) => s.trim()).filter(Boolean))];
+  // With PUBLIC_URL set, the Railway-generated address and www. are only doorways: they send people on to PUBLIC_URL
+  // (a test environment forked from production would inherit PUBLIC_URL, so only production redirects)
+  const prod = !env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT_NAME === 'production';
+  const doorways = env.PUBLIC_URL && prod ? [env.RAILWAY_PUBLIC_DOMAIN, `www.${named[0]}`].map((h) => (h || '').trim().toLowerCase()).filter(Boolean).filter((h) => h !== named[0].toLowerCase()) : [];
+  const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named, ...doorways].map((s) => s.trim()).filter(Boolean))];
   const app = createMcpExpressApp(local ? { host } : { host, ...(allowed.length ? { allowedHosts: allowed } : {}) });
   app.disable('x-powered-by');
+  // Pages opened on the old address move to the new one. Everything else (/mcp, sign-in) is still answered there, since
+  // clients drop their token on a cross-origin redirect; its sign-in challenge points at PUBLIC_URL, so they move on.
+  if (doorways.length) app.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD') && doorways.includes(req.hostname.toLowerCase()) && !req.path.startsWith('/.well-known/') ? res.redirect(308, `${env.PUBLIC_URL.replace(/\/+$/, '')}${req.originalUrl}`) : next());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);
   // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,

@@ -48,6 +48,29 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
   } finally { srv.close(); }
 });
 
+test('with PUBLIC_URL: pages on the Railway address and www. redirect, /mcp is still answered there', async () => {
+  const env = { ...RAILWAY, MCP_SECRET: '', PUBLIC_URL: 'https://gotaplan.example' };
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const port = srv.address().port;
+  try {
+    for (const host of [RAILWAY.RAILWAY_PUBLIC_DOMAIN, 'www.gotaplan.example', 'WWW.GotaPlan.example']) {
+      const r = await new Promise((resolve, reject) => {
+        const q = request({ host: '127.0.0.1', port, path: '/help?x=1', method: 'GET', headers: { Host: host } }, (res) => { res.resume(); resolve({ status: res.statusCode, location: res.headers.location }); });
+        q.on('error', reject); q.end();
+      });
+      assert.equal(r.status, 308);
+      assert.equal(r.location, 'https://gotaplan.example/help?x=1');
+    }
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
+    assert.equal((await call(port, '/mcp', RAILWAY.RAILWAY_PUBLIC_DOMAIN, list)).status, 200, 'an old connector address keeps answering');
+    assert.equal((await call(port, '/', 'gotaplan.example')).status, 200);
+    const { app: copy } = createApp({ ...env, RAILWAY_ENVIRONMENT_NAME: 'staging' });
+    const s2 = await new Promise((r) => { const s = copy.listen(0, '127.0.0.1', () => r(s)); });
+    try { assert.equal((await call(s2.address().port, '/', RAILWAY.RAILWAY_PUBLIC_DOMAIN)).status, 200, 'a test copy does not redirect'); } finally { s2.close(); }
+  } finally { srv.close(); }
+});
+
 // The post-deploy check (.github/workflows/deploy-check.yml) greps the status page for "Build <first 7 of the commit>".
 test('status page shows the build, and marks a test copy', async () => {
   const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678', RAILWAY_ENVIRONMENT_NAME: 'staging' };
