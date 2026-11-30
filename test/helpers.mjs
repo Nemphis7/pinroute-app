@@ -18,6 +18,8 @@ const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sd
 
 export async function startServer(extraRoutes, env = {}) {
   const { app, path } = createApp({ ...process.env, HOST: '127.0.0.1', ...env });
+  // The stand-in Claude host pages run scripts and frame the planner, which the real pages' headers forbid
+  app.use((req, res, next) => { if (req.path.startsWith('/__')) { res.removeHeader('Content-Security-Policy'); res.removeHeader('X-Frame-Options'); } next(); });
   if (extraRoutes) extraRoutes(app);
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   const base = `http://127.0.0.1:${server.address().port}`;

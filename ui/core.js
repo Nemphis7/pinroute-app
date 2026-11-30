@@ -6,6 +6,10 @@ import { App } from '@modelcontextprotocol/ext-apps';
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
 // full screen is the side panel beside the chat when the panel can open; pip is a small window that stays on screen)
 export const app = new App({ name: 'Pinroute planner', version: '0.8.0' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
+// Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
+// subscriptions) are ever opened
+const openWeb = app.openLink.bind(app);
+app.openLink = (params) => (/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || '')) ? openWeb(params) : Promise.reject(new Error('Pinroute only opens web links.')));
 export const $ = (id) => document.getElementById(id);
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
 export const ui = { ctx: {}, busy: false, scope: '' };
