@@ -223,6 +223,19 @@ export function adoptLocal(owner) {
   });
 }
 
+// Everything one account saved, moved to another: for a change of sign-in service, where the same person gets a new
+// account id (MOVE_ACCOUNT=<old id>:<new id>, see server.mjs). Trips join the new account's; a place's picks, the draft
+// and answers the new account already has are kept, the old account's copies of those are left behind.
+export function moveOwner(from, to) {
+  if (!from || !to || from === to || from === LOCAL || to === LOCAL) return { trips: 0, picks: 0, drafts: 0, answers: 0 };
+  return tx((d) => ({
+    trips: d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes,
+    picks: d.prepare('UPDATE OR IGNORE picks SET owner = ? WHERE owner = ?').run(to, from).changes,
+    drafts: d.prepare('UPDATE OR IGNORE drafts SET owner = ? WHERE owner = ?').run(to, from).changes,
+    answers: d.prepare('UPDATE OR IGNORE answers SET owner = ? WHERE owner = ?').run(to, from).changes,
+  }));
+}
+
 // For tests: start from an empty store
 export function _reset() { open().exec('DELETE FROM trips; DELETE FROM picks; DELETE FROM usage; DELETE FROM drafts; DELETE FROM answers;'); }
 
