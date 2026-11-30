@@ -195,6 +195,9 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   await frame().locator('#app[data-screen="trip"]').waitFor();
   assert.match(await frame().locator('#sub').textContent(), /2 travellers · 14 nights/);
   assert.match(await frame().locator('#status').textContent(), /2 of 2 flights chosen/);
+  // both flights are in, but the route between them is still to plan: nothing reads as all settled yet
+  assert.equal(await frame().locator('.plabel b').textContent(), 'Route to plan');
+  assert.equal(await frame().locator('.pring .pct').textContent(), '67%', 'the route counts as one more thing to settle');
   const trip = await frame().locator('body').evaluate(() => window.__pinroute.view.trip);
   assert.equal(trip.ticket.source, 'LetsFG');
   await frame().locator('.row.leg').last().click();
@@ -221,6 +224,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   await frame().getByRole('button', { name: 'Use this route' }).click();
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).waitFor();
   assert.equal(await frame().locator('.callout').count(), 0, 'once planned, the route stands on its own');
+  assert.match(await frame().locator('.plabel b').textContent(), /^\d+ to settle$/, 'once planned, the legs to settle are counted');
   assert.match(await frame().locator('#redo-open').textContent(), /Redo route planning.*Pick another of your 2 routes/);
   assert.match(await frame().locator('#status').textContent(), /2 of 4 flights chosen · 0 of 1 ferry or drive booked/);
 });
