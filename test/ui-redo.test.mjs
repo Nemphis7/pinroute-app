@@ -73,7 +73,7 @@ test('the route list and the trip menu both lead to it; Ask Claude sends the wis
   await frame().locator('#redo-ask').click();
   await page.waitForFunction(() => /^Suggest 2 or 3 other routes/.test(window.__messages.at(-1)?.content[0].text || ''));
   const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
-  assert.match(msg, new RegExp(`trip_id "${trip.id}".*Keep Trapani first and Trapani last with 0 nights.*This time: "more beach days"`));
+  assert.match(msg, new RegExp(`trip_id "${trip.id}".*Keep Trapani first and Trapani last, and all 14 nights.*spend the last night in Trapani.*This time: "more beach days"`));
   await frame().locator('#trip-menu').click();
   await frame().getByRole('menuitem', { name: 'Redo route planning…' }).click();
   await frame().locator('#redo-map').waitFor();

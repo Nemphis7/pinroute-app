@@ -126,6 +126,16 @@ export function countryAirports(cc, limit = 6) {
   return [...byCity.values()].sort((a, b) => (b[8] || 0) - (a[8] || 0)).slice(0, limit).map((r) => airport(r[0]));
 }
 
+// The other big airports with flights abroad in the same city as `code` (Tokyo: HND beside NRT; London: LGW, STN beside
+// LHR), busiest first. A city's second airport is often where the cheaper or the direct flights go.
+export function cityAirports(code, minServed = 40) {
+  const me = BY.get(String(code || '').toUpperCase());
+  if (!me) return [];
+  const city = String(me[1]).replace(/\s*\(.*\)\s*$/, '');
+  return AIR.a.filter((r) => r[0] !== me[0] && r[3] === me[3] && r[7] && r[9] && (r[8] || 0) >= minServed
+    && String(r[1]).replace(/\s*\(.*\)\s*$/, '') === city).sort((a, b) => (b[8] || 0) - (a[8] || 0)).map((r) => airport(r[0]));
+}
+
 // The busiest airport with scheduled flights within 150 km, else the closest one that has them
 export function nearestAirport(p) {
   let best = null;
@@ -164,5 +174,24 @@ export function countryCities(cc, limit = 24) {
     .map((r) => ({ name: r[1], lat: r[4], lon: r[5], iata: r[0], region: COUNTRY[r[3]] || r[3], served: r[8] || 0 }));
 }
 
-// Pinroute's curated places for a country, when it has them (Thailand)
-export const curatedPlaces = (cc) => (cc === 'TH' ? PLACES.map((p) => ({ id: p.id, name: p.name.split(' & ')[0], lat: p.lat, lon: p.lon, iata: p.iata, region: p.region, island: !!p.island })) : []);
+// Places worth a stop that aren't airport cities, for countries travellers go round by train: without them the map
+// builder offers only cities with flights (Japan would have Komatsu but not Kyoto). Each with its nearest airport
+// with scheduled flights. [name, lat, lon, airport, region, island]
+const SIGHTS = {
+  JP: [
+    ['Tokyo', 35.681, 139.767, 'HND', 'Kanto'], ['Kyoto', 35.012, 135.768, 'KIX', 'Kansai'], ['Osaka', 34.694, 135.502, 'KIX', 'Kansai'],
+    ['Nara', 34.685, 135.805, 'KIX', 'Kansai'], ['Hakone', 35.232, 139.107, 'HND', 'Kanto'], ['Kawaguchiko (Mount Fuji)', 35.501, 138.764, 'HND', 'Chubu'],
+    ['Nikko', 36.72, 139.698, 'HND', 'Kanto'], ['Kamakura', 35.319, 139.547, 'HND', 'Kanto'], ['Kanazawa', 36.561, 136.656, 'KMQ', 'Chubu'],
+    ['Takayama', 36.146, 137.252, 'TOY', 'Chubu'], ['Shirakawa-go', 36.258, 136.906, 'TOY', 'Chubu'], ['Matsumoto', 36.238, 137.972, 'MMJ', 'Chubu'],
+    ['Nagoya', 35.182, 136.907, 'NGO', 'Chubu'], ['Hiroshima', 34.385, 132.455, 'HIJ', 'Chugoku'], ['Miyajima', 34.296, 132.32, 'HIJ', 'Chugoku', true],
+    ['Himeji', 34.839, 134.694, 'KIX', 'Kansai'], ['Kobe', 34.69, 135.196, 'UKB', 'Kansai'], ['Koyasan', 34.213, 135.586, 'KIX', 'Kansai'],
+    ['Kumano Kodo', 33.84, 135.773, 'SHM', 'Kansai'], ['Naoshima', 34.46, 133.995, 'TAK', 'Shikoku', true], ['Fukuoka', 33.59, 130.402, 'FUK', 'Kyushu'],
+    ['Sendai', 38.268, 140.869, 'SDJ', 'Tohoku'], ['Sapporo', 43.062, 141.354, 'CTS', 'Hokkaido'], ['Furano', 43.342, 142.383, 'AKJ', 'Hokkaido'],
+    ['Okinawa', 26.212, 127.681, 'OKA', 'Okinawa', true],
+  ],
+};
+const sightId = (cc, name) => `${cc.toLowerCase()}-${name.toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, '-')}`;
+
+// Pinroute's curated places for a country, when it has them (Thailand's full list, Japan's sights)
+export const curatedPlaces = (cc) => (cc === 'TH' ? PLACES.map((p) => ({ id: p.id, name: p.name.split(' & ')[0], lat: p.lat, lon: p.lon, iata: p.iata, region: p.region, island: !!p.island }))
+  : (SIGHTS[cc] || []).map(([name, lat, lon, iata, region, island]) => ({ id: sightId(cc, name), name, lat, lon, iata, region, island: !!island })));

@@ -146,3 +146,62 @@ export function dealsFor(list, draft) {
     .map((x) => ({ ...x, fits: dealFits(x, draft) }))
     .sort((a, b) => (b.fits - a.fits) || dealPP(a) - dealPP(b));
 }
+
+// ---- times of year that change a trip: a sight worth going for (cherry blossom) or a holiday that fills trains, planes
+// and hotels (Golden Week). Days are month-day, about the same each year; words are what a traveller says wanting it.
+export const EVENTS = {
+  392: [
+    { from: '03-22', to: '04-10', name: 'Cherry blossom', words: ['cherry', 'blossom', 'sakura', 'hanami'] },
+    { from: '04-29', to: '05-05', name: 'Golden Week', busy: 'Japan’s busiest holiday: trains, hotels and sights are full and dearer' },
+    { from: '11-10', to: '12-05', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage', 'koyo', 'maple'] },
+  ],
+  410: [
+    { from: '03-28', to: '04-12', name: 'Cherry blossom', words: ['cherry', 'blossom', 'beotkkot'] },
+    { from: '10-20', to: '11-10', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage'] },
+  ],
+  156: [{ from: '10-01', to: '10-07', name: 'Golden Week', busy: 'China’s national holiday: trains, hotels and sights are full and dearer' }],
+};
+// The days of an event in the year of `iso`, as ISO dates
+const eventDays = (e, iso) => { const y = iso.slice(0, 4); return [`${y}-${e.from}`, `${y}-${e.to}`]; };
+// Events a trip from `depart` to `ret` spends at least a day in
+export function tripEvents(d, depart, ret) {
+  return (EVENTS[d?.id] || []).filter((e) => [depart, ret].some((iso) => { const [a, b] = eventDays(e, iso); return depart <= b && ret >= a; }));
+}
+// Events the traveller's own words ask for ("cherry blossoms" → Cherry blossom)
+export function wishedEvents(d, wishes) {
+  const w = norm(wishes);
+  return w ? (EVENTS[d?.id] || []).filter((e) => e.words?.some((x) => w.includes(norm(x)))) : [];
+}
+// Whether a fare's dates catch what the traveller asked for; null when they asked for nothing it can catch
+export function catchesWish(d, x, wishes) {
+  const want = wishedEvents(d, wishes);
+  if (!want.length) return null;
+  const on = tripEvents(d, x.depart, x.return);
+  return want.some((e) => on.includes(e));
+}
+const dayMonth = (md) => `${+md.slice(3)} ${MON[+md.slice(0, 2) - 1]}`;
+// Short notes on a fare for the traveller: the season it catches or misses, a busy holiday, no bag, a long journey
+export function fareNotes(d, x, wishes) {
+  const notes = [], on = tripEvents(d, x.depart, x.return);
+  for (const e of wishedEvents(d, wishes)) {
+    notes.push(on.includes(e) ? ['ok', `${e.name} time`] : ['warn', `Misses the ${e.name.toLowerCase()} (about ${dayMonth(e.from)} – ${dayMonth(e.to)})`]);
+  }
+  for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
+  if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
+  const exp = flightHours(x.km);
+  if (x.hours && exp && x.hours > exp * 1.3) notes.push(['warn', `${Math.round(x.hours)} h each way, ${Math.round(x.hours - exp)} h more than usual`]);
+  return notes;
+}
+// What a fare is worth per person: its price, plus a checked bag it leaves out and the hours it adds to the usual
+// journey, so a cheap fare with two changes, a day in transit and no bag doesn't rank above a fair one with all three
+export function valuePP(x) {
+  let v = dealPP(x);
+  if (x.bags === 0) v += 60;
+  const exp = flightHours(x.km);
+  if (x.hours && exp) v += Math.max(0, x.hours - exp * 1.3) * 15;
+  return v;
+}
+// Ranking for the Deal sort and the best deal: the value against a typical fare for the distance; a busy holiday counts
+// against a fare. Lower is better.
+export const dealScore = (d, x) => (x.currency === 'EUR' && x.km ? valuePP(x) / typicalFare(x.km) : valuePP(x) / 1000)
+  * (tripEvents(d, x.depart, x.return).some((e) => e.busy) ? 1.1 : 1);

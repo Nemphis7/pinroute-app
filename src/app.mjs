@@ -5,12 +5,13 @@ import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, countryAirports, resolvePlace, km } from './geo.mjs';
+import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km } from './geo.mjs';
 import * as store from './store.mjs';
-import { schedule, legs, endDate, legRoute } from './trips.mjs';
+import { schedule, legs, endDate, legRoute, TIGHT_KM } from './trips.mjs';
+import { hopMode } from './hop.mjs';
 import {
   REGIONS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  dealPP, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, bestMonthsText, MON,
+  dealPP, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -56,6 +57,15 @@ function plannerHtml() {
 function summary(v) {
   const route = v.stops.map((s) => `${s.place} (${s.nights}n)`).join(' → ');
   return `${v.trip.name}: ${v.trip.start} to ${v.trip.end}, ${v.trip.adults} traveller${v.trip.adults === 1 ? '' : 's'}. ${route}. Trip id ${v.trip.id}.${costs.budgetLine(v.budget)}${movedNote(v)}`;
+}
+
+// A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
+// last night there
+export function tightNote(v) {
+  const l = v.legs.find((x) => x.tight);
+  if (!l) return '';
+  const prev = v.stops[l.after];
+  return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${l.date}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
 }
 
 // What a change of dates left behind: flights and hotels saved for the old dates, so Claude can say what to pick again.
@@ -190,7 +200,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   const viewResult = (trip, line) => {
     const v = tripView(trip);
     const opts = v.options.length ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.` : '';
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v)) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v)) + tightNote(v) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -305,7 +315,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }
   server.registerTool('suggest_routes', {
     title: 'Suggest route options',
-    description: 'Saves two or three different routes for a trip that travels around, for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends with 0 nights where the flight home leaves. New options replace the ones saved before.',
+    description: 'Saves two or three different routes for a trip that travels around, for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends where the flight home leaves: with the last night there, or there with 0 nights only when the last stay is within about an hour of it, so the trip to the airport is not on the morning of the flight. Between places on a fast rail network (Japan, Korea, Taiwan, Western Europe) the legs are trains. New options replace the ones saved before.',
     inputSchema: {
       trip_id: z.string().max(40),
       options: z.array(z.object({
@@ -322,7 +332,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const off = want != null && options.find((o) => totalNights(o.stops) !== want);
     if (off) return fail(`"${off.name}" has ${totalNights(off.stops)} nights; the trip's flights leave room for ${want}. Each option keeps the same nights.`);
     const saved = store.putTrip(owner, { ...t, options: options.map((o, i) => ({ id: 'ABC'[i], name: o.name.trim(), why: (o.why || '').trim(), stops: resolveStops(o.stops) })) });
-    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).`);
+    const tight = tripView(saved).options.filter((o) => o.legs.some((l) => l.tight));
+    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}`);
   }));
 
   server.registerTool('choose_route', {
@@ -730,7 +741,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     .slice(0, 3).map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   const dealLine = (y) => {
     const x = namedFare(y), dl = dealLabel(dealRatio(x));
-    return `${eur(dealPP(x))} pp${x.adults > 1 ? ` (${eur(x.price)} for ${x.adults})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${diffDays(x.depart, x.return)} nights), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}; deal id ${x.id}`;
+    const notes = fareNotes({ id: x.country }, x, draftOf().wishes).map(([, t]) => t).join('; ');
+    return `${eur(dealPP(x))} pp${x.adults > 1 ? ` (${eur(x.price)} for ${x.adults})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${diffDays(x.depart, x.return)} nights), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}${notes ? ` (${notes})` : ''}; deal id ${x.id}`;
   };
 
   // Where a trip to a country can land: its main airport first, then its busiest others with flights abroad
@@ -738,8 +750,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     if (!d) return [];
     const f = focus?.[d.id];
     if (f?.airports?.length) return f.airports.map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), served: a.served }));
-    const list = countryAirports(d.cc, 6).filter((a) => a.code !== d.gw);
-    return [airport(d.gw), ...list].filter(Boolean).slice(0, 5).map((a) => ({ code: a.code, city: cityOf(a), served: a.served }));
+    // The main airport, the other big airports of its city (Tokyo's Haneda beside Narita), then the busiest elsewhere
+    const main = airport(d.gw), twins = main ? cityAirports(main.code) : [];
+    const list = countryAirports(d.cc, 6).filter((a) => a.code !== d.gw && !twins.some((t) => t.code === a.code));
+    return [main, ...twins.slice(0, 2), ...list].filter(Boolean).slice(0, 6).map((a) => ({ code: a.code, city: cityOf(a), served: a.served }));
   }
 
   // The n cheapest fares, and each source's `per` cheapest besides, so the planner can set the sites side by side
@@ -892,7 +906,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       const restart = a.reset || (a.fresh && cur.made);
       const kept = cur.made?.country && cur.deals?.[cur.made.country] ? { [cur.made.country]: cur.deals[cur.made.country] } : {};
       let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept } : { ...freshDraft(), ...cur };
-      const fromWords = d.way === 'prompt' && !a.way && !a.step;
+      // way "prompt" given again with the words' fields is still a draft from words
+      const fromWords = d.way === 'prompt' && (!a.way || a.way === 'prompt') && !a.step;
       if (a.free_from || a.free_until) d.datesSet = true;
       if (a.free_from) { d.from = a.free_from; if (!a.free_until && d.until <= d.from) d.until = addDays(d.from, Math.max(d.maxNights, 7)); }
       if (a.free_until) d.until = a.free_until;
@@ -917,7 +932,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       if (a.step) { d.step = a.step; if (d.way === 'prompt' && !a.way && a.step !== 'prompt') d.way = a.step === 'country' || a.step === 'season' ? 'where' : 'when'; }
       // A draft started from the traveller's words goes on to the first step they leave open
       if (fromWords) {
-        if (target) { d.step = d.datesSet ? 'flights' : 'season'; if (d.datesSet) d.compare = [target.id]; }
+        if (target) { d.way = 'where'; d.step = d.datesSet ? 'flights' : 'season'; if (d.datesSet) d.compare = [target.id]; }
         else if (cmp.ids?.length) { d.way = 'when'; d.step = d.datesSet ? 'flights' : 'when'; }
         else if (d.datesSet) { d.way = 'when'; d.step = 'where'; }
       }
@@ -938,11 +953,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const outs = [...new Set(Array.from({ length: count }, (_, i) => addDays(from, count === 1 ? 0 : Math.round((i * span) / (count - 1)))))];
     return outs.map((d) => [d, addDays(d, Math.max(1, Math.min(n, diffDays(d, until))))]);
   }
-  // New fares replace the earlier ones from the same source for the same airports that leave in the same months
+  // New fares replace the earlier ones from the same source for the same airports and the same dates, so a search
+  // for exact dates keeps the price calendar's fares for the other days
+  const fareKey = (x) => `${x.from}>${x.to}>${x.back_from || x.to}|${x.depart}|${x.return}`;
   function keepDeals(cur, id, source, fresh) {
-    const seen = new Set(fresh.map((x) => `${x.from}>${x.to}|${x.depart.slice(0, 7)}`));
+    const seen = new Set(fresh.map(fareKey));
     const today = new Date().toISOString().slice(0, 10);
-    const kept = (cur[id] || []).filter((x) => x.depart >= today && !(x.source === source && seen.has(`${x.from}>${x.to}|${x.depart.slice(0, 7)}`)));
+    const kept = (cur[id] || []).filter((x) => x.depart >= today && !(x.source === source && seen.has(fareKey(x))));
     const all = [...fresh, ...kept].sort((a, b) => dealPP(a) - dealPP(b));
     // the 60 cheapest, and each source's 15 cheapest besides, so every site stays in the side by side and the price calendar
     return { ...cur, [id]: eachSource(all, 60, 15) };
@@ -1238,6 +1255,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     stops: z.number().int().min(0).max(6).optional().describe('Most changes in either direction'),
     link: webLink().optional().describe('The booking link the site gave; left out, the Book button opens the same search on the site'),
     source: z.string().min(1).max(40).describe('Where the fare was found, e.g. the airline or Trip.com'),
+    bags: z.number().int().min(0).max(4).optional().describe('Checked bags included per traveller (0 when only a cabin bag is included)'),
+    hours: z.number().positive().max(80).optional().describe('Longest journey time in either direction, door to door at the airports, in hours'),
   });
 
   const siteIn = z.object({
@@ -1248,7 +1267,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
 
   server.registerTool('save_flight_deals', {
     title: 'Save flight deals',
-    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. Fares from the same source for the same airports that leave in the same months are replaced. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
+    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
     inputSchema: { country: z.string().min(2).max(60), deals: z.array(dealIn).max(40).optional(), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional() },
     annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
@@ -1312,6 +1331,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       if (!can.length) return { error: `This fare gives ${total} night${total === 1 ? '' : 's'}; the route needs at least ${stops.filter((st) => st.nights > 0).length}, one for each stay. Remove a stop first.` };
       stops[can[0][1]].nights -= 1;
       diff += 1;
+    }
+    // The flight home leaves from a city that is far from the last stay: spend the last night there, so the trip to
+    // the airport isn't on the morning of the flight
+    const end = stops.at(-1), before = stops.at(-2);
+    if (stops.length > 1 && !end.nights && before.nights > 1) {
+      const dist = km(before, end);
+      if (dist != null && dist >= TIGHT_KM && hopMode(before, end, dist) !== 'flight') { before.nights -= 1; end.nights = 1; }
     }
     const next = {
       ...trip, start, stops, home: x.from, adults: x.adults || trip.adults,

@@ -1,5 +1,6 @@
 // Dates and legs of a trip, worked out the same way Pinroute does.
 import { airport, km } from './geo.mjs';
+import { hopMode } from './hop.mjs';
 
 export const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -19,7 +20,11 @@ export function schedule(trip) {
 
 // Flights worth searching: home → first stop, between stops that are far apart and have different airports, last stop → home.
 // Short hops (under 250 km, or the same airport) are left to road and ferry, as in Pinroute: a ferry when either end is
-// an island. `after` is the index of the stop the leg leaves from (-1 for the flight out).
+// an island; hops on a fast rail network (Japan, Europe) are trains up to about 800 km (hopMode in hop.mjs). `after` is
+// the index of the stop the leg leaves from (-1 for the flight out).
+// A train, ferry or drive into the last stop on the day the flight home leaves (that stop has no nights), more than an hour's
+// travel away is marked `tight`: the trip there takes the morning of the flight, so the planner and Claude say so.
+export const TIGHT_KM = 80;
 export function legs(trip) {
   const rows = schedule(trip), out = [];
   const home = trip.home ? airport(trip.home) : null;
@@ -29,8 +34,9 @@ export function legs(trip) {
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
-    const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
-    out.push({ key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: fly ? 'flight' : 'ground', mode: fly ? 'flight' : a.island || b.island ? 'ferry' : 'road', after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist });
+    const mode = hopMode(a, b, dist);
+    const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
+    out.push({ key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }) });
   }
   const last = rows[rows.length - 1];
   if (home && last?.iata && last.iata !== home.code) {

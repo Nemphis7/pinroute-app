@@ -87,7 +87,7 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
 export function budgetLine(b) {
   if (!b) return '';
   const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
-  const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} ferr${b.open.transfers === 1 ? 'y or drive' : 'ies and drives'}`,
+  const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`,
     b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
   const goal = b.target ? ` Budget ${money(b.target.amount, 'EUR')}: ${b.target.over ? `${money(-b.target.left, 'EUR')} over` : `${money(b.target.left, 'EUR')} left`}.` : '';
   if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line

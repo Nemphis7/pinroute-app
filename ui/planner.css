@@ -744,7 +744,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 
 /* ---- a leg: both ends as small postcards, the way between them, then the flight or the transfer */
 .leg-hero { display: grid; gap: var(--s-4); padding: var(--s-5); border-radius: var(--r-0); background: linear-gradient(160deg, var(--accent-soft), var(--paper) 70%); border: 1px solid var(--line); box-shadow: var(--sh-1); }
-.leg-hero.m-ferry, .leg-hero.m-road { background: linear-gradient(160deg, var(--sun-soft), var(--paper) 70%); }
+.leg-hero.m-ferry, .leg-hero.m-road, .leg-hero.m-train { background: linear-gradient(160deg, var(--sun-soft), var(--paper) 70%); }
 .lh-ends { display: flex; align-items: center; gap: var(--s-3); }
 .lh-end { display: grid; justify-items: center; gap: 2px; text-align: center; min-width: 0; max-width: 132px; }
 .lh-end b { font-size: 20px; line-height: 24px; font-weight: var(--semibold); letter-spacing: 0.02em; min-height: 0; }
@@ -1190,6 +1190,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm .route-halo { stroke-width: 7; }
 .bm .route.flight { stroke-dasharray: none; animation: none; }
 .bm .m-ferry .route { stroke: #1993b5; }
+.bm .m-train .route { stroke-dasharray: 6 3; }
 .bm .bleg.near .route { stroke: var(--sun); stroke-width: 3.5; }
 .bm .bleg.new .route { stroke-dasharray: 100; animation: draw 900ms var(--ease) both; }
 .bm .bleg.new .route.ground { animation: draw 700ms var(--ease) both; }
@@ -1414,6 +1415,14 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .fc-dates { font-size: 13px; color: var(--ink); }
 .fc-leg { overflow-wrap: anywhere; }
 .fc-when { color: var(--ink-3); }
+/* What a fare includes and what its dates catch: a bag, the season asked for (accent); no bag, a long day, a busy holiday (warn) */
+.fc-notes { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 2px; }
+.fc-notes li { display: flex; gap: 6px; align-items: baseline; color: var(--ink-2); }
+.fc-notes li::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); transform: translateY(-1px); }
+.fc-notes li.ok::before { background: var(--accent); }
+.fc-notes li.warn { color: var(--warn); }
+.fc-notes li.warn::before { background: var(--warn); }
+.banner .bnotes { color: inherit; opacity: .92; }
 .fare-card .acts { margin-top: auto; padding-top: var(--s-2); display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .fare-card .acts button { flex: 1 1 auto; justify-content: center; }
 .more-fares > .fare-cards { margin-top: var(--s-2); }

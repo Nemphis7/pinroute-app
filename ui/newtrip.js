@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe } from 'lucide';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealRatio, dealLabel, dealsFor, dealNights, budgetFit, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, dealPP, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow } from './core.js';
 import { answerBlock } from './answer.js';
@@ -384,9 +384,18 @@ function rowsFor() {
     return { d, list, best: list[0] || null, fit: seasonFit(d, months()) };
   });
 }
+// The best deal: among the fares that fit the trip length, the ones whose dates catch what the traveller asked for
+// (cherry blossom in Japan) when any do, then the best value for the money, counting a missing bag, a long journey and
+// a busy holiday against a fare (dealScore)
 function bestDeal(rows) {
-  const done = rows.filter((x) => x.best);
-  return done.sort((a, b) => (dealRatio(a.best) ?? 9) - (dealRatio(b.best) ?? 9) || dealPP(a.best) - dealPP(b.best))[0] || null;
+  const picks = rows.map((r) => {
+    const fit = r.list.filter((x) => x.fits), base = fit.length ? fit : r.list;
+    const wished = base.filter((x) => catchesWish(r.d, x, N.d.wishes));
+    const pool = wished.length ? wished : base;
+    const best = pool.slice().sort((a, b) => dealScore(r.d, a) - dealScore(r.d, b) || dealPP(a) - dealPP(b))[0];
+    return best ? { ...r, best, wished: wished.length > 0 } : null;
+  }).filter(Boolean);
+  return picks.sort((a, b) => (b.wished - a.wished) || dealScore(a.d, a.best) - dealScore(b.d, b.best) || dealPP(a.best) - dealPP(b.best))[0] || null;
 }
 
 // One page for the whole search: a search card (from, to, when, the sites to search and one Find flights), then every
@@ -433,7 +442,9 @@ function results(rows, scanning) {
   const inCountry = rows.filter((r) => !only || r.d.id === only);
   const key = (x) => siteOf(x.source) || x.source;
   const pool = inCountry.flatMap((r) => r.list.map((x) => ({ x, r })));
-  const sortKey = { deal: ({ x }) => dealRatio(x) ?? dealPP(x) / 1000, price: ({ x }) => dealPP(x), weather: ({ r }) => -r.fit };
+  const sortKey = { deal: ({ x, r }) => dealScore(r.d, x), price: ({ x }) => dealPP(x), weather: ({ r }) => -r.fit };
+  // Sorted by deal, fares whose dates catch what the traveller asked for (cherry blossom) come first
+  const wish = ({ x, r }) => (N.sort === 'deal' && catchesWish(r.d, x, N.d.wishes) ? 1 : 0);
   // the price calendar: every fare and the day-by-day prices, before the dates picked on it narrow the list
   const calFares = [...pool.map(({ x }) => ({ depart: x.depart, return: x.return, pp: dealPP(x), currency: x.currency })),
     ...inCountry.flatMap((r) => (N.view.windows?.[r.d.id] || []).filter(stopsOk).map((w) => ({ depart: w.depart, return: w.return, pp: w.perAdult, currency: w.currency })))];
@@ -441,7 +452,7 @@ function results(rows, scanning) {
   const dated = pool.filter(({ x }) => (!out || x.depart === out) && (!back || x.return === back));
   if (N.site && !dated.some(({ x }) => key(x) === N.site)) N.site = null;
   const list = dated.filter(({ x }) => !N.site || key(x) === N.site)
-    .sort((a, b) => (b.x.fits ? 1 : 0) - (a.x.fits ? 1 : 0) || sortKey[N.sort](a) - sortKey[N.sort](b) || dealPP(a.x) - dealPP(b.x));
+    .sort((a, b) => (b.x.fits ? 1 : 0) - (a.x.fits ? 1 : 0) || wish(b) - wish(a) || sortKey[N.sort](a) - sortKey[N.sort](b) || dealPP(a.x) - dealPP(b.x));
   const cheapest = list.filter(({ x }) => x.fits).reduce((m, y) => (!m || dealPP(y.x) < dealPP(m.x) ? y : m), null);
   const sites = new Set(dated.map(({ x }) => key(x)));
   const one = inCountry.length === 1 ? inCountry[0] : null;
@@ -498,13 +509,22 @@ async function findDates(ids) {
 }
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
 
+// What a fare includes and what its dates catch or miss: bags, a long journey, the season asked for, a busy holiday
+function fareFacts(d, x) {
+  const notes = fareNotes(d, x, N.d.wishes);
+  if (x.bags > 0) notes.unshift(['ok', `${plural(x.bags, 'checked bag')} each`]);
+  if (x.hours && !notes.some(([, t]) => / h each way/.test(t))) notes.push(['', `About ${Math.round(x.hours)} h each way`]);
+  return notes.length ? h('ul', { class: 'fc-notes' }, notes.map(([k, t]) => h('li', { class: `small ${k}`, text: t }))) : null;
+}
 function bestBanner(x) {
   const dl = dealLabel(dealRatio(x.best));
+  const notes = fareNotes(x.d, x.best, N.d.wishes).filter(([k]) => k === 'warn');
   return h('section', { class: 'banner art' },
     h('div', { class: 'hero-art' }, destArt(x.d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
     h('p', { class: 'eyebrow', text: 'Best deal right now' }),
     h('div', { class: 'bhead' }, h('h3', { text: `${x.d.name} from ${money(dealPP(x.best), x.best.currency)} per person` }), dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
-    h('p', { class: 'meta', text: `${fitLabel(x.fit)[1]} · ${day(x.best.depart)} → ${day(x.best.return)} · ${x.best.from} → ${x.best.to} · ${x.best.airline} · via ${x.best.source}` }),
+    h('p', { class: 'meta', text: `${x.wished ? fareNotes(x.d, x.best, N.d.wishes).find(([k]) => k === 'ok')[1] : fitLabel(x.fit)[1]} · ${day(x.best.depart)} → ${day(x.best.return)} · ${x.best.from} → ${x.best.to} · ${x.best.airline} · via ${x.best.source}` }),
+    notes.length ? h('p', { class: 'meta bnotes', text: notes.map(([, t]) => t).join(' · ') }) : null,
     h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: ui.busy, onclick: () => startFrom(x.d, x.best) }, `Plan ${x.d.name} with this flight`, icon(ArrowRight))));
 }
 
@@ -580,6 +600,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     h('p', { class: 'small', text: [`${x.from} → ${x.to}${x.back_from && x.back_from !== x.to ? `, home from ${x.back_from}` : ''}`, x.airline, x.stops == null ? null : x.stops ? plural(x.stops, 'change') : 'Direct'].filter(Boolean).join(' · ') }),
     x.out ? h('p', { class: 'small fc-leg', text: `Out: ${x.out}` }) : null,
     x.back ? h('p', { class: 'small fc-leg', text: `Back: ${x.back}` }) : null,
+    fareFacts(d, x),
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${time(x.at)}` }),
     h('div', { class: 'acts' },
@@ -615,7 +636,7 @@ function askSites(ids, exact = null) {
   const since = new Date(Date.now() - 2000).toISOString();
   const countries = ids.map(destById).filter(Boolean).map((d) => ({
     id: d.id, name: N.d.focus?.[d.id] ? `${d.name} (${N.d.focus[d.id].area})` : d.name,
-    airports: (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 8 : 4),   // a focus: every airport in the area
+    airports: (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 8 : 5),   // a focus: every airport in the area
     pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id]),
     openJaw: N.view.openJaw?.[d.id] || [],
   })).filter((c) => c.airports.length);
