@@ -12,7 +12,8 @@ export function s3FromEnv(env = process.env) {
   const endpoint = env.BACKUP_S3_ENDPOINT, bucket = env.BACKUP_S3_BUCKET;
   const accessKeyId = env.BACKUP_S3_ACCESS_KEY_ID, secretAccessKey = env.BACKUP_S3_SECRET_ACCESS_KEY;
   if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return null;
-  return s3Client({ endpoint, bucket, accessKeyId, secretAccessKey, region: env.BACKUP_S3_REGION || 'auto', pathStyle: env.BACKUP_S3_PATH_STYLE === '1' });
+  try { return s3Client({ endpoint, bucket, accessKeyId, secretAccessKey, region: env.BACKUP_S3_REGION || 'auto', pathStyle: env.BACKUP_S3_PATH_STYLE === '1' }); }
+  catch { return null; }                                 // a bad address must never take the server down
 }
 
 export function s3Client({ endpoint, bucket, accessKeyId, secretAccessKey, region = 'auto', pathStyle = false }) {
@@ -36,14 +37,17 @@ export function s3Client({ endpoint, bucket, accessKeyId, secretAccessKey, regio
     const res = await fetch(`${base.protocol}//${host}${path}${query ? '?' + query : ''}`, {
       method, headers: { ...headers, authorization: auth }, body: method === 'PUT' ? body : undefined, signal: AbortSignal.timeout(60_000),
     });
-    if (!res.ok) throw new Error(`Backup store said ${res.status} for ${method} ${key || 'list'}`);
+    if (!res.ok) {
+      const code = /<Code>([A-Za-z]+)<\/Code>/.exec(await res.text().catch(() => ''))?.[1];   // e.g. SignatureDoesNotMatch; no secrets in it
+      throw new Error(`Backup store said ${res.status}${code ? ` (${code})` : ''} for ${method} ${key || 'list'}`);
+    }
     return res;
   }
 
   return {
-    put: (key, body) => call('PUT', key, { body }),
+    put: async (key, body) => { await (await call('PUT', key, { body })).arrayBuffer(); },
     get: async (key) => Buffer.from(await (await call('GET', key)).arrayBuffer()),
-    del: (key) => call('DELETE', key),
+    del: async (key) => { await (await call('DELETE', key)).arrayBuffer(); },
     async list(pfx = '') {
       const xml = await (await call('GET', '', { query: `list-type=2&prefix=${enc(pfx)}` })).text();
       return [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1].replace(/&amp;/g, '&')).sort();

@@ -149,7 +149,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '23 November 2026';
+  const updated = env.PRIVACY_UPDATED || '30 November 2026';
   return page('Pinroute privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Pinroute is a trip planner that runs inside Claude. This page explains what Pinroute keeps about you, why, who else is involved and how to delete it. Pinroute is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -179,7 +179,7 @@ ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? '<li><b>Travelpayouts</b
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
 </ul>
 <h2>How long it is kept</h2>
-<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask Claude to delete a trip, or to <i>delete my Pinroute data</i> to remove everything at once; it is gone from Pinroute immediately. ${keepDays(env) ? `To recover from a fault, Pinroute keeps a daily copy of its database for ${keepDays(env)} days, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days${offsiteOn(env) ? '; a second copy is kept in a private storage bucket at the hosting service, sent over an encrypted connection' : ''}; backups are used for nothing else.` : 'Pinroute keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
+<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask Claude to delete a trip, or to <i>delete my Pinroute data</i> to remove everything at once; it is gone from Pinroute immediately. ${keepDays(env) ? `To recover from a fault, Pinroute keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Pinroute keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
 <h2>Your rights</h2>
 <p>You can see your data in the planner, change it through Claude, delete it at any time as described above, and ask us for a copy or with any other request at ${contact(env)}. If you are in the EU or UK, you also have the right to complain to your data protection authority.</p>
 <h2>Changes</h2>

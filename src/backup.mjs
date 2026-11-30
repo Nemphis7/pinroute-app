@@ -6,6 +6,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { DatabaseSync } from 'node:sqlite';
 import { copyTo, dataDir } from './store.mjs';
 import { s3FromEnv } from './s3.mjs';
 
@@ -22,15 +23,23 @@ export const offsiteDays = (env = process.env) => {
 export const offsiteOn = (env = process.env) => !!s3FromEnv(env) && keepDays(env) > 0;
 const OBJ = /^pinroute-\d{4}-\d{2}-\d{2}\.db\.gz$/;
 
-// Makes sure today's copy is in the bucket (uploading the local file, gzipped), then removes the oldest beyond `keep`.
+const tripCount = (file) => { try { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare('SELECT COUNT(*) n FROM trips').get().n; } finally { d.close(); } } catch { return null; } };
+
+// Makes sure today's copy is in the bucket (uploading the local file, gzipped), then removes every copy older than
+// `keep` days. A database with no trips is not uploaded while the bucket holds copies, so a fresh empty service after
+// losing the volume can't push the good copies out.
 export async function backupOffsite({ client, file, keep = 14, now = new Date() }) {
-  const key = `pinroute-${now.toISOString().slice(0, 10)}.db.gz`;
+  const day = now.toISOString().slice(0, 10), key = `pinroute-${day}.db.gz`;
   const have = (await client.list('pinroute-')).filter((k) => OBJ.test(k));
-  let made = null;
-  if (!have.includes(key)) { await client.put(key, gzipSync(readFileSync(file))); made = key; have.push(key); have.sort(); }
-  const removed = have.slice(0, Math.max(0, have.length - keep));
+  let made = null, skipped = null;
+  if (!have.includes(key)) {
+    if (have.length && tripCount(file) === 0) skipped = 'empty';
+    else { await client.put(key, gzipSync(readFileSync(file))); made = key; have.push(key); }
+  }
+  const cutoff = new Date(now.getTime() - (keep - 1) * 864e5).toISOString().slice(0, 10);
+  const removed = have.filter((k) => k.slice(9, 19) < cutoff).sort();
   for (const k of removed) await client.del(k);
-  return { made, removed };
+  return { made, removed, skipped };
 }
 
 // Takes today's copy unless it exists, then removes the oldest beyond `keep`. Returns what it did, for the log and tests.
@@ -56,6 +65,7 @@ export function backupNow({ dir = join(dataDir(), 'backups'), keep = keepDays(),
 // On the server: a first copy a minute after start, then a check every six hours (one copy a day at most)
 export function scheduleBackups({ env = process.env, log = console } = {}) {
   if (!keepDays(env)) return null;
+  if (Object.keys(env).some((k) => k.startsWith('BACKUP_S3_') && env[k]) && !s3FromEnv(env)) log.error('BACKUP_S3_* is set but incomplete or not an https address: no off-volume backups.');
   const run = async () => {
     try {
       const r = backupNow({ keep: keepDays(env) });
@@ -66,6 +76,7 @@ export function scheduleBackups({ env = process.env, log = console } = {}) {
     try {
       const day = new Date().toISOString().slice(0, 10);
       const o = await backupOffsite({ client, file: join(dataDir(), 'backups', `pinroute-${day}.db`), keep: offsiteDays(env) });
+      if (o.skipped) log.error('Off-volume backup skipped: the database has no trips but the bucket has copies. Restore (README) or remove old copies.');
       if (o.made) log.log(`Off-volume backup saved (${o.made}); ${o.removed.length} old one${o.removed.length === 1 ? '' : 's'} removed.`);
     } catch (e) { log.error('Off-volume backup failed:', e.message); }
   };

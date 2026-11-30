@@ -41,7 +41,7 @@ test('off-volume: today\'s copy is uploaded gzipped once, and only the last N ar
   const now = new Date('2026-11-04T10:00:00Z');
   const r = await backupOffsite({ client: client(), file, keep: 3, now });
   assert.equal(r.made, 'pinroute-2026-11-04.db.gz');
-  assert.deepEqual(r.removed, ['pinroute-2026-11-01.db.gz']);
+  assert.deepEqual(r.removed, ['pinroute-2026-11-01.db.gz'], 'older than the days kept, by date');
   assert.equal(gunzipSync(objects.get('pinroute-2026-11-04.db.gz')).toString(), 'database bytes');
   assert.equal((await backupOffsite({ client: client(), file, keep: 3, now })).made, null, 'not uploaded twice');
   assert.deepEqual(await client().list('pinroute-'), ['pinroute-2026-11-02.db.gz', 'pinroute-2026-11-03.db.gz', 'pinroute-2026-11-04.db.gz']);
@@ -57,6 +57,7 @@ test('off-volume: needs all four settings, https (except localhost), and honours
   assert.equal(offsiteDays({}), 14);
   assert.equal(offsiteDays({ BACKUP_OFFSITE_DAYS: '30' }), 30);
   assert.equal(offsiteDays({ BACKUP_OFFSITE_DAYS: '0' }), 14);
+  assert.equal(s3FromEnv({ BACKUP_S3_ENDPOINT: 't3.storageapi.dev', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'a', BACKUP_S3_SECRET_ACCESS_KEY: 's' }), null, 'a bad address is ignored, not thrown');
 });
 
 test('restore script: lists, downloads the newest and checks the database', async () => {
@@ -69,4 +70,13 @@ test('restore script: lists, downloads the newest and checks the database', asyn
   assert.match(await run('list'), /pinroute-2026-11-09\.db\.gz/);
   const out = join(dir, 'out.db');
   assert.match(await run('get', '', out), /Restored pinroute-2026-11-09\.db\.gz .*integrity ok, 2 trips/);
+});
+
+test('off-volume: an empty database does not push good copies out; failures are logged, not thrown', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-em-')), file = join(dir, 'empty.db');
+  const d = new DatabaseSync(file); d.exec('CREATE TABLE trips (id TEXT)'); d.close();
+  const r = await backupOffsite({ client: client(), file, keep: 14, now: new Date('2026-11-20T10:00:00Z') });
+  assert.equal(r.skipped, 'empty'); assert.equal(r.made, null);
+  const down = s3Client({ endpoint, bucket: 'bkt', accessKeyId: 'AK', secretAccessKey: 'SK' });
+  await assert.rejects(backupOffsite({ client: { ...down, list: async () => { throw new Error('Backup store said 500'); } }, file, now: new Date() }), /500/);
 });
