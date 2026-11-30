@@ -18,7 +18,9 @@ function ordered(trips) {
 
 async function toggleTrips() {
   M.open = !M.open;
+  M.fresh = M.open;
   render();
+  M.fresh = false;
   if (!M.open) return;
   try { M.trips = ordered((await call('list_trips')).structuredContent?.trips || []); M.error = ''; }
   catch (e) { M.error = e.message || String(e); }
@@ -41,7 +43,7 @@ function tripsMenu(tripId) {
         h('span', { class: 'mi-t', text: t.name }),
         h('span', { class: 'small', text: `${span(t.start, t.end)} · ${STATE[t.state]}` })))
       : [h('p', { class: 'meta', text: 'No trips yet. Plan one from New trip.' })];
-  return h('div', { class: 'menu', id: 'trips-menu', role: 'menu', 'aria-label': 'Your trips',
+  return h('div', { class: `menu${M.fresh ? ' opening' : ''}`, id: 'trips-menu', role: 'menu', 'aria-label': 'Your trips',
     onkeydown: (e) => {
       const all = [...e.currentTarget.querySelectorAll('[role="menuitem"]')], i = all.indexOf(document.activeElement);
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); }

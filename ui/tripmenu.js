@@ -17,8 +17,8 @@ export function tripMenu(trip, more = []) {
   const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; fn(); } }, icon(ic), label);
   return h('div', { class: 'trips-wrap trip-menu' },
     h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
-    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: () => { M.open = !M.open; render(); } }, icon(MoreHorizontal), 'Trip'),
-    M.open ? h('div', { class: 'menu right', role: 'menu', 'aria-label': 'Trip' },
+    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: () => { M.open = !M.open; M.fresh = M.open; render(); M.fresh = false; } }, icon(MoreHorizontal), 'Trip'),
+    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip' },
       ...more.map((x) => item(x.icon, x.label, x.run)),
       item(Pencil, 'Rename and details…', () => openEdit(trip)),
       item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),

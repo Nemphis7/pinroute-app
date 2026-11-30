@@ -96,9 +96,15 @@ function render() {
     body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
     if (body.dataset.key !== key) { body.dataset.key = key; body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); }
   }
-  const dialog = airMapDialog() || tripDialog();
-  if (dialog && !$('overlay').childElementCount) dialog.classList.add('opening');   // arrives once, not on every redraw
-  $('overlay').replaceChildren(...[dialog].filter(Boolean));
+  const dialog = airMapDialog() || tripDialog(), overlay = $('overlay'), shown = overlay.querySelector(':scope > :not(.closing)');
+  if (dialog) {
+    if (!shown) dialog.classList.add('opening');   // arrives once, not on every redraw
+    overlay.replaceChildren(dialog);                // a dialog reopened while the last one leaves takes its place
+  } else if (shown) {
+    // leaves the way it came, faster than it arrived; with less motion asked for, at once
+    if (reduced()) shown.remove();
+    else { shown.classList.replace('opening', 'closing') || shown.classList.add('closing'); shown.inert = true; setTimeout(() => shown.remove(), 160); }
+  }
   if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
   const f = focus && document.getElementById(focus);
   if (f && f !== document.activeElement) { f.focus(); try { if (caret != null) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
@@ -717,7 +723,7 @@ function celebrate(what, after) {
   document.querySelector('.toast')?.remove();
   $('app').append(el);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, 6500);
+  toastTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 150); }, 6500);
 }
 
 // Where to sleep: the stop's nights as a Booking.com search, the hotel picked (from any hotel search) and whether it's booked
