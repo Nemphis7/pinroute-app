@@ -227,7 +227,7 @@ function numInput(id, value, min, max, onSet, extra = {}) {
 }
 // Ages of the children, typed as "6, 9": each is one child, 0 to 17
 const agesInput = (id, ages, onSet) => h('input', { id, type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: (ages || []).join(', '),
-  onchange: (e) => onSet(String(e.target.value).split(/[^0-9]+/).filter(Boolean).map(Number).filter((n) => n <= 17).slice(0, 8)) });
+  onchange: (e) => { const typed = String(e.target.value).split(/[,\s]+/).filter(Boolean); e.target.setCustomValidity?.(''); if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number)); else { e.target.value = (ages || []).join(', '); e.target.setCustomValidity?.('Ages from 0 to 17, up to 8 children, like 6, 9'); e.target.reportValidity?.(); } } });
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -595,7 +595,7 @@ async function compareRoutes(d, x, m) {
 // opens the site it was found on; planning the country with it is the second button.
 function fareCard(d, x, { lead = false, cheapest = false, picked = false, place = false } = {}) {
   const dl = dealLabel(dealRatio(x));
-  const cost = N.d.budget ? roughCost(d, { adults: x.adults, nights: dealNights(x), flightTotal: x.price }) : null;
+  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: x.price }) : null;
   const bf = cost && budgetFit(cost, N.d.budget);
   const site = siteOf(x.source), book = bookOn(x);
   return h('article', { class: `fare-card${lead ? ' fc-lead' : ''}${cheapest ? ' fc-win' : ''}${picked ? ' fc-picked' : ''}${x.fits ? '' : ' outside'}`, 'data-deal': x.id },
@@ -603,7 +603,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
       cheapest ? h('span', { class: 'pill done', text: 'Cheapest' }) : dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
     place ? h('p', { class: 'fc-place', text: N.d.focus?.[d.id] ? `${d.name} · ${N.d.focus[d.id].area}` : d.name }) : null,
     h('div', { class: 'dprice' }, h('b', { class: 'pp', text: money(dealPP(x), x.currency) }),
-      h('span', { class: 'meta', text: `per person${x.adults > 1 ? ` · ${money(x.price, x.currency)} for ${x.adults}` : ''}` })),
+      h('span', { class: 'meta', text: `per person${x.adults + (x.children || 0) > 1 ? ` · ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}` : ''}` })),
     h('p', { class: 'fc-dates', text: `${day(x.depart)} → ${day(x.return)} · ${nightsTxt(dealNights(x))}${x.fits ? '' : ', outside your trip length'}` }),
     h('p', { class: 'small', text: [`${x.from} → ${x.to}${x.back_from && x.back_from !== x.to ? `, home from ${x.back_from}` : ''}`, x.airline, x.stops == null ? null : x.stops ? plural(x.stops, 'change') : 'Direct'].filter(Boolean).join(' · ') }),
     x.out ? h('p', { class: 'small fc-leg', text: `Out: ${x.out}` }) : null,
@@ -612,7 +612,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${time(x.at)}` }),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults })) },
+      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults + (x.children || 0) })) },
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }
@@ -693,7 +693,7 @@ const ownTrip = {
 
 async function startFrom(d, x) {
   const r = await go('start_trip_from_flight', { deal_id: x.id });
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults}. Its route is one stop so far.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.`);
 }
 
 // ---------------------------------------------------------------- Country (I know where)

@@ -76,3 +76,13 @@ test('a fare for one traveller does not shrink a trip of four', async () => {
   assert.equal(r.structuredContent.trip.adults, 4);
   assert.match(text(r), /priced for 1 traveller/);
 });
+
+test('a fare for the adults only on a family trip says it does not cover the children; list_trips names them', async () => {
+  await call('plan_new_trip', { reset: true, adults: 2, children: [6, 9], home_airports: ['BER'] });
+  const dep = addDays(START, 30), ret = addDays(dep, 8);
+  const saved = await call('save_flight_deals', { country: 'Thailand', deals: [{ from: 'BER', to: 'BKK', depart: dep, return: ret, price: 800, currency: 'EUR', airline: 'TG', source: 'Kiwi.com' }] });
+  const r = await call('start_trip_from_flight', { deal_id: saved.structuredContent.deals[0].id });
+  assert.match(text(r), /priced for 2 traveller/);
+  assert.match(text(r), /2 adults and 2 children \(6, 9\)/);
+  assert.match(text(await call('list_trips', {})), /2 adults and 2 children \(6, 9\)/);
+});

@@ -18,7 +18,7 @@ import { airMapDialog } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
 import { applyInsets } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
-const kidsArgs = (ages = []) => { const infants = ages.filter((a) => a < 2).length, children = ages.length - infants; return { ...(children && { children }), ...(infants && { infants }) }; };
+const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
 import { stageEl, updateStage } from './stage.js';
 import { builderOn, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
@@ -1254,10 +1254,10 @@ function ownLeg(l) {
   return {
     mode: 'leg', leg: l,
     intro: `Paste your booking confirmation, or just the flight number and times. Pinroute skips the search, marks it booked and puts it in your calendar at its times.${ends ? ' A flight on another day moves the trip to it.' : ''}`,
-    save: (args) => save('add_booked_flight', { trip_id: V.trip.id, leg_key: l.key, ...args },
+    save: (args) => save('add_booked_flight', { trip_id: V.trip.id, leg_key: l.key, replace: true, ...args },
       `the traveller added the flight they booked themselves for ${l.from} → ${l.to}: ${args.out.number || ''} ${args.out.date}${args.out.departs ? ` ${args.out.departs}` : ''}, marked booked.`)
       .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`, { kind: 'leg', key: r.structuredContent.legs.find((x) => x.kind === l.kind && (ends || x.key === l.key))?.key || l.key }); return r; }),
-    ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. In the chat, one line is enough; the planner I'm looking at shows it.`,
+    ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. If it changes a flight already booked on this trip, pass replace true. In the chat, one line is enough; the planner I'm looking at shows it.`,
       { poll: refresh, done: () => !!mine(), answer: false, tries: 45 }),
   };
 }
@@ -1267,7 +1267,7 @@ async function findFlights(l) {
   render();
   try {
     // Two days either side too, so the strip can show when a nearby day is cheaper; only the leg's own day can be chosen
-    const r = await app.callServerTool({ name: 'search_flights', arguments: { origin: l.from, destination: l.to, date: l.date, adults: V.trip.adults, ...kidsArgs(V.trip.children), flex_days: 2 } });
+    const r = await app.callServerTool({ name: 'search_flights', arguments: { origin: l.from, destination: l.to, date: l.date, adults: V.trip.adults, ...kidsArgs(V.trip.children, V.trip.adults), flex_days: 2 } });
     if (r.isError) throw new Error(textOf(r) || 'The search failed.');
     const sc = r.structuredContent || {};
     fares[l.key] = { ...fares[l.key], state: 'done', fares: (sc.fares || []).filter((f) => !f.date || f.date === l.date), note: sc.note || '', live: !!sc.live,
