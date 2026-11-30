@@ -69,3 +69,14 @@ test('a booked hotel on a removed second visit is named, and a booked flight is 
   await call('mark_leg', { trip_id: u.trip.id, leg_key: leg.key, booked: true });
   assert.ok((await call('set_nights', { trip_id: u.trip.id, stop: 0, nights: 3 })).isError);
 });
+
+test('a ride picked for one hop between island places is not pinned on another hop that shares the airport', async () => {
+  const S = (place, nights, lat, lon) => ({ place, nights, airport: 'PMI', lat, lon });
+  const t = await trip([S('Alcúdia', 2, 39.853, 3.121), S('Palma', 2, 39.57, 2.65), S('Cala Millor', 2, 39.59, 3.38)]);
+  const hop = t.legs.find((l) => l.fromName === 'Alcúdia');
+  await call('save_transport_options', { trip_id: t.trip.id, leg_key: hop.key, options: [{ mode: 'taxi', price: 75, currency: 'EUR', note: 'Private transfer' }] });
+  await call('choose_transport', { trip_id: t.trip.id, leg_key: hop.key, option: 0 });
+  const redo = (await call('update_trip', { trip_id: t.trip.id, stops: [S('Pollença', 2, 39.9, 3.08), S('Cala Millor', 2, 39.59, 3.38), S('Palma', 2, 39.57, 2.65)] })).structuredContent;
+  const other = redo.legs.find((l) => l.fromName === 'Pollença');
+  assert.ok(!other.chosen && !other.stale, 'the Alcúdia pick does not show on Pollença → Cala Millor');
+});

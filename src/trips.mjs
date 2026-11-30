@@ -75,7 +75,9 @@ export function movedKeys(saved, list) {
   const days = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
   const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => a.split('|')[3].localeCompare(b.split('|')[3]));
   for (const k of old) {
-    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k));
+    // Islands share airport codes, so a pick that knows its two places only follows a leg between those places
+    const same = (a, b) => String(a).toLowerCase() === String(b).toLowerCase(), nm = saved[k]?.names;
+    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (same(nm[0], l.fromName) && same(nm[1], l.toName))));
     const near = free.sort((a, b) => days(a.date, k.split('|')[3]) - days(b.date, k.split('|')[3]))[0];
     if (near) out.set(near.key, k);
   }

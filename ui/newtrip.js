@@ -80,7 +80,7 @@ const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` 
 // ---------------------------------------------------------------- the card in the chat
 export function newCard() {
   const d = N.d, target = d.way === 'where' ? destById(d.country) : null;
-  const sub = [target && d.step !== 'flights' ? null : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children),
+  const sub = [target && d.step !== 'flights' ? null : d.datesSet === false ? 'No dates yet' : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children),
     N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ');
   let status;
   if (d.step === 'flights') {
