@@ -1,0 +1,59 @@
+// Changing the route or the dates after picks were made: stays follow one stop, booked flights are guarded,
+// what drops off the route is named, and a pick left on old dates still counts in the cost.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, connect, START } from './helpers.mjs';
+
+let srv, client;
+const call = async (name, args) => client.callTool({ name, arguments: args });
+before(async () => { srv = await startServer(); client = await connect(srv.url); });
+after(async () => { await client.close(); srv.server.close(); });
+const text = (r) => r.content?.[0]?.text || '';
+const trip = async (stops) => (await call('create_trip', { name: 'Redo', start: START, adults: 2, home_airport: 'FRA', stops })).structuredContent;
+
+test('a stay left on old dates shows on one visit of a repeated place, not both', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }, { place: 'Bangkok', nights: 2 }]);
+  const first = t.stays[0];
+  await call('choose_stay', { trip_id: t.trip.id, stay_key: first.key, name: 'Hostel One', price: 20, currency: 'EUR' });
+  const moved = (await call('set_nights', { trip_id: t.trip.id, stop: 0, nights: 3 })).structuredContent;
+  const stale = moved.stays.filter((s) => s.place === 'Bangkok' && s.stale);
+  assert.equal(stale.length, 1, 'the old pick goes to one stop');
+  assert.equal(stale[0].stop, 0, 'the one it was picked for');
+});
+
+test('a pick left on old dates still counts in the cost, marked date moved', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }]);
+  await call('choose_stay', { trip_id: t.trip.id, stay_key: t.stays[0].key, name: 'Hostel One', price: 80, currency: 'EUR' });
+  const v = (await call('set_nights', { trip_id: t.trip.id, stop: 0, nights: 3 })).structuredContent;
+  const line = v.budget.lines.find((l) => l.kind === 'hotel' && l.moved);
+  assert.ok(line, 'listed');
+  assert.equal(line.price, 80);
+  assert.equal(v.budget.totals[0].total, 80);
+  assert.equal(v.budget.open.hotels, 1, 'only Chiang Mai is still to pick');
+});
+
+test('changing nights is refused while it would move a booked flight; the reply says which', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }]);
+  const leg = t.legs.find((l) => l.mode === 'flight' && l.kind === 'flight');
+  assert.ok(leg, 'a flight between the stops');
+  await call('choose_flight', { trip_id: t.trip.id, leg_key: leg.key, summary: 'TG 100, 10:00 BKK → CNX', price: 60, currency: 'EUR' });
+  await call('mark_leg', { trip_id: t.trip.id, leg_key: leg.key, booked: true });
+  const r = await call('set_nights', { trip_id: t.trip.id, stop: 0, nights: 3 });
+  assert.ok(r.isError);
+  assert.match(text(r), /Bangkok → Chiang Mai/);
+  assert.match(text(r), /booked/);
+  const r2 = await call('update_trip', { trip_id: t.trip.id, start: START.replace(/\d\d$/, '28') });
+  assert.ok(r2.isError, 'a new start date moves it too');
+  const kept = (await call('set_nights', { trip_id: t.trip.id, stop: 1, nights: 3 }));
+  assert.ok(!kept.isError, 'nights after the flight leave it where it is');
+});
+
+test('a booked hotel on a stop that leaves the route is named in the reply', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }, { place: 'Phuket', nights: 2 }]);
+  const st = t.stays.find((s) => s.place === 'Chiang Mai');
+  await call('choose_stay', { trip_id: t.trip.id, stay_key: st.key, name: 'Lanna House', price: 90, currency: 'EUR', booked: true });
+  const r = await call('update_trip', { trip_id: t.trip.id, stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Phuket', nights: 4 }] });
+  assert.ok(!r.isError, text(r));
+  assert.match(text(r), /Lanna House in Chiang Mai/);
+  assert.match(text(r), /cancel or change/);
+});

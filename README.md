@@ -31,7 +31,7 @@ Claude (the traveller's own plan)
 | `create_trip` / `update_trip` (`self_drive`: the traveller drives, so road legs show a drive time and have nothing to book; `budget_currency`) / `delete_trip` / `list_trips` | Multi-stop trips with nights per stop; dates and legs are worked out; stops anywhere by coordinates; `route_done` settles a one-place trip (a trip of 4 nights or fewer from a fare is routed from the start) | writes / changes / deletes / reads |
 | `save_route_ideas` | Places worth a stop on a trip, with coordinates, airport and a why, shown as pins to tap on the planner's map | writes |
 | `route_map` | For the planner only: the places to tap when building a route on the map (Pinroute's Thailand places, the cities with flights elsewhere, Claude's ideas) and the map around them | reads |
-| `set_nights` / `mark_leg` | Nights at one stop; a leg booked, with a note such as the confirmation number and the price paid | writes |
+| `set_nights` / `mark_leg` | Nights at one stop (refused while it would move a flight the traveller booked; booked hotels and tours dropped from the route are named); a leg booked, with a note such as the confirmation number and the price paid | writes |
 | `save_activity` / `clear_activity` | A tour, ticket or activity planned or booked at a stop of a trip: its day and time, total price, link, booked and confirmation number; dated ones go in the calendar | writes / deletes |
 | `choose_flight` / `clear_flight` | Saves or removes the flight picked for a leg, such as a fare from `search_flights` or the new-trip draft | writes / deletes |
 | `search_flights` | Airline fares for one day or a return, cheapest first; daily limit per person | reads |

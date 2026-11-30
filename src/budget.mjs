@@ -38,20 +38,20 @@ const money = (n, c) => `${c} ${Math.round(n).toLocaleString('en-GB')}`;
 export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null, targetCurrency = null }) {
   const lines = [];
   for (const l of legs) {
-    const c = l.chosen, paid = l.paid;
+    const c = l.chosen || l.stale, paid = l.paid, moved = !l.chosen && !!l.stale;
     const inFare = !paid && c?.part === 'return';                 // the flight home of a return fare: priced on the way out
     const price = paid ? paid.price : c ? c.price : null;
     lines.push({
       kind: l.mode === 'flight' ? 'flight' : 'transfer', key: l.key, date: l.leaves || l.date,
       label: l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`,
       price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare: inFare || (!!l.selfDrive && !c && !paid),
-      state: l.booked ? 'booked' : c || l.selfDrive ? 'chosen' : 'open',
+      state: l.booked || (moved && l.stale.booked) ? 'booked' : c || l.selfDrive ? 'chosen' : 'open', ...(moved && { moved: true }),
     });
   }
   for (const s of stays) {
-    const c = s.chosen;
+    const c = s.chosen || s.stale, moved = !s.chosen && !!s.stale;
     lines.push({ kind: 'hotel', key: s.key, stop: s.stop, date: s.checkin, label: c ? `${c.name}, ${s.place}` : s.place,
-      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open' });
+      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open', ...(moved && { moved: true }) });
   }
   for (const a of acts) {
     lines.push({ kind: 'activity', key: a.key, date: a.date || null, label: `${a.name}, ${a.place}`,
