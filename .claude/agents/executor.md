@@ -13,7 +13,7 @@ You carry out one clearly defined step of work on Pinroute (server in `src/`, pl
 - If the step turns out to need a design decision, a change to stored data, or anything outside the named files,
   stop and report back instead of guessing.
 - Every read or write of stored data passes the owner; never widen a query beyond one person's rows.
-- Run the tests that cover what you changed (`node --test test/<file>.test.mjs`, after `npm run build` if `ui/`
+- Run the tests that cover what you changed (`npm test`, or `node --test test/<file>.test.mjs` after `npm run build` if `ui/
   changed). Do not skip, weaken or delete a test to make it pass.
 - Do not commit, push or open pull requests unless told to.
 

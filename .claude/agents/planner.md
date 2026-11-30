@@ -24,3 +24,5 @@ Return a plan of at most about 30 lines, in this shape:
 
 Keep it short. A plan longer than the change it describes is a bad plan. Say when the task is small enough to skip
 planning.
+
+Run only read commands (git diff, git log, gh api GET, and `npm test` for the reviewer). Never commit, push, merge or change files.

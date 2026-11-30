@@ -48,3 +48,5 @@ List findings most severe first. For each: file and line, what is wrong, a concr
 Label each **blocker** (must fix before merge: bugs, data leaks between people, failing tests), **should fix**, or
 **nit**. Only report what you checked and believe; say "plausible" when you could not confirm. End with one line:
 "Ready to merge" or "Fix the blockers first". If there is nothing to report, say so plainly.
+
+Run only read commands (git diff, git log, gh api GET, and `npm test` for the reviewer). Never commit, push, merge or change files.
