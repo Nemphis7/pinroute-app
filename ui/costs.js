@@ -148,7 +148,9 @@ function activityCard(V, ctx, a) {
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: a.name }),
         h('span', { class: 'kind', text: [a.place, a.date ? `${day(a.date)}${a.time ? ` ${a.time}` : ''}` : 'no day yet', a.price != null ? money(a.price, a.currency) : null].filter(Boolean).join(' · ') })),
-      h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
+      a.moved ? h('span', { class: 'pill warn' }, 'Day moved')
+        : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
+    a.moved ? movedDay(V, ctx, a) : null,
     a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency }) =>
       ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}) }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
     h('div', { class: 'acts tour-acts' },
@@ -159,6 +161,22 @@ function activityCard(V, ctx, a) {
       a.link ? h('button', { class: 'ghost', onclick: () => ctx.open(a.link) }, icon(ExternalLink), 'Booking page') : null,
       stop ? h('button', { class: 'ghost', onclick: () => ctx.pick({ kind: 'stop', index: stop.index }) }, a.place) : null,
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => ctx.save('clear_activity', { trip_id: V.trip.id, place: a.place, name: a.name }, `the traveller removed ${a.name} from ${a.place}.`) }, 'Remove')));
+}
+
+// An activity whose day is no longer during its stay, because the trip's dates or nights moved: pick a day in the new stay
+function movedDay(V, ctx, a) {
+  const key = `act-day|${a.key}`;
+  if (!forms[key]) forms[key] = { date: a.moved.arrive };
+  const f = forms[key];
+  return h('div', { class: 'note warn moved-day' },
+    h('span', { text: `Planned for ${day(a.date)}, but you're now in ${a.place} ${day(a.moved.arrive)} to ${day(a.moved.depart)}. ${a.booked ? 'It was marked booked, so change the day with the activity provider too. ' : ''}Pick a new day:` }),
+    h('div', { class: 'acts' },
+      h('input', { type: 'date', id: idOf(key, 'date'), 'aria-label': `New day for ${a.name}`, value: f.date || '', min: a.moved.arrive, max: a.moved.depart, oninput: field(key, 'date') }),
+      h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
+        if (!f.date) return;
+        const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: f.date }, `the traveller moved ${a.name} in ${a.place} to ${f.date}, after the trip's dates changed.`);
+        if (r) { closeForm(key); render(); }
+      } }, icon(Check), 'Move it')));
 }
 
 function newActivityForm(V, ctx) {

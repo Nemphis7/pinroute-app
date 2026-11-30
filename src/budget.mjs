@@ -13,13 +13,21 @@ const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // An activity is kept per trip by its place and name, so the same tour on two trips is booked on each
 export const activityKey = (place, name) => `${place}|${String(name).trim().toLowerCase()}`;
 
-// The activities saved for the stops on the route now (one for a place no longer on it stays saved, out of sight)
+// The activities saved for the stops on the route now (one for a place no longer on it stays saved, out of sight).
+// One dated for a day that is no longer during its stay, because the trip's dates or nights moved, carries `moved`:
+// the stay's new dates, so the planner and Claude can ask for a new day (the calendar leaves it out until then).
 export function outings(trip) {
   const rows = schedule(trip);
   const places = new Set(rows.map((s) => s.place));
+  const movedFor = (a) => {
+    if (!a.date) return null;
+    const at = rows.filter((s) => s.place === a.place && s.nights > 0);
+    if (!at.length || at.some((s) => s.arrive <= a.date && a.date <= s.depart)) return null;
+    return { arrive: at[0].arrive, depart: at[0].depart };
+  };
   return Object.entries(trip.activities || {})
     .filter(([, a]) => places.has(a.place))
-    .map(([key, a]) => ({ key, ...a }))
+    .map(([key, a]) => ({ key, ...a, moved: movedFor(a) }))
     .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || a.name.localeCompare(b.name));
 }
 

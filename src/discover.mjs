@@ -63,11 +63,12 @@ export function bestMonthsText(d) {
   return runs.map(([a, b]) => (a === b ? MON[a] : `${MON[a]}–${MON[b]}`)).join(', ');
 }
 
-// The next twelve months from today: { ym, m, year, from, to }, leaving tomorrow at the earliest
+// The next twelve months from today: { ym, m, year, from, to }, leaving tomorrow at the earliest. On a month's last
+// day that month has no day left to leave, so the twelve run on one month further.
 export function nextMonths(today) {
   const tomorrow = addDays(today, 1), out = [];
   let first = `${today.slice(0, 8)}01`;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 13 && out.length < 12; i++) {
     const next = `${addDays(first, 32).slice(0, 8)}01`;
     const last = addDays(next, -1);
     if ((first < tomorrow ? tomorrow : first) <= last) out.push({ ym: first.slice(0, 7), m: monthOf(first), year: first.slice(0, 4), from: first < tomorrow ? tomorrow : first, to: last });

@@ -64,9 +64,12 @@ export function movedNote(v) {
   const items = [
     ...v.legs.filter((l) => l.stale).map((l) => ({ booked: l.stale.booked, text: `the flight ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => ({ booked: s.stale.booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, s.stale.booked)})` })),
+    ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
+      text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart})` })),
   ];
   if (!items.length) return '';
-  const booked = items.some((x) => x.booked) ? ' Bookings made for the old dates have to be changed or cancelled with the airline or hotel; Pinroute does not do that.' : '';
+  const with_ = items.some((x) => x.booked && x.activity) ? 'airline, hotel or activity provider' : 'airline or hotel';
+  const booked = items.some((x) => x.booked) ? ` Bookings made for the old dates have to be changed or cancelled with the ${with_}; Pinroute does not do that.` : '';
   return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}`;
 }
 

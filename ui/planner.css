@@ -102,6 +102,8 @@ svg.i { width: 16px; height: 16px; flex: none; }
 .acts { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 .note { padding: var(--s-2) var(--s-3); border-radius: var(--r-2); background: var(--paper-2); font-size: 13px; }
 .note.warn { background: var(--warn-soft); color: var(--warn); }
+.moved-day { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
+.moved-day input[type="date"] { min-height: 32px; }
 kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); min-width: 16px; text-align: center; display: inline-block; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-3); color: var(--ink-2); }
 
 /* ---- header */

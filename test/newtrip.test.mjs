@@ -27,6 +27,8 @@ test('the shared rules: months in a window, best months, deal labels, countries 
   const four = monthsToCheck(findDest('Japan'), '2026-11-23');
   assert.deepEqual(four.map((m) => m.ym), ['2026-11', '2027-03', '2027-04', '2027-05'], 'the good months of the coming year, the rest of this one too, at most four');
   assert.equal(nextMonths('2026-11-30')[0].ym, '2026-12', 'a month with no day left to leave is skipped');
+  assert.deepEqual([nextMonths('2026-11-30').length, nextMonths('2026-11-30').at(-1).ym], [12, '2027-11'], 'still twelve months on a month\'s last day');
+  assert.deepEqual([nextMonths('2026-11-23').length, nextMonths('2026-11-23').at(-1).ym], [12, '2027-10']);
 });
 
 test('ranks countries by the weather in the window, interests and distance, within the regions chosen', () => {

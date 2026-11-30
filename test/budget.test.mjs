@@ -82,6 +82,27 @@ test('activities: saved at a stop, booked with a confirmation, in the cost and t
   assert.match(r.content[0].text, /marked booked/);
 });
 
+test('an activity left on a day outside its stay after the dates move asks for a new day, then is moved', async () => {
+  const id = trip.trip.id;
+  const day = addDays(START, 3);                       // Khao Lak, START+2 to START+4
+  await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day', date: day, booked: true });
+  let r = await call('set_nights', { trip_id: id, stop: 0, nights: 3 });   // two more nights in Bangkok: Khao Lak from START+4
+  let a = r.structuredContent.outings.find((x) => x.name === 'Similan Islands snorkel day');
+  assert.deepEqual(a.moved, { arrive: addDays(START, 4), depart: addDays(START, 6) });
+  assert.match(r.content[0].text, new RegExp(`Similan Islands snorkel day in Khao Lak \\(saved for ${day}, marked booked; the stay is now ${addDays(START, 4)} to ${addDays(START, 6)}\\)`));
+  assert.match(r.content[0].text, /airline, hotel or activity provider/);
+  assert.ok(!tripEvents({ ...THAILAND_TRIP, id: 'trp_y', stops: THAILAND_TRIP.stops.map((x, i) => (i ? x : { ...x, nights: 3 })), activities: { k: { place: 'Khao Lak', name: 'Similan Islands snorkel day', date: day } } })
+    .events.some((e) => e.summary.includes('Similan')), 'the calendar leaves out a day outside the stay');
+  // A day in the new stay clears it
+  r = await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day', date: addDays(START, 5) });
+  a = r.structuredContent.outings.find((x) => x.name === 'Similan Islands snorkel day');
+  assert.equal(a.moved, null);
+  assert.doesNotMatch(r.content[0].text, /Similan.*need a new pick|need a new pick.*Similan/);
+  // Back to how the trip was, for the tests after this one
+  await call('set_nights', { trip_id: id, stop: 0, nights: 1 });
+  await call('clear_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day' });
+});
+
 test('the budget moves with the trip budget set or cleared', async () => {
   let r = await call('update_trip', { trip_id: trip.trip.id, budget: 200 });
   assert.equal(r.structuredContent.budget.target.over, true);
