@@ -24,6 +24,9 @@ import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 
+// iOS shows :active on a press only once the page listens for touches: presses answer the moment a finger lands
+document.addEventListener('touchstart', () => {}, { passive: true });
+
 let screen = null;         // 'home', 'new' or 'trip'
 let V = null;              // the trip as the server sent it
 let MAP = null;            // its map (coastline and stop positions), from the result's _meta, shaped like the trip
@@ -93,6 +96,7 @@ function render() {
     if (body.dataset.key !== key) { body.dataset.key = key; body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); }
   }
   const dialog = airMapDialog() || tripDialog();
+  if (dialog && !$('overlay').childElementCount) dialog.classList.add('opening');   // arrives once, not on every redraw
   $('overlay').replaceChildren(...[dialog].filter(Boolean));
   if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
   const f = focus && document.getElementById(focus);

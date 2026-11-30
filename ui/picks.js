@@ -7,6 +7,7 @@ import { app, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, money } from './dom.js';
 import { scene } from './scene.js';
+import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, planDays } from './days.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other' };
@@ -104,7 +105,7 @@ function card(x, it, depth) {
   const a = it.a, p = it.p;
   const facts = a ? [a.priceFrom != null ? `from ${money(a.priceFrom, a.currency)}${a.perPerson ? ' pp' : ''}` : null, a.duration].filter(Boolean).join(' · ') : null;
   const why = a ? a.summary : p.why;
-  const el = h('article', { class: `dcard k-${kind}${depth ? ' behind' : ' front'}`, style: `--d:${depth}`, 'aria-hidden': depth ? 'true' : null, tabindex: depth ? null : '0',
+  const el = h('article', { class: `dcard k-${kind}${depth ? ' behind' : ' front'}${seen.has(`${x.place}|${it.name}`) ? ' settled' : ''}`, style: `--d:${depth}`, 'aria-hidden': depth ? 'true' : null, tabindex: depth ? null : '0',
     'aria-label': depth ? null : `${it.name}. Right arrow keeps it, left arrow skips it.`,
     onkeydown: depth ? null : (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); fly(x, it, 'keep'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); fly(x, it, 'skip'); } } },
     poster(it),
@@ -120,53 +121,90 @@ function card(x, it, depth) {
       depth ? null : h('div', { class: 'acts dlinks' },
         a ? a.links.map((l) => h('button', { class: 'chip', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), l.site))
           : p.source_url ? h('button', { class: 'chip', onclick: () => app.openLink({ url: p.source_url }) }, icon(ExternalLink), `Source · ${host(p.source_url)}`) : null)));
+  seen.add(`${x.place}|${it.name}`);
   if (!depth) swipe(el, x, it);
   return el;
 }
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'link'; } };
 
-// Dragging the top card: it follows the finger, tilts, and shows Keep or Skip; far enough and it flies off
+// Dragging the top card: it stays under the finger from where it was grabbed, tilts away from the grab point, shows
+// Keep or Skip, and lifts the next card as it goes. On release the finger's speed decides: a flick commits even when
+// short, and the card leaves (or springs home) at the speed it was let go. Grabbing it again mid-flight catches it.
 function swipe(el, x, it) {
-  let start = null, dx = 0, id = null;
+  let start = null, id = null, pos = 0, tilt = 1, armed = false, stop = () => {};
+  const v = tracker();
+  const deckEl = () => el.closest('.deck');
+  const paint = (px) => {
+    pos = px;
+    const w = el.offsetWidth || 320;
+    el.style.transform = `translateX(${px}px) rotate(${(px / 18) * tilt}deg)`;
+    el.style.setProperty('--keep', String(Math.max(0, Math.min(1, px / SWIPE))));
+    el.style.setProperty('--skip', String(Math.max(0, Math.min(1, -px / SWIPE))));
+    deckEl()?.style.setProperty('--p', String(Math.min(1, Math.abs(px) / w)));
+  };
+  el._paint = paint; el._pos = () => pos; el._stop = () => stop();
   el.addEventListener('pointerdown', (e) => {
-    if (e.button || e.target.closest('button')) return;
-    start = { x: e.clientX, y: e.clientY }; dx = 0; id = e.pointerId;
-    el.classList.add('drag');
+    if (e.button || e.target.closest('button') || el.classList.contains('fly')) return;
+    stop();                                                   // caught mid-spring: carry on from where it is
+    const r = el.getBoundingClientRect();
+    tilt = e.clientY < r.top + r.height / 2 ? 1 : -1;        // held low, it turns the other way, as a real card would
+    start = { x: e.clientX - pos, y: e.clientY, live: pos !== 0 }; id = e.pointerId; armed = Math.abs(pos) > SWIPE;
+    v.reset(); v.add(e);
+    el.classList.add('drag'); deckEl()?.classList.add('dragging');
+    if (start.live) el.setPointerCapture(id);
   });
   el.addEventListener('pointermove', (e) => {
     if (!start || e.pointerId !== id) return;
+    v.add(e);
     const mx = e.clientX - start.x, my = e.clientY - start.y;
     if (!el.hasPointerCapture(id)) {
-      if (Math.abs(my) > Math.abs(mx) && Math.abs(my) > 8) { start = null; el.classList.remove('drag'); return; }   // a scroll
-      if (Math.abs(mx) < 6) return;
+      if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { start = null; el.classList.remove('drag'); deckEl()?.classList.remove('dragging'); return; }   // a scroll
+      if (Math.abs(mx) < 10) return;
       el.setPointerCapture(id);
+      start.x += Math.sign(mx) * 10;                          // no jump once it starts to follow
     }
-    dx = mx;
-    el.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`;
-    el.style.setProperty('--keep', String(Math.max(0, Math.min(1, dx / 90))));
-    el.style.setProperty('--skip', String(Math.max(0, Math.min(1, -dx / 90))));
+    paint(e.clientX - start.x);
+    const past = Math.abs(pos) > SWIPE;
+    if (past && !armed) tick();
+    armed = past;
   });
-  const end = () => {
-    if (!start) return;
-    start = null; el.classList.remove('drag');
-    if (Math.abs(dx) > 90) return fly(x, it, dx > 0 ? 'keep' : 'skip', el);
-    el.style.transform = ''; el.style.removeProperty('--keep'); el.style.removeProperty('--skip');
+  const end = (e) => {
+    if (!start || (e && e.pointerId !== id)) return;
+    start = null;
+    const vx = v.velocity(e?.timeStamp).x, rest = pos + project(vx, 0.99);
+    if (Math.abs(rest) > SWIPE && Math.sign(rest) === Math.sign(pos || rest)) return fly(x, it, rest > 0 ? 'keep' : 'skip', el, vx);
+    stop = spring({ from: pos, to: 0, velocity: vx, damping: Math.abs(vx) > 300 ? 0.8 : 1, response: 0.4, onFrame: paint,
+      onDone: () => {
+        el.classList.remove('drag'); deckEl()?.classList.remove('dragging');
+        el.style.transform = ''; el.style.removeProperty('--keep'); el.style.removeProperty('--skip'); deckEl()?.style.removeProperty('--p');
+      } });
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
+  el.addEventListener('lostpointercapture', end);
 }
+const SWIPE = 90;           // px: further than this, or flung past it, and the choice is made
+const seen = new Set();     // cards already on screen (behind or on top): they rise into place, without an entrance
 
-// The card leaves to its side, then the choice is saved
-function fly(x, it, status, el) {
+// The card leaves to its side at the speed it was let go (a button or key gives it a push), then the choice is saved
+function fly(x, it, status, el, velocity = 0) {
   if (saving.has(x.place)) return;
   const top = el || document.querySelector('.pickdeck .dcard.front');
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (top && !reduce) {
-    top.classList.add('fly', status);
-    top.style.setProperty(status === 'keep' ? '--keep' : '--skip', '1');
-    top.style.transform = `translateX(${status === 'keep' ? 130 : -130}%) rotate(${status === 'keep' ? 18 : -18}deg)`;
-    setTimeout(() => decide(x, it, status), 220);
-  } else decide(x, it, status);
+  if (!top || reduced()) return decide(x, it, status);
+  const dir = status === 'keep' ? 1 : -1, w = top.offsetWidth || 320;
+  top._stop?.();
+  top.classList.add('fly', 'drag', status);
+  top.closest('.deck')?.classList.add('dragging');
+  const paint = top._paint || ((px) => { top.style.transform = `translateX(${px}px) rotate(${px / 18}deg)`; });
+  let done = false;
+  const go = () => { if (!done) { done = true; decide(x, it, status); } };
+  spring({ from: top._pos?.() || 0, to: dir * w * 1.5, velocity: dir * Math.max(Math.abs(velocity), 1800), damping: 1, response: 0.45,
+    onFrame: (px) => {
+      paint(px);
+      top.style.opacity = String(Math.max(0, Math.min(1, 1 - (Math.abs(px) - w * 0.6) / (w * 0.5))));
+      if (Math.abs(px) > w * 1.1) go();
+    },
+    onDone: go });
 }
 
 async function decide(x, it, status) {
