@@ -1,7 +1,7 @@
 # After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
 # The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
 # Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
-# variable (Settings > Variables > Actions): PROD_URL; without it the Railway address below is used.
+# variable (Settings > Variables > Actions): PROD_URL; without it https://gotaplan.app is used.
 name: Deploy check
 on:
   push:
