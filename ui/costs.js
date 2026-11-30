@@ -107,7 +107,7 @@ export function budgetDetail(V, ctx) {
 }
 
 function lineRow(x, ic, onclick) {
-  const [word, tone] = STATE[x.state];
+  const [base, tone] = STATE[x.state], word = x.moved ? `${base === 'Booked' ? 'Booked' : 'Picked'}, date moved` : base;
   return h('li', {}, h('button', { class: `bline ${tone}`, onclick },
     h('span', { class: 'leg-ic' }, icon(ic)),
     h('span', { class: 'main' }, h('span', { class: 'bline-t', text: x.label }),

@@ -59,7 +59,7 @@ test('a later flight home moves the end; the flight out stays booked', async () 
 });
 
 test('one flight between stops, on the leg\'s day; another day is refused', async () => {
-  const t = (await call('update_trip', { trip_id: tripId, stops: [{ place: 'Ho Chi Minh City', nights: 5, airport: 'SGN', lat: 10.8, lon: 106.7 }, { place: 'Hanoi', nights: 12, airport: 'HAN', lat: 21.03, lon: 105.85 }] })).structuredContent;
+  const t = (await call('update_trip', { trip_id: tripId, stops: [{ place: 'Ho Chi Minh City', nights: 5, airport: 'SGN', lat: 10.8, lon: 106.7 }, { place: 'Hanoi', nights: 11, airport: 'HAN', lat: 21.03, lon: 105.85 }] })).structuredContent;
   const leg = t.legs.find((l) => l.kind === 'flight');
   assert.ok(leg, 'SGN → HAN is a flight');
   const wrong = await call('add_booked_flight', { trip_id: tripId, leg_key: leg.key, out: { from: 'SGN', to: 'HAN', date: addDays(leg.date, 1), departs: '08:00', arrives: '10:10' } });

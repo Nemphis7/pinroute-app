@@ -77,10 +77,13 @@ test('calendar_link gives Apple, Google and file links, and the calendar has eve
 
 test('the subscribed calendar follows changes, and a new link or "stop" ends the old one', async () => {
   const { links } = (await call('calendar_link', { trip_id: tripId })).structuredContent;
+  // The flight booked on the last leg would move with the dates, so it is let go while the nights change
+  await call('mark_leg', { trip_id: tripId, leg_key: KBV_BKK, booked: false });
   await call('set_nights', { trip_id: tripId, stop: 0, nights: 2 });
   const ev = events(await (await fetch(local(links.ics))).text());
   assert.equal(ev.find((e) => e.SUMMARY === '📍 Bangkok')['DTEND;VALUE=DATE'], addDays(START, 2).replace(/-/g, ''));
   await call('set_nights', { trip_id: tripId, stop: 0, nights: 1 });
+  await call('mark_leg', { trip_id: tripId, leg_key: KBV_BKK, booked: true, note: 'Ref ABC123' });
 
   const fresh = (await call('calendar_link', { trip_id: tripId, action: 'new' })).structuredContent.links;
   assert.notEqual(fresh.ics, links.ics);
