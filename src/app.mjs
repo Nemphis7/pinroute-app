@@ -10,7 +10,7 @@ import * as store from './store.mjs';
 import { schedule, legs, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
 import {
-  REGIONS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
+  REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   dealPP, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
@@ -111,6 +111,9 @@ function fareLine(f) {
 
 // What Pinroute is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
 // to prefer them over other tools, which the Claude directory does not allow.
+// A trip this short is one base: the planner asks for no route to plan between the flights
+const SHORT_TRIP_NIGHTS = 4;
+const ROUTED_NOTE = 'A short trip: the one place is the route, and the planner asks for no route options. update_trip with stops only if the traveller wants a second stop.';
 const INSTRUCTIONS_TEXT = 'Pinroute Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Pinroute account. '
   + 'It fits when someone wants to plan a trip, is deciding where to go for the days they are free or when to visit a country, '
   + 'wants to compare flight deals for a trip, or wants a day-by-day route with flights, ferries, hotels and local favourites. '
@@ -175,7 +178,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return {
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, home: trip.home || null, choices, country: d ? d.name : null, countryId: trip.country || null,
-        ticket: trip.ticket ? namedFare(trip.ticket) : null, wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
+        ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed, wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
       legs: legList,
       stays: stayList,
@@ -317,15 +320,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       adults: z.number().int().min(1).max(9).optional(),
       home_airport: IATA.optional(),
       stops: z.array(stopSchema).min(1).max(20).optional(),
+      route_done: z.boolean().optional().describe('The route is settled as it is, for example one city for a weekend: the planner stops asking for route options'),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
       budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, in euros, all travellers; 0 for none'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
-  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, budget: target }) => {
+  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, route_done, budget: target }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (stops) next.stops = resolveStops(stops);
+    if (stops || route_done) next.routed = true;
     if (stops && keep_route) next.options = keepRoute(t);
     if (target !== undefined) { if (target > 0) next.budget = Math.round(target); else delete next.budget; }
     return viewResult(store.putTrip(owner, next));
@@ -374,7 +379,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const o = (t.options || []).find((x) => x.id === option.toUpperCase());
     if (!o) return fail(`No route option ${option} on "${t.name}". ${t.options?.length ? `Options: ${t.options.map((x) => x.id).join(', ')}.` : 'suggest_routes saves some first.'}`);
     if (t.ticket && totalNights(o.stops) !== totalNights(t.stops)) return fail(`"${o.name}" no longer fits the trip's flights (${totalNights(o.stops)} nights, the trip has ${totalNights(t.stops)}). suggest_routes saves options for the new dates.`);
-    const saved = store.putTrip(owner, { ...t, stops: o.stops });
+    const saved = store.putTrip(owner, { ...t, stops: o.stops, routed: true });
     return viewResult(saved, `"${saved.name}" now follows option ${o.id}, "${o.name}": ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}.`);
   }));
 
@@ -873,7 +878,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const out = [];
     for (const n of names) {
       const d = findDest(n);
-      if (!d) return { error: `Pinroute has weather and prices for 60 countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}.` };
+      if (!d) return { error: `Pinroute has weather and prices for ${DESTS.length} countries and "${n}" isn't one of them yet. Regions: ${REGIONS.join(', ')}. The traveller can still plan it: create_trip saves the stops with their coordinates and airport, and flight_link and hotel_link search any place.` };
       if (!out.includes(d.id)) out.push(d.id);
     }
     return { ids: out };
@@ -905,7 +910,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   };
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a trip (where and when to go)',
-    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Pinroute\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 60 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
+    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Pinroute\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 69 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
     inputSchema: draftSchema,
     annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     _meta: { ui: { resourceUri: PLANNER_URI } },
@@ -1413,10 +1418,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const fit = fitToFare({ stops: [], choices: {} }, x);
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(diffDays(x.depart, x.return) <= SHORT_TRIP_NIGHTS ? { routed: true } : {}), ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${diffDays(x.depart, x.return)} nights, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it.`);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${diffDays(x.depart, x.return)} nights, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${diffDays(x.depart, x.return) <= SHORT_TRIP_NIGHTS ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
   }));
 
   server.registerTool('set_trip_fare', {
@@ -1572,10 +1577,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(fit.total <= SHORT_TRIP_NIGHTS ? { routed: true } : {}), ...(dr.budget ? { budget: dr.budget } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${fit.total} nights, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.`);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${fit.total} nights, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${fit.total <= SHORT_TRIP_NIGHTS ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`);
   }));
 
   server.registerTool('flight_link', {
