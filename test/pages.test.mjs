@@ -47,3 +47,15 @@ test('the Impressum shows the operator name, address lines and email', async () 
   assert.match(text, /c\/o Test Mailbox<br>Example Street 1<br>10115 Berlin/);
   assert.match(text, /mailto:help@pinroute\.example/);
 });
+
+test('the Impressum escapes markup in the address, and the footer links it only once an address is set', async () => {
+  const set = await startServer(null, { MCP_SECRET: 's', OPERATOR_NAME: 'N', SUPPORT_EMAIL: 'a@b.example', OPERATOR_ADDRESS: 'A <b>&\nB' });
+  const unset = await startServer(null, { MCP_SECRET: 's' });
+  try {
+    const t = await (await fetch(`${set.base}/impressum`)).text();
+    assert.match(t, /A &lt;b&gt;&amp;<br>B/);
+    assert.match(await (await fetch(`${set.base}/help`)).text(), /\/impressum/);
+    assert.match(await (await fetch(`${unset.base}/impressum`)).text(), /\[address\]/);
+    assert.doesNotMatch(await (await fetch(`${unset.base}/help`)).text(), /\/impressum/);
+  } finally { set.server.close(); unset.server.close(); }
+});

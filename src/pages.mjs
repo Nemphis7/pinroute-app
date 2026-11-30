@@ -61,7 +61,7 @@ function page(title, body, env) {
 <title>${esc(title)}</title><link rel="icon" href="/icon.svg"><style>${CSS}</style></head><body><main>
 <header><img src="/icon.svg" alt=""><div><h1>${esc(title)}</h1></div></header>
 ${body}
-<footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/impressum">Impressum</a> · Got a Plan ${esc(VERSION)}</footer>
+<footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
 }
 
