@@ -7,6 +7,8 @@ import DATA from './data/destinations.json' with { type: 'json' };
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
 export const REGIONS = DATA.regions;
 export const DESTS = DATA.dests;
+// A trip this many nights or fewer is one base: no route to plan between its flights
+export const SHORT_TRIP_NIGHTS = 4;
 export const INTERESTS = ['city', 'culture', 'nature', 'beach'];
 export const INTEREST_NAME = { city: 'Cities', culture: 'Culture', nature: 'Nature', beach: 'Beaches' };
 export const LENGTHS = [[5, 8, 'About a week'], [9, 12, '10 days or so'], [13, 16, 'About two weeks'], [18, 23, 'Three weeks']];
@@ -129,10 +131,10 @@ export function scoreDest(d, draft, home) {
   if (hours != null) {
     const shortTrip = draft.maxNights <= 9;
     travel = hours > 13 ? (shortTrip ? 0.3 : 0.12) : hours > 9 ? (shortTrip ? 0.15 : 0.04) : 0;
-    // A weekend (4 nights or fewer) loses most of its days to a long flight: past 3½ hours each way, every extra hour counts
-    // heavily, so Dubai or Seoul for two nights fall below the cities an hour or two away
-    if (draft.maxNights <= 4 && hours > 3.5) travel = Math.max(travel, Math.min(1.6, 0.18 * (hours - 3.5)));
-    else if (draft.maxNights <= 7 && hours > 6) travel = Math.max(travel, Math.min(0.8, 0.1 * (hours - 6)));
+    // A weekend loses most of its days to a long flight: past 3½ hours each way every extra hour counts heavily, so Dubai or
+    // Seoul for two nights fall below the cities an hour or two away. The weight eases off from a 4-night to an 8-night trip.
+    const mid = (draft.minNights + draft.maxNights) / 2, w = Math.max(0, Math.min(1, (8 - mid) / 4));
+    if (w > 0 && hours > 3.5) travel = Math.max(travel, w * Math.min(1.6, 0.18 * (hours - 3.5)));
   }
   const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;

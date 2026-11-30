@@ -56,3 +56,14 @@ test('"just this place" and choosing a route settle the route', async () => {
   const c = await call('choose_route', { trip_id: id2, option: 'A' });
   assert.equal(c.structuredContent.trip.routed, true);
 });
+
+test('a trip is short by its nights now, not by how it started; route_done false takes it back', async () => {
+  const id = (await call('create_trip', { name: 'Porto', start: START, adults: 2, home_airport: 'MUC', stops: [{ place: 'Porto', nights: 2, airport: 'OPO', lat: 41.15, lon: -8.61 }] })).structuredContent.trip.id;
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, true, 'two nights is one base');
+  const longer = await call('set_nights', { trip_id: id, stop: 0, nights: 8 });
+  assert.equal(longer.structuredContent.trip.routed, false, 'eight nights has a route to plan again');
+  await call('update_trip', { trip_id: id, route_done: true });
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, true);
+  await call('update_trip', { trip_id: id, route_done: false });
+  assert.equal((await call('open_planner', { trip_id: id })).structuredContent.trip.routed, false);
+});
