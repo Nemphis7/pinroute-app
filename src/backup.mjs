@@ -3,8 +3,8 @@
 // volume is lost. For that, when a bucket is set (BACKUP_S3_*, see README) each day's copy is also gzipped and uploaded
 // to it over https and the last BACKUP_OFFSITE_DAYS kept (default 14). A person's deleted data leaves the backups as
 // they age out.
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { copyTo, dataDir } from './store.mjs';
@@ -37,7 +37,7 @@ export async function backupOffsite({ client, file, keep = 14, now = new Date() 
     else { await client.put(key, gzipSync(readFileSync(file))); made = key; have.push(key); }
   }
   const cutoff = new Date(now.getTime() - (keep - 1) * 864e5).toISOString().slice(0, 10);
-  const removed = have.filter((k) => k.slice(9, 19) < cutoff).sort();
+  const removed = skipped ? [] : have.filter((k) => k.slice(9, 19) < cutoff).sort();   // nothing is deleted while the database looks lost
   for (const k of removed) await client.del(k);
   return { made, removed, skipped };
 }
@@ -55,6 +55,10 @@ export function backupNow({ dir = join(dataDir(), 'backups'), keep = keepDays(),
     copyTo(part);
     renameSync(part, file);
     made = file;
+  }
+  const root = dirname(dir);
+  for (const f of readdirSync(root)) {      // the old database kept by a restore goes with the other backups
+    if (/^pinroute\.db\.before-restore-/.test(f) && Date.now() - statSync(join(root, f)).mtimeMs > keep * 864e5) rmSync(join(root, f), { force: true });
   }
   const all = readdirSync(dir).filter((f) => NAME.test(f)).sort();
   const removed = all.slice(0, Math.max(0, all.length - keep));

@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync } from 'node:zlib';
+import { restoreAtStart } from '../src/restore.mjs';
+import { existsSync, readdirSync, mkdirSync } from 'node:fs';
 import { backupOffsite, offsiteDays, offsiteOn } from '../src/backup.mjs';
 import { s3Client, s3FromEnv } from '../src/s3.mjs';
 
@@ -76,7 +78,30 @@ test('off-volume: an empty database does not push good copies out; failures are 
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-em-')), file = join(dir, 'empty.db');
   const d = new DatabaseSync(file); d.exec('CREATE TABLE trips (id TEXT)'); d.close();
   const r = await backupOffsite({ client: client(), file, keep: 14, now: new Date('2026-11-20T10:00:00Z') });
-  assert.equal(r.skipped, 'empty'); assert.equal(r.made, null);
+  assert.equal(r.skipped, 'empty'); assert.equal(r.made, null); assert.deepEqual(r.removed, [], 'good copies survive');
   const down = s3Client({ endpoint, bucket: 'bkt', accessKeyId: 'AK', secretAccessKey: 'SK' });
   await assert.rejects(backupOffsite({ client: { ...down, list: async () => { throw new Error('Backup store said 500'); } }, file, now: new Date() }), /500/);
+});
+
+test('RESTORE_FROM: keeps the old database with its recent writes, and runs once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-rf-')), data = join(dir, 'data');
+  mkdirSync(data);
+  const src = join(dir, 'src.db'); let d = new DatabaseSync(src); d.exec("CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('backup')"); d.close();
+  await backupOffsite({ client: client(), file: src, keep: 30, now: new Date('2026-11-25T10:00:00Z') });
+  const live = join(data, 'pinroute.db'); d = new DatabaseSync(live);
+  d.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('a'),('b'),('c')");   // writes still in the WAL
+  const env = { DATA_DIR: data, RESTORE_FROM: 'latest', BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK' };
+  const log = { log() {} };
+  const prev = process.env.DATA_DIR; process.env.DATA_DIR = data;
+  try {
+    assert.equal(await restoreAtStart(env, log), true);
+    d.close();
+    const kept = readdirSync(data).find((f) => f.startsWith('pinroute.db.before-restore-'));
+    assert.equal(new DatabaseSync(join(data, kept)).prepare('SELECT COUNT(*) n FROM trips').get().n, 3, 'old writes kept');
+    assert.equal(new DatabaseSync(live).prepare('SELECT id FROM trips').get().id, 'backup');
+    assert.equal(await restoreAtStart(env, log), false, 'second start does not roll back again');
+    assert.equal(readdirSync(data).filter((f) => /^pinroute\.db\.before-restore-\d+T\d+Z$/.test(f)).length, 1);
+    await assert.rejects(restoreAtStart({ ...env, RESTORE_FROM: 'pinroute-1999-01-01.db.gz' }, log), /No such backup/);
+    assert.ok(existsSync(live), 'live database untouched by a failed restore');
+  } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 });

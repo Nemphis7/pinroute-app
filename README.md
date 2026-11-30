@@ -199,8 +199,8 @@ Cost: $0.015 per GB-month, operations and egress free; with a small database, ce
 
 **Restore** (for example onto a new, empty volume):
 1. Optional look first: `railway run node scripts/restore-backup.mjs list`, and `... get <name> restored.db` downloads and checks one on your computer.
-2. On the service, set `RESTORE_FROM=latest` (or a name like `pinroute-2026-11-30.db.gz`) and deploy. At start the server downloads that copy, checks it, keeps any existing `pinroute.db` beside it as `pinroute.db.before-restore-<date>` and puts the copy in place; the log says "Restored ...".
-3. Remove `RESTORE_FROM` and redeploy, so it doesn't run again. Do this before the next day's backup: a database with no trips is not uploaded while the bucket holds copies, but don't leave a fresh empty service running.
+2. On the service, set `RESTORE_FROM=latest` (or a name like `pinroute-2026-11-30.db.gz`) and deploy. At start the server downloads that copy, checks it, keeps any existing `pinroute.db` beside it as `pinroute.db.before-restore-<time>` (removed after `BACKUP_DAYS` days) and puts the copy in place; the log says "Restored ...".
+3. A restore brings back anything people deleted since that backup, so use it only for real loss. It runs once per backup name, but remove `RESTORE_FROM` and redeploy anyway, so it doesn't run again. Do this before the next day's backup: a database with no trips is not uploaded while the bucket holds copies, but don't leave a fresh empty service running.
 
 Copies older than the retention are deleted from the bucket whenever the app runs with the bucket set; if you turn backups off, empty the bucket by hand.
 
