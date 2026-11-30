@@ -131,10 +131,10 @@ export function scoreDest(d, draft, home) {
   if (hours != null) {
     const shortTrip = draft.maxNights <= 9;
     travel = hours > 13 ? (shortTrip ? 0.3 : 0.12) : hours > 9 ? (shortTrip ? 0.15 : 0.04) : 0;
-    // A weekend loses most of its days to a long flight: past 3½ hours each way every extra hour counts heavily, so Dubai or
-    // Seoul for two nights fall below the cities an hour or two away. The weight eases off from a 4-night to an 8-night trip.
+    // A weekend loses most of its days to a long flight: past two hours each way every extra hour counts heavily, so Egypt,
+    // Dubai or Seoul for two nights fall below the cities an hour or two away (they stay in the list, further down). The weight eases off from a 4-night to an 8-night trip.
     const mid = (draft.minNights + draft.maxNights) / 2, w = Math.max(0, Math.min(1, (8 - mid) / 4));
-    if (w > 0 && hours > 3.5) travel = Math.max(travel, w * Math.min(1.6, 0.18 * (hours - 3.5)));
+    if (w > 0 && hours > 2) travel = Math.max(travel, w * w * Math.min(1.6, 0.45 * (hours - 2)));
   }
   const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;
