@@ -27,7 +27,8 @@ export const linksOn = (env = process.env) => !!(template(env) || /^\d+$/.test(S
 // Where a stop is, in words Booking.com's search understands: "Khao Sok, Thailand", "Hoi An, Vietnam"
 export function placeQuery(stop) {
   const country = stop.placeId ? 'Thailand' : (stop.iata && airport(stop.iata)?.country) || stop.region || '';
-  const place = String(stop.place || '').trim();
+  // "Tambopata (Amazon lodge)" searches for Tambopata: a note in brackets is for the traveller, not for Booking.com
+  const place = String(stop.place || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim() || String(stop.place || '').trim();
   return country && !place.toLowerCase().includes(country.toLowerCase()) ? `${place}, ${country}` : place;
 }
 
@@ -44,11 +45,17 @@ export const HOTEL_WANTS = {
   clean: { label: 'Very clean', ask: 'spotless rooms, with high cleanliness scores in reviews', nflt: ['review_score=80'] },
   location: { label: 'Great location', ask: 'a central spot, close to the sights, beach or restaurants on foot' },
   breakfast: { label: 'Breakfast', ask: 'breakfast included', nflt: ['mealplan=1'] },
+  // Booking.com's meal filter: 3 is all meals included (full board), 4 all-inclusive; values of one filter count as "or"
+  allinc: { label: 'All-inclusive', ask: 'all-inclusive or full board: meals included, and drinks where possible', nflt: ['mealplan=3', 'mealplan=4'] },
   pool: { label: 'Pool', ask: 'a swimming pool', nflt: ['hotelfacility=433'] },
   family: { label: 'Family-friendly', ask: 'family rooms and good for children', nflt: ['hotelfacility=28'] },
   quiet: { label: 'Quiet', ask: 'a quiet place away from nightlife and road noise' },
   cancel: { label: 'Free cancellation', ask: 'free cancellation', nflt: ['fc=2'] },
 };
+// The meals a chosen stay includes, as the hotel sells it
+export const MEALS = { room: 'Room only', breakfast: 'Breakfast included', half: 'Half board', full: 'Full board', all: 'All-inclusive' };
+// A stop's own preferences, when the traveller set some just for that place, else the trip's
+export const prefsFor = (trip, place) => cleanPrefs(trip.placePrefs?.[place] || trip.hotelPrefs);
 export const cleanPrefs = (p) => {
   const price = p?.price && PRICE_LEVELS[p.price] ? p.price : null;
   const wants = Object.keys(HOTEL_WANTS).filter((k) => (p?.wants || []).includes(k));
@@ -96,8 +103,9 @@ export function stays(trip, env = process.env) {
     const key = stayKey(s);
     const chosen = saved[key] || null;
     const old = chosen ? null : Object.entries(saved).find(([k]) => !current.has(k) && stayPlace(k) === s.place);
-    const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, rooms: trip.rooms || 1, prefs: trip.hotelPrefs }), env);
-    return { key, stop: s.i, place: s.place, checkin: s.arrive, checkout: s.depart, nights: s.nights, link, chosen,
+    const prefs = prefsFor(trip, s.place), own = !!trip.placePrefs?.[s.place];
+    const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, rooms: trip.rooms || 1, prefs }), env);
+    return { key, stop: s.i, place: s.place, checkin: s.arrive, checkout: s.depart, nights: s.nights, link, chosen, prefs, ownPrefs: own,
       stale: old ? { ...old[1], checkin: old[0].split('|')[2], checkout: old[0].split('|')[3] } : null };
   });
 }
@@ -105,6 +113,7 @@ export function stays(trip, env = process.env) {
 const PRICE = z.enum(Object.keys(PRICE_LEVELS));
 const WANTS = z.array(z.enum(Object.keys(HOTEL_WANTS))).max(Object.keys(HOTEL_WANTS).length);
 const wantsLine = (prefs) => (prefs ? `\nThe traveller wants: ${prefsAsk(prefs)}. The Booking.com link is already filtered for what Booking.com can filter; weigh the rest (and reviews) when suggesting where to stay.` : '');
+const MEAL = z.enum(Object.keys(MEALS));
 
 export function registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const commission = linksOn(env) ? ' The link carries Pinroute\'s Booking.com partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.' : '';
@@ -136,9 +145,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         if (!list.length) return fail(`${t.stops[stop].place} has no nights in this trip, so there is no hotel to book there.`);
       }
       if (!list.length) return fail(`"${t.name}" has no nights at any stop yet.`);
-      const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}` : ''}: ${s.link}`);
+      const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}${s.chosen.meals ? ` (${MEALS[s.chosen.meals].toLowerCase()})` : ''}` : ''}${s.ownPrefs ? `, here the traveller wants ${prefsAsk(s.prefs) || 'nothing in particular'}` : ''}: ${s.link}`);
       const prefs = cleanPrefs(t.hotelPrefs);
-      return { content: [text(lines.join('\n') + wantsLine(prefs))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, chosen })), prefs, partner } };
+      return { content: [text(lines.join('\n') + wantsLine(prefs))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
     }
     if (!place || !checkin || !checkout) return fail('Give trip_id, or place with checkin and checkout.');
     if (checkout <= checkin) return fail('The check-out date must be after the check-in date.');
@@ -149,17 +158,30 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
 
   server.registerTool('set_hotel_prefs', {
     title: 'Set what matters in a hotel',
-    description: `Saves what the traveller wants from the places they stay on a trip, for every stop: a price level (${Object.entries(PRICE_LEVELS).map(([k, v]) => `${k}: ${v.label}`).join(', ')}) and what matters (${Object.entries(HOTEL_WANTS).map(([k, v]) => `${k}: ${v.label}`).join(', ')}). `
-      + 'The stops\' Booking.com searches from hotel_link are filtered by them where Booking.com can, and hotel searches should look for all of them. The planner shows them as chips the traveller taps. Both fields replace what was saved; give price null and wants [] to clear.',
+    description: `Saves what the traveller wants from the places they stay on a trip, for every stop, or with place for one place only (a jungle lodge or a one-night stop that needs something else): a price level (${Object.entries(PRICE_LEVELS).map(([k, v]) => `${k}: ${v.label}`).join(', ')}) and what matters (${Object.entries(HOTEL_WANTS).map(([k, v]) => `${k}: ${v.label}`).join(', ')}). `
+      + 'The stops\' Booking.com searches from hotel_link are filtered by them where Booking.com can, and hotel searches should look for all of them. The planner shows them as chips the traveller taps. Both fields replace what was saved; give price null and wants [] to clear. With place, same_as_trip true removes that place\'s own choices so it follows the trip again.',
     inputSchema: {
       trip_id: z.string().max(40),
       price: PRICE.nullable().optional(),
       wants: WANTS.optional(),
+      place: z.string().min(1).max(80).optional().describe('A stop\'s place, as the trip names it, for choices that apply there only'),
+      same_as_trip: z.boolean().optional().describe('With place: drop that place\'s own choices'),
     },
     annotations: { title: 'Set what matters in a hotel', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-  }, mine(async ({ trip_id, price, wants }) => {
+  }, mine(async ({ trip_id, price, wants, place, same_as_trip }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
+    if (place) {
+      const at = t.stops.find((x) => String(x.place).toLowerCase() === place.toLowerCase());
+      if (!at) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(t.stops.map((x) => x.place))].join(', ')}.`);
+      const { [at.place]: old, ...others } = t.placePrefs || {};
+      const was = old || t.hotelPrefs || {};
+      const own = same_as_trip ? null : cleanPrefs({ price: price === undefined ? was.price : price, wants: wants === undefined ? was.wants : wants }) || { price: null, wants: [] };
+      const placePrefs = own ? { ...others, [at.place]: own } : others;
+      const { placePrefs: _, ...rest } = t;
+      const saved = store.putTrip(owner, Object.keys(placePrefs).length ? { ...rest, placePrefs } : rest);
+      return viewResult(saved, own ? `Hotels in ${at.place} will look for ${prefsAsk(own) || 'nothing in particular'}; the other stops keep the trip's choices.` : `${at.place} follows the trip's hotel choices again.`);
+    }
     const was = t.hotelPrefs || {};
     const prefs = cleanPrefs({ price: price === undefined ? was.price : price, wants: wants === undefined ? was.wants : wants });
     const { hotelPrefs: _, ...rest } = t;
@@ -179,10 +201,11 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       link: webLink().optional(),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. Booking.com'),
       booked: z.boolean().optional(),
-      note: z.string().max(120).optional().describe('e.g. a booking reference, free cancellation until, breakfast included'),
+      meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
+      note: z.string().max(160).optional().describe('e.g. a booking reference, free cancellation until, what the stay includes'),
     },
     annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: false },
-  }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, note }) => {
+  }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, meals, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const list = stays(t, env);
@@ -191,9 +214,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (price != null && !currency) return fail('Give the currency with the price.');
     // A stay saved for the same place on other dates gives way to this one
     const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
-    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: link || null, source: source || null, booked: !!booked, note: note || null, at: new Date().toISOString() };
+    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: link || null, source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
     const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${booked ? ', booked' : ''}.`);
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.`);
   }));
 
   server.registerTool('clear_stay', {

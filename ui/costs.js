@@ -147,7 +147,7 @@ function activityCard(V, ctx, a) {
   return h('li', { class: 'pick k-activity' },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: a.name }),
-        h('span', { class: 'kind', text: [a.place, a.date ? `${day(a.date)}${a.time ? ` ${a.time}` : ''}` : 'no day yet', a.price != null ? money(a.price, a.currency) : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'kind', text: [a.place, a.date ? `${day(a.date)}${a.time ? ` ${a.time}` : ''}` : 'no day yet', a.price === 0 ? 'Included' : a.price != null ? money(a.price, a.currency) : null].filter(Boolean).join(' · ') })),
       a.moved ? h('span', { class: 'pill warn' }, 'Day moved')
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
     a.moved ? movedDay(V, ctx, a) : null,

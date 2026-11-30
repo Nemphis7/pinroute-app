@@ -980,8 +980,13 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 @media (max-width: 520px) { #trip-cal { font-size: 0; gap: 0; } #trip-cal svg { margin: 0; } }
 
 /* Where to stay: the hotel picked for a stop */
-.stay-ticket .tsum { display: flex; align-items: center; gap: var(--s-2); }
+/* The hotel's name and its note (an all-inclusive plan, a booking reference) need the full width of the stop's
+   column: the price goes under them, as on a ride, instead of a side stub that left the name a few letters wide */
+.stay-ticket { grid-template-columns: minmax(0, 1fr); }
+.stay-ticket .tside { border-left: 0; border-top: 2px dashed var(--line-2); grid-auto-flow: column; justify-content: space-between; align-items: baseline; padding-top: var(--s-2); padding-bottom: var(--s-2); }
+.stay-ticket .tsum { display: flex; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
 .stay-ticket .tsum .kind-ic { flex: none; }
+.stay-ticket .meals { margin: 0; }
 /* ---- flight results: two quotes, the cheapest day, filters */
 /* ---- flight results (fares.js): a plane on a dotted arc while searching, the two quotes as a price duel, the days
    around as tinted calendar days, filters as one quiet bar, and each fare as a boarding pass with a tear-off stub.
@@ -1557,6 +1562,19 @@ button.round.undo svg.i { width: 18px; height: 18px; stroke-width: 2; }
 .hp-chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: var(--medium); }
 .hp-chip[aria-pressed="true"] svg.i { color: var(--accent); }
 .hp-hint { margin: 0; color: var(--ink-3); }
+/* The price level and the scope sit in a column about 300 px wide on a computer: below 360 px the sign goes above its
+   word, so "€€€ Luxury" never runs into its neighbour */
+.hprefs { container-type: inline-size; }
+.hp-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 360px) {
+  .hp-price button { flex-direction: column; gap: 0; min-height: 44px; line-height: 16px; }
+  .hp-sign { font-size: 11px; line-height: 13px; }
+}
+.hp-scope { display: flex; gap: var(--s-1); flex-wrap: wrap; }
+.hp-scope button { min-height: 32px; max-width: 100%; padding: 0 12px; border-radius: 999px; background: transparent; border: 1px solid var(--line-2); color: var(--ink-2); font-size: 13px;
+  transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease); }
+.hp-scope button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: var(--medium); }
+#app[data-narrow="true"] .hp-scope button { min-height: 40px; }
 #app[data-narrow="true"] .hp-price button { min-height: 40px; }
 #app[data-narrow="true"] .hp-chip { min-height: 40px; }
 
