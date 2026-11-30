@@ -73,3 +73,11 @@ test('a one-stop option can be kept, and a train hop reads Train in the preview'
   await frame().getByRole('button', { name: 'Keep this route' }).click();
   await frame().getByText('Where to stay').first().waitFor();
 });
+
+test('a trip from home by train opens on the first place to stay, with its two train legs listed', { skip }, async () => {
+  const MUC = { place: 'Munich', nights: 0, lat: 48.1351, lon: 11.582 };
+  const t = await call('create_trip', { name: 'Vienna weekend', start: START, adults: 2, stops: [MUC, { place: 'Vienna', nights: 2, airport: 'VIE', lat: 48.2082, lon: 16.3738 }, MUC] });
+  await open(t.trip.id);
+  await frame().getByText('Things to do in Vienna').first().waitFor();
+  assert.equal(await frame().getByText(/Train · /).count(), 2);
+});
