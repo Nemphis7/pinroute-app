@@ -25,6 +25,7 @@ import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
+import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
 
 // iOS shows :active on a press only once the page listens for touches: presses answer the moment a finger lands
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -210,8 +211,9 @@ function renderTrip(L) {
   }
 }
 
-// A trip started from a flight is one stop (or two) until its route is planned
-const unplanned = () => !!V.trip.ticket && V.stops.filter((x) => x.nights > 0).length <= 1;
+// A trip started from a flight is one stop (or two) until its route is planned; a short trip, or one the traveller
+// settled as "just this place", is routed from the start
+const unplanned = () => !!V.trip.ticket && !V.trip.routed && V.stops.filter((x) => x.nights > 0).length <= 1;
 
 // Where the planner opens: the stop the traveller is at today, else the first stop
 function startingPoint() {
@@ -494,7 +496,16 @@ function planCallout() {
     waiting.plan ? skeleton('Claude is planning; the route options appear here once saved.', 2) : null,
     answerBlock('plan', { poll: refresh }),
     h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: !t, onclick: () => askPlan() }, icon(Route), 'Ask Claude for route options'),
-      h('button', { id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), 'Pick stops on the map')));
+      h('button', { id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), 'Pick stops on the map'),
+      V.stops.filter((x) => x.nights > 0).length === 1 ? h('button', { id: 'stay-put', onclick: stayHere }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`) : null));
+}
+// One place is the whole trip: the route is settled, and the hotel, picks and days come next
+async function stayHere() {
+  const x = V.stops.find((m) => m.nights > 0);
+  const r = await save('update_trip', { trip_id: V.trip.id, route_done: true }, `the traveller keeps ${x.place} as the whole trip: no more stops.`);
+  if (!r) return;
+  comparing = false; previewId = null; sel = { kind: 'stop', index: x.index }; pane = 'list';
+  render();
 }
 // Building the route on the map (builder.js): the route list and the map make way for it until Done
 function startBuilder() {
@@ -508,7 +519,7 @@ function askPlan(note = '') {
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
   const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = (V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '') + (note ? ` This time: "${note}".` : '');
   const booked = t.own ? ` My flights are booked: ${[t.out, t.back ? `home ${t.back}` : null].filter(Boolean).join('; ')} (local times). Plan the first and last day around them: how long the first day really is after landing, and leaving the last stop in time for the flight home.` : '';
-  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.`,
+  return ask('plan', `Plan the route for my Pinroute trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${V.trip.adults} adult${V.trip.adults === 1 ? '' : 's'}.${booked}${area}${wish} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each at a relaxed pace with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.${days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS ? ' This is a short trip: make the first option one base with day trips from it, and any other option at most two places, with a night each at least.' : ''}`,
     { poll: refresh, done: () => !!V.options?.length || V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
 }
 
@@ -565,12 +576,12 @@ function routeDetail(o) {
     h('ol', { class: 'opt-stops' }, o.stops.map((x, i) => {
       const l = o.legs.find((m) => m.after === i - 1 && m.kind !== 'out');
       return h('li', {},
-        l ? h('span', { class: 'opt-leg small' }, icon(MODE[l.mode] || Car), l.mode === 'flight' ? `Fly ${l.from} → ${l.to}` : l.mode === 'ferry' ? 'Ferry' : 'Drive') : null,
+        l ? h('span', { class: 'opt-leg small' }, icon(MODE[l.mode] || Car), l.mode === 'flight' ? `Fly ${l.from} → ${l.to}` : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Drive') : null,
         h('span', { class: 'opt-stop' }, h('span', { class: 'no', text: String(i + 1) }), h('b', { text: x.place }),
           h('span', { class: 'small', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : `${day(x.arrive)} · fly home` })));
     })),
     h('div', { class: 'acts' },
-      o.current ? h('p', { class: 'small', text: 'This is your route now.' })
+      o.current ? (unplanned() ? h('button', { class: 'primary', onclick: () => switchRoute(o) }, icon(Check), 'Keep this route') : h('p', { class: 'small', text: 'This is your route now.' }))
         : h('button', { class: 'primary', onclick: () => useRoute(o) }, icon(Check), 'Use this route'),
       V.options.length > 1 ? h('button', { class: 'ghost', onclick: () => previewRoute(V.options[(V.options.indexOf(o) + 1) % V.options.length].id) }, `See route ${V.options[(V.options.indexOf(o) + 1) % V.options.length].id}`, icon(ArrowRight)) : null),
   ];
@@ -664,7 +675,7 @@ function stopRow(x) {
     onmouseenter: () => link(x.index, true), onmouseleave: () => link(x.index, false) },
     h('span', { class: 'badge-n', text: String(x.index + 1) }),
     h('span', { class: 'thumb' }, thumb(x)),
-    h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : day(x.arrive) })),
+    h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : x.index === V.stops.length - 1 && V.legs.some((l) => l.kind === 'home') ? `${day(x.arrive)} · departure` : day(x.arrive) })),
     picks.length ? h('span', { class: 'aside', title: `${picks.length} local picks` }, icon(MapPin), String(picks.length)) : null));
 }
 

@@ -3,10 +3,12 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 
-// 60 countries. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
+// 69 countries. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
 export const REGIONS = DATA.regions;
 export const DESTS = DATA.dests;
+// A trip this many nights or fewer is one base: no route to plan between its flights
+export const SHORT_TRIP_NIGHTS = 4;
 export const INTERESTS = ['city', 'culture', 'nature', 'beach'];
 export const INTEREST_NAME = { city: 'Cities', culture: 'Culture', nature: 'Nature', beach: 'Beaches' };
 export const LENGTHS = [[5, 8, 'About a week'], [9, 12, '10 days or so'], [13, 16, 'About two weeks'], [18, 23, 'Three weeks']];
@@ -20,6 +22,8 @@ const ALIAS = {
   usa: '840', us: '840', 'united states of america': '840', america: '840', uk: '826', britain: '826', 'great britain': '826',
   england: '826', scotland: '826', wales: '826', uae: '784', emirates: '784', dubai: '784', 'viet nam': '704', korea: '410',
   'republic of korea': '410', turkiye: '792', 'cabo verde': '132', bali: '360', zanzibar: '834', 'dominican rep': '214',
+  'czech republic': '203', czech: '203', prague: '203', vienna: '040', berlin: '276', deutschland: '276', holland: '528', 'the netherlands': '528', amsterdam: '528',
+  budapest: '348', zurich: '756', swiss: '756', copenhagen: '208', brussels: '056', krakow: '616', munich: '276',
 };
 // A country by its name, a common other name or its ISO numeric code
 export function findDest(q) {
@@ -124,7 +128,14 @@ export function scoreDest(d, draft, home) {
   const dist = home ? km(home, d) : null;
   const hours = flightHours(dist);
   let travel = 0;
-  if (hours != null) { const shortTrip = draft.maxNights <= 9; travel = hours > 13 ? (shortTrip ? 0.3 : 0.12) : hours > 9 ? (shortTrip ? 0.15 : 0.04) : 0; }
+  if (hours != null) {
+    const shortTrip = draft.maxNights <= 9;
+    travel = hours > 13 ? (shortTrip ? 0.3 : 0.12) : hours > 9 ? (shortTrip ? 0.15 : 0.04) : 0;
+    // A weekend loses most of its days to a long flight: past 3½ hours each way every extra hour counts heavily, so Dubai or
+    // Seoul for two nights fall below the cities an hour or two away. The weight eases off from a 4-night to an 8-night trip.
+    const mid = (draft.minNights + draft.maxNights) / 2, w = Math.max(0, Math.min(1, (8 - mid) / 4));
+    if (w > 0 && hours > 3.5) travel = Math.max(travel, w * Math.min(1.6, 0.18 * (hours - 3.5)));
+  }
   const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;
   if (draft.budget && cost.total != null && cost.total > draft.budget) money = Math.min(0.35, (0.35 * (cost.total - draft.budget)) / draft.budget + 0.1);
