@@ -1,0 +1,169 @@
+// Planning before signing up. With this on, Pinroute is its own sign-in service for Claude (an OAuth authorization
+// server, through the MCP SDK's auth router): when someone connects Pinroute in Claude, the sign-in window closes again
+// at once with a new anonymous identity, and they can plan straight away. When they want to keep what they planned,
+// "Save to an account" in the planner (or the save_to_account tool) sends a six-digit code to their email through
+// WorkOS Magic Auth; with the code, the identity joins that WorkOS account, which is the same account as signing in
+// with WorkOS AuthKit, so existing accounts and their trips stay as they are.
+//
+// On only when the WorkOS keys are set (WORKOS_API_KEY and WORKOS_CLIENT_ID), alongside AUTH_ISSUER: without them
+// nothing could be saved to an account, so sign-in works as before. ANONYMOUS_START=off turns it off.
+// Tokens issued before (WorkOS JWTs) keep working: server.mjs checks both kinds.
+import { createHash, randomBytes } from 'node:crypto';
+import { InvalidGrantError, InvalidRequestError, InvalidTargetError, TemporarilyUnavailableError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import * as store from './store.mjs';
+
+export const ACCESS_TTL = 3600;                   // an hour; Claude refreshes it by itself
+export const REFRESH_TTL = 180 * 86400;           // half a year; each refresh replaces it
+const CODE_TTL = 120;                             // the code Claude swaps for tokens, seconds after the window closes
+const DEVICE_COOKIE = 'pinroute_device';
+
+export function anonConfig(env = process.env, auth) {
+  if (!auth || !env.WORKOS_API_KEY || !env.WORKOS_CLIENT_ID || /^(off|false|0)$/i.test(env.ANONYMOUS_START || '')) return null;
+  return {
+    apiKey: env.WORKOS_API_KEY,
+    clientId: env.WORKOS_CLIENT_ID,
+    api: (env.WORKOS_API_URL || 'https://api.workos.com').replace(/\/+$/, ''),
+    keepDays: Number(env.ANONYMOUS_KEEP_DAYS) || 60,           // unsaved plans go after this many days unused
+    newPerAddressHour: Number(env.ANONYMOUS_PER_ADDRESS_HOUR) || 10,
+    newPerDay: Number(env.ANONYMOUS_PER_DAY) || 2000,
+    resource: auth.resource,
+    secure: auth.base.startsWith('https:'),
+  };
+}
+
+const hash = (s) => createHash('sha256').update(String(s)).digest('base64url');
+const secret = (prefix) => `${prefix}${randomBytes(32).toString('base64url')}`;
+export const isOwnToken = (t) => /^pra_[A-Za-z0-9_-]{40,}$/.test(t);
+
+function cookie(req, name) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+// New identities per network address (the traveller's browser opens the sign-in window) and per day, in memory
+function newLimiter(cfg, now = () => Date.now()) {
+  const byAddress = new Map();
+  return (ip) => {
+    const t = now(), hour = 3600_000;
+    for (const [k, list] of byAddress) if (list.at(-1) < t - hour) byAddress.delete(k);
+    const list = (byAddress.get(ip) || []).filter((x) => x > t - hour);
+    if (list.length >= cfg.newPerAddressHour) return 'Too many new Pinroute connections from this network. Try again in an hour.';
+    if (store.countIdentitiesSince(new Date(t - 86400_000).toISOString()) >= cfg.newPerDay) return 'Pinroute is taking no new connections for a few hours. Try again later.';
+    byAddress.set(ip, [...list, t]);
+    return null;
+  };
+}
+
+export function makeProvider(cfg) {
+  const allowNew = newLimiter(cfg);
+  const issue = (client, identity, scopes) => {
+    const access = secret('pra_'), refresh = secret('prr_'), now = Date.now();
+    store.putGrant(hash(access), 'access', client, identity, { scopes }, now + ACCESS_TTL * 1000);
+    store.putGrant(hash(refresh), 'refresh', client, identity, { scopes }, now + REFRESH_TTL * 1000);
+    return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL, refresh_token: refresh, scope: scopes.join(' ') };
+  };
+  return {
+    clientsStore: {
+      getClient: (id) => store.getClient(id),
+      registerClient: (client) => store.putClient(client),
+    },
+
+    // No sign-in screen: the window goes straight back to Claude with a code for an identity. The same browser gets
+    // its unsaved identity back (a cookie on Pinroute's own address), so connecting again keeps what was planned.
+    async authorize(client, params, res) {
+      if (params.resource && params.resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
+      const req = res.req;
+      const known = cookie(req, DEVICE_COOKIE);
+      // Only an identity not yet saved to an account comes back this way: an account always needs its emailed code
+      let who = known && /^[A-Za-z0-9_-]{30,80}$/.test(known) ? store.identityByDevice(hash(known)) : null;
+      if (who?.account) who = null;
+      let device = known;
+      if (!who) {
+        const no = allowNew(req.ip || 'unknown');
+        if (no) throw new TemporarilyUnavailableError(no);
+        device = randomBytes(32).toString('base64url');
+        who = store.makeIdentity(hash(device));
+      }
+      const code = secret('prc_');
+      store.putGrant(hash(code), 'code', client.client_id, who.id, { challenge: params.codeChallenge, redirectUri: params.redirectUri, scopes: params.scopes?.length ? params.scopes : ['openid'] }, Date.now() + CODE_TTL * 1000);
+      res.cookie(DEVICE_COOKIE, device, { httpOnly: true, secure: cfg.secure, sameSite: 'lax', path: '/authorize', maxAge: cfg.keepDays * 86400_000 });
+      const to = new URL(params.redirectUri);
+      to.searchParams.set('code', code);
+      if (params.state !== undefined) to.searchParams.set('state', params.state);
+      res.redirect(302, to.href);
+    },
+
+    async challengeForAuthorizationCode(client, code) {
+      const g = store.getGrant(hash(code), 'code');
+      if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The sign-in code is not valid or has expired.');
+      return g.data.challenge;
+    },
+
+    async exchangeAuthorizationCode(client, code, verifier, redirectUri, resource) {
+      const g = store.takeGrant(hash(code), 'code');
+      if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The sign-in code is not valid or has expired.');
+      if (redirectUri && redirectUri !== g.data.redirectUri) throw new InvalidGrantError('The redirect address does not match.');
+      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
+      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Pinroute connection is no longer known.');
+      return issue(client.client_id, g.identity, g.data.scopes);
+    },
+
+    async exchangeRefreshToken(client, refreshToken, scopes, resource) {
+      const g = store.takeGrant(hash(refreshToken), 'refresh');
+      if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The refresh token is not valid or has expired.');
+      if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Pinroute\'s /mcp address only.');
+      if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Pinroute connection is no longer known.');
+      return issue(client.client_id, g.identity, scopes?.length ? scopes : g.data.scopes);
+    },
+
+    async verifyAccessToken(token) {
+      const who = identityFor(token);
+      if (!who) throw new InvalidRequestError('Invalid token');
+      return { token, clientId: who.client, scopes: who.scopes, expiresAt: Math.floor(who.expires / 1000), extra: { identity: who.identity.id } };
+    },
+
+    async revokeToken(client, { token }) {
+      for (const kind of ['access', 'refresh']) {
+        const g = store.getGrant(hash(token), kind);
+        if (g && g.client === client.client_id) store.dropGrant(g.hash);
+      }
+    },
+  };
+}
+
+// The identity behind one of Pinroute's access tokens, or null for an unknown or expired one
+export function identityFor(token) {
+  if (!isOwnToken(token)) return null;
+  const g = store.getGrant(hash(token), 'access');
+  if (!g || g.expires < Date.now()) return null;
+  const identity = store.getIdentity(g.identity);
+  return identity ? { identity, client: g.client, scopes: g.data.scopes, expires: g.expires } : null;
+}
+
+// ---- WorkOS Magic Auth: a six-digit code by email, then the account it belongs to (made if the email is new)
+async function workos(cfg, path, body) {
+  const r = await fetch(`${cfg.api}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${cfg.apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+  });
+  const data = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, data };
+}
+export async function sendCode(cfg, email) {
+  const r = await workos(cfg, '/user_management/magic_auth', { email });
+  if (r.ok) return true;                          // the answer also holds the code: it never leaves this function
+  if (r.status === 422 || r.status === 400) throw Object.assign(new Error('That email address doesn\'t look right. Check it and try again.'), { user: true });
+  if (r.status === 429) throw Object.assign(new Error('Too many codes asked for. Wait a few minutes and try again.'), { user: true });
+  throw new Error(`Pinroute could not send the code right now (${r.status}). Try again in a minute.`);
+}
+export async function checkCode(cfg, email, code) {
+  const r = await workos(cfg, '/user_management/authenticate', { client_id: cfg.clientId, client_secret: cfg.apiKey, grant_type: 'urn:workos:oauth:grant-type:magic-auth:code', email, code });
+  if (r.ok && r.data?.user?.id) return String(r.data.user.id);
+  if (r.status >= 400 && r.status < 500) throw Object.assign(new Error('That code doesn\'t match or has expired. Check the latest email, or ask for a new code.'), { user: true });
+  throw new Error(`Pinroute could not check the code right now (${r.status}). Try again in a minute.`);
+}

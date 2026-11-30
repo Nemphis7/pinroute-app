@@ -29,6 +29,11 @@ function open() {
     CREATE TABLE IF NOT EXISTS drafts (owner TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS answers (owner TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, key));
     CREATE TABLE IF NOT EXISTS shared (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, account TEXT, device TEXT, created TEXT NOT NULL, seen TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS identities_by_device ON identities (device);
+    CREATE TABLE IF NOT EXISTS oauth_clients (id TEXT PRIMARY KEY, data TEXT NOT NULL, created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS oauth_grants (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, client TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS grants_by_identity ON oauth_grants (identity);
   `);
   importJson(dir);
   return db;
@@ -236,8 +241,112 @@ export function moveOwner(from, to) {
   }));
 }
 
+// Everything planned without an account, joined to the account it is saved to: trips move over, a place's picks are
+// merged by name, the newer new-trip draft wins (it is the one being worked on), answers the account lacks move over.
+// Search counts stay behind with the identity they were counted for.
+export function claimOwner(from, to) {
+  if (!from || !to || from === to || from === LOCAL || to === LOCAL) return { trips: 0 };
+  return tx((d) => {
+    const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
+    for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
+      const mine = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(to, r.place);
+      const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
+      for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
+      d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
+        .run(to, r.place, JSON.stringify([...byName.values()]), new Date().toISOString());
+    }
+    d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
+    const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);
+    if (a && (!b || a.updated > b.updated)) {
+      d.prepare('DELETE FROM drafts WHERE owner = ?').run(to);
+      d.prepare('UPDATE drafts SET owner = ? WHERE owner = ?').run(to, from);
+    } else d.prepare('DELETE FROM drafts WHERE owner = ?').run(from);
+    d.prepare('UPDATE OR IGNORE answers SET owner = ? WHERE owner = ?').run(to, from);
+    d.prepare('DELETE FROM answers WHERE owner = ?').run(from);
+    return { trips };
+  });
+}
+
+// ---- identities: who Claude's Pinroute token stands for. One is made when Claude connects, with no sign-up; it is
+// anonymous (account null) until the traveller saves it to an account with an emailed code. The data's owner is the
+// account once there is one, the identity's own id until then.
+export function makeIdentity(device = null) {
+  const id = `anon_${randomBytes(16).toString('base64url')}`, now = new Date().toISOString();
+  open().prepare('INSERT INTO identities (id, account, device, created, seen) VALUES (?, NULL, ?, ?, ?)').run(id, device, now, now);
+  return { id, account: null };
+}
+export function getIdentity(id) {
+  const r = open().prepare('SELECT id, account, device, created, seen FROM identities WHERE id = ?').get(String(id));
+  return r || null;
+}
+export function identityByDevice(device) {
+  return open().prepare('SELECT id, account, device, created, seen FROM identities WHERE device = ?').get(String(device)) || null;
+}
+export const ownerOf = (identity) => identity.account || identity.id;
+// Last use, at most once an hour per identity, so a busy planner doesn't write on every call
+export function touchIdentity(identity, now = Date.now()) {
+  if (now - Date.parse(identity.seen) < 3600_000) return;
+  open().prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(now).toISOString(), identity.id);
+}
+export function setDevice(id, device) { open().prepare('UPDATE identities SET device = ? WHERE id = ?').run(device, id); }
+// Saves the identity to an account: what it planned joins the account, and from now on it stands for the account
+export function linkIdentity(id, account) {
+  const who = getIdentity(id);
+  if (!who) throw new Error('This Pinroute connection is no longer known. Connect Pinroute in Claude again.');
+  const moved = who.account ? { trips: 0 } : claimOwner(who.id, account);
+  open().prepare('UPDATE identities SET account = ? WHERE id = ?').run(account, id);
+  return { ...moved, was: who.account };
+}
+export function countIdentitiesSince(iso) {
+  return open().prepare('SELECT COUNT(*) AS n FROM identities WHERE created >= ?').get(iso).n;
+}
+
+// ---- Pinroute's own sign-in records (src/oauth.mjs): registered clients (Claude) and the codes and tokens issued.
+// Codes and tokens are kept only as a SHA-256 hash, so a copy of the database can't be used to sign in.
+export function putClient(client) {
+  open().prepare('INSERT INTO oauth_clients (id, data, created) VALUES (?, ?, ?)').run(client.client_id, JSON.stringify(client), new Date().toISOString());
+  return client;
+}
+export function getClient(id) {
+  const r = open().prepare('SELECT data FROM oauth_clients WHERE id = ?').get(String(id));
+  return r ? JSON.parse(r.data) : undefined;
+}
+export function putGrant(hash, kind, client, identity, data, expires) {
+  open().prepare('INSERT INTO oauth_grants (hash, kind, client, identity, data, expires) VALUES (?, ?, ?, ?, ?, ?)').run(hash, kind, client, identity, JSON.stringify(data), expires);
+}
+export function getGrant(hash, kind) {
+  const r = open().prepare('SELECT hash, kind, client, identity, data, expires FROM oauth_grants WHERE hash = ? AND kind = ?').get(hash, kind);
+  return r ? { ...r, data: JSON.parse(r.data) } : null;
+}
+// Takes a grant out as it is used (a code or refresh token works once); null if it was already used or never existed
+export function takeGrant(hash, kind) {
+  return tx((d) => {
+    const r = d.prepare('SELECT hash, kind, client, identity, data, expires FROM oauth_grants WHERE hash = ? AND kind = ?').get(hash, kind);
+    if (r) d.prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash);
+    return r ? { ...r, data: JSON.parse(r.data) } : null;
+  });
+}
+export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash); }
+
+// Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with
+// everything they planned (never one saved to an account); clients that registered over 30 days ago and hold no token.
+export function sweepIdentities(keepDays, now = Date.now()) {
+  const cutoff = new Date(now - keepDays * 864e5).toISOString();
+  return tx((d) => {
+    const grants = d.prepare('DELETE FROM oauth_grants WHERE expires < ?').run(now).changes;
+    const gone = d.prepare('SELECT id FROM identities WHERE account IS NULL AND seen < ?').all(cutoff).map((r) => r.id);
+    for (const id of gone) {
+      for (const t of ['trips', 'picks', 'drafts', 'usage', 'answers']) d.prepare(`DELETE FROM ${t} WHERE owner = ?`).run(id);
+      d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
+      d.prepare('DELETE FROM identities WHERE id = ?').run(id);
+    }
+    const clients = d.prepare('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants)').run(new Date(now - 30 * 864e5).toISOString()).changes;
+    return { identities: gone.length, grants, clients };
+  });
+}
+
 // For tests: start from an empty store
-export function _reset() { open().exec('DELETE FROM trips; DELETE FROM picks; DELETE FROM usage; DELETE FROM drafts; DELETE FROM answers;'); }
+export function _reset() { open().exec('DELETE FROM trips; DELETE FROM picks; DELETE FROM usage; DELETE FROM drafts; DELETE FROM answers; DELETE FROM identities; DELETE FROM oauth_clients; DELETE FROM oauth_grants;'); }
 
 // ---- backups
 // A consistent copy of the whole database in one file, taken while it is in use (SQLite's VACUUM INTO)

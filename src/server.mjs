@@ -8,9 +8,11 @@ import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
-import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn } from './auth.mjs';
+import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
+import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
+import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
 import { helpPage, privacyPage, termsPage, ICON_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
@@ -27,6 +29,7 @@ export function createApp(env = process.env) {
   const host = defaultHost(env);
   const local = host === '127.0.0.1' || host === 'localhost';
   const auth = authConfig(env);
+  const anon = anonConfig(env, auth);       // planning before signing up: Pinroute issues the tokens (src/oauth.mjs)
   // Local: DNS-rebinding protection on. Hosted: only requests addressed to the public host name(s) are answered.
   const named = env.PUBLIC_URL ? [new URL(env.PUBLIC_URL).hostname] : [];
   const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named].map((s) => s.trim()).filter(Boolean))];
@@ -61,9 +64,16 @@ export function createApp(env = process.env) {
       const busy = perAddress(req.ip || 'unknown');
       if (busy) return tooMany(res, busy);
       let owner = auth ? null : LOCAL;               // null: not signed in, only the open tools work
+      let identity = null;                           // Pinroute's own identity behind the token, saved to an account or not
       if (auth) {
         const token = bearer(req);
-        if (token) {
+        if (token && isOwnToken(token)) {
+          const found = anon ? identityFor(token) : null;
+          if (!found) return unauthorized(res, 'Your Pinroute sign-in has expired or is not valid');
+          identity = found.identity;
+          touchIdentity(identity);
+          owner = ownerOf(identity);
+        } else if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
             if (e.invalid) return unauthorized(res, 'Your Pinroute sign-in has expired or is not valid');
             console.error('Sign-in check failed:', e.message);
@@ -74,7 +84,7 @@ export function createApp(env = process.env) {
         const wait = owner ? perAccount(owner) : 0;
         if (wait) return tooMany(res, wait);
       }
-      const server = buildServer({ owner, env });
+      const server = buildServer({ owner, env, account: anon ? { identity, keepDays: anon.keepDays, cfg: anon } : null });
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
       res.on('close', () => { transport.close(); server.close(); });
       await server.connect(transport);
@@ -90,9 +100,27 @@ export function createApp(env = process.env) {
 
   // RFC 9728: where Claude learns which sign-in service issues tokens for this server
   if (auth) {
-    const prm = (req, res) => res.set('Access-Control-Allow-Origin', '*').json(resourceMetadata(auth));
+    const prm = (req, res) => res.set('Access-Control-Allow-Origin', '*').json(resourceMetadata(auth, anon));
     app.get('/.well-known/oauth-protected-resource', prm);
     app.get('/.well-known/oauth-protected-resource/mcp', prm);
+  }
+  // Pinroute's own sign-in service, with no sign-in screen (see src/oauth.mjs): its metadata, client registration,
+  // /authorize, /token and /revoke. Claude registers and swaps tokens from its own servers, where many travellers share
+  // a few addresses, so those limits sit well above the SDK's defaults; /authorize comes from each traveller's browser.
+  if (anon) {
+    const per = (max, windowMs) => ({ rateLimit: { max, windowMs } });
+    app.use(mcpAuthRouter({
+      provider: makeProvider(anon),
+      issuerUrl: new URL(auth.base),
+      resourceServerUrl: new URL(auth.resource),
+      serviceDocumentationUrl: new URL(`${auth.base}/help`),
+      scopesSupported: [...SCOPES, 'offline_access'],
+      resourceName: 'Pinroute Trip Planner',
+      clientRegistrationOptions: per(600, 3600_000),
+      tokenOptions: per(3000, 900_000),
+      revocationOptions: per(600, 900_000),
+      authorizationOptions: per(60, 900_000),
+    }));
   }
 
   // A trip's calendar, for the calendar apps subscribed to it. The secret token in the address is the key, as with
@@ -123,11 +151,26 @@ export function createApp(env = process.env) {
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,
+      ...(auth ? [`Planning before signing up: ${anon ? `on; Pinroute connects people without a sign-in screen, saves to an account with an emailed code, and deletes unsaved plans after ${anon.keepDays} days unused` : 'off (WORKOS_API_KEY and WORKOS_CLIENT_ID are not both set, or ANONYMOUS_START is off): connecting needs a sign-in'}.`] : []),
       `Address for Claude: ${site}${auth || !env.MCP_SECRET ? '/mcp' : '/mcp/<your MCP_SECRET>'}`,
       `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
   });
-  return { app, path, auth };
+  return { app, path, auth, anon };
+}
+
+// Unsaved plans go once they have not been used for the days set (ANONYMOUS_KEEP_DAYS), with expired tokens: at start,
+// then every six hours
+export function scheduleSweep(anon, log = console) {
+  if (!anon) return null;
+  const run = () => {
+    try {
+      const n = sweepIdentities(anon.keepDays);
+      if (n.identities) log.log(`Removed ${n.identities} unsaved Pinroute connection${n.identities === 1 ? '' : 's'} not used for ${anon.keepDays} days, with what they planned.`);
+    } catch (e) { log.error('Clearing unsaved plans failed:', e.message); }
+  };
+  run();
+  return setInterval(run, 6 * 3600_000).unref();
 }
 
 // MOVE_ACCOUNT=<old id>:<new id> moves one person's saved trips to their new account id when the sign-in service
@@ -142,7 +185,8 @@ export function moveAccount(env = process.env, log = console) {
 }
 
 export function start({ port = Number(process.env.PORT ?? 3000), host = defaultHost(process.env) } = {}) {
-  const { app, path, auth } = createApp({ ...process.env, HOST: host });
+  const { app, path, auth, anon } = createApp({ ...process.env, HOST: host });
+  scheduleSweep(anon);
   return new Promise((resolve, reject) => {
     const srv = app.listen(port, host, (err) => {
       if (err) return reject(err);

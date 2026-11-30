@@ -1,0 +1,217 @@
+// Planning before signing up, as Claude meets it: Pinroute is its own sign-in service, connecting needs no sign-in
+// screen, each connection gets its own anonymous identity with its own trips, and an emailed code (a stand-in for
+// WorkOS Magic Auth) saves what was planned to the account of that email, the same account a WorkOS token names.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { generateKeyPair, exportJWK, SignJWT } from 'jose';
+import { startServer, connect, rpc, THAILAND_TRIP } from './helpers.mjs';
+import * as store from '../src/store.mjs';
+
+const PUBLIC = 'https://pinroute.test';
+const RESOURCE = `${PUBLIC}/mcp`;
+const CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
+let issuer, idp, workos, srv, keys;
+const sent = [];                                   // codes the stand-in WorkOS "emailed"
+const users = new Map([['ana@example.com', 'user_ana']]);
+
+before(async () => {
+  keys = await generateKeyPair('RS256');
+  const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
+  idp = createServer((req, res) => {
+    const send = (o) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
+    if (req.url === '/.well-known/oauth-authorization-server') return send({ issuer, jwks_uri: `${issuer}/jwks` });
+    if (req.url === '/jwks') return send({ keys: [jwk] });
+    res.writeHead(404).end();
+  });
+  await new Promise((r) => idp.listen(0, '127.0.0.1', r));
+  issuer = `http://127.0.0.1:${idp.address().port}`;
+  workos = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      const b = JSON.parse(body || '{}');
+      const send = (status, o) => res.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(o));
+      if (req.headers.authorization !== 'Bearer sk_test_key') return send(401, { message: 'Unauthorized' });
+      if (req.url === '/user_management/magic_auth') {
+        if (!users.has(b.email)) users.set(b.email, `user_${randomBytes(4).toString('hex')}`);
+        const code = String(100000 + sent.length);
+        sent.push({ email: b.email, code });
+        return send(201, { object: 'magic_auth', email: b.email, user_id: users.get(b.email), code });
+      }
+      if (req.url === '/user_management/authenticate') {
+        const ok = b.client_id === 'client_test' && b.client_secret === 'sk_test_key' && b.grant_type === 'urn:workos:oauth:grant-type:magic-auth:code' && sent.some((x) => x.email === b.email && x.code === b.code);
+        return ok ? send(200, { user: { id: users.get(b.email), email: b.email } }) : send(400, { code: 'invalid_one_time_code', message: 'Invalid code' });
+      }
+      send(404, {});
+    });
+  });
+  await new Promise((r) => workos.listen(0, '127.0.0.1', r));
+  srv = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}` });
+});
+after(() => { srv?.server.close(); idp?.close(); workos?.close(); });
+
+const jwt = (sub) => new SignJWT({}).setProtectedHeader({ alg: 'RS256', kid: 'k1' }).setIssuer(issuer).setAudience(RESOURCE).setSubject(sub).setIssuedAt().setExpirationTime('10m').sign(keys.privateKey);
+const form = (o) => new URLSearchParams(o).toString();
+
+// Claude's side of connecting: register, open /authorize (no screen: straight back with a code), swap the code
+async function register(base = srv.base) {
+  const r = await fetch(`${base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_name: 'Claude', redirect_uris: [CALLBACK], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) });
+  assert.equal(r.status, 201);
+  return (await r.json()).client_id;
+}
+async function authorize(client, { cookie, base = srv.base } = {}) {
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const q = form({ response_type: 'code', client_id: client, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: 'S256', state: 'st8', scope: 'openid', resource: RESOURCE });
+  const r = await fetch(`${base}/authorize?${q}`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+  return { r, verifier, to: r.headers.get('location') ? new URL(r.headers.get('location')) : null, cookie: (r.headers.get('set-cookie') || '').split(';')[0] };
+}
+async function connectAnon(client, opts) {
+  const a = await authorize(client, opts);
+  assert.equal(a.r.status, 302);
+  const t = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: client, redirect_uri: CALLBACK, resource: RESOURCE }) });
+  assert.equal(t.status, 200);
+  return { ...(await t.json()), cookie: a.cookie };
+}
+const trips = async (c) => (await c.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
+
+test('points Claude to Pinroute\'s own sign-in service, which registers clients', async () => {
+  const prm = await (await fetch(`${srv.base}/.well-known/oauth-protected-resource/mcp`)).json();
+  assert.deepEqual(prm.authorization_servers, [`${PUBLIC}/`]);
+  const as = await (await fetch(`${srv.base}/.well-known/oauth-authorization-server`)).json();
+  assert.equal(as.issuer, `${PUBLIC}/`);
+  assert.equal(as.authorization_endpoint, `${PUBLIC}/authorize`);
+  assert.equal(as.registration_endpoint, `${PUBLIC}/register`);
+  assert.deepEqual(as.code_challenge_methods_supported, ['S256']);
+  // Without a token, a tool call still answers 401, which starts Claude's connect
+  const r = await rpc(srv.url, 'tools/call', { name: 'list_trips', arguments: {} });
+  assert.equal(r.status, 401);
+});
+
+test('connecting needs no sign-in screen: /authorize goes straight back to Claude with a code', async () => {
+  const client = await register();
+  const a = await authorize(client);
+  assert.equal(a.r.status, 302);
+  assert.equal(`${a.to.origin}${a.to.pathname}`, CALLBACK);
+  assert.equal(a.to.searchParams.get('state'), 'st8');
+  assert.match(a.to.searchParams.get('code'), /^prc_/);
+  assert.match(a.r.headers.get('set-cookie'), /pinroute_device=.*HttpOnly.*SameSite=Lax/i);
+});
+
+test('each connection plans on its own, and nothing is shared between them', async () => {
+  const client = await register();
+  const one = await connectAnon(client), two = await connectAnon(client);
+  assert.match(one.access_token, /^pra_/);
+  const a = await connect(srv.url, one.access_token), b = await connect(srv.url, two.access_token);
+  await a.callTool({ name: 'create_trip', arguments: THAILAND_TRIP });
+  assert.equal((await trips(a)).length, 1);
+  assert.equal((await trips(b)).length, 0);
+  const home = (await a.callTool({ name: 'open_planner', arguments: {} })).structuredContent;
+  assert.deepEqual(home.account, { saved: false, keepDays: 60 });
+  await a.close(); await b.close();
+});
+
+test('the same browser connecting again gets its plans back', async () => {
+  const client = await register();
+  const first = await connectAnon(client);
+  const a = await connect(srv.url, first.access_token);
+  await a.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Back again' } });
+  const again = await connectAnon(client, { cookie: first.cookie });
+  const b = await connect(srv.url, again.access_token);
+  assert.deepEqual((await trips(b)).map((t) => t.name), ['Back again']);
+  await a.close(); await b.close();
+});
+
+test('a refresh token works once and gives new tokens; bad tokens get 401', async () => {
+  const client = await register();
+  const t = await connectAnon(client);
+  const refresh = (rt) => fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: rt, client_id: client }) });
+  const r1 = await refresh(t.refresh_token);
+  assert.equal(r1.status, 200);
+  const next = await r1.json();
+  assert.notEqual(next.access_token, t.access_token);
+  assert.equal((await refresh(t.refresh_token)).status, 400, 'used once');
+  assert.equal((await rpc(srv.url, 'tools/list', {}, next.access_token)).status, 200);
+  for (const bad of [`pra_${'x'.repeat(43)}`, 'pra_short']) assert.equal((await rpc(srv.url, 'tools/list', {}, bad)).status, 401);
+  // A code is good once
+  const a = await authorize(client);
+  const swap = () => fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: client, redirect_uri: CALLBACK }) });
+  assert.equal((await swap()).status, 200);
+  assert.equal((await swap()).status, 400);
+});
+
+test('saving to an account: a code by email, then the trips join that account', async () => {
+  const client = await register();
+  const t = await connectAnon(client);
+  const c = await connect(srv.url, t.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Planned first' } });
+  await c.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [{ name: 'Time for Lime', kind: 'food', why: 'Cooking class.', source_url: 'https://example.com/a' }] } });
+  // Ana already has an account, with a trip of her own
+  const ana = await connect(srv.url, await jwt('user_ana'));
+  await ana.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Ana before' } });
+  const ask = await c.callTool({ name: 'save_to_account', arguments: { email: ' Ana@Example.com ' } });
+  assert.equal(ask.isError, undefined, ask.content?.[0]?.text);
+  assert.equal(ask.structuredContent.sent, true);
+  assert.equal(sent.at(-1).email, 'ana@example.com');
+  assert.doesNotMatch(JSON.stringify(ask), new RegExp(sent.at(-1).code), 'the code never comes back');
+  const wrong = await c.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com', code: '999999' } });
+  assert.equal(wrong.isError, true);
+  assert.match(wrong.content[0].text, /doesn't match/);
+  const ok = await c.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com', code: sent.at(-1).code } });
+  assert.equal(ok.structuredContent.saved, true);
+  assert.equal(ok.structuredContent.moved, 1);
+  // Both see the same account now: this connection and Ana's WorkOS sign-in
+  assert.deepEqual((await trips(c)).map((x) => x.name).sort(), ['Ana before', 'Planned first']);
+  assert.deepEqual((await trips(ana)).map((x) => x.name).sort(), ['Ana before', 'Planned first']);
+  assert.equal((await ana.callTool({ name: 'get_local_picks', arguments: { place: 'Koh Lanta' } })).structuredContent.picks.length, 1);
+  assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
+  // A WorkOS sign-in is saved already
+  assert.equal((await ana.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com' } })).structuredContent.already, true);
+  // The same browser connecting again starts afresh: an account always needs its code
+  const again = await connectAnon(client, { cookie: t.cookie });
+  const d = await connect(srv.url, again.access_token);
+  assert.equal((await trips(d)).length, 0);
+  await c.close(); await ana.close(); await d.close();
+});
+
+test('rejects a malformed email and a code that is not six digits', async () => {
+  const c = await connect(srv.url, (await connectAnon(await register())).access_token);
+  assert.equal((await c.callTool({ name: 'save_to_account', arguments: { email: 'not-an-email' } })).isError, true);
+  assert.equal((await c.callTool({ name: 'save_to_account', arguments: { email: 'a@example.com', code: '12ab' } })).isError, true);
+  await c.close();
+});
+
+test('limits new anonymous connections per network address', async () => {
+  const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', ANONYMOUS_PER_ADDRESS_HOUR: '2' });
+  const client = await register(tight.base);
+  for (let i = 0; i < 2; i++) assert.ok((await authorize(client, { base: tight.base })).to.searchParams.get('code'));
+  const third = await authorize(client, { base: tight.base });
+  assert.equal(third.to.searchParams.get('error'), 'temporarily_unavailable');
+  assert.match(third.to.searchParams.get('error_description'), /Too many new Pinroute connections/);
+  tight.server.close();
+});
+
+test('unsaved plans go after the days unused; saved ones stay', async () => {
+  const keepT = await connectAnon(await register());
+  const c = await connect(srv.url, keepT.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Left behind' } });
+  await c.close();
+  const before = store.listTrips('user_ana').length;
+  const n = store.sweepIdentities(60, Date.now() + 61 * 864e5);
+  assert.ok(n.identities >= 1);
+  assert.equal(store.listTrips('user_ana').length, before, 'a saved account keeps everything');
+  assert.equal((await rpc(srv.url, 'tools/list', {}, keepT.access_token)).status, 401, 'its token is gone too');
+});
+
+test('without the WorkOS keys, sign-in works as before', async () => {
+  const plain = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC });
+  const prm = await (await fetch(`${plain.base}/.well-known/oauth-protected-resource/mcp`)).json();
+  assert.deepEqual(prm.authorization_servers, [issuer]);
+  assert.equal((await fetch(`${plain.base}/authorize`)).status, 404);
+  assert.doesNotMatch((await rpc(plain.url, 'tools/list', {}, await jwt('user_x'))).text, /save_to_account/);
+  plain.server.close();
+});

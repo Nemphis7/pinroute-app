@@ -30,9 +30,10 @@ export function authConfig(env = process.env) {
 export const SCOPES = ['openid'];
 
 // RFC 9728 protected resource metadata: tells Claude which sign-in service issues tokens for this server
-export const resourceMetadata = (cfg) => ({
+// With planning before signing up on (anon), Pinroute issues the tokens itself (src/oauth.mjs)
+export const resourceMetadata = (cfg, anon = null) => ({
   resource: cfg.resource,
-  authorization_servers: [cfg.issuer],
+  authorization_servers: [anon ? `${cfg.base}/` : cfg.issuer],   // as the issuer in Pinroute's own metadata, slash and all
   scopes_supported: SCOPES,
   bearer_methods_supported: ['header'],
   resource_name: 'Pinroute Trip Planner',

@@ -1753,3 +1753,21 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* Two currencies: one headline, then a line per currency */
 .btotals.mixed { display: grid; gap: 2px; }
 .btotals.mixed .bmix { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.015em; margin-bottom: var(--s-1); }
+
+/* Keeping what was planned (ui/account.js): a quiet row on the start screen, a button in the trip's header, one sheet */
+.keep { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-1); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--sh-1); }
+.keep-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.keep-t { flex: 1; min-width: 0; }
+.keep-t b { font-weight: var(--semibold); }
+.keep-t p { margin: 2px 0 0; }
+@media (max-width: 640px) { .keep { flex-wrap: wrap; } .keep > button { flex: 1 1 100%; justify-content: center; } }
+.hero .side > button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.hero .side > button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
+.field .code-in, .code-in { font-size: 26px; line-height: 34px; letter-spacing: 0.32em; text-indent: 0.32em; text-align: center; font-variant-numeric: tabular-nums; font-weight: var(--semibold); }
+.saved-mark { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; margin-top: var(--s-2); border-radius: 50%; background: var(--good); color: #fff; animation: pop 360ms var(--spring) both; }
+.saved-mark .i { width: 28px; height: 28px; stroke-width: 2.5; }
+.lead-t { margin: 0; text-align: center; font-size: 21px; line-height: 26px; font-weight: var(--semibold); letter-spacing: -0.015em; }
+.saved-mark ~ .meta { text-align: center; }
+@media (prefers-reduced-motion: reduce) { .saved-mark { animation: fade 200ms var(--ease) both; } }
+@media (prefers-reduced-transparency: reduce) { .hero .side > button.primary { background: var(--accent); } }
+.dlg-body:has(#acc-email, .code-in, .saved-mark) { align-content: start; }

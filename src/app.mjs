@@ -29,6 +29,7 @@ import { applyFilters, sortFares, dedupe, facets } from './flightfilter.mjs';
 import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
 import { webLink } from './links.mjs';
+import { sendCode, checkCode } from './oauth.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -128,7 +129,9 @@ export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OW
   : 'a Trip.com search for any flight (flight_link), fares found with any flight search kept per country to compare (save_flight_deals)');
 export const INSTRUCTIONS = instructions({});
 
-export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
+// account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
+// person signed in with an account token from before
+export function buildServer({ owner = store.LOCAL, env = process.env, account = null } = {}) {
   const server = new McpServer({ name: 'pinroute', title: 'Pinroute Trip Planner', version: VERSION }, { instructions: instructions(env) });
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
@@ -147,6 +150,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   const ownTool = (...a) => (ownSearch ? server.registerTool(...a) : null);
   const mine = (fn) => async (args) => (owner ? fn(args) : fail('Sign in to Pinroute to use this.'));
   const noTrip = (id) => fail(`No trip with id ${id} in your Pinroute account. list_trips shows the trips you have.`);
+  // Whether what the traveller plans is saved to an account yet: the planner offers "Save to an account" until it is
+  const accountState = () => (account ? { saved: !account.identity || !!account.identity.account, keepDays: account.keepDays } : null);
 
   // Everything the planner needs for one trip, kept small: this also goes to the model. Each leg carries its state:
   // the flight chosen, whether it's booked (with a note), or a flight chosen before its date moved ("stale").
@@ -185,6 +190,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
       activities: { on: acts.configured(env), partnerLinks: tp.linksOn(env) },
       calendar: { links: cal.calendarLinks(trip.calendar?.token, env), hosted: !!cal.publicBase(env) },
       options: routeOptions(trip),
+      account: accountState(),
     };
   }
   // Route options Claude suggested for the trip: each with its own dates and legs, and the one the route follows now
@@ -241,7 +247,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
     const lines = [`Pinroute: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
       ...trips.slice(0, 8).map((t) => `${t.name} (${t.start} to ${t.end}${t.state === 'now' ? `, under way${t.here ? `, today in ${t.here}` : ''}` : t.state === 'done' ? ', done' : ''}): ${t.id}`),
       draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
-    return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft } };
+    const acc = accountState();
+    if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${acc.keepDays} days are deleted. save_to_account keeps them, with a code sent by email.`);
+    return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft, account: acc } };
   }
 
   // ---- the planner screen
@@ -1803,6 +1811,39 @@ export function buildServer({ owner = store.LOCAL, env = process.env } = {}) {
   }));
 
   // ---- the traveller's own data
+  // ---- saving to an account: planning needs no sign-up; keeping it does, with a code sent by email (WorkOS Magic Auth)
+  const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+  if (account) server.registerTool('save_to_account', {
+    title: 'Save my trips to an account',
+    description: `Saves what the traveller planned in Pinroute (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Pinroute from any Claude; the same steps sign in to an account they already have. Without code, it sends a six-digit code to the email address (from Pinroute's sign-in service, WorkOS); with the code from that email, everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Pinroute does not keep the email address.`,
+    inputSchema: {
+      email: z.string().trim().toLowerCase().max(254).regex(EMAIL, 'An email address, such as ana@example.com').describe('The traveller\'s email address'),
+      code: z.string().trim().regex(/^\d{6}$/, 'The six digits from the email').optional().describe('The six-digit code from the email, once it arrived'),
+    },
+    annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  }, mine(async ({ email, code }) => {
+    const who = account.identity;
+    if (!who) return { content: [text('Your trips are already saved to your Pinroute account.')], structuredContent: { saved: true, already: true } };
+    const key = `id:${who.id}`;
+    try {
+      if (!code) {
+        if (store.bumpUsage(key, 'code-send') > 6) return fail('That is the most codes for today. Use the latest code you got, or try again tomorrow.');
+        await sendCode(account.cfg, email);
+        return { content: [text(`Sent a six-digit code to ${email}. It works for 10 minutes; call save_to_account again with the email and the code.`)], structuredContent: { sent: true, email } };
+      }
+      if (store.bumpUsage(key, 'code-try') > 15) return fail('Too many codes tried today. Try again tomorrow.');
+      const id = await checkCode(account.cfg, email, code);
+      if (who.account === id) return { content: [text(`Already saved to the account for ${email}.`)], structuredContent: { saved: true, already: true, trips: store.countTrips(id) } };
+      const moved = store.linkIdentity(who.id, id);
+      account.identity = { ...who, account: id };
+      const n = store.countTrips(id);
+      return { content: [text(`Saved to the Pinroute account for ${email}${moved.trips ? `: ${moved.trips} trip${moved.trips === 1 ? '' : 's'} moved in` : ''}. The account has ${n} trip${n === 1 ? '' : 's'}, kept for good and there in Pinroute from any Claude.`)], structuredContent: { saved: true, moved: moved.trips, trips: n } };
+    } catch (e) {
+      if (!e.user) console.error('Saving to an account failed:', e.message);
+      return fail(e.message);
+    }
+  }));
+
   server.registerTool('delete_my_data', {
     title: 'Delete my Pinroute data',
     description: 'Deletes everything the traveller has saved in Pinroute: all trips, chosen flights, the new-trip draft with its fares, local picks, answers shown in the planner and search counts. This cannot be undone. Requires confirm set to true.',

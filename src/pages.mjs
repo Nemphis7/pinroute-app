@@ -2,6 +2,9 @@
 // /privacy, /terms and /icon.svg. Who runs the server and how to reach them come from OPERATOR_NAME and SUPPORT_EMAIL,
 // never from code; until they are set the pages say so plainly.
 import { authConfig, publicUrl } from './auth.mjs';
+import { anonConfig } from './oauth.mjs';
+// Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
+const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION } from './app.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
@@ -122,7 +125,7 @@ export function helpPage(env = process.env) {
 <ol>
 <li>In Claude, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.</li>
 <li>Name it <b>Pinroute Trip Planner</b> and enter <span class="url">${esc(address)}</span></li>
-<li>${auth ? 'Sign in when Claude asks. Your trips are saved to your own Pinroute account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
+<li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any Claude. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Pinroute account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
 <h2>Try these</h2>
@@ -152,14 +155,14 @@ export function privacyPage(env = process.env) {
 <p>Pinroute is a trip planner that runs inside Claude. This page explains what Pinroute keeps about you, why, who else is involved and how to delete it. Pinroute is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
 <h2>What Pinroute keeps</h2>
 <ul>
-<li><b>An account id.</b> ${auth ? 'When you sign in, the sign-in service gives Pinroute a random id for your account, and your data is stored under it. Pinroute never sees your password and does not store your name or email address.' : 'This server has no sign-in; everything is stored under one shared account.'}</li>
+<li><b>An account id.</b> ${anonOf(env) ? `When you connect Pinroute in Claude, Pinroute gives the connection a random id with no name or email, and what you plan is stored under it. If you save to an account, WorkOS emails you a one-time code, and your plans move to your account's random id; Pinroute never sees a password and does not store your name or email address. Plans never saved to an account are deleted, with their id, ${anonOf(env).keepDays} days after you last used them.` : auth ? 'When you sign in, the sign-in service gives Pinroute a random id for your account, and your data is stored under it. Pinroute never sees your password and does not store your name or email address.' : 'This server has no sign-in; everything is stored under one shared account.'}</li>
 <li><b>Your trips:</b> their names, dates, places and nights, the number of travellers, your home airport, the flights you chose (a one-line summary, price, booking link and where it was found), which legs you marked as booked, any short note you added to a leg, and the wishes and area you planned it from.</li>
 <li><b>Your new-trip draft:</b> the days you are free, the trip length, the number of travellers, a budget if you gave one, your departure airports, the regions, interests and countries you chose, what you wrote you have in mind and the part of a country you chose, and the return fares saved for them (airports, dates, price, airline, booking link and where it was found).</li>
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
 </ul>
-<p>Pinroute uses this data only to provide the planner you asked for. It has no ads, does not sell or share your data for marketing, does not track you across sites and sets no cookies.${partners(env).length ? ` Links to ${listOf(partners(env))} carry Pinroute's partner ID, so a booking made through one can earn Pinroute a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Pinroute, not you.` : ''}</p>
+<p>Pinroute uses this data only to provide the planner you asked for. It has no ads, does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Pinroute in Claude, a random key on Pinroute\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Pinroute's partner ID, so a booking made through one can earn Pinroute a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Pinroute, not you.` : ''}</p>
 <h2>What Pinroute does not keep</h2>
 <ul>
 <li><b>Your conversations with Claude.</b> Pinroute only receives what Claude sends to its tools, such as the places and dates of a trip.</li>
@@ -168,7 +171,7 @@ export function privacyPage(env = process.env) {
 <h2>Who else is involved</h2>
 <ul>
 <li><b>Anthropic</b> runs Claude, through which you use Pinroute. Your conversations are covered by Anthropic's privacy policy.</li>
-${auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Pinroute uses only your account id.</li>' : ''}
+${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, it receives your email address, sends you the one-time code and keeps the address with your account under its own privacy policy; of what it sends back, Pinroute uses only your account id.</li>' : auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Pinroute uses only your account id.</li>' : ''}
 <li><b>Railway</b> hosts the Pinroute server and its database in ${esc(region)}.</li>
 ${env.AMADEUS_API_KEY || ownSearchOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
 ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? '<li><b>Travelpayouts</b> (an affiliate network) receives the Trip.com, GetYourGuide, Klook, 12Go and Omio links Pinroute turns into partner links (route, dates, number of travellers, or a tour\'s name and place), without your account id. When you open such a link, that site\'s and Travelpayouts\'s own policies apply.</li>' : ''}
