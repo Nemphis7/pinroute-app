@@ -111,3 +111,25 @@ test('activities: a kept tour added, booked with its confirmation, in the total'
   await d.locator('.kept-tours').waitFor();
   assert.deepEqual((await server()).outings, []);
 });
+
+test('an activity whose day fell outside its stay after the nights changed is moved to a day in the new stay', { skip }, async () => {
+  const old = addDays(START, 3);                                   // Khao Lak, START+2 to START+4
+  await client.callTool({ name: 'save_activity', arguments: { trip_id: tripId, place: 'Khao Lak', name: 'Similan Islands snorkel day', date: old, price: 190, currency: 'EUR' } });
+  await client.callTool({ name: 'set_nights', arguments: { trip_id: tripId, stop: 0, nights: 3 } });   // Khao Lak now START+4 to START+6
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, tripId]);
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#budget-open').click();
+  const card = frame().locator('.acts-block .pick', { hasText: 'Similan Islands snorkel day' });
+  await card.locator('.moved-day').waitFor();
+  assert.match(await card.textContent(), /Day moved/);
+  const pick = card.getByLabel('New day for Similan Islands snorkel day');
+  assert.deepEqual([await pick.getAttribute('min'), await pick.getAttribute('max')], [addDays(START, 4), addDays(START, 6)]);
+  await shot('budget-activity-moved');
+  await pick.fill(addDays(START, 5));
+  await card.getByRole('button', { name: 'Move it' }).click();
+  await card.locator('.moved-day').waitFor({ state: 'detached' });
+  assert.match(await card.textContent(), /Planned/);
+  const a = (await server()).outings.find((x) => x.name === 'Similan Islands snorkel day');
+  assert.deepEqual([a.date, a.moved], [addDays(START, 5), null]);
+});
