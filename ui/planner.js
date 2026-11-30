@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today } from './dom.js';
+import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -242,10 +242,11 @@ const groundNoun = (tr) => {
   return listed(kinds.map((k) => word[k][1]));
 };
 function tally() {
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
+  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !l.selfDrive), car = V.legs.filter((l) => l.selfDrive);
   const parts = [];
   if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
   if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ${groundNoun(tr)} booked`);
+  if (car.length) parts.push(`${car.length} drive${car.length === 1 ? '' : 's'} by car`);
   const cost = costLine(V);
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
 }
@@ -263,7 +264,7 @@ function tripWhen() {
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!l.booked);
+const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || l.selfDrive));
 // What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
 // A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
@@ -275,7 +276,7 @@ function progress() {
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight');
+  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !l.selfDrive);
   const chip = (ic, a, b, label) => h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` }));
   const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
   return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
@@ -561,7 +562,7 @@ function routesList(shown) {
         h('span', { class: 'opt-id', text: o.id }),
         h('span', { class: 'opt-t' }, h('b', { text: o.name }), o.current ? h('span', { class: 'tag', text: 'Your route now' }) : null,
           h('span', { class: 'small chain', text: chain(o) }),
-          h('span', { class: 'small', text: [`${o.stops.filter((x) => x.nights > 0).length} stops`, legCount(o)].filter(Boolean).join(' · ') })))))),
+          h('span', { class: 'small', text: [plural(o.stops.filter((x) => x.nights > 0).length, 'stop'), legCount(o)].filter(Boolean).join(' · ') })))))),
     waiting.routes || waiting.plan ? skeleton('Claude is suggesting routes; they appear here once saved.', 1) : null,
     h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: !!waiting.routes, onclick: askRoutes }, icon(Shuffle), 'Other ideas'),
@@ -681,12 +682,13 @@ function stopRow(x) {
 
 function legState(l) {
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : { text: 'To book', tone: 'todo' };
+  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : `${groundWord(l)} · ${day(l.date)}`);
+const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
+const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${groundWord(l)} · ${day(l.date)}`);
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = nextTodo()?.key === l.key;
@@ -966,7 +968,8 @@ function legDetail(l) {
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
-  ...(l.mode === 'flight' ? flightBlock(l) : transferBlock(l))].filter(Boolean);
+  ...(l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
+  l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
 // A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.
@@ -1003,6 +1006,8 @@ const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
+// A flight between two stops can be made overland instead: the leg becomes a train, bus, boat or drive to book
+const overlandButton = (l) => (l.kind === 'flight' ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: true }, `the traveller would rather not fly ${l.fromName} → ${l.toName} and will go overland (train, bus, boat or drive) instead.`) }, icon(Route), 'Go overland instead')) : null);
 function flightBlock(l) {
   if (l.chosen) {
     return [ticket(l.chosen),
@@ -1080,7 +1085,13 @@ function ticket(c) {
 }
 
 // ---- ferries, buses and trains: where to book the leg (12Go, Omio, Rome2Rio), the ways Claude worked out, the one picked
+// Driving yourself (own or rental car): the drive and its time, nothing to book
+function selfDriveBlock(l) {
+  return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, with stops more` : ''}. Nothing to book.`),
+    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its road legs are to book again.') }, 'Not driving myself'))];
+}
 function transferBlock(l) {
+  if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
   const r = rides[l.key];
   if (!r && V.transport) findRides(l);
   const c = l.chosen, list = l.rides || [], key = `route|${l.key}`;
@@ -1102,6 +1113,8 @@ function transferBlock(l) {
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
+    c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
     c || waiting[key] ? null : h('div', { class: 'acts' },
       h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
       c ? null : bookedButton(l)),

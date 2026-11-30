@@ -7,7 +7,7 @@ import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km } from './geo.mjs';
 import * as store from './store.mjs';
-import { schedule, legs, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
+import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -180,7 +180,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return {
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, home: trip.home || null, choices, country: d ? d.name : null, countryId: trip.country || null,
-        ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || isShortTrip(trip), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
+        selfDrive: !!trip.selfDrive, ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || isShortTrip(trip), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
       legs: legList,
       stays: stayList,
@@ -327,13 +327,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
       budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
+      self_drive: z.boolean().optional().describe('True when the traveller drives themselves (own or rental car): the trip\'s road legs are drives they make, with a drive time, and nothing to book'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
-  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, route_done, budget: target, budget_currency }) => {
+  }, mine(async ({ trip_id, name, start, adults, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
+    if (self_drive !== undefined) { if (self_drive) next.selfDrive = true; else delete next.selfDrive; }
     if (stops) next.stops = resolveStops(stops);
+    // A hop switched to overland stays so only while the route still has that hop
+    if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
     if (stops || route_done) next.routed = true;
     if (route_done === false && !stops) delete next.routed;
     if (stops && keep_route) next.options = keepRoute(t);

@@ -9,7 +9,7 @@
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
 // - the one the traveller picks (choose_transport), saved like a chosen flight, so the calendar gets its times.
 import { z } from 'zod';
-import { schedule, legs, movedKeys, withoutLeg } from './trips.mjs';
+import { schedule, legs, legRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 
@@ -116,10 +116,10 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   const partner = () => linksOn(env);
   const named = [...trackedSites(env)].map((k) => ({ '12go': '12Go', omio: 'Omio' })[k] || k);
   const commission = named.length ? ` ${named.join(' and ')} links carry Pinroute's Travelpayouts partner ID, so Pinroute may earn a commission on a booking; the price is the same either way.` : '';
-  const legOf = (t, leg_key) => {
+  const legOf = (t, leg_key, { flightOk = false } = {}) => {
     const l = groundLeg(t, leg_key);
     if (!l) return { error: fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`) };
-    if (l.mode === 'flight') return { error: fail(`${leg_key} is a flight; flight_link or a flight search finds fares for it.`) };
+    if (l.mode === 'flight' && !flightOk) return { error: fail(`${leg_key} is a flight; flight_link or a flight search finds fares for it. To travel it overland instead, save_transport_options with overland true.`) };
     return { l };
   };
 
@@ -143,7 +143,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (!t) return noTrip(trip_id);
       const ground = legs(t).filter((x) => x.mode !== 'flight');
       if (!leg_key) return fail(ground.length ? `Give leg_key, one of: ${ground.map((x) => x.key).join(', ')}.` : `"${t.name}" has no ferry or road legs.`);
-      const { l, error } = legOf(t, leg_key);
+      const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, adults: adults || t.adults };
       rides = ridesFor(t, l.key);
@@ -175,11 +175,26 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   server.registerTool('save_transport_options', {
     title: 'Save ferry, bus or train options',
     description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8) },
+    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
+      overland: z.boolean().optional().describe('True for a leg Pinroute worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false },
-  }, mine(async ({ trip_id, leg_key, options }) => {
-    const t = store.getTrip(owner, trip_id);
+  }, mine(async ({ trip_id, leg_key, options, overland }) => {
+    let t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
+    if (overland !== undefined) {
+      const hop = groundLeg(t, leg_key) || legs(t).find((x) => x.key === leg_key);
+      if (!hop) return fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`);
+      if (hop.kind === 'out' || hop.kind === 'home') return fail('The flights from and to home stay flights. Overland applies to legs between stops.');
+      if (t.marks?.[hop.key]?.booked) return fail(`${hop.fromName} → ${hop.toName} is marked booked: unmark it before changing how it is travelled.`);
+      const modes = { ...(t.modes || {}) }, route = legRoute(hop.key);
+      if (overland) modes[route] = true; else delete modes[route];
+      // What was picked for the leg was a flight or a ride: it does not carry over to the other way of travelling
+      const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
+      delete choices[hop.key]; delete rides[hop.key];
+      t = store.putTrip(owner, { ...t, choices, rides, ...(Object.keys(modes).length ? { modes } : { modes: undefined }) });
+      if (!overland || !options?.length) return viewResult(t, overland ? `${hop.fromName} → ${hop.toName} is now an overland leg; save_transport_options with its options, or find_transport for where to book it.` : `${hop.fromName} → ${hop.toName} is a flight leg again.`);
+    }
+    if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');

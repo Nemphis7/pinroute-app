@@ -1,0 +1,119 @@
+// Ground travel that fits the traveller: overland where Pinroute would fly, a car they drive themselves, no train
+// on an island without one.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect } from './helpers.mjs';
+import { hopMode, driveMinutes } from '../src/hop.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser;
+before(async () => {
+  const hostJs = chromium ? (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text : '';
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  if (chromium) browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
+const S = (place, nights, airport, lat, lon) => ({ place, nights, airport, lat, lon });
+
+test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia none either', () => {
+  const alc = { lat: 39.853, lon: 3.121, iata: 'PMI' }, cala = { lat: 39.3736, lon: 3.2275, iata: 'PMI' };
+  assert.equal(hopMode(alc, cala, 55), 'road');
+  assert.equal(hopMode({ lat: 41.9, lon: 8.74, iata: 'AJA' }, { lat: 42.7, lon: 9.45, iata: 'BIA' }, 110), 'road');
+  assert.equal(hopMode({ lat: 48.85, lon: 2.35, iata: 'CDG' }, { lat: 45.76, lon: 4.84, iata: 'LYS' }, 390), 'train', 'the mainland keeps its trains');
+});
+
+test('a drive takes about as long as the roads wind', () => {
+  assert.equal(driveMinutes(137), 155);
+  assert.equal(driveMinutes(null), null);
+});
+
+let id, flightLeg;
+test('a hop Pinroute would fly can be made overland: it becomes a ground leg that rides are saved for', async () => {
+  const r = await call('create_trip', { name: 'SE Asia', start: '2027-02-21', adults: 1, home_airport: 'DUB', stops: [S('Bangkok', 3, 'BKK', 13.7563, 100.5018), S('Chiang Mai', 4, 'CNX', 18.7883, 98.9853), S('Bangkok', 0, 'BKK', 13.7563, 100.5018)] });
+  id = r.structuredContent.trip.id;
+  flightLeg = r.structuredContent.legs.find((l) => l.fromName === 'Bangkok' && l.toName === 'Chiang Mai');
+  assert.equal(flightLeg.mode, 'flight');
+  const refused = await client.callTool({ name: 'save_transport_options', arguments: { trip_id: id, leg_key: flightLeg.key, options: [{ mode: 'train', operator: 'SRT sleeper', price: 25, currency: 'EUR' }] } });
+  assert.ok(refused.isError);
+  assert.match(refused.content[0].text, /overland true/);
+  const o = await call('save_transport_options', { trip_id: id, leg_key: flightLeg.key, overland: true, options: [{ mode: 'train', operator: 'SRT sleeper', depart: '19:35', arrive: '08:50', price: 25, currency: 'EUR' }] });
+  const leg = o.structuredContent.legs.find((l) => l.key === flightLeg.key);
+  assert.equal(leg.mode, 'road'); assert.ok(leg.overland);
+  const c = await call('choose_transport', { trip_id: id, leg_key: flightLeg.key, option: 0 });
+  assert.match(c.content[0].text, /SRT sleeper/);
+  // find_transport shows the booking sites for a flight leg too
+  const f = await call('find_transport', { trip_id: id, leg_key: flightLeg.key });
+  assert.match(f.content[0].text, /12Go/);
+  const back = await call('save_transport_options', { trip_id: id, leg_key: flightLeg.key, overland: false });
+  assert.equal(back.structuredContent.legs.find((l) => l.key === flightLeg.key).mode, 'flight');
+  assert.ok((await client.callTool({ name: 'save_transport_options', arguments: { trip_id: id, leg_key: back.structuredContent.legs[0].key, overland: true } })).isError, 'the flights home stay flights');
+});
+
+test('driving yourself settles every road leg: a drive time, nothing to book, nothing open', async () => {
+  const t = await call('create_trip', { name: 'Ireland', start: '2027-05-13', adults: 2, home_airport: 'ORD', stops: [S('Dublin', 1, 'DUB', 53.35, -6.26), S('Kilkenny', 1, 'DUB', 52.65, -7.24), S('Kinsale', 2, 'ORK', 51.7, -8.52), S('Dublin', 0, 'DUB', 53.35, -6.26)] });
+  const tid = t.structuredContent.trip.id;
+  assert.ok(t.structuredContent.budget.open.transfers >= 1);
+  const r = await call('update_trip', { trip_id: tid, self_drive: true });
+  const roads = r.structuredContent.legs.filter((l) => l.mode === 'road');
+  assert.ok(roads.length >= 2 && roads.every((l) => l.selfDrive && l.minutes > 0));
+  assert.equal(r.structuredContent.budget.open.transfers, 0);
+  assert.equal(r.structuredContent.budget.unpriced, 0);
+  const off = await call('update_trip', { trip_id: tid, self_drive: false });
+  assert.ok(off.structuredContent.budget.open.transfers >= 1);
+  await call('update_trip', { trip_id: tid, self_drive: true });
+});
+
+test('the planner: a car leg says By car with no booking buttons, a long leg can go overland', { skip }, async () => {
+  const car = (await call('create_trip', { name: 'Ireland by car', start: '2027-05-13', adults: 2, home_airport: 'ORD', stops: [S('Dublin', 1, 'DUB', 53.35, -6.26), S('Kilkenny', 1, 'DUB', 52.65, -7.24), S('Kinsale', 2, 'ORK', 51.7, -8.52), S('Dublin', 0, 'DUB', 53.35, -6.26)] })).structuredContent.trip.id;
+  await call('update_trip', { trip_id: car, self_drive: true });
+  const asia = (await call('create_trip', { name: 'SE Asia 2', start: '2027-02-21', adults: 1, home_airport: 'DUB', stops: [S('Bangkok', 3, 'BKK', 13.7563, 100.5018), S('Chiang Mai', 4, 'CNX', 18.7883, 98.9853), S('Bangkok', 0, 'BKK', 13.7563, 100.5018)] })).structuredContent.trip.id;
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, car]);
+  const f = page.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('.row.leg[data-leg^="leg|"]').first().click();
+  await f.getByText(/You drive this one/).waitFor();
+  assert.equal(await f.getByRole('button', { name: /Find buses|Mark booked/ }).count(), 0);
+  assert.match(await f.locator('.list').first().innerText(), /By car/);
+  await page.close();
+  const p2 = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  await p2.goto(`${srv.base}/__host`);
+  await p2.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, asia]);
+  const g = p2.frameLocator('#planner');
+  await g.getByRole('button', { name: 'Open planner' }).click();
+  await g.locator('#app[data-layout="app"]').waitFor();
+  await g.locator('.row.leg[data-leg^="leg|BKK|CNX"]').click();
+  await g.getByRole('button', { name: 'Go overland instead' }).click();
+  await g.getByRole('button', { name: 'Fly this one instead' }).waitFor();
+  await p2.close();
+});
+
+test('switching a leg to overland drops what was picked for it, refuses a booked one, and a new route forgets hops it no longer has', async () => {
+  const t = await call('create_trip', { name: 'Flip', start: '2027-02-21', adults: 1, home_airport: 'DUB', stops: [S('Bangkok', 3, 'BKK', 13.75, 100.5), S('Chiang Mai', 4, 'CNX', 18.79, 98.98), S('Bangkok', 0, 'BKK', 13.75, 100.5)] });
+  const tid = t.structuredContent.trip.id, leg = t.structuredContent.legs.find((l) => l.fromName === 'Bangkok' && l.toName === 'Chiang Mai');
+  await call('choose_flight', { trip_id: tid, leg_key: leg.key, summary: 'Thai 10:00–11:20', price: 90, currency: 'EUR' });
+  const o = await call('save_transport_options', { trip_id: tid, leg_key: leg.key, overland: true });
+  assert.equal(o.structuredContent.legs.find((l) => l.key === leg.key).chosen, null, 'the flight does not become a chosen ride');
+  const b = await call('save_transport_options', { trip_id: tid, leg_key: leg.key, overland: false, options: [{ mode: 'bus' }] });
+  assert.equal(b.structuredContent.legs.find((l) => l.key === leg.key).mode, 'flight', 'options with overland false are ignored, not an error');
+  await call('save_transport_options', { trip_id: tid, leg_key: leg.key, overland: true });
+  await call('mark_leg', { trip_id: tid, leg_key: leg.key, booked: true });
+  const no = await client.callTool({ name: 'save_transport_options', arguments: { trip_id: tid, leg_key: leg.key, overland: false } });
+  assert.ok(no.isError); assert.match(no.content[0].text, /booked/);
+  await call('mark_leg', { trip_id: tid, leg_key: leg.key, booked: false });
+  const r = await call('update_trip', { trip_id: tid, stops: [S('Bangkok', 3, 'BKK', 13.75, 100.5), S('Phuket', 4, 'HKT', 7.88, 98.39), S('Bangkok', 0, 'BKK', 13.75, 100.5)] });
+  const back = await call('update_trip', { trip_id: tid, stops: [S('Bangkok', 3, 'BKK', 13.75, 100.5), S('Chiang Mai', 4, 'CNX', 18.79, 98.98), S('Bangkok', 0, 'BKK', 13.75, 100.5)] });
+  assert.equal(back.structuredContent.legs.find((l) => l.fromName === 'Bangkok' && l.toName === 'Chiang Mai').mode, 'flight', 'the hop came back as a flight');
+});

@@ -51,14 +51,15 @@ test('finds where to book a ferry leg of a trip, for its day, as plain links unt
   assert.match(r.content[0].text, /No ride options saved/);
 });
 
-test('any two places and a day work without a trip; a flight leg is refused', async () => {
+test('any two places and a day work without a trip; a flight leg is refused for saving rides unless the traveller goes overland', async () => {
   const r = await call('find_transport', { from: 'Hanoi', to: 'Ninh Binh', date: START, country: 'Vietnam', adults: 2 });
   assert.deepEqual(r.structuredContent.sites.map((x) => x.site), ['12Go', 'Rome2Rio']);
   assert.equal((await call('find_transport', { from: 'Hanoi' })).isError, true);
   const fl = (await call('open_planner', { trip_id: trip.id })).structuredContent.legs.find((l) => l.mode === 'flight');
-  const no = await call('find_transport', { trip_id: trip.id, leg_key: fl.key });
+  assert.equal((await call('find_transport', { trip_id: trip.id, leg_key: fl.key })).isError, undefined, 'booking sites show for a flight leg too');
+  const no = await call('save_transport_options', { trip_id: trip.id, leg_key: fl.key, options: [{ mode: 'bus' }] });
   assert.equal(no.isError, true);
-  assert.match(no.content[0].text, /is a flight; flight_link/);
+  assert.match(no.content[0].text, /is a flight; flight_link.*overland true/);
 });
 
 test('saves the options for a leg, shows them with the trip, and the one picked goes in the calendar with its times', async () => {
