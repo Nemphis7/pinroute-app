@@ -656,13 +656,13 @@ function askSites(ids, exact = null) {
   const countries = ids.map(destById).filter(Boolean).map((d) => ({
     id: d.id, name: N.d.focus?.[d.id] ? `${d.name} (${N.d.focus[d.id].area})` : d.name,
     airports: (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 8 : 5),   // a focus: every airport in the area
-    pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id]),
+    pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id], Math.max(4, Math.floor(24 / ids.length))),
     openJaw: N.view.openJaw?.[d.id] || [],
   })).filter((c) => c.airports.length);
   if (!countries.length) return;
   const wanted = connectorsPicked(N.d);
   ask('sites', sitesMessage(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
-    own: false, answer: false, poll: refresh, every: 6000, tries: 60,
+    own: false, answer: false, poll: refresh, every: 6000, tries: 150,
     done: () => wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') > since),
   });
 }
