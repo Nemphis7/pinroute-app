@@ -344,7 +344,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Got a Plan\'s Thailand list'),
     lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Got a Plan\'s Thailand list'),
     lon: z.number().min(-180).max(180).optional(),
-    island: z.boolean().optional().describe('True for an island, so the trip there is shown as a ferry'),
+    island: z.boolean().optional().describe('True for an island reached by boat, so the trip there is shown as a ferry. Stops on the same big island (Crete, Sri Lanka, Bali, Iceland) are driven between, so a ferry is never shown between them'),
   });
   const resolveStops = (stops) => stops.map((s) => ({ ...resolvePlace(s.place, s.airport, s), nights: s.nights }));
 
@@ -369,6 +369,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
     const r = viewResult(trip);
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
+    // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
+    const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
+    if (guessed.length) r.content[0].text += ` Airport guessed from the name only: ${guessed.join(', ')}. Check each, and give "airport", lat and lon for any that is wrong.`;
     return r;
   }));
 
@@ -994,7 +997,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   };
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a trip (where and when to go)',
-    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 69 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
+    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 77 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
     inputSchema: draftSchema,
     annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     _meta: { ui: { resourceUri: PLANNER_URI } },

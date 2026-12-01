@@ -184,8 +184,10 @@ function bbox(list, pad = 0.3, min = 0.22) {
 function fullBox(zoomOut = 1) {
   const p = pts();
   if (!p.length) return { x: 0, y: 0, w: S.M.w, h: S.M.h };
-  const b = bbox(p, 0.25, 0.4);
-  return { x: b.x - (b.w * (zoomOut - 1)) / 2, y: b.y - (b.h * (zoomOut - 1)) / 2, w: b.w * zoomOut, h: b.h * zoomOut };
+  const b = bbox(p, 0.45, 0.4);
+  // The buttons in the top-right corner sit over the map: leave room above the route, so no pin ends up under them
+  const top = b.h * 0.22;
+  return { x: b.x - (b.w * (zoomOut - 1)) / 2, y: b.y - top - (b.h * (zoomOut - 1)) / 2, w: b.w * zoomOut, h: (b.h + top) * zoomOut };
 }
 function boxFor(sel) {
   const { M, V } = S;

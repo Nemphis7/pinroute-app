@@ -89,7 +89,16 @@ test('the weekend lean does not hurt a week or a beach trip: Italy and Spain sti
   const week = rank('MUC', { from: '2027-01-10', until: '2027-01-31', minNights: 5, maxNights: 8, interests: ['city'] });
   for (const far of ['Argentina', 'Singapore']) for (const near of ['Italy', 'Spain']) assert.ok(week.indexOf(near) < week.indexOf(far), `${near} before ${far}`);
   const beach = rank('FRA', { from: '2027-07-05', until: '2027-07-25', minNights: 4, maxNights: 5, interests: ['beach'] });
-  assert.ok(beach.indexOf('Greece') < beach.indexOf('Germany'), 'Greece before Germany for a beach');
+  assert.ok(beach.indexOf('Greece') >= 0 && beach.indexOf('Greece') < beach.indexOf('Malaysia'), 'Greece before Malaysia for a beach');
   const ny = rank('JFK', { from: '2027-07-05', until: '2027-07-25', minNights: 5, maxNights: 8, interests: ['beach'] });
   assert.ok(ny.indexOf('Mexico') < ny.indexOf('Malaysia'));
+});
+
+test('the country the traveller flies from is not offered as a place to go, unless they picked it to compare', () => {
+  const draft = { adults: 2, budget: 0, regions: [], from: '2027-07-05', until: '2027-07-25', minNights: 5, maxNights: 8, interests: ['city'] };
+  const names = (d, home) => rankDests({ ...draft, ...d }, airport(home)).map((r) => r.d.name);
+  assert.ok(!names({}, 'WAW').includes('Poland'));
+  assert.ok(!names({}, 'JFK').includes('United States'));
+  assert.ok(names({ compare: ['616'] }, 'WAW').includes('Poland'), 'a country picked to compare stays');
+  assert.ok(names({}, 'WAW').includes('Germany'), 'other countries stay');
 });

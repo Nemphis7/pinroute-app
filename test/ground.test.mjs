@@ -117,3 +117,18 @@ test('switching a leg to overland drops what was picked for it, refuses a booked
   const back = await call('update_trip', { trip_id: tid, stops: [S('Bangkok', 3, 'BKK', 13.75, 100.5), S('Chiang Mai', 4, 'CNX', 18.79, 98.98), S('Bangkok', 0, 'BKK', 13.75, 100.5)] });
   assert.equal(back.structuredContent.legs.find((l) => l.fromName === 'Bangkok' && l.toName === 'Chiang Mai').mode, 'flight', 'the hop came back as a flight');
 });
+
+test('Croatia\'s coast has no train to ride: Split to Dubrovnik is a road leg, Zagreb to Vienna still a train', () => {
+  const split = { lat: 43.51, lon: 16.44, iata: 'SPU' }, dub = { lat: 42.65, lon: 18.09, iata: 'DBV' };
+  assert.equal(hopMode(split, dub, 165), 'road');
+  assert.equal(hopMode({ lat: 45.81, lon: 15.98, iata: 'ZAG' }, { lat: 48.2, lon: 16.37, iata: 'VIE' }, 330), 'train');
+});
+
+test('two stops on the same big island are driven between even when both are marked as islands; real island hops stay ferries', () => {
+  const stop = (lat, lon, iata) => ({ lat, lon, iata, island: true });
+  assert.equal(hopMode(stop(6.93, 79.85, 'CMB'), stop(7.29, 80.63, 'CMB'), 95), 'road', 'Colombo to Kandy');
+  assert.equal(hopMode(stop(35.34, 25.13, 'HER'), stop(35.51, 24.02, 'CHQ'), 110), 'road', 'Heraklion to Chania');
+  assert.equal(hopMode(stop(-8.51, 115.26, 'DPS'), stop(-8.83, 115.09, 'DPS'), 40), 'road', 'Ubud to Uluwatu');
+  assert.equal(hopMode(stop(37.1, 25.38, 'JNX'), stop(37.08, 25.15, 'PAS'), 21), 'ferry', 'Naxos to Paros');
+  assert.equal(hopMode(stop(37.98, 23.73, 'ATH'), stop(37.1, 25.38, 'JNX'), 175), 'ferry', 'Athens to Naxos');
+});

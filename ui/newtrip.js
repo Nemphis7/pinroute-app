@@ -722,7 +722,7 @@ function countryGroups() {
   const groups = REGIONS.filter((r) => list.some((d) => d.region === r)).map((r) => h('section', { class: 'region' }, h('h3', { text: r }),
     h('div', { class: 'picks-grid' }, list.filter((d) => d.region === r).map((d) => h('button', { class: 'dp', 'aria-pressed': String(N.d.country === d.id), onclick: () => pickCountry(d.id) },
       h('b', { text: d.name }), h('span', { class: 'small', text: `Best ${bestMonthsText(d)}` }))))));
-  return groups.length ? groups : [h('p', { class: 'meta', text: 'No country matches. Got a Plan has weather and prices for 69 countries so far.' })];
+  return groups.length ? groups : [h('p', { class: 'meta', text: 'No country matches. Got a Plan has weather and prices for 77 countries so far.' })];
 }
 const pickCountry = (id) => save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
 
