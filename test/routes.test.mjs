@@ -146,3 +146,20 @@ test('a trip never starts, ends or flies into a place only a train reaches', () 
     hops(r.stops).forEach((h) => { if (h.to === 'Aguas Calientes') assert.notEqual(h.mode, 'flight', `${r.name}: flight into Aguas Calientes`); });
   }
 });
+
+test('eight nights in Peru from Lima in February still gets a route (the trip Constantin started)', () => {
+  const got = startingRoutes('604', { nights: 8, arrive: 'LIM', depart: 'LIM', month: 2 });
+  assert.ok(got.length >= 1);
+  assert.equal(got[0].stops.reduce((n, s) => n + s.nights, 0), 8);
+  assert.ok(got[0].stops.some((s) => s.place === 'Cusco') && got[0].stops.some((s) => s.place === 'Aguas Calientes'));
+});
+
+test('where a route does not fit in full, a short version says what it leaves out and never keeps the full name', () => {
+  const got = startingRoutes('392', { nights: 5, arrive: 'HND', depart: 'HND', month: 7 });
+  assert.ok(got.length >= 1);
+  for (const r of got) {
+    assert.match(r.name, /^Short on time: /);
+    assert.match(r.notes.join(' '), /A short version for 5 nights: .* left out/);
+  }
+  assert.deepEqual(startingRoutes('604', { nights: 5, arrive: 'LIM', depart: 'LIM', month: 7 }), [], 'Peru in 5 nights has no honest short version');
+});
