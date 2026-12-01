@@ -99,7 +99,7 @@ export function quotes(st, openLink, openAviasales) {
     const win = c.cheaper === who || (c.cheaper === 'same' && q);
     return h('div', { class: `quote${win ? ' win' : ''}${q ? '' : ' empty'}` },
       h('div', { class: 'qtop' },
-        h('div', { class: 'qwho' }, h('span', { class: 'qsrc', text: who === 'amadeus' ? 'Airlines (Amadeus)' : 'Aviasales' }), h('span', { class: 'small', text: q ? sub(q) : who === 'aviasales' ? 'No recent price for these dates' : 'No offer matches' })),
+        h('div', { class: 'qwho' }, h('span', { class: 'qsrc', text: who === 'amadeus' ? 'Airlines' : 'Aviasales' }), h('span', { class: 'small', text: q ? sub(q) : who === 'aviasales' ? 'No recent price for these dates' : 'No offer matches' })),
         h('span', { class: `qprice${q ? '' : ' none'}`, text: q ? money(q.total, q.currency) : '–' })),
       h('div', { class: 'qbar' }, h('i', { style: `--w:${q ? Math.max(8, Math.round((q.total / hi) * 100)) : 0}%` })),
       h('div', { class: 'qfoot' },

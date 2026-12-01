@@ -9,6 +9,7 @@ import { build } from 'esbuild';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'pinroute-shots-'));
 process.env.FLIGHT_PROVIDER = 'amadeus';             // labels read as on the live server; no search is made
+process.env.AMADEUS_ENABLED = 'on';
 process.env.AMADEUS_API_KEY = 'not-used-for-screenshots';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const { createApp } = await import('../src/server.mjs');

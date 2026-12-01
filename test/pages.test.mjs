@@ -23,7 +23,7 @@ test('help explains setup, gives at least three example prompts and a support co
 test('the privacy policy covers collection, use, sharing, retention and contact', async () => {
   const { text } = await get('/privacy');
   for (const part of ['What Got a Plan keeps', 'What Got a Plan does not keep', 'Who else is involved', 'How long it is kept', 'Your rights', 'help@pinroute.example']) assert.match(text, new RegExp(part), part);
-  assert.match(text, /Amadeus/);
+  assert.doesNotMatch(text, /Amadeus/, 'Amadeus is switched off, so the policy does not name it');
   assert.match(text, /Railway/);
 });
 
@@ -77,4 +77,10 @@ test('the Impressum escapes markup in the address, and the footer links it only 
     assert.match(await (await fetch(`${unset.base}/impressum`)).text(), /\[address\]/);
     assert.doesNotMatch(await (await fetch(`${unset.base}/help`)).text(), /\/impressum/);
   } finally { set.server.close(); unset.server.close(); }
+});
+
+test('help and privacy never name Amadeus while it is switched off', async () => {
+  const off = await startServer(null, { AMADEUS_API_KEY: 'k', TRAVELPAYOUTS_MARKER: '1', FLIGHT_PROVIDER: '' });
+  for (const path of ['/help', '/privacy']) assert.doesNotMatch(await (await fetch(`${off.base}${path}`)).text(), /Amadeus/i, path);
+  off.server.close();
 });

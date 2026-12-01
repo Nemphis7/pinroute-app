@@ -253,7 +253,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         sites: (store.getDraft(owner)?.sites || []).filter((id) => CONNECTOR_IDS.includes(id)) },
       hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
       transport: { partnerLinks: transport.linksOn(env) },
-      activities: { on: acts.configured(env), partnerLinks: tp.linksOn(env) },
+      activities: { on: true, search: acts.configured(env), partnerLinks: tp.linksOn(env) },
       calendar: { links: cal.calendarLinks(trip.calendar?.token, env), hosted: !!cal.publicBase(env) },
       options: routeOptions(trip),
       account: accountState(),
@@ -332,7 +332,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
-    // Tour photos come from Amadeus's image host; the host's sandbox loads only images from domains named here
+    // Tour photos (only when the activity search is on) come from its supplier's image host; the host's sandbox loads only images from domains named here
     // preferredDisplayMode is Claude's own addition: Claude moves the planner into the side panel beside the chat
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
@@ -1723,18 +1723,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   hotels.registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult });
   transport.registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult });
   costs.registerActivityTools(server, { owner, store, mine, noTrip, viewResult });
-  // ---- tours and activities: found with Amadeus Travel Builder, booked through GetYourGuide or Klook partner links
-  if (acts.configured(env)) {
+  // ---- tours and activities: search links to GetYourGuide and Klook for a place (partner links when set up).
+  // The in-app tour search (acts.configured) is switched off; its code stays for later.
+  {
+    const search = acts.configured(env);
     const money = (n, c) => (n == null ? null : `${c === 'EUR' ? '€' : `${c} `}${Math.round(n).toLocaleString('en-GB')}`);
     const actLine = (a, i) => [`${i + 1}. ${a.title}`, a.priceFrom != null ? `from ${money(a.priceFrom, a.currency)}${a.perPerson ? ' pp' : ''}` : null,
       a.rating ? `${a.rating}★ (${a.reviews} reviews)` : null, a.duration || null].filter(Boolean).join(', ')
       + `\n   ${a.links.map((l) => `${l.site}: ${l.url}`).join(' · ')}`;
     server.registerTool('find_activities', {
       title: 'Find tours and activities',
-      description: 'Finds tours, activities and attraction tickets at a place with Amadeus Travel Builder: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
+      description: (search ? 'Finds tours, activities and attraction tickets at a place: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
+        : 'Gives links to search tours, activities and attraction tickets at a place on GetYourGuide and Klook (it does not list tours itself; for what is worth doing there, use get_local_picks and plan_local_picks). ')
         + 'Give a stop of a saved trip (trip_id and stop, its number from 0) or a place: an English city name, or coordinates for a small town. '
-        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
-        + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.',
+        + (search ? `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
+          + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.'
+          : `The links open each site's own search${tp.linksOn(env) ? ', and carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}.`),
       inputSchema: {
         trip_id: z.string().max(40).optional(),
         stop: z.number().int().min(0).max(19).optional().describe('The stop\'s number in the trip, from 0'),
@@ -1766,8 +1770,18 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (!at && label) at = { city: label };
       if (!at) return fail('Give a place, coordinates, or a trip_id and stop.');
       if (day && day < earliest()) return fail(`${day} has already passed.`);
+      if (!search) {
+        if (!label) return fail('Give a place name, or a trip_id and stop.');
+        if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} tour look-ups in Got a Plan. The count starts again at 00:00 UTC.`);
+        store.bumpUsage(owner, 'activities');
+        const { more, partner } = await acts.withBookingLinks([], label, { env });
+        return {
+          content: [text(`Search tours and activities in ${label}: ${more.map((l) => `${l.site}: ${l.url}`).join(' · ')}`)],
+          structuredContent: { provider: null, place: label, trip_id: trip_id || null, stop: trip_id ? stop ?? 0 : null, date: day || null, activities: [], more, partnerLinks: partner },
+        };
+      }
       if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} activity searches in Got a Plan. The count starts again at 00:00 UTC.`);
-      // Everyone together: Amadeus Travel Builder is a free beta with controlled volumes
+      // Everyone together: the activity supplier's volumes are controlled
       if (store.usage(ALL, 'activities') >= limits.activitiesAllPerDay) return fail('Got a Plan has used up its tour and activity searches for today, for everyone. They start again at 00:00 UTC. The traveller can still search GetYourGuide or Klook for the place.');
       store.bumpUsage(owner, 'activities');
       store.bumpUsage(ALL, 'activities');
@@ -1778,7 +1792,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         // A town with few listings by its name: look around its coordinates instead, or a wider circle
         if (!list.length && at.lat != null && !radius_km) list = await acts.searchActivities({ ...query, radiusKm: 40 }, { env });
       } catch (e) {
-        if (e.code === 'no_place') return fail(`Amadeus has no tours or activities for ${label || 'that point'}. Try the nearest larger town, or coordinates with a wider radius_km.`);
+        if (e.code === 'no_place') return fail(`There are no tours or activities for ${label || 'that point'}. Try the nearest larger town, or coordinates with a wider radius_km.`);
         return fail(e.message || 'The activity search failed. Try again in a minute.');
       }
       const { activities, more, partner } = await acts.withBookingLinks(list, label, { env });

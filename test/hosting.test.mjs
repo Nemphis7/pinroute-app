@@ -41,7 +41,7 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
     const wrong = await call(port, '/mcp', RAILWAY.RAILWAY_PUBLIC_DOMAIN, list);
     assert.equal(wrong.status, 404, 'without the secret there is nothing to talk to');
     const home = await call(port, '/', RAILWAY.RAILWAY_PUBLIC_DOMAIN);
-    assert.match(home.text, /Flights: Demo data \(AMADEUS_API_KEY is not set\)/);
+    assert.match(home.text, /Flights: Demo data/);
     assert.match(home.text, /https:\/\/pinroute-test\.up\.railway\.app\/mcp\/<your MCP_SECRET>/);
     assert.match(home.text, /Sign-in: off; the address is protected by MCP_SECRET/);
     assert.doesNotMatch(home.text, /s3cret-path/);
