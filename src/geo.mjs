@@ -40,10 +40,10 @@ export function airport(code) {
 }
 
 // Airports matching a code, a city or an airport name; busiest first.
-export function findAirports(query, limit = 8) {
+export function findAirports(query, limit = 8, { byCode = true } = {}) {
   const q = norm(query);
   if (!q) return [];
-  const exact = q.length === 3 ? airport(q) : null;
+  const exact = byCode && q.length === 3 ? airport(q) : null;
   const hits = [];
   for (const r of AIR.a) {
     if (exact && r[0] === exact.code) continue;
@@ -51,6 +51,9 @@ export function findAirports(query, limit = 8) {
     const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && muni.startsWith(q)) ? 1 : 0;
     if (score) hits.push([score, r[8] || 0, r[0]]);
   }
+  // Airstrips without scheduled flights ("lisb" finding Cape Lisburne LRRS) only show when nothing with flights matches
+  const live = hits.filter((h) => BY.get(h[2])[7]);
+  if (live.length) hits.splice(0, hits.length, ...live);
   hits.sort((a, b) => b[0] - a[0] || b[1] - a[1]);
   const list = hits.slice(0, limit).map((h) => airport(h[2]));
   if (!exact) return list;
@@ -89,7 +92,10 @@ export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
-  const a = hint || findAirports(text, 1)[0];
+  // A place name is not an airport code: "Goa" is not Genoa (GOA)
+  // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
+  const q = norm(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
+  const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }

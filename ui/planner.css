@@ -154,6 +154,8 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translateX(-1.5%); } }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(12 18 28 / 0.62), rgb(12 18 28 / 0.18) 55%, rgb(12 18 28 / 0) 85%); }
 .hero .titles { gap: 2px; align-self: end; }
+.hero .meta { text-wrap: balance; }
+.nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
 .hero h1 { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.35); }
 .hero .meta { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
 .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
@@ -582,7 +584,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .home-hero .meta { color: rgb(255 255 255 / 0.92); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); font-size: 14px; animation: rise 600ms 80ms var(--ease) both; }
 .home-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 .prompt { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-1); background: var(--paper); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); box-shadow: var(--sh-3); animation: rise 600ms 120ms var(--ease) both; }
-.prompt textarea { font-size: 16px; line-height: 24px; min-height: 64px; resize: vertical; }
+.prompt textarea { font-size: 16px; line-height: 24px; min-height: 96px; resize: vertical; }   /* three lines, so a phone shows the whole example */
 .prompt-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
 .ways .small { color: var(--ink-3); margin-right: var(--s-1); }
@@ -1782,3 +1784,11 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) { .saved-mark { animation: fade 200ms var(--ease) both; } }
 @media (prefers-reduced-transparency: reduce) { .hero .side > button.primary { background: var(--accent); color: var(--on-accent); } }
 .dlg-body:has(#acc-email, .code-in, .saved-mark) { align-content: start; }
+
+/* ---- fingers: small controls get a 44 px touch area without looking bigger */
+@media (pointer: coarse) {
+  .chip, .fs-edit { position: relative; }
+  .chip::after, .fs-edit::after, button.link::after { content: ''; position: absolute; inset: -7px -4px; }
+  button.link { position: relative; }
+  .segs { margin-block: 5px; }
+}
