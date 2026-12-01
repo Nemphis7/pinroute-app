@@ -490,7 +490,7 @@ function results(rows, scanning) {
         [['deal', 'Deal'], ['price', 'Price'], ['weather', 'Weather']].map(([k, l]) => h('button', { 'aria-pressed': String(N.sort === k), onclick: () => { N.sort = k; render(); } }, l)))),
     priceCalendar({ fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
       onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
-    siteCompare(dated.map(({ x, r }) => ({ ...x, place: r.d.name })), { active: N.site, pick: (k) => { N.site = N.site === k ? null : k; render(); } }),
+    siteCompare(dated.map(({ x, r }) => ({ ...x, place: r.d.name })), { active: N.site, currency: draftCurrency(N.d, home()?.country), pick: (k) => { N.site = N.site === k ? null : k; render(); } }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
       : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? 'The fares appear here as each site answers.' : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? ': search them on every site above' : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),

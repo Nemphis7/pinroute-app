@@ -84,7 +84,9 @@ function connectHelp(ids) {
 
 // ---------------------------------------------------------------- the side by side
 // Each site's cheapest fare per person, as bars, the cheapest marked; tapping a site narrows the list to its fares
-export function siteCompare(list, { active, pick }) {
+export function siteCompare(list, { active, pick, currency = 'EUR' }) {
+  // every site in the traveller's own currency (a rough rate, so its price on the site is kept in the tooltip)
+  const cur = toEur(1, currency) != null ? currency : 'EUR', rate = toEur(1, cur), conv = (x) => (String(x.currency || 'EUR').toUpperCase() === cur ? dealPP(x) : dealPPeur(x) / rate);
   const by = new Map();
   for (const x of list) {
     const k = siteOf(x.source) || x.source;
@@ -93,18 +95,18 @@ export function siteCompare(list, { active, pick }) {
   if (by.size < 2) return null;
   const priced = (x) => toEur(1, x.currency) != null;     // a currency without a rate can't be compared: shown as it is, last
   const rows = [...by.entries()].sort((a, b) => (priced(a[1]) ? 0 : 1) - (priced(b[1]) ? 0 : 1) || dealPPeur(a[1]) - dealPPeur(b[1]));
-  const eur = rows.filter(([, x]) => priced(x)), lo = eur.length ? dealPPeur(eur[0][1]) : 0, hi = eur.length ? Math.max(...eur.map(([, x]) => dealPPeur(x))) : 0;
+  const eur = rows.filter(([, x]) => priced(x)), lo = eur.length ? conv(eur[0][1]) : 0, hi = eur.length ? Math.max(...eur.map(([, x]) => conv(x))) : 0;
   return h('section', { class: 'site-cmp', 'aria-label': 'Cheapest fare on each site' },
-    h('p', { class: 'small', text: active ? 'Showing one site\'s fares. Tap it again for all.' : 'Cheapest on each site, per person. Tap one to see only its fares.' }),
+    h('p', { class: 'small', text: active ? 'Showing one site\'s fares. Tap it again for all.' : `Cheapest on each site, per person${[...by.values()].some((x) => String(x.currency || 'EUR').toUpperCase() !== cur && toEur(1, x.currency) != null) ? `, in ${cur} at a rough rate` : ''}. Tap one to see only its fares.` }),
     rows.map(([k, x], i) => {
       const site = siteById(k);
-      const save = i === 0 && priced(x) && rows[1] && priced(rows[1][1]) ? dealPPeur(rows[1][1]) - lo : 0;
+      const save = i === 0 && priced(x) && rows[1] && priced(rows[1][1]) ? conv(rows[1][1]) - lo : 0;
       return h('button', { class: `sc-row${i === 0 ? ' sc-win' : ''}${active === k ? ' sc-picked' : ''}`, 'aria-pressed': String(active === k), onclick: () => pick(k) },
         mark(site?.id, site?.name || k),
-        h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, 'EUR')} less`) : null),
-          h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline].filter(Boolean).join(' · ') })),
-        h('span', { class: 'sc-bar' }, h('i', { style: `--w:${!priced(x) || hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (dealPPeur(x) - lo)) / (hi - lo)))}%` })),
-        h('b', { class: 'sc-price', title: priced(x) && x.currency !== 'EUR' ? `${money(dealPP(x), x.currency)} on the site` : null, text: priced(x) ? money(dealPPeur(x), 'EUR') : money(dealPP(x), x.currency) }));
+        h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, cur)} less`) : null),
+          h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline, priced(x) && String(x.currency || 'EUR').toUpperCase() !== cur ? `${money(dealPP(x), x.currency)} on the site` : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'sc-bar' }, h('i', { style: `--w:${!priced(x) || hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (conv(x) - lo)) / (hi - lo)))}%` })),
+        h('b', { class: 'sc-price', title: priced(x) && x.currency !== cur ? `${money(dealPP(x), x.currency)} on the site` : null, text: priced(x) ? money(conv(x), cur) : money(dealPP(x), x.currency) }));
     }));
 }
 
