@@ -5,7 +5,7 @@
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
-import { call, render, tell, ask, waiting, showError } from './core.js';
+import { app, call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
@@ -388,7 +388,8 @@ function layers() {
   B.gLegs.replaceChildren(...legEls);
 
   // the places to tap: not the ones already on the route
-  const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p)));
+  // sights go under the cities beside them, so a pin on top of another is always the bigger place
+  const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p))).sort((a, b) => (b.kind === 'sight') - (a.kind === 'sight'));
   B.gCands.replaceChildren(...cands.map((p) => {
     const [x, y] = pt(p);
     const g = s('g', { class: `cand from-${p.from || 'airport'}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, tabindex: 0, role: 'button', 'aria-label': p.why ? `${p.name}: about this place` : `Add ${p.name}` });
@@ -396,8 +397,13 @@ function layers() {
     // A place with a photo shows it round on the pin; the others are a dot, smaller for sights
     const r = p.thumb ? (p.kind === 'sight' ? 12 : 16) : p.kind === 'sight' ? 5 : 6.5;
     inner.append(s('circle', { class: 'hit', r: Math.max(12, r + 3) }), s('circle', { class: 'dot', r }));
-    if (p.thumb) inner.append(s('image', { class: 'ph', href: p.thumb, x: -r, y: -r, width: 2 * r, height: 2 * r, 'clip-path': `url(#bm-c${r})`, preserveAspectRatio: 'xMidYMid slice' }), s('circle', { class: 'ring', r }));
-    else inner.append(s('path', { class: 'plus', d: 'M-3,0 H3 M0,-3 V3' }));
+    const plus = () => s('path', { class: 'plus', d: 'M-3,0 H3 M0,-3 V3' });
+    if (p.thumb) {
+      const img = s('image', { class: 'ph', href: p.thumb, x: -r, y: -r, width: 2 * r, height: 2 * r, 'clip-path': `url(#bm-c${r})`, preserveAspectRatio: 'xMidYMid slice' }), ring = s('circle', { class: 'ring', r });
+      // Where the photo does not load (a host that blocks the address), the pin is the plain dot again
+      img.addEventListener('error', () => { img.remove(); ring.replaceWith(plus()); });
+      inner.append(img, ring);
+    } else inner.append(plus());
     inner.append(s('text', { class: 'label', x: r + 4, y: 4 }, p.name), s('title', {}, p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`));
     g.append(inner);
     const pick = (viaKey) => { if (p.why) { B.peek = p; cardFrom = g; card(viaKey); } else addPlace(p); };
@@ -459,6 +465,13 @@ function photoEl(p, kind) {
   img.addEventListener('error', () => img.replaceWith(scene(p.name, kind, { w: 480, h: 220 })), { once: true });
   return img;
 }
+// Who took the photo and under what licence; the line opens the photo's page on Commons
+function creditEl(c) {
+  const txt = `Photo: ${c.by} · ${c.lic} · Wikimedia Commons`;
+  return /^https:\/\/commons\.wikimedia\.org\//.test(c.src || '')
+    ? h('button', { class: 'pc-credit link', title: 'Open the photo\'s page', onclick: () => app.openLink({ url: c.src }) }, txt)
+    : h('p', { class: 'pc-credit' }, txt);
+}
 let shownCard = null, cardFrom = null;
 function card(focus) {
   if (!B.card) return;
@@ -490,7 +503,7 @@ function card(focus) {
       h('p', { class: 'pc-why' }, p.why),
       p.do?.length ? h('ul', { class: 'pc-do' }, ...p.do.map((d) => h('li', {}, d))) : null,
       addBtn,
-      p.photo && p.credit ? h('p', { class: 'pc-credit' }, `Photo: ${p.credit.by} · ${p.credit.lic} · Wikimedia Commons`) : null));
+      p.photo && p.credit ? creditEl(p.credit) : null));
   if (focus) addBtn.focus({ preventScroll: true });
 }
 

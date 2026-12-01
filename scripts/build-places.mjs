@@ -49,7 +49,7 @@ async function photoFor(cc, id, title) {
   const m = src && /^https:\/\/(?:upload|thumb)\.wikimedia\.org\/wikipedia\/commons\/(?:thumb\/)?([0-9a-f])\/([0-9a-f]{2})\/([^/?]+)/.exec(src);
   if (!m) return { sum, photo: null };                           // a local (fair-use) file or none: no photo
   const file = decodeURIComponent(m[3]), path = `${m[1]}/${m[2]}/${m[3]}`;
-  if (!/\.(jpe?g|png)$/i.test(file) || /map|flag|logo|locator|coat|seal|diagram|panorama/i.test(file)) return { sum, photo: null };
+  if (!/\.(jpe?g)$/i.test(file) || /map|flag|logo|locator|coat|seal|diagram|panorama/i.test(file)) return { sum, photo: null };
   const meta = await cached(`meta-${file}`, () => get(`https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=LicenseShortName|Artist|Credit|UsageTerms|NonFree&titles=${encodeURIComponent(`File:${file}`)}`));
   const em = Object.values(meta?.query?.pages || {})[0]?.imageinfo?.[0]?.extmetadata;
   const lic = strip(em?.LicenseShortName?.value);

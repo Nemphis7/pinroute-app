@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { curatedPlaces } from '../src/geo.mjs';
-import { km } from '../src/geo.mjs';
+import { readFileSync } from 'node:fs';
+import { curatedPlaces, airport, km } from '../src/geo.mjs';
 import { hopMode } from '../src/hop.mjs';
 
 // A hop as the planner works it out
@@ -64,15 +64,45 @@ test('the photos are served from the app, and only those', async () => {
 
 test('the map\'s places carry their photo addresses and credit', async () => {
   const { startServer, connect, THAILAND_TRIP } = await import('./helpers.mjs');
-  const srv = await startServer();
+  const srv = await startServer(null, { PUBLIC_URL: 'https://gotaplan.test' });
   const client = await connect(srv.url);
   try {
     const trip = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
     const { places } = (await client.callTool({ name: 'route_map', arguments: { trip_id: trip.id } })).structuredContent;
     const samui = places.find((p) => p.name === 'Koh Samui');
-    assert.match(samui.photo, /^https?:\/\/[^/]+\/places\/th-koh-samui\.jpg$/);
+    assert.equal(samui.photo, 'https://gotaplan.test/places/th-koh-samui.jpg');
     assert.match(samui.thumb, /\/places\/th-koh-samui-s\.jpg$/);
     assert.ok(samui.credit.by && samui.credit.lic);
     assert.ok(places.some((p) => p.kind === 'sight'), 'sights are marked');
+  } finally { await client.close(); srv.server.close(); }
+});
+
+test('every place\'s airport is one the app knows, and near the place', () => {
+  for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) for (const p of curatedPlaces(cc)) {
+    if (!p.iata) continue;
+    const a = airport(p.iata);
+    assert.ok(a, `${p.name}: airport ${p.iata} is known`);
+    assert.ok(km(p, a) < 400, `${p.name} is ${Math.round(km(p, a))} km from ${p.iata}`);
+  }
+});
+
+test('the planner may load photos from the app\'s own https address, and only that', async () => {
+  const { startServer, connect } = await import('./helpers.mjs');
+  for (const [env, want] of [[{ PUBLIC_URL: 'https://gotaplan.test' }, ['https://gotaplan.test']], [{ PUBLIC_URL: 'http://localhost:3000' }, []]]) {
+    const srv = await startServer(null, env), client = await connect(srv.url);
+    try {
+      const res = await client.readResource({ uri: 'ui://pinroute/planner' });
+      assert.deepEqual(res.contents[0]._meta?.ui?.csp?.resourceDomains ?? [], want);
+    } finally { await client.close(); srv.server.close(); }
+  }
+});
+
+test('over plain http the map\'s places carry no photo addresses, so the planner shows postcards', async () => {
+  const { startServer, connect, THAILAND_TRIP } = await import('./helpers.mjs');
+  const srv = await startServer(null, { PUBLIC_URL: 'http://localhost:3000' }), client = await connect(srv.url);
+  try {
+    const trip = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
+    const { places } = (await client.callTool({ name: 'route_map', arguments: { trip_id: trip.id } })).structuredContent;
+    assert.ok(places.length > 10 && places.every((p) => !p.photo && !p.thumb));
   } finally { await client.close(); srv.server.close(); }
 });

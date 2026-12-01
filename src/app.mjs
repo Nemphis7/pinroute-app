@@ -190,6 +190,8 @@ export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OW
 export const INSTRUCTIONS = instructions({});
 
 // The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
+// Where the planner may load images from: the tour photos' host, and this server's own address for the place photos
+const imageHosts = (env) => [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), ...(publicUrl(env).startsWith('https://') ? [publicUrl(env)] : [])];
 const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }, { src: `${base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }]; };
 
 // account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
@@ -335,7 +337,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml(),
-      _meta: { ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), publicUrl(env)] } } } }],
+      _meta: { ui: { preferredDisplayMode: 'fullscreen', ...(imageHosts(env).length ? { csp: { resourceDomains: imageHosts(env) } } : {}) } } }],
   }));
 
   // ---- trips
@@ -493,8 +495,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!t) return noTrip(trip_id);
     const { countries, places: raw } = routePlaces(t);
     // Photos are served by this server (/places/<file>); the planner loads them from there
+    // (only over https: a plain http address is blocked by hosts, and the planner then shows postcards)
     const base = publicUrl(env), url = (f) => (f ? `${base}/places/${f}` : null);
-    const places = raw.map((p) => (p.photo ? { ...p, photo: url(p.photo), thumb: url(p.thumb) } : p));
+    const places = raw.map(({ photo, thumb, credit, ...p }) => (photo && base.startsWith('https://') ? { ...p, photo: url(photo), thumb: url(thumb), credit } : p));
     return { content: [text(`${places.length} places to pick in ${countries.join(', ') || 'the trip\'s area'}.`)], structuredContent: { trip_id, countries, places },
       _meta: { map: pickMap([...places, ...t.stops]) } };
   }));

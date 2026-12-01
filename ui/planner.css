@@ -1239,7 +1239,8 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm .cand.from-claude .ring { stroke: #8a5cf5; }
 .bm .cand:hover .ring, .bm .cand:focus-visible .ring { stroke: var(--sun); }
 .bm .cand .ph { pointer-events: none; }
-.pc-credit { margin: 0; font-size: 11px; line-height: 15px; color: var(--ink-3); }
+.pc-credit { margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; line-height: 15px; color: var(--ink-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.pc-credit.link { cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink-3) 40%, transparent); text-underline-offset: 2px; }
 .bm .cand .plus { stroke: var(--sun-edge); stroke-width: 1.6; stroke-linecap: round; }
 .bm .cand.from-claude .plus { stroke: #8a5cf5; }
 .bm .cand:hover .dot, .bm .cand:focus-visible .dot { r: 9; fill: var(--sun); }
@@ -1843,5 +1844,5 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 #app[data-narrow="true"] .pc-body { padding: var(--s-2) var(--s-3) var(--s-3); gap: 6px; }
 #app[data-narrow="true"] .pc-name { font-size: 17px; line-height: 21px; }
 #app[data-narrow="true"] .pc-why { font-size: 13px; line-height: 18px; }
-#app[data-narrow="true"] .pc-do li:nth-child(n+3), #app[data-narrow="true"] .pc-credit { display: none; }
+#app[data-narrow="true"] .pc-do li:nth-child(n+3) { display: none; }
 #app[data-narrow="true"] .pc-add { min-height: 44px; }
