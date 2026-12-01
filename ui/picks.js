@@ -5,6 +5,7 @@
 import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, PlaneLanding, Luggage, Trash2 } from 'lucide';
 import { app, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
+import { adNote } from './newtrip.js';
 import { h, icon, day, money } from './dom.js';
 import { scene } from './scene.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
@@ -79,7 +80,7 @@ export function picksSection(x) {
     plan,
     skipped.length ? skippedBlock(x, skipped) : null,
     t.more?.length ? h('p', { class: 'small' }, `More tours in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
-    t.state === 'done' && V.activities?.partnerLinks ? h('p', { class: 'small foot', text: 'GetYourGuide and Klook links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' }) : null,
+    t.state === 'done' && V.activities?.partnerLinks ? adNote('Tour booking') : null,
   ];
 }
 

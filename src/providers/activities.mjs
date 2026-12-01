@@ -35,7 +35,12 @@ export function plainText(html, max = 220) {
 // Where a traveller can book something like this, and earn Got a Plan a commission
 export const gygSearch = (q) => `https://www.getyourguide.com/s/?q=${encodeURIComponent(q)}`;
 export const klookSearch = (q) => `https://www.klook.com/search/result/?query=${encodeURIComponent(q)}`;
+export const viatorSearch = (q) => `https://www.viator.com/searchResults/all?text=${encodeURIComponent(q)}`;
 const SITES = [['GetYourGuide', gygSearch], ['Klook', klookSearch]];
+// Viator is shown only as a partner link, and only when TOUR_PARTNER_LINKS names it (once the Travelpayouts project is
+// connected to Viator). Until then no extra Links API calls are made for it, and a plain link would earn nothing.
+export const tourPartners = (env = process.env) => new Set(String(env.TOUR_PARTNER_LINKS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
+const PARTNER_ONLY = [['Viator', viatorSearch]];
 
 export function mapProduct(p) {
   const img = [...(p.galleryImages || [])].filter((g) => g?.url).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
@@ -114,20 +119,27 @@ export async function searchActivities({ at, radiusKm, interests = [], maxPrice,
 
 // Booking links for each activity and for the place as a whole: GetYourGuide and Klook, as partner links when
 // Travelpayouts is set up. A link the Links API can't convert (the program isn't connected yet) stays a plain link,
-// because a marker= on GetYourGuide or Klook would not count. Amadeus's own link is kept only without a partner ID.
+// because a marker= on GetYourGuide or Klook would not count. Viator joins them once its link converts. Amadeus's own link is kept only without a partner ID.
 export async function withBookingLinks(list, place, ctx = {}) {
   const env = ctx.env || process.env;
   const partner = tp.linksOn(env);
+  const on = tourPartners(env);
+  const sites = partner ? [...SITES, ...PARTNER_ONLY.filter(([site]) => on.has(site.toLowerCase()))] : SITES;
   const query = (a) => (place && !a.title.toLowerCase().includes(place.toLowerCase()) ? `${a.title} ${place}` : a.title).slice(0, 120);
-  const urls = [...list.flatMap((a) => SITES.map(([, f]) => f(query(a)))), ...(place ? SITES.map(([, f]) => f(place)) : [])];
+  const urls = [...list.flatMap((a) => sites.map(([, f]) => f(query(a)))), ...(place ? sites.map(([, f]) => f(place)) : [])];
   const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain' });
   let i = 0;
+  const partnerOnly = new Set(PARTNER_ONLY.map(([site]) => site));
+  const next = () => sites.flatMap(([site]) => {
+    const j = i++;
+    return partnerOnly.has(site) && made[j] === urls[j] ? [] : [{ site, url: made[j] }];
+  });
   const activities = list.map((a) => {
-    const links = SITES.map(([site]) => ({ site, url: made[i++] }));
+    const links = next();
     if (!partner && a.bookingUrl) links.push({ site: 'Amadeus', url: a.bookingUrl });
     const { bookingUrl, ...rest } = a;
     return { ...rest, links };
   });
-  const more = place ? SITES.map(([site]) => ({ site, url: made[i++] })) : [];
+  const more = place ? next() : [];
   return { activities, more, partner };
 }

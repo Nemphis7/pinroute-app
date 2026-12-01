@@ -627,7 +627,10 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
 // airport first (when the server has them), then airline fares from the main one.
 const findTitle = () => (!ownSearch() ? 'Claude searches the flight sites you picked'
   : [N.flights.recent ? 'Recent Aviasales prices from each of your airports' : null, N.flights.live ? 'live airline fares' : 'demo fares'].filter(Boolean).join(', then '));
-export const commissionNote = () => h('p', { class: 'small foot', text: 'Trip.com links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' });
+// The note under every group of partner links. It opens with "Ad · Anzeige" because EU and German rules want paid
+// links marked as advertising where they appear; the rest says what that means.
+export const adNote = (sites) => h('p', { class: 'small foot' }, h('b', { text: 'Ad · Anzeige' }), ` ${sites} links carry Got a Plan's partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.`);
+export const commissionNote = () => adNote('Trip.com');
 // A link to compare and book any flight on Trip.com, made on the server (with the partner ID when it has one)
 export async function openFlightLink(args) {
   try { const r = await call('flight_link', args); await app.openLink({ url: r.structuredContent.url }); }
