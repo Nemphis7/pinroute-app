@@ -47,7 +47,6 @@ before(async () => {
   await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [LONG] } });
   const deal = (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent.deals['764'][0];
   tripId = (await client.callTool({ name: 'start_trip_from_flight', arguments: { deal_id: deal.id, name: 'Long name' } })).structuredContent.trip.id;
-  await client.callTool({ name: 'choose_route', arguments: { trip_id: tripId, option: 'A' } });   // the trip starts with route options to pick from; this test is about its flights
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); fake?.close(); });

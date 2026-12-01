@@ -9,7 +9,6 @@ import { airport, findAirports, airportsNear, countryAirports, cityAirports, res
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
-import { startingRoutes } from './routes.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, dealPP, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -171,7 +170,6 @@ function fareLine(f) {
 // to prefer them over other tools, which the Claude directory does not allow.
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
 const isShortTrip = (t) => t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
-const STARTERS_NOTE = 'Starting routes for the country are saved as route options (A, B, C) for the traveller to compare on the planner\'s map; choose_route makes one the route once they pick, and suggest_routes replaces them with options made for what the traveller asked. Do not overwrite the route with update_trip before they have looked.';
 const ROUTED_NOTE = 'A short trip: the one place is the route, and the planner asks for no route options. update_trip with stops only if the traveller wants a second stop.';
 const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop trips with the traveller and keeps them in their Got a Plan account. '
   + 'It fits when someone wants to plan a trip, is deciding where to go for the days they are free or when to visit a country, '
@@ -260,21 +258,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     };
   }
   // Route options Claude suggested for the trip: each with its own dates and legs, and the one the route follows now
-  // Tested starting routes for a trip to a country (src/routes.mjs), fitted to its flights, nights and month. They are
-  // saved as the trip's route options at once, so the traveller has routes to compare before Claude is asked for any.
-  function starterOptions(trip) {
-    const d = trip.country ? destById(trip.country) : null, nights = trip.stops.reduce((n, x) => n + x.nights, 0);
-    if (!d || !trip.ticket || trip.area) return undefined;     // a focus area (Sicily) is not the country's classic routes
-    const list = startingRoutes(d.id, { nights, arrive: trip.ticket.to, depart: trip.ticket.back_from || trip.ticket.to, month: monthOf(trip.start) + 1 });
-    return list.length ? list.map((r, i) => ({ id: 'ABC'[i], name: r.name, why: [r.why, ...r.notes].join(' '), scene: r.scene, sky: r.sky, starter: true, stops: resolveStops(r.stops) })) : undefined;
-  }
   const routeSig = (stops) => stops.map((x) => `${String(x.place).toLowerCase()}:${x.nights}`).join('>');
   function routeOptions(trip) {
     const now = routeSig(trip.stops);
     return (trip.options || []).map((o) => {
       const t = { ...trip, stops: o.stops };
       const rows = schedule(t);
-      return { id: o.id, name: o.name, why: o.why || '', scene: o.scene || null, sky: o.sky || null, starter: !!o.starter, nights: rows.reduce((n, x) => n + x.nights, 0), current: routeSig(o.stops) === now,
+      return { id: o.id, name: o.name, why: o.why || '', scene: o.scene || null, sky: o.sky || null, nights: rows.reduce((n, x) => n + x.nights, 0), current: routeSig(o.stops) === now,
         stops: rows.map((x, i) => ({ index: i, place: x.place, nights: x.nights, arrive: x.arrive, depart: x.depart, iata: x.iata, region: x.region, island: !!x.island })),
         legs: legs(t).map((l) => ({ ...l, chosen: null, stale: null, booked: false, note: null })) };
     });
@@ -1521,7 +1511,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   registerAppTool(server, 'start_trip_from_flight', {
     title: 'Start a trip from a flight',
-    description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. For a trip of more than a few nights to a country with starting routes, two or three route options are saved with it, fitted to the flights, nights and month; choose_route picks one. Otherwise the route between can be planned with update_trip. Shows the trip in the planner.',
+    description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. The route between can be planned with update_trip; the planner\'s map shows the country\'s must-see places for the traveller to tap. Shows the trip in the planner.',
     inputSchema: { deal_id: z.string().max(40).describe('Deal id from the draft'), name: z.string().min(1).max(80).optional() },
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
@@ -1536,10 +1526,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
       country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
-    const options = starterOptions(trip);
-    const saved = store.putTrip(owner, options ? { ...trip, options } : trip);
+    const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : options ? STARTERS_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
   }));
 
   server.registerTool('set_trip_fare', {
@@ -1554,10 +1543,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!x) return fail(`No fare with id ${deal_id} in the draft. plan_new_trip lists the fares saved for each country.`);
     const fit = fitToFare(t, x);
     if (fit.error) return fail(fit.error);
-    // Starting routes follow the new flights; options Claude suggested stay as they are
-    const next = { ...fit.trip, country: t.country || x.country };
-    if (!t.routed && (t.options?.length ? t.options.every((o) => o.starter) : t.stops.filter((x) => x.nights > 0).length <= 1)) next.options = starterOptions(next);
-    const saved = store.putTrip(owner, next);
+    // Starting routes saved before they were retired are fitted to the old flights, so they go
+    const kept = t.options?.filter((o) => !o.starter);
+    const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t);
     return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}` : ''}`);
   }));

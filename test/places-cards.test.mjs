@@ -3,8 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { curatedPlaces } from '../src/geo.mjs';
-import { hops } from '../src/routes.mjs';
+import { km } from '../src/geo.mjs';
+import { hopMode } from '../src/hop.mjs';
 
+// A hop as the planner works it out
+const hops = (s) => s.slice(0, -1).map((a, i) => { const b = s[i + 1], d = km(a, b); return { mode: hopMode({ ...a, iata: a.airport }, { ...b, iata: b.airport }, d) }; });
 const stop = (p) => ({ place: p.name, lat: p.lat, lon: p.lon, airport: p.iata, island: p.island });
 const by = (cc, name) => curatedPlaces(cc).find((p) => p.name === name);
 
