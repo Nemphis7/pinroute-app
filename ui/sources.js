@@ -92,18 +92,18 @@ export function siteCompare(list, { active, pick }) {
   }
   if (by.size < 2) return null;
   const rows = [...by.entries()].sort((a, b) => dealPPeur(a[1]) - dealPPeur(b[1]));
-  const lo = dealPP(rows[0][1]), hi = Math.max(...rows.map(([, x]) => dealPP(x)));
+  const lo = dealPPeur(rows[0][1]), hi = Math.max(...rows.map(([, x]) => dealPPeur(x)));
   return h('section', { class: 'site-cmp', 'aria-label': 'Cheapest fare on each site' },
     h('p', { class: 'small', text: active ? 'Showing one site\'s fares. Tap it again for all.' : 'Cheapest on each site, per person. Tap one to see only its fares.' }),
     rows.map(([k, x], i) => {
       const site = siteById(k);
-      const save = i === 0 && rows[1] ? dealPP(rows[1][1]) - lo : 0;
+      const save = i === 0 && rows[1] ? dealPPeur(rows[1][1]) - lo : 0;
       return h('button', { class: `sc-row${i === 0 ? ' sc-win' : ''}${active === k ? ' sc-picked' : ''}`, 'aria-pressed': String(active === k), onclick: () => pick(k) },
         mark(site?.id, site?.name || k),
-        h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, x.currency)} less`) : null),
+        h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, 'EUR')} less`) : null),
           h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline].filter(Boolean).join(' · ') })),
-        h('span', { class: 'sc-bar' }, h('i', { style: `--w:${hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (dealPP(x) - lo)) / (hi - lo)))}%` })),
-        h('b', { class: 'sc-price', text: money(dealPP(x), x.currency) }));
+        h('span', { class: 'sc-bar' }, h('i', { style: `--w:${hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (dealPPeur(x) - lo)) / (hi - lo)))}%` })),
+        h('b', { class: 'sc-price', title: x.currency && x.currency !== 'EUR' ? `${money(dealPP(x), x.currency)} on the site` : null, text: money(dealPPeur(x), 'EUR') }));
     }));
 }
 
@@ -122,12 +122,20 @@ export function bookOn(x) {
 // The exact-date sites get a few date pairs to search: the cheapest windows found so far, else ones spread over the dates
 function datePairs(dr, windows, deals) {
   const seen = new Set(), out = [];
-  const add = (a, b) => { const k = `${a}|${b}`; if (!seen.has(k) && a >= dr.from && b <= dr.until && out.length < 3) { seen.add(k); out.push([a, b]); } };
-  for (const w of (windows || []).slice().sort((a, b) => a.perAdult - b.perAdult)) add(w.depart, w.return);
-  for (const x of (deals || []).slice().sort((a, b) => dealPPeur(a) - dealPPeur(b))) add(x.depart, x.return);
-  const n = Math.round((dr.minNights + dr.maxNights) / 2), last = addDays(dr.until, -n), span = Math.max(0, diffDays(dr.from, last));
-  for (const f of [0, 0.5, 1]) { const a = addDays(dr.from, Math.round(span * f)); add(a, addDays(a, n)); }
+  const add = (a, b) => { const k = `${a}|${b}`; if (!seen.has(k) && a >= dr.from && b <= dr.until && out.length < 14) { seen.add(k); out.push([a, b]); } };
+  // a spread over every day the traveller could leave (all of them in a short window), the trip length stepping through
+  // their range, so the price calendar fills across the window instead of under one or two days
+  const lens = [...new Set([dr.minNights, Math.round((dr.minNights + dr.maxNights) / 2), dr.maxNights])];
+  const lastDay = Math.max(0, diffDays(dr.from, addDays(dr.until, -dr.minNights))), days = Math.min(11, lastDay + 1);
+  for (let i = 0; i < days; i++) { const a = addDays(dr.from, days === 1 ? 0 : Math.round((lastDay * i) / (days - 1))); add(a, addDays(a, lens[i % lens.length])); }
+  for (const w of (windows || []).slice().sort((a, b) => a.perAdult - b.perAdult).slice(0, 2)) add(w.depart, w.return);
+  for (const x of (deals || []).slice().sort((a, b) => dealPPeur(a) - dealPPeur(b)).slice(0, 2)) add(x.depart, x.return);
   return out;
+}
+// The departure range cut into up to four pieces, so a search that returns only its cheapest few fares still gives some from every part
+function dateChunks(from, last) {
+  const total = Math.max(0, diffDays(from, last)) + 1, n = Math.min(4, Math.ceil(total / 5)), size = Math.ceil(total / n);
+  return Array.from({ length: n }, (_, i) => [addDays(from, i * size), addDays(from, Math.min(total - 1, (i + 1) * size - 1))]).filter(([a, b]) => a <= b);
 }
 const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
@@ -150,14 +158,17 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
     const [out, back] = exact[0];
     lines.push(`Search exactly these dates on every site: out ${out}, back ${back} (${diffDays(out, back)} nights), the traveller picked them on the planner's price calendar.`);
     if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight): departureDate and departureDateTo ${ddmmyyyy(out)}, returnDate and returnDateTo ${ddmmyyyy(back)}, adults ${dr.adults}, currency ${dr.budgetCurrency || 'EUR'}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. price is for all travellers; link is bookingUrl.`);
-  } else if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight) searches date ranges: for each departure airport and each arrival airport, one search with departureDate ${ddmmyyyy(dr.from)}, departureDateTo ${ddmmyyyy(lastOut)}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency ${dr.budgetCurrency || 'EUR'}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl.`);
+  } else if (ids.includes('kiwi')) {
+    const chunks = dateChunks(dr.from, lastOut);
+    lines.push(`Kiwi.com (search-flight) searches date ranges and returns only its cheapest few fares, so search the leaving days in ${chunks.length > 1 ? `${chunks.length} parts` : 'one range'}: for each departure airport, each arrival airport and each part, one search with ${chunks.map(([a, b]) => `departureDate ${ddmmyyyy(a)} and departureDateTo ${ddmmyyyy(b)}`).join(' / ')}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency ${dr.budgetCurrency || 'EUR'}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl.`);
+  }
   const fixed = ids.filter((id) => id !== 'kiwi');
   if (fixed.length) {
     if (!exact) {
       lines.push(`${fixed.map((id) => siteById(id).name).join(', ')} search exact dates: for each departure and arrival airport, search these date pairs${ids.includes('kiwi') ? ', and the cheapest dates Kiwi.com finds' : ''}:`);
       for (const c of countries) lines.push(`- ${c.name}: ${c.pairs.map(([a, b]) => `${a} to ${b}`).join('; ')}`);
     }
-    lines.push('Keep to about 16 searches per site: every arrival airport at least once from the main departure airport first, then the other departure airports and dates for the cheapest routes.');
+    lines.push('Search every date pair above first, from the main departure airport to the first arrival airport: that fills the price calendar day by day. Then every other arrival airport on the 3 cheapest pairs, then the other departure airports. Up to about 30 searches per site; run them one after another without stopping to talk.');
     if (ids.includes('expedia')) lines.push(`Expedia (search_flights): origin and destination as airport codes, departure_date and return_date as YYYY-MM-DD, adult_count ${dr.adults}, filter_nearby_airport true, sort_type PRICE, client_device_info with device_type and agent_name, and query_text. The price is options[].price.total_price (all travellers, in its own currency, often USD: save it in that currency). Expedia gives no booking link: leave link out and Got a Plan adds one. An error that says no (additional) flights were found or all results were returned means no fares on that route, not a failure: go on with the next search.`);
     if (ids.includes('edreams')) lines.push(`eDreams (search_flights): origin and destination as 3-letter airport codes, departure_date and return_date as YYYY-MM-DD, adults ${dr.adults}, market a European locale such as en-GB or de-DE so prices come in EUR. Each fare is in itineraries[]: price total_booking_price (the regular price for all travellers, not the Prime price), the currency at the top, flights from departure_leg and return_leg, link clickout_url. Save the fares from the tool result itself; if a result holds only a count and no itineraries, report eDreams as failed with the note "no fares in the result".`);
     if (ids.includes('lastminute')) lines.push(`lastminute.com (search_flights): departure and arrival as airport codes, start_date and end_date as YYYY-MM-DD, adults ${dr.adults}, max_results 5. price_amount is in cents; the link is deeplink.`);
