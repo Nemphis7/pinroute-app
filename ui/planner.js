@@ -320,7 +320,7 @@ function strip() {
   const stays = V.stops.filter((x) => x.nights > 0);
   const total = stays.reduce((n, x) => n + x.nights, 0) || 1;
   const segs = stays.map((x) => h('button', {
-    class: 'seg', style: `flex-grow:${x.nights}`, 'aria-pressed': String(isSel('stop', x.index)),
+    class: 'seg', style: `flex-grow:${Math.max(x.nights, Math.ceil(total / 4))}`, 'aria-pressed': String(isSel('stop', x.index)),
     title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`,
     onclick: () => openAt({ kind: 'stop', index: x.index }),
   }, h('span', { class: 'no', text: String(x.index + 1) }), h('span', { class: 'nm', text: x.place })));

@@ -1,10 +1,10 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles } from 'lucide';
-import { go, setMode, canFull, isFull, render, call, show } from './core.js';
+import { go, setMode, canFull, isFull, render, call, show, app, tell } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
 import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.js';
-import { openEdit, openDelete } from './tripmenu.js';
+import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
 import { destById } from '../src/discover.mjs';
@@ -79,5 +79,26 @@ export function homeScreen() {
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),
         h('button', { class: 'ghost icon', 'aria-label': `Delete ${t.name}`, title: 'Delete', onclick: () => openDelete(t, reload) }, icon(Trash2))))))
-      : h('p', { class: 'empty', text: 'No trips yet. Tell Claude about one above, and it ends up here.' }));
+      : h('p', { class: 'empty', text: 'No trips yet. Tell Claude about one above, and it ends up here.' }),
+    legalRow(v.site));
+}
+
+// One quiet place for the pages and for deleting everything saved; the links open in the browser, as the host allows
+function legalRow(site) {
+  const link = (title, path) => h('button', { class: 'linklike', onclick: () => app.openLink({ url: `${site}${path}` }) }, title);
+  return h('nav', { class: 'legal small', 'aria-label': 'Help and data' },
+    site ? [link('Help', '/help'), link('Privacy', '/privacy'), link('Terms', '/terms')] : [],
+    h('button', { class: 'linklike', id: 'delete-all', onclick: deleteAll }, 'Delete my data'));
+}
+function deleteAll() {
+  openConfirm({
+    title: 'Delete all your Got a Plan data?',
+    text: 'Every trip, flight chosen, local pick and the new-trip draft go for good. This cannot be undone.',
+    action: 'Delete everything',
+    run: async () => {
+      await call('delete_my_data', { confirm: true });
+      tell('the traveller deleted all their Got a Plan data.');
+      show(await call('open_planner', {}));
+    },
+  });
 }
