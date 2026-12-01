@@ -110,7 +110,7 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   if (!sent) { delete waiting[key]; render(); return false; }
   // The host decides what the chat does when a message arrives (MCP Apps leaves that to it). If it dropped the planner out
   // of full screen to show the chat, ask for full screen back; where it only covers the planner, this changes nothing.
-  if (wasFull && canFull() && !isFull()) await setMode('fullscreen');
+  if (wasFull && canFull() && !isFull()) app.requestDisplayMode({ mode: 'fullscreen' }).then((r) => { ui.ctx = { ...ui.ctx, displayMode: r?.mode || 'fullscreen' }; render(); }).catch(() => {});
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
   let n = 0;
   const timer = setInterval(async () => {
