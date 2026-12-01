@@ -8,6 +8,7 @@ import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Searc
 import { call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
+import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
 
 const B = { on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
@@ -34,7 +35,7 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
-  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
+  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.total = V.trip.ticket ? nightsIn(B.stops) : null;
@@ -71,7 +72,7 @@ export function builderSync(V) {
 
 export function closeBuilder() {
   if (B.timer) { clearTimeout(B.timer); B.timer = 0; save(); }
-  B.on = false;
+  B.on = false; B.peek = null; card();
   B.hooks.onClose?.();
   render();
 }
@@ -278,7 +279,8 @@ export function builderMapEl() {
   B.tip = h('div', { class: 'bm-tip', 'aria-live': 'polite' });
   B.el = h('aside', { class: 'aside-map stage bm', 'aria-label': 'Map to build the route on' }, B.wrap,
     h('div', { class: 'stage-ctl' }, btn(ZoomIn, 'Zoom in', () => zoom(0.7)), btn(ZoomOut, 'Zoom out', () => zoom(1.4)), btn(Expand, 'Whole map', () => fit(true))),
-    B.tip);
+    B.tip, B.card = h('div', { class: 'bm-card', hidden: true, role: 'dialog', 'aria-label': 'About this place' }));
+  B.card.addEventListener('click', (e) => e.stopPropagation());
   wireGestures();
   window.addEventListener('resize', () => { if (B.on && B.vb) apply(fitAspect(B.vb)); });
   return B.el;
@@ -289,6 +291,7 @@ export function updateBuilderMap() {
   if (!B.M) { B.wrap.replaceChildren(h('div', { class: 'bm-load' }, spin(), B.loading ? 'Loading the map' : '')); B.svg = null; return; }
   if (!B.svg || B.mapKey !== `${B.M.trip}|${B.M.w}|${B.M.k}`) build();
   layers();
+  card();
   if (!B.vb || !B.vb.w) fit(false);
   else apply(B.vb);
   tip();
@@ -364,13 +367,14 @@ function layers() {
   const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p)));
   B.gCands.replaceChildren(...cands.map((p) => {
     const [x, y] = pt(p);
-    const g = s('g', { class: `cand from-${p.from || 'airport'}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, tabindex: 0, role: 'button', 'aria-label': `Add ${p.name}` });
+    const g = s('g', { class: `cand from-${p.from || 'airport'}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, tabindex: 0, role: 'button', 'aria-label': p.why ? `${p.name}: about this place` : `Add ${p.name}` });
     const inner = s('g', { class: 'pz' });
     inner.append(s('circle', { class: 'hit', r: 12 }), s('circle', { class: 'dot', r: 6.5 }), s('path', { class: 'plus', d: 'M-3,0 H3 M0,-3 V3' }),
       s('text', { class: 'label', x: 10, y: 4 }, p.name), s('title', {}, p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`));
     g.append(inner);
-    g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); addPlace(p); });
-    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addPlace(p); } });
+    const pick = (viaKey) => { if (p.why) { B.peek = p; cardFrom = g; card(viaKey); } else addPlace(p); };
+    g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); pick(false); });
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(true); } });
     g.addEventListener('mouseenter', () => { B.hover = p; tip(); });
     g.addEventListener('mouseleave', () => { B.hover = null; tip(); });
     return g;
@@ -417,6 +421,42 @@ function labels() {
     p.g.classList.toggle('nolabel', !free && !p.g.classList.contains('sel'));
     if (free || p.stop) placed.push(p);
   }
+}
+
+// A place's card: a picture, why it is worth the trip, what to do there, and the button that puts it on the route.
+// The picture is a postcard drawn from the name; a photo takes its place when the place has one.
+let shownCard = null, cardFrom = null;
+function card(focus) {
+  if (!B.card) return;
+  const p = B.peek && !B.stops.some((x) => same(x, B.peek)) ? B.peek : null;
+  if (!p) B.peek = null;
+  if (p === shownCard) return;                      // a save or a redraw leaves an open card alone
+  shownCard = p;
+  clearTimeout(B.cardTimer);
+  if (!p) {
+    // leaves the way it came, faster
+    B.card.classList.add('out');
+    B.cardTimer = setTimeout(() => { if (!shownCard) { B.card.hidden = true; B.card.classList.remove('out'); } }, reduced() ? 120 : 200);
+    if (focus && cardFrom?.isConnected) cardFrom.focus?.();
+    return;
+  }
+  B.card.classList.remove('out');
+  B.card.hidden = false;
+  const kind = kindOf({ place: p.name, region: p.region, island: p.island });
+  const shut = (back) => { B.peek = null; card(back); };
+  const add = () => { B.peek = null; addPlace(p); };
+  const addBtn = h('button', { class: 'pc-add', onclick: add }, icon(Plus), `Add ${p.name} to my route`);
+  B.card.setAttribute('aria-label', p.name);
+  B.card.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(true); } };
+  B.card.replaceChildren(
+    h('div', { class: 'pc-art' }, p.photo ? h('img', { src: p.photo, alt: '', loading: 'lazy' }) : scene(p.name, kind, { w: 480, h: 220 }),
+      h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => shut(true) }, icon(X))),
+    h('div', { class: 'pc-body' },
+      h('div', { class: 'pc-name' }, p.name, p.region ? h('span', {}, p.region) : null),
+      h('p', { class: 'pc-why' }, p.why),
+      p.do?.length ? h('ul', { class: 'pc-do' }, ...p.do.map((d) => h('li', {}, d))) : null,
+      addBtn));
+  if (focus) addBtn.focus({ preventScroll: true });
 }
 
 function tip() {
@@ -515,7 +555,7 @@ function wireGestures() {
   B.wrap.addEventListener('pointerup', up);
   B.wrap.addEventListener('pointercancel', up);
   B.wrap.addEventListener('wheel', (e) => { if (!B.vb) return; e.preventDefault(); stopGlide(); zoom(e.deltaY > 0 ? 1.15 : 0.87, ...toMap(e)); }, { passive: false });
-  B.wrap.addEventListener('click', () => { if (!dragged && B.sel != null) { B.sel = null; render(); } });
+  B.wrap.addEventListener('click', () => { if (dragged) return; if (B.peek) { B.peek = null; card(false); } if (B.sel != null) { B.sel = null; render(); } });
 }
 function focusStop(i) {
   const x = B.stops[i];
