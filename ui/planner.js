@@ -21,7 +21,7 @@ import { applyInsets } from './keyboard.js';
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
 import { stageEl, updateStage } from './stage.js';
-import { builderOn, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
+import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
@@ -157,7 +157,12 @@ export function pinButton() {
   return canPip() ? h('button', { class: 'ghost icon pin', 'aria-label': 'Pin', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin)) : null;
 }
 
+const autoBuilt = new Set();
 function renderTrip(L) {
+  // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
+  if (L !== 'card' && !builderOn() && V && unplanned() && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
+  // Route options saved while the map was open untouched: the comparison is what to look at now
+  if (L !== 'card' && builderIdle() && V?.options?.length && unplanned()) { closeBuilder(); return; }
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
@@ -516,7 +521,10 @@ async function stayHere() {
 // Building the route on the map (builder.js): the route list and the map make way for it until Done
 function startBuilder() {
   pane = 'list';
-  openBuilder(V, { onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
+  openBuilder(V, { extra: () => (unplanned() ? [
+      h('button', { id: 'ask-routes', onclick: () => askPlan() }, icon(Route), 'Ask Claude for route options'),
+      V.stops.filter((x) => x.nights > 0).length === 1 ? h('button', { id: 'stay-put', onclick: () => { closeBuilder(); stayHere(); } }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`) : null] : []),
+    onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
 }
 
 function askPlan(note = '') {
