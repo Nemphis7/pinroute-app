@@ -22,5 +22,9 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Browser for the planner tests
-        run: npm install --no-save playwright@1.63.0 && npx playwright install --with-deps chromium
+        # The Ubuntu package mirror times out now and then; a failed download should not fail the build before a test ran
+        run: |
+          npm install --no-save playwright@1.63.0
+          for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "Browser install failed ($i/3)"; sleep 10; done
+          exit 1
       - run: npm test
