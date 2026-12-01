@@ -1,10 +1,10 @@
 # Claude directory listing: draft answers
 
-Everything the submission portal at [claude.ai/directory/manage](https://claude.ai/directory/manage) (choose **MCP connector**) asks for, ready to paste. Placeholders in angle brackets are yours to fill in.
+Everything the submission portal at [claude.ai/directory/manage](https://claude.ai/directory/manage) (choose **MCP connector**) asks for, ready to paste. Placeholders in angle brackets are the owner's to fill in. Checked against Anthropic's submission guide, review criteria, authentication guide and Software Directory Policy (December 2026); see `Before you submit` at the bottom.
 
 ## 1. Connection
 
-- **Server URL:** `https://<your domain>/mcp` (universal URL: everyone connects to the same address)
+- **Server URL:** `https://gotaplan.app/mcp` (universal URL: everyone connects to the same address)
 
 ## 3. Listing
 
@@ -16,48 +16,47 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 
   Tell Claude where you want to go and for how many nights; Got a Plan works out the dates, spots which hops are flights and which are a ferry or a drive, and shows it all in an interactive planner.
 
-  For each flight, ask Claude to search with the flight tools you already use, or check airline fares directly, then save the one you pick to your trip with its price and booking link. For each place, Claude can gather what locals and recent visitors recommend, from restaurants to beaches and viewpoints, and save each pick to the planner with its source.
+  For each flight, ask Claude to search with the flight tools you already have connected (Got a Plan asks Claude to use them only when you tap a site), then save the one you pick to your trip with its price and booking link. For each place, Claude can gather what locals and recent visitors recommend, from restaurants to beaches and viewpoints, and save each pick to the planner with its source.
 
-  Your trips are saved to your own Got a Plan account, so you can come back to them in any chat and on any device, including the Claude mobile apps. Got a Plan never books or pays for anything: booking happens on the airline's or booking site. Rename a trip, move it to other flights or delete it from the planner's Trip menu, or delete all your data at any time by asking Claude.
+  Plan straight away with no sign-up. To keep your trips and open them in any chat and on any device, including the Claude mobile apps, save them to a free Got a Plan account with your email and a six-digit code; plans never saved are deleted after 60 days unused. Got a Plan never books or pays for anything: booking happens on the airline's or booking site. Rename a trip, move it to other flights or delete it from the planner's Trip menu, or delete all your data at any time by asking Claude.
 
 - **Categories:** Travel; Productivity (pick what the portal offers closest to these)
-- **Documentation URL:** `https://<your domain>/help`
-- **Privacy policy URL:** `https://<your domain>/privacy`
-- **Support contact:** `<SUPPORT_EMAIL>`
+- **Documentation URL:** `https://gotaplan.app/help`
+- **Privacy policy URL:** `https://gotaplan.app/privacy`
+- **Support contact:** `hello@gotaplan.app` (must also be set as `SUPPORT_EMAIL` on Railway so /help, /privacy and /terms show it)
 - **Icon:** `icon-512.png` (or `icon-1024.png`, `icon.svg`)
-- **Slug (permanent):** `pinroute`
+- **Slug (permanent once published):** `got-a-plan` (the product name; `pinroute` is only the repo name)
 
 ## 4. Use cases
 
 - **Primary use cases:** choosing where to go for the days you are free; finding the best time and flight deals for a country; planning multi-stop trips; finding and comparing flights for each leg; collecting local recommendations per place; keeping a trip plan across chats and devices.
-- **What users need first:** a free Got a Plan account, created when they first sign in from Claude. No paid plan is needed.
-- **Reads or writes:** both. It reads and writes the user's own trips, new-trip draft, saved fares and picks; flight search and airport lookup only read.
+- **What users need first:** nothing. Connecting needs no sign-up; saving plans to an account (email and a six-digit code) is optional. No paid plan is needed.
+- **Reads or writes:** both. It reads and writes the user's own trips, new-trip draft, saved fares and picks; airport lookup, weather and link tools only read.
 
 ## 5. Company
 
-- **Name and website:** `<OPERATOR_NAME>`, `<website, or https://<your domain>/help>`
-- **Primary contact:** `<your email>`
+- **Name and website:** `<OPERATOR_NAME>` (the same name as `OPERATOR_NAME` on Railway), `https://gotaplan.app`
+- **Primary contact:** `hello@gotaplan.app`
 
 ## 6. Authentication
 
-- **Authentication requirement:** Required when the server asks (airport lookup works without signing in; everything else asks for sign-in).
-- **Method:** OAuth sign-in through WorkOS AuthKit. Claude registers itself with a Client ID Metadata Document, with Dynamic Client Registration as a fallback, so there's no client to enter here.
+- **Authentication requirement:** Required when the server asks (airport lookup works without signing in; every other tool asks Claude to connect first).
+- **Method:** OAuth 2.0 with Dynamic Client Registration (no CIMD) and S256 PKCE, served by Got a Plan's own authorization server (accounts by email code through WorkOS). No client ID or secret to enter. The server returns 401 with `WWW-Authenticate` and `resource_metadata`, and publishes protected-resource metadata at `/.well-known/oauth-protected-resource/mcp` whose `resource` is `https://gotaplan.app/mcp`.
 
 ## 7. Data handling
 
-- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Live flight search and tour search call Amadeus Travel Builder with Got a Plan's key under Amadeus's terms; recent prices and partner links come from Travelpayouts (Aviasales Data API and Links API) under Got a Plan's partner account.
+- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity search calls Amadeus Travel Builder with Got a Plan's key under Amadeus's terms. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
 - **Personal health data:** no.
-- **Sponsored content:** no paid placement. Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Links to Aviasales, GetYourGuide and Klook carry Got a Plan's Travelpayouts partner ID, so Got a Plan may earn a commission on bookings made through them; the planner says so next to those links, and the help page and privacy policy say so too.
+- **Sponsored content:** no ads, no paid placement and no sponsored results. Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so. The policy's rule on advertising and sponsored content (4.C) does not name affiliate links, so ask `mcp-review@anthropic.com` for a ruling when submitting (see below).
 
 ## 8. Test & launch
 
-- **Reviewer account:** `<email and password of a test user in AuthKit>`. Sign in with it when Claude shows the Connect card.
-- **Populated data:** before submitting, sign in to Claude with the reviewer account and run the prompts for images 1–3 below. That way the reviewers find a new-trip draft with fares, and a trip with chosen flights and saved picks.
+- **Reviewer account:** none needed. Connecting from Claude creates a private anonymous account with no sign-up, and the steps below fill it with sample data. (An email-code account would need a mailbox the reviewer can read, so it is not offered.)
 - **Steps:**
-  1. Add the connector with the URL above.
-  2. Ask: *Open my Got a Plan trip.*
-  3. Click **Connect** and sign in with the reviewer account.
-  4. Try the prompts below.
+  1. Add the connector (from the directory once listed, else as a custom connector with the URL above).
+  2. Ask: *Open my Got a Plan trip.* and choose **Connect**; the window closes by itself.
+  3. Run these three prompts, in order: *I'm free from 1 to 24 March for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.* then *Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November, then open the planner.* then *Find local favourites for Koh Lanta from recent posts and save them to my Got a Plan trip.*
+  4. Try *Delete my Got a Plan data.* last: it removes everything the reviewer created.
 - Confirm you've called every tool yourself as a custom connector in Claude.
 
 ## Carousel screenshots (PNG, 2× scale, cropped to the app)
@@ -75,4 +74,28 @@ The images use a sample trip and sample fares; the Koh Lanta picks are real reco
 
 ## Allowed link URIs
 
-Leave this empty. Got a Plan opens airline, booking and source links that belong to other sites, and the portal only accepts origins you own. People see Claude's confirmation before each external link opens.
+Leave this empty. Got a Plan opens airline, booking and source links that belong to other sites, and the portal only accepts origins you own. People see Claude's confirmation before each external link opens. The planner only ever opens `http(s)` and `webcal` links.
+
+## Compliance acknowledgements (portal step 9) and the answer that fits each
+
+| Acknowledgement | Got a Plan |
+| --- | --- |
+| Directory guidelines | Tool names are at most 64 characters; every tool has a title and read-only or destructive hint (checked by `test/server.test.mjs`); descriptions say what a tool does and when to use it. |
+| First-party API usage | Own API for trips, drafts and picks. Tours and activities proxy Amadeus Travel Builder with Got a Plan's own key; partner links use Travelpayouts. Confirm Amadeus's terms allow this use before submitting. |
+| Financial transactions | None. Got a Plan never books, pays or moves money. |
+| AI media generation | None. |
+| Prompt injection | Descriptions say what each tool does and when to use it. The planner can ask Claude to search flight connectors the traveller has connected, only when the traveller taps a site; nothing is fetched from elsewhere for instructions. |
+| Conversation data collection | Only what Claude passes to a tool: places, dates, travellers, budget, home airport, the traveller's own trip wishes and notes, local picks with sources, and the email address if the traveller saves to an account (sent to WorkOS, not stored by Got a Plan). No chat history, memory or files are read; all listed on /privacy. |
+| Public documentation | `https://gotaplan.app/help` and `/privacy`, `/terms`. |
+
+## Before you submit (only the owner can do these)
+
+1. Set `OPERATOR_NAME` and `SUPPORT_EMAIL=hello@gotaplan.app` on Railway. Both are unset on Railway today (checked 1 Dec 2026), so /help, /privacy and /terms show "[operator name]" and "[support email]", and the guide says a missing or incomplete privacy policy is rejected at once.
+2. Decide the Impressum: `OPERATOR_ADDRESS` (a c/o or mailbox address is fine) shows it. Not a directory requirement, but German law expects it for a public service.
+3. Decide the slug (recommended `got-a-plan`), and the company name and website for step 5.
+4. Confirm Amadeus Travel Builder's terms allow serving live fares to other people's Claude users.
+5. Ask `mcp-review@anthropic.com` (or note in the form) that the tools carry affiliate partner IDs, with the disclosure above, and ask whether that is allowed under the policy on advertising and sponsored content. A "no" would mean switching the partner IDs off (`TRAVELPAYOUTS_MARKER`, booking template) before listing.
+6. Submit the form on a paid Claude plan at claude.ai/directory/manage; test every tool once as a custom connector first (the form asks you to confirm it).
+7. Optional: remove the unused `MCP_SECRET` variable (still set on Railway; ignored now that sign-in is on).
+8. Check that `hello@gotaplan.app` really delivers mail before listing it as support.
+9. After the listing is approved, tell people in /help to find it in the directory (the page still says "Add custom connector").
