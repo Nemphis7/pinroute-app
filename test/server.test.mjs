@@ -32,6 +32,13 @@ test('tool descriptions describe what a tool does, without steering Claude', asy
   }
 });
 
+test('carries the brand icon in its server info', () => {
+  const icons = client.getServerVersion().icons;
+  assert.match(icons[0].src, /\/icon\.png$/);
+  assert.equal(icons[0].mimeType, 'image/png');
+  assert.match(icons[1].src, /\/icon\.svg$/);
+});
+
 test('introduces itself as Got a Plan Trip Planner and says when it fits, without asking to be preferred', () => {
   assert.equal(client.getServerVersion().title, 'Got a Plan Trip Planner');
   const text = client.getInstructions();

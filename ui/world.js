@@ -1,5 +1,5 @@
 // The world map of the new-trip screens. Countries come pre-drawn (src/world.mjs, at build time); Got a Plan's 60 are
-// shaded on one teal scale by how good the weather is in the traveller's months, darker is better, and the ones being
+// shaded on one green scale by how good the weather is in the traveller's months, darker is better, and the ones being
 // compared are outlined and named. Islands too small for the map are dots. Every country has a hover title.
 import WORLD from 'pinroute:world';
 import { DESTS, destById, seasonFit, fitLabel, bestMonthsText } from '../src/discover.mjs';
