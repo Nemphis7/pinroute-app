@@ -54,6 +54,7 @@ test('a weekend in one city has no route to plan: its hotel and days come first'
 
 test('a week in one city offers "Just Lisbon", and one tap settles the route', { skip }, async () => {
   await open(await fromFare(7));
+  await frame().locator('#bl-done').click({ timeout: 4000 }).catch(() => {});   // an unrouted trip opens on the map
   await frame().locator('.callout').waitFor();
   await frame().locator('#stay-put').click();
   await frame().getByText('Where to stay').first().waitFor();

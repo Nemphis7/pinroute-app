@@ -205,6 +205,7 @@ export function builderList() {
       h('b', { text: `${plural(B.stops.length, 'stop')} · ${nightsTxt(n)}` }), kinds.length ? h('span', { class: 'small', text: kinds.join(', ') }) : null,
       diff ? h('span', { class: 'small warn', text: diff > 0 ? `${nightsTxt(diff)} more than your flights allow` : `${nightsTxt(-diff)} still to place` } ) : null,
       h('span', { class: 'small bl-save', 'aria-live': 'polite' }, B.saving || B.timer ? [spin(), 'Saving'] : B.saved ? [icon(Check), 'Saved'] : null)),
+    wishBox(),
     searchBox(),
     B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
@@ -240,6 +241,21 @@ function legRow(l) {
 
 // A place that isn't a pin: typed, found among the pins or the cities with airports
 let findT = 0;
+// Tell Claude what the traveller has in mind; the places it saves show up as pins next to the ones to tap
+function wishBox() {
+  const send = (e) => {
+    e.preventDefault();
+    const v = document.getElementById('bl-wish')?.value || '';
+    if (!v.trim() || waiting.ideas) return;
+    B.wish = ''; askIdeas(v);
+  };
+  return h('form', { class: 'bl-wish', onsubmit: send },
+    h('label', { class: 'field-ic' }, icon(Sparkles),
+      h('input', { id: 'bl-wish', type: 'text', placeholder: 'Or tell Claude what you have in mind', autocomplete: 'off', enterkeyhint: 'send', maxlength: 400, value: B.wish || '', 'aria-label': 'Tell Claude what you have in mind',
+        oninput: (e) => { B.wish = e.target.value; } })),
+    h('button', { class: 'primary', type: 'submit', disabled: !!waiting.ideas }, 'Ask'));
+}
+
 function searchBox() {
   const q = B.q.trim().toLowerCase();
   const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
@@ -262,11 +278,13 @@ async function find() {
   catch { /* the pins still match */ }
 }
 
-function askIdeas() {
+function askIdeas(wishText = '') {
+  if (typeof wishText !== 'string') wishText = '';   // a handler passed straight to onclick hands over the click event
   const before = B.places.length;
   const where = B.countries.length ? ` in ${B.countries.join(' and ')}` : '';
   const route = B.stops.map((x) => x.place).join(' → ');
-  const wish = B.trip.wishes ? ` What I have in mind: "${B.trip.wishes}".` : '';
+  const said = wishText.trim().slice(0, 400);
+  const wish = (said ? ` What I have in mind right now: "${said}".` : '') + (B.trip.wishes ? ` Earlier wishes: "${B.trip.wishes}".` : '');
   return ask('ideas', `Suggest 8 to 12 places worth a stop on my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Don't change the route itself; I'll tap the ones I want.`,
     { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
 }
@@ -412,8 +430,8 @@ function labels() {
   if (!B.svg || !B.vb) return;
   const k = B.vb.w / (B.el.getBoundingClientRect().width || 1);
   const all = [...B.gStops.children, ...B.gCands.children].map((g) => {
-    const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute('transform'));
-    return { g, x: Number(m[1]) / k, y: Number(m[2]) / k, stop: g.classList.contains('bstop') };
+    if (!g._xy) { const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute('transform')); g._xy = [Number(m[1]), Number(m[2])]; }
+    return { g, x: g._xy[0] / k, y: g._xy[1] / k, stop: g.classList.contains('bstop') };
   });
   const placed = [];
   for (const p of all) {

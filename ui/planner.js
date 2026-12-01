@@ -157,7 +157,10 @@ export function pinButton() {
   return canPip() ? h('button', { class: 'ghost icon pin', 'aria-label': 'Pin', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin)) : null;
 }
 
+let autoBuilt = '';
 function renderTrip(L) {
+  // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
+  if (L !== 'card' && !builderOn() && V && unplanned() && !V.options?.length && autoBuilt !== V.trip.id) { autoBuilt = V.trip.id; startBuilder(); return; }
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();

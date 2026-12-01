@@ -1227,13 +1227,13 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm .bleg.new .route { stroke-dasharray: 100; animation: draw 900ms var(--ease) both; }
 .bm .bleg.new .route.ground { animation: draw 700ms var(--ease) both; }
 .bm .bleg.new .leg-badge .pz { animation: drop 500ms 450ms var(--spring) both; }
-.bm .leg-badge circle { fill: var(--paper); stroke: color-mix(in srgb, var(--accent) 60%, var(--line-2)); stroke-width: 1.5; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.2)); }
+.bm .leg-badge circle { fill: var(--paper); stroke: color-mix(in srgb, var(--accent) 60%, var(--line-2)); stroke-width: 1.5; }
 .bm .leg-badge svg { color: var(--accent); }
 .bm .m-ferry .leg-badge svg { color: #1993b5; }
 .bm .m-road .leg-badge svg { color: var(--ink-2); }
 .bm .cand { cursor: pointer; outline: none; }
 .bm .cand .hit { fill: transparent; }
-.bm .cand .dot { fill: var(--paper); stroke: var(--sun-edge); stroke-width: 2; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.25)); transition: r var(--fast) var(--spring), fill var(--fast) var(--ease); }
+.bm .cand .dot { fill: var(--paper); stroke: var(--sun-edge); stroke-width: 2; transition: r var(--fast) var(--spring), fill var(--fast) var(--ease); }
 .bm .cand.from-claude .dot { stroke: #8a5cf5; }
 .bm .cand .plus { stroke: var(--sun-edge); stroke-width: 1.6; stroke-linecap: round; }
 .bm .cand.from-claude .plus { stroke: #8a5cf5; }
@@ -1826,3 +1826,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   button.link { position: relative; }
   .segs { margin-block: 5px; }
 }
+
+.bl-wish { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
+.bl-wish .field-ic { flex: 1; min-width: 0; }
+.bl-wish button { min-height: 44px; padding: 0 var(--s-4); }

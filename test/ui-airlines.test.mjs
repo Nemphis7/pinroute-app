@@ -71,6 +71,7 @@ for (const [label, opts] of [
   test(`a trip's flights name their airline, ${label}`, { skip }, async () => {
     const { page, f } = await openHost({ trip_id: tripId }, opts);
     if (!opts.modes) await f.getByRole('button', { name: 'Open planner' }).click();
+    await f.locator('#bl-done').click({ timeout: 4000 }).catch(() => {});   // an unrouted trip opens on the map
     await f.locator('#app[data-screen="trip"] .row.stop').first().waitFor({ state: 'attached' });
     const leg = f.locator('.row.leg').first();
     if (!(await leg.isVisible())) await f.getByRole('button', { name: 'Route', exact: true }).click();   // one pane at a time
