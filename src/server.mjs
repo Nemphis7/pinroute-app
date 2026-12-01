@@ -201,6 +201,21 @@ export function moveAccount(env = process.env, log = console) {
   return moved;
 }
 
+// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then leave cleanly
+export function onShutdown(server, { log = console, exit = process.exit, signals = ['SIGTERM', 'SIGINT'], graceMs = 10_000 } = {}) {
+  let closing = false;
+  const handler = (sig) => {
+    if (closing) return;
+    closing = true;
+    log.log(`${sig}: finishing the requests under way, then stopping.`);
+    server.close(() => exit(0));
+    server.closeIdleConnections?.();
+    setTimeout(() => exit(0), graceMs).unref();
+  };
+  for (const sig of signals) process.on(sig, handler);
+  return handler;
+}
+
 export function start({ port = Number(process.env.PORT ?? 3000), host = defaultHost(process.env) } = {}) {
   const { app, path, auth, anon } = createApp({ ...process.env, HOST: host });
   scheduleSweep(anon);
@@ -219,6 +234,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();
-  start().then(({ shown, auth }) => console.log(`Got a Plan MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
+  // A stray rejection in one request is logged instead of ending the process for everyone
+  process.on('unhandledRejection', (e) => console.error('Unhandled rejection:', e instanceof Error ? e.stack || e.message : String(e)));
+  start().then(({ server, shown, auth }) => { onShutdown(server); return { shown, auth }; })
+    .then(({ shown, auth }) => console.log(`Got a Plan MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

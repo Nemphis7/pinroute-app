@@ -202,6 +202,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     trips: Number(env.TRIP_LIMIT) || 200,
     picksPerPlace: 60,
     activitiesPerDay: Number(env.ACTIVITY_LIMIT_PER_DAY) || 100,
+    activitiesAllPerDay: Number(env.ACTIVITY_LIMIT_ALL_PER_DAY) || 1000,
   };
   if (owner && owner !== store.LOCAL && env.ADOPT_LOCAL_DATA === 'true') store.adoptLocal(owner);
 
@@ -230,7 +231,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
       const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
-      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date ? trip.ticket.depart : null;
+      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       return { ...l, ...(leaves && { leaves }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;
@@ -312,7 +313,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
     const acc = accountState();
     if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${acc.keepDays} days are deleted. save_to_account keeps them, with a code sent by email.`);
-    return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft, account: acc } };
+    return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft, account: acc, site: publicUrl(env) } };
   }
 
   // ---- the planner screen
@@ -836,7 +837,16 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }
   // The draft's wishes belong to a booked trip only when it is about the same country, or was touched in the last two days
   const draftIsAbout = (dr, d) => (dr.country ? !!d && dr.country === d.id : !!dr.updated && Date.now() - Date.parse(dr.updated) < 48 * 36e5);
+  const ALL = '*everyone*';                      // the usage row for limits shared by every traveller
   const draftOf = () => store.getDraft(owner) || { ...freshDraft(), updated: null };
+  // The currency the traveller thinks in, for links that show a price: the new-trip draft's, else their latest trip's, else
+  // none (the link then falls back to the departure country's currency, or euros)
+  const travellerCurrency = () => {
+    const dr = store.getDraft(owner);
+    if (dr?.homes?.length || dr?.budgetCurrency) return draftCurrency(dr, airport(dr.homes?.[0])?.country);
+    const t = store.listTrips(owner).find((x) => x.home || x.budgetCurrency);
+    return t ? draftCurrency({ budgetCurrency: t.budgetCurrency }, airport(t.home)?.country) : undefined;
+  };
   const homesOf = (dr) => dr.homes.map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   // Airports the traveller flew from before (an earlier draft, their trips), offered on the planner as one tap each,
   // never filled in by themselves
@@ -1697,7 +1707,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ from, to, depart, return: back, adults }) => {
     if (back && back < depart) return fail('The return date is before the departure date.');
-    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1 }, { env });
+    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
     return { content: [text(url)], structuredContent: { url, partner: tp.linksOn(env) } };
   }));
 
@@ -1749,7 +1759,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (!at) return fail('Give a place, coordinates, or a trip_id and stop.');
       if (day && day < earliest()) return fail(`${day} has already passed.`);
       if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} activity searches in Got a Plan. The count starts again at 00:00 UTC.`);
+      // Everyone together: Amadeus Travel Builder is a free beta with controlled volumes
+      if (store.usage(ALL, 'activities') >= limits.activitiesAllPerDay) return fail('Got a Plan has used up its tour and activity searches for today, for everyone. They start again at 00:00 UTC. The traveller can still search GetYourGuide or Klook for the place.');
       store.bumpUsage(owner, 'activities');
+      store.bumpUsage(ALL, 'activities');
       const query = { at, radiusKm: radius_km || (at.lat != null ? 15 : undefined), interests, maxPrice: max_price, travellerType: traveller_type, date: day, limit };
       let list;
       try {

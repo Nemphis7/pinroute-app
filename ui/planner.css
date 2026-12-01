@@ -140,7 +140,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .seg .nm { overflow: hidden; text-overflow: ellipsis; }
 .seg .no { opacity: 0.7; }
 /* The name where it fits, the number where it doesn't */
-@container (max-width: 88px) { .seg .nm { display: none; } .seg .no { opacity: 1; } }
+@container (max-width: 68px) { .seg .nm { display: none; } .seg .no { opacity: 1; } }
 .today { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; pointer-events: none; }
 .ends { position: relative; display: flex; justify-content: space-between; margin-top: var(--s-1); font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .today-label { position: absolute; top: 0; transform: translateX(-50%); color: var(--ink); font-weight: var(--medium); }
@@ -588,6 +588,12 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .prompt-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
 .ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
 .ways .small { color: var(--ink-3); margin-right: var(--s-1); }
+/* The pages and "Delete my data": one quiet row at the foot of the start screen */
+.legal { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); margin-top: var(--s-6); padding-top: var(--s-2); border-top: 1px solid var(--line); }
+.linklike { appearance: none; background: none; border: 0; border-radius: var(--r-2); color: var(--ink-3); font: inherit; font-size: 12px; line-height: 16px; min-height: 44px; min-width: 44px; padding: 0 var(--s-2);
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: color 100ms ease-out, opacity 100ms ease-out; }
+.linklike:hover { background: none; color: var(--ink); }
+.linklike:active { opacity: .6; }
 .way { min-height: 32px; padding: 0 10px; font-size: 13px; color: var(--ink-2); }
 .way svg.i { width: 15px; height: 15px; }
 .resume { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-3); padding-right: var(--s-4); border-radius: var(--r-1); background: linear-gradient(100deg, var(--sun-soft), var(--paper) 70%); border: 1px solid color-mix(in srgb, var(--sun) 30%, var(--line)); box-shadow: var(--sh-1); }

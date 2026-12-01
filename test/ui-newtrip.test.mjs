@@ -316,6 +316,28 @@ for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claud
   await p.close();
 });
 
+test('the start screen has one quiet row: Help, Privacy, Terms open in the browser, and Delete my data asks first', { skip }, async () => {
+  const made = await client.callTool({ name: 'create_trip', arguments: { name: 'Row test', start: addDays(FROM, 40), adults: 2, home_airport: 'FRA', stops: [{ place: 'Lisbon', nights: 2 }, { place: 'Porto', nights: 2 }] } });
+  assert.equal(made.isError, undefined, made.content[0].text);
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  const row = f.getByRole('navigation', { name: 'Help and data' });
+  await row.waitFor();
+  for (const [name, path] of [['Help', '/help'], ['Privacy', '/privacy'], ['Terms', '/terms']]) {
+    await row.getByRole('button', { name }).click();
+    await p.waitForFunction((x) => window.__links.some((u) => u.endsWith(x)), path);
+  }
+  await row.getByRole('button', { name: 'Delete my data' }).click();
+  await f.getByRole('button', { name: 'Keep' }).click();
+  assert.match((await client.callTool({ name: 'list_trips', arguments: {} })).content[0].text, /Row test/, 'Keep leaves the trips');
+  await row.getByRole('button', { name: 'Delete my data' }).click();
+  await f.getByRole('button', { name: 'Delete everything' }).click();
+  await f.getByText('No trips yet').waitFor();
+  assert.doesNotMatch((await client.callTool({ name: 'list_trips', arguments: {} })).content[0].text, /Row test/);
+  await p.close();
+});
+
 test('the countries ticked to compare can be cleared at once', { skip }, async () => {
   await client.callTool({ name: 'plan_new_trip', arguments: { compare: ['Vietnam', 'Thailand', 'Japan'], step: 'where', way: 'when' } });
   const p = await openHost('plan_new_trip', {});
