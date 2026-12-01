@@ -9,6 +9,7 @@ import { VERSION } from './app.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
+import { tourPartners } from './providers/activities.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
@@ -52,7 +53,7 @@ const TOOLS = [
   ['set_hotel_prefs', 'Saves what matters in a hotel for a trip (price level, cleanliness, location, breakfast, pool and more), which filters each stop\'s Booking.com search', 'Writes'],
   ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
-  ['find_activities', 'Finds tours, activities and tickets at a place or trip stop (Amadeus Travel Builder), with links to book on GetYourGuide or Klook; daily limit per person', 'Reads'],
+  ['find_activities', 'Finds tours, activities and tickets at a place or trip stop (Amadeus Travel Builder), with links to book on GetYourGuide or Klook (and Viator where set up); daily limit per person', 'Reads'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
   ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes; can be renewed or switched off', 'Writes'],
@@ -93,6 +94,7 @@ function partners(env) {
   return [
     ...(env.TRAVELPAYOUTS_MARKER ? ['Trip.com'] : []),
     ...(env.TRAVELPAYOUTS_MARKER && env.AMADEUS_API_KEY ? ['GetYourGuide', 'Klook'] : []),
+    ...(env.TRAVELPAYOUTS_MARKER && env.AMADEUS_API_KEY && tourPartners(env).has('viator') ? ['Viator'] : []),
     ...(bookingLinksOn(env) ? ['Booking.com'] : []),
     ...(tracked.has('12go') ? ['12Go'] : []),
     ...(tracked.has('omio') ? ['Omio'] : []),
@@ -176,7 +178,7 @@ export function privacyPage(env = process.env) {
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
 </ul>
-<p>Got a Plan uses this data only to provide the planner you asked for. It has no ads, does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
+<p>Got a Plan uses this data only to provide the planner you asked for. It shows no advertising apart from the links marked Ad, which are partner links to booking sites (see below); it does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
 <h2>What Got a Plan does not keep</h2>
 <ul>
 <li><b>Your conversations with Claude.</b> Got a Plan only receives what Claude sends to its tools, such as the places and dates of a trip.</li>
@@ -188,7 +190,7 @@ export function privacyPage(env = process.env) {
 ${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, it receives your email address, sends you the one-time code and keeps the address with your account under its own privacy policy; of what it sends back, Got a Plan uses only your account id.</li>' : auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Got a Plan uses only your account id.</li>' : ''}
 <li><b>Railway</b> hosts the Got a Plan server and its database in ${esc(region)}.</li>
 ${env.AMADEUS_API_KEY || ownSearchOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
-${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? '<li><b>Travelpayouts</b> (an affiliate network) receives the Trip.com, GetYourGuide, Klook, 12Go and Omio links Got a Plan turns into partner links (route, dates, number of travellers, or a tour\'s name and place), without your account id. When you open such a link, that site\'s and Travelpayouts\'s own policies apply.</li>' : ''}
+${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, or a tour's name and place), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
 </ul>

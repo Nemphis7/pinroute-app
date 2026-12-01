@@ -12,7 +12,7 @@ import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural, travellers } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
-import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
+import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
@@ -865,7 +865,7 @@ function hotelBlock(x) {
       c?.link ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: st.link }) }, icon(ExternalLink), 'Compare on Booking.com') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Remove') : null),
-    V.hotels?.partnerLinks ? h('p', { class: 'small foot', text: 'Booking.com links carry Got a Plan\'s partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.' }) : null);
+    V.hotels?.partnerLinks ? adNote('Booking.com') : null);
 }
 // What matters in a hotel: one price level and any number of wishes, for the whole trip or for one place only (a
 // jungle lodge or a one-night stop seldom wants what the resort weeks do). A tap shows at once and is saved a moment
@@ -1126,7 +1126,7 @@ function transferBlock(l) {
     c || waiting[key] ? null : h('div', { class: 'acts' },
       h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
       c ? null : bookedButton(l)),
-    shop?.partner ? h('p', { class: 'small foot', text: `${shop.site} links carry Got a Plan's partner ID: Got a Plan may earn a commission on a booking. The price you pay is the same.` }) : null,
+    shop?.partner ? adNote(shop.site) : null,
   ].filter(Boolean);
 }
 

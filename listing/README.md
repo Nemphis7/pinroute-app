@@ -47,7 +47,7 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 
 - **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity search calls a third party's API, Amadeus Travel Builder, with Got a Plan's own key. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
 - **Personal health data:** no.
-- **Sponsored content:** no ads, no paid placement and no sponsored results. Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so.
+- **Sponsored content:** no paid placement and no sponsored results; booking links that may earn a commission are marked "Ad · Anzeige". Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so.
 
 ## 8. Test & launch
 
