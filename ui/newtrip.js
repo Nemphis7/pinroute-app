@@ -427,6 +427,13 @@ function flightsStep() {
   ];
 }
 
+// How far Claude is through the sites picked: each counts as done once it has reported for this search
+function siteProgress() {
+  const { before, wanted } = N.sitesRun, done = wanted.filter((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]).length;
+  return h('div', { class: 'sprog', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(wanted.length), 'aria-valuenow': String(done), 'aria-label': 'Sites searched' },
+    h('span', { class: 'small', text: `${done} of ${wanted.length} sites done` }), h('i', { style: `--w:${Math.max(8, Math.round((100 * done) / wanted.length))}%` }));
+}
+
 // The search card: a grouped list of From / To / When, the sites, and the one button
 function searchCard(rows, scanning) {
   const d = N.d, busy = scanning || !!waiting.sites, noFrom = !N.homes.length;
@@ -479,6 +486,7 @@ function results(rows, scanning) {
   return h('section', { class: 'results', 'aria-label': 'Fares found' },
     h('header', { class: 'res-head' },
       h('h3', { text: list.length ? `${plural(list.length, 'fare')}${sites.size ? ` from ${plural(sites.size, 'site')}` : ''}` : 'Fares' }),
+      waiting.sites && N.sitesRun?.wanted.length > 1 ? siteProgress() : null,
       searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}. ${CHAT_NOTE}` : 'Checking fares' }) : null),
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
@@ -652,7 +660,6 @@ function toggleSite(id) {
 // Claude searches the connector sites picked, across the dates and every departure and arrival airport, and saves the
 // fares with save_flight_deals; the planner follows until every site has reported for this search
 function askSites(ids, exact = null) {
-  const since = new Date(Date.now() - 2000).toISOString();
   const countries = ids.map(destById).filter(Boolean).map((d) => ({
     id: d.id, name: N.d.focus?.[d.id] ? `${d.name} (${N.d.focus[d.id].area})` : d.name,
     airports: (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 8 : 5),   // a focus: every airport in the area
@@ -661,9 +668,11 @@ function askSites(ids, exact = null) {
   })).filter((c) => c.airports.length);
   if (!countries.length) return;
   const wanted = connectorsPicked(N.d);
+  const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
+  N.sitesRun = { before, wanted };
   ask('sites', sitesMessage(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
     own: false, answer: false, poll: refresh, every: 6000, tries: 150,
-    done: () => wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') > since),
+    done: () => wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]),
   });
 }
 
