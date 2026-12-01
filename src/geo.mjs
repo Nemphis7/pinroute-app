@@ -93,7 +93,9 @@ export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
-  const a = hint || findAirports(text, 1, { byCode: false })[0];
+  // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
+  const q = norm(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
+  const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }

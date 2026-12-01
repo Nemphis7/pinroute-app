@@ -1787,8 +1787,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 
 /* ---- fingers: small controls get a 44 px touch area without looking bigger */
 @media (pointer: coarse) {
-  .chip, .fs-edit, .seg { position: relative; }
-  .chip::after, .fs-edit::after, .seg::after, button.link::after { content: ''; position: absolute; inset: -7px -4px; }
+  .chip, .fs-edit { position: relative; }
+  .chip::after, .fs-edit::after, button.link::after { content: ''; position: absolute; inset: -7px -4px; }
   button.link { position: relative; }
   .segs { margin-block: 5px; }
 }

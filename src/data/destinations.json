@@ -75,4 +75,4 @@
 {"id":"752","cc":"SE","name":"Sweden","region":"Northern Europe","gw":"ARN","lat":59.65,"lon":17.92,"months":"xxoooGGGooxx","tags":["city","nature"],"tier":4,"why":"Stockholm's islands, lakes and long summer evenings."},
 {"id":"246","cc":"FI","name":"Finland","region":"Northern Europe","gw":"HEL","lat":60.32,"lon":24.96,"months":"ooxooGGGoxxo","tags":["nature","city"],"tier":4,"why":"Lakes and saunas in summer; Lapland's northern lights in winter."},
 {"id":"320","cc":"GT","name":"Guatemala","region":"Caribbean & Central America","gw":"GUA","lat":14.58,"lon":-90.53,"months":"GGGGooooooGG","tags":["culture","nature"],"tier":1,"why":"Volcanoes, Maya ruins and Lake Atitlan; cheap and easy overland."},
-{"id":"068","cc":"BO","name":"Bolivia","region":"South America","gw":"LPB","lat":-16.51,"lon":-68.19,"months":"ooxxGGGGGGoo","tags":["nature","culture"],"tier":1,"why":"Salt flats, high Andes and La Paz; very cheap on the ground."}]}
+{"id":"068","cc":"BO","name":"Bolivia","region":"South America","gw":"LPB","lat":-16.51,"lon":-68.19,"months":"xxooGGGGGGoo","tags":["nature","culture"],"tier":1,"why":"Salt flats, high Andes and La Paz; very cheap on the ground."}]}

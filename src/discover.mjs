@@ -145,10 +145,11 @@ export function scoreDest(d, draft, home) {
   if (draft.budget && cost.total != null && cost.total > draft.budget) money = Math.min(0.35, (0.35 * (cost.total - draft.budget)) / draft.budget + 0.1);
   return { d, fit, dist, hours, cost, score: fit * 0.7 + tagFit * 0.3 - travel - money };
 }
+const COUNTRY_ALIAS = { 'Czech Republic': 'Czechia' };   // the airport list's name for a country, where it differs from ours
 // The country the traveller flies from is not a place to "go" (Poland first for a Warsaw trip, the United States for New York),
 // unless they picked it to compare
 export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.length || draft.regions.includes(d.region))
-  .filter((d) => !(home?.country && home.country === d.name) || draft.compare?.includes(d.id))
+  .filter((d) => !(home?.country && (COUNTRY_ALIAS[home.country] || home.country) === d.name) || draft.compare?.includes(d.id))
   .map((d) => scoreDest(d, draft, home)).sort((a, b) => b.score - a.score);
 
 // ---- deals: return fares saved for a country, from Got a Plan's own search or from the traveller's flight tools

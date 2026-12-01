@@ -132,3 +132,12 @@ test('two stops on the same big island are driven between even when both are mar
   assert.equal(hopMode(stop(37.1, 25.38, 'JNX'), stop(37.08, 25.15, 'PAS'), 21), 'ferry', 'Naxos to Paros');
   assert.equal(hopMode(stop(37.98, 23.73, 'ATH'), stop(37.1, 25.38, 'JNX'), 175), 'ferry', 'Athens to Naxos');
 });
+
+test('boat hops next to a big island stay ferries: Nusa Penida, Picton, Mull, Waiheke; Wellington to Picton too', () => {
+  const stop = (lat, lon, iata) => ({ lat, lon, iata, island: true });
+  assert.equal(hopMode(stop(-8.68, 115.52, 'DPS'), stop(-8.73, 115.54, 'DPS'), 8), 'ferry', 'Sanur to Nusa Penida');
+  assert.equal(hopMode({ lat: -41.29, lon: 174.78, iata: 'WLG', island: true }, stop(-41.29, 174.0, 'WSZ'), 80), 'ferry', 'Wellington to Picton');
+  assert.equal(hopMode(stop(56.4, -5.47, 'OBN'), stop(56.45, -5.95, 'OBN'), 30), 'ferry', 'Oban to Mull');
+  assert.equal(hopMode(stop(-36.85, 174.76, 'AKL'), stop(-36.8, 175.1, 'AKL'), 30), 'ferry', 'Auckland to Waiheke');
+  assert.equal(hopMode(stop(57.27, -6.2, 'INV'), stop(57.48, -4.22, 'INV'), 120), 'road', 'Skye has a bridge');
+});

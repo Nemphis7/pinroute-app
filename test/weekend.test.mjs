@@ -89,7 +89,7 @@ test('the weekend lean does not hurt a week or a beach trip: Italy and Spain sti
   const week = rank('MUC', { from: '2027-01-10', until: '2027-01-31', minNights: 5, maxNights: 8, interests: ['city'] });
   for (const far of ['Argentina', 'Singapore']) for (const near of ['Italy', 'Spain']) assert.ok(week.indexOf(near) < week.indexOf(far), `${near} before ${far}`);
   const beach = rank('FRA', { from: '2027-07-05', until: '2027-07-25', minNights: 4, maxNights: 5, interests: ['beach'] });
-  assert.ok(beach.indexOf('Greece') >= 0 && beach.indexOf('Greece') < beach.indexOf('Malaysia'), 'Greece before Malaysia for a beach');
+  assert.ok(beach.indexOf('Greece') >= 0 && beach.indexOf('Greece') < beach.indexOf('Austria'), 'Greece before Austria for a beach');
   const ny = rank('JFK', { from: '2027-07-05', until: '2027-07-25', minNights: 5, maxNights: 8, interests: ['beach'] });
   assert.ok(ny.indexOf('Mexico') < ny.indexOf('Malaysia'));
 });

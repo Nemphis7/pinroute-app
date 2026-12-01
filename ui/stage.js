@@ -187,7 +187,7 @@ function fullBox(zoomOut = 1) {
   const b = bbox(p, 0.45, 0.4);
   // The buttons in the top-right corner sit over the map: leave room above the route, so no pin ends up under them
   const top = b.h * 0.22;
-  return { x: b.x - (b.w * (zoomOut - 1)) / 2, y: b.y - top - (b.h * (zoomOut - 1)) / 2, w: b.w * zoomOut, h: (b.h + top) * zoomOut };
+  return { x: b.x - (b.w * (zoomOut - 1)) / 2, y: b.y - top - ((b.h + top) * (zoomOut - 1)) / 2, w: b.w * zoomOut, h: (b.h + top) * zoomOut };
 }
 function boxFor(sel) {
   const { M, V } = S;

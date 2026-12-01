@@ -199,7 +199,7 @@ function renderTrip(L) {
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
   } else if (L !== 'card') {
     $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
-    const det = $('detail'), key = JSON.stringify(sel);
+    const det = $('detail'), key = JSON.stringify(sel && { ...sel, auto: undefined });
     det.replaceChildren(...detailView());
     updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
@@ -729,13 +729,14 @@ function detailView() {
 function stopDetail(x) {
   const where = [x.region, x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
-  // A last stop with no nights is the day of the flight home, not a place to stay: it isn't counted as a stop
-  const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, departure = last && !nights && V.stops.length > 1;
+  // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
+  const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, number = V.stops.filter((s) => s.nights > 0 && s.index <= x.index).length;
+  const eyebrow = nights || V.stops.length < 2 ? `Stop ${nights ? number : x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` : first ? 'Arrival' : last ? 'Day you leave' : 'Passing through';
   return [
     h('div', { class: 'dhead stop-hero' },
       h('div', { class: 'sh-art' }, stopArt(x, 640, 240)), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
-        h('span', { class: 'eyebrow', text: departure ? 'Day you leave' : `Stop ${x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` }),
+        h('span', { class: 'eyebrow', text: eyebrow }),
         h('h2', { text: x.place }),
         h('p', { class: 'meta', text: x.nights ? `${day(x.arrive)} to ${day(x.depart)}` : `Arrive ${day(x.arrive)}` })),
       h('div', { class: 'stepper', role: 'group', 'aria-label': `Nights in ${x.place}` },
