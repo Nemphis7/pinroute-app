@@ -2,7 +2,7 @@
 // fitted to trips of different lengths, airports and months.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROUTES, routesFor, fitRoute, startingRoutes, hops } from '../src/routes.mjs';
+import { ROUTES, MAX_NIGHTS_PER_STOP, routesFor, fitRoute, startingRoutes, hops } from '../src/routes.mjs';
 import { destById } from '../src/discover.mjs';
 import { airport, countryOf, km } from '../src/geo.mjs';
 
@@ -62,11 +62,11 @@ test('a route fitted to a trip uses exactly its nights, starts and ends at the t
   const starts = { 392: [['HND', 'HND'], ['KIX', 'KIX'], ['HND', 'KIX']], 380: [['FCO', 'FCO'], ['MXP', 'VCE']], 300: [['ATH', 'ATH']], 604: [['LIM', 'LIM']], 764: [['BKK', 'BKK'], ['BKK', 'HKT']] };
   for (const [id, pairs] of Object.entries(starts)) for (const [arrive, depart] of pairs) for (const nights of [5, 7, 10, 14, 21, 28]) for (const month of [1, 7]) {
     const got = startingRoutes(id, { nights, arrive, depart, month });
-    if (nights >= 10 && !(id === '300' && arrive === 'ATH' && depart === 'ATH' && false)) assert.ok(got.length >= 1, `${id} ${arrive}-${depart} ${nights}n has a route`);      // a week cannot hold every key stop of every route
+    if (nights >= 10) assert.ok(got.length >= 1, `${id} ${arrive}-${depart} ${nights}n has a route`);      // a week cannot hold every key stop of every route
     for (const r of got) {
       const where = `${id} ${r.name} ${arrive}-${depart} ${nights}n`;
       assert.equal(r.stops.reduce((n, s) => n + s.nights, 0), nights, `${where}: nights add up`);
-      assert.ok(r.stops.every((s) => s.nights >= 1), `${where}: every stop has a night`);
+      assert.ok(r.stops.every((s) => s.nights >= 1 && s.nights <= MAX_NIGHTS_PER_STOP), `${where}: every stop has a night, none more than ${MAX_NIGHTS_PER_STOP}`);
       assert.equal(r.stops[0].airport, arrive, `${where}: starts at the arrival airport`);
       assert.equal(r.stops.at(-1).airport, depart, `${where}: ends at the departure airport`);
       assert.equal(new Set(r.stops.map((s) => s.place)).size >= r.stops.length - 1, true, `${where}: no place twice but the airport city`);
@@ -79,12 +79,14 @@ test('a trip of four nights or fewer is one base and gets no starting routes', (
   assert.deepEqual(startingRoutes('392', { nights: 4, arrive: 'HND', depart: 'HND', month: 4 }), []);
 });
 
-test('a stop that is poor in the trip\'s month is left out and the route says so', () => {
-  const r = routesFor('604')[1];
-  const wet = fitRoute(r, { nights: 14, arrive: 'LIM', depart: 'LIM', month: 1 });
-  assert.ok(!wet.stops.some((s) => s.place === 'Colca Canyon'), 'no Colca Canyon in January');
-  assert.match(wet.notes.join(' '), /Colca Canyon left out/);
-  assert.ok(fitRoute(r, { nights: 14, arrive: 'LIM', depart: 'LIM', month: 7 }).stops.some((s) => s.place === 'Colca Canyon'));
+test('a stop that is poor in the trip\'s month is left out and the route says so; a key stop that is poor drops the route', () => {
+  const r = routesFor('764')[0];
+  const rough = fitRoute(r, { nights: 14, arrive: 'BKK', depart: 'BKK', month: 7 });
+  assert.ok(!rough.stops.some((s) => s.place === 'Koh Phi Phi'), 'no Koh Phi Phi in July');
+  assert.match(rough.notes.join(' '), /Koh Phi Phi left out/);
+  assert.ok(fitRoute(r, { nights: 14, arrive: 'BKK', depart: 'BKK', month: 1 }).stops.some((s) => s.place === 'Koh Phi Phi'));
+  assert.equal(fitRoute(r, { nights: 14, arrive: 'BKK', depart: 'BKK', month: 10 }), null, 'Ao Nang is a key stop and poor in October');
+  assert.equal(fitRoute(routesFor('604')[1], { nights: 14, arrive: 'LIM', depart: 'LIM', month: 1 }), null, 'Colca Canyon is key and poor in January');
 });
 
 test('a route whose good stops fall below two that month is not offered at all', () => {
@@ -121,6 +123,26 @@ test('a trip never ends in a place only a train reaches, nor flies on the day it
   }
 });
 
-test('no stay is stretched past a week a stop', () => {
-  for (const r of startingRoutes('300', { nights: 21, arrive: 'ATH', depart: 'ATH', month: 7 })) assert.ok(r.stops.every((s) => s.nights <= 8), r.name);
+test('a week round trip from the main hubs still gets routes', () => {
+  for (const [id, code] of [['380', 'FCO'], ['764', 'BKK'], ['300', 'ATH'], ['392', 'HND']]) {
+    assert.ok(startingRoutes(id, { nights: 7, arrive: code, depart: code, month: 7 }).length >= 1, `${id} ${code} 7 nights`);
+  }
+  for (const nights of [7, 10, 14, 21]) assert.ok(startingRoutes('380', { nights, arrive: 'NAP', depart: 'NAP', month: 7 }).length >= 1, `Naples round trip ${nights} nights`);
+});
+
+test('every place a route\'s name states is a key stop, so a fit that drops it is not offered under that name', () => {
+  for (const id of Object.keys(ROUTES)) for (const r of routesFor(id)) {
+    const named = r.stops.filter((s) => r.name.includes(s.place.split(' ')[0]) || r.name.includes(s.place));
+    for (const s of named) assert.ok(s.key, `${r.name}: ${s.place} is in the name and should be a key stop`);
+  }
+  for (const nights of [10, 14, 21]) for (const r of startingRoutes('392', { nights, arrive: 'NRT', depart: 'NRT', month: 7 })) {
+    if (r.name === 'Tokyo, Kyoto and Osaka') assert.ok(r.stops.some((s) => s.place === 'Osaka'), 'Osaka is on a route named for it');
+  }
+});
+
+test('a trip never starts, ends or flies into a place only a train reaches', () => {
+  for (const code of ['LIM', 'CUZ']) for (const nights of [9, 10, 14, 21]) for (const r of startingRoutes('604', { nights, arrive: code, depart: code, month: 7 })) {
+    assert.notEqual(r.stops[0].place, 'Aguas Calientes', r.name);
+    hops(r.stops).forEach((h) => { if (h.to === 'Aguas Calientes') assert.notEqual(h.mode, 'flight', `${r.name}: flight into Aguas Calientes`); });
+  }
 });

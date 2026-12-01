@@ -16,8 +16,8 @@ import { SHORT_TRIP_NIGHTS } from './discover.mjs';
 export const ROUTES = DATA;
 const GATEWAY_KM = 90;      // a stop this close to the airport the traveller flies from is that airport's stop
 const SAME_CITY_KM = 45;    // the airport's own city
-export const NIGHTS_PER_STOP = 2.5;
-export const MAX_NIGHTS_PER_STOP = 7;
+export const NIGHTS_PER_STOP = 2.2;
+export const MAX_NIGHTS_PER_STOP = 8;
 
 const stopOf = ([place, lat, lon, iata, w, flags = '', avoid = []]) => ({ place, lat, lon, iata, w, core: flags.includes('c'), key: flags.includes('k'), island: flags.includes('i'), avoid });
 export const routesFor = (destId) => (ROUTES[String(destId)] || []).map((r) => ({ ...r, stops: r.stops.map(stopOf) }));
@@ -40,10 +40,13 @@ function share(weights, total) {
 
 const near = (a, b, within = GATEWAY_KM) => (km(a, b) ?? 1e9) <= within;
 
+// The route stop that is the airport's own city: the nearest within reach (Naples for NAP, not the Amalfi Coast beside it)
+const cityStop = (a, stops) => stops.filter((s) => near(a, s, SAME_CITY_KM)).sort((p, q) => km(a, p) - km(a, q))[0] || null;
+
 // The airport's own city as a stop. A route stop standing there lends its name and island flag, so Santorini's airport
 // is the island stop "Santorini", not the mainland city "Santorini Island".
 function gate(a, route) {
-  const own = route.stops.find((s) => near(a, s, SAME_CITY_KM)) || ISLAND_STOPS.find((s) => near(a, s, SAME_CITY_KM));
+  const own = cityStop(a, route.stops) || cityStop(a, ISLAND_STOPS);
   const island = own ? own.island : onBigIsland(a);
   return { place: own?.place || a.city, nights: 1, airport: a.code, lat: a.lat, lon: a.lon, island: !!island };
 }
@@ -53,10 +56,10 @@ function gate(a, route) {
 function fitStops(kept, { nights, from, to }, route) {
   const gateIn = !near(from, kept[0]), gateOut = !near(to, kept.at(-1));
   const room = nights - (gateIn ? 1 : 0) - (gateOut ? 1 : 0);
-  if (room < kept.length || (kept.length > 2 && room < kept.length * 2) || kept.length > Math.max(2, Math.floor(room / NIGHTS_PER_STOP))) return null;
+  if (room < kept.length || (kept.length > 2 && room < kept.length * 2) || kept.length > Math.max(2, Math.floor(nights / NIGHTS_PER_STOP))) return null;
   if (kept.length + (gateIn ? 1 : 0) + (gateOut ? 1 : 0) > Math.max(3, nights / 2 + 1)) return null;     // not hurried
-  if (room / kept.length > MAX_NIGHTS_PER_STOP) return null;                                            // nor stretched thin
   const n = share(kept.map((s) => s.w), room);
+  if (Math.max(...n) > MAX_NIGHTS_PER_STOP) return null;                                                // nor stretched thin
   const out = kept.map((s, i) => ({ place: s.place, nights: n[i], airport: s.iata || undefined, lat: s.lat, lon: s.lon, island: s.island }));
   if (!gateIn && out[0].airport !== from.code) out[0].airport = from.code;
   if (!gateOut && out.at(-1).airport !== to.code) out.at(-1).airport = to.code;
@@ -65,12 +68,17 @@ function fitStops(kept, { nights, from, to }, route) {
   // The flight home never follows a stay the same day by a train from a place no road reaches (Aguas Calientes)
   const asStops = out.map((s) => ({ ...s, iata: s.airport }));
   const steps = hops(out);
-  // A first or last hop from the airport city that is long and not a flight (Milan to Naples by a 7-hour train) is not a start
-  if ((gateIn && steps[0].km > 450 && steps[0].mode !== 'flight') || (gateOut && steps.at(-1).km > 450 && steps.at(-1).mode !== 'flight')) return null;
-  if (railOnly(asStops.at(-1))) return null;
-  if (steps.some((h, i) => h.mode === 'flight' && railOnly(asStops[i]))) return null;
-  // The airport city joining the route when it already passes through it in the middle (Rome, Naples, Rome) is not offered; back to the first stop is fine
-  const dup = (gateIn && kept.slice(0, -1).some((x) => near(from, x, SAME_CITY_KM)) ? 4 : 0) + (gateOut && kept.slice(1).some((x) => near(to, x, SAME_CITY_KM)) ? 4 : 0);
+  // A first or last hop from the airport city that is long and not a flight (Milan to Naples by a 7-hour train) is not a start;
+  // a ferry over 200 km is no gateway either
+  const far = (h) => h.mode !== 'flight' && h.km > (h.mode === 'train' ? 650 : h.mode === 'ferry' ? 200 : 450);
+  if ((gateIn && far(steps[0])) || (gateOut && far(steps.at(-1)))) return null;
+  // A place only a train reaches (Aguas Calientes) is never where the trip starts or ends, nor a flight's end
+  if (railOnly(asStops[0]) || railOnly(asStops.at(-1))) return null;
+  if (steps.some((h, i) => h.mode === 'flight' && (railOnly(asStops[i]) || railOnly(asStops[i + 1])))) return null;
+  // No place twice but the airport city at both ends; the airport city in the middle (Rome, Naples, Rome) is not offered
+  const names = out.map((x) => x.place);
+  if (names.some((nm, i) => names.indexOf(nm) !== i && !(i === names.length - 1 && names.indexOf(nm) === 0))) return null;
+  const dup = (gateIn && kept.slice(0, -1).includes(cityStop(from, kept)) ? 1 : 0) + (gateOut && kept.slice(1).includes(cityStop(to, kept)) ? 1 : 0);
   if (dup) return null;
   // A flight inside the stretch costs a day of the trip, so the stretch that stays on the ground wins a tie
   const flights = steps.filter((h) => h.mode === 'flight').length;
