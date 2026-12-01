@@ -84,6 +84,7 @@ test('a one-stop, one-night trip is listed as "1 stop", not "1 stops"', async ()
   const text = (await call('list_trips')).content[0].text;
   assert.match(text, /One night away \([^)]*, 1 stop\): trp_/);
   assert.doesNotMatch(text, /1 stops/);
-  const bad = await call('choose_stay', { trip_id: made.structuredContent.trip.id, stop: 5, name: 'X' });
-  assert.doesNotMatch(bad.content[0].text, /has 1 stops/);
+  const id = made.structuredContent.trip.id;
+  assert.match((await call('hotel_link', { trip_id: id, stop: 5 })).content[0].text, /has 1 stop, numbered 0 to 0/);
+  assert.match((await call('set_nights', { trip_id: id, stop: 5, nights: 1 })).content[0].text, /has 1 stop, numbered 0 to 0/);
 });
