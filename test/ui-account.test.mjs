@@ -87,6 +87,33 @@ test('the start screen offers to keep the trips, and saving takes a code', { ski
   await page.close();
 });
 
+test('the keyboard resizing the frame leaves the email field alone, so the keyboard stays up', { skip }, async () => {
+  const token = await anonToken(srv.base);
+  const { page, f } = await open(token, 'open_planner', {});
+  await f.locator('.keep').getByRole('button', { name: 'Save to an account' }).click();
+  const email = f.getByRole('dialog', { name: 'Save to an account' }).locator('#acc-email');
+  await email.focus();
+  await email.evaluate((el) => { el.dataset.same = 'yes'; });
+  // The keyboard slides in and out: the frame gets shorter and taller again, as often as it likes
+  for (const h of [600, 900, 560, 900]) {
+    await page.evaluate((hh) => { document.getElementById('planner').style.height = `${hh}px`; }, h);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(await email.getAttribute('data-same'), 'yes', 'the same field, not one built again');
+    assert.ok(await email.evaluate((el) => el === el.ownerDocument.activeElement), 'and it keeps focus');
+  }
+  // Nor does the host telling the planner about the new size and safe area
+  await page.evaluate(() => window.__bridge.setHostContext({ theme: 'light', displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'], locale: 'en-GB', containerDimensions: { height: 480 }, safeAreaInsets: { top: 0, right: 0, bottom: 300, left: 0 } }));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await email.getAttribute('data-same'), 'yes', 'the same field after a host context change');
+  // A new width is a new layout
+  const app = f.locator('#app');
+  const narrow = await app.getAttribute('data-narrow');
+  await page.evaluate(() => { document.getElementById('planner').style.width = '390px'; });
+  await page.waitForFunction(() => document.getElementById('planner').contentDocument.getElementById('app').dataset.narrow === 'true');
+  assert.notEqual(narrow, 'true', 'it was wide before');
+  await page.close();
+});
+
 test('a trip has Save this route in its header until it is saved', { skip }, async () => {
   const token = await anonToken(srv.base);
   const c = await connect(srv.url, token);

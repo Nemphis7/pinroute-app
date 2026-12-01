@@ -1345,12 +1345,16 @@ onShow(showResult);
 // ---------------------------------------------------------------- host context: theme, fonts, display mode
 function applyContext(next) {
   if (!next) return;
+  // What a draw reads. A new size or safe area (the keyboard coming up) is only CSS, and drawing then would rebuild
+  // the open sheet under the traveller's finger and close the keyboard.
+  const drawn = (c) => JSON.stringify([c.theme, c.displayMode, c.availableDisplayModes, c.platform, c.deviceCapabilities]);
+  const before = drawn(ui.ctx);
   ui.ctx = { ...ui.ctx, ...next };
   if (ui.ctx.theme) applyDocumentTheme(ui.ctx.theme);
   if (ui.ctx.styles?.variables) applyHostStyleVariables(ui.ctx.styles.variables);
   if (ui.ctx.styles?.css?.fonts) applyHostFonts(ui.ctx.styles.css.fonts);
   applyInsets(ui.ctx.safeAreaInsets);
-  render();
+  if (drawn(ui.ctx) !== before) render();
 }
 
 // ---------------------------------------------------------------- start
@@ -1360,7 +1364,15 @@ app.ontoolresult = (r) => {
   showError(''); showResult(r);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
-window.addEventListener('resize', () => render());
+// A phone's keyboard changes the frame's height, never its width. Drawing again then rebuilds the open sheet, which
+// takes the field being typed in away and puts it back, and iOS closes the keyboard on that: it slides out, the frame
+// grows, this fires again, and the keyboard cannot stay. Only a new width needs a new layout.
+let lastWidth = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  render();
+});
 
 app.connect()
   .then(() => { app.setupSizeChangedNotifications(); applyContext(app.getHostContext()); })
