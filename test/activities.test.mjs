@@ -14,7 +14,7 @@ before(async () => {
   fake = await fakeTravelpayouts();
   srv = await startServer(null, {
     AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url, ACTIVITY_LIMIT_PER_DAY: '5',
-    TRAVELPAYOUTS_API_URL: fake.url, TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TRS: '987',
+    TRAVELPAYOUTS_API_URL: fake.url, TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TRS: '987', TOUR_PARTNER_LINKS: 'viator',
   });
   client = await connect(srv.url);
 });
@@ -122,7 +122,10 @@ test('Viator shows only as a partner link: without a partner ID, or when the Lin
   const fetchImpl = async (_url, init) => ({ ok: true, json: async () => ({ result: { links: JSON.parse(init.body).links.map((l) => (/viator/.test(l.url)
     ? { url: l.url, code: 'failure' } : { url: l.url, code: 'success', partner_url: `https://tp.test/${encodeURIComponent(l.url)}` })) } }) });
   tp._forget();
-  const env = { TRAVELPAYOUTS_TOKEN: 't', TRAVELPAYOUTS_MARKER: '1', TRAVELPAYOUTS_TRS: '2' };
+  const env = { TRAVELPAYOUTS_TOKEN: 't', TRAVELPAYOUTS_MARKER: '1', TRAVELPAYOUTS_TRS: '2', TOUR_PARTNER_LINKS: 'viator' };
+  const off = await acts.withBookingLinks(list, 'Hoi An', { env: { ...env, TOUR_PARTNER_LINKS: '' }, fetchImpl, log: () => {} });
+  assert.deepEqual(off.activities[0].links.map((l) => l.site), ['GetYourGuide', 'Klook'], 'Viator is off until TOUR_PARTNER_LINKS names it');
+  tp._forget();
   const part = await acts.withBookingLinks(list, 'Hoi An', { env, fetchImpl, log: () => {} });
   assert.deepEqual(part.activities[0].links.map((l) => l.site), ['GetYourGuide', 'Klook']);
   assert.deepEqual(part.more.map((l) => l.site), ['GetYourGuide', 'Klook']);

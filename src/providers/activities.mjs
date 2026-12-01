@@ -37,8 +37,9 @@ export const gygSearch = (q) => `https://www.getyourguide.com/s/?q=${encodeURICo
 export const klookSearch = (q) => `https://www.klook.com/search/result/?query=${encodeURIComponent(q)}`;
 export const viatorSearch = (q) => `https://www.viator.com/searchResults/all?text=${encodeURIComponent(q)}`;
 const SITES = [['GetYourGuide', gygSearch], ['Klook', klookSearch]];
-// Viator is shown only as a partner link: until the Travelpayouts project is connected to it the Links API leaves its
-// link as it is, and a plain link would only add clutter and earn nothing.
+// Viator is shown only as a partner link, and only when TOUR_PARTNER_LINKS names it (once the Travelpayouts project is
+// connected to Viator). Until then no extra Links API calls are made for it, and a plain link would earn nothing.
+export const tourPartners = (env = process.env) => new Set(String(env.TOUR_PARTNER_LINKS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
 const PARTNER_ONLY = [['Viator', viatorSearch]];
 
 export function mapProduct(p) {
@@ -122,7 +123,8 @@ export async function searchActivities({ at, radiusKm, interests = [], maxPrice,
 export async function withBookingLinks(list, place, ctx = {}) {
   const env = ctx.env || process.env;
   const partner = tp.linksOn(env);
-  const sites = partner ? [...SITES, ...PARTNER_ONLY] : SITES;
+  const on = tourPartners(env);
+  const sites = partner ? [...SITES, ...PARTNER_ONLY.filter(([site]) => on.has(site.toLowerCase()))] : SITES;
   const query = (a) => (place && !a.title.toLowerCase().includes(place.toLowerCase()) ? `${a.title} ${place}` : a.title).slice(0, 120);
   const urls = [...list.flatMap((a) => sites.map(([, f]) => f(query(a)))), ...(place ? sites.map(([, f]) => f(place)) : [])];
   const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain' });
