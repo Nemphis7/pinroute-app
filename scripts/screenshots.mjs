@@ -109,13 +109,16 @@ await dark.frame.locator('#app[data-layout="app"]').waitFor();
 await dark.frame.locator(`.row[data-leg="${legs['KBV-KBV-ferry']}"]`).click();
 await shot(dark.page, '6-ferry-dark.png');
 
-// ---- icon: 512 and 1024 px
-for (const [scale, file] of [[1, 'icon-512.png'], [2, 'icon-1024.png']]) {
-  const ip = await browser.newPage({ viewport: { width: 512, height: 512 }, deviceScaleFactor: scale });
-  await ip.setContent(`<body style="margin:0;background:transparent">${ICON_SVG.replace('<svg ', '<svg width="512" height="512" ')}</body>`);
-  await ip.screenshot({ path: join(OUT, file), omitBackground: true, clip: { x: 0, y: 0, width: 512, height: 512 } });
+// ---- icon: 512 and 1024 px for the listing; 512 and a full-bleed 180 px (iPhone home screen) that the server itself serves
+const ASSETS = new URL('../src/assets/', import.meta.url).pathname;
+mkdirSync(ASSETS, { recursive: true });
+for (const [dir, size, scale, file, square] of [[OUT, 512, 1, 'icon-512.png'], [OUT, 512, 2, 'icon-1024.png'], [ASSETS, 512, 1, 'icon-512.png'], [ASSETS, 180, 1, 'icon-180.png', true]]) {
+  const ip = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: scale });
+  const svg = ICON_SVG.replace('<svg ', `<svg width="${size}" height="${size}" `);
+  await ip.setContent(`<body style="margin:0;background:transparent">${square ? svg.replace('rx="22"', 'rx="0"') : svg}</body>`);
+  await ip.screenshot({ path: join(dir, file), omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
 }
 writeFileSync(join(OUT, 'icon.svg'), ICON_SVG);
-console.log('listing/icon-512.png, listing/icon-1024.png, listing/icon.svg');
+console.log('listing/icon-512.png, listing/icon-1024.png, listing/icon.svg, src/assets/icon-512.png, src/assets/icon-180.png');
 
 await browser.close(); await client.close(); server.close();

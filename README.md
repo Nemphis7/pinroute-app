@@ -211,7 +211,7 @@ Copies older than the retention are deleted from the bucket whenever the app run
 | `/` | Status: version, fares, sign-in, the address for Claude |
 | `/help` | Setup, example prompts, tools, support contact: the directory's documentation URL |
 | `/privacy` | Privacy policy: the directory's privacy policy URL |
-| `/icon.svg` | The icon |
+| `/icon.svg`, `/icon-dark.svg`, `/icon.png`, `/apple-touch-icon.png` | The brand icon (off-white tile, forest tile for light pages, PNG copies) |
 | `/.well-known/oauth-protected-resource` | Sign-in discovery for Claude (only with sign-in on) |
 
 ## Listing in Claude's directory

@@ -4,6 +4,7 @@
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -11,7 +12,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { helpPage, privacyPage, termsPage, impressumPage, ICON_SVG } from './pages.mjs';
+import { helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -148,7 +149,14 @@ export function createApp(env = process.env) {
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
   app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
   app.get('/terms', (req, res) => res.type('html').send(termsPage(env)));
-  app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(ICON_SVG));
+  const cache = { 'Cache-Control': 'public, max-age=86400' };
+  app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_SVG));
+  app.get('/icon-dark.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_DARK_SVG));
+  // PNG copies for places that do not take SVG: the connector and directory listing (512) and iPhone home screens (180)
+  for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png']]) {
+    const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
+    app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
+  }
 
   // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
   app.get('/', (req, res) => {

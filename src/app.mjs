@@ -30,6 +30,7 @@ import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
 import { webLink } from './links.mjs';
 import { sendCode, checkCode } from './oauth.mjs';
+import { publicUrl } from './auth.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -188,10 +189,13 @@ export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OW
   : 'a Trip.com search for any flight (flight_link), fares found with any flight search kept per country to compare (save_flight_deals)');
 export const INSTRUCTIONS = instructions({});
 
+// The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
+const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }, { src: `${base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }]; };
+
 // account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
 // person signed in with an account token from before
 export function buildServer({ owner = store.LOCAL, env = process.env, account = null } = {}) {
-  const server = new McpServer({ name: 'pinroute', title: 'Got a Plan Trip Planner', version: VERSION }, { instructions: instructions(env) });
+  const server = new McpServer({ name: 'pinroute', title: 'Got a Plan Trip Planner', version: VERSION, icons: serverIcons(env) }, { instructions: instructions(env) });
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
