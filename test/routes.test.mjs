@@ -146,3 +146,30 @@ test('a trip never starts, ends or flies into a place only a train reaches', () 
     hops(r.stops).forEach((h) => { if (h.to === 'Aguas Calientes') assert.notEqual(h.mode, 'flight', `${r.name}: flight into Aguas Calientes`); });
   }
 });
+
+test('eight nights in Peru from Lima in February still gets a route (the trip Constantin started)', () => {
+  const got = startingRoutes('604', { nights: 8, arrive: 'LIM', depart: 'LIM', month: 2 });
+  assert.ok(got.length >= 1);
+  assert.equal(got[0].stops.reduce((n, s) => n + s.nights, 0), 8);
+  assert.ok(got[0].stops.some((s) => s.place === 'Cusco') && got[0].stops.some((s) => s.place === 'Aguas Calientes'));
+});
+
+test('where a route does not fit in full, a short version says what it leaves out and never keeps the full name', () => {
+  const got = startingRoutes('392', { nights: 5, arrive: 'HND', depart: 'HND', month: 7 });
+  assert.ok(got.length >= 1);
+  for (const r of got) {
+    assert.match(r.name, /^Short on time: /);
+    assert.match(r.why, /A shorter take on ".*" for 5 nights: .* left out/);
+    assert.ok(!r.name.includes(r.why.match(/: ([^:]*) left out\.$/)[1]), 'the name does not carry what is gone');
+  }
+  assert.deepEqual(startingRoutes('604', { nights: 5, arrive: 'LIM', depart: 'LIM', month: 7 }), [], 'Peru in 5 nights has no honest short version');
+});
+
+test('short versions only on short trips, full routes first, and common trips are not squeezed', () => {
+  for (const r of startingRoutes('764', { nights: 14, arrive: 'BKK', depart: 'CNX', month: 1 })) assert.ok(!r.name.startsWith('Short on time'), `${r.name} at 14 nights`);
+  const six = startingRoutes('380', { nights: 6, arrive: 'FCO', depart: 'FCO', month: 7 });
+  const firstShort = six.findIndex((r) => r.name.startsWith('Short on time'));
+  if (firstShort >= 0) assert.ok(six.slice(firstShort).every((r) => r.name.startsWith('Short on time')), 'full routes come before short ones');
+  const hnd = startingRoutes('392', { nights: 8, arrive: 'HND', depart: 'HND', month: 7 })[0];
+  assert.ok(hnd.stops.filter((s) => s.place !== 'Tokyo').every((s) => s.nights >= 2), 'no one-night stop but the airport city on a common trip');
+});

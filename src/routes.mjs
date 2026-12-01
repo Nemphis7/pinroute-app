@@ -18,6 +18,7 @@ const GATEWAY_KM = 90;      // a stop this close to the airport the traveller fl
 const SAME_CITY_KM = 45;    // the airport's own city
 export const NIGHTS_PER_STOP = 2.2;
 export const MAX_NIGHTS_PER_STOP = 8;
+const SHORT_VERSION_NIGHTS = 9;
 
 const stopOf = ([place, lat, lon, iata, w, flags = '', avoid = []]) => ({ place, lat, lon, iata, w, core: flags.includes('c'), key: flags.includes('k'), island: flags.includes('i'), avoid });
 export const routesFor = (destId) => (ROUTES[String(destId)] || []).map((r) => ({ ...r, stops: r.stops.map(stopOf) }));
@@ -56,10 +57,15 @@ function gate(a, route) {
 function fitStops(kept, { nights, from, to }, route) {
   const gateIn = !near(from, kept[0]), gateOut = !near(to, kept.at(-1));
   const room = nights - (gateIn ? 1 : 0) - (gateOut ? 1 : 0);
-  if (room < kept.length || (kept.length > 2 && room < kept.length * 2) || kept.length > Math.max(2, Math.floor(nights / NIGHTS_PER_STOP))) return null;
+  // The stop that is the airport's own city is a day or a night either side, so it takes no share of the stay's pace
+  const eff = kept.filter((x) => x !== cityStop(from, kept) && x !== cityStop(to, kept)).length || kept.length;
+  if (room < kept.length || (eff > 2 && room < eff * 2 + (kept.length - eff)) || eff > Math.max(2, Math.floor(nights / NIGHTS_PER_STOP))) return null;
   if (kept.length + (gateIn ? 1 : 0) + (gateOut ? 1 : 0) > Math.max(3, nights / 2 + 1)) return null;     // not hurried
   const n = share(kept.map((s) => s.w), room);
   if (Math.max(...n) > MAX_NIGHTS_PER_STOP) return null;                                                // nor stretched thin
+  // Nor squeezed: a stop that deserves two nights gets them (the airport city and one-night stops like Aguas Calientes excepted)
+  const airportCity = [cityStop(from, kept), cityStop(to, kept)];
+  if (kept.some((x, i) => !airportCity.includes(x) && n[i] < Math.min(2, Math.round(x.w)))) return null;
   const out = kept.map((s, i) => ({ place: s.place, nights: n[i], airport: s.iata || undefined, lat: s.lat, lon: s.lon, island: s.island }));
   if (!gateIn && out[0].airport !== from.code) out[0].airport = from.code;
   if (!gateOut && out.at(-1).airport !== to.code) out.at(-1).airport = to.code;
@@ -82,14 +88,14 @@ function fitStops(kept, { nights, from, to }, route) {
   if (dup) return null;
   // A flight inside the stretch costs a day of the trip, so the stretch that stays on the ground wins a tie
   const flights = steps.filter((h) => h.mode === 'flight').length;
-  return { stops: out, score: kept.reduce((a, s) => a + s.w + (s.key ? 4 : 0), 0) - 1.5 * ((gateIn ? 1 : 0) + (gateOut ? 1 : 0)) - 1.5 * flights };
+  return { kept, stops: out, score: kept.reduce((a, s) => a + s.w + (s.key ? 4 : 0), 0) - 1.5 * ((gateIn ? 1 : 0) + (gateOut ? 1 : 0)) - 1.5 * flights };
 }
 
 // One route fitted to a trip, or null when the trip is one base or the route does not fit it honestly (a key stop would
 // go, or too few good stops are left in the month). arrive/depart are airport codes. A short trip takes a stretch of
 // the route, never a gap in the middle that would make a long hop: starting at the route's own start (or after plain stops
 // only), or read backwards from where the traveller lands; a stretch never skips a core stop at its start.
-export function fitRoute(route, { nights, arrive, depart, month = null }) {
+export function fitRoute(route, { nights, arrive, depart, month = null }, { relaxed = false } = {}) {
   if (!(nights > SHORT_TRIP_NIGHTS)) return null;
   const from = airport(arrive), to = airport(depart || arrive);
   if (!from || !to) return null;
@@ -97,7 +103,7 @@ export function fitRoute(route, { nights, arrive, depart, month = null }) {
   if (stops.length < 2) return null;
   const left = route.stops.filter((s) => !stops.includes(s)).map((s) => s.place);
   const keys = stops.filter((s) => s.key);
-  if (keys.length < route.stops.filter((s) => s.key).length) return null;
+  if (!relaxed && keys.length < route.stops.filter((s) => s.key).length) return null;
   let best = null;
   for (const [way, dir] of [[0, stops], [1, stops.slice().reverse()]]) {
     for (let a = 0; a < dir.length; a++) {
@@ -106,25 +112,36 @@ export function fitRoute(route, { nights, arrive, depart, month = null }) {
       for (let b = dir.length; b > a; b--) {
         if (b - a < Math.min(2, dir.length)) break;
         const part = dir.slice(a, b);
-        if (!keys.every((k) => part.includes(k))) continue;
+        if (!relaxed && !keys.every((k) => part.includes(k))) continue;
         // The stretch as it is, or without its plain middle stops (Hakone between Tokyo and Kyoto) when it is too long
         const plain = part.filter((x, i) => i === 0 || i === part.length - 1 || x.core || x.key);
         for (const cand of plain.length < part.length ? [part, plain] : [part]) {
           const c = fitStops(cand, { nights, from, to }, route);
-          if (c && (!best || c.score > best.score)) best = c;
+          if (!c) continue;
+          // A short version keeps most of what the name promises: at least two key stops, no more than one gone
+          const lost = keys.filter((k) => !c.kept.includes(k));
+          if (relaxed && (!lost.length || lost.length > 1 || keys.length - lost.length < 2)) continue;
+          if (!best || c.score > best.score) best = Object.assign(c, { lost });
         }
       }
     }
   }
   if (!best) return null;
   const notes = left.length ? [`${left.join(' and ')} left out: not at the best this month.`] : [];
-  return { id: route.id, name: route.name, why: route.why, scene: route.scene, sky: route.sky, stops: best.stops, notes };
+  if (!best.lost.length) return { id: route.id, name: route.name, why: route.why, scene: route.scene, sky: route.sky, stops: best.stops, notes };
+  // A short version keeps part of the route's idea, so it is named for what it keeps and says what went
+  const kept = keys.filter((k) => !best.lost.includes(k)).map((k) => k.place);
+  const name = `Short on time: ${kept.length > 1 ? `${kept.slice(0, -1).join(', ')} and ${kept.at(-1)}` : kept[0]}`;
+  return { id: route.id, name, why: `A shorter take on "${route.name}" for ${nights} nights: ${best.lost.map((k) => k.place).join(' and ')} left out.`, scene: route.scene, sky: route.sky, stops: best.stops, notes };
 }
 
 // The options for a trip to a country: up to three fitted routes that are really different
 export function startingRoutes(destId, trip) {
   const seen = new Set();
-  return routesFor(destId).map((r) => fitRoute(r, trip)).filter(Boolean).filter((r) => { const k = r.stops.map((x) => x.place).join('>'); return !seen.has(k) && seen.add(k); }).slice(0, 3);
+  const all = routesFor(destId), strict = all.map((r) => fitRoute(r, trip)).filter(Boolean);
+  // Where fewer than two routes fit in full on a trip of up to nine nights (a week in Peru), short versions follow the full ones
+  const short = strict.length < 2 && trip.nights <= SHORT_VERSION_NIGHTS ? all.map((r) => fitRoute(r, trip, { relaxed: true })).filter(Boolean) : [];
+  return [...strict, ...short].filter((r) => { const k = r.stops.map((x) => x.place).join('>'); return !seen.has(k) && seen.add(k); }).slice(0, 3);
 }
 
 // A hop of the route, worked out the way the planner works it out (for tests and the sample summary)
