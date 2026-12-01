@@ -101,6 +101,16 @@ test('the keyboard resizing the frame leaves the email field alone, so the keybo
     assert.equal(await email.getAttribute('data-same'), 'yes', 'the same field, not one built again');
     assert.ok(await email.evaluate((el) => el === el.ownerDocument.activeElement), 'and it keeps focus');
   }
+  // Nor does the host telling the planner about the new size and safe area
+  await page.evaluate(() => window.__bridge.setHostContext({ theme: 'light', displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'], locale: 'en-GB', containerDimensions: { height: 480 }, safeAreaInsets: { top: 0, right: 0, bottom: 300, left: 0 } }));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(await email.getAttribute('data-same'), 'yes', 'the same field after a host context change');
+  // A new width is a new layout
+  const app = f.locator('#app');
+  const narrow = await app.getAttribute('data-narrow');
+  await page.evaluate(() => { document.getElementById('planner').style.width = '390px'; });
+  await page.waitForFunction(() => document.getElementById('planner').contentDocument.getElementById('app').dataset.narrow === 'true');
+  assert.notEqual(narrow, 'true', 'it was wide before');
   await page.close();
 });
 

@@ -1345,12 +1345,16 @@ onShow(showResult);
 // ---------------------------------------------------------------- host context: theme, fonts, display mode
 function applyContext(next) {
   if (!next) return;
+  // What a draw reads. A new size or safe area (the keyboard coming up) is only CSS, and drawing then would rebuild
+  // the open sheet under the traveller's finger and close the keyboard.
+  const drawn = (c) => JSON.stringify([c.theme, c.displayMode, c.availableDisplayModes, c.platform, c.deviceCapabilities]);
+  const before = drawn(ui.ctx);
   ui.ctx = { ...ui.ctx, ...next };
   if (ui.ctx.theme) applyDocumentTheme(ui.ctx.theme);
   if (ui.ctx.styles?.variables) applyHostStyleVariables(ui.ctx.styles.variables);
   if (ui.ctx.styles?.css?.fonts) applyHostFonts(ui.ctx.styles.css.fonts);
   applyInsets(ui.ctx.safeAreaInsets);
-  render();
+  if (drawn(ui.ctx) !== before) render();
 }
 
 // ---------------------------------------------------------------- start
