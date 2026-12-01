@@ -2,7 +2,7 @@
 // before anything that can't be undone. Each opens as a dialog over the planner. The trip menu sits in the trip's
 // header full screen; the start screen's trip rows have Rename and Delete.
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download } from 'lucide';
-import { app, call, render, show, tell, ask, waiting, nav } from './core.js';
+import { app, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { h, icon, day, money, nightsTxt, days, plural, travellers } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
@@ -159,7 +159,7 @@ function faresDialog() {
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
         : h('p', { class: 'meta', text: `No other fares saved for ${t.country} yet.` }),
-    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Got a Plan'}; the fares appear here as Claude saves them.` }) : null,
+    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Got a Plan'}; the fares appear here as Claude saves them. ${CHAT_NOTE}` }) : null,
   ], [
     D.flights.own === false ? null : h('button', { disabled: D.scanning, onclick: scanSame }, D.scanning ? 'Looking…' : 'Other fares, same dates'),
     h('button', { class: 'ghost', onclick: askClaude }, icon(MessageSquare), 'Ask Claude'),
