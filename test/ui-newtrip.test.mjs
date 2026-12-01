@@ -298,6 +298,24 @@ test('a new trip starts from the traveller\'s words; Claude fills it and the pla
   await p.close();
 });
 
+test('a message Claude never receives leaves no spinner: the words button comes back', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Two weeks in Peru');
+  await p.evaluate(() => { window.__failMessages = true; });
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.locator('#words').waitFor();
+  await p.waitForFunction(() => window.__messages.length > 0);
+  const go = f.locator('#words-go');
+  await go.waitFor();
+  for (let i = 0; i < 100 && !(await go.isEnabled()); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(await go.isEnabled(), 'the button can be pressed again');
+  assert.match(await go.textContent(), /Plan it with Claude/);
+  assert.equal(await f.locator('.note.busy').count(), 0, 'no "Claude is on it" note stays');
+  await p.close();
+});
+
 test('the countries ticked to compare can be cleared at once', { skip }, async () => {
   await client.callTool({ name: 'plan_new_trip', arguments: { compare: ['Vietnam', 'Thailand', 'Japan'], step: 'where', way: 'when' } });
   const p = await openHost('plan_new_trip', {});

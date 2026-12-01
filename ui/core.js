@@ -101,14 +101,18 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '';
   waiting[key] = true;
   render();
-  await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => showError(e.message || String(e)));
-  if (!(poll && done) && !answer) return;
+  // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
+  let sent = true;
+  await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
+  if (!sent) { delete waiting[key]; render(); return; }
+  if (!(poll && done) && !answer) { delete waiting[key]; render(); return; }
   let n = 0;
   const timer = setInterval(async () => {
     n += 1;
     await Promise.all([poll ? poll(true) : null, answer ? loadAnswers(scope) : null]);
     const got = (answers[ak]?.at || '') > since, finished = !!done?.();
-    if (got || finished) delete waiting[key];
+    // After the last check the wait ends either way, so a Claude that never answers doesn't leave a spinner and a dead button
+    if (got || finished || n >= tries) delete waiting[key];
     if (finished || (got && !done) || n >= tries) { clearInterval(timer); if (finished) then?.(); }
     render();
   }, every);
