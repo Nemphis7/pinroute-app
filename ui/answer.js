@@ -1,7 +1,7 @@
 // Claude's answer to a question asked in the planner, shown where it was asked: the text Claude saved with show_answer,
 // its links, and a box to ask a follow-up, whose answer lands in the same place. Text goes through textContent only.
 import { MessageSquare, ExternalLink, Sparkles } from 'lucide';
-import { app, ask, answers, answerKey, waiting } from './core.js';
+import { app, ask, answers, answerKey, waiting, render } from './core.js';
 import { h, icon } from './dom.js';
 
 // "**bold**" inside a line
@@ -36,11 +36,12 @@ export function answerBlock(key, follow = {}) {
   const a = answers[answerKey(key)];
   if (!a) return null;
   const id = `reply-${answerKey(key).replace(/[^\w-]/g, '_')}`;
-  const send = () => {
+  const send = async () => {
     const t = (drafts[key] || '').trim();
     if (!t) return;
     drafts[key] = '';
-    ask(key, `${t} (A follow-up to my question in the Got a Plan planner.)`, follow);
+    // A message that did not get through gives the traveller their words back
+    if ((await ask(key, `${t} (A follow-up to my question in the Got a Plan planner.)`, follow)) === false) { drafts[key] = t; render(); }
   };
   return h('section', { class: 'answer', 'aria-label': 'Claude\'s answer' },
     h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Claude' }), a.at ? ` · ${when(a.at)}` : ''),

@@ -102,10 +102,12 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   waiting[key] = true;
   render();
   // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
+  // (a host that declines answers with isError rather than failing the call)
   let sent = true;
-  await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
-  if (!sent) { delete waiting[key]; render(); return; }
-  if (!(poll && done) && !answer) { delete waiting[key]; render(); return; }
+  const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
+  if (sent && res?.isError) { sent = false; showError('Claude did not get that message. Try again.'); }
+  if (!sent) { delete waiting[key]; render(); return false; }
+  if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
   let n = 0;
   const timer = setInterval(async () => {
     n += 1;

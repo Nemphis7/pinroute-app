@@ -25,7 +25,7 @@ window.startHost = async (mcpUrl, args, theme = 'light', opts = {}) => {
   const bridge = new AppBridge(client, { name: 'TestHost', version: '1.0.0' },
     { openLinks: {}, serverTools: {}, logging: {}, updateModelContext: { text: {} }, message: { text: {} } },
     { hostContext });
-  bridge.onmessage = async (p) => { window.__messages.push(p); if (window.__failMessages) throw new Error('The message was not sent'); return {}; };
+  bridge.onmessage = async (p) => { window.__messages.push(p); if (window.__failMessages) throw new Error('The message was not sent'); if (window.__refuseMessages) return { isError: true }; return {}; };
   bridge.onopenlink = async (p) => { window.__links.push(p.url); return {}; };
   bridge.onupdatemodelcontext = async (p) => { window.__context.push(p); return {}; };
   bridge.onrequestdisplaymode = async (p) => {

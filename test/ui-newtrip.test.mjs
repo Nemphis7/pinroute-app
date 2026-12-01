@@ -298,12 +298,12 @@ test('a new trip starts from the traveller\'s words; Claude fills it and the pla
   await p.close();
 });
 
-test('a message Claude never receives leaves no spinner: the words button comes back', { skip }, async () => {
+for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claude never receives (${flag}) leaves no spinner: the words button comes back`, { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Two weeks in Peru');
-  await p.evaluate(() => { window.__failMessages = true; });
+  await p.evaluate((fl) => { window[fl] = true; }, flag);
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
   await f.locator('#words').waitFor();
   await p.waitForFunction(() => window.__messages.length > 0);
