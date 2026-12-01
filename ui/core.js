@@ -98,6 +98,7 @@ const inPlanner = (k) => ` Put your full answer in the Got a Plan planner with s
 
 // own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
 export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {
+  const wasFull = isFull();
   const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '';
   waiting[key] = true;
   render();
@@ -107,6 +108,9 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
   if (sent && res?.isError) { sent = false; showError('Claude did not get that message. Try again.'); }
   if (!sent) { delete waiting[key]; render(); return false; }
+  // The host decides what the chat does when a message arrives (MCP Apps leaves that to it). If it dropped the planner out
+  // of full screen to show the chat, ask for full screen back; where it only covers the planner, this changes nothing.
+  if (wasFull && canFull() && !isFull()) app.requestDisplayMode({ mode: 'fullscreen' }).then((r) => { ui.ctx = { ...ui.ctx, displayMode: r?.mode || 'fullscreen' }; render(); }).catch(() => {});
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
   let n = 0;
   const timer = setInterval(async () => {
