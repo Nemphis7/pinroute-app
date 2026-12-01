@@ -1766,6 +1766,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (day && day < earliest()) return fail(`${day} has already passed.`);
       if (!search) {
         if (!label) return fail('Give a place name, or a trip_id and stop.');
+        if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} tour look-ups in Got a Plan. The count starts again at 00:00 UTC.`);
+        store.bumpUsage(owner, 'activities');
         const { more, partner } = await acts.withBookingLinks([], label, { env });
         return {
           content: [text(`Search tours and activities in ${label}: ${more.map((l) => `${l.site}: ${l.url}`).join(' · ')}`)],

@@ -70,7 +70,7 @@ export function picksSection(x) {
     !picks.length && !queue.length && !researching && t.state !== 'loading' ? h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h3', { text: `Things to do in ${x.place}` })),
       h('div', { class: 'empty-state' }, h('span', { class: 'kind-ic' }, icon(Sparkles)),
-        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.on ? ', and Got a Plan can find tours' : ''}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
+        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.search ? ', and Got a Plan can find tours' : ', and Got a Plan links to tour searches'}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
       h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null)) : null,
     researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,

@@ -34,7 +34,7 @@ Claude (the traveller's own plan)
 | `set_nights` / `mark_leg` | Nights at one stop (refused while it would move a flight the traveller booked; booked hotels and tours dropped from the route are named); a leg booked, with a note such as the confirmation number and the price paid | writes |
 | `save_activity` / `clear_activity` | A tour, ticket or activity planned or booked at a stop of a trip: its day and time, total price, link, booked and confirmation number; dated ones go in the calendar | writes / deletes |
 | `choose_flight` / `clear_flight` | Saves or removes the flight picked for a leg, such as a fare from `search_flights` or the new-trip draft | writes / deletes |
-| `search_flights` | Airline fares for one day or a return, cheapest first; no third-party search (the Amadeus tour search, popular or matching interests, budget, traveller type and day, with a daily limit, comes back with `AMADEUS_ENABLED=on`) | reads |
+| `search_flights` | Airline fares for one day or a return, cheapest first (demo data unless Amadeus is switched on); daily limit per person | reads |
 | `find_airports` | Airports by city, name or code, or within a distance of a point (with a map for the picker); works without signing in | reads |
 | `flight_link` | A link to compare and book a flight on Trip.com, as a partner link when Travelpayouts is set up | reads |
 | `hotel_link` | A Booking.com search for each stop's place and check-in/check-out dates, or for any place and dates; a partner link when Booking.com partner links are set up | reads |
@@ -105,7 +105,11 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
 | `DATA_DIR`, `HOST`, `ALLOWED_HOSTS`, `PORT` | Set by themselves on Railway. Elsewhere: `HOST=0.0.0.0`, your domain in `ALLOWED_HOSTS`, and `DATA_DIR` on a disk that persists. |
 
-## Your Amadeus key (switched off; needs `AMADEUS_ENABLED=on`)
+## Amadeus (switched off)
+
+Everything below about Amadeus applies only with `AMADEUS_ENABLED=on` and `AMADEUS_API_KEY` set; by default nothing here runs.
+
+### Your Amadeus key
 
 ```bash
 npm run check:amadeus            # one real search, BKK → FRA in 30 days; prints offers, never the key
@@ -168,7 +172,6 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 
 1. **New Project → Deploy from GitHub repo**, this repository. Railway installs, builds and starts it, and redeploys on every merge to `main`.
 2. **Variables:**
-   - `AMADEUS_API_KEY`;
    - `MCP_SECRET` until sign-in is on, then `AUTH_ISSUER`;
    - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).

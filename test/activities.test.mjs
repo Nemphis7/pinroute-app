@@ -121,6 +121,15 @@ test('with Amadeus switched off, even with a key set, nothing calls Amadeus and 
   await c2.close(); s2.server.close();
 });
 
+test('with Amadeus off the daily limit still covers the search links', async () => {
+  const s3 = await startServer(null, { AMADEUS_ENABLED: '', ACTIVITY_LIMIT_PER_DAY: '2' });
+  const c3 = await connect(s3.url);
+  await c3.callTool({ name: 'find_activities', arguments: { place: 'Hoi An' } });
+  await c3.callTool({ name: 'find_activities', arguments: { place: 'Hue' } });
+  assert.equal((await c3.callTool({ name: 'find_activities', arguments: { place: 'Hanoi' } })).isError, true);
+  await c3.close(); s3.server.close();
+});
+
 test('Viator shows only as a partner link: without a partner ID, or when the Links API leaves it plain, it is left out', async () => {
   const list = [{ title: 'Street food tour', bookingUrl: 'https://amadeus.test/x' }];
   const plain = await acts.withBookingLinks(list, 'Hoi An', { env: {} });

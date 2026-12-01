@@ -51,5 +51,5 @@ export async function searchFlights({ origin, destination, date, returnDate, adu
       demo: true,
     };
   }).sort((x, y) => x.total - y.total);
-  return { fares, note: 'Demo fares: made up to show the planner. Add an Amadeus key for live prices.', requestId: null };
+  return { fares, note: 'Demo fares: made up to show the planner, not real prices.', requestId: null };
 }
