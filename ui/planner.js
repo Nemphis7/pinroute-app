@@ -167,7 +167,7 @@ function renderTrip(L) {
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
   $('eyebrow').textContent = tripWhen();
-  $('sub').textContent = `${span(V.trip.start, V.trip.end)} · ${travellers(V.trip.adults, V.trip.children)} · ${nightsTxt(total)}`;
+  $('sub').replaceChildren(...[span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i) => [i ? ' · ' : '', h('span', { class: 'nw', text: x })]));   // each part stays on one line
   const st = $('status');
   // The card keeps to a few facts: the name, the dates, where the traveller is today, the next step and the nights
   st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
@@ -199,9 +199,9 @@ function renderTrip(L) {
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
   } else if (L !== 'card') {
     $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
-    const det = $('detail'), key = JSON.stringify(sel);
+    const det = $('detail'), key = JSON.stringify(sel && { ...sel, auto: undefined });
     det.replaceChildren(...detailView());
-    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
+    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
     // Phone full screen scrolls as one page: a stop or leg opens at its top, the route comes back where it was
     const scr = $('screen');
@@ -223,7 +223,8 @@ function startingPoint() {
   const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
   // A trip that starts from home by train or car opens on its first place to stay, not on home
   const first = V.stops.find((x) => x.nights > 0);
-  return { kind: 'stop', index: here ? here.index : first && V.stops.length > 1 ? first.index : 0 };
+  // `auto`: nobody picked this stop, so the map shows the whole route instead of zooming in on stop 1
+  return { kind: 'stop', index: here ? here.index : first && V.stops.length > 1 ? first.index : 0, auto: !here && V.stops.length > 1 };
 }
 
 // During the trip: where the traveller is today and the next hop
@@ -728,11 +729,14 @@ function detailView() {
 function stopDetail(x) {
   const where = [x.region, x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
+  // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
+  const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, number = V.stops.filter((s) => s.nights > 0 && s.index <= x.index).length;
+  const eyebrow = nights || V.stops.length < 2 ? `Stop ${nights ? number : x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` : first ? 'Arrival' : last ? 'Day you leave' : 'Passing through';
   return [
     h('div', { class: 'dhead stop-hero' },
       h('div', { class: 'sh-art' }, stopArt(x, 640, 240)), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
-        h('span', { class: 'eyebrow', text: `Stop ${x.index + 1} of ${V.stops.length}${first ? ' · start' : last ? ' · end' : ''}` }),
+        h('span', { class: 'eyebrow', text: eyebrow }),
         h('h2', { text: x.place }),
         h('p', { class: 'meta', text: x.nights ? `${day(x.arrive)} to ${day(x.depart)}` : `Arrive ${day(x.arrive)}` })),
       h('div', { class: 'stepper', role: 'group', 'aria-label': `Nights in ${x.place}` },
