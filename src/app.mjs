@@ -1054,8 +1054,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (a.adults) d.adults = a.adults;
       if (a.children) d.children = a.children;
       if (a.budget !== undefined) d.budget = Math.round(a.budget);
-      if (a.budget_currency) d.budgetCurrency = a.budget_currency.toUpperCase();
       if (homes) d.homes = [...new Set(homes)];
+      if (a.budget_currency) d.budgetCurrency = a.budget_currency.toUpperCase();
+      if (a.budget === 0) delete d.budgetCurrency;
+      else if (a.budget && !a.budget_currency) d.budgetCurrency = d.budgetCurrency || draftCurrency({}, airport(d.homes?.[0])?.country);
       if (a.regions) d.regions = a.regions;
       if (a.interests) d.interests = a.interests;
       if (cmp.ids) d.compare = cmp.ids;
@@ -1154,7 +1156,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const saved = dealsFor(draftOf().deals?.[d.id], { ...draftOf(), from: lo, until: hi });
     const out = depart || addDays(lo, 7), back = ret || addDays(out, Math.round((dr.minNights + dr.maxNights) / 2));
-    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults }, { env });
+    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults, ...(dr.budgetCurrency && { currency: dr.budgetCurrency }) }, { env });
     const lines = [`${why}${tp.configured(env) ? ', and Aviasales has no recent prices for these routes either' : ''}.`,
       saved.length ? `Fares already saved for ${d.name}:` : null, ...saved.slice(0, 3).map(dealLine),
       `Trip.com's search for ${froms[0]} → ${tos[0]}: ${link}`];

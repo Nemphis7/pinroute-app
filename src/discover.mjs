@@ -166,9 +166,10 @@ export const toEur = (n, cur) => (EUR_PER[String(cur || 'EUR').toUpperCase()] !=
 const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: 'CAD', Australia: 'AUD', 'New Zealand': 'NZD', Switzerland: 'CHF', Sweden: 'SEK', Norway: 'NOK',
   Denmark: 'DKK', Poland: 'PLN', 'Czech Republic': 'CZK', Czechia: 'CZK', Hungary: 'HUF', Romania: 'RON', Japan: 'JPY', China: 'CNY', 'Hong Kong': 'HKD', Singapore: 'SGD',
   Thailand: 'THB', India: 'INR', 'South Korea': 'KRW', Mexico: 'MXN', Brazil: 'BRL', 'South Africa': 'ZAR', 'United Arab Emirates': 'AED', Turkey: 'TRY' };
-export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || CURRENCY_OF[homeCountry] || 'EUR';
-// The draft's budget in euros, the unit the rough costs are in
-export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? draft.budget : 0);
+// A budget saved without a currency (before currencies were pinned) was in euros.
+export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || (draft?.budget ? 'EUR' : CURRENCY_OF[homeCountry] || 'EUR');
+// The draft's budget in euros, the unit the rough costs are in; 0 (no verdict) for a currency that is not priced
+export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? 0 : 0);
 export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
 // Nights away by the calendar: the day the flight leaves to the day the flight home leaves (14 → 30 June is 16 nights),
 // whatever time the flights leave or land. The traveller counts so, and so does every screen and message.

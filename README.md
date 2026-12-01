@@ -20,7 +20,7 @@ Claude (the traveller's own plan)
 | Tool | What it does | Data |
 | --- | --- | --- |
 | `open_planner` | The start screen, or a trip (the MCP App screen) | reads |
-| `plan_new_trip` | The new-trip planner; saves free dates, length, travellers (adults and the children's ages), budget, airports, regions, interests, countries to compare, the traveller's wishes and a focus on part of a country (its airports are used for fares) | writes |
+| `plan_new_trip` | The new-trip planner; saves free dates, length, travellers (adults and the children's ages), budget (in the traveller's own currency, `budget_currency` to name another), airports, regions, interests (city, culture, nature, beach, hiking, food), countries to compare, the traveller's wishes and a focus on part of a country (its airports are used for fares) | writes |
 | `scan_flight_deals` | Return fares to a country: recent prices across the window or by month (Travelpayouts), or live fares (Amadeus) including one pair of dates across several departure and arrival airports; keeps the cheapest | writes |
 | `country_weather` | A country's weather in each month: day and night temperatures, rain, sunshine and, for beach countries, the sea; ten-year averages from Open-Meteo (free, no key), kept 60 days. The Best time step shows it as a chart | reads |
 | `save_flight_deals` | Keeps fares Claude found with any flight search, per country, up to 40 at a time (a fare carries its adults and children, so per person is over everyone it covers); each source keeps its best fares so the planner can compare the sites side by side. `sites` records how each flight-search connector's search went (searched, no fares, not connected, failed) | writes |

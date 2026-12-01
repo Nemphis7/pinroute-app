@@ -146,5 +146,6 @@ test('between Hawaii\'s islands the hop is a flight, not a ferry', () => {
   const stop = (lat, lon, iata) => ({ lat, lon, iata, island: true });
   assert.equal(hopMode(stop(21.32, -157.93, 'HNL'), stop(20.9, -156.43, 'OGG'), 169), 'flight');
   assert.equal(hopMode(stop(20.9, -156.43, 'OGG'), stop(22.0, -159.34, 'LIH'), 343), 'flight');
+  assert.equal(hopMode(stop(21.32, -157.93, 'HNL'), stop(20.76, -155.99, null), 200), 'flight', 'Hana is on Maui');
   assert.equal(hopMode(stop(21.32, -157.93, 'HNL'), stop(21.6, -158.1, 'HNL'), 40), 'road', 'two places on Oahu: a drive');
 });

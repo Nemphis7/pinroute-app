@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow } from './core.js';
 import { answerBlock } from './answer.js';
@@ -601,8 +601,9 @@ async function compareRoutes(d, x, m) {
 // opens the site it was found on; planning the country with it is the second button.
 function fareCard(d, x, { lead = false, cheapest = false, picked = false, place = false } = {}) {
   const dl = dealLabel(dealRatio(x));
-  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: x.price }) : null;
-  const bf = cost && budgetFit(cost, budgetEur(N.d, home()?.country));
+  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: toEur(x.price, x.currency) ?? x.price }) : null;
+  const priced = toEur(1, x.currency) != null;
+  const bf = cost && priced && budgetFit(cost, budgetEur(N.d, home()?.country));
   const site = siteOf(x.source), book = bookOn(x);
   return h('article', { class: `fare-card${lead ? ' fc-lead' : ''}${cheapest ? ' fc-win' : ''}${picked ? ' fc-picked' : ''}${x.fits ? '' : ' outside'}`, 'data-deal': x.id },
     h('header', { class: 'fc-head' }, siteMark(site, x.source), h('span', { class: 'fc-site', text: x.source }),
