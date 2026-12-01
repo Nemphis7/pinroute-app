@@ -159,7 +159,7 @@ function faresDialog() {
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
         : h('p', { class: 'meta', text: `No other fares saved for ${t.country} yet.` }),
-    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Got a Plan'}; the fares appear here as Claude saves them.` }) : null,
+    waiting.fares && D.kind === 'fares' ? h('p', { class: 'note', text: `Claude is searching ${D.flights.own === false ? 'your flight sites' : 'with Got a Plan'}; the fares appear here as Claude saves them.${D.flights.own === false ? ' The chat opens over the planner while it works; close it to come back.' : ''}` }) : null,
   ], [
     D.flights.own === false ? null : h('button', { disabled: D.scanning, onclick: scanSame }, D.scanning ? 'Looking…' : 'Other fares, same dates'),
     h('button', { class: 'ghost', onclick: askClaude }, icon(MessageSquare), 'Ask Claude'),

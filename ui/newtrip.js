@@ -479,7 +479,7 @@ function results(rows, scanning) {
   return h('section', { class: 'results', 'aria-label': 'Fares found' },
     h('header', { class: 'res-head' },
       h('h3', { text: list.length ? `${plural(list.length, 'fare')}${sites.size ? ` from ${plural(sites.size, 'site')}` : ''}` : 'Fares' }),
-      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}` : 'Checking fares' }) : null),
+      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}. The chat opens over the planner while it works; close it to come back.` : 'Checking fares' }) : null),
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
