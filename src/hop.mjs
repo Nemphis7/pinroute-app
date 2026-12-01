@@ -57,6 +57,7 @@ const BOAT_ONLY = [
   [4.2, 118.5, 4.35, 118.7],
 ];
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
+export const onBigIsland = (p) => bigIsland(p) >= 0;
 const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
 // Hawaii's islands are one hop apart by plane and have no ferry between them
