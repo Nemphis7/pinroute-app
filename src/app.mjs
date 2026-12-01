@@ -11,7 +11,7 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } fr
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, dealPP, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, dealPP, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -358,7 +358,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       children: AGES.optional().describe('The ages of the children travelling, one each (they are not counted in adults)'),
       home_airport: IATA.optional().describe('Where the traveller flies from and back to. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights'),
       stops: z.array(stopSchema).min(1).max(20),
-      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
+      budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
     },
     annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false },
@@ -388,7 +388,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       stops: z.array(stopSchema).min(1).max(20).optional(),
       route_done: z.boolean().optional().describe('The route is settled as it is, for example one city for a weekend: the planner stops asking for route options'),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
-      budget: z.number().min(0).max(1e6).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
+      budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
       self_drive: z.boolean().optional().describe('True when the traveller drives themselves (own or rental car): the trip\'s road legs are drives they make, with a drive time, and nothing to book'),
     },
@@ -912,13 +912,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
-      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget,
+      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
         homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null,
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
       usedHomes: usedHomes(dr),
       nearbyHomes: nearbyHomes(dr),
-      top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, dr.budget)?.[1] || null })),
+      top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, budgetEur(dr, homes[0]?.country))?.[1] || null })),
       deals,
       monthly: monthlyFares(dr),
       windows: Object.fromEntries(Object.entries(dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
@@ -933,7 +933,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
       line,
-      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${dr.minNights}–${dr.maxNights} nights, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${eur(dr.budget)}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
+      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${dr.minNights}–${dr.maxNights} nights, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
       ...Object.entries(dr.focus || {}).flatMap(([id, f]) => [`Focus for ${name(id)}: ${f.area} (fares to ${f.airports.join(', ')}).`, nearbyLine(f)]),
@@ -979,10 +979,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     max_nights: z.number().int().min(1).max(60).optional(),
     adults: z.number().int().min(1).max(9).optional(),
     children: AGES.optional().describe('The ages of the children travelling, one each'),
-    budget: z.number().min(0).max(1e6).optional().describe('Budget for the whole trip in euros, all travellers, flights included; 0 for none'),
+    budget: z.number().min(0).max(1e9).optional().describe('Budget for the whole trip, all travellers, flights included, in budget_currency; 0 for none'),
+    budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
     home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. Left out when they didn\'t say, the planner asks them'),
     regions: z.array(z.enum(REGIONS)).max(12).optional(),
-    interests: z.array(z.enum(INTERESTS)).max(4).optional(),
+    interests: z.array(z.enum(INTERESTS)).max(6).optional(),
     compare: z.array(z.string().min(2).max(60)).max(8).optional().describe('Countries to compare flights for'),
     country: z.string().min(2).max(60).optional().describe('The country, when the traveller knows where to go'),
     reset: z.boolean().optional().describe('Start a new draft: nothing of the old one is kept but the flight sites picked; the departure airports and travellers are asked again unless given in the same call'),
@@ -1053,6 +1054,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (a.adults) d.adults = a.adults;
       if (a.children) d.children = a.children;
       if (a.budget !== undefined) d.budget = Math.round(a.budget);
+      if (a.budget_currency) d.budgetCurrency = a.budget_currency.toUpperCase();
       if (homes) d.homes = [...new Set(homes)];
       if (a.regions) d.regions = a.regions;
       if (a.interests) d.interests = a.interests;
@@ -1511,7 +1513,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const fit = fitToFare({ stops: [], choices: {}, adults: dr.adults, ...(dr.children?.length && { children: dr.children }) }, x);
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: 'EUR' } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
@@ -1680,7 +1682,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: 'EUR' } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`);

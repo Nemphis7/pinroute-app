@@ -59,8 +59,12 @@ const BOAT_ONLY = [
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
+// Hawaii's islands are one hop apart by plane and have no ferry between them
+const HAWAII = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -156], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7]];
+const hawaiiIsland = (p) => (has(p) ? HAWAII.findIndex((b) => inBox(p, b)) : -1);
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return a.iata && b.iata && a.iata !== b.iata ? 'flight' : 'ferry';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
   const rail = railArea(a);

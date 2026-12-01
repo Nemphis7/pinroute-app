@@ -46,3 +46,22 @@ test('a trip with no budget offers the currency most of it is priced in, euros o
   assert.equal(tripBudget({ legs: [leg('USD', 10), leg('EUR', 5)] }).currency, 'EUR');
   assert.equal(tripBudget({}).currency, 'EUR');
 });
+
+test('the new-trip budget is in the currency of the country the traveller flies from, or the one they name', async () => {
+  const { draftCurrency, budgetEur, rankDests } = await import('../src/discover.mjs');
+  const { airport } = await import('../src/geo.mjs');
+  assert.equal(draftCurrency({}, 'United States'), 'USD');
+  assert.equal(draftCurrency({}, 'United Kingdom'), 'GBP');
+  assert.equal(draftCurrency({}, 'Germany'), 'EUR');
+  assert.equal(draftCurrency({ budgetCurrency: 'CHF' }, 'Germany'), 'CHF', 'a named currency wins');
+  assert.ok(Math.abs(budgetEur({ budget: 1000, budgetCurrency: 'GBP' }) - 1170) < 1);
+  // 6,000 of a small currency is a tiny budget, 6,000 euros is not: the ranking sees the difference
+  const draft = { from: '2027-03-01', until: '2027-03-22', minNights: 9, maxNights: 12, adults: 2, regions: [], interests: [] };
+  const jp = airport('NRT'), score = (d) => rankDests(d, jp).find((r) => r.d.name === 'Thailand').score;
+  assert.ok(score({ ...draft, budget: 6000, budgetCurrency: 'JPY' }) < score({ ...draft, budget: 6000, budgetCurrency: 'EUR' }));
+  const r = await call('plan_new_trip', { way: 'where', free_from: '2027-03-01', free_until: '2027-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['JFK'], budget: 5000 });
+  assert.equal(r.structuredContent.draft.budgetCurrency, 'USD');
+  assert.match(r.content[0].text, /budget \$5,000|budget US\$5,000/);
+  const r2 = await call('plan_new_trip', { budget: 5000, budget_currency: 'cad' });
+  assert.equal(r2.structuredContent.draft.budgetCurrency, 'CAD');
+});

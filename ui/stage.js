@@ -9,7 +9,7 @@ import { scene, kindOf } from './scene.js';
 
 const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null };
 // A ferry or road leg moves as the ride chosen for it: a bus, a train, a boat
-const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, combined: Bus, train: TrainFront, taxi: CarTaxiFront, drive: Car };
+const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, combined: Bus, train: TrainFront, taxi: CarTaxiFront, drive: Car, flight: Plane };
 const rideOf = (l) => (l.mode !== 'flight' && l.chosen?.ride) || l.mode;
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -275,7 +275,7 @@ function stopPlay() {
   mark();
   flyTo(boxFor(S.o.sel), 1000);
 }
-const RIDE_WORD = { ferry: 'ferry', speedboat: 'speedboat', bus: 'bus', minivan: 'minivan', combined: 'bus and ferry', train: 'train', taxi: 'private transfer', drive: 'car' };
+const RIDE_WORD = { ferry: 'ferry', speedboat: 'speedboat', bus: 'bus', minivan: 'minivan', combined: 'bus and ferry', train: 'train', taxi: 'private transfer', drive: 'car', flight: 'small plane' };
 // How the traveller got here: "By ferry · 09:00–10:30" when a ride is chosen for the leg in
 function arrival(leg) {
   if (!leg || !leg.chosen) return null;

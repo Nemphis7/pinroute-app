@@ -9,8 +9,8 @@ export const REGIONS = DATA.regions;
 export const DESTS = DATA.dests;
 // A trip this many nights or fewer is one base: no route to plan between its flights
 export const SHORT_TRIP_NIGHTS = 4;
-export const INTERESTS = ['city', 'culture', 'nature', 'beach'];
-export const INTEREST_NAME = { city: 'Cities', culture: 'Culture', nature: 'Nature', beach: 'Beaches' };
+export const INTERESTS = ['city', 'culture', 'nature', 'beach', 'hiking', 'food'];
+export const INTEREST_NAME = { city: 'Cities', culture: 'Culture', nature: 'Nature', beach: 'Beaches', hiking: 'Hiking', food: 'Food' };
 export const LENGTHS = [[5, 8, 'About a week'], [9, 12, '10 days or so'], [13, 16, 'About two weeks'], [18, 23, 'Three weeks']];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const MON = MONTHS.map((m) => m.slice(0, 3));
@@ -142,7 +142,8 @@ export function scoreDest(d, draft, home) {
   }
   const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;
-  if (draft.budget && cost.total != null && cost.total > draft.budget) money = Math.min(0.35, (0.35 * (cost.total - draft.budget)) / draft.budget + 0.1);
+  const budget = budgetEur(draft, home?.country);
+  if (budget && cost.total != null && cost.total > budget) money = Math.min(0.35, (0.35 * (cost.total - budget)) / budget + 0.1);
   return { d, fit, dist, hours, cost, score: fit * 0.7 + tagFit * 0.3 - travel - money };
 }
 const COUNTRY_ALIAS = { 'Czech Republic': 'Czechia' };   // the airport list's name for a country, where it differs from ours
@@ -160,6 +161,14 @@ export const dealPP = (x) => x.price / dealHeads(x);
 // mixed currencies, never shown as a price. A currency not listed is not converted (null).
 const EUR_PER = { EUR: 1, GBP: 1.17, USD: 0.92, CAD: 0.67, AUD: 0.6, NZD: 0.55, CHF: 1.05, SEK: 0.09, NOK: 0.087, DKK: 0.134, PLN: 0.23, CZK: 0.04, HUF: 0.0026, RON: 0.2, JPY: 0.0062, CNY: 0.128, HKD: 0.118, SGD: 0.69, THB: 0.027, INR: 0.011, KRW: 0.00068, MXN: 0.05, BRL: 0.17, ZAR: 0.05, AED: 0.25, TRY: 0.027 };
 export const toEur = (n, cur) => (EUR_PER[String(cur || 'EUR').toUpperCase()] != null ? n * EUR_PER[String(cur || 'EUR').toUpperCase()] : null);
+// The currency a traveller most likely thinks in, from the country of the airport they fly from: only currencies priced above,
+// else euros. The draft's budget is in it unless the traveller (or Claude) names another.
+const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: 'CAD', Australia: 'AUD', 'New Zealand': 'NZD', Switzerland: 'CHF', Sweden: 'SEK', Norway: 'NOK',
+  Denmark: 'DKK', Poland: 'PLN', 'Czech Republic': 'CZK', Czechia: 'CZK', Hungary: 'HUF', Romania: 'RON', Japan: 'JPY', China: 'CNY', 'Hong Kong': 'HKD', Singapore: 'SGD',
+  Thailand: 'THB', India: 'INR', 'South Korea': 'KRW', Mexico: 'MXN', Brazil: 'BRL', 'South Africa': 'ZAR', 'United Arab Emirates': 'AED', Turkey: 'TRY' };
+export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || CURRENCY_OF[homeCountry] || 'EUR';
+// The draft's budget in euros, the unit the rough costs are in
+export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? draft.budget : 0);
 export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
 // Nights away by the calendar: the day the flight leaves to the day the flight home leaves (14 → 30 June is 16 nights),
 // whatever time the flights leave or land. The traveller counts so, and so does every screen and message.
