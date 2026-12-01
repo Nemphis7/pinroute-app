@@ -1,42 +1,42 @@
 {
   "392": [
-    { "id": "classic", "name": "Tokyo, Kyoto and Osaka", "why": "The classic first trip: Tokyo's cities, a day under Mount Fuji, Kyoto's temples, Osaka's food, all by bullet train.", "scene": "city", "sky": "golden",
-      "stops": [["Tokyo", 35.681, 139.767, "HND", 4, "c"], ["Hakone", 35.232, 139.107, "HND", 1.5, ""], ["Kyoto", 35.012, 135.768, "KIX", 4, "c"], ["Osaka", 34.694, 135.502, "KIX", 2.5, ""], ["Hiroshima", 34.385, 132.455, "HIJ", 2, ""]] },
-    { "id": "alps", "name": "Japan's Alps and old towns", "why": "Mountain towns and a samurai coast between Tokyo and Kyoto: slower, greener and quieter than the classic loop.", "scene": "nature", "sky": "morning",
+    {"id": "classic", "name": "Tokyo, Kyoto and Osaka", "why": "The classic first trip: Tokyo's cities, a day under Mount Fuji, Kyoto's temples, Osaka's food, all by bullet train.", "scene": "city", "sky": "golden",
+      "stops": [["Tokyo", 35.681, 139.767, "HND", 4, "kc"], ["Hakone", 35.232, 139.107, "HND", 1.5, ""], ["Kyoto", 35.012, 135.768, "KIX", 4, "kc"], ["Osaka", 34.694, 135.502, "KIX", 2.5, ""], ["Hiroshima", 34.385, 132.455, "HIJ", 2, ""]] },
+    {"id": "alps", "name": "Japan's Alps and old towns", "why": "Mountain towns and a samurai coast between Tokyo and Kyoto: slower, greener and quieter than the classic loop.", "scene": "nature", "sky": "morning",
       "stops": [["Tokyo", 35.681, 139.767, "HND", 3, "c"], ["Matsumoto", 36.238, 137.972, null, 1.5, ""], ["Takayama", 36.146, 137.252, "TOY", 2, "kc"], ["Kanazawa", 36.561, 136.656, "KMQ", 2, "kc"], ["Kyoto", 35.012, 135.768, "KIX", 3.5, "c"], ["Osaka", 34.694, 135.502, "KIX", 1.5, ""]] },
-    { "id": "west", "name": "Art islands and the south-west", "why": "Osaka's food, the art island of Naoshima, Hiroshima and Fukuoka's street stalls: a food-and-art route with fewer crowds.", "scene": "island", "sky": "tropic",
-      "stops": [["Osaka", 34.694, 135.502, "KIX", 3, "c"], ["Naoshima", 34.46, 133.995, "TAK", 1.5, "kci"], ["Hiroshima", 34.385, 132.455, "HIJ", 2.5, "c"], ["Fukuoka", 33.59, 130.402, "FUK", 3, "c"]] }
+    {"id": "west", "name": "Art islands and the south-west", "why": "Osaka's food, the art island of Naoshima, Hiroshima and Fukuoka's street stalls: a food-and-art route with fewer crowds.", "scene": "island", "sky": "tropic",
+      "stops": [["Osaka", 34.694, 135.502, "KIX", 3, "c"], ["Naoshima", 34.46, 133.995, "TAK", 1.5, "kci"], ["Hiroshima", 34.385, 132.455, "HIJ", 2.5, "kc"], ["Fukuoka", 33.59, 130.402, "FUK", 3, "c"]] }
   ],
   "380": [
-    { "id": "classic", "name": "Rome, Florence and Venice", "why": "The great Italian cities in a line, with Naples and its pizza to start: the classic first trip, all by fast train.", "scene": "city", "sky": "golden",
-      "stops": [["Naples", 40.852, 14.268, "NAP", 1.5, ""], ["Rome", 41.903, 12.496, "FCO", 4, "c"], ["Florence", 43.769, 11.256, "FLR", 3.5, "c"], ["Venice", 45.44, 12.335, "VCE", 3, "c"]] },
-    { "id": "north", "name": "Lakes, Cinque Terre and Tuscany", "why": "Lake Como, the Ligurian coast and Tuscan hill towns down to Rome: a slower, greener north-to-south route.", "scene": "nature", "sky": "morning",
-      "stops": [["Milan", 45.464, 9.19, "MXP", 1.5, ""], ["Lake Como", 46.01, 9.28, "MXP", 2, "kc"], ["Cinque Terre", 44.14, 9.65, "PSA", 2.5, "kc"], ["Florence", 43.769, 11.256, "FLR", 3, "c"], ["Siena", 43.318, 11.331, "FLR", 2, ""], ["Rome", 41.903, 12.496, "FCO", 3.5, "c"]] },
-    { "id": "south", "name": "Naples, Amalfi and Sicily", "why": "Pizza, the Amalfi coast and a week of Sicily's baroque towns and beaches: the warm south, best in spring and autumn.", "scene": "beach", "sky": "golden",
+    {"id": "classic", "name": "Rome, Florence and Venice", "why": "The great Italian cities in a line, with Naples and its pizza to start: the classic first trip, all by fast train.", "scene": "city", "sky": "golden",
+      "stops": [["Naples", 40.852, 14.268, "NAP", 1.5, ""], ["Rome", 41.903, 12.496, "FCO", 4, "kc"], ["Florence", 43.769, 11.256, "FLR", 3.5, "kc"], ["Venice", 45.44, 12.335, "VCE", 3, "kc"]] },
+    {"id": "north", "name": "Lakes, Cinque Terre and Tuscany", "why": "Lake Como, the Ligurian coast and Tuscan hill towns down to Rome: a slower, greener north-to-south route.", "scene": "nature", "sky": "morning",
+      "stops": [["Milan", 45.464, 9.19, "MXP", 1.5, ""], ["Lake Como", 46.01, 9.28, "MXP", 2, "c"], ["Cinque Terre", 44.14, 9.65, "PSA", 2.5, "kc"], ["Florence", 43.769, 11.256, "FLR", 3, "kc"], ["Siena", 43.318, 11.331, "FLR", 2, ""], ["Rome", 41.903, 12.496, "FCO", 3.5, "c"]] },
+    {"id": "south", "name": "Naples, Amalfi and Sicily", "why": "Pizza, the Amalfi coast and a week of Sicily's baroque towns and beaches: the warm south, best in spring and autumn.", "scene": "beach", "sky": "golden",
       "stops": [["Naples", 40.852, 14.268, "NAP", 2.5, "c"], ["Amalfi Coast", 40.634, 14.603, "NAP", 3, "kc"], ["Palermo", 38.116, 13.361, "PMO", 3, "kci"], ["Taormina", 37.853, 15.288, "CTA", 2, "i"], ["Syracuse", 37.075, 15.287, "CTA", 2.5, "ci"]] }
   ],
   "300": [
-    { "id": "classic", "name": "Athens and the Cyclades", "why": "Athens first, then Mykonos and Santorini by ferry: the classic island hop, best between May and early October.", "scene": "island", "sky": "tropic",
-      "stops": [["Athens", 37.984, 23.728, "ATH", 3, "c"], ["Mykonos", 37.446, 25.329, "JMK", 2.5, "ci", [1, 2, 3, 12]], ["Santorini", 36.393, 25.461, "JTR", 3.5, "kci", [1, 2, 3, 12]]] },
-    { "id": "mainland", "name": "Peloponnese and Delphi by car", "why": "Ancient sites, castles and quiet beaches on the mainland, with no ferries: good in any season, best in spring and autumn.", "scene": "nature", "sky": "morning",
+    {"id": "classic", "name": "Athens and the Cyclades", "why": "Athens first, then Mykonos and Santorini by ferry: the classic island hop, best between May and early October.", "scene": "island", "sky": "tropic",
+      "stops": [["Athens", 37.984, 23.728, "ATH", 3, "c"], ["Mykonos", 37.446, 25.329, "JMK", 2.5, "kci", [1, 2, 3, 12]], ["Santorini", 36.393, 25.461, "JTR", 3.5, "kci", [1, 2, 3, 12]]] },
+    {"id": "mainland", "name": "Peloponnese and Delphi by car", "why": "Ancient sites, castles and quiet beaches on the mainland, with no ferries: good in any season, best in spring and autumn.", "scene": "nature", "sky": "morning",
       "stops": [["Athens", 37.984, 23.728, "ATH", 2.5, "c"], ["Nafplio", 37.568, 22.806, "ATH", 2, "kc"], ["Monemvasia", 36.687, 23.04, "KLX", 2, ""], ["Olympia", 37.638, 21.63, "GPA", 1.5, "c"], ["Delphi", 38.482, 22.501, "ATH", 1.5, "kc"]] },
-    { "id": "crete", "name": "Crete, slowly", "why": "One big island driven end to end: Venetian Chania, Rethymno and Heraklion's Knossos, with gorges and beaches between.", "scene": "beach", "sky": "golden",
-      "stops": [["Chania", 35.514, 24.018, "CHQ", 4, "kci"], ["Rethymno", 35.369, 24.47, "HER", 2, "i"], ["Heraklion", 35.339, 25.134, "HER", 3, "ci"], ["Agios Nikolaos", 35.19, 25.716, "HER", 2.5, "i"]] }
+    {"id": "crete", "name": "Crete, slowly", "why": "One big island driven end to end: Venetian Chania, Rethymno and Heraklion's Knossos, with gorges and beaches between.", "scene": "beach", "sky": "golden",
+      "stops": [["Chania", 35.514, 24.018, "CHQ", 4, "kci"], ["Rethymno", 35.369, 24.47, "CHQ", 2, "i"], ["Heraklion", 35.339, 25.134, "HER", 3, "kci"], ["Agios Nikolaos", 35.19, 25.716, "HER", 2.5, "i"]] }
   ],
   "604": [
-    { "id": "classic", "name": "Lima, Cusco and Machu Picchu", "why": "The classic: Lima's food, then the Sacred Valley first so the altitude comes gently, Machu Picchu by train and Cusco last.", "scene": "nature", "sky": "morning",
-      "stops": [["Lima", -12.046, -77.043, "LIM", 2, "c"], ["Sacred Valley", -13.26, -72.263, "CUZ", 2.5, "kc"], ["Aguas Calientes", -13.155, -72.525, "CUZ", 1, "kc"], ["Cusco", -13.532, -71.967, "CUZ", 3, "c"]] },
-    { "id": "south", "name": "Arequipa, Colca and Lake Titicaca", "why": "The south: a white-stone city, the condors of Colca Canyon, Lake Titicaca's islands and Cusco, with the highest nights late in the trip.", "scene": "nature", "sky": "dusk",
-      "stops": [["Lima", -12.046, -77.043, "LIM", 1.5, ""], ["Arequipa", -16.409, -71.537, "AQP", 2.5, "kc"], ["Colca Canyon", -15.64, -71.6, "AQP", 2, "kc", [1, 2, 12]], ["Puno", -15.84, -70.02, "JUL", 2, "c"], ["Cusco", -13.532, -71.967, "CUZ", 3, "c"]] },
-    { "id": "amazon", "name": "Machu Picchu and the Amazon", "why": "Cusco and Machu Picchu, then a few nights in the Tambopata rainforest lodges: Andes and jungle in one trip.", "scene": "island", "sky": "tropic",
-      "stops": [["Lima", -12.046, -77.043, "LIM", 1.5, ""], ["Cusco", -13.532, -71.967, "CUZ", 3, "c"], ["Aguas Calientes", -13.155, -72.525, "CUZ", 1, "kc"], ["Puerto Maldonado", -12.593, -69.189, "PEM", 3, "kc"]] }
+    {"id": "classic", "name": "Lima, Cusco and Machu Picchu", "why": "The classic: Lima's food, then the Sacred Valley first so the altitude comes gently, Machu Picchu by train and Cusco last.", "scene": "nature", "sky": "morning",
+      "stops": [["Lima", -12.046, -77.043, "LIM", 2, ""], ["Sacred Valley", -13.26, -72.263, "CUZ", 2.5, "kc"], ["Aguas Calientes", -13.155, -72.525, "CUZ", 1, "kc"], ["Cusco", -13.532, -71.967, "CUZ", 3, "c"]] },
+    {"id": "south", "name": "Arequipa, Colca and Lake Titicaca", "why": "The south: a white-stone city, the condors of Colca Canyon, Lake Titicaca's islands and Cusco, with the highest nights late in the trip.", "scene": "nature", "sky": "dusk",
+      "stops": [["Lima", -12.046, -77.043, "LIM", 1.5, ""], ["Arequipa", -16.409, -71.537, "AQP", 2.5, "kc"], ["Colca Canyon", -15.64, -71.6, "AQP", 2, "c", [1, 2, 12]], ["Puno", -15.84, -70.02, "JUL", 2, "kc"], ["Cusco", -13.532, -71.967, "CUZ", 3, "c"]] },
+    {"id": "amazon", "name": "Machu Picchu and the Amazon", "why": "Cusco and Machu Picchu, then a few nights in the Tambopata rainforest lodges: Andes and jungle in one trip.", "scene": "nature", "sky": "tropic",
+      "stops": [["Lima", -12.046, -77.043, "LIM", 1.5, ""], ["Aguas Calientes", -13.155, -72.525, "CUZ", 1, "kc"], ["Cusco", -13.532, -71.967, "CUZ", 2.5, "c"], ["Puerto Maldonado", -12.593, -69.189, "PEM", 3, "kc"]] }
   ],
   "764": [
-    { "id": "classic", "name": "Bangkok, Chiang Mai and the Andaman coast", "why": "Temples and street food in Bangkok, the old north, then beaches and islands on the Andaman coast: best November to April.", "scene": "island", "sky": "tropic",
-      "stops": [["Bangkok", 13.7563, 100.5018, "BKK", 3, "c"], ["Chiang Mai", 18.7883, 98.9853, "CNX", 3, "kc"], ["Ao Nang", 8.032, 98.823, "KBV", 2.5, "kc"], ["Koh Phi Phi", 7.7407, 98.7784, "KBV", 2, "ki"]] },
-    { "id": "gulf", "name": "Bangkok and the Gulf islands", "why": "Bangkok, then Koh Samui, Koh Phangan and Koh Tao: the islands that are at their best when the Andaman coast is wet, May to September.", "scene": "beach", "sky": "golden",
-      "stops": [["Bangkok", 13.7563, 100.5018, "BKK", 3, "c"], ["Koh Samui", 9.512, 100.0136, "USM", 3, "kci"], ["Koh Phangan", 9.738, 100.013, "USM", 2.5, "i"], ["Koh Tao", 10.0956, 99.8404, "USM", 2.5, "kci"]] },
-    { "id": "north", "name": "The old north", "why": "Ayutthaya's ruins, Sukhothai, Chiang Mai, Pai and Chiang Rai: culture, mountains and markets, at its best November to February.", "scene": "nature", "sky": "morning",
+    {"id": "classic", "name": "Bangkok, Chiang Mai and the Andaman coast", "why": "Temples and street food in Bangkok, the old north, then beaches and islands on the Andaman coast: best November to April.", "scene": "island", "sky": "tropic",
+      "stops": [["Bangkok", 13.7563, 100.5018, "BKK", 3, "c"], ["Chiang Mai", 18.7883, 98.9853, "CNX", 3, "kc"], ["Ao Nang", 8.032, 98.823, "KBV", 2.5, "kc", [9, 10]], ["Koh Phi Phi", 7.7407, 98.7784, "KBV", 2, "i", [9, 10]]] },
+    {"id": "gulf", "name": "Bangkok and the Gulf islands", "why": "Bangkok, then Koh Samui, Koh Phangan and Koh Tao: the islands that are at their best when the Andaman coast is wet, May to September.", "scene": "beach", "sky": "golden",
+      "stops": [["Bangkok", 13.7563, 100.5018, "BKK", 3, "c"], ["Koh Samui", 9.512, 100.0136, "USM", 3, "kci", [10, 11, 12]], ["Koh Phangan", 9.738, 100.013, "USM", 2.5, "i", [10, 11, 12]], ["Koh Tao", 10.0956, 99.8404, "USM", 2.5, "kci", [10, 11, 12]]] },
+    {"id": "north", "name": "The old north", "why": "Ayutthaya's ruins, Sukhothai, Chiang Mai, Pai and Chiang Rai: culture, mountains and markets, at its best November to February.", "scene": "nature", "sky": "morning",
       "stops": [["Bangkok", 13.7563, 100.5018, "BKK", 2.5, "c"], ["Ayutthaya", 14.3532, 100.5689, "BKK", 1, ""], ["Sukhothai", 17.017, 99.704, "THS", 1.5, ""], ["Chiang Mai", 18.7883, 98.9853, "CNX", 3.5, "kc"], ["Pai", 19.3583, 98.4405, "CNX", 2, "", [9]], ["Chiang Rai", 19.9105, 99.8406, "CEI", 2, "kc"]] }
   ]
 }

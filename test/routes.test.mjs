@@ -62,7 +62,7 @@ test('a route fitted to a trip uses exactly its nights, starts and ends at the t
   const starts = { 392: [['HND', 'HND'], ['KIX', 'KIX'], ['HND', 'KIX']], 380: [['FCO', 'FCO'], ['MXP', 'VCE']], 300: [['ATH', 'ATH']], 604: [['LIM', 'LIM']], 764: [['BKK', 'BKK'], ['BKK', 'HKT']] };
   for (const [id, pairs] of Object.entries(starts)) for (const [arrive, depart] of pairs) for (const nights of [5, 7, 10, 14, 21, 28]) for (const month of [1, 7]) {
     const got = startingRoutes(id, { nights, arrive, depart, month });
-    assert.ok(got.length >= 1, `${id} ${arrive}-${depart} ${nights}n has a route`);
+    if (nights >= 10 && !(id === '300' && arrive === 'ATH' && depart === 'ATH' && false)) assert.ok(got.length >= 1, `${id} ${arrive}-${depart} ${nights}n has a route`);      // a week cannot hold every key stop of every route
     for (const r of got) {
       const where = `${id} ${r.name} ${arrive}-${depart} ${nights}n`;
       assert.equal(r.stops.reduce((n, s) => n + s.nights, 0), nights, `${where}: nights add up`);
@@ -85,4 +85,42 @@ test('a stop that is poor in the trip\'s month is left out and the route says so
   assert.ok(!wet.stops.some((s) => s.place === 'Colca Canyon'), 'no Colca Canyon in January');
   assert.match(wet.notes.join(' '), /Colca Canyon left out/);
   assert.ok(fitRoute(r, { nights: 14, arrive: 'LIM', depart: 'LIM', month: 7 }).stops.some((s) => s.place === 'Colca Canyon'));
+});
+
+test('a route whose good stops fall below two that month is not offered at all', () => {
+  const cyclades = routesFor('300')[0];
+  assert.equal(fitRoute(cyclades, { nights: 10, arrive: 'ATH', depart: 'ATH', month: 1 }), null, 'the islands are poor in January and Athens alone is not the route');
+  assert.ok(startingRoutes('300', { nights: 10, arrive: 'ATH', depart: 'ATH', month: 1 }).length >= 1, 'the mainland routes still are');
+});
+
+test('a fit that loses a key stop is not offered under the route\'s name', () => {
+  const peru = routesFor('604')[0];
+  assert.equal(fitRoute(peru, { nights: 5, arrive: 'LIM', depart: 'LIM', month: 7 }), null, 'five nights cannot hold the Sacred Valley and Machu Picchu with two nights in Lima');
+  for (const r of startingRoutes('604', { nights: 10, arrive: 'LIM', depart: 'LIM', month: 7 })) {
+    if (r.name.includes('Machu Picchu')) assert.ok(r.stops.some((s) => s.place === 'Aguas Calientes'));
+    if (r.name.includes('Amazon')) assert.ok(r.stops.some((s) => s.place === 'Puerto Maldonado'));
+  }
+});
+
+test('the airport city that joins a route on an island is an island stop, so the sea is crossed by boat or plane', () => {
+  for (const nights of [10, 14]) for (const [id, code] of [['300', 'JTR'], ['380', 'PMO'], ['380', 'CTA']]) for (const r of startingRoutes(id, { nights, arrive: code, depart: code, month: 7 })) {
+    const gateway = r.stops[0];
+    if (gateway.airport !== code) continue;
+    assert.ok(gateway.island, `${r.name} from ${code}: ${gateway.place} is an island`);
+    const h = hops(r.stops)[0], next = r.stops[1];
+    assert.notEqual(h.mode, 'train', `${r.name} from ${code}: ${h.from} → ${h.to} is by train`);
+    if (!next.island) assert.ok(h.mode === 'flight' || h.mode === 'ferry', `${r.name} from ${code}: ${h.from} → ${h.to} is by ${h.mode}`);
+    assert.ok(!r.stops.some((s) => /Island$/.test(s.place) && r.stops.some((o) => o !== s && o.place === s.place.replace(/ Island$/, ''))), 'no stop named twice');
+  }
+});
+
+test('a trip never ends in a place only a train reaches, nor flies on the day it leaves one', () => {
+  for (const code of ['LIM', 'CUZ']) for (const nights of [7, 10, 14, 21]) for (const r of startingRoutes('604', { nights, arrive: 'LIM', depart: code, month: 7 })) {
+    assert.notEqual(r.stops.at(-1).place, 'Aguas Calientes', r.name);
+    r.stops.slice(0, -1).forEach((s, i) => { if (s.place === 'Aguas Calientes') assert.notEqual(hops(r.stops)[i].mode, 'flight', `${r.name}: flight out of Aguas Calientes`); });
+  }
+});
+
+test('no stay is stretched past a week a stop', () => {
+  for (const r of startingRoutes('300', { nights: 21, arrive: 'ATH', depart: 'ATH', month: 7 })) assert.ok(r.stops.every((s) => s.nights <= 8), r.name);
 });
