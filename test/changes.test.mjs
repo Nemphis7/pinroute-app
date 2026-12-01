@@ -65,7 +65,7 @@ test('a ferry chosen before the dates moved shows as moved, and one tap keeps it
 test('the draft carries the cheapest fare of every month, off season too, the trip length first', async () => {
   await call('plan_new_trip', { country: 'Thailand', min_nights: 13, max_nights: 16, home_airports: ['FRA'], adults: 2, step: 'season', way: 'where', reset: true });
   const f = (depart, nights, price) => ({ from: 'FRA', to: 'BKK', depart, return: addDays(depart, nights), price, currency: 'EUR', adults: 2, airline: 'Thai Airways', stops: 0, source: 'Kiwi.com' });
-  const m = (n) => addDays(START, 30 * n).slice(0, 7);
+  const m = (n) => { const d = new Date(`${START.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };   // calendar months, so 30-day steps never skip or repeat one
   const deals = [];
   for (let n = 0; n < 9; n++) deals.push(f(`${m(n)}-10`, 14, 2000 - n * 100), f(`${m(n)}-12`, 14, 2100));
   deals.push(f(`${m(1)}-14`, 5, 400));                                   // cheaper, but a five-night trip

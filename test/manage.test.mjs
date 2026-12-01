@@ -77,3 +77,14 @@ test('starting over drops the airports, wishes and focus, and offers the airport
   assert.deepEqual([d.homes, d.wishes, d.focus, d.country], [[], '', {}, null]);
   assert.ok(v.usedHomes.some((a) => a.code === 'FRA'));
 });
+
+test('a one-stop, one-night trip is listed as "1 stop", not "1 stops"', async () => {
+  const made = await call('create_trip', { name: 'One night away', start: addDays(START, 40), adults: 1, stops: [{ place: 'Ao Nang', nights: 1 }] });
+  assert.ok(!made.isError, JSON.stringify(made.content));
+  const text = (await call('list_trips')).content[0].text;
+  assert.match(text, /One night away \([^)]*, 1 stop\): trp_/);
+  assert.doesNotMatch(text, /1 stops/);
+  const id = made.structuredContent.trip.id;
+  assert.match((await call('hotel_link', { trip_id: id, stop: 5 })).content[0].text, /has 1 stop, numbered 0 to 0/);
+  assert.match((await call('set_nights', { trip_id: id, stop: 5, nights: 1 })).content[0].text, /has 1 stop, numbered 0 to 0/);
+});
