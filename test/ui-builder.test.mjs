@@ -54,6 +54,10 @@ test('opens from the route: places to tap, the numbered stops and what each leg 
 
 test('tapping a place adds it where it fits best, draws its legs and saves the route', { skip }, async () => {
   await frame().locator('.bm .cand[aria-label="Add Koh Samui"]').press('Enter');
+  // A place with a card opens it first: a picture, why it is worth a stop, what to do there
+  await frame().locator('.bm-card .pc-do li').first().waitFor();
+  assert.match(await frame().locator('.bm-card .pc-why').textContent(), /\S/);
+  await frame().locator('.bm-card .pc-add').click();
   await frame().locator('.bl-stop', { hasText: 'Koh Samui' }).waitFor();
   assert.equal(await frame().locator('.bm .bleg').count(), 8);
   await saved(`${START} > Koh Samui:2 > Bangkok:0`);

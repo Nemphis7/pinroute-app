@@ -8,6 +8,7 @@ import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Searc
 import { call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
+import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
 
 const B = { on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
@@ -278,7 +279,8 @@ export function builderMapEl() {
   B.tip = h('div', { class: 'bm-tip', 'aria-live': 'polite' });
   B.el = h('aside', { class: 'aside-map stage bm', 'aria-label': 'Map to build the route on' }, B.wrap,
     h('div', { class: 'stage-ctl' }, btn(ZoomIn, 'Zoom in', () => zoom(0.7)), btn(ZoomOut, 'Zoom out', () => zoom(1.4)), btn(Expand, 'Whole map', () => fit(true))),
-    B.tip);
+    B.tip, B.card = h('div', { class: 'bm-card', hidden: true, role: 'dialog', 'aria-label': 'About this place' }));
+  B.card.addEventListener('click', (e) => e.stopPropagation());
   wireGestures();
   window.addEventListener('resize', () => { if (B.on && B.vb) apply(fitAspect(B.vb)); });
   return B.el;
@@ -289,6 +291,7 @@ export function updateBuilderMap() {
   if (!B.M) { B.wrap.replaceChildren(h('div', { class: 'bm-load' }, spin(), B.loading ? 'Loading the map' : '')); B.svg = null; return; }
   if (!B.svg || B.mapKey !== `${B.M.trip}|${B.M.w}|${B.M.k}`) build();
   layers();
+  card();
   if (!B.vb || !B.vb.w) fit(false);
   else apply(B.vb);
   tip();
@@ -369,8 +372,9 @@ function layers() {
     inner.append(s('circle', { class: 'hit', r: 12 }), s('circle', { class: 'dot', r: 6.5 }), s('path', { class: 'plus', d: 'M-3,0 H3 M0,-3 V3' }),
       s('text', { class: 'label', x: 10, y: 4 }, p.name), s('title', {}, p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`));
     g.append(inner);
-    g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); addPlace(p); });
-    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); addPlace(p); } });
+    const pick = () => { if (p.why) { B.peek = p; card(); } else addPlace(p); };
+    g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); pick(); });
+    g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
     g.addEventListener('mouseenter', () => { B.hover = p; tip(); });
     g.addEventListener('mouseleave', () => { B.hover = null; tip(); });
     return g;
@@ -417,6 +421,25 @@ function labels() {
     p.g.classList.toggle('nolabel', !free && !p.g.classList.contains('sel'));
     if (free || p.stop) placed.push(p);
   }
+}
+
+// A place's card: a picture, why it is worth the trip, what to do there, and the button that puts it on the route.
+// The picture is a postcard drawn from the name; a photo takes its place when the place has one.
+function card() {
+  if (!B.card) return;
+  const p = B.peek;
+  if (!p || B.stops.some((x) => same(x, p))) { B.peek = null; B.card.hidden = true; return; }
+  B.card.hidden = false;
+  const kind = kindOf({ place: p.name, region: p.region, island: p.island });
+  const add = () => { B.peek = null; addPlace(p); };
+  B.card.replaceChildren(
+    h('div', { class: 'pc-art' }, p.photo ? h('img', { src: p.photo, alt: '', loading: 'lazy' }) : scene(p.name, kind, { w: 480, h: 220 }),
+      h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => { B.peek = null; card(); } }, icon(X))),
+    h('div', { class: 'pc-body' },
+      h('div', { class: 'pc-name' }, p.name, p.region ? h('span', {}, p.region) : null),
+      h('p', { class: 'pc-why' }, p.why),
+      p.do?.length ? h('ul', { class: 'pc-do' }, ...p.do.map((d) => h('li', {}, d))) : null,
+      h('button', { class: 'pc-add', onclick: add }, icon(Plus), `Add ${p.name} to my route`)));
 }
 
 function tip() {
@@ -515,7 +538,7 @@ function wireGestures() {
   B.wrap.addEventListener('pointerup', up);
   B.wrap.addEventListener('pointercancel', up);
   B.wrap.addEventListener('wheel', (e) => { if (!B.vb) return; e.preventDefault(); stopGlide(); zoom(e.deltaY > 0 ? 1.15 : 0.87, ...toMap(e)); }, { passive: false });
-  B.wrap.addEventListener('click', () => { if (!dragged && B.sel != null) { B.sel = null; render(); } });
+  B.wrap.addEventListener('click', () => { if (dragged) return; if (B.peek) { B.peek = null; card(); } if (B.sel != null) { B.sel = null; render(); } });
 }
 function focusStop(i) {
   const x = B.stops[i];
