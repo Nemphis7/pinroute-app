@@ -152,6 +152,12 @@ export function createApp(env = process.env) {
   const cache = { 'Cache-Control': 'public, max-age=86400' };
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_SVG));
   app.get('/icon-dark.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_DARK_SVG));
+  // Photos of the places on the map, openly licensed (credits are in the places' data and shown on the card)
+  app.get('/places/:file', (req, res) => {
+    if (!/^[a-z]{2}-[a-z0-9-]+\.jpg$/.test(req.params.file)) return res.status(404).end();
+    let img; try { img = readFileSync(new URL(`./data/photos/${req.params.file}`, import.meta.url)); } catch { return res.status(404).end(); }
+    res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(img);
+  });
   // PNG copies for places that do not take SVG: the connector and directory listing (512) and iPhone home screens (180)
   for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png']]) {
     const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
