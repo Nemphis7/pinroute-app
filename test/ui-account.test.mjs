@@ -87,6 +87,23 @@ test('the start screen offers to keep the trips, and saving takes a code', { ski
   await page.close();
 });
 
+test('the keyboard resizing the frame leaves the email field alone, so the keyboard stays up', { skip }, async () => {
+  const token = await anonToken(srv.base);
+  const { page, f } = await open(token, 'open_planner', {});
+  await f.locator('.keep').getByRole('button', { name: 'Save to an account' }).click();
+  const email = f.getByRole('dialog', { name: 'Save to an account' }).locator('#acc-email');
+  await email.focus();
+  await email.evaluate((el) => { el.dataset.same = 'yes'; });
+  // The keyboard slides in and out: the frame gets shorter and taller again, as often as it likes
+  for (const h of [600, 900, 560, 900]) {
+    await page.evaluate((hh) => { document.getElementById('planner').style.height = `${hh}px`; }, h);
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(await email.getAttribute('data-same'), 'yes', 'the same field, not one built again');
+    assert.ok(await email.evaluate((el) => el === el.ownerDocument.activeElement), 'and it keeps focus');
+  }
+  await page.close();
+});
+
 test('a trip has Save this route in its header until it is saved', { skip }, async () => {
   const token = await anonToken(srv.base);
   const c = await connect(srv.url, token);

@@ -1360,7 +1360,15 @@ app.ontoolresult = (r) => {
   showError(''); showResult(r);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
-window.addEventListener('resize', () => render());
+// A phone's keyboard changes the frame's height, never its width. Drawing again then rebuilds the open sheet, which
+// takes the field being typed in away and puts it back, and iOS closes the keyboard on that: it slides out, the frame
+// grows, this fires again, and the keyboard cannot stay. Only a new width needs a new layout.
+let lastWidth = window.innerWidth;
+window.addEventListener('resize', () => {
+  if (window.innerWidth === lastWidth) return;
+  lastWidth = window.innerWidth;
+  render();
+});
 
 app.connect()
   .then(() => { app.setupSizeChangedNotifications(); applyContext(app.getHostContext()); })
