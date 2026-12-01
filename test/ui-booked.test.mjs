@@ -59,6 +59,7 @@ test('the new-trip start: a quiet link opens the panel; Claude reads the pasted 
     back: { from: 'BKK', to: 'FRA', date: BACK, departs: '23:45', arrives: '06:10', number: 'TG 920' }, booking_ref: 'XK7P2Q' } });
   assert.ok(!r.isError, r.content?.[0]?.text);
   await frame().locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
+  await frame().locator('#bl-done').click({ timeout: 4000 }).catch(() => {});   // an unrouted trip opens on the map
   assert.match(await frame().locator('#status').textContent(), /2 of 2 flights/);
   await frame().locator('.row.leg').first().click();
   await frame().locator('.ticket').waitFor();

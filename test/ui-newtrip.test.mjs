@@ -209,6 +209,13 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
 test('plans a trip with the best fare, then Claude plans the route', { skip }, async () => {
   await frame().locator('.banner').getByRole('button', { name: /with this flight/ }).click();
   await frame().locator('#app[data-screen="trip"]').waitFor();
+  // A trip still to be routed opens on the map; what the traveller has in mind goes to Claude from the box beside it
+  await frame().locator('#app[data-build="true"]').waitFor();
+  await frame().locator('#bl-wish').fill('quiet beaches and good street food');
+  await frame().locator('#bl-wish').press('Enter');
+  await page.waitForFunction(() => /quiet beaches and good street food/.test(window.__messages.at(-1)?.content[0].text || ''));
+  assert.match(await lastMessage(), /save_route_ideas/);
+  await frame().locator('#bl-done').click();
   assert.match(await frame().locator('#sub').textContent(), /2 travellers · 14 nights/);
   assert.match(await frame().locator('#status').textContent(), /2 of 2 flights chosen/);
   // both flights are in, but the route between them is still to plan: nothing reads as all settled yet
@@ -235,7 +242,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.match(await frame().locator('.detail h2').textContent(), /Andaman islands/);
   await frame().locator('.stage .ghost .ghost-dot').dispatchEvent('click');
   await frame().locator('.detail h2', { hasText: 'The north' }).waitFor();
-  assert.match(await frame().locator('.stage svg.stage-svg').getAttribute('aria-label'), /Chiang Mai/, 'the map shows the route picked');
+  assert.match(await frame().locator('.stage:not(.bm) svg.stage-svg').getAttribute('aria-label'), /Chiang Mai/, 'the map shows the route picked');
   assert.equal(await frame().locator('.row.stop').count(), 0, 'the route is not changed until one is chosen');
   await frame().locator('.route-opt', { hasText: 'Andaman islands' }).click();
   await frame().getByRole('button', { name: 'Use this route' }).click();

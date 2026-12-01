@@ -54,10 +54,23 @@ test('a weekend in one city has no route to plan: its hotel and days come first'
 
 test('a week in one city offers "Just Lisbon", and one tap settles the route', { skip }, async () => {
   await open(await fromFare(7));
-  await frame().locator('.callout').waitFor();
+  // an unrouted trip opens on the map, which has the one-tap answer too
+  await frame().locator('#app[data-build="true"]').waitFor();
   await frame().locator('#stay-put').click();
   await frame().getByText('Where to stay').first().waitFor();
   assert.equal(await frame().locator('.callout').count(), 0);
+});
+
+test('route options saved while the untouched map is open take its place', { skip }, async () => {
+  const id = await fromFare(7);
+  await open(id);
+  await frame().locator('#app[data-build="true"]').waitFor();
+  await call('suggest_routes', { trip_id: id, options: [
+    { name: 'One base', stops: [{ ...LIS, nights: 7 }] },
+    { name: 'A night in Sintra', stops: [{ ...LIS, nights: 3 }, { ...SINTRA, nights: 4 }, { ...LIS, nights: 0 }] }] });
+  await frame().locator('body').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await frame().getByRole('button', { name: /A night in Sintra/ }).first().waitFor();
+  assert.equal(await frame().locator('#app').getAttribute('data-build'), 'false');
 });
 
 test('a one-stop option can be kept, and a train hop reads Train in the preview', { skip }, async () => {
