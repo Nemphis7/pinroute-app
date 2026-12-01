@@ -163,11 +163,14 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /save_flight_deals: source exactly "Kiwi\.com" \/ "eDreams"/);
   assert.doesNotMatch(msg, /use only Got a Plan's own tools/, 'this one message lets Claude use the traveller\'s connectors');
   await frame().locator('.res-head .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
+  assert.match(msg, /Search all 2 sites at the same time/);
+  await frame().locator('.sprog', { hasText: '0 of 2 sites done' }).waitFor();
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
   const first = (await draft()).draft.compare[0];
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 320, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
+  await frame().locator('.sprog', { hasText: '1 of 2 sites done' }).waitFor({ timeout: 20000 });
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'not_connected' }] } });
   await frame().locator('.connect', { hasText: 'eDreams isn\'t connected in your Claude yet' }).waitFor({ timeout: 20000 });
   assert.match(await frame().locator('.connect ol').textContent(), /Settings → Connectors/);
