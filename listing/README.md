@@ -1,6 +1,6 @@
 # Claude directory listing: draft answers
 
-Everything the submission portal at [claude.ai/directory/manage](https://claude.ai/directory/manage) (choose **MCP connector**) asks for, ready to paste. Placeholders in angle brackets are the owner's to fill in. Checked against Anthropic's submission guide, review criteria, authentication guide and Software Directory Policy (December 2026); see `Before you submit` at the bottom.
+Everything the submission portal at [claude.ai/directory/manage](https://claude.ai/directory/manage) (choose **MCP connector**) asks for, ready to paste. Checked against Anthropic's submission guide, review criteria, authentication guide and Software Directory Policy (December 2026); see `Before you submit` at the bottom.
 
 ## 1. Connection
 
@@ -45,9 +45,9 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 
 ## 7. Data handling
 
-- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity search calls a third party's API, Amadeus Travel Builder, with Got a Plan's own key under Amadeus's terms. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
+- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity search calls a third party's API, Amadeus Travel Builder, with Got a Plan's own key. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
 - **Personal health data:** no.
-- **Sponsored content:** no ads, no paid placement and no sponsored results. Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so. The policy rule on advertising and sponsored content (4.C) does not name affiliate links; the disclosure above is the answer.
+- **Sponsored content:** no ads, no paid placement and no sponsored results. Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so.
 
 ## 8. Test & launch
 
@@ -93,7 +93,8 @@ Leave this empty. Got a Plan opens airline, booking and source links that belong
 Done on 1 Dec 2026: `OPERATOR_NAME=Got a Plan` and `SUPPORT_EMAIL=hello@gotaplan.app` set on Railway (privacy, terms and help show them); slug `got-a-plan`; `hello@` confirmed to receive mail.
 
 1. Optional: set `OPERATOR_ADDRESS` (a mailbox address is fine) to show the Impressum.
-2. Amadeus Travel Builder is a free limited beta ("controlled transaction volumes, suited to prototyping and small production apps", "no monetization opportunity with the current API offering"). Its terms are only shown in Amadeus's onboarding form, so read them there and confirm they allow serving many Claude users from one key. If not, switch tour search off (remove `AMADEUS_API_KEY`) before submitting; nothing else depends on it.
+2. Amadeus Travel Builder is a free limited beta ("controlled transaction volumes, suited to prototyping and small production apps", "no monetization opportunity with the current API offering"). Its terms are only shown in Amadeus's onboarding form, so read them there and confirm they allow serving many Claude users from one key. Also confirm they allow earning affiliate commission (GetYourGuide, Klook) on tours found through it. If not, remove `AMADEUS_API_KEY` before submitting, and delete the Amadeus and GetYourGuide/Klook mentions from sections 7 and the acknowledgements table.
+   The directory policy rule on advertising and sponsored content (4.C) does not name affiliate links; the disclosure in section 7 is the answer to it.
 3. Walk through the reviewer steps once as a custom connector in Claude and call each tool; the form asks you to confirm it.
 4. Submit at claude.ai/directory/manage on a paid Claude plan, pasting from sections 1 to 8 above and ticking the seven acknowledgements.
 5. Optional: remove the unused `MCP_SECRET` variable.
