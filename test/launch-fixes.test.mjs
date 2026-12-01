@@ -51,3 +51,12 @@ test('after the dates move, the flight out does not show the old ticket\'s day a
   assert.equal(out.date, '2027-04-09');
   assert.equal(out.leaves, undefined);
 });
+
+test('a flight that lands two days after it leaves still shows the day to be at the airport', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Australia', free_from: '2027-04-01', free_until: '2027-04-30', min_nights: 13, max_nights: 15, home_airports: ['LAX'], adults: 2 });
+  const d = (await call('save_flight_deals', { country: 'Australia', deals: [{ from: 'LAX', to: 'SYD', depart: '2027-04-01', arrive: '2027-04-03', return: '2027-04-16', price: 1500, currency: 'USD', adults: 2, airline: 'Qantas', out: 'QF12 22:30 LAX→06:20 SYD', back: 'QF11 11:00 SYD→06:00 LAX', stops: 0, source: 'Kiwi.com' }] })).structuredContent.deals[0];
+  const trip = (await call('start_trip_from_flight', { deal_id: d.id })).structuredContent.trip;
+  const out = (await call('open_planner', { trip_id: trip.id })).structuredContent.legs.find((l) => l.kind === 'out');
+  assert.equal(out.date, '2027-04-03');
+  assert.equal(out.leaves, '2027-04-01');
+});

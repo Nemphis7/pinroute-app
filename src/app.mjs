@@ -231,7 +231,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
       const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
-      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && Date.parse(l.date) - Date.parse(trip.ticket.depart) <= 864e5 ? trip.ticket.depart : null;   // one day at most: a ticket for older dates isn't a night flight
+      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       return { ...l, ...(leaves && { leaves }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;

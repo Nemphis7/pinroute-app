@@ -1,7 +1,7 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles } from 'lucide';
-import { go, setMode, canFull, isFull, render, call, show, app, tell } from './core.js';
+import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
 import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
@@ -97,6 +97,7 @@ function deleteAll() {
     action: 'Delete everything',
     run: async () => {
       await call('delete_my_data', { confirm: true });
+      nav.back = [];                                                      // Back never leads to a deleted trip
       tell('the traveller deleted all their Got a Plan data.');
       show(await call('open_planner', {}));
     },

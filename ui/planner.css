@@ -590,7 +590,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .ways .small { color: var(--ink-3); margin-right: var(--s-1); }
 /* The pages and "Delete my data": one quiet row at the foot of the start screen */
 .legal { display: flex; flex-wrap: wrap; gap: 0 var(--s-4); margin-top: var(--s-6); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-.linklike { appearance: none; background: none; border: 0; border-radius: var(--r-2); color: var(--ink-3); font: inherit; font-size: 12px; line-height: 16px; min-height: 44px; padding: 0 var(--s-1);
+.linklike { appearance: none; background: none; border: 0; border-radius: var(--r-2); color: var(--ink-3); font: inherit; font-size: 12px; line-height: 16px; min-height: 44px; min-width: 44px; padding: 0 var(--s-2);
   text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: color 100ms ease-out, opacity 100ms ease-out; }
 .linklike:hover { background: none; color: var(--ink); }
 .linklike:active { opacity: .6; }
