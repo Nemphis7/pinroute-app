@@ -31,7 +31,7 @@ test('maps a product: plain-text teaser without the supplier HTML, the first pho
   assert.ok(acts.plainText('word '.repeat(100), 50).length <= 51);
 });
 
-test('finds the top activities at a trip stop by its coordinates, with partner links to GetYourGuide and Klook', async () => {
+test('finds the top activities at a trip stop by its coordinates, with partner links to GetYourGuide, Klook and Viator', async () => {
   const t = (await call('create_trip', THAILAND_TRIP)).structuredContent.trip;
   const r = await call('find_activities', { trip_id: t.id, stop: 5, limit: 3 });
   assert.equal(r.isError, undefined, r.content[0].text);
@@ -46,12 +46,12 @@ test('finds the top activities at a trip stop by its coordinates, with partner l
   assert.match(f.travelDate, /^\d{4}-\d{2}-\d{2}$/);
   assert.equal(s.activities.length, 3);
   for (const a of s.activities) {
-    assert.deepEqual(a.links.map((l) => l.site), ['GetYourGuide', 'Klook'], 'Amadeus\'s own link is left out once partner links are on');
+    assert.deepEqual(a.links.map((l) => l.site), ['GetYourGuide', 'Klook', 'Viator'], 'Amadeus\'s own link is left out once partner links are on');
     assert.ok(a.links.every((l) => l.url.startsWith('https://aviasales.tp.st/')), 'made into partner links');
     assert.equal(a.bookingUrl, undefined);
   }
-  assert.deepEqual(s.more.map((l) => l.site), ['GetYourGuide', 'Klook']);
-  const sent = fake.calls.at(-1).body.links.map((l) => l.url);
+  assert.deepEqual(s.more.map((l) => l.site), ['GetYourGuide', 'Klook', 'Viator']);
+  const sent = fake.calls.filter((c) => c.path === '/links/v1/create').flatMap((c) => c.body.links.map((l) => l.url));
   assert.ok(sent.includes(acts.gygSearch('Tour 30 Koh Lanta')) && sent.includes(acts.klookSearch('Koh Lanta')));
   assert.match(r.content[0].text, /1\. Tour 30, from €70 pp, 4\.7★ \(475 reviews\), 3 hours/);
 });
@@ -111,4 +111,20 @@ test('without an Amadeus key the tool is not offered', async () => {
   const { tools } = await c2.listTools();
   assert.ok(!tools.some((t) => t.name === 'find_activities'));
   await c2.close(); s2.server.close();
+});
+
+test('Viator shows only as a partner link: without a partner ID, or when the Links API leaves it plain, it is left out', async () => {
+  const list = [{ title: 'Street food tour', bookingUrl: 'https://amadeus.test/x' }];
+  const plain = await acts.withBookingLinks(list, 'Hoi An', { env: {} });
+  assert.deepEqual(plain.activities[0].links.map((l) => l.site), ['GetYourGuide', 'Klook', 'Amadeus']);
+  assert.deepEqual(plain.more.map((l) => l.site), ['GetYourGuide', 'Klook']);
+  // Travelpayouts converts GetYourGuide and Klook but not Viator (its programme is not connected yet)
+  const fetchImpl = async (_url, init) => ({ ok: true, json: async () => ({ result: { links: JSON.parse(init.body).links.map((l) => (/viator/.test(l.url)
+    ? { url: l.url, code: 'failure' } : { url: l.url, code: 'success', partner_url: `https://tp.test/${encodeURIComponent(l.url)}` })) } }) });
+  tp._forget();
+  const env = { TRAVELPAYOUTS_TOKEN: 't', TRAVELPAYOUTS_MARKER: '1', TRAVELPAYOUTS_TRS: '2' };
+  const part = await acts.withBookingLinks(list, 'Hoi An', { env, fetchImpl, log: () => {} });
+  assert.deepEqual(part.activities[0].links.map((l) => l.site), ['GetYourGuide', 'Klook']);
+  assert.deepEqual(part.more.map((l) => l.site), ['GetYourGuide', 'Klook']);
+  assert.match(acts.viatorSearch('Hoi An food'), /^https:\/\/www\.viator\.com\/searchResults\/all\?text=Hoi%20An%20food$/);
 });

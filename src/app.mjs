@@ -1708,7 +1708,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       title: 'Find tours and activities',
       description: 'Finds tours, activities and attraction tickets at a place with Amadeus Travel Builder: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
         + 'Give a stop of a saved trip (trip_id and stop, its number from 0) or a place: an English city name, or coordinates for a small town. '
-        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
+        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
         + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.',
       inputSchema: {
         trip_id: z.string().max(40).optional(),
