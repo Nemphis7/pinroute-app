@@ -1543,7 +1543,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!x) return fail(`No fare with id ${deal_id} in the draft. plan_new_trip lists the fares saved for each country.`);
     const fit = fitToFare(t, x);
     if (fit.error) return fail(fit.error);
-    const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country });
+    // Starting routes saved before they were retired are fitted to the old flights, so they go
+    const kept = t.options?.filter((o) => !o.starter);
+    const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t);
     return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}` : ''}`);
   }));
