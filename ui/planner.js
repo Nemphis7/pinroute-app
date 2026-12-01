@@ -751,7 +751,7 @@ function stopDetail(x) {
   ];
 }
 
-// ---- tours and activities at a stop: found with Amadeus, booked on GetYourGuide or Klook
+// ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initPicks({ view: () => V, render: () => render(), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 

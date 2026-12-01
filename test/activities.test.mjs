@@ -13,7 +13,7 @@ before(async () => {
   am = await fakeAmadeus();
   fake = await fakeTravelpayouts();
   srv = await startServer(null, {
-    AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url, ACTIVITY_LIMIT_PER_DAY: '5',
+    AMADEUS_ENABLED: 'on', AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url, ACTIVITY_LIMIT_PER_DAY: '5',
     TRAVELPAYOUTS_API_URL: fake.url, TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TRS: '987', TOUR_PARTNER_LINKS: 'viator',
   });
   client = await connect(srv.url);
@@ -105,11 +105,19 @@ test('saves an activity as a local pick with its booking link and price', async 
   assert.deepEqual([p.book_url, p.price_from, p.currency], ['https://gyg.tp.st/x', 35, 'EUR']);
 });
 
-test('without an Amadeus key the tool is not offered', async () => {
-  const s2 = await startServer(null, { AMADEUS_API_KEY: '' });
+test('with Amadeus switched off, even with a key set, nothing calls Amadeus and the tool gives search links only', async () => {
+  const s2 = await startServer(null, { AMADEUS_ENABLED: '', AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url });
   const c2 = await connect(s2.url);
   const { tools } = await c2.listTools();
-  assert.ok(!tools.some((t) => t.name === 'find_activities'));
+  const t = tools.find((x) => x.name === 'find_activities');
+  assert.ok(t);
+  assert.ok(!/amadeus/i.test(t.description), 'the description does not name Amadeus');
+  const before = am.calls.length;
+  const r = await c2.callTool({ name: 'find_activities', arguments: { place: 'Chiang Mai' } });
+  assert.equal(am.calls.length, before, 'no call reached Amadeus');
+  assert.deepEqual(r.structuredContent.activities, []);
+  assert.deepEqual(r.structuredContent.more.map((l) => l.site), ['GetYourGuide', 'Klook']);
+  assert.ok(!/amadeus/i.test(JSON.stringify(r)));
   await c2.close(); s2.server.close();
 });
 

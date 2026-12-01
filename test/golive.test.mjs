@@ -65,13 +65,13 @@ test('the terms page: no bookings by Got a Plan, prices a guide, partner links n
   assert.match(r.headers.get('content-type'), /text\/html/);
   const text = await r.text();
   for (const part of ['Got a Plan never books, sells or pays for anything', 'Prices and information', 'Partner links', 'Liability', 'Got a Plan Test Ltd', 'mailto:help@pinroute.example']) assert.match(text, new RegExp(part), part);
-  assert.match(text, /Links to Trip\.com and 12Go carry Got a Plan's partner ID/);
+  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook and 12Go carry Got a Plan's partner ID/);
   assert.match(await (await fetch(`${off.base}/privacy`)).text(), /href="[^"]*\/terms">Terms<\/a>/, 'every page links to the terms');
 });
 
 test('the privacy policy names every partner and the backups', async () => {
   const text = await (await fetch(`${off.base}/privacy`)).text();
-  assert.match(text, /Links to Trip\.com and 12Go carry Got a Plan's partner ID/);
+  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook and 12Go carry Got a Plan's partner ID/);
   assert.match(text, /daily copy of its database for 7 days/);
   assert.doesNotMatch(text, /keeps no backup copy/);
 });
@@ -111,4 +111,13 @@ test('hidden, in the planner: a flight leg asks Claude to search the traveller\'
   assert.match(msg, /choose_flight \(trip_id/);
   assert.doesNotMatch(msg, /use only Got a Plan's own tools/);
   await page.close();
+});
+
+test('a key alone does not switch Amadeus on: the flight source stays demo data until AMADEUS_ENABLED=on', async () => {
+  const { flightProvider, amadeusOn } = await import('../src/providers/index.mjs');
+  assert.equal(amadeusOn({ AMADEUS_API_KEY: 'k' }), false);
+  assert.equal(amadeusOn({ AMADEUS_ENABLED: 'on' }), false, 'on without a key is still off');
+  assert.equal(amadeusOn({ AMADEUS_ENABLED: 'on', AMADEUS_API_KEY: 'k' }), true);
+  assert.equal(flightProvider({ AMADEUS_API_KEY: 'k', FLIGHT_PROVIDER: 'amadeus' }).name, 'Demo data');
+  assert.notEqual(flightProvider({ AMADEUS_ENABLED: 'on', AMADEUS_API_KEY: 'k' }).name, 'Demo data');
 });

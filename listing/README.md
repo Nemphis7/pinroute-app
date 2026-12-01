@@ -45,7 +45,7 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 
 ## 7. Data handling
 
-- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity search calls a third party's API, Amadeus Travel Builder, with Got a Plan's own key. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
+- **Underlying API:** Got a Plan's own API for trips, the new-trip draft, picks and the planner. Tour and activity links are built from the place name (search links to GetYourGuide and Klook); no third-party search API is called for them. Flight prices come from the flight sites the traveller has connected in Claude (Got a Plan's own live flight search is switched off in production); partner links come from Travelpayouts (Links API) under Got a Plan's partner account.
 - **Personal health data:** no.
 - **Sponsored content:** no paid placement and no sponsored results; booking links that may earn a commission are marked "Ad · Anzeige". Countries are ranked by weather, interests, flight time and budget; fares by price, deal rating or weather, never by commission. Booking links to Trip.com, GetYourGuide and Klook (and Booking.com, 12Go and Omio once approved) may carry Got a Plan's affiliate partner ID, so Got a Plan may earn a commission on a booking made through them at no extra cost. The planner, tool descriptions, help page, terms and privacy policy all say so.
 
@@ -81,7 +81,7 @@ Leave this empty. Got a Plan opens airline, booking and source links that belong
 | Acknowledgement | Got a Plan |
 | --- | --- |
 | Directory guidelines | Tool names are at most 64 characters; every tool has a title and read-only or destructive hint (checked by `test/server.test.mjs`); descriptions say what a tool does and when to use it. |
-| First-party API usage | Own API for trips, drafts and picks. Tours and activities proxy Amadeus Travel Builder with Got a Plan's own key; partner links use Travelpayouts. Confirm Amadeus's terms allow this use before submitting. |
+| First-party API usage | Own API for trips, drafts and picks. Partner links use Travelpayouts. |
 | Financial transactions | None. Got a Plan never books, pays or moves money. |
 | AI media generation | None. |
 | Prompt injection | Descriptions say what each tool does and when to use it. The planner can ask Claude to search flight connectors the traveller has connected, only when the traveller taps a site; nothing is fetched from elsewhere for instructions. |
@@ -93,9 +93,8 @@ Leave this empty. Got a Plan opens airline, booking and source links that belong
 Done on 1 Dec 2026: `OPERATOR_NAME=Got a Plan` and `SUPPORT_EMAIL=hello@gotaplan.app` set on Railway (privacy, terms and help show them); slug `got-a-plan`; `hello@` confirmed to receive mail.
 
 1. Optional: set `OPERATOR_ADDRESS` (a mailbox address is fine) to show the Impressum.
-2. Amadeus Travel Builder is a free limited beta ("controlled transaction volumes, suited to prototyping and small production apps", "no monetization opportunity with the current API offering"). Its terms are only shown in Amadeus's onboarding form, so read them there and confirm they allow serving many Claude users from one key. Also confirm they allow earning affiliate commission (GetYourGuide, Klook) on tours found through it. If not, remove `AMADEUS_API_KEY` before submitting, and delete the Amadeus and GetYourGuide/Klook mentions from sections 7 and the acknowledgements table.
    The directory policy rule on advertising and sponsored content (4.C) does not name affiliate links; the disclosure in section 7 is the answer to it.
-3. Walk through the reviewer steps once as a custom connector in Claude and call each tool; the form asks you to confirm it.
-4. Submit at claude.ai/directory/manage on a paid Claude plan, pasting from sections 1 to 8 above and ticking the seven acknowledgements.
-5. Optional: remove the unused `MCP_SECRET` variable.
-6. After approval, change /help to point at the directory.
+2. Walk through the reviewer steps once as a custom connector in Claude and call each tool; the form asks you to confirm it.
+3. Submit at claude.ai/directory/manage on a paid Claude plan, pasting from sections 1 to 8 above and ticking the seven acknowledgements.
+4. Optional: remove the unused `MCP_SECRET` variable.
+5. After approval, change /help to point at the directory.

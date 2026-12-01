@@ -8,9 +8,11 @@
 // Rules from Amadeus's guide: productId is the product's identity (id changes per call); description is supplier HTML
 // and is reduced to plain text here; galleryImages come in no fixed order; bookingUrl can be missing.
 import * as tp from './travelpayouts.mjs';
+import { amadeusOn } from './index.mjs';
 
 export const name = 'Amadeus Travel Builder';
-export const configured = (env = process.env) => !!env.AMADEUS_API_KEY;
+// The Amadeus activity search is switched off unless AMADEUS_ENABLED=on; without it only the partner search links remain
+export const configured = (env = process.env) => amadeusOn(env);
 // Where product photos are served from (Holibob, Amadeus's activity supplier); the planner declares these to its host
 export const IMAGE_DOMAINS = ['https://images.holibob.tech'];
 

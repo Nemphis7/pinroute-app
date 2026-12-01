@@ -75,17 +75,21 @@ export function picksSection(x) {
     researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,
     t.state === 'error' ? h('p', { class: 'note warn', text: t.error }) : null,
-    t.state === 'done' && !t.list.length ? h('p', { class: 'meta', text: `No tours found around ${x.place}.` }) : null,
+    t.state === 'done' && !t.list.length && V.activities?.search ? h('p', { class: 'meta', text: `No tours found around ${x.place}.` }) : null,
     answerBlock(`picks|${x.place}`, { poll: C.refresh }),
     plan,
     skipped.length ? skippedBlock(x, skipped) : null,
-    t.more?.length ? h('p', { class: 'small' }, `More tours in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
+    t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
     t.state === 'done' && V.activities?.partnerLinks ? adNote('Tour booking') : null,
   ];
 }
 
 const askBtn = (x, picks, primary) => h('button', { class: primary ? 'primary' : '', onclick: () => C.askPicks(x) }, icon(MessageSquare), picks.length ? 'Ask Claude for more' : 'Ask Claude for local picks');
-const toursBtn = (x, t) => (t.state === 'loading' ? null : h('button', { class: '', onclick: () => C.findTours(x) }, icon(Ticket), t.list ? 'More tours' : `Find tours in ${x.place}`));
+const toursBtn = (x, t) => {
+  const search = C.view().activities?.search;
+  if (t.state === 'loading' || (!search && t.state === 'done')) return null;   // without the tour search, the links are all there is
+  return h('button', { class: '', onclick: () => C.findTours(x) }, icon(Ticket), search ? (t.list ? 'More tours' : `Find tours in ${x.place}`) : `Tour links for ${x.place}`);
+};
 
 // ---- the deck: the next card on top, two peeking behind
 function deckBlock(x, queue, total) {

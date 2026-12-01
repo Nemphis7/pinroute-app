@@ -6,7 +6,7 @@ import { anonConfig } from './oauth.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION } from './app.mjs';
-import { flightProvider, ownSearchOn } from './providers/index.mjs';
+import { flightProvider, ownSearchOn, amadeusOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
@@ -31,7 +31,7 @@ const TOOLS = [
   ['open_planner', 'Shows the start screen, or the planner for a saved trip', 'Reads'],
   ['plan_new_trip', 'Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks 77 countries by the weather then', 'Writes'],
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes'],
-  ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates (Amadeus Travel Builder); keeps the cheapest', 'Writes'],
+  ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
   ['save_flight_deals', 'Keeps return fares Claude found with any flight search, for one country', 'Writes'],
   ['add_booked_flight', 'Saves flights the traveller booked themselves (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes'],
   ['start_trip_from_flight', 'Creates a trip from a saved fare: from landing to the flight home, with the fare on both flights', 'Writes'],
@@ -47,13 +47,13 @@ const TOOLS = [
   ['find_transport', 'Finds where to book a ferry, bus or train between two stops on the leg\'s day: 12Go in Asia, Omio in Europe and Rome2Rio (with Got a Plan\'s partner ID when set up)', 'Reads'],
   ['save_transport_options / choose_transport', 'Saves the ways to make a ferry or road leg, with usual times and prices, and the one you picked', 'Writes'],
   ['mark_leg', 'Marks a flight, ferry or drive as booked, with an optional note', 'Writes'],
-  ['search_flights', 'Searches airline fares (Amadeus Travel Builder); daily limit per person', 'Reads'],
+  ['search_flights', 'Searches airline fares; daily limit per person', 'Reads'],
   ['flight_link', 'Makes a link to compare and book a flight on Trip.com (with Got a Plan\'s partner ID when set up)', 'Reads'],
   ['hotel_link', 'Makes a Booking.com search for each stop\'s place and dates, to compare and book hotels (with Got a Plan\'s partner ID when set up)', 'Reads'],
   ['set_hotel_prefs', 'Saves what matters in a hotel for a trip (price level, cleanliness, location, breakfast, pool and more), which filters each stop\'s Booking.com search', 'Writes'],
   ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
-  ['find_activities', 'Finds tours, activities and tickets at a place or trip stop (Amadeus Travel Builder), with links to book on GetYourGuide or Klook (and Viator where set up); daily limit per person', 'Reads'],
+  ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator where set up)', 'Reads'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
   ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes; can be renewed or switched off', 'Writes'],
@@ -85,7 +85,7 @@ ${body}
 }
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
-const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} Amadeus Travel Builder, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Claude can also search with other flight tools you have connected in Claude, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
+const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} an airline-fare service, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Claude can also search with other flight tools you have connected in Claude, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
 const SITES_FLIGHTS = '<p>Flight prices come from the flight-search sites you have connected in Claude, such as Kiwi.com, Expedia, eDreams and lastminute.com: on the Flights step, tap the sites to search, Claude searches them for your dates and airports, and the planner shows each site\'s best fare side by side. Claude can also search them for one leg of a trip and save the flight you pick. Booking always happens on the airline\'s or booking site.</p>';
 
 // The sites whose links carry Got a Plan's partner ID, for the disclosures on /privacy and /terms
@@ -93,8 +93,8 @@ function partners(env) {
   const tracked = trackedSites(env);
   return [
     ...(env.TRAVELPAYOUTS_MARKER ? ['Trip.com'] : []),
-    ...(env.TRAVELPAYOUTS_MARKER && env.AMADEUS_API_KEY ? ['GetYourGuide', 'Klook'] : []),
-    ...(env.TRAVELPAYOUTS_MARKER && env.AMADEUS_API_KEY && tourPartners(env).has('viator') ? ['Viator'] : []),
+    ...(env.TRAVELPAYOUTS_MARKER ? ['GetYourGuide', 'Klook'] : []),
+    ...(env.TRAVELPAYOUTS_MARKER && tourPartners(env).has('viator') ? ['Viator'] : []),
     ...(bookingLinksOn(env) ? ['Booking.com'] : []),
     ...(tracked.has('12go') ? ['12Go'] : []),
     ...(tracked.has('omio') ? ['Omio'] : []),
@@ -148,7 +148,7 @@ export function helpPage(env = process.env) {
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>
 ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
-${env.AMADEUS_API_KEY ? `<p><b>Tours and activities</b> at each stop come from Amadeus Travel Builder: the most popular ones, or ones matching what you ask for. Prices are a guide. You book on GetYourGuide or Klook, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>` : ''}
+<p><b>Tours and activities</b> at each stop: Got a Plan gives you search links to GetYourGuide and Klook for the place, and Claude can research local picks for it. You book on those sites, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}</p>
@@ -189,7 +189,7 @@ export function privacyPage(env = process.env) {
 <li><b>Anthropic</b> runs Claude, through which you use Got a Plan. Your conversations are covered by Anthropic's privacy policy.</li>
 ${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, it receives your email address, sends you the one-time code and keeps the address with your account under its own privacy policy; of what it sends back, Got a Plan uses only your account id.</li>' : auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Got a Plan uses only your account id.</li>' : ''}
 <li><b>Railway</b> hosts the Got a Plan server and its database in ${esc(region)}.</li>
-${env.AMADEUS_API_KEY || ownSearchOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
+${amadeusOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
 ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, or a tour's name and place), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
