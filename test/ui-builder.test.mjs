@@ -46,18 +46,24 @@ test('opens from the route: places to tap, the numbered stops and what each leg 
   assert.equal(await frame().locator('.bl-stop').count(), 8);
   assert.equal(await frame().locator('.bm .bstop').count(), 7, 'Bangkok twice, one pin');
   assert.equal(await frame().locator('.bm .bstop', { hasText: 'Bangkok' }).locator('.num').textContent(), '1·8');
-  assert.ok(await frame().locator('.bm .cand[aria-label="Add Koh Samui"]').count());
+  assert.ok(await frame().locator('.bm .cand[aria-label^="Koh Samui"]').count());
   assert.equal(await frame().locator('.bm .cand[aria-label="Add Koh Lanta"]').count(), 0, 'a place on the route is a stop, not a place to add');
   assert.deepEqual(await frame().locator('.bl-leg').evaluateAll((els) => els.map((e) => e.className.replace('bl-leg m-', ''))), ['flight', 'road', 'ferry', 'ferry', 'ferry', 'ferry', 'flight']);
   assert.match(await frame().locator('.bl-sum').textContent(), /8 stops · 14 nights.*2 flights, 4 ferries, 1 drive/);
 });
 
 test('tapping a place adds it where it fits best, draws its legs and saves the route', { skip }, async () => {
-  await frame().locator('.bm .cand[aria-label="Add Koh Samui"]').press('Enter');
+  await frame().locator('.bm .cand[aria-label^="Koh Samui"]').press('Enter');
   // A place with a card opens it first: a picture, why it is worth a stop, what to do there
   await frame().locator('.bm-card .pc-do li').first().waitFor();
   assert.match(await frame().locator('.bm-card .pc-why').textContent(), /\S/);
+  // Escape closes it and focus goes back to the pin
+  await frame().locator('.bm-card').press('Escape');
+  await frame().locator('.bm-card').waitFor({ state: 'hidden' });
+  assert.equal(await frame().locator('.bm .cand[aria-label^="Koh Samui"]').evaluate((e) => e === document.activeElement), true);
+  await frame().locator('.bm .cand[aria-label^="Koh Samui"]').press('Enter');
   await frame().locator('.bm-card .pc-add').click();
+  await frame().locator('.bm-card').waitFor({ state: 'hidden' });
   await frame().locator('.bl-stop', { hasText: 'Koh Samui' }).waitFor();
   assert.equal(await frame().locator('.bm .bleg').count(), 8);
   await saved(`${START} > Koh Samui:2 > Bangkok:0`);
@@ -76,7 +82,7 @@ test('a stop picked on the map: nights, earlier or later, remove, and undo', { s
   await saved('Bangkok:1 > Khao Lak:2 > Khao Sok:2 > Koh Yao Noi:2 > Koh Phi Phi:3 > Koh Lanta:3 > Ao Nang:2 > Koh Samui:2 > Bangkok:0');
   await frame().locator('.bl-stop.sel').getByRole('button', { name: 'Remove' }).click();
   await saved('Bangkok:1 > Khao Lak:2 > Koh Yao Noi:2 > Koh Phi Phi:3 > Koh Lanta:3 > Ao Nang:2 > Koh Samui:2 > Bangkok:0');
-  assert.ok(await frame().locator('.bm .cand[aria-label="Add Khao Sok"]').count(), 'a stop taken out is a place to tap again');
+  assert.ok(await frame().locator('.bm .cand[aria-label^="Khao Sok"]').count(), 'a stop taken out is a place to tap again');
   await frame().getByRole('button', { name: 'Undo' }).click();
   await saved('Bangkok:1 > Khao Lak:2 > Khao Sok:2 > Koh Yao Noi:2 > Koh Phi Phi:3 > Koh Lanta:3 > Ao Nang:2 > Koh Samui:2 > Bangkok:0');
   assert.equal(await frame().locator('.bl-stop').last().locator('.bl-tools').count(), 0);
@@ -99,7 +105,7 @@ test('Claude adds places to tap; the map picks them up', { skip }, async () => {
   assert.match(msg, new RegExp(`save_route_ideas.*${tripId}|${tripId}.*save_route_ideas`));
   assert.match(msg, /use only Got a Plan's own tools/);
   await client.callTool({ name: 'save_route_ideas', arguments: { trip_id: tripId, places: [{ place: 'Khanom', lat: 9.2, lon: 99.86, why: 'Quiet beaches and pink dolphins' }] } });
-  await frame().locator('.bm .cand.from-claude[aria-label="Add Khanom"]').waitFor({ timeout: 15000 });
+  await frame().locator('.bm .cand.from-claude[aria-label^="Khanom"]').waitFor({ timeout: 15000 });
 });
 
 test('Done goes back to the route, which shows the stops added on the map', { skip }, async () => {
