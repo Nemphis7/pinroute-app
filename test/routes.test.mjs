@@ -1,0 +1,88 @@
+// The starting routes: every route in src/data/routes.json is checked against the app's own place and travel logic, and
+// fitted to trips of different lengths, airports and months.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ROUTES, routesFor, fitRoute, startingRoutes, hops } from '../src/routes.mjs';
+import { destById } from '../src/discover.mjs';
+import { airport, countryOf, km } from '../src/geo.mjs';
+
+const SCENES = ['city', 'nature', 'beach', 'island'];
+const SKIES = ['golden', 'tropic', 'dusk', 'morning'];
+
+test('every country with routes is one the app knows, with two or three different routes', () => {
+  for (const [id, list] of Object.entries(ROUTES)) {
+    const d = destById(id);
+    assert.ok(d, `${id} is a country in destinations.json`);
+    assert.ok(list.length >= 2 && list.length <= 3, `${d.name} has 2 or 3 routes`);
+    assert.equal(new Set(list.map((r) => r.id)).size, list.length, `${d.name}: route ids differ`);
+    assert.equal(new Set(list.map((r) => r.name)).size, list.length, `${d.name}: route names differ`);
+  }
+});
+
+test('stops sit in their country, with an airport that has scheduled flights, in an order that does not double back', () => {
+  for (const [id, list] of Object.entries(ROUTES)) {
+    const d = destById(id);
+    for (const r of routesFor(id)) {
+      const where = `${d.name} / ${r.name}`;
+      assert.ok(SCENES.includes(r.scene) && SKIES.includes(r.sky), `${where}: picture kind and sky`);
+      assert.ok(r.why.length > 20 && r.why.length < 260, `${where}: a line on why`);
+      assert.ok(r.stops.length >= 3 && r.stops.length <= 8, `${where}: 3 to 8 stops`);
+      for (const s of r.stops) {
+        assert.ok(Number.isFinite(s.lat) && Number.isFinite(s.lon) && s.w > 0, `${where}: ${s.place} has a position and a weight`);
+        if (s.iata) {
+          const a = airport(s.iata);
+          assert.ok(a, `${where}: ${s.place} airport ${s.iata} exists`);
+          assert.equal(countryOf(s.iata), d.cc, `${where}: ${s.place} airport is in ${d.name}`);
+          assert.ok(km(s, a) <= 330, `${where}: ${s.place} is ${km(s, a)} km from ${s.iata}`);
+        }
+        assert.ok(km(s, { lat: d.lat, lon: d.lon }) < 2500, `${where}: ${s.place} is in the country`);
+      }
+      // The order is not a zigzag: its length is at most 1.6 times the best order with the same first and last stop
+      const len = (o) => o.slice(1).reduce((n, s, i) => n + km(o[i], s), 0);
+      const mid = r.stops.slice(1, -1);
+      const perms = (a) => (a.length <= 1 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((p) => [x, ...p])));
+      const best = Math.min(...perms(mid).map((p) => len([r.stops[0], ...p, r.stops.at(-1)])));
+      assert.ok(len(r.stops) <= best * 1.6 + 30, `${where}: stop order is ${len(r.stops)} km, the best is ${best}`);
+    }
+  }
+});
+
+test('legs between stops come out as the app works them out: no flight under 250 km, ferries only to islands', () => {
+  for (const id of Object.keys(ROUTES)) for (const r of routesFor(id)) {
+    const out = r.stops.map((s) => ({ place: s.place, airport: s.iata, lat: s.lat, lon: s.lon, island: s.island }));
+    for (const h of hops(out)) {
+      if (h.mode === 'flight') assert.ok(h.km >= 250, `${r.name}: ${h.from} → ${h.to} is ${h.km} km by air`);
+      if (h.mode === 'ferry') assert.ok(r.stops.some((s) => s.island && (s.place === h.from || s.place === h.to)), `${r.name}: ferry ${h.from} → ${h.to} touches an island`);
+      assert.ok(h.km < 1500, `${r.name}: ${h.from} → ${h.to} is ${h.km} km`);
+    }
+  }
+});
+
+test('a route fitted to a trip uses exactly its nights, starts and ends at the traveller\'s airports, at any length and from either end', () => {
+  const starts = { 392: [['HND', 'HND'], ['KIX', 'KIX'], ['HND', 'KIX']], 380: [['FCO', 'FCO'], ['MXP', 'VCE']], 300: [['ATH', 'ATH']], 604: [['LIM', 'LIM']], 764: [['BKK', 'BKK'], ['BKK', 'HKT']] };
+  for (const [id, pairs] of Object.entries(starts)) for (const [arrive, depart] of pairs) for (const nights of [5, 7, 10, 14, 21, 28]) for (const month of [1, 7]) {
+    const got = startingRoutes(id, { nights, arrive, depart, month });
+    assert.ok(got.length >= 1, `${id} ${arrive}-${depart} ${nights}n has a route`);
+    for (const r of got) {
+      const where = `${id} ${r.name} ${arrive}-${depart} ${nights}n`;
+      assert.equal(r.stops.reduce((n, s) => n + s.nights, 0), nights, `${where}: nights add up`);
+      assert.ok(r.stops.every((s) => s.nights >= 1), `${where}: every stop has a night`);
+      assert.equal(r.stops[0].airport, arrive, `${where}: starts at the arrival airport`);
+      assert.equal(r.stops.at(-1).airport, depart, `${where}: ends at the departure airport`);
+      assert.equal(new Set(r.stops.map((s) => s.place)).size >= r.stops.length - 1, true, `${where}: no place twice but the airport city`);
+      assert.ok(r.stops.length <= Math.max(3, nights / 2 + 1), `${where}: not hurried`);
+    }
+  }
+});
+
+test('a trip of four nights or fewer is one base and gets no starting routes', () => {
+  assert.deepEqual(startingRoutes('392', { nights: 4, arrive: 'HND', depart: 'HND', month: 4 }), []);
+});
+
+test('a stop that is poor in the trip\'s month is left out and the route says so', () => {
+  const r = routesFor('604')[1];
+  const wet = fitRoute(r, { nights: 14, arrive: 'LIM', depart: 'LIM', month: 1 });
+  assert.ok(!wet.stops.some((s) => s.place === 'Colca Canyon'), 'no Colca Canyon in January');
+  assert.match(wet.notes.join(' '), /Colca Canyon left out/);
+  assert.ok(fitRoute(r, { nights: 14, arrive: 'LIM', depart: 'LIM', month: 7 }).stops.some((s) => s.place === 'Colca Canyon'));
+});

@@ -1176,6 +1176,8 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .route-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent), var(--sh-2); }
 .opt-id { flex: none; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-weight: var(--semibold); font-size: 13px; color: var(--ink-2); background: var(--accent-soft); }
 .route-opt[aria-pressed="true"] .opt-id { color: var(--on-accent); background: var(--grad); }
+.opt-art { flex: none; width: 56px; height: 56px; border-radius: var(--r-1); overflow: hidden; }
+.opt-art .scene { width: 100%; height: 100%; display: block; }
 .opt-t { display: grid; gap: 2px; min-width: 0; }
 .opt-t b { font-weight: var(--semibold); }
 .opt-t .chain { color: var(--ink-2); }

@@ -565,6 +565,7 @@ function routesList(shown) {
     h('ol', { class: 'route-opts' }, V.options.map((o) => h('li', {},
       h('button', { class: 'route-opt', 'aria-pressed': String(o.id === shown.id), onclick: () => previewRoute(o.id) },
         h('span', { class: 'opt-id', text: o.id }),
+        o.scene ? h('span', { class: 'opt-art' }, scene(o.name, o.scene, { sky: o.sky || undefined, w: 120, h: 120 })) : null,
         h('span', { class: 'opt-t' }, h('b', { text: o.name }), o.current ? h('span', { class: 'tag', text: 'Your route now' }) : null,
           h('span', { class: 'small chain', text: chain(o) }),
           h('span', { class: 'small', text: [plural(o.stops.filter((x) => x.nights > 0).length, 'stop'), legCount(o)].filter(Boolean).join(' · ') })))))),
