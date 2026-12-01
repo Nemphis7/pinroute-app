@@ -1419,6 +1419,9 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .res-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; }
 .res-head h3 { font-size: 20px; line-height: 26px; font-weight: var(--semibold); letter-spacing: -0.015em; color: var(--ink); }
 .res-head .busy { margin: 0; }
+.sprog { flex-basis: 100%; display: grid; gap: var(--s-1); color: var(--ink-3); }
+.sprog i { display: block; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.sprog i::before { content: ""; display: block; height: 100%; width: var(--w); border-radius: inherit; background: var(--accent); }
 .cfilter { display: flex; gap: var(--s-2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--s-1)); padding: 2px var(--s-1); }
 .cfilter::-webkit-scrollbar { display: none; }
 .cfilter .chip { flex: none; min-height: 34px; padding: 2px 14px; font-weight: var(--medium); }
