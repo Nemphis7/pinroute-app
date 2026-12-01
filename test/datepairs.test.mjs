@@ -25,3 +25,18 @@ test('short windows: every day is tried; a one-day window gives one pair; too sh
 test('with several countries each gets fewer pairs', { skip: skip || !mod && 'not loadable' }, () => {
   assert.ok(mod.pairsFor(dr('2027-02-01', '2027-03-15', 7, 10), [], [], 4).length <= 7);
 });
+
+const base = { adults: 2, children: [], from: '2027-03-01', until: '2027-03-28', minNights: 9, maxNights: 12, sites: ['kiwi'] };
+const country = { id: '392', name: 'Japan', airports: ['NRT', 'HND'], pairs: [['2027-03-01', '2027-03-11']], openJaw: [] };
+test('Kiwi.com only: date coverage first, saved right away, no dangling instructions', { skip: skip || !mod && 'not loadable' }, () => {
+  const m = mod.sitesMessage(base, { countries: [country], homes: ['FRA'] });
+  assert.match(m, /DATE COVERAGE COMES FIRST.*every Kiwi\.com part from the main departure airport/);
+  assert.match(m, /save those fares with save_flight_deals right away/);
+  assert.match(m, /from the main departure airport to the first arrival airport, one search per part/);
+});
+test('exact dates: every arrival airport on that pair, no coverage wording', { skip: skip || !mod && 'not loadable' }, () => {
+  const m = mod.sitesMessage({ ...base, sites: ['kiwi', 'expedia'] }, { countries: [country], homes: ['FRA'], exact: [['2027-03-01', '2027-03-11']] });
+  assert.doesNotMatch(m, /date coverage below|cheapest dates|DATE COVERAGE/);
+  assert.match(m, /Search every one of these airports on that date pair/);
+  assert.match(m, /Search that one date pair on every arrival airport/);
+});
