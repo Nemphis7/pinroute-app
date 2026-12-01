@@ -60,12 +60,12 @@ const TOOLS = [
 ];
 
 const CSS = `
-:root{--bg:#fbfaf7;--fg:#1d2327;--muted:#5b6670;--line:#e3e0d8;--accent:#0e7490;--card:#ffffff;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#121416;--fg:#e7e9ea;--muted:#9aa5ad;--line:#2a2f33;--accent:#5cc3d9;--card:#1a1d20;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{--bg:#f4efe3;--fg:#14392c;--muted:#4a5f55;--line:#d9d1bd;--accent:#14392c;--gold:#c8a24c;--card:#fbf8f0;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d2a20;--fg:#f4efe3;--muted:#b9c4bb;--line:#1f4a3b;--accent:#e3c677;--gold:#e3c677;--card:#12362a;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:46rem;margin:0 auto;padding:2.5rem max(16px,env(safe-area-inset-right)) 4rem max(16px,env(safe-area-inset-left))}
 header{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem}header img{width:56px;height:56px}
-h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}
 p,li{max-width:65ch}.muted{color:var(--muted)}a{color:var(--accent)}
 code,.url{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.1em .4em;overflow-wrap:anywhere}
 .prompts li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0;list-style:none}.prompts{padding:0}
@@ -76,8 +76,8 @@ th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut
 function page(title, body, env) {
   const base = publicUrl(env);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><link rel="icon" href="/icon.svg"><style>${CSS}</style></head><body><main>
-<header><img src="/icon.svg" alt=""><div><h1>${esc(title)}</h1></div></header>
+<title>${esc(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
+<header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand">got <b>a</b> plan</div><h1>${esc(title)}</h1></div></header>
 ${body}
 <footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
@@ -230,12 +230,9 @@ export function termsPage(env = process.env) {
 <p>When these terms change, the new version is posted here with a new date. Questions: ${contact(env)}.</p>`, env);
 }
 
-// A pin at the end of a dotted route, on a deep teal tile
-export const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Got a Plan">
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0f8aa6"/><stop offset="1" stop-color="#0b5c70"/></linearGradient></defs>
-<rect width="512" height="512" rx="116" fill="url(#g)"/>
-<path d="M112 392 C 168 300, 236 430, 304 376" fill="none" stroke="#bdeff8" stroke-width="20" stroke-linecap="round" stroke-dasharray="0.1 40"/>
-<circle cx="112" cy="392" r="26" fill="#ffd27a"/>
-<path d="M336 92c-63 0-114 51-114 114 0 86 114 202 114 202s114-116 114-202c0-63-51-114-114-114z" fill="#fff"/>
-<circle cx="336" cy="206" r="44" fill="#0d7590"/>
-</svg>`;
+// The brand icon: a G drawn as one route line that ends on a gold stop. The off-white tile is the default (favicon,
+// connector and directory avatar, dark pages); the forest tile is for light pages, where the off-white one would vanish.
+const G = '<path d="M76 31 A28 28 0 1 0 76 48 L50 48" fill="none" stroke="%INK%" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="48" cy="48" r="7" fill="#c8a24c"/>';
+const icon = (tile, ink) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Got a Plan"><rect width="96" height="96" rx="22" fill="${tile}"/>${G.replace('%INK%', ink)}</svg>`;
+export const ICON_SVG = icon('#f4efe3', '#14392c');
+export const ICON_DARK_SVG = icon('#14392c', '#f4efe3');

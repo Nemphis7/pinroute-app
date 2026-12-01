@@ -41,6 +41,26 @@ test('serves the icon as SVG', async () => {
   assert.match(text, /^<svg /);
 });
 
+test('serves the brand icons: forest-and-gold SVGs and PNG copies', async () => {
+  const light = await get('/icon.svg');
+  assert.match(light.text, /#f4efe3/); assert.match(light.text, /#c8a24c/);
+  assert.doesNotMatch(light.text, /0f8aa6|ffd27a/, 'no teal or old pin left');
+  const dark = await get('/icon-dark.svg');
+  assert.match(dark.text, /fill="#14392c"/);
+  for (const path of ['/icon.png', '/apple-touch-icon.png']) {
+    const res = await fetch(srv.base + path);
+    assert.equal(res.headers.get('content-type'), 'image/png');
+    assert.equal(Buffer.from(await res.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+  }
+});
+
+test('the pages carry the wordmark and the brand palette', async () => {
+  const { text } = await get('/help');
+  assert.match(text, /got <b>a<\/b> plan/);
+  assert.match(text, /--bg:#f4efe3/);
+  assert.doesNotMatch(text, /0e7490|5cc3d9/);
+});
+
 test('the Impressum shows the operator name, address lines and email', async () => {
   const { text } = await get('/impressum');
   assert.match(text, /Got a Plan Test Ltd/);
