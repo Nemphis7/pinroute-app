@@ -11,6 +11,8 @@
 // Aviasales's recent prices are off unless AVIASALES_PRICES=on: they were often far from what travellers could book, so
 // flight prices come from the live airline search alone and the token is used only for partner links.
 import { airlineName, withAirlineName } from '../airlines.mjs';
+import { airport } from '../geo.mjs';
+import { draftCurrency } from '../discover.mjs';
 
 export const name = 'Aviasales';
 export const configured = (env = process.env) => !!env.TRAVELPAYOUTS_TOKEN && /^(1|on|true|yes)$/i.test(String(env.AVIASALES_PRICES || ''));
@@ -83,7 +85,10 @@ export function searchUrl({ from, to, depart, ret, adults = 1 }) {
 }
 
 // A Trip.com search for a route and dates, round trip when there is a return date
-export function tripSearchUrl({ from, to, depart, ret, adults = 1, currency = 'EUR' }) {
+// A return search is priced in the currency of the country the traveller flies from (as Got a Plan prices it, else euros): it
+// starts at home. A one-way search can be a hop abroad, so it stays in euros.
+export const searchCurrency = (from, ret) => (ret ? draftCurrency({}, airport(from)?.country) : 'EUR');
+export function tripSearchUrl({ from, to, depart, ret, adults = 1, currency = searchCurrency(from, ret) }) {
   const q = new URLSearchParams({ dcity: from.toLowerCase(), acity: to.toLowerCase(), ddate: depart });
   if (ret) q.set('rdate', ret);
   q.set('triptype', ret ? 'rt' : 'ow'); q.set('class', 'y'); q.set('quantity', String(Math.max(1, Math.min(9, adults)))); q.set('curr', currency);

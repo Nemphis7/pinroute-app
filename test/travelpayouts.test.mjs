@@ -101,7 +101,7 @@ test('exact dates go to live airline fares unless recent prices are asked for', 
 test('a link to compare and book any flight on Trip.com, as a partner link', async () => {
   const d = addDays(START, 14), back = addDays(START, 21);
   assert.equal(tp.tripSearchUrl({ from: 'KBV', to: 'BKK', depart: d, ret: back, adults: 2 }),
-    `https://www.trip.com/flights/showfarefirst?dcity=kbv&acity=bkk&ddate=${d}&rdate=${back}&triptype=rt&class=y&quantity=2&curr=EUR`);
+    `https://www.trip.com/flights/showfarefirst?dcity=kbv&acity=bkk&ddate=${d}&rdate=${back}&triptype=rt&class=y&quantity=2&curr=THB`);
   assert.match(tp.tripSearchUrl({ from: 'KBV', to: 'BKK', depart: d }), /&triptype=ow&/);
   const before = fake.calls.filter((c) => c.path === '/links/v1/create').length;
   const r = await call('flight_link', { from: 'KBV', to: 'BKK', depart: d, adults: 2 });
@@ -183,4 +183,12 @@ test('with no live searches left, a live scan answers with recent Aviasales pric
     assert.equal(r.structuredContent.fallback, 'recent');
     assert.ok(r.structuredContent.deals.length && r.structuredContent.deals.every((x) => x.source === 'Aviasales'));
   } finally { await c.close(); tight.server.close(); }
+});
+
+test('a return Trip.com search asks for the currency of the country it starts in; a one-way hop stays in euros', () => {
+  const d = '2027-06-01', back = '2027-06-10';
+  assert.match(tp.tripSearchUrl({ from: 'JFK', to: 'LIS', depart: d, ret: back }), /&curr=USD$/);
+  assert.match(tp.tripSearchUrl({ from: 'LHR', to: 'LIS', depart: d, ret: back }), /&curr=GBP$/);
+  assert.match(tp.tripSearchUrl({ from: 'FRA', to: 'LIS', depart: d, ret: back }), /&curr=EUR$/);
+  assert.match(tp.tripSearchUrl({ from: 'KBV', to: 'BKK', depart: d }), /&curr=EUR$/);
 });

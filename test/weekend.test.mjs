@@ -102,3 +102,11 @@ test('the country the traveller flies from is not offered as a place to go, unle
   assert.ok(names({ compare: ['616'] }, 'WAW').includes('Poland'), 'a country picked to compare stays');
   assert.ok(names({}, 'WAW').includes('Germany'), 'other countries stay');
 });
+
+test('hiking and food are interests: a hiker is offered Nepal before the Maldives, a food lover Japan before Fiji', () => {
+  const draft = { adults: 2, budget: 0, regions: [], from: '2027-10-05', until: '2027-10-25', minNights: 12, maxNights: 16 };
+  const rank = (interests) => rankDests({ ...draft, interests }, airport('FRA')).map((r) => r.d.name);
+  const hike = rank(['hiking']), eat = rank(['food']);
+  assert.ok(hike.indexOf('Nepal') < hike.indexOf('Maldives'));
+  assert.ok(eat.indexOf('Japan') < eat.indexOf('Fiji'));
+});

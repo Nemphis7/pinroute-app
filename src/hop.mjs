@@ -43,7 +43,7 @@ const BIG_ISLANDS = [
   [34.8, 23.4, 35.7, 26.4], [5.9, 79.6, 9.9, 81.9], [-8.9, 114.4, -8.05, 115.75], [-8.8, 105.1, -5.8, 114.7], [39.25, 2.3, 39.97, 3.5],
   [36.6, 12.3, 38.35, 15.6], [38.8, 8.1, 41.3, 9.9], [41.3, 8.5, 43.1, 9.6], [27.97, -16.95, 28.6, -16.1], [63.2, -24.6, 66.6, -13.4],
   [-43.7, 144.5, -40.5, 148.5], [-47.4, 166.3, -40.4, 174.4], [-41.8, 172.6, -34.3, 178.6], [51.4, -10.7, 55.4, -5.4], [49.9, -6.4, 58.7, 1.75],
-  [21.8, 120, 25.4, 122.1], [34.5, 32.2, 35.75, 34.7], [21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -156], [18.9, -156.1, 20.3, -154.8],
+  [21.8, 120, 25.4, 122.1], [34.5, 32.2, 35.75, 34.7], [21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8],
   [21.8, -159.85, 22.25, -159.25], [7.7, 98.25, 8.2, 98.5], [-6.5, 39.1, -5.7, 39.6], [-4.2, 108.8, 7.4, 119.3], [12.5, 119.7, 18.7, 124.3],
   [-25.7, 43.2, -11.9, 50.6], [17.7, -78.4, 18.55, -76.2], [19.8, -85, 23.3, -74.1],
 ];
@@ -59,8 +59,12 @@ const BOAT_ONLY = [
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
+// Hawaii's islands are one hop apart by plane and have no ferry between them
+const HAWAII = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7]];
+const hawaiiIsland = (p) => (has(p) ? HAWAII.findIndex((b) => inBox(p, b)) : -1);
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return 'flight';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
   const rail = railArea(a);

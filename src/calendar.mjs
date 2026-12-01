@@ -79,7 +79,7 @@ const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLoca
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
-const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'] };
+const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], flight: ['✈️', 'Small plane'] };
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 export function tripEvents(trip, picks = {}) {

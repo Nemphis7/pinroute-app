@@ -113,3 +113,9 @@ test('TRANSPORT_PARTNER_LINKS turns on partner links for the programs named, and
     assert.equal(r.structuredContent.sites[0].partner, true);
   } finally { await c2.close(); s2.server.close(); }
 });
+
+test('a small plane can be a ride on a ground leg, such as a safari fly-in', async () => {
+  const r = await call('save_transport_options', { trip_id: trip.id, leg_key: ferry.key, options: [{ mode: 'flight', operator: 'Coastal Aviation', minutes: 70, price: 280, currency: 'USD', per_person: true, note: 'bush plane to the airstrip' }] });
+  assert.equal(r.isError, undefined, r.content[0].text);
+  assert.match(r.content[0].text, /Small plane/);
+});

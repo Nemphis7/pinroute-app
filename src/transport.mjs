@@ -30,8 +30,9 @@ const LATAM = new Set(['Peru', 'Bolivia', 'Ecuador', 'Colombia', 'Chile', 'Argen
   'Guatemala', 'Belize', 'Honduras', 'El Salvador', 'Nicaragua', 'Costa Rica', 'Panama']);
 const PERU_RAIL = /aguas calientes|machu picchu|ollantaytambo|sacred valley|urubamba|cusco|cuzco|puno|titicaca|arequipa/i;
 
-export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive'];
-const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive' };
+// 'flight' is a small plane over a ground leg: a safari fly-in between camps, an inter-island hop
+export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive', 'flight'];
+const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', flight: 'Small plane' };
 export const modeWord = (m) => MODE_WORD[m] || 'Transfer';
 
 // Which country a stop is in, as the airport data names it
@@ -174,7 +175,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
 
   server.registerTool('save_transport_options', {
     title: 'Save ferry, bus or train options',
-    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
+    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, flight for a small plane such as a safari fly-in, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
       overland: z.boolean().optional().describe('True for a leg Got a Plan worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false },

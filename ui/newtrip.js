@@ -4,10 +4,10 @@
 //   I know where: Country → Best time (weather and fares by month) → Flights
 // Both end with "Plan <country> with this flight", which creates the trip from the fare. Fares come from Got a Plan's
 // own search, behind one Find flights button: recent Aviasales prices and live airline fares.
-import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
+import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow } from './core.js';
 import { answerBlock } from './answer.js';
@@ -26,7 +26,7 @@ import { siteById } from '../src/sites.mjs';
 const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
 
 const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mx: {} };
-const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves };
+const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves, hiking: Mountain, food: Utensils };
 const STEPS = { when: [['when', 'When'], ['where', 'Where'], ['flights', 'Flights']], where: [['country', 'Country'], ['season', 'Best time'], ['flights', 'Flights']] };
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
@@ -44,7 +44,7 @@ export function takeNew(sc) {
 export const newState = N;
 
 // ---------------------------------------------------------------- saving the draft
-const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget',
+const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',
   homes: 'home_airports', regions: 'regions', interests: 'interests', compare: 'compare', country: 'country', way: 'way', step: 'step', wishes: 'wishes', focus: 'focus', sites: 'flight_sites' };
 async function save(patch, line) {
   Object.assign(N.d, patch);
@@ -258,7 +258,7 @@ function whenStep() {
       h('div', { class: 'grid2' },
         field('Adults', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
         field('Children\'s ages (optional)', agesInput('w-kids', d.children, (v) => save({ children: v })), 'w-kids'),
-        field('Budget for the whole trip, € (optional)', numInput('w-budget', d.budget || '', 0, 1000000, (v) => save({ budget: v }), { step: 100, placeholder: 'e.g. 4000' }), 'w-budget')),
+        field(`Budget for the whole trip, ${draftCurrency(d, home()?.country)} (optional)`, numInput('w-budget', d.budget || '', 0, 1e9, (v) => save({ budget: v, budgetCurrency: draftCurrency(d, home()?.country) }), { step: 100, placeholder: 'e.g. 4000' }), 'w-budget')),
       fromField('w')),
     stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
   ];
@@ -354,7 +354,7 @@ function whereStep() {
 }
 
 function destRow({ d, fit, hours, cost }, i, ms) {
-  const on = N.d.compare.includes(d.id), [, fl] = fitLabel(fit), bf = budgetFit(cost, N.d.budget);
+  const on = N.d.compare.includes(d.id), [, fl] = fitLabel(fit), bf = budgetFit(cost, budgetEur(N.d, home()?.country));
   return h('li', {}, h('label', { class: `dest${on ? ' on' : ''}` },
     h('input', { type: 'checkbox', checked: on, 'aria-label': `Compare ${d.name}`, onchange: () => toggleCompare(d.id) }),
     h('span', { class: 'dthumb' }, destArt(d, 160, 160)),
@@ -601,8 +601,9 @@ async function compareRoutes(d, x, m) {
 // opens the site it was found on; planning the country with it is the second button.
 function fareCard(d, x, { lead = false, cheapest = false, picked = false, place = false } = {}) {
   const dl = dealLabel(dealRatio(x));
-  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: x.price }) : null;
-  const bf = cost && budgetFit(cost, N.d.budget);
+  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: toEur(x.price, x.currency) ?? x.price }) : null;
+  const priced = toEur(1, x.currency) != null;
+  const bf = cost && priced && budgetFit(cost, budgetEur(N.d, home()?.country));
   const site = siteOf(x.source), book = bookOn(x);
   return h('article', { class: `fare-card${lead ? ' fc-lead' : ''}${cheapest ? ' fc-win' : ''}${picked ? ' fc-picked' : ''}${x.fits ? '' : ' outside'}`, 'data-deal': x.id },
     h('header', { class: 'fc-head' }, siteMark(site, x.source), h('span', { class: 'fc-site', text: x.source }),
