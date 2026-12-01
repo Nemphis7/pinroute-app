@@ -81,6 +81,7 @@ export const tell = (line) => app.updateModelContext({ content: [{ type: 'text',
 // poll() fetches the latest state; done() says whether what was asked for has arrived. The grey "Claude is working" rows
 // go once the answer or what was asked for is in; polling goes on for done() so then() can follow.
 export const waiting = {};
+export const CHAT_NOTE = 'The chat may open over the planner while Claude works; close the chat to come back.';
 export const answers = {};
 export const answerKey = (key) => `${ui.scope || ''}${key}`;
 export async function loadAnswers(prefix = ui.scope) {
