@@ -1235,6 +1235,11 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm .cand .hit { fill: transparent; }
 .bm .cand .dot { fill: var(--paper); stroke: var(--sun-edge); stroke-width: 2; transition: r var(--fast) var(--spring), fill var(--fast) var(--ease); }
 .bm .cand.from-claude .dot { stroke: #8a5cf5; }
+.bm .cand .ring { fill: none; stroke: var(--paper); stroke-width: 2.5; pointer-events: none; transition: stroke var(--fast) var(--ease); }
+.bm .cand.from-claude .ring { stroke: #8a5cf5; }
+.bm .cand:hover .ring, .bm .cand:focus-visible .ring { stroke: var(--sun); }
+.bm .cand .ph { pointer-events: none; }
+.pc-credit { margin: 0; font-size: 11px; line-height: 15px; color: var(--ink-3); }
 .bm .cand .plus { stroke: var(--sun-edge); stroke-width: 1.6; stroke-linecap: round; }
 .bm .cand.from-claude .plus { stroke: #8a5cf5; }
 .bm .cand:hover .dot, .bm .cand:focus-visible .dot { r: 9; fill: var(--sun); }
@@ -1833,3 +1838,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .bl-wish { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
 .bl-wish .field-ic { flex: 1; min-width: 0; }
 .bl-wish button { min-height: 44px; padding: 0 var(--s-4); }
+/* On a phone the map is short: the card is a compact strip over its bottom, the map stays in view above it */
+#app[data-narrow="true"] .pc-art { height: 76px; }
+#app[data-narrow="true"] .pc-body { padding: var(--s-2) var(--s-3) var(--s-3); gap: 6px; }
+#app[data-narrow="true"] .pc-name { font-size: 17px; line-height: 21px; }
+#app[data-narrow="true"] .pc-why { font-size: 13px; line-height: 18px; }
+#app[data-narrow="true"] .pc-do li:nth-child(n+3), #app[data-narrow="true"] .pc-credit { display: none; }
+#app[data-narrow="true"] .pc-add { min-height: 44px; }

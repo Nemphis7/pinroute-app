@@ -1,6 +1,7 @@
 // The curated places with cards: every sample country has them, ids are unique, places Got a Plan knew before stay, and
 // the island flags give the right legs (Venice and Phuket are on the mainland side of the bridge or the road).
 import { test } from 'node:test';
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { curatedPlaces } from '../src/geo.mjs';
 import { km } from '../src/geo.mjs';
@@ -14,7 +15,7 @@ const by = (cc, name) => curatedPlaces(cc).find((p) => p.name === name);
 test('each sample country has places with a why and things to do, and unique ids', () => {
   for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) {
     const list = curatedPlaces(cc), cards = list.filter((p) => p.why);
-    assert.ok(cards.length >= 9, `${cc} has ${cards.length} cards`);
+    assert.ok(cards.length >= 20, `${cc} has ${cards.length} cards`);
     assert.equal(new Set(list.map((p) => p.id)).size, list.length, `${cc} ids are unique`);
     for (const p of cards) { assert.ok(p.do.length >= 2, `${p.name} has things to do`); assert.ok(Number.isFinite(p.lat) && Number.isFinite(p.lon)); }
   }
@@ -33,4 +34,45 @@ test('Venice and Phuket are not islands to the legs', () => {
     assert.notEqual(mode, 'ferry', `${a} to ${b}`);
   }
   assert.equal(hops([stop(by('TH', 'Phuket')), stop(by('TH', 'Koh Phi Phi'))])[0].mode, 'ferry');
+});
+
+test('each photo has its file, a small one for the pin, and a credit', () => {
+  let withPhoto = 0;
+  for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) for (const p of curatedPlaces(cc)) {
+    if (!p.photo) continue;
+    withPhoto += 1;
+    assert.ok(existsSync(new URL(`../src/data/photos/${p.photo}`, import.meta.url)), `${p.name}: ${p.photo} exists`);
+    if (p.thumb) assert.ok(existsSync(new URL(`../src/data/photos/${p.thumb}`, import.meta.url)), `${p.name}: ${p.thumb} exists`);
+    assert.ok(p.credit?.by && p.credit?.lic, `${p.name} credits the photographer`);
+    assert.match(p.credit.lic, /^(CC BY|CC0|Public domain|PD)/i, `${p.name}: an open licence`);
+    assert.doesNotMatch(p.credit.lic, /\bN[CD]\b/i);
+  }
+  assert.ok(withPhoto >= 100, `${withPhoto} places have a photo`);
+});
+
+test('the photos are served from the app, and only those', async () => {
+  const { startServer } = await import('./helpers.mjs');
+  const srv = await startServer();
+  try {
+    const ok = await fetch(`${srv.base}/places/jp-tokyo.jpg`);
+    assert.equal(ok.status, 200);
+    assert.equal(ok.headers.get('content-type'), 'image/jpeg');
+    assert.match(ok.headers.get('cache-control'), /max-age/);
+    for (const bad of ['..%2Fpackage.json', 'jp-tokyo.png', 'nothing.jpg', 'JP-TOKYO.jpg']) assert.equal((await fetch(`${srv.base}/places/${bad}`)).status, 404, bad);
+  } finally { srv.server.close(); }
+});
+
+test('the map\'s places carry their photo addresses and credit', async () => {
+  const { startServer, connect, THAILAND_TRIP } = await import('./helpers.mjs');
+  const srv = await startServer();
+  const client = await connect(srv.url);
+  try {
+    const trip = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
+    const { places } = (await client.callTool({ name: 'route_map', arguments: { trip_id: trip.id } })).structuredContent;
+    const samui = places.find((p) => p.name === 'Koh Samui');
+    assert.match(samui.photo, /^https?:\/\/[^/]+\/places\/th-koh-samui\.jpg$/);
+    assert.match(samui.thumb, /\/places\/th-koh-samui-s\.jpg$/);
+    assert.ok(samui.credit.by && samui.credit.lic);
+    assert.ok(places.some((p) => p.kind === 'sight'), 'sights are marked');
+  } finally { await client.close(); srv.server.close(); }
 });

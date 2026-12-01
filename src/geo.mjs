@@ -200,15 +200,19 @@ const sightId = (cc, name) => `${cc.toLowerCase()}-${name.toLowerCase().replace(
 
 // Got a Plan's curated places for a country, when it has them (Thailand's full list, Japan's sights)
 const PICKS = load('places.json');
+const PHOTOS = (() => { try { return load('photos.json'); } catch { return {}; } })();
 const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
-const pick = ([name, lat, lon, iata, region, island, why, doing]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing });
+const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });
 export function curatedPlaces(cc) {
   const base = cc === 'TH' ? PLACES.map((p) => ({ id: p.id, name: p.name.split(' & ')[0], lat: p.lat, lon: p.lon, iata: p.iata, region: p.region, island: !!p.island }))
     : (SIGHTS[cc] || []).map(([name, lat, lon, iata, region, island]) => ({ id: sightId(cc, name), name, lat, lon, iata, region, island: !!island }));
   const picks = (PICKS[cc] || []).map(pick);
   if (!picks.length) return base;
-  const out = picks.map((q) => ({ ...q, id: `${cc.toLowerCase()}-${q.id}` }));
+  const out = picks.map((q) => {
+    const id = `${cc.toLowerCase()}-${q.id}`, ph = PHOTOS[id];
+    return { ...q, id, ...(ph ? { photo: ph.f, thumb: ph.s || null, credit: { by: ph.by, lic: ph.lic, src: ph.src } } : {}) };
+  });
   // Places Got a Plan knew before stay, without a card, so the map never loses a pin
   for (const b of base) if (!out.some((q) => pickKey(q.name) === pickKey(b.name) || (km(q, b) ?? 1e9) < 15)) out.push(b);
   return out;
