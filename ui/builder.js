@@ -31,10 +31,13 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 const nightsIn = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
 
 export const builderOn = () => B.on;
+// Open with nothing changed and nothing waiting to save: safe to close when something else needs the screen
+export const builderIdle = () => B.on && !B.undo.length && !B.timer && !B.saving;
 const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); return i; };
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
+  if (B.trip?.id !== V.trip.id) B.wish = '';
   Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
@@ -213,6 +216,7 @@ export function builderList() {
     h('div', { class: 'acts bl-acts' },
       h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
       h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask Claude for places'),
+      ...(B.hooks.extra?.() || []),
       hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null,
       B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null),
   ];
@@ -247,7 +251,8 @@ function wishBox() {
     e.preventDefault();
     const v = document.getElementById('bl-wish')?.value || '';
     if (!v.trim() || waiting.ideas) return;
-    B.wish = ''; askIdeas(v);
+    B.wish = '';
+    Promise.resolve(askIdeas(v)).then((ok) => { if (ok === false) { B.wish = v; render(); } });
   };
   return h('form', { class: 'bl-wish', onsubmit: send },
     h('label', { class: 'field-ic' }, icon(Sparkles),
