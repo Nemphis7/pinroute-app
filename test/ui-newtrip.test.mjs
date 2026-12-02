@@ -162,7 +162,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /eDreams search exact dates, these date pairs, and the cheapest dates Kiwi\.com finds:\n- /);
   assert.match(msg, /From: (FRA, MUC|MUC, FRA)\.\nAlso nearby, often cheaper on a long flight: [A-Z]{3} \(/);
   assert.match(msg, /save_flight_deals: source exactly "Kiwi\.com" \/ "eDreams"/);
-  assert.doesNotMatch(msg, /use only Got a Plan's own tools/, 'this one message lets Claude use the traveller\'s connectors');
+  assert.doesNotMatch(msg, /use only Got a Plan's own tools/i, 'this one message lets Claude use the traveller\'s connectors');
   await frame().locator('.res-head .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
   assert.match(msg, /Search all 2 sites at the same time/);
   await frame().locator('.sprog', { hasText: '0 of 2 sites done' }).waitFor();
@@ -347,7 +347,8 @@ test('words that give nothing to go on are asked of Claude, and the planner foll
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Somewhere quiet with good food');
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
-  await p.waitForFunction(() => /^I want to plan a new trip in Got a Plan\. In my words: "Somewhere quiet with good food"/.test(window.__messages?.at(-1)?.content[0].text));
+  await p.waitForFunction(() => /^New trip in Got a Plan: "Somewhere quiet with good food"( Use only Got a Plan's own tools[^\[]*)? \[Got a Plan planner · answer key "new\|start"\]$/.test(window.__messages?.at(-1)?.content[0].text));
+  assert.ok((await p.evaluate(() => window.__messages.at(-1).content[0].text)).length < 220, 'what the traveller sees in the chat box is short');
   await f.locator('#words').waitFor();
   assert.equal(await f.locator('#words').inputValue(), 'Somewhere quiet with good food');
   assert.equal((await draft()).draft.step, 'prompt');

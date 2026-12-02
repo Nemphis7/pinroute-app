@@ -109,7 +109,7 @@ test('hidden, in the planner: a flight leg asks Claude to search the traveller\'
   const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
   assert.match(msg, /flight-search connectors I have in Claude/);
   assert.match(msg, /choose_flight \(trip_id/);
-  assert.doesNotMatch(msg, /use only Got a Plan's own tools/);
+  assert.doesNotMatch(msg, /use only Got a Plan's own tools/i, 'this message names the tools to use');
   await page.close();
 });
 

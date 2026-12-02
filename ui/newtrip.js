@@ -142,7 +142,7 @@ async function askWishes() {
   N.wish = null;
   const since = N.d.updated;
   const where = N.d.way === 'where';
-  ask('wish', `Here is what I have in mind for my new trip in Got a Plan: "${text}". Set up my Got a Plan draft to match with save_new_trip_draft (the planner is open and follows): ${where ? 'the country (country)' : 'the countries worth comparing (compare)'}, and the regions, interests, trip length (min_nights, max_nights), dates and travellers if I said them. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY), so Got a Plan looks up fares to all of them. Leave my wishes as they are. Then say in two or three lines what you set.`,
+  ask('wish', `Set up my new trip in Got a Plan from these words${where ? ' (I know the country)' : ''}: "${text}"`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45 });
 }
 
@@ -176,7 +176,7 @@ function manualWays() {
 function askStart(text) {
   N.wish = null;
   const since = N.d.updated;
-  ask('start', `I want to plan a new trip in Got a Plan. In my words: "${text}". Set up my Got a Plan draft from it with save_new_trip_draft (the planner is open and follows; leave way and step out, so it moves on by itself): the country if I named one, or the countries worth comparing; my free dates (free_from, free_until; a month or season counts as its first and last day) and the trip length (min_nights, max_nights) if I said them; travellers, budget and departure airports if I said them; regions and interests. For a part of a country I named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights (IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY). Leave my wishes as they are. Then say in two or three lines what you set. If my words don't say enough to choose a country or dates, set what they do say and ask me one short question.`,
+  ask('start', `New trip in Got a Plan: "${text}"`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || '') && N.d.step !== 'prompt', tries: 45 });
 }
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and

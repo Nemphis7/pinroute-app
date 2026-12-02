@@ -93,10 +93,12 @@ export async function loadAnswers(prefix = ui.scope) {
     return fresh;
   } catch { return false; }
 }
-// Every message the planner sends keeps the lookups inside Got a Plan: its own tools for flights, hotels, tours and getting around
-export const OWN_TOOLS = ' For flights, hotels, tours and getting between places, use only Got a Plan\'s own tools and what you know, not other travel tools or booking sites.';
-const inPlanner = (k) => ` Do not open another planner. Put your full answer in the Got a Plan planner with show_answer (key "${k}"), where I asked; in the chat, one short line is enough. The planner I'm looking at refreshes itself.`;
-
+// Every message the planner sends ends with one short bracketed note; what Claude does with the note is in the server's
+// instructions (src/app.mjs), so the traveller, who sees the message in the chat box before sending it, reads their own words
+// and a short line, not a page of instructions. The traveller's own request to keep to Got a Plan's tools stays in the message
+// (it is theirs to ask for, not the server's to steer with); own: false leaves it out, for a message that names the tools to use.
+export const OWN_TOOLS = ' Use only Got a Plan\'s own tools for flights, hotels, tours and getting between places.';
+export const noteFor = (key, { own = true, answer = true } = {}) => `${own ? OWN_TOOLS : ''} [Got a Plan planner${answer ? ` · answer key "${key}"` : ''}]`;
 // own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
 export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {
   const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '';
@@ -105,7 +107,7 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
   // (a host that declines answers with isError rather than failing the call)
   let sent = true;
-  const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + (own ? OWN_TOOLS : '') + (answer ? inPlanner(ak) : '') }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
+  const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + noteFor(ak, { own, answer }) }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
   if (sent && res?.isError) { sent = false; showError('Claude did not get that message. Try again.'); }
   if (!sent) { delete waiting[key]; render(); return false; }
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }

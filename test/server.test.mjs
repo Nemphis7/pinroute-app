@@ -67,6 +67,16 @@ test('the instructions ask for the planner in the newest answer, once, and not f
   assert.match(i, /Skip it when[^.]*came from inside the planner[^.]*after delete_trip/);
 });
 
+test('the instructions carry what the planner\'s short messages ask of Claude', () => {
+  const i = client.getInstructions();
+  assert.match(i, /\[Got a Plan planner · answer key "K"\][^]*do not open another one[^]*show_answer under that key, exactly as written inside the quotes/);
+  assert.match(i, /with no key, answer in the chat and do not call show_answer/);
+  assert.match(i, /save what the words give before asking/);
+  assert.ok(i.indexOf('New trip in Got a Plan:') < 2600, 'the rules sit early: a host may cut a long text');
+  assert.match(i, /starts "New trip in Got a Plan:"[^]*save_new_trip_draft[^]*IATA codes[^]*CTA, PMO, TPS and CIY/);
+  assert.match(i, /starts "Set up my new trip in Got a Plan from these words"/);
+});
+
 test('the tools that show the planner themselves do not ask for another', async () => {
   const r = await client.callTool({ name: 'add_booked_flight', arguments: { out: { from: 'FRA', to: 'BKK', date: '2027-09-01', departs: '21:55', arrives: '14:30', arrive_date: '2027-09-02', number: 'LH 772' }, back: { from: 'BKK', to: 'FRA', date: '2027-09-10', departs: '23:45', arrives: '06:10', number: 'TG 920' } } });
   assert.ok(!r.isError, r.content?.[0]?.text);
