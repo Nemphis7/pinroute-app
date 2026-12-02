@@ -1380,9 +1380,20 @@ function applyContext(next) {
 
 // ---------------------------------------------------------------- start
 app.ontoolinput = () => {};
-app.ontoolresult = (r) => {
+// A new-trip card that comes back (the chat reopened, a planner copy loaded again) after its draft already became a trip
+// shows the flights step with nothing chosen, as if the flight were lost. When the draft has not been changed since the
+// trip was made, the trip it made is what the traveller wants to see.
+async function tripMadeFrom(r) {
+  const d = r.structuredContent?.screen === 'new' ? r.structuredContent.draft : null;
+  if (!d?.made?.trip || d.made.edited) return r;
+  try {
+    const t = await call('open_planner', { trip_id: d.made.trip });
+    return t.structuredContent?.trip ? t : r;
+  } catch { return r; }
+}
+app.ontoolresult = async (r) => {
   if (r.isError) { $('screen').replaceChildren(); showError(textOf(r)); return; }
-  showError(''); showResult(r);
+  showError(''); showResult(await tripMadeFrom(r));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A phone's keyboard changes the frame's height, never its width. Drawing again then rebuilds the open sheet, which

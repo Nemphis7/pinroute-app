@@ -75,6 +75,12 @@ test('Change flights moves the trip to another saved fare', { skip }, async () =
   await page.close();
 });
 
+test('a new-trip card that comes back after its draft became a trip opens the trip, not the empty flights step', { skip }, async () => {
+  const { page, f } = await open('plan_new_trip', {});
+  await f.locator('#name', { hasText: 'Thailand with Ella' }).waitFor();
+  await page.close();
+});
+
 test('a trip can be deleted from the start screen, after a question', { skip }, async () => {
   const { page, f } = await open('open_planner', {});
   await f.getByRole('button', { name: 'Delete Thailand with Ella' }).click();

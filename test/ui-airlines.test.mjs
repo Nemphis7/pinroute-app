@@ -47,6 +47,8 @@ before(async () => {
   await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [LONG] } });
   const deal = (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent.deals['764'][0];
   tripId = (await client.callTool({ name: 'start_trip_from_flight', arguments: { deal_id: deal.id, name: 'Long name' } })).structuredContent.trip.id;
+  // The draft is used again after it made the trip (Back to the flights): a card of it then shows the flights step
+  await client.callTool({ name: 'plan_new_trip', arguments: { step: 'flights' } });
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); fake?.close(); });

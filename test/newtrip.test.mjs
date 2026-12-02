@@ -209,6 +209,15 @@ test('starts a trip from a fare: from landing to the flight home, with the fare 
   assert.match((await call('start_trip_from_flight', { deal_id: 'dl_nope' })).content[0].text, /No fare with id dl_nope/);
 });
 
+test('the draft says which trip it made, until it is changed again, so an old card can open the trip', async () => {
+  const d = (await call('plan_new_trip', {})).structuredContent.draft;
+  assert.ok(d.made?.trip, 'the draft names the trip it made');
+  assert.ok(!d.made.edited, 'and has not been used again');
+  const again = (await call('plan_new_trip', { step: 'flights' })).structuredContent.draft;
+  assert.equal(again.made.trip, d.made.trip);
+  assert.equal(again.made.edited, true, 'a change after the trip marks the draft as in use again');
+});
+
 test('New trip after a trip was started from a fare starts fresh, and the trip keeps its fares to change to', async () => {
   const before = (await call('plan_new_trip', {})).structuredContent;
   assert.equal(before.draft.step, 'flights', 'the draft that became a trip is still there for Back and Change flights');

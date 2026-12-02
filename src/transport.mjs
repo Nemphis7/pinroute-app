@@ -207,6 +207,8 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (error) return error;
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
+    t = store.getTrip(owner, trip_id) || t;
     const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
@@ -244,9 +246,11 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   async function keepRide(t, l, all) {
     const oldKey = t.choices?.[l.key] ? null : movedKeys(t.choices, all).get(l.key), c = oldKey && t.choices[oldKey];
     if (!c) return fail(`No ride was chosen for ${l.fromName} → ${l.toName} before its date moved.`);
-    const others = withoutLeg(t.choices, all, l.key);
     const booked = !!t.marks?.[oldKey]?.booked;
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    // Read the trip again after the wait, so a choice saved meanwhile is not written over
+    t = store.getTrip(owner, t.id) || t;
+    const others = withoutLeg(t.choices, all, l.key);
     const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
     others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));

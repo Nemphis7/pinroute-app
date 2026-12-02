@@ -936,7 +936,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const view = {
       screen: 'new',
       draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
-        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null,
+        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null, made: dr.made || null,
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
       usedHomes: usedHomes(dr),
@@ -1101,6 +1101,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         else if (d.datesSet) { d.way = 'when'; d.step = 'where'; }
       }
       if (bad) return cur;
+      // A draft that became a trip and is then changed is being used again: a card showing it is no longer a stale one
+      if (!restart && d.made && !d.made.edited) d.made = { ...d.made, edited: true };
       // Comparing starts with the four best matches, so the flights step always has countries to price
       if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && !d.compare.length) d.compare = rankDests(d, homesOf(d)[0]).slice(0, 4).map((r) => r.d.id);
       return d;
