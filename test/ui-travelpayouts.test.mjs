@@ -55,12 +55,19 @@ test('a price calendar: the cheapest return under each day, pick out and back, a
   const priced = cal.locator('.pc-day:not(:disabled)').filter({ hasText: /\d\s*\d{2,}$/ });
   assert.ok(await priced.count() >= 5, 'a price under many departure days, not two or three dates');
   assert.ok(await cal.locator('.pc-day.low').count() >= 1, 'the cheap days in green');
-  await cal.locator('.pc-cheap', { hasText: 'Cheapest day to leave' }).click();     // the shortcut picks the cheapest day out
+  const cents = (t) => Number(t.replace(/\D/g, ''));
+  const prices = await cal.locator('.pc-day.low:not(:disabled)').evaluateAll((els) => els.map((e) => [e.dataset.day, e.querySelector('span').textContent]));
+  const shortcut = cal.locator('.pc-cheap', { hasText: 'Cheapest day to leave' });
+  await shortcut.waitFor();
+  const asked = cents(await shortcut.locator('b').textContent());
+  assert.ok(prices.every(([, p]) => !/^\d+k?$/.test(p) || asked <= cents(p) * (p.endsWith('k') ? 1000 : 1) + 1), 'no green day is cheaper than the shortcut');
+  await shortcut.click();
   await cal.locator('.pc-field.now', { hasText: 'Back' }).waitFor();
-  assert.ok(await cal.locator('.pc-day.sel.out').count() === 1, 'the cheapest day is the day out');
+  assert.equal(await cal.locator('.pc-day.sel.out').count(), 1, 'the shortcut picks the day out');
   assert.ok(await cal.locator('.pc-day.fit').count() >= 1, 'the nights that fit the trip are tinted');
   await cal.locator('.pc-day.fit').first().click();
   await cal.locator('.pc-day.sel.back').waitFor();
+  assert.equal(await cal.locator('.pc-cheap').count(), 0, 'no shortcut once both days are picked');
   const left = async () => (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent.flights.searchesLeft;
   const before = await left();
   await cal.locator('.pc-go').click();
