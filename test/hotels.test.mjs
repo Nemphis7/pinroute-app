@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
-import { searchUrl, partnerUrl, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
+import { searchUrl, partnerUrl, tagHotelLink, keepRaw, stays, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
 
 let srv, client, trip;
 const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -139,4 +139,25 @@ test('with a partner template, links and the tool description say so; the status
     assert.doesNotMatch(page, /111-222/);
     assert.match(await (await fetch(`${p.base}/help`)).text(), /Booking\.com partner ID/);
   } finally { await c.close(); p.server.close(); }
+});
+
+test('a chosen Booking.com hotel page carries the partner tag, other sites are left alone', () => {
+  const env = { BOOKING_AID: '123456' };
+  const tagged = new URL(tagHotelLink('https://www.booking.com/hotel/th/foo.html?checkin=2027-01-01', env));
+  assert.equal(tagged.searchParams.get('aid'), '123456');
+  assert.equal(tagged.searchParams.get('checkin'), '2027-01-01');
+  assert.equal(tagHotelLink('https://hotel.example/book', env), 'https://hotel.example/book');
+  assert.equal(tagHotelLink('https://www.booking.com/hotel/th/foo.html', {}), 'https://www.booking.com/hotel/th/foo.html');
+});
+
+test('tagging is stable, works with a template, and a tagged link sent back keeps the saved address', () => {
+  const raw = 'https://www.booking.com/hotel/th/foo.html?checkin=2027-01-01';
+  for (const env of [{ BOOKING_AID: '123456' }, { BOOKING_LINK_TEMPLATE: 'https://www.anrdoezrs.net/click-1-2?url={url}' }]) {
+    const tagged = tagHotelLink(raw, env);
+    assert.notEqual(tagged, raw);
+    assert.equal(tagHotelLink(tagged, env), tagged);
+    assert.equal(keepRaw(raw, tagged, env), raw);
+    assert.equal(keepRaw(raw, 'https://other.example/x', env), 'https://other.example/x');
+  }
+  assert.equal(keepRaw(null, raw, {}), raw);
 });
