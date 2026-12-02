@@ -286,7 +286,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     let at = 0;
     const points = {};
     for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); at += o.stops.length; }
-    return { w: m.w, h: m.h, land: m.land, points };
+    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points };
   }
   // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
   const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;

@@ -6,6 +6,7 @@
 import { Plane, Ship, Car, Bus, TrainFront, CarTaxiFront, Play, Pause, Expand } from 'lucide';
 import { h, s, icon, span, nightsTxt, day } from './dom.js';
 import { scene, kindOf } from './scene.js';
+import { spring, project, tracker } from './motion.js';
 
 const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null };
 // A ferry or road leg moves as the ride chosen for it: a bus, a train, a boat
@@ -22,7 +23,7 @@ export function stageEl() {
   S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); flyTo(fullBox()); } }, icon(Expand));
   S.wrap = h('div', { class: 'stage-map' });
   S.el = h('aside', { class: 'aside-map stage' }, S.wrap, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit), S.cap);
-  S.wrap.addEventListener('pointerdown', () => stopPlay());
+  gestures(S.wrap);
   window.addEventListener('resize', () => { if (S.svg && S.target) flyTo(S.target, 0); });
   return S.el;
 }
@@ -83,6 +84,12 @@ function build() {
     waves.append(s('path', { d: `M${x},${y} q${l / 4},-2.5 ${l / 2},0 t${l / 2},0`, style: `animation-delay:${(-rnd() * 6).toFixed(2)}s` }));
   }
   svg.append(waves, s('path', { class: 'land', d: M.land, filter: 'url(#st-sh)' }));
+  if (M.borders) svg.append(s('path', { class: 'borders', d: M.borders }));
+  if (M.names?.length) {
+    const names = s('g', { class: 'cnames' });
+    for (const [n, x, y] of M.names) names.append(s('text', { x, y, 'text-anchor': 'middle', class: 'cname' }, n.toUpperCase()));
+    svg.append(names);
+  }
   // cloud shadows drifting across
   const clouds = s('g', { class: 'clouds', filter: 'url(#st-blur)' });
   for (let i = 0; i < 4; i++) clouds.append(s('ellipse', { cx: rnd() * W, cy: rnd() * H, rx: 40 + rnd() * 50, ry: 20 + rnd() * 20, style: `animation-delay:${(-rnd() * 40).toFixed(1)}s` }));
@@ -182,7 +189,7 @@ function bbox(list, pad = 0.3, min = 0.22) {
   return { x: cx - (w * (1 + pad)) / 2, y: cy - (hh * (1 + pad)) / 2, w: w * (1 + pad), h: hh * (1 + pad) };
 }
 function fullBox(zoomOut = 1) {
-  const p = pts();
+  const p = [...pts(), ...(S.o?.ghosts || []).flatMap((g) => (g.points || []).filter(Boolean))];   // the other options too, so none runs off the edge
   if (!p.length) return { x: 0, y: 0, w: S.M.w, h: S.M.h };
   const b = bbox(p, 0.45, 0.4);
   // The buttons in the top-right corner sit over the map: leave room above the route, so no pin ends up under them
@@ -238,6 +245,80 @@ function flyTo(b, ms = 1100) {
     };
     S.raf = requestAnimationFrame(step);
   });
+}
+
+// ---------------------------------------------------------------- the hand: drag, pinch, wheel
+// The map follows the fingers 1:1, a flick carries on and settles on a spring, a pinch or the wheel zooms around the
+// point under it; a tap still reaches the pin under it. Any of them stops a camera flight or "Play your trip" at once.
+const G = { ptr: new Map(), moved: false, tr: null, from: null, rest: [] };
+const stopRest = () => { for (const f of G.rest) f(); G.rest = []; };
+const keep = (v) => {                                      // the view, kept near the map and neither tiny nor huge
+  const M = S.M, w = Math.min(M.w * 4, Math.max(M.w * 0.04, v.w)), r = w / v.w, hh = v.h * r;
+  const cx = Math.min(M.w * 1.6, Math.max(-M.w * 0.6, v.x + v.w / 2)), cy = Math.min(M.h * 1.6, Math.max(-M.h * 0.6, v.y + v.h / 2));
+  return { x: cx - w / 2, y: cy - hh / 2, w, h: hh };
+};
+function move(dx, dy, scale = 1, cx = 0, cy = 0) {         // dx, dy in screen pixels; scale > 1 zooms in about (cx, cy)
+  const r = S.el.getBoundingClientRect(), v = S.vb;
+  if (!v || !r.width || !r.height) return;
+  const fx = (cx - r.left) / r.width, fy = (cy - r.top) / r.height;
+  const w = v.w / scale, hh = v.h / scale;
+  S.vb = keep({ x: v.x + fx * v.w - fx * w - dx * (w / r.width), y: v.y + fy * v.h - fy * hh - dy * (hh / r.height), w, h: hh });
+  apply(S.vb);
+}
+function grab() { stopPlay(); stopRest(); cancelAnimationFrame(S.raf); }
+function gestures(el) {
+  const pair = () => { const [a, b] = [...G.ptr.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 }; };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0 || !S.svg) return;
+    grab();
+    G.ptr.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (G.ptr.size === 1) { G.moved = false; G.from = { x: e.clientX, y: e.clientY }; G.tr = tracker(); G.tr.add(e); }
+    else { G.moved = true; G.pair = pair(); G.tr = null; }
+  });
+  el.addEventListener('pointermove', (e) => {
+    const p = G.ptr.get(e.pointerId);
+    if (!p || !S.vb) return;
+    const was = { ...p };
+    p.x = e.clientX; p.y = e.clientY;
+    if (G.ptr.size >= 2) {
+      const n = pair(), o = G.pair;
+      move(n.x - o.x, n.y - o.y, n.d / o.d, n.x, n.y);
+      G.pair = n;
+    } else {
+      if (!G.moved) {
+        if (Math.hypot(e.clientX - G.from.x, e.clientY - G.from.y) < 5) return;       // still a tap
+        G.moved = true;
+        try { el.setPointerCapture(e.pointerId); } catch { /* gone */ }
+        el.classList.add('drag');
+      }
+      move(e.clientX - was.x, e.clientY - was.y);
+      G.tr?.add(e);
+    }
+  });
+  const up = (e) => {
+    if (!G.ptr.delete(e.pointerId)) return;
+    if (G.ptr.size === 1) { const q = [...G.ptr.values()][0]; G.tr = tracker(); G.tr.add({ clientX: q.x, clientY: q.y, timeStamp: performance.now() }); return; }
+    if (G.ptr.size) return;
+    el.classList.remove('drag');
+    const v = G.moved && G.tr && e.type === 'pointerup' ? G.tr.velocity() : null;
+    G.tr = null;
+    if (!v || Math.hypot(v.x, v.y) < 200 || !S.vb) return;
+    const r = S.el.getBoundingClientRect(), k = S.vb.w / r.width, from = S.vb;
+    for (const [a, to, vel] of [['x', from.x - project(v.x) * k, -v.x * k], ['y', from.y - project(v.y) * k, -v.y * k]]) {
+      G.rest.push(spring({ from: from[a], to, velocity: vel, response: 0.6, onFrame: (val) => { S.vb = keep({ ...S.vb, [a]: val }); apply(S.vb); } }));
+    }
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  // After a drag or a pinch the finger lifting must not also pick the pin under it
+  el.addEventListener('click', (e) => { if (G.moved) { e.stopPropagation(); e.preventDefault(); G.moved = false; } }, true);
+  el.addEventListener('wheel', (e) => {
+    if (!S.svg || !S.vb) return;
+    e.preventDefault();
+    grab();
+    const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    move(0, 0, Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0018)), e.clientX, e.clientY);
+  }, { passive: false });
 }
 
 // ---------------------------------------------------------------- play the trip

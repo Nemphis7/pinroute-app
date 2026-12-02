@@ -206,7 +206,7 @@ function renderTrip(L) {
     $('list').replaceChildren(...routesList(o));
     const det = $('detail'), key = `route|${o.id}`;
     det.replaceChildren(...routeDetail(o));
-    updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, points: ROUTES.points[o.id] || [] } : null, sel: null,
+    updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, borders: ROUTES.borders, names: ROUTES.names, points: ROUTES.points[o.id] || [] } : null, sel: null,
       settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id] })) : [], onGhost: previewRoute });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
   } else if (L !== 'card') {
@@ -364,6 +364,7 @@ function mapSvg({ mini = false } = {}) {
   svg.append(defs, s('rect', { class: 'sea', width: M.w, height: M.h, fill: `url(#${id}sea)` }));
   if (!mini) svg.append(s('rect', { width: M.w, height: M.h, fill: `url(#${id}grid)` }));
   svg.append(s('path', { class: 'land', d: M.land, filter: `url(#${id}sh)` }));
+  if (M.borders && !mini) svg.append(s('path', { class: 'borders', d: M.borders }));
   const routes = s('g', { class: 'routes' });
   let selPath = null;
   for (const l of V.legs) {
@@ -612,7 +613,7 @@ function routeDetail(o) {
       return h('li', {},
         l ? h('span', { class: 'opt-leg small' }, icon(MODE[l.mode] || Car), l.mode === 'flight' ? `Fly ${l.from} → ${l.to}` : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Drive') : null,
         h('span', { class: 'opt-stop' }, h('span', { class: 'no', text: String(i + 1) }), h('b', { text: x.place }),
-          h('span', { class: 'small', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : `${day(x.arrive)} · fly home` })));
+          h('span', { class: 'small', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : `${day(x.arrive)}${i === o.stops.length - 1 && o.legs.some((m) => m.kind === 'home') ? ' · fly home' : ''}` })));
     })),
     h('div', { class: 'acts' },
       o.current ? (unplanned() ? h('button', { class: 'primary', onclick: () => switchRoute(o) }, icon(Check), 'Keep this route') : h('p', { class: 'small', text: 'This is your route now.' }))
