@@ -74,7 +74,7 @@ export async function refresh(quiet) {
 }
 const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);
-const monthNames = () => months().map((m) => MONTHS[m]).join(' and ');
+const monthNames = () => { const ms = months().map((m) => MONTHS[m]); return ms.length > 2 ? `${ms[0]} to ${ms.at(-1)}` : ms.join(' and '); };
 const home = () => N.homes[0] || null;
 const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` : `${N.d.minNights}–${N.d.maxNights}`);
 
@@ -219,7 +219,8 @@ function briefLine() {
   const d = N.d, said = readBrief(d.wishes, today());
   if (!d.wishes || !said.found || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
   const f = said.fields, c = d.country ? destById(d.country) : null;
-  const bits = [c ? c.name : null, d.datesSet === false ? null : monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
+  const cmp = !c && (d.compare || []).length > 1 ? d.compare.map((id) => destById(id)?.name).filter(Boolean).join(', ') : null;
+  const bits = [c ? c.name : cmp, d.datesSet === false ? null : monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
     f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean);
   if (!bits.length) return null;
   return h('button', { class: 'brief', title: 'Change these', 'aria-label': `Your trip so far: ${bits.join(', ')}. Change`, onclick: () => goStep(d.way === 'where' && !d.datesSet ? 'country' : 'when') },

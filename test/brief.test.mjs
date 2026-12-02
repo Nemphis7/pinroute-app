@@ -91,7 +91,9 @@ test('a month or season nearly over rolls on, one under way starts today', () =>
 test('names it could not read are noticed, so Claude is asked for them too', () => {
   assert.equal(leftover('Sicily in May from Berlin with my wife'), true);
   assert.equal(leftover('I want to go to Japan in April'), false);
-  assert.equal(leftover('Two weeks in Peru from Frankfurt'), false);
+  assert.equal(leftover('Two weeks in Peru from Frankfurt'), true, 'a departure place is set by Claude: nothing here reads it');
+  assert.equal(leftover('Japan in April, 2 weeks, from Tokyo'), true);
+  assert.equal(leftover('Spain from June to August'), false, 'from a month is not a place');
 });
 
 test('a wish with a "not", a range, a lead time, a region or two stays is left to Claude', () => {
@@ -102,4 +104,10 @@ test('a wish with a "not", a range, a lead time, a region or two stays is left t
   }
   for (const w of ['10 days in Vietnam in February', 'Portugal in May, a week']) assert.equal(read(w).dated, true, w);
   assert.equal(read('60 days in Peru').fields.maxNights, 60, 'never above what the server takes');
+});
+
+test('a budget that is a rate (per person, a day) is left to Claude; length in words is read', () => {
+  for (const w of ['2 adults 1500 euros per person Greece June 10 days', 'Japan 2 weeks April, €100 a day', '€1000 each, Portugal, May']) { const b = read(w); assert.equal(b.fields.budget, undefined, w); assert.equal(b.dated || b.placed, false, w); }
+  assert.deepEqual([read('ten days in Japan in April').fields.minNights, read('ten days in Japan in April').fields.maxNights], [9, 11]);
+  assert.deepEqual([read('a fortnight in Greece in July').fields.minNights, read('a couple of weeks in Mexico in June').fields.minNights], [13, 13]);
 });

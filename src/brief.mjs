@@ -30,7 +30,10 @@ function window(m1, m2, today) {
 }
 
 export function readBrief(words, today) {
-  const t = ` ${String(words || '').toLowerCase().replace(/[“”"]/g, ' ')} `;
+  const W2D = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14 };
+  // "ten days", "a fortnight" and "a couple of weeks" say a length like the digits do
+  const t = ` ${String(words || '').toLowerCase().replace(/[“”"]/g, ' ')} `.replace(/\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen) (days?|nights?)\b/g, (_, w, u) => `${W2D[w]} ${u}`)
+    .replace(/\b(?:a|one) fortnight\b|\b(?:a )?couple of weeks\b/g, '2 weeks');
   const f = {}, say = [];
   let amb = false;
 
@@ -86,7 +89,9 @@ export function readBrief(words, today) {
 
   // budget: only with a currency sign or word, or the word "budget"
   const bm = t.match(/([€£$]) ?(\d[\d,. ]*\d|\d)(k)?/) || t.match(/\b(\d[\d,.]*\d|\d)(k)? ?(eur|euros?|gbp|pounds|usd|dollars)\b/) || t.match(/\bbudget\b[^\d€£$]{0,18}(\d[\d,.]*\d|\d)(k)?\b/);
-  if (bm) {
+  // "per person", "each" or "a day" make the number a rate, not the trip's total: Claude reads it
+  if (bm && /\b(?:per|each|every) ?(?:person|head|adult|traveller|traveler|day|night)\b|\b(?:each|pp|p\.p\.|daily|a day|a night)\b|\/ ?(?:day|night|person|pp)\b/.test(t)) amb = true;
+  else if (bm) {
     const sym = bm[1] && CUR[bm[1]] ? bm[1] : bm[3] && CUR[bm[3]] ? bm[3] : null;
     const raw = (sym && CUR[bm[1]] ? bm[2] : bm[1]).replace(/[ ,]/g, '').replace(/\.(?=\d{3}\b)/g, '');
     const k = sym && CUR[bm[1]] ? bm[3] : bm[2];
@@ -116,6 +121,9 @@ export function readBrief(words, today) {
 
 // Names the words carry that were not read (an island, a region, a town): Claude is asked for those after the instant start
 export function leftover(words) {
+  // Nothing here reads where they fly from, so a named departure place goes to Claude, who sets the airports
+  const dep = String(words || '').toLowerCase().match(/\b(?:from|leaving|departing|out of)\s+([\p{L}][\p{L}'.-]*)/gu) || [];
+  if (dep.some((m) => { const w = m.replace(/^\S+(?:\s+of)?\s+/, '').replace(/\W+$/, ''); return w.length > 2 && !MONTHS.some((x) => x.toLowerCase() === w) && !/^(the|my|our|home|now|today|tomorrow|next|early|mid|late|about|around|monday|tuesday|wednesday|thursday|friday|saturday|sunday|spring|summer|autumn|fall|winter|january|february|march|april|may|june|july|august|september|october|november|december)$/.test(w); })) return true;
   const toks = String(words || '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').split(/\s+/).filter(Boolean);
   const STARTER = /^(i|we|a|an|the|my|our|us|one|two|three|four|five|six|seven|eight|nine|ten|some|somewhere|anywhere|warm|cold|hot|looking|planning|thinking|trip|holiday|vacation|weekend|week|long|short|quick|family|couple|solo|beach|city|summer|winter|spring|autumn|fall|christmas|easter)$/i;
   return toks.some((w, i) => (i > 0 || !STARTER.test(w)) && /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !MONTHS.includes(w) && !/^(from|leaving)$/i.test(toks[i - 1] || '') && !destByName(w) && !/^(Christmas|Easter|January|Spring|Summer|Autumn|Winter|Fall)$/.test(w)
