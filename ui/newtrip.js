@@ -26,7 +26,7 @@ import { siteById } from '../src/sites.mjs';
 // A country's postcard, from what it is known for
 const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
 
-const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mx: {} };
+const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mapOpen: false, mx: {} };
 const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves, hiking: Mountain, food: Utensils };
 const STEPS = { when: [['when', 'When'], ['where', 'Where'], ['flights', 'Flights']], where: [['country', 'Country'], ['season', 'Best time'], ['flights', 'Flights']] };
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -206,12 +206,11 @@ export function newScreen() {
   const mapFirst = narrow() && step === 'country';
   const map = mapPane();
   // On a phone the countries come first and the map sits under them, opened when wanted (picking a country on it stays first)
-  const mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd' }, h('summary', { text: 'See them on the map' }), map) : null;
+  N.mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd', open: N.mapOpen, ontoggle: (e) => { N.mapOpen = e.target.open; } }, h('summary', { text: 'See them on the map' }), map) : null;
   return h('div', { class: 'nt' },
     briefLine(),
     mapFirst ? map : null,
     h('div', { class: 'nt-main', id: 'nt-main' }, body()),
-    mapLast,
     mapFirst || narrow() ? null : map);
 }
 
@@ -361,10 +360,10 @@ function whereStep() {
     // The list comes first; narrowing it down is one tap away and out of the way until wanted
     h('details', { class: 'regions-pick refine', open: N.regionsOpen, ontoggle: (e) => { N.regionsOpen = e.target.open; } },
       h('summary', {}, h('span', { text: 'Refine' }), h('span', { class: 'meta', text: [d.regions.length ? d.regions.join(', ') : 'Anywhere', ...d.interests.map((t) => INTEREST_NAME[t])].join(' · ') })),
-      h('div', { class: 'chips' },
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'Regions' },
         chip('Anywhere', !d.regions.length, () => save({ regions: [] })),
         REGIONS.map((r) => chip(r, d.regions.includes(r), () => save({ regions: d.regions.includes(r) ? d.regions.filter((x) => x !== r) : [...d.regions, r] })))),
-      h('div', { class: 'chips' },
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'You want' },
         INTERESTS.map((t) => chip(INTEREST_NAME[t], d.interests.includes(t), () => save({ interests: d.interests.includes(t) ? d.interests.filter((x) => x !== t) : [...d.interests, t] }), icon(ICON[t]))))),
     d.compare.length ? h('div', { class: 'picked' },
       h('span', { class: 'small', text: `Comparing ${d.compare.length} of 8:` }),
@@ -373,6 +372,7 @@ function whereStep() {
       h('button', { class: 'ghost clear-all', onclick: () => save({ compare: [] }, 'the traveller cleared the countries to compare.') }, icon(X), 'Clear all')) : null,
     h('ul', { class: 'dests' }, shown.map((r, i) => destRow(r, i, ms))),
     ranked.length > 12 ? h('button', { class: 'ghost', onclick: () => { N.all = !N.all; render(); } }, N.all ? 'Show the top 12' : `Show all ${ranked.length}`) : null,
+    N.mapLast || null,
     h('div', { class: 'acts' },
       h('button', { onclick: askTake }, icon(MessageSquare), 'Ask Claude about these'),
       h('span', { class: 'small', text: waiting.take ? 'Claude is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),

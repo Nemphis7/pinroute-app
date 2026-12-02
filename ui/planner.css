@@ -1867,3 +1867,5 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 
 .nt-mapd { margin-top: var(--s-4); }
 .nt-mapd > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: var(--medium); color: var(--ink-2); }
+.refine > summary { min-height: 44px; align-items: center; font-size: 14px; }
+.refine .chips { margin-top: var(--s-3); }
