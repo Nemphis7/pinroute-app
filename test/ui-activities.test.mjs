@@ -19,7 +19,7 @@ before(async () => {
   srv = await startServer((app) => {
     app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
     app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
-  }, { AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url });
+  }, { AMADEUS_ENABLED: 'on', AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url });
   client = await connect(srv.url);
   tripId = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip.id;
   browser = await chromium.launch();

@@ -118,6 +118,10 @@ export function createApp(env = process.env) {
   // a few addresses, so those limits sit well above the SDK's defaults; /authorize comes from each traveller's browser.
   if (anon) {
     const per = (max, windowMs) => ({ rateLimit: { max, windowMs } });
+    // RFC 9207: say that authorization responses carry the issuer, which ChatGPT asks for
+    app.use('/.well-known/oauth-authorization-server', (req, res, next) => { const json = res.json.bind(res); res.json = (b) => json(b && b.issuer ? { ...b, authorization_response_iss_parameter_supported: true } : b); next(); });
+    // ... and every redirect from /authorize, errors included, carries it
+    app.use('/authorize', (req, res, next) => { const go = res.redirect.bind(res); res.redirect = (...a) => { const to = a.pop(); try { const u = new URL(to); u.searchParams.set('iss', new URL(auth.base).href); a.push(u.href); } catch { a.push(to); } return go(...a); }; next(); });
     app.use(mcpAuthRouter({
       provider: makeProvider(anon),
       issuerUrl: new URL(auth.base),
@@ -145,6 +149,8 @@ export function createApp(env = process.env) {
   });
 
   // Public pages for people and for the directory listing
+  // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
+  if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
   app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
@@ -170,7 +176,7 @@ export function createApp(env = process.env) {
     const site = `https://${req.headers.host || '<this domain>'}`;
     res.type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
-      `Flights: ${p.name}${p.name === 'Demo data' ? ' (AMADEUS_API_KEY is not set)' : ''}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
+      `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,

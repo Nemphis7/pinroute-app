@@ -14,14 +14,14 @@ Claude (the traveller's own plan)
       ├─ start screen: your words, I know when / where, the trips         ├─ trips, draft, fares, picks per person (SQLite on the volume)
       ├─ new trip: When → Where → Flights, Country → Best time → Flights  ├─ 77 countries by season and price level (src/discover.mjs)
       ├─ a trip: route (or build it on the map), flights, ferries, local picks                     ├─ airports and Thailand places (src/data)
-      └─ "Ask Claude": Claude searches with the traveller's tools ──────► └─ fares: Amadeus Travel Builder, or demo
+      └─ "Ask Claude": Claude searches with the traveller's tools ──────► └─ fares: demo data
 ```
 
 | Tool | What it does | Data |
 | --- | --- | --- |
 | `open_planner` | The start screen, or a trip (the MCP App screen) | reads |
 | `plan_new_trip` | The new-trip planner; saves free dates, length, travellers (adults and the children's ages), budget (in the traveller's own currency, `budget_currency` to name another), airports, regions, interests (city, culture, nature, beach, hiking, food), countries to compare, the traveller's wishes and a focus on part of a country (its airports are used for fares) | writes |
-| `scan_flight_deals` | Return fares to a country: recent prices across the window or by month (Travelpayouts), or live fares (Amadeus) including one pair of dates across several departure and arrival airports; keeps the cheapest | writes |
+| `scan_flight_deals` | Return fares to a country: recent prices across the window or by month (Travelpayouts), or live fares (only when Amadeus is switched on) including one pair of dates across several departure and arrival airports; keeps the cheapest | writes |
 | `country_weather` | A country's weather in each month: day and night temperatures, rain, sunshine and, for beach countries, the sea; ten-year averages from Open-Meteo (free, no key), kept 60 days. The Best time step shows it as a chart | reads |
 | `save_flight_deals` | Keeps fares Claude found with any flight search, per country, up to 40 at a time (a fare carries its adults and children, so per person is over everyone it covers); each source keeps its best fares so the planner can compare the sites side by side. `sites` records how each flight-search connector's search went (searched, no fares, not connected, failed) | writes |
 | `add_booked_flight` | Flights the traveller booked themselves, read by Claude from a pasted booking or filled in on the planner: a new trip from them, a trip fitted to them, or one leg of the route; a different flight on a side that is already booked is refused unless `replace` is true, since one trip follows one traveller's flights; no search, the legs marked booked with the booking reference, times in the calendar | writes |
@@ -34,7 +34,7 @@ Claude (the traveller's own plan)
 | `set_nights` / `mark_leg` | Nights at one stop (refused while it would move a flight the traveller booked; booked hotels and tours dropped from the route are named); a leg booked, with a note such as the confirmation number and the price paid | writes |
 | `save_activity` / `clear_activity` | A tour, ticket or activity planned or booked at a stop of a trip: its day and time, total price, link, booked and confirmation number; dated ones go in the calendar | writes / deletes |
 | `choose_flight` / `clear_flight` | Saves or removes the flight picked for a leg, such as a fare from `search_flights` or the new-trip draft | writes / deletes |
-| `search_flights` | Airline fares for one day or a return, cheapest first; daily limit per person | reads |
+| `search_flights` | Airline fares for one day or a return, cheapest first (demo data unless Amadeus is switched on); daily limit per person | reads |
 | `find_airports` | Airports by city, name or code, or within a distance of a point (with a map for the picker); works without signing in | reads |
 | `flight_link` | A link to compare and book a flight on Trip.com, as a partner link when Travelpayouts is set up | reads |
 | `hotel_link` | A Booking.com search for each stop's place and check-in/check-out dates, or for any place and dates; a partner link when Booking.com partner links are set up | reads |
@@ -42,7 +42,7 @@ Claude (the traveller's own plan)
 | `choose_stay` / `clear_stay` | Saves or removes the hotel picked for a stop, such as one the traveller found through the stop's Booking.com search, with price, link, booked, the meals the rate includes (room only to all-inclusive) and a note; it shows as needing a new pick when the stop's dates move | writes / deletes |
 | `find_transport` | Where to book a ferry, bus, minivan or train between two stops on the leg's own day: a 12Go search in Asia, an Omio search in Europe, Busbud in Latin America, PeruRail and Inca Rail for Peru's trains, and the Rome2Rio route everywhere; 12Go and Omio as partner links when Travelpayouts is set up. No booking site gives partners a timetable feed, so times and prices come from the sites and from Claude | reads |
 | `save_transport_options` / `choose_transport` | `overland` turns a leg Got a Plan would fly into a train, bus, boat or drive (and back), for travellers who don't want to fly it. The ways to make a ferry or road leg (kind, operator, usual times, journey length, usual price, pier or station), each with the leg's booking search, and the one the traveller picked; the pick goes in the calendar with its times, and `clear_flight` removes it. After the trip's dates move, `same_ride` keeps the ride picked for the old day on the new one (not booked, the booking search for the new day) | writes |
-| `find_activities` | Tours, activities and tickets at a trip stop or place (Amadeus Travel Builder), popular or matching interests, budget, traveller type and day; each with GetYourGuide and Klook links, as partner links when Travelpayouts is set up, and a Viator link once the Travelpayouts project is connected to Viator (never as a plain link); daily limit per person | reads |
+| `find_activities` | Search links to GetYourGuide and Klook for a trip stop or place, as partner links when Travelpayouts is set up, and a Viator link once the Travelpayouts project is connected to Viator (never as a plain link); the in-app tour search with prices and ratings returns with `AMADEUS_ENABLED=on` | reads |
 | `save_local_picks` / `get_local_picks` | Local favourites per place, each with its source link; a kept tour also has its booking link and price | writes / reads |
 | `plan_local_picks` | The traveller's choices on saved picks: keep or skip each one, and the day and part of the day a kept one is planned for; the planner arranges the rest into the days of the stay | changes |
 | `calendar_link` | A trip in the traveller's own calendar (Apple, Google/Android, Outlook): a secret subscription address `/calendar/<token>.ics` with each stop and its hotel, each flight, ferry and drive at its times when known, and dated tours; calendars follow changes; `new` renews the link, `stop` switches it off. Needs `PUBLIC_URL` (or Railway's domain) | writes |
@@ -54,6 +54,8 @@ Every tool has a title and a read-only or destructive annotation, and its descri
 ## When the dates move
 
 Changing nights or dates leaves things saved for the old dates: flights, ferries and buses, hotels, and tours planned for a day no longer in their stay. Each is marked "Date moved" where it sits, Claude's trip summary lists them, and a **Changes to sort** list at the top of the trip settles each in one tap: search flights for the new day, keep the same ride on its new day, keep the same hotel for the new nights (not booked, no old price), or move the tour into its stay. A booking made for the old dates still has to be changed with the company, and the list says so. The chat card's next step points to the list while it has anything in it. Island hops that share an airport code (Koh Phi Phi, Koh Lanta and Ao Nang are all KBV) keep their own picks: an old pick goes to the nearest leg of the same hop that has nothing saved (`movedKeys` in `src/trips.mjs`).
+
+When the dates have moved and the trip's flights came from a saved fare, the trip view carries `cheaper`: a fare already found for up to three days either side, with the same airports and nights, that costs at least 5% less per person than the fare for the trip's own dates (else than the fare the trip's flights were saved with). The planner offers it under the changes, and one tap runs `set_trip_fare`. It reads saved fares only; nothing is searched.
 
 The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare.
 
@@ -83,7 +85,8 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | Variable | What it does |
 | --- | --- |
 | `AMADEUS_FLIGHTS` | Off by default: Got a Plan's own airline-fare search (`search_flights`, `scan_flight_deals`, the Got a Plan chip on the Flights step, a trip leg's own search) is hidden, because Amadeus's prices were often above the flight sites'. Trip.com links and the flight-search sites in the traveller's Claude (Kiwi.com by default) give the prices, and a leg's **Find flights** asks Claude to search them. `on` shows the own search again; `FLIGHT_PROVIDER` also turns it on. The code stays either way. |
-| `AMADEUS_API_KEY` | Live fares and tours and activities from Amadeus Travel Builder. Without it, demo fares and no activity search. `ACTIVITY_LIMIT_PER_DAY`: activity searches per person per day (default 100); `ACTIVITY_LIMIT_ALL_PER_DAY`: the same for everyone together (default 1000), as Travel Builder is a free beta. |
+| `AMADEUS_ENABLED` | Amadeus is switched off (Dec 2026, until usage grows and its terms are clear): with this unset, nothing calls Amadeus even if `AMADEUS_API_KEY` is still set, `find_activities` returns partner search links only and the flight source is demo data. `on` brings back the live fare source and the in-app tour search (needs the key). The code stays. |
+| `AMADEUS_API_KEY` | Used only with `AMADEUS_ENABLED=on`: live fares and tours and activities from Amadeus Travel Builder. `ACTIVITY_LIMIT_PER_DAY`: activity searches per person per day (default 100); `ACTIVITY_LIMIT_ALL_PER_DAY`: the same for everyone together (default 1000), as Travel Builder is a free beta. |
 | `TRAVELPAYOUTS_TOKEN` | The Links API (partner links), and recent prices from Aviasales (Travelpayouts Data API) when `AVIASALES_PRICES=on`. Profile → API token. |
 | `AVIASALES_PRICES` | Off by default: Aviasales's recent prices were often far from what travellers could book, so flight prices come from the live airline search alone. `on` brings back the recent-price scans, the Best time month prices and the Aviasales quote next to each search. |
 | `TRAVELPAYOUTS_MARKER`, `TRAVELPAYOUTS_TRS` | Your Travelpayouts partner ID and project ID: links to Trip.com, GetYourGuide and Klook (and Viator, see below) become your partner links (the project must be connected to each program; a link it can't convert stays a plain link). `TOUR_PARTNER_LINKS`: `viator` adds a Viator link next to GetYourGuide and Klook once the project is connected to Viator. `TRANSPORT_PARTNER_LINKS`: the ferry, bus and train programs that accepted you, e.g. `12go` or `12go,omio`; until it is set, 12Go and Omio links stay plain links and no commission note shows. `RECENT_LIMIT_PER_DAY`: look-ups of recent prices per person per day (default 200). |
@@ -91,6 +94,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `AUTH_ISSUER` | Turns sign-in on: the sign-in service's issuer URL, e.g. `https://<name>.authkit.app`. |
 | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` | With `AUTH_ISSUER`, turns on **planning before signing up**: Got a Plan is its own sign-in service for Claude (`src/oauth.mjs`), connecting needs no sign-in screen and gives an anonymous identity, and **Save to an account** (the `save_to_account` tool, a sheet in the planner) emails a six-digit code through WorkOS Magic Auth and moves what was planned to that account (the same account as an AuthKit sign-in with that email). Unsaved plans are deleted after `ANONYMOUS_KEEP_DAYS` (60) unused; new anonymous connections are limited per address (`ANONYMOUS_PER_ADDRESS_HOUR`, 10) and per day (`ANONYMOUS_PER_DAY`, 2000). `ANONYMOUS_START=off` turns it off. Tokens from AuthKit keep working. |
 | `PUBLIC_URL` | The server's public address, e.g. `https://gotaplan.app`, the address people add in Claude (`/mcp`). Set on Railway too: the generated Railway address and `www.` then only redirect to it (308). |
+| `OPENAI_APPS_CHALLENGE` | Optional: the token ChatGPT's submission page gives you, served at `/.well-known/openai-apps-challenge` to prove you own the server. |
 | `MCP_SECRET` | Without sign-in only: makes the address `/mcp/<secret>`, so only people with the link can connect. Ignored once sign-in is on. |
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` | Who runs the server and how to reach you, shown on `/help`, `/privacy` and `/impressum`. The address can be a c/o or mailbox address; separate lines with `|`. |
 | `SEARCH_LIMIT_PER_DAY` | Live airline searches per person per day (default 150). A search asked again within 20 minutes, by anyone, comes from the server's cache and doesn't count; past the limit, searches answer with Aviasales's recent prices and a link to Aviasales's own search instead of an error. `TRIP_LIMIT`: trips per person (default 200). |
@@ -104,7 +108,11 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
 | `DATA_DIR`, `HOST`, `ALLOWED_HOSTS`, `PORT` | Set by themselves on Railway. Elsewhere: `HOST=0.0.0.0`, your domain in `ALLOWED_HOSTS`, and `DATA_DIR` on a disk that persists. |
 
-## Your Amadeus key
+## Amadeus (switched off)
+
+Everything below about Amadeus applies only with `AMADEUS_ENABLED=on` and `AMADEUS_API_KEY` set; by default nothing here runs.
+
+### Your Amadeus key
 
 ```bash
 npm run check:amadeus            # one real search, BKK → FRA in 30 days; prints offers, never the key
@@ -167,7 +175,6 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 
 1. **New Project → Deploy from GitHub repo**, this repository. Railway installs, builds and starts it, and redeploys on every merge to `main`.
 2. **Variables:**
-   - `AMADEUS_API_KEY`;
    - `MCP_SECRET` until sign-in is on, then `AUTH_ISSUER`;
    - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).
@@ -232,7 +239,7 @@ src/app.mjs           tools and the planner resource, scoped to one owner per re
 src/discover.mjs      the new-trip rules, shared with the planner: seasons, ranking, rough costs, deal ratings
 src/store.mjs         SQLite on the volume: trips, drafts, picks and search counts per owner; imports 0.1's store.json
 src/pages.mjs         /help, /privacy and the icon
-src/providers/        amadeus.mjs (live fares), travelpayouts.mjs (recent prices, partner links), demo.mjs, index.mjs
+src/providers/        amadeus.mjs (live fares, switched off), travelpayouts.mjs (recent prices, partner links), demo.mjs, index.mjs
 src/geo.mjs           airports (OurAirports, public domain), Got a Plan's Thailand places, airports near a point and per country
 src/data/             airports.json, places-th.json, destinations.json (77 countries: seasons, gateway, price level)
 src/trips.mjs         dates and legs of a trip

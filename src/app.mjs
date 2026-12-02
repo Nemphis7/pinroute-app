@@ -11,7 +11,7 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } fr
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, dealPP, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -253,8 +253,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         sites: (store.getDraft(owner)?.sites || []).filter((id) => CONNECTOR_IDS.includes(id)) },
       hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
       transport: { partnerLinks: transport.linksOn(env) },
-      activities: { on: acts.configured(env), partnerLinks: tp.linksOn(env) },
+      activities: { on: true, search: acts.configured(env), partnerLinks: tp.linksOn(env) },
       calendar: { links: cal.calendarLinks(trip.calendar?.token, env), hosted: !!cal.publicBase(env) },
+      cheaper: trip.country ? cheaperNearby(trip, endDate(trip), draftOf().deals?.[trip.country], earliest()) : null,
       options: routeOptions(trip),
       account: accountState(),
     };
@@ -323,7 +324,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Open my trip plans',
     description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. A planner already showing in the conversation refreshes itself after changes, so this is for opening it, or another trip.',
     inputSchema: { trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips') },
-    annotations: { title: 'Open my trip plans', readOnlyHint: true },
+    annotations: { title: 'Open my trip plans', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id }) => {
     if (!trip_id) return homeResult();
@@ -332,7 +333,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
-    // Tour photos come from Amadeus's image host; the host's sandbox loads only images from domains named here
+    // Tour photos (only when the activity search is on) come from its supplier's image host; the host's sandbox loads only images from domains named here
     // preferredDisplayMode is Claude's own addition: Claude moves the planner into the side panel beside the chat
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
@@ -364,7 +365,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
     },
-    annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ name, start, adults, children, home_airport, stops, budget: target, budget_currency }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     const resolved = resolveStops(stops);
@@ -395,7 +396,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
       self_drive: z.boolean().optional().describe('True when the traveller drives themselves (own or rental car): the trip\'s road legs are drives they make, with a drive time, and nothing to book'),
     },
-    annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, name, start, adults, children, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -437,7 +438,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         stops: z.array(stopSchema).min(1).max(20),
       })).min(1).max(3),
     },
-    annotations: { title: 'Suggest route options', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Suggest route options', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, options }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -453,7 +454,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Choose a route option',
     description: 'Makes one of the route options saved with suggest_routes the trip\'s route. The other options stay saved, so the traveller can switch back. Flights chosen for legs that no longer exist stay saved but are not shown. Refused while it would move a flight marked booked; booked hotels and tours that leave the route are named in the reply.',
     inputSchema: { trip_id: z.string().max(40), option: z.string().min(1).max(4).describe('The option\'s letter: A, B or C') },
-    annotations: { title: 'Choose a route option', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Choose a route option', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, option }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -472,7 +473,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Change nights at a stop',
     description: 'Changes how many nights the traveller spends at one stop of a saved trip. The stop is counted from 0 in travel order; the dates of every later stop move with it.',
     inputSchema: { trip_id: z.string().max(40), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60) },
-    annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stop, nights }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -488,7 +489,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Places to pick on the map',
     description: 'For the planner itself: the places to tap when building a trip\'s route on the map, and the map around them.',
     inputSchema: { trip_id: z.string().max(40) },
-    annotations: { title: 'Places to pick on the map', readOnlyHint: true },
+    annotations: { title: 'Places to pick on the map', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
@@ -517,7 +518,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       })).min(1).max(30),
       replace: z.boolean().optional().describe('True to drop the ideas saved before'),
     },
-    annotations: { title: 'Suggest places for a trip\'s map', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Suggest places for a trip\'s map', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, places, replace }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -532,7 +533,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Delete a trip',
     description: 'Deletes one saved trip, with the flights and hotels chosen for it, from the traveller\'s Got a Plan account. This cannot be undone.',
     inputSchema: { trip_id: z.string().max(40) },
-    annotations: { title: 'Delete a trip', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Delete a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -544,7 +545,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'List trips',
     description: 'Lists the trips saved in the traveller\'s Got a Plan account, most recently changed first.',
     inputSchema: {},
-    annotations: { title: 'List trips', readOnlyHint: true },
+    annotations: { title: 'List trips', readOnlyHint: true, openWorldHint: false },
   }, mine(async () => {
     const trips = store.listTrips(owner).map((t) => ({ id: t.id, name: t.name, start: t.start, end: endDate(t), adults: t.adults, children: t.children || [], stops: t.stops.length }));
     return { content: [text(trips.length ? trips.map((t) => `${t.name} (${t.start} to ${t.end}, ${whoText(t.adults, t.children)}, ${plural(t.stops, 'stop')}): ${t.id}`).join('\n') : 'No trips saved yet.')], structuredContent: { trips } };
@@ -562,7 +563,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       link: webLink().optional(),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
     },
-    annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, summary: line, price, currency, link, source }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -579,7 +580,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Remove a chosen flight',
     description: 'Removes the flight, or the ferry, bus or train, saved for one leg of a trip, so the leg shows as not chosen again. It does not cancel any booking.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80) },
-    annotations: { title: 'Remove a chosen flight', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Remove a chosen flight', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -593,7 +594,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), booked: z.boolean(), note: z.string().max(120).optional(),
       price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional() },
-    annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -618,7 +619,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       international: z.boolean().optional().describe('Only airports with flights abroad; true if left out'),
       limit: z.number().int().min(1).max(30).optional(),
     },
-    annotations: { title: 'Find airports', readOnlyHint: true },
+    annotations: { title: 'Find airports', readOnlyHint: true, openWorldHint: false },
   }, async ({ query, near_lat, near_lon, within_km, international, limit }) => {
     if (near_lat != null && near_lon != null) {
       const at = { lat: near_lat, lon: near_lon }, within = within_km || 250;
@@ -1016,7 +1017,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Plan a trip (where and when to go)',
     description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 77 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
     inputSchema: draftSchema,
-    annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine((a) => saveDraft(a)));
 
@@ -1025,7 +1026,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save the new-trip draft',
     description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when the planner is already open in the conversation: it refreshes itself. Fields left out stay as they were.',
     inputSchema: draftSchema,
-    annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async (a) => {
     const r = await saveDraft(a);
     return r.isError ? r : { content: r.content, structuredContent: r.structuredContent };
@@ -1427,7 +1428,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save flight deals',
     description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
     inputSchema: { country: z.string().min(2).max(60), deals: z.array(dealIn).max(40).optional(), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional() },
-    annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
     const d = findDest(country);
     if (!d) return fail(destIds([country]).error);
@@ -1503,7 +1504,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const next = {
       ...trip, start, stops, home: x.from, adults: trip.adults || x.adults,
-      ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source },
+      ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source, ...(x.adults && { adults: x.adults }), ...(x.children && { children: x.children }) },
       choices: Object.fromEntries(Object.entries(trip.choices || {}).filter(([, c]) => !c.part)),
     };
     const ls = legs(next);
@@ -1519,7 +1520,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Start a trip from a flight',
     description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. The route between can be planned with update_trip; the planner\'s map shows the country\'s must-see places for the traveller to tap. Shows the trip in the planner.',
     inputSchema: { deal_id: z.string().max(40).describe('Deal id from the draft'), name: z.string().min(1).max(80).optional() },
-    annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
@@ -1541,7 +1542,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Change a trip\'s flights',
     description: 'Moves a trip to another return fare saved in the new-trip draft: the trip then starts the day that flight lands and ends the day the flight home leaves. Nights are added to the longest stay, or taken from the longest stays; an arrival or departure airport that isn\'t on the route joins it as a stop with no nights. The fare replaces the trip\'s outbound and home flights.',
     inputSchema: { trip_id: z.string().max(40), deal_id: z.string().max(40).describe('Deal id from the draft') },
-    annotations: { title: 'Change a trip\'s flights', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Change a trip\'s flights', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, deal_id }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -1652,7 +1653,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       name: z.string().min(1).max(80).optional(),
       replace: z.boolean().optional().describe('True when a flight already booked on this trip was changed and this one replaces it; without it a different flight on the same side is refused'),
     },
-    annotations: { title: 'Add a flight already booked', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Add a flight already booked', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id, leg_key, out, back, nights, booking_ref, price, currency, adults, country, name, replace }) => {
     if (!out && !back) return fail('Give the flight out (out), the flight home (back), or both.');
@@ -1723,18 +1724,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   hotels.registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult });
   transport.registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult });
   costs.registerActivityTools(server, { owner, store, mine, noTrip, viewResult });
-  // ---- tours and activities: found with Amadeus Travel Builder, booked through GetYourGuide or Klook partner links
-  if (acts.configured(env)) {
+  // ---- tours and activities: search links to GetYourGuide and Klook for a place (partner links when set up).
+  // The in-app tour search (acts.configured) is switched off; its code stays for later.
+  {
+    const search = acts.configured(env);
     const money = (n, c) => (n == null ? null : `${c === 'EUR' ? '€' : `${c} `}${Math.round(n).toLocaleString('en-GB')}`);
     const actLine = (a, i) => [`${i + 1}. ${a.title}`, a.priceFrom != null ? `from ${money(a.priceFrom, a.currency)}${a.perPerson ? ' pp' : ''}` : null,
       a.rating ? `${a.rating}★ (${a.reviews} reviews)` : null, a.duration || null].filter(Boolean).join(', ')
       + `\n   ${a.links.map((l) => `${l.site}: ${l.url}`).join(' · ')}`;
     server.registerTool('find_activities', {
       title: 'Find tours and activities',
-      description: 'Finds tours, activities and attraction tickets at a place with Amadeus Travel Builder: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
+      description: (search ? 'Finds tours, activities and attraction tickets at a place: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
+        : 'Gives links to search tours, activities and attraction tickets at a place on GetYourGuide and Klook (it does not list tours itself; for what is worth doing there, use get_local_picks and plan_local_picks). ')
         + 'Give a stop of a saved trip (trip_id and stop, its number from 0) or a place: an English city name, or coordinates for a small town. '
-        + `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
-        + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.',
+        + (search ? `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
+          + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.'
+          : `The links open each site's own search${tp.linksOn(env) ? ', and carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}.`),
       inputSchema: {
         trip_id: z.string().max(40).optional(),
         stop: z.number().int().min(0).max(19).optional().describe('The stop\'s number in the trip, from 0'),
@@ -1766,8 +1771,18 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (!at && label) at = { city: label };
       if (!at) return fail('Give a place, coordinates, or a trip_id and stop.');
       if (day && day < earliest()) return fail(`${day} has already passed.`);
+      if (!search) {
+        if (!label) return fail('Give a place name, or a trip_id and stop.');
+        if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} tour look-ups in Got a Plan. The count starts again at 00:00 UTC.`);
+        store.bumpUsage(owner, 'activities');
+        const { more, partner } = await acts.withBookingLinks([], label, { env });
+        return {
+          content: [text(`Search tours and activities in ${label}: ${more.map((l) => `${l.site}: ${l.url}`).join(' · ')}`)],
+          structuredContent: { provider: null, place: label, trip_id: trip_id || null, stop: trip_id ? stop ?? 0 : null, date: day || null, activities: [], more, partnerLinks: partner },
+        };
+      }
       if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} activity searches in Got a Plan. The count starts again at 00:00 UTC.`);
-      // Everyone together: Amadeus Travel Builder is a free beta with controlled volumes
+      // Everyone together: the activity supplier's volumes are controlled
       if (store.usage(ALL, 'activities') >= limits.activitiesAllPerDay) return fail('Got a Plan has used up its tour and activity searches for today, for everyone. They start again at 00:00 UTC. The traveller can still search GetYourGuide or Klook for the place.');
       store.bumpUsage(owner, 'activities');
       store.bumpUsage(ALL, 'activities');
@@ -1778,7 +1793,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         // A town with few listings by its name: look around its coordinates instead, or a wider circle
         if (!list.length && at.lat != null && !radius_km) list = await acts.searchActivities({ ...query, radiusKm: 40 }, { env });
       } catch (e) {
-        if (e.code === 'no_place') return fail(`Amadeus has no tours or activities for ${label || 'that point'}. Try the nearest larger town, or coordinates with a wider radius_km.`);
+        if (e.code === 'no_place') return fail(`There are no tours or activities for ${label || 'that point'}. Try the nearest larger town, or coordinates with a wider radius_km.`);
         return fail(e.message || 'The activity search failed. Try again in a minute.');
       }
       const { activities, more, partner } = await acts.withBookingLinks(list, label, { env });
@@ -1808,7 +1823,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Gives a link that adds a saved trip to the traveller\'s own calendar app (Apple Calendar, Google Calendar on Android or the web, Outlook and others): an all-day event for each stop with its hotel and local picks, an event for each flight, ferry and drive at its times when known, and each saved tour or activity that has a date. '
       + 'The calendar is a subscription, so later changes to the trip show up by themselves. action "new" makes a new link and stops the old one; "stop" switches the link off.',
     inputSchema: { trip_id: z.string().max(40), action: z.enum(['get', 'new', 'stop']).optional().describe('"get" (default) gives the link, making one the first time') },
-    annotations: { title: 'Add a trip to my calendar', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Add a trip to my calendar', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, action = 'get' }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -1853,7 +1868,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save local picks',
     description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
     inputSchema: { place: z.string().min(1).max(80), picks: z.array(pick).min(1).max(15) },
-    annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ place, picks }) => {
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
@@ -1875,7 +1890,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         slot: SLOT.nullable().optional(),
       })).min(1).max(60),
     },
-    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ place, choices }) => {
     const { picks, missing } = store.choosePicks(owner, place, choices);
     if (missing.length === choices.length) return fail(`No saved pick${missing.length === 1 ? '' : 's'} named ${missing.map((n) => `"${n}"`).join(', ')} for ${place}. ${picks.length ? `Saved: ${picks.map((p) => p.name).join(', ')}.` : 'save_local_picks saves some first.'}`);
@@ -1887,7 +1902,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Get local picks',
     description: 'Returns the local picks saved in the traveller\'s Got a Plan account for a place.',
     inputSchema: { place: z.string().min(1).max(80) },
-    annotations: { title: 'Get local picks', readOnlyHint: true },
+    annotations: { title: 'Get local picks', readOnlyHint: true, openWorldHint: false },
   }, mine(async ({ place }) => {
     const picks = store.getPicks(owner, place);
     return { content: [text(picks.length ? picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? `, ${p.date}${p.slot ? ` ${p.slot}` : ''}` : ''}): ${p.why}`).join('\n') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
@@ -1928,7 +1943,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       links: z.array(z.object({ title: z.string().min(1).max(120), url: webLink(500) })).max(12).optional()
         .describe('Booking pages, timetables or sources the answer mentions'),
     },
-    annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ key, answer, links }) => {
     const saved = store.putAnswer(owner, key, { answer: answer.trim(), links: links || [] });
     return { content: [text('Shown in the Got a Plan planner, where the traveller asked. The open planner picks it up by itself, so a one-line reply in the chat that points there is enough.')], structuredContent: { answer: saved } };
@@ -1937,7 +1952,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Read answers for the planner',
     description: 'For the planner itself: the answers saved with show_answer whose key starts with the prefix.',
     inputSchema: { prefix: z.string().min(1).max(160) },
-    annotations: { title: 'Read answers for the planner', readOnlyHint: true },
+    annotations: { title: 'Read answers for the planner', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ prefix }) => {
     const answers = store.getAnswers(owner, prefix);
@@ -1982,7 +1997,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Delete my Got a Plan data',
     description: 'Deletes everything the traveller has saved in Got a Plan: all trips, chosen flights, the new-trip draft with its fares, local picks, answers shown in the planner and search counts. This cannot be undone. Requires confirm set to true.',
     inputSchema: { confirm: z.literal(true).describe('Must be true') },
-    annotations: { title: 'Delete my Got a Plan data', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Delete my Got a Plan data', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async () => {
     const n = store.deleteOwner(owner);
     return { content: [text(`Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}. Nothing else is kept for your account.`)], structuredContent: { deleted: n } };

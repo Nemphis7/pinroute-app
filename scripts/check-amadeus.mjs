@@ -6,6 +6,7 @@ import { searchFlights } from '../src/providers/amadeus.mjs';
 loadDotEnv();
 const [from = 'BKK', to = 'FRA'] = process.argv.slice(2);
 const date = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+if (process.env.AMADEUS_ENABLED !== 'on') { console.error('Amadeus is switched off (set AMADEUS_ENABLED=on to check a key).'); process.exit(1); }
 if (!process.env.AMADEUS_API_KEY) { console.error('AMADEUS_API_KEY is not set (put it in .env or the host\'s settings).'); process.exit(1); }
 
 try {

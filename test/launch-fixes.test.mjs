@@ -8,7 +8,7 @@ import { fakeAmadeus } from './fake-amadeus.mjs';
 let am, srv, client;
 before(async () => {
   am = await fakeAmadeus();
-  srv = await startServer(null, { AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url, ACTIVITY_LIMIT_ALL_PER_DAY: '2' });
+  srv = await startServer(null, { AMADEUS_ENABLED: 'on', AMADEUS_API_KEY: 'am-test', AMADEUS_GATEWAY_URL: am.url, ACTIVITY_LIMIT_ALL_PER_DAY: '2' });
   client = await connect(srv.url);
 });
 after(async () => { await client.close(); srv.server.close(); am.close(); });

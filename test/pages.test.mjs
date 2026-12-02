@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { startServer } from './helpers.mjs';
 
 let srv;
-before(async () => { srv = await startServer(null, { MCP_SECRET: 's3cret-path', SUPPORT_EMAIL: 'help@pinroute.example', OPERATOR_NAME: 'Got a Plan Test Ltd', OPERATOR_ADDRESS: 'c/o Test Mailbox | Example Street 1 | 10115 Berlin' }); });
+before(async () => { srv = await startServer(null, { OPENAI_APPS_CHALLENGE: 'challenge-token-1', MCP_SECRET: 's3cret-path', SUPPORT_EMAIL: 'help@pinroute.example', OPERATOR_NAME: 'Got a Plan Test Ltd', OPERATOR_ADDRESS: 'c/o Test Mailbox | Example Street 1 | 10115 Berlin' }); });
 after(() => srv.server.close());
 
 const get = async (p) => { const r = await fetch(`${srv.base}${p}`); return { type: r.headers.get('content-type'), text: await r.text() }; };
@@ -20,10 +20,18 @@ test('help explains setup, gives at least three example prompts and a support co
   assert.doesNotMatch(text, /s3cret-path/, 'the secret never appears on a public page');
 });
 
+test('help mentions other assistants, and ChatGPT\'s ownership check is served when set', async () => {
+  assert.match((await get('/help')).text, /Other assistants/);
+  assert.equal((await get('/.well-known/openai-apps-challenge')).text, 'challenge-token-1');
+  const plain = await startServer(null, {});
+  assert.equal((await fetch(`${plain.base}/.well-known/openai-apps-challenge`)).status, 404);
+  plain.server.close();
+});
+
 test('the privacy policy covers collection, use, sharing, retention and contact', async () => {
   const { text } = await get('/privacy');
   for (const part of ['What Got a Plan keeps', 'What Got a Plan does not keep', 'Who else is involved', 'How long it is kept', 'Your rights', 'help@pinroute.example']) assert.match(text, new RegExp(part), part);
-  assert.match(text, /Amadeus/);
+  assert.doesNotMatch(text, /Amadeus/, 'Amadeus is switched off, so the policy does not name it');
   assert.match(text, /Railway/);
 });
 
@@ -77,4 +85,10 @@ test('the Impressum escapes markup in the address, and the footer links it only 
     assert.match(await (await fetch(`${unset.base}/impressum`)).text(), /\[address\]/);
     assert.doesNotMatch(await (await fetch(`${unset.base}/help`)).text(), /\/impressum/);
   } finally { set.server.close(); unset.server.close(); }
+});
+
+test('help and privacy never name Amadeus while it is switched off', async () => {
+  const off = await startServer(null, { AMADEUS_API_KEY: 'k', TRAVELPAYOUTS_MARKER: '1', FLIGHT_PROVIDER: '' });
+  for (const path of ['/help', '/privacy']) assert.doesNotMatch(await (await fetch(`${off.base}${path}`)).text(), /Amadeus/i, path);
+  off.server.close();
 });
