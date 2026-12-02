@@ -106,7 +106,8 @@ test('opens the planner on a trip, with its map for the view only', async () => 
   assert.ok(map.h > map.w, 'a trip down a coast gets a tall map');
   assert.deepEqual([mini.w, mini.h], [320, 200]);
   assert.match(map.land, /^M[\d.,-]+/);
-  assert.ok(map.borders.length > 100 && Array.isArray(map.names), 'borders and country names, so an inland map is not a blank sheet');
+  assert.ok(map.borders.length > 100 && Array.isArray(map.names) && map.names.length <= 8, 'borders and a few country names, so an inland map is not a blank sheet');
+  assert.equal(mini.borders, '', 'the card map stays small: no borders');
   assert.equal(map.points.length, THAILAND_TRIP.stops.length);
   for (const [x, y] of map.points) assert.ok(x >= 0 && x <= map.w && y >= 0 && y <= map.h, 'every stop inside the frame');
   assert.deepEqual(map.points[0], map.points.at(-1), 'the trip ends where it began');
