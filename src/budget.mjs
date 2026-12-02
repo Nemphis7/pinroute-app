@@ -116,7 +116,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
       note: z.string().max(120).optional(),
     },
-    annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -140,7 +140,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     title: 'Remove an activity from a trip',
     description: 'Removes an activity saved on a trip with save_activity, by its place and name. It does not cancel any booking.',
     inputSchema: { trip_id: z.string().max(40), place: z.string().min(1).max(80), name: z.string().min(1).max(120) },
-    annotations: { title: 'Remove an activity from a trip', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Remove an activity from a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, place, name }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
