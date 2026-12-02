@@ -1864,3 +1864,6 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 ::view-transition-new(nt-body) { animation: 220ms var(--ease) both fade-in; }
 @keyframes fade-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+
+.nt-mapd { margin-top: var(--s-4); }
+.nt-mapd > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: var(--medium); color: var(--ink-2); }

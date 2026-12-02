@@ -83,6 +83,7 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
   await frame().getByRole('checkbox', { name: `Compare ${name}` }).click();      // clicked, not check(): the list redraws at once
   await frame().locator('.dest.on').nth(4).waitFor();
   assert.equal((await draft()).draft.compare.length, 5);
+  await frame().locator('.refine summary').click();      // narrowing it down sits under Refine, out of the way of the countries
   await frame().getByRole('button', { name: 'Beaches' }).click();
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
   await frame().getByRole('button', { name: 'Ask Claude about these' }).click();
