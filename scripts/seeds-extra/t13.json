@@ -1,0 +1,930 @@
+{
+ "ZA": [
+  [
+   "Sun_City,_North_West",
+   "Sun City",
+   "JNB",
+   "North West",
+   0,
+   "c",
+   "A resort and casino complex beside Pilanesberg with a water park and golf.",
+   [
+    "Play the Gary Player golf course",
+    "Spend a day at the Valley of Waves",
+    "Take a safari drive in nearby Pilanesberg"
+   ],
+   [
+    -25.34,
+    27.09
+   ]
+  ],
+  [
+   "Sani_Pass",
+   "Sani Pass",
+   "DUR",
+   "KwaZulu-Natal",
+   0,
+   "s",
+   "A steep gravel pass into Lesotho with long views over the Drakensberg.",
+   [
+    "Take a 4x4 tour up the pass",
+    "Have a drink at the Sani Top chalet",
+    "Walk in the high grasslands"
+   ],
+   [
+    -29.58,
+    29.3
+   ]
+  ],
+  [
+   "Wilderness,_Western_Cape",
+   "Wilderness",
+   "GRJ",
+   "Western Cape",
+   0,
+   "c",
+   "A lagoon and beach town on the Garden Route with forest walks and paragliding.",
+   [
+    "Paddle the Touws River",
+    "Walk the Kingfisher trail",
+    "Watch paragliders at Map of Africa viewpoint"
+   ],
+   [
+    -33.99,
+    22.58
+   ]
+  ],
+  [
+   "Swellendam",
+   "Swellendam",
+   "CPT",
+   "Western Cape",
+   0,
+   "c",
+   "One of the oldest towns in the country, set below the Langeberg mountains.",
+   [
+    "Tour the Drostdy Museum",
+    "Hike in Marloth Nature Reserve",
+    "Visit Bontebok National Park"
+   ],
+   [
+    -34.03,
+    20.44
+   ]
+  ],
+  [
+   "Mossel_Bay",
+   "Mossel Bay",
+   "GRJ",
+   "Western Cape",
+   0,
+   "c",
+   "A coastal town where Portuguese sailors landed, with a cape seal colony offshore.",
+   [
+    "See the Bartolomeu Dias Museum",
+    "Take a boat trip to Seal Island",
+    "Walk the St Blaize Trail"
+   ],
+   [
+    -34.18,
+    22.14
+   ]
+  ],
+  [
+   "Mapungubwe_National_Park",
+   "Mapungubwe",
+   "PTG",
+   "Limpopo",
+   0,
+   "s",
+   "A UNESCO park at the Limpopo River with the ruins of an ancient kingdom.",
+   [
+    "Visit the Mapungubwe Hill interpretive centre",
+    "Watch for elephants from the river viewpoint",
+    "Walk to the Confluence viewpoint"
+   ],
+   [
+    -22.2,
+    29.4
+   ]
+  ]
+ ],
+ "NA": [
+  [
+   "Rundu",
+   "Rundu",
+   null,
+   "Kavango East",
+   0,
+   "c",
+   "A town on the Kavango River in the north, a base for the river and the Caprivi road.",
+   [
+    "Take a sunset boat trip on the Kavango",
+    "Visit the Kavango craft market",
+    "Watch hippos at river lodges"
+   ],
+   [
+    -17.93,
+    19.77
+   ]
+  ],
+  [
+   "Katima_Mulilo",
+   "Katima Mulilo",
+   null,
+   "Zambezi",
+   0,
+   "c",
+   "The main town of the Zambezi Region, close to the Zambezi River and several parks.",
+   [
+    "Cruise on the Zambezi",
+    "Visit the Mudumu National Park",
+    "Shop at the Caprivi crafts stalls"
+   ],
+   [
+    -17.5,
+    24.27
+   ]
+  ],
+  [
+   "Tsumeb",
+   "Tsumeb",
+   "WDH",
+   "Oshikoto",
+   0,
+   "c",
+   "A mining town in the north with a mineral museum and a gate road to Etosha.",
+   [
+    "See the Tsumeb Museum",
+    "Visit Lake Otjikoto",
+    "Stroll the tree-lined streets"
+   ],
+   [
+    -19.23,
+    17.72
+   ]
+  ],
+  [
+   "Okonjima",
+   "Okonjima",
+   "WDH",
+   "Otjozondjupa",
+   0,
+   "s",
+   "A private nature reserve known for tracking leopards and cheetahs.",
+   [
+    "Track leopards on foot or by vehicle",
+    "Visit the AfriCat Foundation",
+    "Take a sundowner drive"
+   ],
+   [
+    -20.87,
+    16.65
+   ]
+  ],
+  [
+   "Keetmanshoop",
+   "Keetmanshoop",
+   null,
+   "Karas",
+   0,
+   "c",
+   "The main town of the south, near the Quiver Tree Forest and Giant's Playground.",
+   [
+    "See Giant's Playground rock formations",
+    "Visit the Kokerboom Forest at dusk",
+    "Look at the old Rhenish church"
+   ],
+   [
+    -26.58,
+    18.13
+   ]
+  ],
+  [
+   "Aus,_Namibia",
+   "Aus",
+   null,
+   "Karas",
+   0,
+   "c",
+   "A small desert town with wild horses living on the plain nearby.",
+   [
+    "Visit the wild horses at Garub",
+    "Walk in the Aus Mountains",
+    "Hike the Klipspringer trail"
+   ],
+   [
+    -26.67,
+    16.26
+   ]
+  ],
+  [
+   "Opuwo",
+   "Opuwo",
+   null,
+   "Kunene",
+   0,
+   "c",
+   "The main town of Kaokoland, where Himba people trade and live.",
+   [
+    "Visit a Himba village with a guide",
+    "Browse the town market",
+    "Drive to Epupa Falls"
+   ],
+   [
+    -18.06,
+    13.84
+   ]
+  ],
+  [
+   "Khorixas",
+   "Khorixas",
+   "WVB",
+   "Kunene",
+   0,
+   "c",
+   "A town in Damaraland near the petrified forest and rock engravings.",
+   [
+    "See the Petrified Forest",
+    "Visit the Burnt Mountain",
+    "Walk at Twyfelfontein"
+   ],
+   [
+    -20.37,
+    14.97
+   ]
+  ],
+  [
+   "Mariental",
+   "Mariental",
+   "WDH",
+   "Hardap",
+   0,
+   "c",
+   "A town on the road south with a big dam and sand dunes nearby.",
+   [
+    "Visit Hardap Dam",
+    "Look for birds on the water",
+    "Take a dune walk near the Kalahari"
+   ],
+   [
+    -24.62,
+    17.97
+   ]
+  ],
+  [
+   "Rehoboth,_Namibia",
+   "Rehoboth",
+   "WDH",
+   "Hardap",
+   0,
+   "c",
+   "A town of the Baster people with hot springs and a small museum.",
+   [
+    "Visit the Rehoboth Museum",
+    "Soak in the hot springs",
+    "Look at the old church"
+   ],
+   [
+    -23.32,
+    17.08
+   ]
+  ],
+  [
+   "Henties_Bay",
+   "Henties Bay",
+   "WVB",
+   "Erongo",
+   0,
+   "c",
+   "A seaside town on the Skeleton Coast with fishing and a seal colony nearby.",
+   [
+    "Fish from the beach",
+    "See the rock formations at Messum Crater trips",
+    "Visit Cape Cross seals"
+   ],
+   [
+    -22.12,
+    14.28
+   ]
+  ],
+  [
+   "NamibRand_Nature_Reserve",
+   "NamibRand",
+   "WDH",
+   "Hardap",
+   0,
+   "s",
+   "A large private reserve known for its dark night sky and desert plains.",
+   [
+    "Stargaze at the observatory",
+    "Go on a desert walk",
+    "Spot oryx at dawn"
+   ],
+   [
+    -25,
+    16
+   ]
+  ],
+  [
+   "Ai-Ais_Hot_Springs",
+   "Ai-Ais",
+   null,
+   "Karas",
+   0,
+   "s",
+   "A hot-spring resort at the southern end of the Fish River Canyon.",
+   [
+    "Soak in the hot springs",
+    "Walk to the viewpoint",
+    "Camp beside the canyon"
+   ],
+   [
+    -27.92,
+    17.5
+   ]
+  ],
+  [
+   "Bwabwata_National_Park",
+   "Bwabwata",
+   null,
+   "Zambezi",
+   0,
+   "s",
+   "A park along the Okavango River with elephants, hippos and many birds.",
+   [
+    "Drive the Kwando loop",
+    "Watch birds at Popa Falls",
+    "Join a river cruise"
+   ],
+   [
+    -18.1,
+    22.8
+   ]
+  ]
+ ],
+ "MG": [
+  [
+   "Morondava",
+   "Morondava",
+   "TNR",
+   "Menabe",
+   0,
+   "c",
+   "A beach town on the west coast, the base for the baobab avenue and Kirindy.",
+   [
+    "Watch sunset at the baobab avenue",
+    "Visit the Vezo fishing village",
+    "Eat fresh seafood at the beach"
+   ],
+   [
+    -20.28,
+    44.32
+   ]
+  ],
+  [
+   "Ambositra",
+   "Ambositra",
+   "TNR",
+   "Amoron'i Mania",
+   0,
+   "c",
+   "The wood-carving capital of Madagascar, home of the Zafimaniry people.",
+   [
+    "Browse the carved wood shops",
+    "Visit a Zafimaniry village",
+    "See the market on the main street"
+   ],
+   [
+    -20.53,
+    47.25
+   ]
+  ],
+  [
+   "Manakara",
+   "Manakara",
+   "TNR",
+   "Vatovavy-Fitovinany",
+   0,
+   "c",
+   "A coastal town on the east coast reached by train from Fianarantsoa.",
+   [
+    "Ride the FCE train from Fianarantsoa",
+    "Take a canal boat trip",
+    "Walk along the beach"
+   ],
+   [
+    -22.15,
+    48.02
+   ]
+  ],
+  [
+   "Ambalavao",
+   "Ambalavao",
+   "TNR",
+   "Haute Matsiatra",
+   0,
+   "c",
+   "A town known for silk paper and a big weekly zebu market.",
+   [
+    "Visit the Antemoro paper factory",
+    "See the zebu market",
+    "Visit the vineyards"
+   ],
+   [
+    -21.83,
+    46.93
+   ]
+  ],
+  [
+   "Anja_Community_Reserve",
+   "Anja Reserve",
+   "TNR",
+   "Haute Matsiatra",
+   0,
+   "s",
+   "A small community reserve with ring-tailed lemurs close to the road.",
+   [
+    "Walk with ring-tailed lemurs",
+    "See the caves and chameleons",
+    "Follow the guide trail"
+   ],
+   [
+    -21.85,
+    46.85
+   ]
+  ],
+  [
+   "Andringitra_National_Park",
+   "Andringitra",
+   "TNR",
+   "Haute Matsiatra",
+   0,
+   "s",
+   "A mountain park with granite peaks and good walking in the highlands.",
+   [
+    "Hike to Pic Boby",
+    "Spot lemurs and orchids",
+    "Camp in the high valley"
+   ],
+   [
+    -22.2,
+    46.9
+   ]
+  ],
+  [
+   "Berenty_Reserve",
+   "Berenty",
+   null,
+   "Anosy",
+   0,
+   "s",
+   "A private reserve in the south with ring-tailed lemurs and sifakas among spiny forest.",
+   [
+    "Watch sifakas dance",
+    "Take a night walk",
+    "Visit the spiny forest"
+   ],
+   [
+    -25,
+    46.3
+   ]
+  ],
+  [
+   "Anakao",
+   "Anakao",
+   null,
+   "Atsimo-Andrefana",
+   0,
+   "c",
+   "A fishing village south of Toliara reached by boat, with white beaches.",
+   [
+    "Take a pirogue to Nosy Ve",
+    "Snorkel off the beach",
+    "Walk the village shore"
+   ],
+   [
+    -23.65,
+    43.65
+   ]
+  ],
+  [
+   "Tôlanaro",
+   "Fort-Dauphin",
+   null,
+   "Anosy",
+   0,
+   "c",
+   "A southeast coast town with beaches and a French fort.",
+   [
+    "Visit Fort Flacourt",
+    "Surf the bays",
+    "Take a day trip to Berenty"
+   ],
+   [
+    -25.03,
+    46.98
+   ]
+  ],
+  [
+   "Emerald_Sea,_Madagascar",
+   "Emerald Sea",
+   "DIE",
+   "Diana",
+   0,
+   "s",
+   "A turquoise bay near Diego Suarez with kite surfing and sandy islets.",
+   [
+    "Kite surf in the bay",
+    "Take a boat trip to the islet",
+    "Swim in clear water"
+   ],
+   [
+    -12.25,
+    49.4
+   ]
+  ],
+  [
+   "Ampefy",
+   "Ampefy",
+   "TNR",
+   "Itasy",
+   0,
+   "c",
+   "A lakeside town west of the capital with a geyser and a waterfall.",
+   [
+    "See the Lily Falls",
+    "Visit the geysers",
+    "Cycle around Lake Itasy"
+   ],
+   [
+    -19.03,
+    47
+   ]
+  ],
+  [
+   "Lokobe_National_Park",
+   "Lokobe",
+   "NOS",
+   "Diana",
+   0,
+   "s",
+   "A forest reserve on Nosy Be with black lemurs and chameleons.",
+   [
+    "Walk with a guide at dusk",
+    "Spot black lemurs",
+    "Paddle a pirogue to the park"
+   ],
+   [
+    -13.4,
+    48.3
+   ]
+  ],
+  [
+   "Nosy_Tanikely",
+   "Nosy Tanikely",
+   "NOS",
+   "Diana",
+   1,
+   "s",
+   "A small marine reserve island with clear water, turtles and corals.",
+   [
+    "Snorkel with turtles",
+    "Walk to the lighthouse",
+    "Visit by boat from Nosy Be"
+   ],
+   [
+    -13.5,
+    48.2
+   ]
+  ],
+  [
+   "Ambatolampy",
+   "Ambatolampy",
+   "TNR",
+   "Vakinankaratra",
+   0,
+   "c",
+   "A highland town known for aluminium pots made by hand.",
+   [
+    "Visit a foundry workshop",
+    "See the pine forest",
+    "Walk the market"
+   ],
+   [
+    -19.38,
+    47.42
+   ]
+  ]
+ ],
+ "CV": [
+  [
+   "Assomada",
+   "Assomada",
+   "RAI",
+   "Santiago",
+   0,
+   "c",
+   "A market town in the interior of Santiago with a weekly fair and a gallery.",
+   [
+    "Browse the Assomada market",
+    "Visit the Casa da Cultura",
+    "Drive to Serra Malagueta"
+   ],
+   [
+    15.1,
+    -23.67
+   ]
+  ],
+  [
+   "Serra_Malagueta",
+   "Serra Malagueta",
+   "RAI",
+   "Santiago",
+   0,
+   "s",
+   "A mountain nature park on Santiago with green slopes and hiking.",
+   [
+    "Hike the Serra trail",
+    "Look for birds",
+    "Join a local guide"
+   ],
+   [
+    15.2,
+    -23.65
+   ]
+  ],
+  [
+   "Ponta_do_Sol,_Cape_Verde",
+   "Ponta do Sol",
+   "VXE",
+   "Santo Antão",
+   1,
+   "c",
+   "A small port town in the north of Santo Antão with a harbour and walks.",
+   [
+    "Hike the coast road",
+    "Eat fish at the harbour",
+    "Walk toward Fontainhas"
+   ],
+   [
+    17.2,
+    -25.09
+   ]
+  ],
+  [
+   "Ribeira_Grande,_Cape_Verde",
+   "Ribeira Grande",
+   "VXE",
+   "Santo Antão",
+   1,
+   "c",
+   "The main town on the north coast of Santo Antão at the foot of green valleys.",
+   [
+    "Walk the old streets",
+    "Hike to Cova crater",
+    "Visit the Sunday market"
+   ],
+   [
+    17.18,
+    -25.06
+   ]
+  ],
+  [
+   "Paul,_Cape_Verde",
+   "Paul Valley",
+   "VXE",
+   "Santo Antão",
+   1,
+   "s",
+   "A deep green valley with terraced gardens and sugar cane.",
+   [
+    "Hike down the valley",
+    "Visit a grog distillery",
+    "Look at the terraced fields"
+   ],
+   [
+    17.13,
+    -25
+   ]
+  ],
+  [
+   "Porto_Novo,_Cape_Verde",
+   "Porto Novo",
+   "VXE",
+   "Santo Antão",
+   1,
+   "c",
+   "The ferry port of Santo Antão and the start of the road to the north.",
+   [
+    "Take the ferry to Mindelo",
+    "Ride the cobbled road",
+    "Walk along the beach"
+   ],
+   [
+    17.02,
+    -25.07
+   ]
+  ],
+  [
+   "São_Filipe,_Cape_Verde",
+   "São Filipe",
+   "RAI",
+   "Fogo",
+   1,
+   "c",
+   "A hillside colonial town on Fogo with pastel houses and black sand beaches.",
+   [
+    "See the old merchant houses",
+    "Visit the Sunday market",
+    "Swim at Fonte Vila"
+   ],
+   [
+    14.9,
+    -24.5
+   ]
+  ],
+  [
+   "Monte_Verde,_Cape_Verde",
+   "Monte Verde",
+   "VXE",
+   "São Vicente",
+   1,
+   "s",
+   "The highest peak of São Vicente with views over Mindelo and the sea.",
+   [
+    "Drive up to the viewpoint",
+    "Walk the ridge",
+    "See Baía das Gatas from above"
+   ],
+   [
+    16.87,
+    -24.93
+   ]
+  ],
+  [
+   "Maio,_Cape_Verde",
+   "Maio",
+   "RAI",
+   "Maio",
+   1,
+   "c",
+   "A flat, quiet island with white beaches and salt flats, with few visitors.",
+   [
+    "Visit Porto Inglês",
+    "See the salt flats",
+    "Walk the beaches"
+   ],
+   [
+    15.2,
+    -23.2
+   ]
+  ],
+  [
+   "Buracona",
+   "Buracona",
+   "SID",
+   "Sal",
+   0,
+   "s",
+   "A lava pool on Sal where sunlight creates a deep blue glow around midday.",
+   [
+    "Swim in the Blue Eye pool",
+    "Walk the coast",
+    "Visit Shark Bay"
+   ],
+   [
+    16.87,
+    -22.97
+   ]
+  ],
+  [
+   "Viana_Desert",
+   "Viana Desert",
+   "BVC",
+   "Boa Vista",
+   0,
+   "s",
+   "A sand desert of dunes in the interior of Boa Vista.",
+   [
+    "Take a quad bike ride",
+    "Watch the sunset on the dunes",
+    "Walk the sand"
+   ],
+   [
+    16.1,
+    -22.87
+   ]
+  ],
+  [
+   "Santa_Monica_Beach",
+   "Santa Monica Beach",
+   "BVC",
+   "Boa Vista",
+   0,
+   "s",
+   "A long, empty white sand beach in the south of Boa Vista.",
+   [
+    "Walk the dunes",
+    "Swim in clear water",
+    "Look for turtle nests in summer"
+   ],
+   [
+    15.97,
+    -22.85
+   ]
+  ]
+ ],
+ "MX": [
+  [
+   "Valladolid,_Yucatán",
+   "Valladolid",
+   "CUN",
+   "Yucatán",
+   0,
+   "c",
+   "A colonial town in the Yucatán with colourful streets and cenotes close by.",
+   [
+    "Swim in Cenote Zaci",
+    "Visit the San Bernardino convent",
+    "Take a day trip to Ek Balam"
+   ],
+   [
+    20.69,
+    -88.2
+   ]
+  ],
+  [
+   "Calakmul",
+   "Calakmul",
+   "CPE",
+   "Campeche",
+   0,
+   "s",
+   "A Maya city deep in the jungle with tall pyramids and plenty of wildlife.",
+   [
+    "Climb Structure II",
+    "Look for howler monkeys",
+    "Join a morning bird walk"
+   ],
+   [
+    18.1,
+    -89.8
+   ]
+  ],
+  [
+   "Real_de_Catorce",
+   "Real de Catorce",
+   "SLP",
+   "San Luis Potosí",
+   0,
+   "c",
+   "A former silver town in the mountains reached through a long tunnel.",
+   [
+    "Ride through the Ogarrio tunnel",
+    "Walk the old streets",
+    "Take a horse ride to Wirikuta"
+   ],
+   [
+    23.69,
+    -100.89
+   ]
+  ],
+  [
+   "Mazunte",
+   "Mazunte",
+   "HUX",
+   "Oaxaca",
+   0,
+   "c",
+   "A relaxed beach village on the Oaxaca coast with a turtle centre.",
+   [
+    "Visit the Mexican turtle centre",
+    "Walk to Punta Cometa for sunset",
+    "Swim at the main beach"
+   ],
+   [
+    15.67,
+    -96.55
+   ]
+  ],
+  [
+   "Creel,_Chihuahua",
+   "Creel",
+   "CUU",
+   "Chihuahua",
+   0,
+   "c",
+   "The base town for the Copper Canyon, with Tarahumara crafts and canyon views.",
+   [
+    "Ride the Chepe train",
+    "Visit Lake Arareko",
+    "See the Tarahumara crafts"
+   ],
+   [
+    27.75,
+    -107.63
+   ]
+  ]
+ ]
+}

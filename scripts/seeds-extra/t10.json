@@ -1,0 +1,51 @@
+{
+"TW": [
+["Keelung","Keelung","TPE","Northern Taiwan",0,"c","A harbour city with a lively night market and sea views a short ride from Taipei.",["Eat at Miaokou Night Market","Climb to Zhongzheng Park and its white Guanyin statue","Walk the Heping Island coast"],[25.13,121.74]],
+["Wulai,_New_Taipei","Wulai","TPE","New Taipei",0,"c","A hot spring village in a forested gorge, home to Atayal culture and a waterfall.",["Soak in a riverside hot spring","Ride the log train to Wulai Waterfall","Try Atayal food on the old street"],[24.86,121.55]],
+["Daxi_District","Daxi Old Street","TPE","Taoyuan",0,"c","A well kept Japanese era street known for dried tofu and wooden carving.",["Walk the Heping Old Street","Taste Daxi dried tofu","Visit the Chiang Kai-shek mausoleum park"],[24.88,121.29]],
+["Beipu,_Hsinchu","Beipu","TPE","Hsinchu County",0,"c","A Hakka hill town of old shophouses famous for lei cha thunder tea.",["Make your own Hakka thunder tea","Walk the old street and Ciaotian Temple","Visit the Jiang Ancestral House"],[24.70,121.05]],
+["Puli,_Nantou","Puli","RMQ","Nantou",0,"c","The island's geographic centre, set among mountains, with rice wine and good water.",["Tour the Puli Winery","Visit the Taiwan Geographical Centre monument","Walk the Paper Dome"],[23.97,120.97]],
+["Chiayi","Chiayi","TNN","Chiayi",0,"c","A relaxed city and base for Alishan, known for turkey rice.",["Eat turkey rice at Wenhua Road Night Market","Visit the Alishan Forest Railway garage","Walk the Chiayi Park Shinto shrine ruins"],[23.48,120.45]],
+["Fenchihu","Fenqihu","TNN","Chiayi County",0,"c","A mountain railway stop with an old street, bento meals and tea plantations.",["Eat a railway bento","Walk the Fenqihu Old Street","Hike to the Fenqihu bamboo trails"],[23.50,120.69]],
+["Fo_Guang_Shan_Monastery","Fo Guang Shan","KHH","Kaohsiung",0,"s","One of Taiwan's largest Buddhist monasteries, with a giant seated Buddha.",["See the Giant Buddha Memorial Center","Walk the Eight Pagodas","Join a free guided temple tour"],[22.76,120.44]],
+["Xiaoliuqiu","Xiaoliuqiu","KHH","Pingtung",1,"s","A small coral island reached by ferry, known for sea turtles and snorkelling.",["Snorkel with green sea turtles","Cycle the coastal road","See Vase Rock"],[22.35,120.37]],
+["Kinmen","Kinmen","TPE","Kinmen",1,"c","A former front-line island with Fujian style villages, bunkers and war museums.",["Visit the Zhaishan tunnel","Tour Shuitou village","Taste Kinmen sorghum liquor"],[24.45,118.37]],
+["Chishang,_Taitung","Chishang","HUN","Taitung",0,"c","A rice farming town in the East Rift Valley, known for paddy views and railway bentos.",["Cycle through the paddies","Eat a Chishang railway bento","See the Brown Boulevard"],[23.12,121.22]],
+["Orchid_Island","Lanyu","HUN","Taitung",1,"c","A volcanic island with Tao culture, flying fish and clear water for snorkelling.",["See Tao underground houses","Snorkel at Langdao","Ride around the island coast road"],[22.05,121.55]],
+["Sanxiantai","Sanxiantai","HUN","Taitung",1,"s","A rocky islet joined to the shore by a long arched footbridge on the east coast.",["Cross the dragon bridge","Watch the sunrise","Snorkel off the islet"],[23.12,121.42]]
+],
+"CN": [
+["Harbin","Harbin","HRB","Heilongjiang",0,"c","A northern city of Russian era buildings and a famous winter ice festival.",["Walk Central Street","Visit Saint Sophia Cathedral","See the Ice and Snow World in winter"],[45.80,126.53]],
+["Qingdao","Qingdao","TAO","Shandong",0,"c","A coastal city with German colonial architecture, beaches and the Tsingtao brewery.",["Tour the Tsingtao Brewery Museum","Walk the Zhanqiao Pier","Hike Laoshan"],[36.07,120.38]],
+["Guangzhou","Guangzhou","CAN","Guangdong",0,"c","The home of Cantonese food, with old temples, markets and a modern skyline.",["Eat dim sum in a teahouse","Visit the Chen Clan Ancestral Hall","Go up Canton Tower"],[23.13,113.26]],
+["Yungang_Grottoes","Yungang Grottoes","DAT","Shanxi",0,"s","Fifth century Buddhist cave temples carved into a cliff, with huge seated Buddhas.",["See the great Buddha of Cave 20","Walk the carved cave galleries","Visit nearby Datong old city"],[40.11,113.13]],
+["Wuyi_Mountains","Wuyi Mountains","WUS","Fujian",0,"s","A UNESCO site of red cliffs and a winding river, the home of Dahongpao tea.",["Raft the Nine Bend River","Hike Tianyou Peak","Taste Dahongpao tea"],[27.73,118.00]]
+],
+"IN": [
+["Shimla","Shimla","IXC","Himachal Pradesh",0,"c","A colonial hill station in the Himalayan foothills with a ridge, old churches and a toy train.",["Walk The Ridge and Mall Road","Ride the Kalka-Shimla toy train","Visit Jakhu Temple"],[31.10,77.17]],
+["Srinagar","Srinagar","SXR","Jammu and Kashmir",0,"c","A lake city of houseboats, Mughal gardens and mountain views.",["Stay on a Dal Lake houseboat","Visit Shalimar Bagh","Ride a shikara at dawn"],[34.08,74.80]],
+["Madurai","Madurai","IXM","Tamil Nadu",0,"c","A temple city centred on the Meenakshi Amman Temple with its colourful gopurams.",["See the Meenakshi Amman Temple","Visit Thirumalai Nayak Palace","Eat at the night food streets"],[9.92,78.12]],
+["Pondicherry","Puducherry","MAA","Puducherry",0,"c","A former French town with a seafront promenade, yellow colonial streets and cafes.",["Walk the French Quarter","Visit Auroville","Stroll Promenade Beach"],[11.93,79.83]],
+["Konark_Sun_Temple","Konark Sun Temple","BBI","Odisha",0,"s","A thirteenth century temple shaped as a giant chariot with carved stone wheels.",["See the carved wheels","Visit the site museum","Walk to Chandrabhaga Beach"],[19.89,86.09]],
+["Ooty","Ooty","CJB","Tamil Nadu",0,"c","A hill station in the Nilgiris with tea estates, a botanical garden and a heritage railway.",["Ride the Nilgiri Mountain Railway","Visit the Government Botanical Garden","Tour a tea factory"],[11.41,76.70]],
+["Ahmedabad","Ahmedabad","AMD","Gujarat",0,"c","A UNESCO listed walled city of carved wooden havelis and Gandhi's ashram.",["Walk the old city heritage trail","Visit Sabarmati Ashram","See the Adalaj Stepwell"],[23.02,72.57]]
+],
+"LK": [
+["Hikkaduwa","Hikkaduwa","CMB","Southern Province",0,"c","A beach town on the south-west coast known for surfing, coral and sea turtles.",["Snorkel in the marine park","Surf the Main Reef","See turtles at the hatchery"],[6.14,80.10]],
+["Matara,_Sri_Lanka","Matara","CMB","Southern Province",0,"c","A southern coastal town with a Dutch fort and a small temple on an islet.",["Walk the Matara Fort","See Parey Dewa Temple","Visit Dondra Head lighthouse"],[5.95,80.55]],
+["Kalpitiya","Kalpitiya","CMB","North Western Province",0,"c","A lagoon peninsula known for kitesurfing, dolphins and whale watching.",["Kitesurf in the lagoon","Watch dolphins at sea","Visit the Dutch fort"],[8.23,79.76]],
+["Mannar,_Sri_Lanka","Mannar","JAF","Northern Province",0,"c","A quiet island town linked by causeway, with a Dutch fort and baobab trees.",["Visit Mannar Fort","See the giant baobab tree","Watch birds at the flats"],[8.98,79.92]],
+["Batticaloa","Batticaloa","BTC","Eastern Province",0,"c","A lagoon town on the east coast with a Dutch fort and the famous singing fish.",["Visit the Dutch fort","Take a lagoon boat ride","Walk Kallady Beach"],[7.71,81.70]],
+["Pasikudah","Pasikudah","BTC","Eastern Province",0,"c","A long shallow bay with calm water and clear sea on the east coast.",["Wade in the shallow bay","Snorkel the reef","Visit Kalkudah Beach"],[7.93,81.56]],
+["Nilaveli","Nilaveli","BTC","Eastern Province",0,"c","A white sand beach north of Trincomalee, the base for boat trips to Pigeon Island.",["Snorkel at Pigeon Island","Swim on Nilaveli Beach","Visit the Kanniya hot wells"],[8.70,81.19]],
+["Gal_Oya_National_Park","Gal Oya National Park","BTC","Eastern Province",0,"s","A park around a reservoir where elephants swim and boat safaris run.",["Take a boat safari","Watch elephants swim","Walk with a local tracker"],[7.20,81.50]],
+["Kitulgala","Kitulgala","CMB","Sabaragamuwa",0,"s","A river town in rainforest known for white water rafting and bird watching.",["Raft the Kelani River","Walk the rainforest","See the Bridge on the River Kwai film site"],[6.99,80.42]],
+["Haputale","Haputale","CMB","Uva Province",0,"c","A hill town with tea estates and cliff views over the southern plains.",["View Lipton's Seat","Visit Dambatenne tea factory","Walk to Adisham Bungalow"],[6.77,80.96]],
+["Wilpattu_National_Park","Wilpattu National Park","CMB","North Western Province",0,"s","The largest national park on the island, with lakes known as villus and leopards.",["Go on a jeep safari","Look for leopards","Watch birds at the villus"],[8.45,80.00]],
+["Minneriya_National_Park","Minneriya National Park","CMB","North Central Province",0,"s","A reservoir park famed for the dry season gathering of wild elephants.",["Join an elephant safari","Watch birds at the tank","Visit in July to September"],[8.03,80.90]],
+["Mihintale","Mihintale","CMB","North Central Province",0,"s","The hill where Buddhism is said to have reached the island, with stairs and stupas.",["Climb the 1,840 steps","See the Ambasthala Dagoba","Watch sunset from Aradhana Gala"],[8.35,80.50]],
+["Kataragama","Kataragama","CMB","Uva Province",0,"s","A sacred town for Buddhists, Hindus and Muslims, with a major shrine.",["Join the evening puja","Visit the Kiri Vehera stupa","See the Menik Ganga river"],[6.41,81.33]],
+["Bundala_National_Park","Bundala National Park","CMB","Southern Province",0,"s","A coastal lagoon park and Ramsar wetland with flamingos and migratory birds.",["Watch flamingos","Go on a jeep safari","Look for crocodiles"],[6.20,81.20]],
+["Ratnapura","Ratnapura","CMB","Sabaragamuwa",0,"c","The city of gems, set among rainforest and a base for Adam's Peak and Sinharaja.",["Visit a gem pit","See the National Museum of Gems","Climb Maha Saman Devale"],[6.68,80.40]]
+]
+}

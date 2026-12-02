@@ -1,0 +1,894 @@
+{
+ "JP": [
+  [
+   "Kagoshima",
+   "Kagoshima",
+   "KOJ",
+   "Kagoshima",
+   0,
+   "c",
+   "A southern port city facing the smoking volcano Sakurajima across the bay.",
+   [
+    "Take the ferry to Sakurajima",
+    "Soak in a sand bath onsen at Ibusuki",
+    "Walk the Sengan-en garden"
+   ],
+   [
+    31.6,
+    130.56
+   ]
+  ],
+  [
+   "Kumamoto_Castle",
+   "Kumamoto Castle",
+   "KMJ",
+   "Kumamoto",
+   0,
+   "s",
+   "One of Japan's largest castles, with black walls and a restored main keep.",
+   [
+    "Walk the castle grounds and keep",
+    "Try basashi and karashi renkon",
+    "Visit Suizenji Jojuen garden"
+   ],
+   [
+    32.81,
+    130.71
+   ]
+  ],
+  [
+   "Dōgo_Onsen",
+   "Dogo Onsen",
+   "MYJ",
+   "Ehime",
+   0,
+   "s",
+   "One of Japan's oldest hot springs, with a wooden bathhouse from 1894.",
+   [
+    "Bathe in Dogo Onsen Honkan",
+    "Climb Matsuyama Castle",
+    "Ride the old tram through the city"
+   ],
+   [
+    33.85,
+    132.79
+   ]
+  ],
+  [
+   "Ise_Grand_Shrine",
+   "Ise Grand Shrine",
+   "NGO",
+   "Mie",
+   0,
+   "s",
+   "Japan's most sacred Shinto shrine, rebuilt every twenty years in plain cypress.",
+   [
+    "Walk to the Naiku inner shrine",
+    "Eat in Okage Yokocho street",
+    "Visit the Geku outer shrine"
+   ],
+   [
+    34.455,
+    136.725
+   ]
+  ],
+  [
+   "Takamatsu",
+   "Takamatsu",
+   "TAK",
+   "Kagawa",
+   0,
+   "c",
+   "A Shikoku port known for Ritsurin Garden and sanuki udon noodles.",
+   [
+    "Stroll Ritsurin Garden",
+    "Eat udon at a local noodle shop",
+    "Ferry to Shodoshima island"
+   ],
+   [
+    34.34,
+    134.05
+   ]
+  ],
+  [
+   "Ishigaki",
+   "Ishigaki",
+   "ISG",
+   "Okinawa",
+   1,
+   "c",
+   "The hub of the Yaeyama Islands, with clear reefs and boats to smaller islands.",
+   [
+    "Snorkel at Kabira Bay",
+    "Ferry to Taketomi island",
+    "Dive with manta rays"
+   ],
+   [
+    24.34,
+    124.16
+   ]
+  ],
+  [
+   "Zenkō-ji",
+   "Nagano and Zenkoji",
+   "TOY",
+   "Nagano",
+   0,
+   "c",
+   "A temple town in the Japanese Alps, close to the snow monkeys of Jigokudani.",
+   [
+    "Visit Zenkoji temple",
+    "See snow monkeys at Jigokudani",
+    "Ski at Hakuba or Nozawa Onsen"
+   ],
+   [
+    36.66,
+    138.19
+   ]
+  ]
+ ],
+ "IT": [
+  [
+   "Turin",
+   "Turin",
+   "TRN",
+   "Piedmont",
+   0,
+   "c",
+   "A Savoy royal city of arcades and palaces, with the Egyptian Museum and strong coffee.",
+   [
+    "See the Egyptian Museum",
+    "Climb the Mole Antonelliana",
+    "Taste bicerin at a historic cafe"
+   ],
+   [
+    45.07,
+    7.69
+   ]
+  ],
+  [
+   "Lucca",
+   "Lucca",
+   "PSA",
+   "Tuscany",
+   0,
+   "c",
+   "A Tuscan town ringed by intact Renaissance walls you can cycle on top of.",
+   [
+    "Cycle the city walls",
+    "Climb the Guinigi Tower",
+    "Visit Piazza dell'Anfiteatro"
+   ],
+   [
+    43.84,
+    10.5
+   ]
+  ],
+  [
+   "Bari",
+   "Bari",
+   "BRI",
+   "Apulia",
+   0,
+   "c",
+   "An Apulian port with a maze-like old town and the shrine of St Nicholas.",
+   [
+    "Walk Bari Vecchia alleys",
+    "Visit the Basilica of San Nicola",
+    "Eat orecchiette made in the street"
+   ],
+   [
+    41.12,
+    16.87
+   ]
+  ],
+  [
+   "Trieste",
+   "Trieste",
+   "TRS",
+   "Friuli-Venezia Giulia",
+   0,
+   "c",
+   "A Habsburg-era port on the Adriatic with grand squares and old coffee houses.",
+   [
+    "Visit Miramare Castle",
+    "Sit in Piazza Unita d'Italia",
+    "Drink coffee at Caffe San Marco"
+   ],
+   [
+    45.65,
+    13.78
+   ]
+  ],
+  [
+   "Cagliari",
+   "Cagliari",
+   "CAG",
+   "Sardinia",
+   0,
+   "c",
+   "Sardinia's hilltop capital, with a medieval quarter and a long city beach.",
+   [
+    "Walk the Castello quarter",
+    "Watch flamingos at Molentargius",
+    "Swim at Poetto beach"
+   ],
+   [
+    39.22,
+    9.11
+   ]
+  ],
+  [
+   "Tropea",
+   "Tropea",
+   "SUF",
+   "Calabria",
+   0,
+   "c",
+   "A clifftop town in Calabria above pale sand beaches and a small sanctuary on a rock.",
+   [
+    "Swim at Spiaggia della Rotonda",
+    "See Santa Maria dell'Isola",
+    "Taste red onions of Tropea"
+   ],
+   [
+    38.68,
+    15.9
+   ]
+  ],
+  [
+   "Urbino",
+   "Urbino",
+   "RMI",
+   "Marche",
+   0,
+   "c",
+   "A Renaissance hill town built around the Ducal Palace and the birthplace of Raphael.",
+   [
+    "Tour the Ducal Palace",
+    "Visit Raphael's house",
+    "Walk the old city walls"
+   ],
+   [
+    43.73,
+    12.64
+   ]
+  ]
+ ],
+ "GR": [
+  [
+   "Ioannina",
+   "Ioannina",
+   "PVK",
+   "Epirus",
+   0,
+   "c",
+   "A lakeside city in Epirus with an Ottoman citadel and an island monastery.",
+   [
+    "Walk the Its Kale citadel",
+    "Boat to the island of Ioannina",
+    "Try local silverwork"
+   ],
+   [
+    39.67,
+    20.85
+   ]
+  ],
+  [
+   "Zagori",
+   "Zagori",
+   "PVK",
+   "Epirus",
+   0,
+   "s",
+   "Stone villages and arched bridges in the Pindus mountains, around the Vikos Gorge.",
+   [
+    "Hike the Vikos Gorge",
+    "Cross the Kipi stone bridges",
+    "Stay in Monodendri"
+   ],
+   [
+    39.9,
+    20.75
+   ]
+  ],
+  [
+   "Mount_Olympus",
+   "Mount Olympus",
+   "SKG",
+   "Thessaly",
+   0,
+   "s",
+   "Greece's highest peak and the legendary home of the gods, with marked hiking trails.",
+   [
+    "Hike from Prionia to Refuge A",
+    "Climb to Mytikas summit",
+    "Visit Litochoro village"
+   ],
+   [
+    40.09,
+    22.36
+   ]
+  ],
+  [
+   "Pelion",
+   "Pelion",
+   "VOL",
+   "Thessaly",
+   0,
+   "s",
+   "A green mountain peninsula with stone villages, old trains and quiet beaches.",
+   [
+    "Ride the Pelion steam train",
+    "Walk the cobbled paths of Makrinitsa",
+    "Swim at Mylopotamos beach"
+   ],
+   [
+    39.4,
+    23.05
+   ]
+  ],
+  [
+   "Mystras",
+   "Mystras",
+   "KLX",
+   "Peloponnese",
+   0,
+   "s",
+   "A ruined Byzantine hill city with painted churches above Sparta.",
+   [
+    "Walk up through the castle",
+    "See frescoes at Pantanassa",
+    "Visit the Despots' Palace"
+   ],
+   [
+    37.07,
+    22.37
+   ]
+  ],
+  [
+   "Lefkada",
+   "Lefkada",
+   "PVK",
+   "Ionian Islands",
+   0,
+   "c",
+   "An Ionian island joined to the mainland by a causeway, with white cliffs and wide beaches.",
+   [
+    "Swim at Porto Katsiki",
+    "Visit Egremni beach",
+    "Walk through Lefkada town"
+   ],
+   [
+    38.7,
+    20.65
+   ]
+  ],
+  [
+   "Ios",
+   "Ios",
+   "JTR",
+   "Cyclades",
+   1,
+   "c",
+   "A Cyclades island with a hilltop white town, easy beaches and a lively evening scene.",
+   [
+    "Swim at Mylopotas beach",
+    "Walk up through Chora",
+    "Visit the tomb of Homer"
+   ],
+   [
+    36.72,
+    25.28
+   ]
+  ],
+  [
+   "Patmos",
+   "Patmos",
+   "KGS",
+   "Dodecanese",
+   1,
+   "c",
+   "A quiet island where St John wrote Revelation, with a fortress-like monastery.",
+   [
+    "Visit the Cave of the Apocalypse",
+    "Tour Monastery of St John",
+    "Swim at Psili Ammos beach"
+   ],
+   [
+    37.31,
+    26.55
+   ]
+  ],
+  [
+   "Lesbos",
+   "Lesbos",
+   "MJT",
+   "North Aegean",
+   0,
+   "c",
+   "A large island with petrified forest, hot springs and villages known for ouzo.",
+   [
+    "See the Petrified Forest",
+    "Walk through Molyvos",
+    "Taste ouzo in Plomari"
+   ],
+   [
+    39.25,
+    26.3
+   ]
+  ],
+  [
+   "Ancient_Corinth",
+   "Ancient Corinth",
+   "ATH",
+   "Peloponnese",
+   0,
+   "s",
+   "Ruins of a major Greek and Roman city beneath the Acrocorinth fortress.",
+   [
+    "Walk the Temple of Apollo",
+    "Climb Acrocorinth fortress",
+    "See the Corinth Canal"
+   ],
+   [
+    37.9,
+    22.88
+   ]
+  ],
+  [
+   "Skiathos",
+   "Skiathos",
+   "VOL",
+   "Sporades",
+   1,
+   "c",
+   "A small green island with some of the Aegean's best sandy beaches.",
+   [
+    "Swim at Koukounaries beach",
+    "Walk to Kastro old town",
+    "Take a boat to Lalaria beach"
+   ],
+   [
+    39.16,
+    23.49
+   ]
+  ]
+ ],
+ "PE": [
+  [
+   "Trujillo,_Peru",
+   "Trujillo",
+   "TRU",
+   "La Libertad",
+   0,
+   "c",
+   "A colonial northern city with colourful mansions, close to the Moche and Chimu ruins.",
+   [
+    "Visit Huaca de la Luna",
+    "Walk the Plaza de Armas",
+    "Eat ceviche in Huanchaco"
+   ],
+   [
+    -8.11,
+    -79.03
+   ]
+  ],
+  [
+   "Chiclayo",
+   "Chiclayo",
+   "CIX",
+   "Lambayeque",
+   0,
+   "c",
+   "A northern base for the royal tombs of the Moche and some of Peru's best food.",
+   [
+    "Visit the Sican museum",
+    "Eat at Mercado Modelo",
+    "See the Tucume pyramids"
+   ],
+   [
+    -6.77,
+    -79.84
+   ]
+  ],
+  [
+   "Huaca_Rajada",
+   "Sipan",
+   "CIX",
+   "Lambayeque",
+   0,
+   "s",
+   "The site where the intact tomb of the Lord of Sipan was found in 1987.",
+   [
+    "See the tomb replicas on site",
+    "Visit the Royal Tombs museum",
+    "Walk the adobe pyramid"
+   ],
+   [
+    -6.8,
+    -79.6
+   ]
+  ],
+  [
+   "Cajamarca",
+   "Cajamarca",
+   "TRU",
+   "Cajamarca",
+   0,
+   "c",
+   "An Andean town where the last Inca emperor was captured, with hot springs nearby.",
+   [
+    "Soak in Banos del Inca",
+    "See the Ransom Room",
+    "Visit the Otuzco windows"
+   ],
+   [
+    -7.16,
+    -78.5
+   ]
+  ],
+  [
+   "Gocta_Cataracts",
+   "Gocta Falls",
+   "CIX",
+   "Amazonas",
+   0,
+   "s",
+   "One of the tallest waterfalls in the world, reached by a forest hike.",
+   [
+    "Hike to the base of Gocta",
+    "Stay in Cocachimba",
+    "Spot cock-of-the-rock birds"
+   ],
+   [
+    -6.01,
+    -77.89
+   ]
+  ],
+  [
+   "Chachapoyas",
+   "Chachapoyas",
+   "CIX",
+   "Amazonas",
+   0,
+   "c",
+   "A highland town and base for cloud forest ruins and the Karajia sarcophagi.",
+   [
+    "See the Karajia sarcophagi",
+    "Visit Revash tombs",
+    "Walk Plaza de Armas"
+   ],
+   [
+    -6.23,
+    -77.87
+   ]
+  ],
+  [
+   "Pisco,_Peru",
+   "Pisco",
+   "LIM",
+   "Ica",
+   0,
+   "c",
+   "The port town that gave its name to Peru's grape brandy, near Paracas.",
+   [
+    "Visit a pisco distillery",
+    "Walk the Plaza de Armas",
+    "Take a boat to Paracas"
+   ],
+   [
+    -13.71,
+    -76.2
+   ]
+  ],
+  [
+   "Tambopata_National_Reserve",
+   "Tambopata",
+   "PEM",
+   "Madre de Dios",
+   0,
+   "s",
+   "A lowland rainforest reserve with macaw clay licks and river lodges.",
+   [
+    "Visit the Collpa Chuncho clay lick",
+    "Stay at a river lodge",
+    "Hike at night for wildlife"
+   ],
+   [
+    -12.9,
+    -69.3
+   ]
+  ],
+  [
+   "Pacaya-Samiria_National_Reserve",
+   "Pacaya-Samiria",
+   "IQT",
+   "Loreto",
+   0,
+   "s",
+   "A huge flooded Amazon reserve reached by river boat from Iquitos.",
+   [
+    "Paddle a canoe through the flooded forest",
+    "Spot pink river dolphins",
+    "Spend nights on a river boat"
+   ],
+   [
+    -5.2,
+    -74.6
+   ]
+  ],
+  [
+   "Pisac",
+   "Pisac",
+   "CUZ",
+   "Cusco",
+   0,
+   "s",
+   "A Sacred Valley town with Inca terraces above and a craft market below.",
+   [
+    "Climb to the Pisac ruins",
+    "Shop at the Sunday market",
+    "Taste empanadas from a clay oven"
+   ],
+   [
+    -13.42,
+    -71.85
+   ]
+  ],
+  [
+   "Chinchero",
+   "Chinchero",
+   "CUZ",
+   "Cusco",
+   0,
+   "s",
+   "A high Andean village with Inca walls, a colonial church and weaving cooperatives.",
+   [
+    "See weavers at a cooperative",
+    "Walk the Inca terraces",
+    "Visit the adobe church"
+   ],
+   [
+    -13.39,
+    -72.05
+   ]
+  ],
+  [
+   "Tumbes,_Peru",
+   "Tumbes",
+   "TBP",
+   "Tumbes",
+   0,
+   "c",
+   "A northern border city, near mangroves and quiet beaches on the Pacific.",
+   [
+    "Boat the Tumbes mangroves",
+    "Swim at Zorritos",
+    "Visit the Plaza de Armas"
+   ],
+   [
+    -3.57,
+    -80.45
+   ]
+  ],
+  [
+   "Caral",
+   "Caral",
+   "LIM",
+   "Lima",
+   0,
+   "s",
+   "The remains of one of the oldest cities in the Americas, about 5,000 years old.",
+   [
+    "Walk the pyramids and plazas",
+    "See the sunken circular plaza",
+    "Visit the site museum"
+   ],
+   [
+    -10.89,
+    -77.52
+   ]
+  ],
+  [
+   "Chavín_de_Huántar",
+   "Chavin de Huantar",
+   "LIM",
+   "Ancash",
+   0,
+   "s",
+   "A temple site of the Chavin culture, with carved stones and underground galleries.",
+   [
+    "Explore the stone galleries",
+    "See the Lanzon monolith",
+    "Visit the site museum"
+   ],
+   [
+    -9.59,
+    -77.18
+   ]
+  ],
+  [
+   "Lunahuaná",
+   "Lunahuana",
+   "LIM",
+   "Lima",
+   0,
+   "c",
+   "A river valley town south of Lima for rafting, vineyards and pisco tastings.",
+   [
+    "Raft the Canete River",
+    "Taste wine and pisco",
+    "Zip line over the valley"
+   ],
+   [
+    -12.96,
+    -76.14
+   ]
+  ]
+ ],
+ "TH": [
+  [
+   "Khao_Yai_National_Park",
+   "Khao Yai",
+   "BKK",
+   "Nakhon Ratchasima",
+   0,
+   "s",
+   "Thailand's oldest national park, with forest trails, waterfalls and wild elephants.",
+   [
+    "Watch bats leave Wrinkled Mountain cave",
+    "Hike to Haew Narok falls",
+    "Join a night safari"
+   ],
+   [
+    14.43,
+    101.37
+   ]
+  ],
+  [
+   "Lopburi",
+   "Lopburi",
+   "BKK",
+   "Lopburi",
+   0,
+   "c",
+   "An old Khmer-era town with ruined temples shared with troops of macaques.",
+   [
+    "See Prang Sam Yot",
+    "Walk Phra Narai Ratchaniwet palace",
+    "Watch the macaques"
+   ],
+   [
+    14.8,
+    100.62
+   ]
+  ],
+  [
+   "Erawan_National_Park",
+   "Erawan Falls",
+   "BKK",
+   "Kanchanaburi",
+   0,
+   "s",
+   "A seven-tier waterfall with turquoise pools you can swim in.",
+   [
+    "Hike up the seven tiers",
+    "Swim at the lower pools",
+    "Visit the nearby Hellfire caves"
+   ],
+   [
+    14.37,
+    99.14
+   ]
+  ],
+  [
+   "Chiang_Dao",
+   "Chiang Dao",
+   "CNX",
+   "Chiang Mai",
+   0,
+   "s",
+   "A limestone mountain with a cave temple and cool trails north of Chiang Mai.",
+   [
+    "Explore Chiang Dao cave",
+    "Hike in the wildlife sanctuary",
+    "Visit hill tribe villages"
+   ],
+   [
+    19.37,
+    98.97
+   ]
+  ],
+  [
+   "Lampang",
+   "Lampang",
+   "CNX",
+   "Lampang",
+   0,
+   "c",
+   "A northern town known for horse carriages and the old wooden Wat Phra That Lampang Luang.",
+   [
+    "Visit Wat Phra That Lampang Luang",
+    "Ride a horse carriage",
+    "Walk Kad Kong Ta market"
+   ],
+   [
+    18.29,
+    99.49
+   ]
+  ],
+  [
+   "Ko_Yao_Noi",
+   "Koh Yao Noi",
+   "HKT",
+   "Phang Nga",
+   1,
+   "c",
+   "A quiet island in Phang Nga Bay with rubber farms, villages and limestone views.",
+   [
+    "Kayak around the bay",
+    "Ride a bike through villages",
+    "Stay in a beach bungalow"
+   ],
+   [
+    8.12,
+    98.63
+   ]
+  ],
+  [
+   "Ko_Kut",
+   "Koh Kood",
+   "UTP",
+   "Trat",
+   1,
+   "c",
+   "A large, quiet island near the Cambodian border with waterfalls and calm beaches.",
+   [
+    "Swim under Klong Chao waterfall",
+    "Kayak in Klong Hin Dam",
+    "Relax on Ao Phrao beach"
+   ],
+   [
+    11.65,
+    102.55
+   ]
+  ],
+  [
+   "Trang",
+   "Trang",
+   "KBV",
+   "Trang",
+   0,
+   "c",
+   "A southern town with food stalls and access to sea caves on the nearby islands.",
+   [
+    "Swim into the Emerald Cave on Koh Mook",
+    "Eat Trang roast pork",
+    "Visit Koh Kradan reefs"
+   ],
+   [
+    7.56,
+    99.61
+   ]
+  ],
+  [
+   "Nakhon_Si_Thammarat",
+   "Nakhon Si Thammarat",
+   "URT",
+   "Nakhon Si Thammarat",
+   0,
+   "c",
+   "A southern city with the Wat Phra Mahathat temple and a long Buddhist heritage.",
+   [
+    "Visit Wat Phra Mahathat",
+    "Try local nang talung shadow puppets",
+    "Hike in Khao Luang"
+   ],
+   [
+    8.43,
+    99.96
+   ]
+  ]
+ ]
+}

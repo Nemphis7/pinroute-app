@@ -12,6 +12,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const seeds = JSON.parse(readFileSync(join(root, 'scripts/place-seeds.json'), 'utf8'));
 const seedDir = join(root, 'scripts/seeds');
 if (existsSync(seedDir)) for (const f of readdirSync(seedDir).filter((n) => n.endsWith('.json')).sort()) Object.assign(seeds, JSON.parse(readFileSync(join(seedDir, f), 'utf8')));
+// Top-up seeds in scripts/seeds-extra/*.json are added to a country's list, after the places it already has
+const extraDir = join(root, 'scripts/seeds-extra');
+if (existsSync(extraDir)) for (const f of readdirSync(extraDir).filter((n) => n.endsWith('.json')).sort()) for (const [cc, rows] of Object.entries(JSON.parse(readFileSync(join(extraDir, f), 'utf8')))) seeds[cc] = (seeds[cc] || []).concat(rows);
 const placesFile = join(root, 'src/data/places.json');
 const photosFile = join(root, 'src/data/photos.json');
 const photoDir = join(root, 'src/data/photos');
@@ -83,6 +86,7 @@ for (const cc of Object.keys(seeds)) {
   const out = [];
   for (const [titles, name, iata, region, island, kind, why, doing, given] of seeds[cc]) {
     const id = idOf(cc, name);
+    if (have.has(name)) { out.push(have.get(name)); continue; }   // already built: kept as it is, photo and all
     let r = { sum: null, photo: null };
     // Titles are tried in order until one has an openly licensed photo; coordinates come from the first page that has them
     for (const title of noPhoto.has(id) ? [] : [].concat(titles)) {

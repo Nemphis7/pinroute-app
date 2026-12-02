@@ -1,0 +1,748 @@
+{
+"VN": [
+[
+"Bac_Ha_District",
+"Bac Ha",
+"HAN",
+"Lao Cai",
+0,
+"c",
+"Highland town known for its colourful Sunday market of Flower Hmong people.",
+[
+"Visit the Sunday market",
+"Walk through Hmong villages",
+"Try local corn liquor and thang co"
+],
+[
+22.5,
+104.28
+]
+],
+[
+"Cao_Bằng",
+"Cao Bang",
+"HAN",
+"Cao Bang",
+0,
+"c",
+"Quiet northern town used as the base for the karst country and border waterfalls.",
+[
+"Visit Pac Bo cave",
+"Ride out to the karst valleys",
+"Eat local roast duck"
+],
+[
+22.67,
+106.25
+]
+],
+[
+"Pù_Luông_Nature_Reserve",
+"Pu Luong",
+"HAN",
+"Thanh Hoa",
+0,
+"s",
+"Terraced rice valleys and Thai stilt villages, calmer than Sapa.",
+[
+"Trek between rice terrace villages",
+"Stay in a stilt homestay",
+"See the water wheels"
+],
+[
+20.45,
+105.15
+]
+],
+[
+"Đồng_Hới",
+"Dong Hoi",
+"HUI",
+"Quang Binh",
+0,
+"c",
+"Coastal city and the usual base for Phong Nha caves and quiet beaches.",
+[
+"Walk Nhat Le beach",
+"See Quang Binh Gate",
+"Take a day trip to Phong Nha"
+],
+[
+17.47,
+106.62
+]
+],
+[
+"Bạch_Mã_National_Park",
+"Bach Ma National Park",
+"HUI",
+"Thua Thien Hue",
+0,
+"s",
+"Cool forested mountain park above Hue with waterfalls and short hikes.",
+[
+"Hike to Do Quyen waterfall",
+"Climb the Five Lakes trail",
+"Watch for birds at the summit"
+],
+[
+16.2,
+107.85
+]
+],
+[
+"Lý_Sơn_District",
+"Ly Son Island",
+"DAD",
+"Quang Ngai",
+1,
+"c",
+"Volcanic island with garlic fields, cliffs and clear water, reached by ferry.",
+[
+"Rent a scooter around the island",
+"Swim at Hang Cau",
+"Visit the old pagodas"
+],
+[
+15.38,
+109.12
+]
+],
+[
+"Buôn_Ma_Thuột",
+"Buon Ma Thuot",
+"CXR",
+"Dak Lak",
+0,
+"c",
+"Capital of Vietnam's coffee country in the Central Highlands.",
+[
+"Visit the Coffee Village museum",
+"See Dray Nur waterfall",
+"Meet Ede communities"
+],
+[
+12.67,
+108.04
+]
+],
+[
+"Vũng_Tàu",
+"Vung Tau",
+"SGN",
+"Ba Ria-Vung Tau",
+0,
+"c",
+"Beach city on a peninsula, an easy weekend trip from Ho Chi Minh City.",
+[
+"Climb to the Jesus Christ statue",
+"Walk the lighthouse hill",
+"Eat grilled seafood"
+],
+[
+10.35,
+107.08
+]
+],
+[
+"Châu_Đốc",
+"Chau Doc",
+"VCA",
+"An Giang",
+0,
+"c",
+"Mekong border town with floating markets and a hill sacred to the Vietnamese.",
+[
+"Visit Sam Mountain",
+"Take a boat to the fish farms",
+"See Tay An Pagoda"
+],
+[
+10.7,
+105.12
+]
+],
+[
+"Cát_Tiên_National_Park",
+"Cat Tien National Park",
+"SGN",
+"Dong Nai",
+0,
+"s",
+"Lowland rainforest with gibbons, birdlife and a primate rescue centre.",
+[
+"Walk to the ancient tree",
+"Take a night safari",
+"Cycle the forest trails"
+],
+[
+11.43,
+107.35
+]
+]
+],
+"KH": [
+[
+"Kampong_Cham",
+"Kampong Cham",
+"KTI",
+"Kampong Cham",
+0,
+"c",
+"Mekong riverside town with a bamboo bridge in the dry season.",
+[
+"Cycle to Koh Paen island",
+"Visit Wat Nokor",
+"Watch sunset on the river"
+],
+[
+12.0,
+105.46
+]
+],
+[
+"Kampong_Thom",
+"Kampong Thom",
+"SAI",
+"Kampong Thom",
+0,
+"c",
+"Provincial town on the road between Phnom Penh and Siem Reap, base for pre-Angkor ruins.",
+[
+"Visit Sambor Prei Kuk",
+"See Stung Sen river",
+"Stop at local markets"
+],
+[
+12.7,
+104.9
+]
+],
+[
+"Sambor_Prei_Kuk",
+"Sambor Prei Kuk",
+"SAI",
+"Kampong Thom",
+0,
+"s",
+"UNESCO-listed brick temples from the pre-Angkor capital Isanapura, set in forest.",
+[
+"Walk the octagonal brick towers",
+"See the tree-wrapped ruins",
+"Cycle between the groups"
+],
+[
+12.87,
+105.05
+]
+],
+[
+"Prasat_Preah_Vihear",
+"Preah Vihear Temple",
+"SAI",
+"Preah Vihear",
+0,
+"s",
+"Khmer temple on a cliff edge above the plains, on the Thai border.",
+[
+"Climb the stairways to the cliff",
+"See the view over the plains",
+"Visit the sanctuary levels"
+],
+[
+14.39,
+104.68
+]
+],
+[
+"Banteay_Chhmar",
+"Banteay Chhmar",
+"SAI",
+"Banteay Meanchey",
+0,
+"s",
+"Large remote Angkorian temple with carved faces and galleries.",
+[
+"See the bas-relief galleries",
+"Stay in a community homestay",
+"Walk the moat"
+],
+[
+14.07,
+103.1
+]
+],
+[
+"Pursat",
+"Pursat",
+"KTI",
+"Pursat",
+0,
+"c",
+"Small riverside town and gateway to the Cardamom Mountains and Tonle Sap villages.",
+[
+"Visit floating villages on Tonle Sap",
+"See the marble carvers",
+"Take a boat to Kampong Luong"
+],
+[
+12.53,
+103.92
+]
+],
+[
+"Kampong_Chhnang",
+"Kampong Chhnang",
+"KTI",
+"Kampong Chhnang",
+0,
+"c",
+"Port town known for its pottery and floating villages.",
+[
+"Visit the potters at Andet Chrey",
+"Take a boat to the floating village",
+"Buy clay pots"
+],
+[
+12.25,
+104.67
+]
+],
+[
+"Takeo_(city)",
+"Takeo",
+"KTI",
+"Takeo",
+0,
+"c",
+"Quiet southern province town near pre-Angkor hilltop temples.",
+[
+"Visit Phnom Da",
+"See Angkor Borei museum",
+"Take a boat on the canals"
+],
+[
+10.99,
+104.78
+]
+],
+[
+"Ream_National_Park",
+"Ream National Park",
+"KOS",
+"Preah Sihanouk",
+0,
+"s",
+"Coastal park near Sihanoukville with mangroves, beach and boat trips.",
+[
+"Take a mangrove boat tour",
+"Walk the beach",
+"Watch for macaques"
+],
+[
+10.5,
+103.65
+]
+],
+[
+"Kirirom_National_Park",
+"Kirirom National Park",
+"KTI",
+"Koh Kong",
+0,
+"s",
+"Cool pine forest plateau with waterfalls, popular for a day trip from Phnom Penh.",
+[
+"Hike to the waterfalls",
+"Walk the pine forest",
+"Cycle the plateau roads"
+],
+[
+11.32,
+104.05
+]
+],
+[
+"Stung_Treng",
+"Stung Treng",
+"SAI",
+"Stung Treng",
+0,
+"c",
+"Far northeastern town at the meeting of the Mekong and Sekong rivers.",
+[
+"Take a boat on the Mekong",
+"Visit Ramsar wetlands",
+"Look for river dolphins"
+],
+[
+13.53,
+105.97
+]
+],
+[
+"Banteay_Samré",
+"Banteay Samre",
+"SAI",
+"Siem Reap",
+0,
+"s",
+"Compact 12th century temple with fine carving, quieter than the main Angkor sites.",
+[
+"See the carved pediments",
+"Walk the enclosure",
+"Combine with the Eastern Baray route"
+],
+[
+13.44,
+103.95
+]
+],
+[
+"Kampong_Phluk",
+"Kampong Phluk",
+"SAI",
+"Siem Reap",
+0,
+"s",
+"Stilt village on the edge of Tonle Sap lake that floods each year.",
+[
+"Take a boat to the flooded forest",
+"Walk the stilt streets",
+"Watch sunset on the lake"
+],
+[
+13.22,
+103.99
+]
+]
+],
+"LA": [
+[
+"Xam_Neua",
+"Sam Neua",
+"LPQ",
+"Houaphanh",
+0,
+"c",
+"Remote northeastern town with a busy morning market and mountain scenery.",
+[
+"Browse the morning market",
+"Visit Vieng Xai caves",
+"Try local sticky rice dishes"
+],
+[
+20.42,
+104.05
+]
+],
+[
+"Vieng_Xai",
+"Vieng Xai",
+"LPQ",
+"Houaphanh",
+0,
+"s",
+"Cave town where the Pathet Lao lived and ran the war from limestone caves.",
+[
+"Take the audio tour of the caves",
+"See the Kaysone cave",
+"Cycle the karst valley"
+],
+[
+20.42,
+104.2
+]
+],
+[
+"Phongsaly",
+"Phongsaly",
+"LPQ",
+"Phongsaly",
+0,
+"c",
+"Isolated hill town near the Chinese border with tea villages.",
+[
+"Visit Phu Fa tea plantations",
+"Walk to Akha villages",
+"See the old town"
+],
+[
+21.68,
+102.1
+]
+],
+[
+"Muang_Khua",
+"Muang Khua",
+"LPQ",
+"Phongsaly",
+0,
+"c",
+"River town on the Nam Ou, a stop on the boat journey north.",
+[
+"Take the Nam Ou boat",
+"Walk the market street",
+"Visit nearby villages"
+],
+[
+21.07,
+102.5
+]
+],
+[
+"Pak_Beng",
+"Pak Beng",
+"LPQ",
+"Oudomxay",
+0,
+"c",
+"Mekong overnight stop for slow boats between Huay Xai and Luang Prabang.",
+[
+"Take the slow boat",
+"Walk the river road",
+"Eat at the night market"
+],
+[
+19.9,
+101.13
+]
+],
+[
+"Xayabury",
+"Sainyabuli",
+"LPQ",
+"Sainyabuli",
+0,
+"c",
+"Quiet provincial town known for elephant conservation nearby.",
+[
+"Visit the Elephant Conservation Center",
+"See Wat Sisavang Vong",
+"Drive to Hongsa"
+],
+[
+19.25,
+101.75
+]
+],
+[
+"Pakxan",
+"Paksan",
+"VTE",
+"Bolikhamxai",
+0,
+"c",
+"Mekong town on the road east to the Vietnamese border, with river views.",
+[
+"Walk the Mekong bank",
+"Visit the market",
+"Take a day trip to Nam Theun lake"
+],
+[
+18.4,
+103.65
+]
+],
+[
+"Muang_Khoun",
+"Muang Khoun",
+"LPQ",
+"Xiangkhouang",
+0,
+"c",
+"Old capital of Xieng Khouang with ruined stupas and temples.",
+[
+"See Wat Phia Wat ruins",
+"Visit That Foun",
+"Look over the old town"
+],
+[
+19.22,
+103.38
+]
+],
+[
+"Sekong",
+"Sekong",
+"PKZ",
+"Sekong",
+0,
+"c",
+"Small southern town and base for Bolaven forest and minority villages.",
+[
+"Visit local Katu villages",
+"Trek the Xe Pian forest",
+"Go to Tad Hang falls"
+],
+[
+15.35,
+106.72
+]
+],
+[
+"Attapeu",
+"Attapeu",
+"PKZ",
+"Attapeu",
+0,
+"c",
+"Far southern town on a river, with remote waterfalls and forest around it.",
+[
+"See Sekong river",
+"Visit Nong Fa lake",
+"Take a boat on the river"
+],
+[
+14.8,
+106.83
+]
+],
+[
+"Hin_Nam_No_National_Park",
+"Hin Nam No",
+"VTE",
+"Khammouane",
+0,
+"s",
+"Limestone karst park of caves and forest near Thakhek, listed as UNESCO.",
+[
+"Take a boat into the caves",
+"Walk the forest trails",
+"Spot langurs"
+],
+[
+17.65,
+105.8
+]
+],
+[
+"Nam_Ha_National_Protected_Area",
+"Nam Ha",
+"LPQ",
+"Luang Namtha",
+0,
+"s",
+"Forest reserve with trekking and homestays among minority villages.",
+[
+"Trek with a local guide",
+"Kayak the Nam Tha river",
+"Stay in a village"
+],
+[
+21.2,
+101.1
+]
+],
+[
+"Tad_Sae",
+"Tat Sae Waterfall",
+"LPQ",
+"Luang Prabang",
+0,
+"s",
+"Tiered waterfall near Luang Prabang that is best in the wet season.",
+[
+"Swim the pools",
+"Take a boat to the falls",
+"Cross by bamboo bridge"
+],
+[
+19.78,
+102.2
+]
+]
+],
+"MY": [
+[
+"Sandakan",
+"Sandakan",
+"TWU",
+"Sabah",
+0,
+"c",
+"Port city in eastern Sabah with a wartime memorial and wildlife nearby.",
+[
+"Visit the Sandakan Memorial Park",
+"See the Agnes Keith House",
+"Eat fresh seafood at the market"
+],
+[
+5.84,
+118.12
+]
+],
+[
+"Semporna",
+"Semporna",
+"TWU",
+"Sabah",
+0,
+"c",
+"Port town and jumping-off point for diving the islands of Sabah's east coast.",
+[
+"Take a boat to Mabul",
+"Dive the reefs",
+"Visit Bohey Dulang"
+],
+[
+4.48,
+118.61
+]
+],
+[
+"Kundasang",
+"Kundasang",
+"BKI",
+"Sabah",
+0,
+"c",
+"Highland town below Mount Kinabalu with cool air and vegetable farms.",
+[
+"See the war memorial gardens",
+"Visit the Desa Dairy Farm",
+"Walk the Poring hot springs"
+],
+[
+6.0,
+116.58
+]
+],
+[
+"Kuala_Selangor",
+"Kuala Selangor",
+"KUL",
+"Selangor",
+0,
+"c",
+"Small coastal town known for its firefly boat trips and nature park.",
+[
+"Watch the fireflies at night",
+"Walk the Bukit Melawati hill",
+"Visit the nature park"
+],
+[
+3.34,
+101.25
+]
+],
+[
+"Sibu",
+"Sibu",
+"KCH",
+"Sarawak",
+0,
+"c",
+"Rejang River city with a large market and Foochow culture.",
+[
+"Visit the central market",
+"See the Tua Pek Kong temple",
+"Take a boat up the Rejang"
+],
+[
+2.3,
+111.82
+]
+]
+]
+}

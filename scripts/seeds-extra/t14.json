@@ -1,0 +1,1328 @@
+{
+ "CU": [
+  [
+   "Soroa",
+   "Soroa",
+   "HAV",
+   "Artemisa",
+   0,
+   "s",
+   "A green valley of waterfalls and an orchid garden in the Sierra del Rosario hills.",
+   [
+    "Walk to the Salto del Arcoíris waterfall",
+    "Visit the Soroa Orchid Garden",
+    "Climb to the Mirador de Venus"
+   ],
+   [
+    22.8,
+    -83.01
+   ]
+  ],
+  [
+   "Cayo_Jutías",
+   "Cayo Jutías",
+   "HAV",
+   "Pinar del Río",
+   0,
+   "s",
+   "A quiet white-sand key reached by a causeway, with calm water for swimming.",
+   [
+    "Swim and snorkel off the beach",
+    "Eat grilled lobster at the beach restaurant",
+    "Look for starfish in the shallows"
+   ],
+   [
+    22.68,
+    -83.2
+   ]
+  ],
+  [
+   "María_la_Gorda",
+   "María la Gorda",
+   "HAV",
+   "Pinar del Río",
+   0,
+   "s",
+   "A remote bay at Cuba's western tip, known for diving on a coral wall.",
+   [
+    "Dive the coral reefs and wall",
+    "Snorkel from the beach",
+    "Walk in Guanahacabibes peninsula"
+   ],
+   [
+    21.83,
+    -84.35
+   ]
+  ],
+  [
+   "Playa_Santa_Lucía",
+   "Playa Santa Lucía",
+   "CMW",
+   "Camagüey",
+   0,
+   "c",
+   "A long beach resort strip on the north coast with a barrier reef close to shore.",
+   [
+    "Snorkel the barrier reef",
+    "Dive with bull sharks at Shark's Point",
+    "Relax on the long beach"
+   ],
+   [
+    21.57,
+    -77.33
+   ]
+  ],
+  [
+   "Cayo_Guillermo",
+   "Cayo Guillermo",
+   "CCC",
+   "Ciego de Ávila",
+   0,
+   "c",
+   "A resort key linked by causeway, with the wide dunes of Playa Pilar.",
+   [
+    "Walk the dunes at Playa Pilar",
+    "Snorkel on the shallow reef",
+    "Fish or sail from the marina"
+   ],
+   [
+    22.6,
+    -78.72
+   ]
+  ],
+  [
+   "Playa_Ancón",
+   "Playa Ancón",
+   "SNU",
+   "Sancti Spíritus",
+   0,
+   "s",
+   "A long beach on the peninsula south of Trinidad, with calm water and reef snorkelling.",
+   [
+    "Swim at Playa Ancón",
+    "Snorkel the reef",
+    "Take a catamaran to Cayo Blanco"
+   ],
+   [
+    21.74,
+    -79.99
+   ]
+  ],
+  [
+   "Gibara",
+   "Gibara",
+   "HOG",
+   "Holguín",
+   0,
+   "c",
+   "A small fishing town with faded colonial streets, caves and a film festival.",
+   [
+    "Walk the seafront and old streets",
+    "Visit the Cueva de los Panaderos",
+    "Climb to the hilltop fort"
+   ],
+   [
+    21.11,
+    -76.13
+   ]
+  ],
+  [
+   "Ciego_de_Ávila",
+   "Ciego de Ávila",
+   "CCC",
+   "Ciego de Ávila",
+   0,
+   "c",
+   "A calm provincial city on the road east, a base for the northern cays.",
+   [
+    "Stroll Parque Martí",
+    "Visit the Museo Provincial",
+    "Take the road to Morón and Laguna de la Leche"
+   ],
+   [
+    21.85,
+    -78.76
+   ]
+  ],
+  [
+   "Alejandro_de_Humboldt_National_Park",
+   "Humboldt National Park",
+   "HOG",
+   "Guantánamo",
+   0,
+   "s",
+   "A UNESCO rainforest park with rare wildlife near Baracoa.",
+   [
+    "Hike the Quibiján or El Recreo trail",
+    "Look for the Cuban solenodon and frogs",
+    "Take a boat in Taco Bay"
+   ],
+   [
+    20.45,
+    -74.8
+   ]
+  ],
+  [
+   "Desembarco_del_Granma_National_Park",
+   "Desembarco del Granma",
+   "MZO",
+   "Granma",
+   0,
+   "s",
+   "A UNESCO coastal park of marine terraces and caves, near where Castro's yacht landed.",
+   [
+    "Walk the Las Coloradas landing site",
+    "See the marine terraces",
+    "Explore the cave trails"
+   ],
+   [
+    19.9,
+    -77.7
+   ]
+  ],
+  [
+   "Isla_de_la_Juventud",
+   "Isla de la Juventud",
+   "HAV",
+   "Isla de la Juventud",
+   1,
+   "c",
+   "Cuba's second-largest island, with dive sites, Punta del Este caves and a former prison.",
+   [
+    "Dive at Punta Francés",
+    "See the cave paintings at Punta del Este",
+    "Tour the Presidio Modelo"
+   ],
+   [
+    21.65,
+    -82.85
+   ]
+  ],
+  [
+   "Cayo_Saetía",
+   "Cayo Saetía",
+   "HOG",
+   "Holguín",
+   0,
+   "s",
+   "A wildlife-park cay with white beaches in far northeast Cuba, linked by a causeway.",
+   [
+    "Go on a safari tour",
+    "Swim at the quiet beaches",
+    "Visit Mayarí Bay"
+   ],
+   [
+    20.7,
+    -75.2
+   ]
+  ]
+ ],
+ "DO": [
+  [
+   "Las_Galeras",
+   "Las Galeras",
+   "AZS",
+   "Samaná",
+   0,
+   "c",
+   "A small beach village at the tip of the Samaná peninsula, with quiet bays.",
+   [
+    "Swim at Playa Frontón",
+    "Take a boat to Playa Rincón",
+    "Hike to Cosón"
+   ],
+   [
+    19.3,
+    -69.19
+   ]
+  ],
+  [
+   "Boca_Chica,_Santo_Domingo",
+   "Boca Chica",
+   "SDQ",
+   "Santo Domingo",
+   0,
+   "c",
+   "A shallow, calm beach town close to Santo Domingo's airport.",
+   [
+    "Wade out across the sandbar",
+    "Eat fried fish on the beach",
+    "Take a day trip to Juan Dolio"
+   ],
+   [
+    18.45,
+    -69.61
+   ]
+  ],
+  [
+   "Higüey",
+   "Higüey",
+   "PUJ",
+   "La Altagracia",
+   0,
+   "c",
+   "A pilgrimage city known for its large concrete basilica.",
+   [
+    "Visit the Basílica de Higüey",
+    "See the old San Dionisio church",
+    "Walk Parque Duarte"
+   ],
+   [
+    18.62,
+    -68.71
+   ]
+  ],
+  [
+   "Bávaro",
+   "Bávaro",
+   "PUJ",
+   "La Altagracia",
+   0,
+   "c",
+   "The main resort beach strip of the east coast, with palm-lined sand.",
+   [
+    "Swim at Bávaro beach",
+    "Dive or snorkel the reef",
+    "Try a catamaran trip"
+   ],
+   [
+    18.68,
+    -68.45
+   ]
+  ],
+  [
+   "Catalina_Island_(Dominican_Republic)",
+   "Isla Catalina",
+   "LRM",
+   "La Romana",
+   1,
+   "s",
+   "A small island off La Romana with reefs and clear water, reached by boat.",
+   [
+    "Snorkel the coral wall",
+    "Dive at the Aquarium site",
+    "Relax on the beach"
+   ],
+   [
+    18.35,
+    -68.99
+   ]
+  ],
+  [
+   "Pedernales,_Dominican_Republic",
+   "Pedernales",
+   "BRX",
+   "Pedernales",
+   0,
+   "c",
+   "A remote southwest town at the gate of Jaragua National Park.",
+   [
+    "Visit Jaragua National Park",
+    "Hire a boat to Bahía de las Águilas",
+    "Walk the Cabo Rojo beach"
+   ],
+   [
+    18.04,
+    -71.74
+   ]
+  ],
+  [
+   "Parque_Nacional_del_Este",
+   "Parque Nacional del Este",
+   "LRM",
+   "La Altagracia",
+   0,
+   "s",
+   "A coastal park with caves, mangroves and dry forest, with Taíno rock art.",
+   [
+    "Walk to the Taíno caves",
+    "Birdwatch in the forest",
+    "Take a boat to the beach"
+   ],
+   [
+    18.28,
+    -68.75
+   ]
+  ],
+  [
+   "Los_Tres_Ojos",
+   "Los Tres Ojos",
+   "SDQ",
+   "Santo Domingo",
+   0,
+   "s",
+   "A set of limestone caves with turquoise lakes in the east of Santo Domingo.",
+   [
+    "Walk down into the caves",
+    "Cross the lakes by raft",
+    "See the stalactites"
+   ],
+   [
+    18.48,
+    -69.82
+   ]
+  ],
+  [
+   "Río_San_Juan,_Dominican_Republic",
+   "Río San Juan",
+   "POP",
+   "María Trinidad Sánchez",
+   0,
+   "c",
+   "A quiet northern coastal town beside Laguna Gri-Gri's mangroves.",
+   [
+    "Take a boat in Laguna Gri-Gri",
+    "Visit Playa Grande",
+    "Look for the nearby caves"
+   ],
+   [
+    19.63,
+    -70.08
+   ]
+  ],
+  [
+   "Miches",
+   "Miches",
+   "AZS",
+   "El Seibo",
+   0,
+   "c",
+   "A rural coastal town with long empty beaches, a mangrove lagoon and the Laguna Redonda.",
+   [
+    "Visit Laguna Limón",
+    "Swim at Playa Esmeralda",
+    "Hike in the hills"
+   ],
+   [
+    19,
+    -69.05
+   ]
+  ],
+  [
+   "La_Vega,_Dominican_Republic",
+   "La Vega",
+   "STI",
+   "La Vega",
+   0,
+   "c",
+   "Known for the Spanish fort Santo Cerro and its big Carnival.",
+   [
+    "Visit Santo Cerro",
+    "See the La Vega Vieja ruins",
+    "Join the Carnival if it is on"
+   ],
+   [
+    19.22,
+    -70.53
+   ]
+  ],
+  [
+   "Valle_Nuevo_National_Park",
+   "Valle Nuevo",
+   "SDQ",
+   "La Vega",
+   0,
+   "s",
+   "A high cool plateau of pine forest and meadows, with frost on winter nights.",
+   [
+    "Hike to the Alto de la Bandera",
+    "Visit Los Tablones viewpoint",
+    "Camp and stargaze"
+   ],
+   [
+    18.75,
+    -70.6
+   ]
+  ],
+  [
+   "Bonao",
+   "Bonao",
+   "SDQ",
+   "Monseñor Nouel",
+   0,
+   "c",
+   "A mid-country city with rivers, markets and the local Casa de Arte museum.",
+   [
+    "Visit the Museo Hermanas Mirabal",
+    "Swim in Río Yuna",
+    "Walk the market streets"
+   ],
+   [
+    18.94,
+    -70.41
+   ]
+  ]
+ ],
+ "CR": [
+  [
+   "Playa_Conchal",
+   "Playa Conchal",
+   "LIR",
+   "Guanacaste",
+   0,
+   "s",
+   "A beach of crushed-shell sand with clear water for snorkelling.",
+   [
+    "Snorkel off the shell beach",
+    "Walk to Playa Brasilito",
+    "Ride horses along the coast"
+   ],
+   [
+    10.4,
+    -85.8
+   ]
+  ],
+  [
+   "Papagayo_Peninsula",
+   "Papagayo Peninsula",
+   "LIR",
+   "Guanacaste",
+   0,
+   "c",
+   "A resort peninsula with calm bays and tidy beaches in the north Pacific.",
+   [
+    "Swim at Playa Manzanillo",
+    "Kayak in the bays",
+    "Take a sunset sail"
+   ],
+   [
+    10.65,
+    -85.68
+   ]
+  ],
+  [
+   "Montezuma,_Costa_Rica",
+   "Montezuma",
+   "SJO",
+   "Puntarenas",
+   0,
+   "c",
+   "A bohemian beach town with waterfalls on the southern tip of Nicoya.",
+   [
+    "Swim below the Montezuma waterfalls",
+    "Visit Cabo Blanco reserve",
+    "Take a boat to Tortuga Island"
+   ],
+   [
+    9.65,
+    -85.07
+   ]
+  ],
+  [
+   "Sarchí",
+   "Sarchí",
+   "SJO",
+   "Alajuela",
+   0,
+   "c",
+   "A craft town known for painted oxcarts and a big wooden carriage.",
+   [
+    "See the oxcart workshops",
+    "Visit the Church of Sarchí",
+    "Shop for wood crafts"
+   ],
+   [
+    10.09,
+    -84.35
+   ]
+  ],
+  [
+   "Dominical",
+   "Dominical",
+   "SJO",
+   "Puntarenas",
+   0,
+   "c",
+   "A surf town on the south Pacific, near jungle waterfalls.",
+   [
+    "Surf the beach break",
+    "Hike to Nauyaca Falls",
+    "Visit Hacienda Barú"
+   ],
+   [
+    9.25,
+    -83.86
+   ]
+  ],
+  [
+   "Sámara",
+   "Playa Sámara",
+   "LIR",
+   "Guanacaste",
+   0,
+   "c",
+   "A relaxed beach town on a sheltered bay with a coral reef offshore.",
+   [
+    "Swim in the calm bay",
+    "Kayak to Isla Chora",
+    "Take a surf lesson"
+   ],
+   [
+    9.88,
+    -85.53
+   ]
+  ],
+  [
+   "Palo_Verde_National_Park",
+   "Palo Verde",
+   "LIR",
+   "Guanacaste",
+   0,
+   "s",
+   "A wetland park with big flocks of waterbirds along the Tempisque River.",
+   [
+    "Take a boat on the Tempisque",
+    "Watch birds from the tower",
+    "Walk the forest trails"
+   ],
+   [
+    10.35,
+    -85.35
+   ]
+  ],
+  [
+   "Braulio_Carrillo_National_Park",
+   "Braulio Carrillo",
+   "SJO",
+   "Heredia",
+   0,
+   "s",
+   "A rainforest park of cloud forest and rivers just north of San José.",
+   [
+    "Ride the Rainforest Aerial Tram",
+    "Hike to the Zurquí trails",
+    "Spot toucans and quetzals"
+   ],
+   [
+    10.15,
+    -83.95
+   ]
+  ],
+  [
+   "Orosi_Valley",
+   "Orosi Valley",
+   "SJO",
+   "Cartago",
+   0,
+   "s",
+   "A green coffee valley with a colonial church and hot springs.",
+   [
+    "Visit San José de Orosi church",
+    "Soak in the hot springs",
+    "Drive the loop around Lake Cachí"
+   ],
+   [
+    9.8,
+    -83.85
+   ]
+  ],
+  [
+   "Guayabo_National_Monument",
+   "Guayabo",
+   "SJO",
+   "Cartago",
+   0,
+   "s",
+   "Costa Rica's main pre-Columbian site, with stone roads and water channels.",
+   [
+    "Walk the ancient causeways",
+    "See the aqueducts",
+    "Hike the forest trails"
+   ],
+   [
+    9.97,
+    -83.69
+   ]
+  ],
+  [
+   "Puntarenas",
+   "Puntarenas",
+   "SJO",
+   "Puntarenas",
+   0,
+   "c",
+   "A long port city on a narrow spit, with a ferry to the Nicoya peninsula.",
+   [
+    "Walk the seaside promenade",
+    "Take the ferry to Paquera",
+    "Visit the Marine Park"
+   ],
+   [
+    9.98,
+    -84.83
+   ]
+  ],
+  [
+   "San_Gerardo_de_Dota",
+   "San Gerardo de Dota",
+   "SJO",
+   "San José",
+   0,
+   "c",
+   "A cloud-forest valley and one of the best places to see the quetzal.",
+   [
+    "Look for quetzals at dawn",
+    "Hike to the waterfall",
+    "Walk the cloud forest trails"
+   ],
+   [
+    9.55,
+    -83.8
+   ]
+  ],
+  [
+   "Golfito",
+   "Golfito",
+   "SJO",
+   "Puntarenas",
+   0,
+   "c",
+   "A southern gulf port town, gateway to Playa Zancudo and Piedras Blancas.",
+   [
+    "Take a boat to Playa Cativo",
+    "Visit Golfito Wildlife Refuge",
+    "Relax at Playa Zancudo"
+   ],
+   [
+    8.63,
+    -83.17
+   ]
+  ],
+  [
+   "Lake_Arenal",
+   "Lake Arenal",
+   "LIR",
+   "Guanacaste",
+   0,
+   "s",
+   "The country's largest lake, with windsurfing and views of Arenal's cone.",
+   [
+    "Windsurf or kitesurf",
+    "Take a boat tour",
+    "Eat at the lakeside restaurants"
+   ],
+   [
+    10.5,
+    -84.9
+   ]
+  ]
+ ],
+ "PA": [
+  [
+   "Isla_Grande_(Panama)",
+   "Isla Grande",
+   "PTY",
+   "Colón",
+   1,
+   "c",
+   "A small Caribbean island with no cars, reached by a short boat ride from La Guaira.",
+   [
+    "Swim at Playa Grande",
+    "Snorkel off the island",
+    "Join a boat trip to Portobelo"
+   ],
+   [
+    9.62,
+    -79.57
+   ]
+  ],
+  [
+   "Colón,_Panama",
+   "Colón",
+   "PTY",
+   "Colón",
+   0,
+   "c",
+   "The Caribbean end of the canal and home to Panama's main port.",
+   [
+    "See the Gatun Locks",
+    "Visit the Free Zone",
+    "Take the canal railway"
+   ],
+   [
+    9.36,
+    -79.9
+   ]
+  ],
+  [
+   "Fort_San_Lorenzo",
+   "San Lorenzo Fort",
+   "PTY",
+   "Colón",
+   0,
+   "s",
+   "A Spanish fort on a cliff above the Chagres river mouth, a World Heritage site.",
+   [
+    "Walk the old fort walls",
+    "Look out over the river mouth",
+    "Visit the museum"
+   ],
+   [
+    9.31,
+    -79.99
+   ]
+  ],
+  [
+   "Agua_Clara_Locks",
+   "Agua Clara Locks",
+   "PTY",
+   "Colón",
+   0,
+   "s",
+   "The large new locks on the canal's Atlantic side, with a visitor center.",
+   [
+    "Watch ships pass through the locks",
+    "Visit the museum",
+    "Walk to the viewing deck"
+   ],
+   [
+    9.28,
+    -79.93
+   ]
+  ],
+  [
+   "Chagres_National_Park",
+   "Chagres National Park",
+   "PTY",
+   "Panamá",
+   0,
+   "s",
+   "A rainforest park around the canal's water supply, with Emberá villages.",
+   [
+    "Take a boat to an Emberá village",
+    "Hike in the forest",
+    "Fish in Gatún Lake"
+   ],
+   [
+    9.3,
+    -79.5
+   ]
+  ],
+  [
+   "Playa_Blanca,_Panama",
+   "Playa Blanca",
+   "PTY",
+   "Coclé",
+   0,
+   "c",
+   "A long beach area on the Pacific with resorts and calm swimming.",
+   [
+    "Swim and sunbathe",
+    "Try kayaking",
+    "Take a boat trip"
+   ],
+   [
+    8.35,
+    -80
+   ]
+  ],
+  [
+   "Playa_Coronado",
+   "Playa Coronado",
+   "PTY",
+   "Panamá Oeste",
+   0,
+   "c",
+   "A resort area west of Panama City with beaches and golf.",
+   [
+    "Walk the beach",
+    "Play golf",
+    "Visit the nearby farms"
+   ],
+   [
+    8.53,
+    -79.9
+   ]
+  ],
+  [
+   "Altos_de_Campana_National_Park",
+   "Altos de Campana",
+   "PTY",
+   "Panamá Oeste",
+   0,
+   "s",
+   "Panama's first national park, with cloud forest and long views of the Pacific.",
+   [
+    "Hike to the viewpoint",
+    "Look for birds and frogs",
+    "Walk the forest trail"
+   ],
+   [
+    8.68,
+    -79.93
+   ]
+  ],
+  [
+   "Penonomé",
+   "Penonomé",
+   "PTY",
+   "Coclé",
+   0,
+   "c",
+   "A provincial capital with a colonial centre and nearby El Valle foothills.",
+   [
+    "Visit the Plaza Cervantes",
+    "See the Museo de Penonomé",
+    "Take a trip to La Pintada"
+   ],
+   [
+    8.52,
+    -80.36
+   ]
+  ],
+  [
+   "Chitré",
+   "Chitré",
+   "PTY",
+   "Herrera",
+   0,
+   "c",
+   "A regional capital on the Azuero Peninsula, known for folk crafts.",
+   [
+    "See the Cathedral of San Juan Bautista",
+    "Visit the Museo de Herrera",
+    "Browse local pottery"
+   ],
+   [
+    7.96,
+    -80.43
+   ]
+  ],
+  [
+   "Las_Tablas",
+   "Las Tablas",
+   "PTY",
+   "Los Santos",
+   0,
+   "c",
+   "A Azuero town famed for the biggest Carnival and the Corpus Christi fiesta.",
+   [
+    "Visit the Santa Librada church",
+    "Join the Carnival",
+    "See traditional pollera costumes"
+   ],
+   [
+    7.77,
+    -80.27
+   ]
+  ],
+  [
+   "Playa_Venao",
+   "Playa Venao",
+   "PTY",
+   "Los Santos",
+   0,
+   "c",
+   "A horseshoe-shaped surf beach on the Azuero Peninsula.",
+   [
+    "Surf the beach break",
+    "Try yoga on the beach",
+    "Join a boat trip to Isla Iguana"
+   ],
+   [
+    7.43,
+    -80.17
+   ]
+  ],
+  [
+   "Volcán,_Chiriquí",
+   "Volcán",
+   "DAV",
+   "Chiriquí",
+   0,
+   "c",
+   "A highland farm town below Volcán Barú, good for birding and coffee.",
+   [
+    "Hike to the Sendero Los Quetzales",
+    "Visit a coffee farm",
+    "See the Lagunas de Volcán"
+   ],
+   [
+    8.78,
+    -82.63
+   ]
+  ],
+  [
+   "Boca_Chica,_Chiriquí",
+   "Boca Chica",
+   "DAV",
+   "Chiriquí",
+   0,
+   "c",
+   "A fishing village and gateway to the Gulf of Chiriquí islands.",
+   [
+    "Take a boat to Isla Boca Brava",
+    "Snorkel in Gulf of Chiriquí",
+    "Look for whales in season"
+   ],
+   [
+    8.2,
+    -82.22
+   ]
+  ],
+  [
+   "Santa_Fe,_Veraguas",
+   "Santa Fe",
+   "DAV",
+   "Veraguas",
+   0,
+   "c",
+   "A mountain town in Veraguas, with coffee farms and cool air.",
+   [
+    "Hike to the waterfalls",
+    "Visit coffee farms",
+    "Birdwatch in the hills"
+   ],
+   [
+    8.51,
+    -81.07
+   ]
+  ],
+  [
+   "Barro_Colorado_Island",
+   "Barro Colorado",
+   "PTY",
+   "Colón",
+   1,
+   "s",
+   "A rainforest island research station in Gatún Lake, open on guided visits.",
+   [
+    "Join a guided jungle walk",
+    "Watch monkeys and agoutis",
+    "See the research labs"
+   ],
+   [
+    9.15,
+    -79.85
+   ]
+  ],
+  [
+   "Isla_Iguana_Wildlife_Refuge",
+   "Isla Iguana",
+   "PTY",
+   "Los Santos",
+   1,
+   "s",
+   "A small island refuge with coral reefs and nesting frigatebirds.",
+   [
+    "Snorkel the reef",
+    "Watch frigatebirds nest",
+    "Walk the sandy beaches"
+   ],
+   [
+    7.62,
+    -80
+   ]
+  ]
+ ],
+ "JM": [
+  [
+   "YS_Falls",
+   "YS Falls",
+   "MBJ",
+   "St. Elizabeth",
+   0,
+   "s",
+   "A set of tiered waterfalls on a working farm in the south-west hills.",
+   [
+    "Swim in the pools",
+    "Ride the rope swing",
+    "Take the tractor ride"
+   ],
+   [
+    18.1,
+    -77.8
+   ]
+  ],
+  [
+   "Reach_Falls",
+   "Reach Falls",
+   "OCJ",
+   "Portland",
+   0,
+   "s",
+   "A waterfall with clear pools and caves near Manchioneal.",
+   [
+    "Swim in the pools",
+    "Walk up the falls",
+    "Explore the cave behind it"
+   ],
+   [
+    18.07,
+    -76.35
+   ]
+  ],
+  [
+   "Hellshire_Beach",
+   "Hellshire Beach",
+   "KIN",
+   "St. Catherine",
+   0,
+   "s",
+   "A local fish-and-festival beach on the coast south of Kingston.",
+   [
+    "Eat fried fish and bammy",
+    "Swim at the beach",
+    "Visit on a Sunday"
+   ],
+   [
+    17.88,
+    -76.92
+   ]
+  ],
+  [
+   "Spanish_Town",
+   "Spanish Town",
+   "KIN",
+   "St. Catherine",
+   0,
+   "c",
+   "Jamaica's old Spanish and British capital, with a large colonial square.",
+   [
+    "See the Spanish Town Square",
+    "Visit the Cathedral of St. Jago",
+    "Tour the Jamaica People's Museum"
+   ],
+   [
+    17.99,
+    -76.96
+   ]
+  ],
+  [
+   "Lucea",
+   "Lucea",
+   "MBJ",
+   "Hanover",
+   0,
+   "c",
+   "A quiet old harbour town with a clock tower and a small fort.",
+   [
+    "See the Hanover Parish Church",
+    "Visit Fort Charlotte",
+    "Walk the harbour"
+   ],
+   [
+    18.45,
+    -78.17
+   ]
+  ],
+  [
+   "Port_Maria",
+   "Port Maria",
+   "OCJ",
+   "St. Mary",
+   0,
+   "c",
+   "A quiet town near the old homes of Ian Fleming and Noël Coward.",
+   [
+    "Visit Firefly, Noël Coward's home",
+    "See Brimmer Hall estate",
+    "Swim at Pagee Beach"
+   ],
+   [
+    18.37,
+    -76.89
+   ]
+  ],
+  [
+   "Bluefields,_Jamaica",
+   "Bluefields",
+   "MBJ",
+   "Westmoreland",
+   0,
+   "c",
+   "A quiet fishing village on a sheltered bay on the south-west coast.",
+   [
+    "Swim in the bay",
+    "Eat fresh fish",
+    "Hike to the Cabarita River"
+   ],
+   [
+    18.17,
+    -78.03
+   ]
+  ]
+ ],
+ "GT": [
+  [
+   "Volcán_de_Agua",
+   "Volcán de Agua",
+   "GUA",
+   "Sacatepéquez",
+   0,
+   "s",
+   "The big cone that rises above Antigua, with a hiking route to the crater.",
+   [
+    "Hike to the summit",
+    "Look over Antigua from the slope",
+    "Camp at the base"
+   ],
+   [
+    14.47,
+    -90.74
+   ]
+  ],
+  [
+   "Puerto_Barrios",
+   "Puerto Barrios",
+   "GUA",
+   "Izabal",
+   0,
+   "c",
+   "Guatemala's main Caribbean port, and the boat start for Livingston.",
+   [
+    "Take the boat to Livingston",
+    "Visit the old harbour",
+    "Walk the waterfront"
+   ],
+   [
+    15.73,
+    -88.6
+   ]
+  ],
+  [
+   "Castillo_de_San_Felipe_de_Lara",
+   "Castillo de San Felipe",
+   "GUA",
+   "Izabal",
+   0,
+   "s",
+   "A Spanish fort at the mouth of Lake Izabal, built to guard against pirates.",
+   [
+    "Walk the fort walls",
+    "Swim in Lake Izabal",
+    "Visit nearby Rio Dulce"
+   ],
+   [
+    15.69,
+    -89.32
+   ]
+  ],
+  [
+   "Laguna_Lachuá_National_Park",
+   "Laguna Lachuá",
+   "FRS",
+   "Alta Verapaz",
+   0,
+   "s",
+   "A round turquoise lake inside a rainforest park, reached by a long road.",
+   [
+    "Swim in the lake",
+    "Camp by the shore",
+    "Hike the forest trails"
+   ],
+   [
+    15.92,
+    -90.67
+   ]
+  ],
+  [
+   "Dos_Pilas",
+   "Dos Pilas",
+   "FRS",
+   "Petén",
+   0,
+   "s",
+   "A Maya site beside the Petexbatún lagoon, with carved stelae.",
+   [
+    "See the carved stelae",
+    "Walk the jungle paths",
+    "Visit Aguateca nearby"
+   ],
+   [
+    16.45,
+    -90.27
+   ]
+  ],
+  [
+   "Nebaj",
+   "Nebaj",
+   "GUA",
+   "Quiché",
+   0,
+   "c",
+   "An Ixil Maya highland town known for its textiles and hiking.",
+   [
+    "Join the Ixil weaving market",
+    "Hike to the Acul valley",
+    "See the colourful dress"
+   ],
+   [
+    15.4,
+    -91.15
+   ]
+  ],
+  [
+   "Zunil",
+   "Zunil",
+   "GUA",
+   "Quetzaltenango",
+   0,
+   "c",
+   "A highland village near hot springs and the famous Maximón shrine.",
+   [
+    "Soak in Fuentes Georginas",
+    "See the old church",
+    "Visit the Friday market"
+   ],
+   [
+    14.78,
+    -91.48
+   ]
+  ],
+  [
+   "Santa_María_(volcano)",
+   "Santa María Volcano",
+   "GUA",
+   "Quetzaltenango",
+   0,
+   "s",
+   "A tall volcano above Quetzaltenango, with a long hike to a view of Santiaguito.",
+   [
+    "Hike to the summit",
+    "Watch Santiaguito erupt",
+    "Hike before dawn"
+   ],
+   [
+    14.76,
+    -91.57
+   ]
+  ],
+  [
+   "Chiquimula",
+   "Chiquimula",
+   "GUA",
+   "Chiquimula",
+   0,
+   "c",
+   "An eastern regional hub, and a base for Copán in Honduras.",
+   [
+    "Visit the Plaza and cathedral",
+    "Take a day trip to Copán",
+    "See Ipala volcano"
+   ],
+   [
+    14.8,
+    -89.54
+   ]
+  ],
+  [
+   "Santa_Lucía_Cotzumalguapa",
+   "Santa Lucía Cotzumalguapa",
+   "GUA",
+   "Escuintla",
+   0,
+   "c",
+   "A sugar-cane town with unusual Cotzumalguapa stone carvings.",
+   [
+    "See the stone carvings at Bilbao",
+    "Visit the El Baúl site",
+    "Walk the town centre"
+   ],
+   [
+    14.33,
+    -91.02
+   ]
+  ]
+ ]
+}

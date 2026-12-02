@@ -1,0 +1,642 @@
+{
+"AL": [
+[
+"Permet",
+"Përmet",
+"TIA",
+"Gjirokastër",
+0,
+"c",
+"Quiet river town in the south, base for the Vjosa and its hot springs.",
+[
+"Raft or kayak the Vjosa river",
+"Soak at Banjat e Bënjës thermal springs",
+"Taste local raki and gliko"
+],
+[
+40.23,
+20.35
+]
+],
+[
+"Lake_Shkodra",
+"Lake Shkodër shore",
+"TIA",
+"Shkodër",
+0,
+"s",
+"Albania's side of the Balkans' largest lake, with fishing villages and birdlife.",
+[
+"Cycle the lakeshore near Shiroka",
+"Eat fresh carp in Zogaj",
+"Watch birds at the reeds"
+],
+[
+42.1,
+19.42
+]
+],
+[
+"Divjaka-Karavasta_National_Park",
+"Divjaka-Karavasta",
+"TIA",
+"Fier",
+0,
+"s",
+"Lagoon and pine-forest park on the coast known for Dalmatian pelicans.",
+[
+"Take a boat across the lagoon",
+"Spot pelicans and flamingos",
+"Walk the sandy beach"
+],
+[
+40.95,
+19.5
+]
+],
+[
+"Osumi_Canyon",
+"Osumi Canyon",
+"TIA",
+"Berat",
+0,
+"s",
+"A 26 km limestone gorge near Çorovodë with a walkway above turquoise water.",
+[
+"Hike the canyon rim",
+"Take a boat through the gorge",
+"Swim in the pools in summer"
+],
+[
+40.6,
+20.3
+]
+],
+[
+"Tomorr_National_Park",
+"Mount Tomorr",
+"TIA",
+"Berat",
+0,
+"s",
+"Sacred 2,415 m mountain above Berat, with a pilgrimage each August.",
+[
+"Hike to the summit",
+"Visit the Abaz Ali tekke",
+"Walk through beech forest"
+],
+[
+40.5,
+20.2
+]
+]
+],
+"MT": [
+[
+"Fomm_ir-Riħ",
+"Fomm ir-Rih",
+"MLA",
+"West Malta",
+0,
+"s",
+"Remote cliff-backed bay on Malta's wild west coast, reached on foot.",
+[
+"Hike the rugged cliff paths",
+"Swim in the pebble bay",
+"Watch the sun set"
+],
+[
+35.9,
+14.34
+]
+]
+],
+"CY": [
+[
+"Polis_Chrysochous",
+"Polis",
+"PFO",
+"Paphos",
+0,
+"c",
+"Laid-back western town on Chrysochous Bay, near Akamas walking trails.",
+[
+"Swim at Latchi",
+"Walk to the Baths of Aphrodite",
+"Eat in the main square"
+],
+[
+35.04,
+32.43
+]
+],
+[
+"Omodos",
+"Omodos",
+"LCA",
+"Limassol",
+0,
+"c",
+"Wine village in the Troodos foothills with cobbled lanes and a monastery.",
+[
+"Taste Commandaria wine",
+"Visit the Holy Cross monastery",
+"Buy lace and sweets"
+],
+[
+34.85,
+32.81
+]
+],
+[
+"Choirokoitia",
+"Choirokoitia",
+"LCA",
+"Larnaca",
+0,
+"s",
+"UNESCO-listed Neolithic settlement from around 7000 BC on a hillside.",
+[
+"Walk the reconstructed round houses",
+"See the defensive wall",
+"Hear the story in the visitor centre"
+],
+[
+34.8,
+33.34
+]
+],
+[
+"Cape_Greco",
+"Cape Greco",
+"LCA",
+"Famagusta",
+0,
+"s",
+"Sea caves, cliffs and a national forest park on the eastern tip of Cyprus.",
+[
+"Walk the coastal trail",
+"Swim or snorkel at Konnos Bay",
+"Cliff-jump at the sea caves"
+],
+[
+34.96,
+34.08
+]
+],
+[
+"Stavrovouni_Monastery",
+"Stavrovouni",
+"LCA",
+"Larnaca",
+0,
+"s",
+"Hilltop monastery at 750 m said to hold a piece of the True Cross.",
+[
+"Climb to the monastery",
+"View the island from the terrace",
+"Meet the monks (men only)"
+],
+[
+34.83,
+33.31
+]
+],
+[
+"Latchi",
+"Latchi",
+"PFO",
+"Paphos",
+0,
+"c",
+"Fishing harbour on the northwest coast with fish tavernas and boat trips.",
+[
+"Take a boat to the Blue Lagoon",
+"Eat fresh fish at the harbour",
+"Swim at the beach"
+],
+[
+35.05,
+32.4
+]
+]
+],
+"ME": [
+[
+"Bar,_Montenegro",
+"Bar",
+"TGD",
+"Coast",
+0,
+"c",
+"Port town with Old Bar's ruins and an ancient olive tree, and the ferry to Italy.",
+[
+"Explore the Old Bar fortress ruins",
+"See the 2,000-year-old olive tree",
+"Walk the seafront promenade"
+],
+[
+42.1,
+19.1
+]
+],
+[
+"Petrovac",
+"Petrovac",
+"TGD",
+"Coast",
+0,
+"c",
+"Small beach resort with a Venetian fortress and a pretty bay.",
+[
+"Swim in the main bay",
+"Visit the Kastio fortress",
+"Walk to the island chapel viewpoint"
+],
+[
+42.2,
+18.95
+]
+],
+[
+"Mamula",
+"Mamula Island",
+"TIV",
+"Boka Bay",
+1,
+"s",
+"Round 19th-century fortress island at the mouth of Boka Bay.",
+[
+"Take a boat to the fort",
+"Swim from the rocks",
+"Visit the former prison walls"
+],
+[
+42.4,
+18.56
+]
+],
+[
+"Lipa_Cave",
+"Lipa Cave",
+"TGD",
+"Cetinje",
+0,
+"s",
+"Large show cave near Cetinje with guided boat and train tours.",
+[
+"Take the guided tour",
+"Walk the underground halls",
+"See the stalactites"
+],
+[
+42.37,
+18.97
+]
+],
+[
+"Bjelasica",
+"Bjelasica",
+"TGD",
+"North",
+0,
+"s",
+"Forested mountain range with trails, lakes and ski slopes near Kolasin.",
+[
+"Hike to Zekova Glava",
+"Visit the Biogradska lake",
+"Ski in winter at Kolasin"
+],
+[
+42.85,
+19.65
+]
+],
+[
+"Kolasin",
+"Kolasin",
+"TGD",
+"North",
+0,
+"c",
+"Mountain town and ski base with Alpine-style hotels.",
+[
+"Ski at Kolasin 1450",
+"Hike in Bjelasica",
+"Eat grilled meats in town"
+],
+[
+42.82,
+19.52
+]
+],
+[
+"Plav,_Montenegro",
+"Plav and Gusinje",
+"TGD",
+"North",
+0,
+"c",
+"Lakeside town near the Prokletije mountains and the Grlja waterfall.",
+[
+"Swim in Lake Plav",
+"Walk to Grlja waterfall",
+"Hike to Ali Pasha springs"
+],
+[
+42.6,
+19.95
+]
+],
+[
+"Zabljak_Crnojevica",
+"Rijeka Crnojevica",
+"TGD",
+"Lake Skadar",
+0,
+"c",
+"Old river village on the Crnojevica river, a launch point for Skadar boat trips.",
+[
+"Cross the Old Bridge",
+"Take a boat on Lake Skadar",
+"Eat fried bleak fish"
+],
+[
+42.35,
+19.02
+]
+]
+],
+"TR": [
+[
+"Cesme",
+"Cesme",
+"ADB",
+"Izmir",
+0,
+"c",
+"Aegean resort town on a peninsula west of Izmir, with a castle and beaches.",
+[
+"Visit the Genoese castle",
+"Swim at Ilica and Altinkum",
+"Windsurf at Alacati"
+],
+[
+38.32,
+26.3
+]
+],
+[
+"Alacati",
+"Alacati",
+"ADB",
+"Izmir",
+0,
+"c",
+"Stone-house village with windmills, boutique hotels and a famed windsurfing bay.",
+[
+"Wander the cobbled lanes",
+"Windsurf in the bay",
+"Eat meze in a courtyard"
+],
+[
+38.28,
+26.37
+]
+],
+[
+"Pergamon",
+"Pergamon",
+"ADB",
+"Izmir",
+0,
+"s",
+"Hilltop ancient Greek capital with a theatre, library site and Asclepion.",
+[
+"Climb to the Acropolis",
+"See the steep theatre",
+"Walk the Asclepion healing centre"
+],
+[
+39.13,
+27.18
+]
+],
+[
+"Datca",
+"Datca",
+"BJV",
+"Mugla",
+0,
+"c",
+"Peninsula town between the Aegean and the Mediterranean, with quiet coves.",
+[
+"Swim in Palamutbuku",
+"Visit ancient Knidos",
+"Eat almond sweets"
+],
+[
+36.73,
+27.68
+]
+],
+[
+"Akyaka",
+"Akyaka",
+"DLM",
+"Mugla",
+0,
+"c",
+"Gokova Gulf village with Mugla-style white houses and the cold Azmak river.",
+[
+"Kitesurf in the bay",
+"Walk beside the Azmak river",
+"Eat trout at river restaurants"
+],
+[
+37.05,
+28.32
+]
+],
+[
+"Patara",
+"Patara",
+"DLM",
+"Antalya",
+0,
+"s",
+"Ancient Lycian city beside a 18 km beach, with ruins and nesting turtles.",
+[
+"Walk the sand dunes",
+"See the Lycian parliament ruins",
+"Swim at Patara Beach"
+],
+[
+36.27,
+29.32
+]
+],
+[
+"Alanya",
+"Alanya",
+"GZP",
+"Antalya",
+0,
+"c",
+"Castle-topped resort town on a peninsula, with beaches and a Seljuk shipyard.",
+[
+"Climb Alanya Castle",
+"See the Red Tower",
+"Swim at Cleopatra Beach"
+],
+[
+36.54,
+32.0
+]
+],
+[
+"Side,_Turkey",
+"Side",
+"AYT",
+"Antalya",
+0,
+"c",
+"Coastal resort built around ancient Roman and Greek ruins and an Apollo temple.",
+[
+"Explore the Temple of Apollo",
+"See the amphitheatre",
+"Swim at the town beaches"
+],
+[
+36.77,
+31.39
+]
+],
+[
+"Sanliurfa",
+"Sanliurfa",
+"GNY",
+"Southeast",
+0,
+"c",
+"Pilgrim city tied to Abraham, with a pool of sacred carp and a covered bazaar.",
+[
+"Feed the carp at Balikligol",
+"Visit Harran's beehive houses",
+"Eat local kebab"
+],
+[
+37.16,
+38.8
+]
+],
+[
+"Ani",
+"Ani",
+"ERZ",
+"Kars",
+0,
+"s",
+"Ruined medieval Armenian capital on the Armenian border, with ruined churches.",
+[
+"Walk among the cathedral ruins",
+"See the Church of the Redeemer",
+"Look into the Akhurian gorge"
+],
+[
+40.51,
+43.57
+]
+],
+[
+"Akdamar_Island",
+"Akdamar Island",
+"ERZ",
+"Van",
+1,
+"s",
+"Island in Lake Van with the 10th-century Armenian Church of the Holy Cross.",
+[
+"Ride the boat to the island",
+"See the carved church reliefs",
+"Walk to the almond trees"
+],
+[
+38.34,
+43.03
+]
+],
+[
+"Amasra",
+"Amasra",
+"ONQ",
+"Black Sea",
+0,
+"c",
+"Black Sea port town built on a small peninsula with two harbours and a Genoese fort.",
+[
+"Walk the old fortress walls",
+"Eat grilled fish by the harbour",
+"Visit Bartin's coastal beaches"
+],
+[
+41.75,
+32.38
+]
+],
+[
+"Uzungol",
+"Uzungol",
+"TZX",
+"Trabzon",
+0,
+"s",
+"Mountain lake and village in the Black Sea highlands, ringed by pines.",
+[
+"Walk around the lake",
+"Hike to Haldizen",
+"Try Black Sea trout"
+],
+[
+40.62,
+40.3
+]
+],
+[
+"Antakya",
+"Hatay",
+"HTY",
+"Hatay",
+0,
+"c",
+"Southern city of mixed cultures, known for its mosaic museum and cuisine.",
+[
+"See the Hatay Archaeology Museum mosaics",
+"Visit the Church of Saint Peter",
+"Eat kunefe"
+],
+[
+36.2,
+36.16
+]
+],
+[
+"Zeugma_Mosaic_Museum",
+"Zeugma Mosaic Museum",
+"GZT",
+"Gaziantep",
+0,
+"s",
+"One of the world's largest mosaic museums, holding the Gypsy Girl mosaic.",
+[
+"See the Gypsy Girl mosaic",
+"Walk the Roman villa display",
+"Eat baklava in Gaziantep"
+],
+[
+37.07,
+37.38
+]
+]
+]
+}

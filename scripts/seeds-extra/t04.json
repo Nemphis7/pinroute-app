@@ -1,0 +1,56 @@
+{
+"IS": [
+["Hveragerdi","Hveragerdi","KEF","South Iceland",0,"c","A geothermal greenhouse town an easy drive from Reykjavik with hot springs and hiking.",["Hike up to the Reykjadalur hot spring river","Visit the geothermal greenhouses and cafes","Walk the Hengill steam fields"],[64.0,-21.19]],
+["Borgarnes","Borgarnes","KEF","West Iceland",0,"c","A small fjord town on the road north with the Settlement Center and a coastal walk.",["Visit the Settlement Center Museum","Walk the shore at Borgarvogur","Stop at the Grabrok crater"],[64.54,-21.92]],
+["Hraunfossar","Hraunfossar","KEF","West Iceland",0,"s","Streams of clear water pour out of a lava field into the Hvita river along a long ledge.",["Walk the viewing paths along the falls","See the Barnafoss rapids upstream","Visit the Surtshellir lava caves"],[64.7,-20.98]],
+["Siglufjordur","Siglufjordur","AEY","North Iceland",0,"c","A former herring capital in a steep fjord, now a quiet town with a good museum.",["Tour the Herring Era Museum","Drive through the Heidarvegur tunnels","Hike the fjord-side trails"],[66.15,-18.91]],
+["Hofn","Hofn","KEF","East Iceland",0,"c","A langoustine fishing town with views of Vatnajokull and the glacier tongues.",["Eat langoustine at a harbour restaurant","Take a glacier lagoon tour","Visit the Glacier Exhibition"],[64.25,-15.2]],
+["Vestrahorn","Vestrahorn","KEF","East Iceland",0,"s","A jagged mountain rising above black dunes and a tidal beach near Stokksnes.",["Photograph the dunes at low tide","Walk the Stokksnes headland","Visit the Viking village film set"],[64.26,-14.97]],
+["Dynjandi","Dynjandi","KEF","Westfjords",0,"s","A fan-shaped waterfall in the Westfjords that drops in tiers over a wide cliff.",["Climb the path past the smaller falls","Stand at the base of the main fall","Drive the Arnarfjordur coast road"],[65.73,-23.2]],
+["Latrabjarg","Latrabjarg","KEF","Westfjords",0,"s","Europe's westernmost cliffs, a nesting site for puffins and razorbills.",["Walk the cliff edge to see puffins","Visit the Hnjotur museum","Drive the gravel road to Raudasandur beach"],[65.5,-24.53]],
+["Asbyrgi","Asbyrgi","AEY","North Iceland",0,"s","A horseshoe canyon with birch forest, part of Vatnajokull National Park.",["Walk the cliff-ringed forest trail","Hike to the Botnstjorn pond","Continue to the Hljodaklettar rocks"],[66.0,-16.5]],
+["Grimsey","Grimsey","AEY","North Iceland",1,"s","A small island on the Arctic Circle with large seabird colonies and a flight or ferry link.",["Stand on the Arctic Circle marker","Watch puffins in summer","Walk the island coast"],[66.55,-18.0]],
+["Kirkjubaejarklaustur","Kirkjubaejarklaustur","KEF","South Iceland",0,"c","A small village on the ring road near lava fields and the Fjadrargljufur canyon.",["Walk the rim of Fjadrargljufur canyon","See the Eldhraun lava field","Visit the Systrafoss waterfall"],[63.79,-18.05]],
+["Egilsstadir","Egilsstadir","AEY","East Iceland",0,"c","The main town of the east, by the Lagarfljot lake and gateway to the fjords.",["Walk to Hengifoss waterfall","Look for the Lagarfljot lake","Drive over to Seydisfjordur"],[65.27,-14.4]]
+],
+"NO": [
+["Haugesund","Haugesund","HAU","Rogaland",0,"c","A harbour city on the west coast with Viking history and an island archipelago nearby.",["Visit the Haraldshaugen monument","Walk the harbour front","Take a boat to Utsira"],[59.41,5.27]],
+["Kristiansund","Kristiansund","KSU","More og Romsdal",0,"c","A small island city known for its clipfish heritage and opera festival.",["Visit the Klippfisk museum","Take the Sundbaten boat","Walk the old Innlandet quarter"],[63.11,7.73]],
+["Molde","Molde","AES","More og Romsdal",0,"c","The town of roses with a wide view of 222 peaks across the Romsdal fjord.",["Climb to the Varden viewpoint","Visit the Romsdal Museum","Join the Molde jazz festival in July"],[62.74,7.19]],
+["Voss","Voss","BGO","Vestland",0,"c","An outdoor town with rafting, skiing and a rail link to Bergen.",["Ride the Voss gondola","Raft the nearby rivers","Visit the Voss Folk Museum"],[60.63,6.42]],
+["Borgund_Stave_Church","Borgund Stave Church","BGO","Vestland",0,"s","One of the best preserved medieval wooden stave churches in Norway.",["Walk around the dragon-headed church","Visit the visitor centre","Hike the old Tyin trail"],[61.04,7.81]],
+["Mo_i_Rana","Mo i Rana","BOO","Nordland",0,"c","A northern town near the Arctic Circle with caves and glaciers close by.",["See the Grønligrotta caves","Visit the Arctic Circle Centre","Hike in Saltfjellet"],[66.31,14.14]],
+["Svartisen","Svartisen","BOO","Nordland",0,"s","Norway's second largest glacier, reached by boat across a mountain lake.",["Cross the lake to the glacier path","Walk to the glacier front","Kayak on the glacial lake"],[66.6,13.75]],
+["Arendal","Arendal","KRS","Agder",0,"c","A white-painted harbour town on the Skagerrak coast with an island archipelago.",["Stroll Tyholmen and the old harbour","Take a boat to the Hisoy islands","Eat shrimp at the quayside"],[58.46,8.77]],
+["Hammerfest","Hammerfest","TOS","Finnmark",0,"c","One of the world's northernmost towns, with a polar bear society and midnight sun.",["Visit the Royal and Ancient Polar Bear Society","Climb the Salen hill","Watch the northern lights in winter"],[70.66,23.68]],
+["Lyngen_Alps","Lyngen Alps","TOS","Troms",0,"s","A steep peaked range with fjords and glaciers, popular for ski touring.",["Take the Lyngen fjord ferry","Ski tour in spring","Hike in Lyngsdalen valley"],[69.6,20.2]],
+["Odda","Odda","BGO","Vestland",0,"c","A small town at the head of the Sorfjord, base for Trolltunga and the Buarbreen glacier.",["Walk to the Buarbreen glacier arm","Visit the Latefossen waterfall","Stay before the Trolltunga hike"],[60.07,6.55]],
+["Fredrikstad","Fredrikstad","TRF","Ostfold",0,"c","A fortified Old Town on the river Glomma, one of Europe's best kept.",["Walk the Old Town walls","Cross by the ferry to the Kongsten fort","Browse the artisan shops"],[59.21,10.93]]
+],
+"IE": [
+["Wexford","Wexford","DUB","Leinster",0,"c","A harbour town with a Viking past and a famous autumn opera festival.",["See the Wexford Opera House","Visit the Irish National Heritage Park","Walk the Wexford Wildfowl Reserve"],[52.33,-6.46]],
+["Kenmare","Kenmare","KIR","Kerry",0,"c","A neat market town at the head of Kenmare Bay with good food and a stone circle.",["Visit the Kenmare Stone Circle","Eat in the local restaurants","Take a bay cruise"],[51.88,-9.58]],
+["Hill_of_Tara","Hill of Tara","DUB","Meath",0,"s","The ancient seat of Ireland's High Kings, a grassy hill with earthworks and views.",["Walk the Mound of the Hostages","Find the Stone of Destiny","See the Rath of the Synods"],[53.58,-6.61]],
+["Howth","Howth","DUB","Dublin",0,"c","A fishing village on a headland at the north of Dublin Bay with a cliff path.",["Walk the Howth Cliff Path","Eat fresh fish by the harbour","Visit Howth Castle gardens"],[53.39,-6.07]],
+["Mizen_Head","Mizen Head","ORK","Cork",0,"s","The southwesternmost point of Ireland, with a signal station on a footbridge.",["Cross the arched bridge to the station","Visit the signal station museum","Watch for whales and seals"],[51.45,-9.82]],
+["Bantry","Bantry","ORK","Cork",0,"c","A bay-side town with Bantry House and a good weekly market.",["Tour Bantry House and gardens","Visit the Friday market","Walk to Gougane Barra"],[51.68,-9.45]],
+["Kylemore_Abbey","Kylemore Abbey","NOC","Galway",0,"s","A Gothic castle-like abbey on a lake in Connemara with a walled garden.",["Tour the abbey and Victorian walled garden","Walk to the gothic church","Hike the lakeside trails"],[53.56,-9.89]],
+["Drogheda","Drogheda","DUB","Louth",0,"c","A historic port town on the Boyne with a medieval gate and a head relic.",["See St Laurence's Gate","Visit the head of St Oliver Plunkett","Walk to the Battle of the Boyne site"],[53.72,-6.35]],
+["Beara_Peninsula","Beara Peninsula","KIR","Cork",0,"s","A quieter alternative to Kerry with rugged coast, villages and a cable car to Dursey.",["Ride the Dursey Island cable car","Drive the Healy Pass","Stop at Allihies copper mines"],[51.65,-9.95]],
+["Athlone","Athlone","NOC","Westmeath",0,"c","A midlands town on the Shannon with a riverside castle and a lively music scene.",["Tour Athlone Castle","Walk the Shannon river quay","Take a boat to Clonmacnoise"],[53.42,-7.94]],
+["Powerscourt","Powerscourt","DUB","Wicklow",0,"s","A grand estate with formal gardens and Ireland's tallest waterfall nearby.",["Walk the Italian gardens","See Powerscourt Waterfall","Tour the house and terrace"],[53.18,-6.19]],
+["Ennis","Ennis","SNN","Clare",0,"c","A lively county town of lanes with trad music pubs and a medieval friary.",["Hear traditional music in the pubs","Visit Ennis Friary","Walk the Clare Abbey path"],[52.84,-8.99]]
+],
+"GB": [
+["Brighton","Brighton","LHR","England",0,"c","A seaside city with a pier, the Lanes and a Regency pavilion.",["Walk Brighton Pier","Tour the Royal Pavilion","Browse the North Laine shops"],[50.82,-0.14]],
+["Windsor_Castle","Windsor Castle","LHR","England",0,"s","The world's oldest occupied castle, a royal residence west of London.",["See the State Apartments","Watch the changing of the guard","Visit St George's Chapel"],[51.48,-0.6]],
+["Winchester","Winchester","SOU","England",0,"c","The ancient capital of Wessex with a great cathedral and a river walk.",["Tour Winchester Cathedral","Walk the water meadows to St Cross","See the Great Hall and round table"],[51.06,-1.31]],
+["Durham,_England","Durham","NCL","England",0,"c","A hilltop city with a Norman cathedral and castle, both World Heritage Sites.",["Tour Durham Cathedral","Walk the river Wear loop","Visit Durham Castle"],[54.78,-1.57]],
+["Chester","Chester","LPL","England",0,"c","A walled city with Roman remains and black-and-white timbered Rows.",["Walk the Roman city walls","Browse the Rows galleries","Visit the Roman Amphitheatre"],[53.19,-2.89]],
+["Norwich","Norwich","NWI","England",0,"c","A medieval city with a Norman castle, a cathedral and cobbled lanes.",["Climb to Norwich Castle","Visit the cathedral cloisters","Stroll Elm Hill"],[52.63,1.3]],
+["Inverness","Inverness","INV","Highlands",0,"c","The Highland capital on the river Ness, a base for Loch Ness and Culloden.",["Walk the Ness Islands","Visit Culloden Battlefield","Tour Inverness Castle"],[57.48,-4.22]],
+["Glen_Coe","Glencoe","GLA","Highlands",0,"s","A dramatic glen of steep ridges and moor, with walks and a notable history.",["Hike to the Lost Valley","Climb the Aonach Eagach ridge","Visit the Glencoe visitor centre"],[56.68,-5.1]],
+["Tintagel_Castle","Tintagel Castle","NQY","Cornwall",0,"s","Ruined castle on a cliff headland linked to the Arthur legend.",["Cross the footbridge to the island","Climb the cliff-top ruins","Walk the coast path"],[50.67,-4.75]],
+["Bamburgh_Castle","Bamburgh Castle","NCL","Northumberland",0,"s","A large coastal castle on a basalt crag over a long sandy beach.",["Tour the castle halls","Walk Bamburgh beach","Visit the Grace Darling museum"],[55.61,-1.71]]
+]
+}

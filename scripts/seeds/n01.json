@@ -1,0 +1,2318 @@
+{
+"RO": [
+[
+"Bucharest",
+"Bucharest",
+"OTP",
+"Bucharest",
+0,
+"c",
+"The capital, with a huge Communist-era palace, a lively old town and good museums.",
+[
+"Tour the Palace of the Parliament",
+"Walk the Lipscani old town",
+"See the Village Museum"
+],
+[
+44.43,
+26.1
+]
+],
+[
+"Brașov",
+"Brașov",
+"GHV",
+"Brașov County",
+0,
+"c",
+"A medieval Saxon city ringed by the Carpathians, a base for castles and hikes.",
+[
+"Stand in Council Square",
+"Ride the cable car up Tâmpa",
+"Visit the Black Church"
+],
+[
+45.65,
+25.6
+]
+],
+[
+[
+"Bran_Castle"
+],
+"Bran Castle",
+"GHV",
+"Brașov County",
+0,
+"s",
+"A hilltop fortress long linked to the Dracula legend, with period rooms inside.",
+[
+"Tour the castle rooms",
+"Walk the open-air village museum",
+"Browse the market below"
+],
+[
+45.52,
+25.37
+]
+],
+[
+"Sibiu",
+"Sibiu",
+"SBZ",
+"Sibiu County",
+0,
+"c",
+"A well-kept Transylvanian town of pastel squares and rooftop windows that look like eyes.",
+[
+"Cross the Bridge of Lies",
+"Climb the Council Tower",
+"Visit Brukenthal Museum"
+],
+[
+45.8,
+24.15
+]
+],
+[
+"Sighișoara",
+"Sighișoara",
+"TGM",
+"Mureș County",
+0,
+"c",
+"A walled medieval citadel and UNESCO site on a hill above the river.",
+[
+"Climb the Clock Tower",
+"Walk the covered Scholars' Stairs",
+"See the Vlad Dracul house"
+],
+[
+46.22,
+24.8
+]
+],
+[
+"Cluj-Napoca",
+"Cluj-Napoca",
+"CLJ",
+"Cluj County",
+0,
+"c",
+"Transylvania's student city, with a Gothic church, cafes and a busy festival calendar.",
+[
+"See St Michael's Church",
+"Climb Cetățuia hill",
+"Visit the Botanical Garden"
+],
+[
+46.77,
+23.59
+]
+],
+[
+"Timișoara",
+"Timișoara",
+"TSR",
+"Timiș County",
+0,
+"c",
+"A Habsburg-style city of pastel squares and parks in the west, a European Capital of Culture.",
+[
+"Walk Victory Square",
+"See the Orthodox Cathedral",
+"Cross the Bega canal parks"
+],
+[
+45.75,
+21.23
+]
+],
+[
+"Iași",
+"Iași",
+"IAS",
+"Iași County",
+0,
+"c",
+"Moldavia's old capital, known for its churches, universities and the Palace of Culture.",
+[
+"Visit the Palace of Culture",
+"See Trei Ierarhi Monastery",
+"Walk Copou Park"
+],
+[
+47.16,
+27.59
+]
+],
+[
+"Constanța",
+"Constanța",
+"CND",
+"Constanța County",
+0,
+"c",
+"A Black Sea port with Roman ruins, an Ottoman-style mosque and a seaside promenade.",
+[
+"See the Roman Mosaic Edifice",
+"Visit Carol I Mosque",
+"Walk the Tomis harbour"
+],
+[
+44.18,
+28.65
+]
+],
+[
+"Mamaia",
+"Mamaia",
+"CND",
+"Constanța County",
+0,
+"c",
+"Romania's main beach resort, a long sandy strip with clubs and water parks.",
+[
+"Swim and sunbathe on the beach",
+"Ride the gondola over the strip",
+"Visit the Mamaia aqua park"
+],
+[
+44.25,
+28.62
+]
+],
+[
+"Danube_Delta",
+"Danube Delta",
+"CND",
+"Tulcea County",
+0,
+"s",
+"Europe's best-preserved delta, a maze of channels, reed beds and birdlife.",
+[
+"Take a boat tour of the channels",
+"Watch pelicans and egrets",
+"Stay in Sulina or Crișan"
+],
+[
+45.1,
+29.4
+]
+],
+[
+"Tulcea",
+"Tulcea",
+"CND",
+"Tulcea County",
+0,
+"c",
+"The gateway town to the Danube Delta, with boat departures along the river quay.",
+[
+"Catch a delta boat",
+"Visit the Delta museum",
+"Walk the Danube promenade"
+],
+[
+45.18,
+28.8
+]
+],
+[
+"Peleș_Castle",
+"Peleș Castle",
+"OTP",
+"Prahova County",
+0,
+"s",
+"A neo-Renaissance royal summer residence in the forest above Sinaia.",
+[
+"Tour the ornate interiors",
+"Walk the castle terraces",
+"Visit nearby Pelișor Castle"
+],
+[
+45.36,
+25.54
+]
+],
+[
+"Sinaia",
+"Sinaia",
+"OTP",
+"Prahova County",
+0,
+"c",
+"A mountain resort town with a monastery, a royal castle and ski lifts to the Bucegi plateau.",
+[
+"Visit Sinaia Monastery",
+"Take the cable car to Bucegi",
+"Hike to the Sphinx rock"
+],
+[
+45.35,
+25.55
+]
+],
+[
+"Bucegi_Mountains",
+"Bucegi Mountains",
+"OTP",
+"Prahova County",
+0,
+"s",
+"A high plateau with rock formations like the Sphinx and Babele, reached by cable car.",
+[
+"Ride the Bușteni cable car",
+"See the Sphinx and Babele",
+"Hike to Omu peak"
+],
+[
+45.4,
+25.45
+]
+],
+[
+"Rasnov_Fortress",
+"Râșnov Fortress",
+"GHV",
+"Brașov County",
+0,
+"s",
+"A 13th-century peasant fortress above the town with views over the plain.",
+[
+"Walk the fortress walls",
+"See the well and museum",
+"Take the town views at sunset"
+],
+[
+45.59,
+25.46
+]
+],
+[
+"Viscri",
+"Viscri",
+"GHV",
+"Brașov County",
+0,
+"s",
+"A Saxon village with a fortified church, kept much as it was centuries ago.",
+[
+"Tour the fortified church",
+"Walk the village lanes",
+"Stay in a village guesthouse"
+],
+[
+46.05,
+25.09
+]
+],
+[
+"Corvin_Castle",
+"Corvin Castle",
+"TSR",
+"Hunedoara County",
+0,
+"s",
+"A Gothic-Renaissance castle with towers and bridges in Hunedoara.",
+[
+"Cross the wooden bridge",
+"Visit the Knights' Hall",
+"See the castle courtyard"
+],
+[
+45.75,
+22.89
+]
+],
+[
+"Alba_Iulia",
+"Alba Iulia",
+"SBZ",
+"Alba County",
+0,
+"c",
+"A star-shaped Vauban fortress city and the site of Romania's 1918 union.",
+[
+"Walk the Alba Carolina fortress",
+"See the Reunification Cathedral",
+"Watch the guard change"
+],
+[
+46.07,
+23.57
+]
+],
+[
+"Turda_Gorge",
+"Turda Gorge",
+"CLJ",
+"Cluj County",
+0,
+"s",
+"A limestone canyon with cliffs and hiking trails near Turda.",
+[
+"Hike the gorge trail",
+"Try rock climbing",
+"Visit the nearby salt mine"
+],
+[
+46.57,
+23.7
+]
+],
+[
+"Turda_Salt_Mine",
+"Turda Salt Mine",
+"CLJ",
+"Cluj County",
+0,
+"s",
+"A former salt mine turned underground attraction with a boat lake and a Ferris wheel.",
+[
+"Row a boat on the underground lake",
+"Ride the Ferris wheel",
+"See the carved salt galleries"
+],
+[
+46.58,
+23.79
+]
+],
+[
+"Transfăgărășan",
+"Transfăgărășan Road",
+"SBZ",
+"Argeș County",
+0,
+"s",
+"A high mountain road with hairpins and views of the Făgăraș range.",
+[
+"Drive the pass",
+"Stop at Bâlea Lake",
+"Walk to Bâlea waterfall"
+],
+[
+45.6,
+24.62
+]
+],
+[
+"Făgăraș_Mountains",
+"Făgăraș Mountains",
+"SBZ",
+"Sibiu County",
+0,
+"s",
+"Romania's highest range, with alpine lakes and long ridge hikes.",
+[
+"Hike to Moldoveanu peak",
+"Camp by Bâlea Lake",
+"Walk the ridge trails"
+],
+[
+45.6,
+24.6
+]
+],
+[
+"Piatra_Craiului_National_Park",
+"Piatra Craiului",
+"GHV",
+"Brașov County",
+0,
+"s",
+"A limestone ridge national park with hiking, gorges and bear country.",
+[
+"Hike the ridge",
+"Walk Zărnești Gorge",
+"See Bran or Zărnești villages"
+],
+[
+45.53,
+25.22
+]
+],
+[
+"Maramureș",
+"Maramureș",
+"BAY",
+"Maramureș",
+0,
+"c",
+"A northern region of wooden churches, hay meadows and traditional village life.",
+[
+"See the wooden churches",
+"Visit the Merry Cemetery",
+"Ride the Mocănița steam train"
+],
+[
+47.7,
+24.0
+]
+],
+[
+"Săpânța",
+"Săpânța",
+"BAY",
+"Maramureș",
+0,
+"s",
+"A village famed for its Merry Cemetery with painted blue crosses and verse epitaphs.",
+[
+"Read the cross epitaphs",
+"See the Peri monastery",
+"Visit the Tomb of Stan Pătraș"
+],
+[
+47.97,
+23.69
+]
+],
+[
+"Suceava",
+"Suceava",
+"SCV",
+"Suceava County",
+0,
+"c",
+"The base for the painted monasteries of Bucovina, with a ruined citadel.",
+[
+"Visit the Seat Fortress",
+"See St John's Monastery",
+"Plan a Bucovina monastery loop"
+],
+[
+47.65,
+26.25
+]
+],
+[
+"Voroneț_Monastery",
+"Voroneț Monastery",
+"SCV",
+"Suceava County",
+0,
+"s",
+"A 15th-century church known for its blue frescoes, the Sistine Chapel of the East.",
+[
+"See the Last Judgment fresco",
+"Photograph the blue paint",
+"Walk the monastery grounds"
+],
+[
+47.52,
+25.97
+]
+],
+[
+"Painted_churches_of_Northern_Moldavia",
+"Bucovina Monasteries",
+"SCV",
+"Suceava County",
+0,
+"s",
+"A UNESCO group of painted monasteries with frescoes on their outer walls.",
+[
+"Visit Moldovița and Sucevița",
+"See Humor Monastery",
+"Drive the monastery loop"
+],
+[
+47.6,
+25.75
+]
+],
+[
+"Ceahlău_Massif",
+"Ceahlău Massif",
+"SCV",
+"Neamț County",
+0,
+"s",
+"A mountain massif in the Eastern Carpathians with rock towers and good hiking.",
+[
+"Hike to Toaca peak",
+"See the Duruitoarea waterfall",
+"Walk to Dochia Chalet"
+],
+[
+46.98,
+25.95
+]
+],
+[
+"Bicaz_Gorges",
+"Bicaz Gorge",
+"SCV",
+"Harghita",
+0,
+"s",
+"A narrow road through limestone cliffs by Lacu Roșu.",
+[
+"Drive the Bicaz road",
+"See Lacu Roșu",
+"Walk the Hășmaș trails"
+],
+[
+46.8,
+25.85
+]
+],
+[
+"Retezat_National_Park",
+"Retezat National Park",
+"TSR",
+"Hunedoara County",
+0,
+"s",
+"Romania's oldest national park, with glacial lakes and granite peaks.",
+[
+"Hike to Bucura Lake",
+"See the Zănoaga lake",
+"Camp in the valley"
+],
+[
+45.38,
+22.9
+]
+],
+[
+"Oradea",
+"Oradea",
+"OMR",
+"Bihor County",
+0,
+"c",
+"A town of Art Nouveau facades and a star-shaped fortress near the border.",
+[
+"Walk Republicii Street",
+"See the Black Eagle Palace",
+"Visit Oradea Fortress"
+],
+[
+47.05,
+21.93
+]
+]
+],
+"BG": [
+[
+"Sofia",
+"Sofia",
+"SOF",
+"Sofia",
+0,
+"c",
+"The capital, with the golden domes of Alexander Nevsky Cathedral and a relaxed city center.",
+[
+"Visit Alexander Nevsky Cathedral",
+"Walk Vitosha Boulevard",
+"See the Boyana Church"
+],
+[
+42.7,
+23.32
+]
+],
+[
+"Plovdiv",
+"Plovdiv",
+"PDV",
+"Plovdiv",
+0,
+"c",
+"One of Europe's oldest cities, with a Roman theatre and a hill-top old town.",
+[
+"Visit the Roman Theatre",
+"Walk the Old Town",
+"Explore the Kapana district"
+],
+[
+42.15,
+24.75
+]
+],
+[
+"Rila_Monastery",
+"Rila Monastery",
+"SOF",
+"Kyustendil",
+0,
+"s",
+"Bulgaria's largest monastery, a UNESCO site with striped arches and bright frescoes.",
+[
+"See the church frescoes",
+"Climb Hrelyo's Tower",
+"Hike to the Rila Lakes"
+],
+[
+42.13,
+23.34
+]
+],
+[
+"Seven_Rila_Lakes",
+"Seven Rila Lakes",
+"SOF",
+"Kyustendil",
+0,
+"s",
+"Seven glacial lakes in a mountain cirque, reached by chairlift and a day hike.",
+[
+"Ride the chairlift",
+"Hike the lake circuit",
+"See the Fish Lake"
+],
+[
+42.2,
+23.32
+]
+],
+[
+"Veliko_Tarnovo",
+"Veliko Tarnovo",
+"SOF",
+"Veliko Tarnovo",
+0,
+"c",
+"The medieval Bulgarian capital, stacked on a bend of the Yantra river.",
+[
+"Walk Tsarevets Fortress",
+"Stroll Samovodska Street",
+"See Arbanasi village"
+],
+[
+43.08,
+25.65
+]
+],
+[
+"Tsarevets",
+"Tsarevets",
+"SOF",
+"Veliko Tarnovo",
+0,
+"s",
+"A fortified hill with the ruins of the medieval Bulgarian tsars' palace.",
+[
+"Climb to the patriarchal church",
+"Walk the fortress walls",
+"See the light show"
+],
+[
+43.08,
+25.65
+]
+],
+[
+"Varna",
+"Varna",
+"VAR",
+"Varna",
+0,
+"c",
+"The Black Sea summer capital, with a sea garden, Roman baths and an archaeology museum.",
+[
+"Walk the Sea Garden",
+"See the Archaeological Museum",
+"Visit the Roman Baths"
+],
+[
+43.21,
+27.91
+]
+],
+[
+"Burgas",
+"Burgas",
+"BOJ",
+"Burgas",
+0,
+"c",
+"A Black Sea port city with a long sea garden and nearby lakes with birdlife.",
+[
+"Walk the Sea Garden",
+"Visit the Burgas Lakes",
+"Take a day trip to Sozopol"
+],
+[
+42.5,
+27.47
+]
+],
+[
+"Nessebar",
+"Nessebar",
+"BOJ",
+"Burgas",
+0,
+"c",
+"A small UNESCO-listed peninsula town of Byzantine churches and wooden houses.",
+[
+"Walk the cobbled old town",
+"See the ruined churches",
+"Eat by the harbour"
+],
+[
+42.66,
+27.73
+]
+],
+[
+"Sozopol",
+"Sozopol",
+"BOJ",
+"Burgas",
+0,
+"c",
+"A fishing town with an old quarter of wooden houses and sandy beaches.",
+[
+"Walk the old town lanes",
+"Swim at Harmanite beach",
+"Take a boat to St Ivan Island"
+],
+[
+42.42,
+27.7
+]
+],
+[
+"Sunny_Beach",
+"Sunny Beach",
+"BOJ",
+"Burgas",
+0,
+"c",
+"Bulgaria's biggest beach resort, a long sandy strip with hotels and nightlife.",
+[
+"Swim on the beach",
+"Try the water park",
+"Take a day trip to Nessebar"
+],
+[
+42.7,
+27.7
+]
+],
+[
+"Bansko",
+"Bansko",
+"SOF",
+"Blagoevgrad",
+0,
+"c",
+"A ski town at the foot of the Pirin mountains, also a base for summer hiking.",
+[
+"Ski the Pirin slopes",
+"Hike to the Vihren peak",
+"Eat in a mehana"
+],
+[
+41.84,
+23.49
+]
+],
+[
+"Pirin_National_Park",
+"Pirin National Park",
+"SOF",
+"Blagoevgrad",
+0,
+"s",
+"A UNESCO alpine park with granite peaks, lakes and old forests.",
+[
+"Hike to Vihren",
+"See the Banderitsa lakes",
+"Walk the Popovo Lake trail"
+],
+[
+41.75,
+23.45
+]
+],
+[
+"Melnik,_Bulgaria",
+"Melnik",
+"SOF",
+"Blagoevgrad",
+0,
+"c",
+"Bulgaria's smallest town, set among sandstone pyramids and known for its wine.",
+[
+"Taste Melnik wine",
+"See the sand pyramids",
+"Walk to Rozhen Monastery"
+],
+[
+41.52,
+23.4
+]
+],
+[
+"Koprivshtitsa",
+"Koprivshtitsa",
+"SOF",
+"Sofia",
+0,
+"c",
+"A hill town of Revival-era houses and the base of the 1876 April Uprising.",
+[
+"Visit the Revival houses",
+"See the Oslekov House",
+"Walk the cobbled streets"
+],
+[
+42.64,
+24.35
+]
+],
+[
+"Shipka_Pass",
+"Shipka Pass",
+"SOF",
+"Gabrovo",
+0,
+"s",
+"A mountain pass with a large memorial to the 1877 battle and views over the Balkan range.",
+[
+"Climb to the memorial",
+"See the Shipka church",
+"Walk the ridge trails"
+],
+[
+42.76,
+25.32
+]
+],
+[
+"Kazanlak",
+"Kazanlak",
+"PDV",
+"Stara Zagora",
+0,
+"c",
+"The center of the Rose Valley, close to the Thracian Tomb of Kazanlak.",
+[
+"See the Thracian Tomb",
+"Visit the Rose Museum",
+"Join the Rose Festival in June"
+],
+[
+42.62,
+25.4
+]
+],
+[
+"Bachkovo_Monastery",
+"Bachkovo Monastery",
+"PDV",
+"Plovdiv",
+0,
+"s",
+"A 11th-century monastery in the Rhodope foothills with frescoed halls.",
+[
+"See the church frescoes",
+"Walk the courtyard",
+"Eat in the monastery restaurant"
+],
+[
+41.94,
+24.85
+]
+],
+[
+"Smolyan",
+"Smolyan",
+"PDV",
+"Smolyan",
+0,
+"c",
+"A Rhodope mountain town near folklore villages and the Wonderful Bridges.",
+[
+"See the Smolyan Lakes",
+"Visit the planetarium",
+"Drive to Shiroka Laka"
+],
+[
+41.58,
+24.7
+]
+],
+[
+"Shiroka_Laka",
+"Shiroka Laka",
+"PDV",
+"Smolyan",
+0,
+"c",
+"A folklore village of stone houses in the Rhodopes, known for bagpipe music.",
+[
+"Visit the folklore school",
+"Walk the stone lanes",
+"Hear a bagpipe concert"
+],
+[
+41.64,
+24.57
+]
+],
+[
+"Devetashka_cave",
+"Devetashka Cave",
+"SOF",
+"Lovech",
+0,
+"s",
+"A huge cave with a thundering roof opening and a colony of bats.",
+[
+"Walk the main cavern",
+"Watch the bats at dusk",
+"See the Osam river"
+],
+[
+43.23,
+24.88
+]
+],
+[
+"Belogradchik_Rocks",
+"Belogradchik Rocks",
+"SOF",
+"Vidin",
+0,
+"s",
+"Red sandstone rock towers around a Roman and Ottoman fortress.",
+[
+"Walk the fortress",
+"See the rock formations",
+"Hike the nearby trails"
+],
+[
+43.62,
+22.68
+]
+],
+[
+"Ruse,_Bulgaria",
+"Ruse",
+"SOF",
+"Ruse",
+0,
+"c",
+"A Danube river city of Neo-Baroque buildings and the Friendship Bridge to Romania.",
+[
+"Walk the old center",
+"Visit the Rusenski Lom park",
+"See the Rock Churches of Ivanovo"
+],
+[
+43.85,
+25.95
+]
+],
+[
+"Madara_Rider",
+"Madara Rider",
+"VAR",
+"Shumen",
+0,
+"s",
+"A UNESCO rock relief of a horseman carved in a cliff about 1,300 years ago.",
+[
+"See the carved rider",
+"Climb to the plateau",
+"Visit the nearby fortress"
+],
+[
+43.28,
+27.12
+]
+],
+[
+"Pliska",
+"Pliska",
+"VAR",
+"Shumen",
+0,
+"s",
+"The ruins of the first Bulgarian capital, with a palace complex and ramparts.",
+[
+"Walk the ruined palace",
+"See the basilica foundation",
+"Visit the museum"
+],
+[
+43.36,
+26.1
+]
+],
+[
+"Albena,_Bulgaria",
+"Albena",
+"VAR",
+"Varna",
+0,
+"c",
+"A planned Black Sea beach resort with a wide beach and a quiet atmosphere.",
+[
+"Swim on the sandy beach",
+"Visit Aladzha Monastery",
+"Take a day trip to Balchik"
+],
+[
+43.4,
+28.07
+]
+],
+[
+"Balchik",
+"Balchik",
+"VAR",
+"Dobrich",
+0,
+"c",
+"A white coastal town with a palace and botanical garden built for Queen Marie of Romania.",
+[
+"Visit the palace gardens",
+"See the cactus collection",
+"Walk the harbour"
+],
+[
+43.41,
+28.17
+]
+],
+[
+"Kaliakra",
+"Cape Kaliakra",
+"VAR",
+"Dobrich",
+0,
+"s",
+"A narrow cliff headland on the Black Sea with fortress ruins and dolphins offshore.",
+[
+"Walk the cape trail",
+"See the fortress ruins",
+"Watch for dolphins"
+],
+[
+43.36,
+28.47
+]
+],
+[
+"Vitosha",
+"Vitosha",
+"SOF",
+"Sofia",
+0,
+"s",
+"A mountain park right above Sofia, with hiking, skiing and the stone river.",
+[
+"Hike to Cherni Vrah",
+"Ride the gondola from Simeonovo",
+"See the Stone River"
+],
+[
+42.55,
+23.28
+]
+],
+[
+"Stara_Zagora",
+"Stara Zagora",
+"PDV",
+"Stara Zagora",
+0,
+"c",
+"A leafy city with a Neolithic dwelling museum and Roman forum ruins.",
+[
+"Visit the Neolithic Dwellings",
+"Walk Ayazmoto park",
+"See the Roman Forum ruins"
+],
+[
+42.43,
+25.64
+]
+]
+],
+"RS": [
+[
+"Belgrade",
+"Belgrade",
+"BEG",
+"Belgrade",
+0,
+"c",
+"The capital at the meeting of the Sava and Danube, known for its fortress and nightlife.",
+[
+"Walk Kalemegdan Fortress",
+"Explore Skadarlija",
+"Float at the river clubs"
+],
+[
+44.82,
+20.46
+]
+],
+[
+"Belgrade_Fortress",
+"Belgrade Fortress",
+"BEG",
+"Belgrade",
+0,
+"s",
+"A hilltop fortress and park above the river junction, with views toward New Belgrade.",
+[
+"Walk the ramparts",
+"See the Victor monument",
+"Visit the Military Museum"
+],
+[
+44.82,
+20.45
+]
+],
+[
+"Novi_Sad",
+"Novi Sad",
+"BEG",
+"Vojvodina",
+0,
+"c",
+"A Danube city of pastel squares, the Petrovaradin Fortress and the EXIT festival.",
+[
+"Climb Petrovaradin Fortress",
+"Walk the old center",
+"Join EXIT festival in July"
+],
+[
+45.25,
+19.84
+]
+],
+[
+"Petrovaradin_Fortress",
+"Petrovaradin Fortress",
+"BEG",
+"Vojvodina",
+0,
+"s",
+"A huge 18th-century fortress above the Danube with a clock tower and tunnels.",
+[
+"See the clock tower",
+"Tour the tunnels",
+"Look over Novi Sad"
+],
+[
+45.25,
+19.86
+]
+],
+[
+"Sremski_Karlovci",
+"Sremski Karlovci",
+"BEG",
+"Vojvodina",
+0,
+"c",
+"A Baroque town known for wine, a cathedral and a peace treaty signed in 1699.",
+[
+"Taste local wine",
+"See the Orthodox cathedral",
+"Visit the Chapel of Peace"
+],
+[
+45.2,
+19.93
+]
+],
+[
+"Fruška_Gora",
+"Fruška Gora",
+"BEG",
+"Vojvodina",
+0,
+"s",
+"A forested ridge with Orthodox monasteries, vineyards and walking trails.",
+[
+"Visit Krušedol monastery",
+"Walk the forest trails",
+"Taste local wines"
+],
+[
+45.15,
+19.7
+]
+],
+[
+"Subotica",
+"Subotica",
+"BEG",
+"Vojvodina",
+0,
+"c",
+"A northern city of Art Nouveau buildings, near the Hungarian border.",
+[
+"See the City Hall",
+"Visit the Synagogue",
+"Walk to Lake Palić"
+],
+[
+46.1,
+19.67
+]
+],
+[
+"Palić",
+"Palić",
+"BEG",
+"Vojvodina",
+0,
+"c",
+"A lakeside resort with a zoo and Art Nouveau villas, near Subotica.",
+[
+"Walk the lake promenade",
+"See the Water Tower",
+"Visit the Zoo"
+],
+[
+46.1,
+19.76
+]
+],
+[
+"Niš",
+"Niš",
+"INI",
+"Nišava",
+0,
+"c",
+"One of Serbia's oldest cities, with a Roman emperor's birthplace and an Ottoman fortress.",
+[
+"Walk Niš Fortress",
+"See Skull Tower",
+"Visit Mediana ruins"
+],
+[
+43.32,
+21.9
+]
+],
+[
+"Skull_Tower",
+"Skull Tower",
+"INI",
+"Nišava",
+0,
+"s",
+"A tower built by Ottomans with skulls of Serbian rebels, kept as a memorial.",
+[
+"See the skull niches",
+"Read the historical panels",
+"Visit the nearby Red Cross camp"
+],
+[
+43.31,
+21.92
+]
+],
+[
+"Kopaonik",
+"Kopaonik",
+"INI",
+"Raška",
+0,
+"s",
+"Serbia's main ski resort in a national park with mountain lodges.",
+[
+"Ski the Pančić Peak slopes",
+"Hike the summer trails",
+"See the Jelak hillside"
+],
+[
+43.27,
+20.8
+]
+],
+[
+"Zlatibor",
+"Zlatibor",
+"BEG",
+"Zlatibor",
+0,
+"c",
+"A highland resort of meadows, wooden houses and a long cable car.",
+[
+"Ride the Gold Gondola",
+"Walk to Tornik",
+"Visit the Stopića Cave"
+],
+[
+43.73,
+19.7
+]
+],
+[
+"Šargan_Eight",
+"Šargan Eight",
+"BEG",
+"Zlatibor",
+0,
+"s",
+"A heritage narrow-gauge railway with a figure-eight loop through the mountains.",
+[
+"Ride the steam train",
+"See the Mokra Gora village",
+"Walk the Drvengrad site"
+],
+[
+43.8,
+19.5
+]
+],
+[
+"Drvengrad",
+"Drvengrad",
+"BEG",
+"Zlatibor",
+0,
+"s",
+"A wooden village built by Emir Kusturica near Mokra Gora, with a cinema and lodgings.",
+[
+"Walk the wooden streets",
+"Eat at the village restaurant",
+"Take the Šargan train"
+],
+[
+43.79,
+19.5
+]
+],
+[
+"Tara_National_Park",
+"Tara National Park",
+"BEG",
+"Zlatibor",
+0,
+"s",
+"A forested mountain park above the Drina, with a canyon and viewpoints.",
+[
+"See the Banjska Stena viewpoint",
+"Walk to the Drina",
+"Visit the Sokolina trail"
+],
+[
+43.9,
+19.4
+]
+],
+[
+"Mount_Tara",
+"Mount Tara",
+"BEG",
+"Zlatibor",
+0,
+"s",
+"A forested range in western Serbia, a hiking base with views over the Drina valley.",
+[
+"Walk the Banjska Stena trail",
+"See the Drina viewpoint",
+"Stay in a mountain guesthouse"
+],
+[
+43.9,
+19.45
+]
+],
+[
+"Đerdap",
+"Iron Gates",
+"BEG",
+"Braničevo",
+0,
+"s",
+"A deep Danube gorge on the Romanian border, with a rock carving of King Decebalus.",
+[
+"Cruise through the gorge",
+"See the Decebalus carving",
+"Visit Golubac Fortress"
+],
+[
+44.6,
+22.3
+]
+],
+[
+"Golubac_Fortress",
+"Golubac Fortress",
+"BEG",
+"Braničevo",
+0,
+"s",
+"A medieval fortress with towers beside the Danube at the Iron Gates.",
+[
+"Walk the ramparts",
+"Drive the Danube road",
+"Take a boat trip"
+],
+[
+44.65,
+21.63
+]
+],
+[
+"Đavolja_varoš",
+"Devil's Town",
+"INI",
+"Toplica",
+0,
+"s",
+"A field of earth pillars topped with stone caps, with a spring of strong water.",
+[
+"Walk the viewing path",
+"See the pillars at dusk",
+"Taste the spring water"
+],
+[
+43.0,
+21.35
+]
+],
+[
+"Studenica_Monastery",
+"Studenica Monastery",
+"BEG",
+"Raška",
+0,
+"s",
+"A 12th-century Serbian Orthodox monastery and UNESCO site, with marble and frescoes.",
+[
+"See the white marble church",
+"View the frescoes",
+"Walk the monastery grounds"
+],
+[
+43.49,
+20.52
+]
+],
+[
+"Žiča_Monastery",
+"Žiča Monastery",
+"BEG",
+"Raška",
+0,
+"s",
+"A 13th-century red-painted monastery in Kraljevo, the seat of Serbian archbishops.",
+[
+"Visit the Žiča church",
+"See the old bell tower",
+"Walk the quiet grounds"
+],
+[
+43.69,
+20.62
+]
+],
+[
+"Kragujevac",
+"Kragujevac",
+"BEG",
+"Šumadija",
+0,
+"c",
+"A central city and former capital with a memorial park and automobile heritage.",
+[
+"Visit the Šumarice memorial",
+"See the Zastava car museum",
+"Walk Knjaževa street"
+],
+[
+44.01,
+20.91
+]
+],
+[
+"Sirogojno",
+"Sirogojno",
+"BEG",
+"Zlatibor",
+0,
+"s",
+"An open-air museum village of old Zlatibor wooden houses and crafts.",
+[
+"Walk the old houses",
+"Try a local knitwear shop",
+"See the folk exhibits"
+],
+[
+43.68,
+19.88
+]
+],
+[
+"Viminacium",
+"Viminacium",
+"BEG",
+"Braničevo",
+0,
+"s",
+"A large Roman city and legionary camp near Kostolac, with a mammoth display.",
+[
+"See the Roman tombs",
+"Visit the mammoth",
+"Walk the archaeological site"
+],
+[
+44.73,
+21.22
+]
+],
+[
+"Sremska_Mitrovica",
+"Sremska Mitrovica",
+"BEG",
+"Srem",
+0,
+"c",
+"A town on the Sava built over Roman Sirmium, one of the empire's four capitals.",
+[
+"Visit the Sirmium ruins",
+"See Roman palace remains",
+"Walk the old center"
+],
+[
+44.97,
+19.61
+]
+],
+[
+"Vršac",
+"Vršac",
+"BEG",
+"Vojvodina",
+0,
+"c",
+"A wine town in the Banat with a hilltop tower and Baroque squares.",
+[
+"Climb the Vršac tower",
+"Taste local wines",
+"Walk to the castle hill"
+],
+[
+45.12,
+21.3
+]
+],
+[
+"Gamzigrad",
+"Gamzigrad",
+"INI",
+"Zaječar",
+0,
+"s",
+"A late Roman palace ruin, a UNESCO site, with mosaics and a walled compound.",
+[
+"See the palace walls",
+"View mosaic fragments",
+"Visit the on-site museum"
+],
+[
+43.9,
+22.18
+]
+]
+],
+"BA": [
+[
+"Sarajevo",
+"Sarajevo",
+"SJJ",
+"Sarajevo",
+0,
+"c",
+"The capital, where Ottoman bazaars sit next to Austro-Hungarian streets and 1990s history.",
+[
+"Walk Baščaršija",
+"See the Latin Bridge",
+"Visit the Tunnel Museum"
+],
+[
+43.86,
+18.41
+]
+],
+[
+"Baščaršija",
+"Baščaršija",
+"SJJ",
+"Sarajevo",
+0,
+"s",
+"The old Ottoman bazaar with copper workshops, mosques and coffee houses.",
+[
+"Taste Bosnian coffee",
+"See the Sebilj fountain",
+"Browse the coppersmith lane"
+],
+[
+43.86,
+18.43
+]
+],
+[
+"Mostar",
+"Mostar",
+"OMO",
+"Herzegovina-Neretva",
+0,
+"c",
+"A city around a 16th-century Ottoman bridge over the Neretva river.",
+[
+"Cross the Stari Most",
+"Watch the bridge divers",
+"Walk the old bazaar"
+],
+[
+43.34,
+17.81
+]
+],
+[
+"Stari_Most",
+"Old Bridge",
+"OMO",
+"Herzegovina-Neretva",
+0,
+"s",
+"A reconstructed Ottoman stone bridge, the symbol of Mostar and a UNESCO site.",
+[
+"Cross the arch",
+"Watch a dive in summer",
+"See the museum in the tower"
+],
+[
+43.34,
+17.81
+]
+],
+[
+"Počitelj",
+"Počitelj",
+"OMO",
+"Herzegovina-Neretva",
+0,
+"s",
+"An Ottoman hill village of stone houses, a mosque and a clock tower on the Neretva.",
+[
+"Climb to the fortress",
+"See the Hadži Alija mosque",
+"Taste local pomegranate juice"
+],
+[
+43.13,
+17.72
+]
+],
+[
+"Blagaj",
+"Blagaj",
+"OMO",
+"Herzegovina-Neretva",
+0,
+"s",
+"A village by the source of the Buna river, with a cliffside dervish monastery.",
+[
+"Visit the Dervish House",
+"Eat trout by the river",
+"See the Herzeg Stjepan fort"
+],
+[
+43.26,
+17.89
+]
+],
+[
+"Kravica_Waterfall",
+"Kravica Waterfall",
+"OMO",
+"Herzegovina-Neretva",
+0,
+"s",
+"A wide, curved waterfall on the Trebižat river with a swimming pool at its base.",
+[
+"Swim in the pool",
+"Walk the viewing paths",
+"Picnic by the falls"
+],
+[
+43.15,
+17.61
+]
+],
+[
+"Jajce",
+"Jajce",
+"SJJ",
+"Central Bosnia",
+0,
+"c",
+"A medieval town with a waterfall in its center, catacombs and a hill fortress.",
+[
+"See the town waterfall",
+"Walk the fortress",
+"Visit the catacombs"
+],
+[
+44.34,
+17.27
+]
+],
+[
+"Pliva_Lakes",
+"Pliva Lakes",
+"SJJ",
+"Central Bosnia",
+0,
+"s",
+"Two lakes near Jajce with the Pliva watermills, once a village at the water.",
+[
+"See the Šipovo watermills",
+"Swim in the lakes",
+"Walk the shoreline"
+],
+[
+44.34,
+17.25
+]
+],
+[
+"Banja_Luka",
+"Banja Luka",
+"BNX",
+"Republika Srpska",
+0,
+"c",
+"The second city, with a river promenade, a fortress and a canyon of rafting.",
+[
+"Walk the Kastel fortress",
+"See the Ferhadija mosque",
+"Raft the Vrbas canyon"
+],
+[
+44.77,
+17.19
+]
+],
+[
+"Travnik",
+"Travnik",
+"SJJ",
+"Central Bosnia",
+0,
+"c",
+"A former Ottoman vizier capital with a fortress and a historic old bazaar.",
+[
+"Visit the Travnik fortress",
+"See Ivo Andrić's birthplace",
+"Eat ćevapi at the fountain"
+],
+[
+44.23,
+17.67
+]
+],
+[
+"Visoko",
+"Visoko",
+"SJJ",
+"Zenica-Doboj",
+0,
+"c",
+"A town with the Bosnian Pyramid claim and the Visoki medieval fortress.",
+[
+"See the Visočica hill",
+"Walk the medieval fortress",
+"Visit the tunnels site"
+],
+[
+43.99,
+18.18
+]
+],
+[
+"Srebrenica",
+"Srebrenica",
+"TZL",
+"Republika Srpska",
+0,
+"c",
+"A town in the east marked by the Potočari Memorial for the 1995 genocide.",
+[
+"Visit the Potočari Memorial",
+"Walk the old town",
+"See the nearby spa"
+],
+[
+44.1,
+19.3
+]
+],
+[
+"Una_National_Park",
+"Una National Park",
+"BNX",
+"Una-Sana",
+0,
+"s",
+"A river park with waterfalls and turquoise pools, popular for rafting and kayaking.",
+[
+"See Štrbački Buk waterfall",
+"Raft the Una river",
+"Walk the Martin Brod trail"
+],
+[
+44.7,
+16.3
+]
+],
+[
+"Bihać",
+"Bihać",
+"BNX",
+"Una-Sana",
+0,
+"c",
+"A river town on the Una with a medieval tower and an easy base for the national park.",
+[
+"Walk the Una river",
+"See the Captain's Tower",
+"Visit the Una National Park"
+],
+[
+44.82,
+15.87
+]
+],
+[
+"Sutjeska_National_Park",
+"Sutjeska National Park",
+"SJJ",
+"Republika Srpska",
+0,
+"s",
+"Bosnia's oldest national park, with Perućica rainforest and Maglić peak.",
+[
+"Walk the Perućica forest",
+"See Skakavac waterfall",
+"Hike to Maglić"
+],
+[
+43.35,
+18.7
+]
+],
+[
+"Tuzla",
+"Tuzla",
+"TZL",
+"Tuzla",
+0,
+"c",
+"An industrial northern city known for salt lakes, a salt museum and Panonika lakes.",
+[
+"Swim in Pannonian Lake",
+"See the Salt Museum",
+"Walk the old town"
+],
+[
+44.54,
+18.67
+]
+],
+[
+"Trebinje",
+"Trebinje",
+"OMO",
+"Republika Srpska",
+0,
+"c",
+"A southern town of stone houses, plane trees and vineyards near Dubrovnik.",
+[
+"Walk the old town",
+"Taste local wines",
+"Visit Hercegovačka Gračanica"
+],
+[
+42.71,
+18.34
+]
+],
+[
+"Bjelašnica",
+"Bjelašnica",
+"SJJ",
+"Sarajevo",
+0,
+"s",
+"A ski mountain close to Sarajevo with village hiking and a cable car to the summit.",
+[
+"Ski the 1984 Olympic runs",
+"Hike to the Lukomir village",
+"Ride the cable car"
+],
+[
+43.69,
+18.26
+]
+],
+[
+"Lukomir",
+"Lukomir",
+"SJJ",
+"Sarajevo",
+0,
+"s",
+"The highest village in Bosnia, built of stone with shepherd huts and canyon views.",
+[
+"Hike the village trail",
+"See the Rakitnica canyon",
+"Join a shepherd's lunch"
+],
+[
+43.67,
+18.24
+]
+]
+],
+"MK": [
+[
+"Skopje",
+"Skopje",
+"SKP",
+"Skopje",
+0,
+"c",
+"The capital, with a stone bridge, an old bazaar and many statues in the center.",
+[
+"Cross the Stone Bridge",
+"Walk the Old Bazaar",
+"Visit Kale Fortress"
+],
+[
+42.0,
+21.43
+]
+],
+[
+"Ohrid",
+"Ohrid",
+"OHD",
+"Southwest",
+0,
+"c",
+"A lake town with churches on the hillside, a UNESCO site, and a long promenade.",
+[
+"Visit Church of St John at Kaneo",
+"Walk the lake promenade",
+"Climb Samuel's Fortress"
+],
+[
+41.12,
+20.8
+]
+],
+[
+"Lake_Ohrid",
+"Lake Ohrid",
+"OHD",
+"Southwest",
+0,
+"s",
+"One of Europe's oldest lakes, shared with Albania, with clear water and beaches.",
+[
+"Swim at a pebble beach",
+"Take a boat to the springs",
+"Visit St Naum Monastery"
+],
+[
+41.05,
+20.75
+]
+],
+[
+"Monastery_of_Saint_Naum",
+"St Naum Monastery",
+"OHD",
+"Southwest",
+0,
+"s",
+"A 10th-century monastery on the lakeshore beside the springs and peacocks.",
+[
+"See the church frescoes",
+"Take a boat on the springs",
+"Walk the shore"
+],
+[
+40.91,
+20.74
+]
+],
+[
+"Bitola",
+"Bitola",
+"OHD",
+"Pelagonia",
+0,
+"c",
+"A southern city of consulates and cafes along Širok Sokak, near Heraclea Lyncestis.",
+[
+"Walk Širok Sokak",
+"See Heraclea Lyncestis",
+"Climb Pelister peak"
+],
+[
+41.03,
+21.34
+]
+],
+[
+"Heraclea_Lyncestis",
+"Heraclea Lyncestis",
+"OHD",
+"Pelagonia",
+0,
+"s",
+"Ruins of an ancient Macedonian city with Roman mosaics and a theatre.",
+[
+"See the floor mosaics",
+"Visit the theatre",
+"Walk the Roman baths"
+],
+[
+41.01,
+21.34
+]
+],
+[
+"Pelister_National_Park",
+"Pelister National Park",
+"OHD",
+"Pelagonia",
+0,
+"s",
+"A mountain park of glacial lakes, rare pines and hiking above Bitola.",
+[
+"Hike to the Big Lake",
+"See the Molika pines",
+"Ski in winter"
+],
+[
+40.98,
+21.2
+]
+],
+[
+"Matka_Canyon",
+"Matka Canyon",
+"SKP",
+"Skopje",
+0,
+"s",
+"A short canyon near Skopje with a lake, medieval monasteries and caves.",
+[
+"Kayak on the lake",
+"See Vrelo cave",
+"Visit St Andrew monastery"
+],
+[
+41.95,
+21.3
+]
+],
+[
+"Mavrovo_National_Park",
+"Mavrovo National Park",
+"SKP",
+"Polog",
+0,
+"s",
+"The largest park in the country, with a lake, a sunken church and ski slopes.",
+[
+"Visit the Saint Nicholas church",
+"Ski at Mavrovo",
+"Hike the Korab massif"
+],
+[
+41.7,
+20.7
+]
+],
+[
+"Tetovo",
+"Tetovo",
+"SKP",
+"Polog",
+0,
+"c",
+"A northwestern town with a painted mosque and a Bektashi monastery above.",
+[
+"See the Painted Mosque",
+"Visit the Arabati Baba Tekke",
+"Walk to Popova Šapka"
+],
+[
+42.01,
+20.97
+]
+],
+[
+"Stobi",
+"Stobi",
+"SKP",
+"Vardar",
+0,
+"s",
+"An ancient city with mosaics, a theatre and early Christian churches.",
+[
+"See the Peristeria Basilica",
+"Visit the theatre",
+"Walk the mosaics"
+],
+[
+41.55,
+21.98
+]
+],
+[
+"Kratovo",
+"Kratovo",
+"SKP",
+"Northeast",
+0,
+"c",
+"A small town inside an old volcano crater, known for its stone bridges and towers.",
+[
+"Cross the stone bridges",
+"See the old towers",
+"Walk the narrow lanes"
+],
+[
+42.08,
+22.18
+]
+],
+[
+"Kokino",
+"Kokino",
+"SKP",
+"Northeast",
+0,
+"s",
+"A Bronze Age observatory site on a hilltop, one of the oldest in the world.",
+[
+"See the stone markers",
+"Look over the valleys",
+"Visit the nearby museum"
+],
+[
+42.28,
+21.98
+]
+],
+[
+"Struga",
+"Struga",
+"OHD",
+"Southwest",
+0,
+"c",
+"A lakeside town where the Black Drin leaves Lake Ohrid, with poetry festival tradition.",
+[
+"Walk the Drin bridge",
+"Swim in the lake",
+"See the old town"
+],
+[
+41.18,
+20.68
+]
+],
+[
+"Prespa_Lake",
+"Lake Prespa",
+"OHD",
+"Pelagonia",
+0,
+"s",
+"A quiet border lake with islands, reed beds, and a rich birdlife.",
+[
+"See the Golem Grad island",
+"Watch the birds",
+"Eat local fish"
+],
+[
+40.95,
+21.05
+]
+],
+[
+"Treskavec_Monastery",
+"Treskavec Monastery",
+"OHD",
+"Pelagonia",
+0,
+"s",
+"A 12th-century monastery on a mountain ledge above Prilep, with views over the plain.",
+[
+"Hike to the monastery",
+"See the frescoes",
+"Look over the Pelagonia plain"
+],
+[
+41.3,
+21.5
+]
+],
+[
+"Prilep",
+"Prilep",
+"OHD",
+"Pelagonia",
+0,
+"c",
+"A town of bare granite hills, with the Marko's Towers fortress above it.",
+[
+"Climb Marko's Towers",
+"See the Tobacco Museum",
+"Visit Treskavec"
+],
+[
+41.35,
+21.55
+]
+],
+[
+"Mount_Korab",
+"Mount Korab",
+"SKP",
+"Polog",
+0,
+"s",
+"The country's highest peak, on the Albanian border, a long day hike.",
+[
+"Hike to the summit",
+"Camp at Korab base",
+"See the glacial lakes"
+],
+[
+41.8,
+20.55
+]
+]
+]
+}
