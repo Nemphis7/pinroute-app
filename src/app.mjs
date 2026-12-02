@@ -11,7 +11,7 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } fr
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, dealPP, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -255,6 +255,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       transport: { partnerLinks: transport.linksOn(env) },
       activities: { on: true, search: acts.configured(env), partnerLinks: tp.linksOn(env) },
       calendar: { links: cal.calendarLinks(trip.calendar?.token, env), hosted: !!cal.publicBase(env) },
+      cheaper: trip.country ? cheaperNearby(trip, endDate(trip), draftOf().deals?.[trip.country], earliest()) : null,
       options: routeOptions(trip),
       account: accountState(),
     };
@@ -1503,7 +1504,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const next = {
       ...trip, start, stops, home: x.from, adults: trip.adults || x.adults,
-      ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source },
+      ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source, ...(x.adults && { adults: x.adults }), ...(x.children && { children: x.children }) },
       choices: Object.fromEntries(Object.entries(trip.choices || {}).filter(([, c]) => !c.part)),
     };
     const ls = legs(next);
