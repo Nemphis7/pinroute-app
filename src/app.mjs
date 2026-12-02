@@ -53,6 +53,8 @@ const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
 const earliest = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 
+// Children's ages → the seats and the lap infants (under 2) a flight search asks for
+const kidsOf = (ages = []) => { const infants = ages.filter((a) => a < 2).length; return { children: ages.length - infants, infants }; };
 function plannerHtml() {
   try { return readFileSync(new URL('../dist/planner.html', import.meta.url), 'utf8'); }
   catch { return '<!doctype html><meta charset="utf-8"><p style="font:14px system-ui">The planner is not built yet: run <code>npm run build</code> on the server.</p>'; }
@@ -180,8 +182,10 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
   + 'open_planner shows trips they saved before. '
   + 'Its own lookups cover OWN_FLIGHTS, a Booking.com search for each stop\'s dates (hotel_link), '
   + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Got a Plan never books or pays for anything. '
-  + 'A planner already showing in the conversation refreshes itself after every change saved with these tools, so a change does not need open_planner or plan_new_trip to show it; '
-  + 'save_new_trip_draft changes the new-trip draft without showing another planner. '
+  + 'A planner showing higher up in the conversation refreshes itself after every change, but it scrolls out of sight as the chat goes on. '
+  + 'So when you saved a change to a trip or its new-trip draft with these tools in an answer, finish that answer with one open_planner call for the trip (plan_new_trip while it is still a draft), so the traveller finds the current plan in your newest message: once per answer, after your last change, never one per tool call. '
+  + 'Skip it when a tool that shows the planner already ran after your last change, when the message came from inside the planner (it says the planner is open, or names a show_answer key), after delete_trip, and when no change was saved. '
+  + 'save_new_trip_draft changes the new-trip draft without showing a planner. '
   + 'A message sent from the planner names a key when the traveller wants the answer in the planner: show_answer puts it there.';
 // With its own airline search hidden (see ownSearchOn), flights are compared on Trip.com and the traveller's flight-search sites
 export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
@@ -284,15 +288,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); at += o.stops.length; }
     return { w: m.w, h: m.h, land: m.land, points };
   }
+  // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
+  const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;
   // The map goes in _meta: the planner draws it, the model never needs the coastline
-  const viewResult = (trip, line) => {
+  const viewResult = (trip, line, showNote = true) => {
     const v = tripView(trip);
     // The options in full while the traveller compares them or when the trip is shown; once one is the route, a name each
     const chosen = v.options.some((o) => o.current);
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -322,14 +328,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- the planner screen
   registerAppTool(server, 'open_planner', {
     title: 'Open my trip plans',
-    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. A planner already showing in the conversation refreshes itself after changes, so this is for opening it, or another trip.',
+    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. The planner shows in the answer this is called in, current as of then: call it once at the end of an answer in which you saved a change to a trip (not after delete_trip, not when the message came from the planner), so the traveller finds the plan in the newest message.',
     inputSchema: { trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips') },
     annotations: { title: 'Open my trip plans', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id }) => {
     if (!trip_id) return homeResult();
     const trip = store.getTrip(owner, trip_id);
-    return trip ? viewResult(trip) : noTrip(trip_id);
+    return trip ? viewResult(trip, undefined, false) : noTrip(trip_id);
   }));
 
   registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
@@ -769,7 +775,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (failed.length && failed.length === liveRan && !quotes.some((x) => x.quote) && !skipped) return fail(failed[0].error || 'The flight search failed. Try again in a minute.');
     if (!quotes.some((x) => x.quote) && runs.every((r) => !r.ok || r.value.skipped)) {
       // nothing live and nothing recent: say so plainly and hand over Trip.com's search, not an error
-      const link = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults: adults + children }, { env });
+      const link = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults, children, infants }, { env });
       const why = skipped ? outOfSearches() : `The live search failed (${failed[0].error})`;
       return {
         content: [text(`${why}${quotes.length ? `, and Aviasales has no recent price for ${origin.toUpperCase()} → ${destination.toUpperCase()} on ${date}` : ''}. Trip.com's search for it: ${link}`)],
@@ -797,7 +803,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // The two quotes for the date asked for: Amadeus's cheapest offer now, and the cheapest price Aviasales travellers found
     const am = onDay[0] ? Math.min(...onDay.map((f) => f.total)) : null;
     const av = quotes[todo.findIndex(([d]) => d === date)]?.quote || null;
-    const tripcom = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults: adults + children }, { env });
+    const tripcom = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults, children, infants }, { env });
     const compare = {
       amadeus: am == null ? null : { total: am, currency: onDay[0].currency, airline: sortFares(onDay, 'price')[0].airline, link: sortFares(onDay, 'price')[0].link },
       aviasales: av,
@@ -925,12 +931,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const months = windowMonths(dr.from, dr.until);
     const warnings = [];
     if (diffDays(dr.from, dr.until) < dr.minNights) warnings.push(`The window is ${diffDays(dr.from, dr.until)} days, shorter than the ${dr.minNights} nights wanted.`);
-    if (!homes.length) warnings.push('No departure airport yet: ask the traveller where they fly from rather than assume one, or let them set it on the planner, which asks for it. Don\'t use an airport from earlier trips unless they say so.');
+    if (!homes.length) warnings.push('No departure airport yet. Only needed to search flights: ask where they fly from if they want flights, never assume one and don\'t use an airport from earlier trips. If they drive, take the train or need no flight, don\'t ask: start the trip with start_trip_without_flights.');
     const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
       draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
-        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null,
+        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null, made: dr.made || null,
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
       usedHomes: usedHomes(dr),
@@ -1024,7 +1030,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The same changes without showing a planner: for when one is already open in the conversation, which refreshes itself
   server.registerTool('save_new_trip_draft', {
     title: 'Save the new-trip draft',
-    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when the planner is already open in the conversation: it refreshes itself. Fields left out stay as they were.',
+    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when a planner is already open in the conversation, which refreshes itself. Fields left out stay as they were.',
     inputSchema: draftSchema,
     annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async (a) => {
@@ -1095,6 +1101,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         else if (d.datesSet) { d.way = 'when'; d.step = 'where'; }
       }
       if (bad) return cur;
+      // A draft that became a trip and is then changed is being used again: a card showing it is no longer a stale one
+      if (!restart && d.made && !d.made.edited) d.made = { ...d.made, edited: true };
       // Comparing starts with the four best matches, so the flights step always has countries to price
       if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && !d.compare.length) d.compare = rankDests(d, homesOf(d)[0]).slice(0, 4).map((r) => r.d.id);
       return d;
@@ -1173,7 +1181,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const saved = dealsFor(draftOf().deals?.[d.id], { ...draftOf(), from: lo, until: hi });
     const out = depart || addDays(lo, 7), back = ret || addDays(out, Math.round((dr.minNights + dr.maxNights) / 2));
-    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults, ...(dr.budgetCurrency && { currency: dr.budgetCurrency }) }, { env });
+    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults, ...kidsOf(dr.children), ...(dr.budgetCurrency && { currency: dr.budgetCurrency }) }, { env });
     const lines = [`${why}${tp.configured(env) ? ', and Aviasales has no recent prices for these routes either' : ''}.`,
       saved.length ? `Fares already saved for ${d.name}:` : null, ...saved.slice(0, 3).map(dealLine),
       `Trip.com's search for ${froms[0]} → ${tos[0]}: ${link}`];
@@ -1443,7 +1451,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const bySource = new Map();
     for (const x of deals) {
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
-      const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults });
+      const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
       const item = { ...namedFare(x), id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
         arrive: x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
@@ -1535,7 +1543,33 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`, false);
+  }));
+
+  registerAppTool(server, 'start_trip_without_flights', {
+    title: 'Start a trip without a flight',
+    description: 'Creates a trip from the new-trip draft for a traveller who needs no flight (they drive or take the train from home, or arrange the way there themselves): no departure airport and no fare are needed. It starts on the draft\'s first free day with one stop in the country\'s main city (the focus area\'s when the draft has one), for the draft\'s trip length, with the traveller\'s wishes and budget. The route is then planned with update_trip or on the planner\'s map. When the traveller starts from home, add their home town as a 0-night first and last stop with update_trip so the drives to and from home show. Shows the trip in the planner.',
+    inputSchema: { country: z.string().min(2).max(60).optional().describe('The country; the draft\'s chosen country when left out'), name: z.string().min(1).max(80).optional() },
+    annotations: { title: 'Start a trip without a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: PLANNER_URI } },
+  }, mine(async ({ country, name }) => {
+    if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    const dr = draftOf();
+    if (country && !findDest(country)) return fail(destIds([country]).error);
+    const d = country ? findDest(country) : destById(dr.country || (dr.compare?.length === 1 ? dr.compare[0] : null));
+    if (!d) return fail('No country chosen yet: choose one with plan_new_trip (country), or give country.');
+    if (dr.datesSet === false) return fail('No dates yet: ask the traveller when they travel and set free_from and free_until with plan_new_trip.');
+    if (dr.from < earliest()) return fail(`The draft's dates start ${dr.from}, which has passed; set new ones with plan_new_trip (free_from, free_until).`);
+    const nights = Math.max(1, Math.min(diffDays(dr.from, dr.until), dr.maxNights || 14));
+    const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
+    const place = resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
+    const focus = dr.focus?.[d.id];
+    const trip = { id: store.newId('trp'), name: name || `${focus?.area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`, start: dr.from, adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
+      home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, area: focus?.area || null,
+      ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() };
+    const saved = store.putTrip(owner, trip);
+    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString() } }), freshDraft);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.`, false);
   }));
 
   server.registerTool('set_trip_fare', {
@@ -1672,14 +1706,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         const fit = fitOwn(t, { ...money, ...(l.kind === 'out' ? { out: f } : { back: f }) });
         if (fit.error) return fail(fit.error);
         const saved = store.putTrip(owner, fit.trip);
-        return viewResult(saved, `Saved your booked flight ${l.kind === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${movedNote(tripView(saved))}`);
+        return viewResult(saved, `Saved your booked flight ${l.kind === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${movedNote(tripView(saved))}`, false);
       }
       if (f.date !== l.date) return fail(`The leg ${l.fromName} → ${l.toName} is on ${l.date}, the flight leaves on ${f.date}. Change the nights before it with set_nights first, so the leg falls on that day.`);
       if (!replace && t.marks?.[leg_key]?.booked && t.choices?.[leg_key]?.own && t.choices[leg_key].summary !== ownChoice(f, money).summary) return fail(`${l.fromName} → ${l.toName} already has a booked flight: ${t.choices[leg_key].summary}. If the traveller changed that booking and this replaces it, save it again with replace true; if it is another traveller's flight, make a trip of its own for it.`);
       const choices = withoutLeg(t.choices, legs(t), leg_key);
       choices[leg_key] = ownChoice(f, money);
       const marks = { ...(t.marks || {}), [leg_key]: { booked: true, note: booking_ref ? `Booking reference ${booking_ref}` : null, at: new Date().toISOString() } };
-      return viewResult(store.putTrip(owner, { ...t, choices, marks }), `Saved your booked flight for ${l.fromName} → ${l.toName}: ${ownLine(f)} on ${f.date}, marked booked.`);
+      return viewResult(store.putTrip(owner, { ...t, choices, marks }), `Saved your booked flight for ${l.fromName} → ${l.toName}: ${ownLine(f)} on ${f.date}, marked booked.`, false);
     }
 
     if (trip_id) {
@@ -1688,7 +1722,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const fit = fitOwn({ ...t, adults: adults || t.adults }, { out, back, ...money });
       if (fit.error) return fail(fit.error);
       const saved = store.putTrip(owner, fit.trip);
-      return viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}`);
+      return viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}`, false);
     }
 
     if (!out) return fail('A new trip needs the flight out; give the flight home as back.');
@@ -1706,17 +1740,18 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`, false);
   }));
 
   server.registerTool('flight_link', {
     title: 'Flight link on Trip.com',
     description: `Makes a link to a Trip.com search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : ''}`,
-    inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional() },
+    inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional(),
+      children: z.number().int().min(0).max(8).optional().describe('Children aged 2 to 17 travelling besides the adults'), infants: z.number().int().min(0).max(8).optional().describe('Children under 2, flying on a lap') },
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
-  }, mine(async ({ from, to, depart, return: back, adults }) => {
+  }, mine(async ({ from, to, depart, return: back, adults, children, infants }) => {
     if (back && back < depart) return fail('The return date is before the departure date.');
-    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
+    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, children, infants, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
     return { content: [text(url)], structuredContent: { url, partner: tp.linksOn(env) } };
   }));
 

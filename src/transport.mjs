@@ -23,7 +23,10 @@ const fail = (msg) => ({ isError: true, content: [text(msg)] });
 const ASIA = new Set(['Thailand', 'Vietnam', 'Viet Nam', 'Cambodia', 'Laos', "Lao People's Democratic Republic", 'Malaysia', 'Singapore', 'Indonesia', 'Philippines',
   'Myanmar', 'India', 'Sri Lanka', 'Nepal', 'Japan', 'South Korea', 'Korea', 'Republic of Korea', 'Korea, Republic of', 'China', 'Taiwan', 'Hong Kong', 'Macau', 'Macao', 'Bangladesh']);
 const EUROPE = new Set(['Germany', 'France', 'Italy', 'Spain', 'Portugal', 'Netherlands', 'Belgium', 'Luxembourg', 'Austria', 'Switzerland', 'Czechia', 'Czech Republic',
-  'Poland', 'Hungary', 'Slovakia', 'Slovenia', 'Croatia', 'Denmark', 'Sweden', 'Norway', 'Finland', 'United Kingdom', 'Ireland', 'Greece', 'Romania', 'Bulgaria']);
+  'Poland', 'Hungary', 'Slovakia', 'Slovenia', 'Croatia', 'Denmark', 'Sweden', 'Norway', 'Finland', 'United Kingdom', 'Ireland', 'Greece', 'Romania', 'Bulgaria',
+  'Turkey', 'Montenegro', 'Serbia', 'Bosnia and Herzegovina', 'Albania', 'North Macedonia', 'Kosovo', 'Estonia', 'Latvia', 'Lithuania']);
+// Where Ferryhopper sells ferries: between the Greek islands, Italy, Croatia, Spain, and across the Mediterranean to Turkey, Albania, Morocco and Tunisia
+const FERRY_MED = new Set(['Greece', 'Italy', 'Croatia', 'Spain', 'Turkey', 'Albania', 'Montenegro', 'Slovenia', 'Malta', 'Cyprus', 'Morocco', 'Tunisia', 'France']);
 
 // South and Central America: buses on Busbud, and Peru's tourist trains, which sell their own tickets
 const LATAM = new Set(['Peru', 'Bolivia', 'Ecuador', 'Colombia', 'Chile', 'Argentina', 'Brazil', 'Uruguay', 'Paraguay', 'Venezuela', 'Mexico',
@@ -53,15 +56,19 @@ export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(
 export const rome2rioSearch = ({ from, to }) => `https://www.rome2rio.com/map/${r2r(from)}/${r2r(to)}`;
 
 // The booking searches for one leg, best first. Rome2Rio is a guide, not a shop, so it is always last.
-export function searchSites({ from, to, date, adults, country }) {
+// A leg across a border has two countries: a site that sells in either one is offered.
+export function searchSites({ from, to, date, adults, country, toCountry, mode }) {
   const out = [];
-  if (!country || ASIA.has(country)) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
-  if (country && EUROPE.has(country)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
+  const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
+  const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
+  if (!ends.length || any(ASIA)) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
+  if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true });
+  else if (any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
   if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
     out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
     if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });
   }
-  if (country && LATAM.has(country)) out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
+  if (any(LATAM)) out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
   out.push({ site: 'Rome2Rio', what: 'Every way to get there, with operators and journey times', url: rome2rioSearch({ from, to }), sells: false });
   return out;
 }
@@ -92,7 +99,7 @@ export function groundLeg(trip, key) {
   const l = legs(trip).find((x) => x.key === key);
   if (!l) return null;
   const rows = schedule(trip);
-  return { ...l, country: countryOf(rows[l.after]) || countryOf(rows[l.after + 1]) };
+  return { ...l, country: countryOf(rows[l.after]) || countryOf(rows[l.after + 1]), toCountry: countryOf(rows[l.after + 1]) };
 }
 
 // The saved options of a leg, on its current date only: options for an earlier date of the same hop are not shown
@@ -146,14 +153,14 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (!leg_key) return fail(ground.length ? `Give leg_key, one of: ${ground.map((x) => x.key).join(', ')}.` : `"${t.name}" has no ferry or road legs.`);
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
-      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, adults: adults || t.adults };
+      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
       rides = ridesFor(t, l.key);
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
     }
     const sites = await withPartnerLinks(searchSites(leg), { env });
-    const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${leg.country ? `, ${leg.country}` : ''}.`,
+    const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${leg.country ? `, ${leg.toCountry && leg.toCountry !== leg.country ? `${leg.country} to ${leg.toCountry}` : leg.country}` : ''}.`,
       ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
       rides?.length ? `Options saved for this leg:\n${rides.map(optionText).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };
@@ -199,12 +206,18 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country }).slice(0, 1), { env });
+    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
+    t = store.getTrip(owner, trip_id);
+    if (!t) return noTrip(trip_id);
+    const again = legOf(t, leg_key);
+    if (again.error) return again.error;
+    const l2 = again.l;
     const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
-    rides[leg_key] = { options: clean, names: [l.fromName, l.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l.fromName} to ${l.toName} on ${l.date}:\n${clean.map(optionText).join('\n')}`);
+    rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
+    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map(optionText).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {
@@ -237,9 +250,12 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   async function keepRide(t, l, all) {
     const oldKey = t.choices?.[l.key] ? null : movedKeys(t.choices, all).get(l.key), c = oldKey && t.choices[oldKey];
     if (!c) return fail(`No ride was chosen for ${l.fromName} → ${l.toName} before its date moved.`);
-    const others = withoutLeg(t.choices, all, l.key);
     const booked = !!t.marks?.[oldKey]?.booked;
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country }).slice(0, 1), { env });
+    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    // Read the trip again after the wait, so a choice saved meanwhile is not written over
+    t = store.getTrip(owner, t.id);
+    if (!t) return fail('That trip was deleted.');
+    const others = withoutLeg(t.choices, legs(t), l.key);
     const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
     others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));

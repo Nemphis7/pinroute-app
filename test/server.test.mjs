@@ -8,7 +8,7 @@ before(async () => { srv = await startServer(null, { SEARCH_LIMIT_PER_DAY: '6' }
 after(async () => { await client.close(); srv.server.close(); });
 
 const TOOLS = ['add_booked_flight', 'calendar_link', 'choose_flight', 'choose_route', 'choose_stay', 'choose_transport', 'clear_activity', 'clear_flight', 'clear_stay', 'country_weather', 'create_trip', 'delete_my_data', 'delete_trip', 'find_activities', 'find_airports', 'find_transport', 'flight_link', 'get_local_picks', 'hotel_link', 'list_trips', 'mark_leg', 'open_planner', 'plan_local_picks',
-  'plan_new_trip', 'planner_answers', 'route_map', 'save_activity', 'save_flight_deals', 'save_local_picks', 'save_new_trip_draft', 'save_route_ideas', 'save_transport_options', 'scan_flight_deals', 'search_flights', 'set_hotel_prefs', 'set_nights', 'set_trip_fare', 'show_answer', 'start_trip_from_flight', 'suggest_routes', 'update_trip'];
+  'plan_new_trip', 'planner_answers', 'route_map', 'save_activity', 'save_flight_deals', 'save_local_picks', 'save_new_trip_draft', 'save_route_ideas', 'save_transport_options', 'scan_flight_deals', 'search_flights', 'set_hotel_prefs', 'set_nights', 'set_trip_fare', 'show_answer', 'start_trip_from_flight', 'start_trip_without_flights', 'suggest_routes', 'update_trip'];
 
 test('lists every tool, each with a title and the right read or write annotation', async () => {
   const { tools } = await client.listTools();
@@ -59,6 +59,19 @@ test('serves the planner as one self-contained MCP App page', async () => {
 test('asks Claude to keep the planner in the side panel beside the chat, so it does not scroll away', async () => {
   const r = await client.readResource({ uri: 'ui://pinroute/planner' });
   assert.equal(r.contents[0]._meta.ui.preferredDisplayMode, 'fullscreen');
+});
+
+test('the instructions ask for the planner in the newest answer, once, and not from inside the planner', () => {
+  const i = client.getInstructions();
+  assert.match(i, /finish that answer with one open_planner call[^.]*once per answer/);
+  assert.match(i, /Skip it when[^.]*came from inside the planner[^.]*after delete_trip/);
+});
+
+test('the tools that show the planner themselves do not ask for another', async () => {
+  const r = await client.callTool({ name: 'add_booked_flight', arguments: { out: { from: 'FRA', to: 'BKK', date: '2027-09-01', departs: '21:55', arrives: '14:30', arrive_date: '2027-09-02', number: 'LH 772' }, back: { from: 'BKK', to: 'FRA', date: '2027-09-10', departs: '23:45', arrives: '06:10', number: 'TG 920' } } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.doesNotMatch(r.content[0].text, /finish with one open_planner call/);
+  await client.callTool({ name: 'delete_trip', arguments: { trip_id: r.structuredContent.trip.id } });
 });
 
 test('creates the Thailand trip with airports, dates and flight legs', async () => {
@@ -192,7 +205,8 @@ test('changes nights at one stop, and flags a flight whose date moved', async ()
   const leg = r.structuredContent.legs.find((l) => l.from === 'KBV' && l.to === 'BKK');
   assert.equal(leg.chosen, null);
   assert.deepEqual([leg.stale.date, leg.stale.price, leg.stale.booked], [LAST_DAY, 186, false], 'the flight chosen for the old date is kept and flagged');
-  assert.match(r.content[0].text, new RegExp(`need a new pick: the flight Ao Nang → Bangkok \\(saved for ${LAST_DAY}\\)\\.$`), 'Claude hears what to pick again');
+  assert.match(r.content[0].text, new RegExp(`need a new pick: the flight Ao Nang → Bangkok \\(saved for ${LAST_DAY}\\)\\.\n`), 'Claude hears what to pick again');
+  assert.match(r.content[0].text, /finish with one open_planner call \(trip_id "trp_[\w-]+"\)/, 'and is asked to show the planner once, in the newest message');
   const back = await client.callTool({ name: 'set_nights', arguments: { trip_id: trip.id, stop: lanta, nights: 3 } });
   assert.doesNotMatch(back.content[0].text, /new pick/, 'nothing to pick again once it fits');
   assert.equal(back.structuredContent.legs.find((l) => l.key === KBV_BKK).chosen.price, 186, 'and it fits again once the date is back');

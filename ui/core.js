@@ -95,7 +95,7 @@ export async function loadAnswers(prefix = ui.scope) {
 }
 // Every message the planner sends keeps the lookups inside Got a Plan: its own tools for flights, hotels, tours and getting around
 export const OWN_TOOLS = ' For flights, hotels, tours and getting between places, use only Got a Plan\'s own tools and what you know, not other travel tools or booking sites.';
-const inPlanner = (k) => ` Put your full answer in the Got a Plan planner with show_answer (key "${k}"), where I asked; in the chat, one short line is enough. The planner I'm looking at refreshes itself.`;
+const inPlanner = (k) => ` Do not open another planner. Put your full answer in the Got a Plan planner with show_answer (key "${k}"), where I asked; in the chat, one short line is enough. The planner I'm looking at refreshes itself.`;
 
 // own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
 export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {

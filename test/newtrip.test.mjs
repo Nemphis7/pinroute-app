@@ -209,6 +209,15 @@ test('starts a trip from a fare: from landing to the flight home, with the fare 
   assert.match((await call('start_trip_from_flight', { deal_id: 'dl_nope' })).content[0].text, /No fare with id dl_nope/);
 });
 
+test('the draft says which trip it made, until it is changed again, so an old card can open the trip', async () => {
+  const d = (await call('plan_new_trip', {})).structuredContent.draft;
+  assert.ok(d.made?.trip, 'the draft names the trip it made');
+  assert.ok(!d.made.edited, 'and has not been used again');
+  const again = (await call('plan_new_trip', { step: 'flights' })).structuredContent.draft;
+  assert.equal(again.made.trip, d.made.trip);
+  assert.equal(again.made.edited, true, 'a change after the trip marks the draft as in use again');
+});
+
 test('New trip after a trip was started from a fare starts fresh, and the trip keeps its fares to change to', async () => {
   const before = (await call('plan_new_trip', {})).structuredContent;
   assert.equal(before.draft.step, 'flights', 'the draft that became a trip is still there for Back and Change flights');
@@ -266,7 +275,7 @@ test('the I-know-where way: a country, its best months, then flights for one mon
   const d = reset.structuredContent.draft;
   assert.deepEqual([d.homes, d.adults, d.compare, d.country, d.step], [[], 2, [], null, 'prompt'], 'a new draft assumes no airport and starts from the words');
   assert.deepEqual(reset.structuredContent.usedHomes.map((a) => a.code), ['FRA', 'MUC'], 'the airports used before are offered, not filled in');
-  assert.match(reset.content[0].text, /No departure airport yet: ask the traveller where they fly from rather than assume one/);
+  assert.match(reset.content[0].text, /No departure airport yet.*never assume one/);
   const given = (await call('plan_new_trip', { reset: true, home_airports: ['LIS'] })).structuredContent;
   assert.deepEqual([given.draft.homes, given.usedHomes.map((a) => a.code).slice(0, 2)], [['LIS'], ['FRA', 'MUC']], 'airports given with the reset are kept');
   assert.deepEqual(reset.structuredContent.deals, {});

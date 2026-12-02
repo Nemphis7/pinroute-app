@@ -88,10 +88,15 @@ export function searchUrl({ from, to, depart, ret, adults = 1 }) {
 // A return search is priced in the currency of the country the traveller flies from (as Got a Plan prices it, else euros): it
 // starts at home. A one-way search can be a hop abroad, so it stays in euros.
 export const searchCurrency = (from, ret) => (ret ? draftCurrency({}, airport(from)?.country) : 'EUR');
-export function tripSearchUrl({ from, to, depart, ret, adults = 1, currency = searchCurrency(from, ret) }) {
+export function tripSearchUrl({ from, to, depart, ret, adults = 1, children = 0, infants = 0, currency = searchCurrency(from, ret) }) {
+  // Seats are at most 9; a lap infant needs an adult, so the rest of the babies count as children
+  adults = Math.max(1, Math.min(9, adults)); infants = Math.min(infants, adults); children = Math.min(children + (arguments[0].infants || 0) - infants, 9 - adults);
   const q = new URLSearchParams({ dcity: from.toLowerCase(), acity: to.toLowerCase(), ddate: depart });
   if (ret) q.set('rdate', ret);
-  q.set('triptype', ret ? 'rt' : 'ow'); q.set('class', 'y'); q.set('quantity', String(Math.max(1, Math.min(9, adults)))); q.set('curr', currency);
+  q.set('triptype', ret ? 'rt' : 'ow'); q.set('class', 'y'); q.set('quantity', String(Math.max(1, Math.min(9, adults))));
+  if (children) q.set('childqty', String(children));
+  if (infants) q.set('babyqty', String(infants));
+  q.set('curr', currency);
   return `https://www.trip.com/flights/showfarefirst?${q}`;
 }
 // The Trip.com search as Got a Plan's partner link when Travelpayouts can make one, else the plain search
