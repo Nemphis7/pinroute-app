@@ -103,8 +103,12 @@ const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bi
 // Hawaii's islands are one hop apart by plane and have no ferry between them
 const HAWAII = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7]];
 const hawaiiIsland = (p) => (has(p) ? HAWAII.findIndex((b) => inBox(p, b)) : -1);
+// Across the Strait of Gibraltar: northern Morocco (Tangier, Ceuta, Tetouan) and Spain's south coast are a ferry apart, not a road
+const GIBRALTAR_S = [34.9, -6.0, 35.95, -5.1], GIBRALTAR_N = [35.9, -7.6, 37.6, -4.3];
+const acrossStrait = (a, b) => has(a) && has(b) && ((inBox(a, GIBRALTAR_S) && inBox(b, GIBRALTAR_N)) || (inBox(b, GIBRALTAR_S) && inBox(a, GIBRALTAR_N)));
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  if (!fly && acrossStrait(a, b)) return 'ferry';
   if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return 'flight';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
@@ -116,6 +120,7 @@ export function hopMode(a, b, dist) {
 
 // A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island, else the road
 export function overlandMode(a, b, dist) {
+  if (acrossStrait(a, b)) return 'ferry';
   if ((a.island || b.island) && !sameIsland(a, b)) return 'ferry';
   if (railOnly(a) || railOnly(b) || railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
