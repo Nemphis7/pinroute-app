@@ -7,14 +7,20 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The seeds: scripts/place-seeds.json (the first five countries) and one file per region in scripts/seeds/
+import { readdirSync } from 'node:fs';
 const seeds = JSON.parse(readFileSync(join(root, 'scripts/place-seeds.json'), 'utf8'));
+const seedDir = join(root, 'scripts/seeds');
+if (existsSync(seedDir)) for (const f of readdirSync(seedDir).filter((n) => n.endsWith('.json')).sort()) Object.assign(seeds, JSON.parse(readFileSync(join(seedDir, f), 'utf8')));
 const placesFile = join(root, 'src/data/places.json');
 const photosFile = join(root, 'src/data/photos.json');
 const photoDir = join(root, 'src/data/photos');
 const cacheDir = join(root, '.cache/places');
 mkdirSync(photoDir, { recursive: true }); mkdirSync(cacheDir, { recursive: true });
 const UA = 'PinroutePhotoFetch/1.0 (open-licence place photos for a travel planner)';
-const GAP = 2500;
+const GAP = 1600;
+// Places whose Commons lead image is a collage, map or satellite shot: they keep the postcard
+const noPhoto = new Set(existsSync(join(root, 'scripts/no-photo.json')) ? JSON.parse(readFileSync(join(root, 'scripts/no-photo.json'), 'utf8')) : []);
 const only = process.argv.slice(2).map((s) => s.toUpperCase());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
@@ -79,7 +85,7 @@ for (const cc of Object.keys(seeds)) {
     const id = idOf(cc, name);
     let r = { sum: null, photo: null };
     // Titles are tried in order until one has an openly licensed photo; coordinates come from the first page that has them
-    for (const title of [].concat(titles)) {
+    for (const title of noPhoto.has(id) ? [] : [].concat(titles)) {
       let x;
       try { x = await photoFor(cc, id, title); } catch (e) { console.log(`${cc} ${name}: ${e.message}`); continue; }
       if (!r.sum?.coordinates && x.sum) r.sum = x.sum;

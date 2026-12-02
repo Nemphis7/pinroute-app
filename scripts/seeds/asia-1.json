@@ -1,0 +1,1684 @@
+{
+"ID": [
+[
+"Ubud",
+"Ubud",
+"DPS",
+"Bali",
+0,
+"c",
+"Bali's cultural heart, set among rice terraces, temples and craft villages.",
+[
+"Walk the Tegallalang rice terraces",
+"Watch a Legong dance at the palace",
+"Visit the Sacred Monkey Forest"
+],
+[
+-8.51,
+115.26
+]
+],
+[
+"Borobudur",
+"Borobudur",
+"JOG",
+"Central Java",
+0,
+"s",
+"The world's largest Buddhist temple, a 9th century stone monument above the Kedu plain.",
+[
+"Climb for sunrise over the stupas",
+"Study the carved relief panels",
+"Cycle through nearby villages"
+],
+[
+-7.61,
+110.2
+]
+],
+[
+"Prambanan",
+"Prambanan",
+"JOG",
+"Central Java",
+0,
+"s",
+"A 9th century Hindu temple compound with tall carved spires, close to Yogyakarta.",
+[
+"Tour the three main Trimurti temples",
+"Watch the Ramayana ballet at night",
+"Visit nearby Ratu Boko at sunset"
+],
+[
+-7.75,
+110.49
+]
+],
+[
+"Yogyakarta",
+"Yogyakarta",
+"JOG",
+"Special Region of Yogyakarta",
+0,
+"c",
+"Java's royal and student city, known for batik, gamelan and the sultan's palace.",
+[
+"Tour the Kraton sultan's palace",
+"Browse batik at Malioboro Street",
+"Visit the Taman Sari water castle"
+],
+[
+-7.8,
+110.36
+]
+],
+[
+"Mount_Bromo",
+"Mount Bromo",
+"SUB",
+"East Java",
+0,
+"s",
+"An active volcano in a sea of sand, best seen at sunrise from Penanjakan.",
+[
+"Watch sunrise from Mount Penanjakan",
+"Walk across the Sea of Sand",
+"Climb the steps to the Bromo crater rim"
+],
+[
+-7.94,
+112.95
+]
+],
+[
+"Ijen",
+"Kawah Ijen",
+"SUB",
+"East Java",
+0,
+"s",
+"A volcano with a turquoise acid lake and blue sulfur flames seen before dawn.",
+[
+"Hike up at 2am to see the blue flames",
+"Watch sulfur miners at work",
+"Look over the turquoise crater lake"
+],
+[
+-8.06,
+114.24
+]
+],
+[
+"Uluwatu",
+"Uluwatu",
+"DPS",
+"Bali",
+0,
+"c",
+"A clifftop area on Bali's southern tip with surf breaks and a sea temple.",
+[
+"See Uluwatu Temple at sunset",
+"Surf or watch the break at Padang Padang",
+"Catch the Kecak fire dance"
+],
+[
+-8.83,
+115.09
+]
+],
+[
+"Seminyak",
+"Seminyak",
+"DPS",
+"Bali",
+0,
+"c",
+"Bali's beach, restaurant and boutique district on the southwest coast.",
+[
+"Watch sunset from Double Six Beach",
+"Eat at the restaurants on Jalan Kayu Aya",
+"Shop the boutiques of Jalan Oberoi"
+],
+[
+-8.69,
+115.17
+]
+],
+[
+"Canggu",
+"Canggu",
+"DPS",
+"Bali",
+0,
+"c",
+"A surf and cafe district on Bali's west coast with black sand beaches.",
+[
+"Surf at Batu Bolong",
+"Visit the Tanah Lot sea temple",
+"Work from a Berawa cafe"
+],
+[
+-8.65,
+115.14
+]
+],
+[
+"Nusa_Penida",
+"Nusa Penida",
+"DPS",
+"Bali",
+1,
+"s",
+"A rugged island off Bali with steep cliffs, beaches and manta ray dive sites.",
+[
+"See Kelingking Beach from the cliff",
+"Snorkel with mantas at Manta Point",
+"Visit Angel's Billabong at low tide"
+],
+[
+-8.73,
+115.54
+]
+],
+[
+"Gili_Islands",
+"Gili Islands",
+"LOP",
+"West Nusa Tenggara",
+1,
+"c",
+"Three small car-free islands off Lombok with turtles, reefs and beach bars.",
+[
+"Snorkel with turtles off Gili Trawangan",
+"Cycle around Gili Air",
+"Watch sunset at Gili Meno"
+],
+[
+-8.35,
+116.04
+]
+],
+[
+"Mount_Rinjani",
+"Mount Rinjani",
+"LOP",
+"Lombok",
+0,
+"s",
+"Lombok's 3,726 m volcano with a crater lake and a popular multi-day trek.",
+[
+"Trek the crater rim to Segara Anak lake",
+"Summit at sunrise",
+"Soak in the hot springs"
+],
+[
+-8.41,
+116.46
+]
+],
+[
+"Komodo_National_Park",
+"Komodo National Park",
+null,
+"East Nusa Tenggara",
+1,
+"s",
+"A UNESCO park of dry islands, pink beaches and the world's largest lizards.",
+[
+"See Komodo dragons with a ranger",
+"Snorkel at Pink Beach",
+"Watch bats leave Kalong Island at dusk"
+],
+[
+-8.55,
+119.49
+]
+],
+[
+"Raja_Ampat_Islands",
+"Raja Ampat",
+null,
+"West Papua",
+1,
+"s",
+"A remote archipelago with some of the richest coral reefs on Earth.",
+[
+"Dive or snorkel the reefs at Cape Kri",
+"Look over Wayag's karst islets",
+"Spot painted birds of paradise"
+],
+[
+-0.6,
+130.5
+]
+],
+[
+"Lake_Toba",
+"Lake Toba",
+"KNO",
+"North Sumatra",
+0,
+"s",
+"The world's largest volcanic lake, with Batak villages on Samosir Island.",
+[
+"Cycle around Samosir Island",
+"See the Batak houses at Tomok",
+"Swim from the Tuk Tuk shore"
+],
+[
+2.65,
+98.85
+]
+],
+[
+"Bukit_Lawang",
+"Bukit Lawang",
+"KNO",
+"North Sumatra",
+0,
+"s",
+"A jungle village at the edge of Gunung Leuser park, known for wild orangutans.",
+[
+"Trek to see orangutans",
+"Tube down the Bohorok River",
+"Stay in a riverside lodge"
+],
+[
+3.55,
+98.11
+]
+],
+[
+"Banda_Aceh",
+"Banda Aceh",
+"BTJ",
+"Aceh",
+0,
+"c",
+"The northern tip of Sumatra, with a grand mosque and tsunami memorials.",
+[
+"Visit Baiturrahman Grand Mosque",
+"See the Tsunami Museum",
+"Take a boat to Sabang's Weh Island"
+],
+[
+5.55,
+95.32
+]
+],
+[
+"Bukittinggi",
+"Bukittinggi",
+"PDG",
+"West Sumatra",
+0,
+"c",
+"A cool highland town in Minangkabau country, near canyons and a volcano.",
+[
+"See the Jam Gadang clock tower",
+"Walk Sianok Canyon",
+"Try rendang at the market"
+],
+[
+-0.31,
+100.37
+]
+],
+[
+"Tana_Toraja",
+"Tana Toraja",
+"UPG",
+"South Sulawesi",
+0,
+"c",
+"A highland region known for boat-shaped houses and elaborate funeral traditions.",
+[
+"See the Londa cave burials",
+"Visit Kete Kesu village",
+"Attend a ceremony with a local guide"
+],
+[
+-3.08,
+119.85
+]
+],
+[
+"Bunaken_National_Park",
+"Bunaken",
+"MDC",
+"North Sulawesi",
+1,
+"s",
+"A marine park off Manado with steep coral walls and large fish life.",
+[
+"Dive the Bunaken wall",
+"Snorkel from the shore",
+"Stay at a homestay on the island"
+],
+[
+1.62,
+124.76
+]
+],
+[
+"Jakarta",
+"Jakarta",
+"CGK",
+"Jakarta",
+0,
+"c",
+"Indonesia's capital, a vast city of museums, colonial Kota Tua and street food.",
+[
+"Explore the Kota Tua old town",
+"Visit the National Museum",
+"Eat at the Menteng food stalls"
+],
+[
+-6.21,
+106.85
+]
+],
+[
+"Bandung",
+"Bandung",
+"BDO",
+"West Java",
+0,
+"c",
+"A cool highland city with Dutch art deco buildings, cafes and nearby volcanoes.",
+[
+"Walk to Tangkuban Perahu crater",
+"Shop the factory outlets",
+"Visit Kawah Putih crater lake"
+],
+[
+-6.92,
+107.61
+]
+],
+[
+"Malang",
+"Malang",
+"SUB",
+"East Java",
+0,
+"c",
+"A hill city in East Java, a base for Bromo and the Dutch-era old quarter.",
+[
+"Visit the colorful Kampung Jodipan",
+"Take a day trip to Bromo",
+"Eat bakso at a local warung"
+],
+[
+-7.98,
+112.63
+]
+],
+[
+"Surakarta",
+"Solo",
+"SOC",
+"Central Java",
+0,
+"c",
+"A Javanese court city with two palaces, batik markets and street food.",
+[
+"Tour the Mangkunegaran Palace",
+"Shop at Pasar Klewer batik market",
+"Climb Mount Lawu at dawn"
+],
+[
+-7.57,
+110.82
+]
+],
+[
+"Tanjung_Puting_National_Park",
+"Tanjung Puting",
+"PNK",
+"Central Kalimantan",
+0,
+"s",
+"A Borneo park reached by river boat, home to wild and rehabilitated orangutans.",
+[
+"Cruise on a klotok houseboat",
+"Watch the feeding at Camp Leakey",
+"Spot proboscis monkeys"
+],
+[
+-2.8,
+111.95
+]
+],
+[
+"Derawan_Islands",
+"Derawan Islands",
+"TRK",
+"East Kalimantan",
+1,
+"s",
+"A Borneo archipelago with sea turtles, manta rays and a stingless jellyfish lake.",
+[
+"Snorkel with green turtles",
+"Swim in Kakaban jellyfish lake",
+"Dive at Sangalaki"
+],
+[
+2.29,
+118.24
+]
+],
+[
+"Dieng_Plateau",
+"Dieng Plateau",
+"JOG",
+"Central Java",
+0,
+"s",
+"A volcanic highland with colorful lakes, steaming craters and ancient temples.",
+[
+"See sunrise at Sikunir Hill",
+"Visit the Arjuna temple complex",
+"Walk to Telaga Warna lake"
+],
+[
+-7.2,
+109.91
+]
+]
+],
+"PH": [
+[
+"El_Nido,_Palawan",
+"El Nido",
+"PPS",
+"Palawan",
+1,
+"c",
+"A limestone-cliff bay town and gateway to lagoons and hidden beaches.",
+[
+"Take an island hopping boat tour",
+"Kayak the Small Lagoon",
+"Swim at Nacpan Beach"
+],
+[
+11.18,
+119.39
+]
+],
+[
+"Coron,_Palawan",
+"Coron",
+"PPS",
+"Palawan",
+1,
+"c",
+"A Palawan town known for World War II wrecks and clear lakes.",
+[
+"Dive the Japanese shipwrecks",
+"Swim in Kayangan Lake",
+"Soak at Maquinit hot springs"
+],
+[
+12.0,
+120.2
+]
+],
+[
+"Puerto_Princesa_Subterranean_River_National_Park",
+"Underground River",
+"PPS",
+"Palawan",
+0,
+"s",
+"A UNESCO listed river that runs through a cave to the sea.",
+[
+"Take the paddle boat into the cave",
+"Walk the jungle trail",
+"Look for monitor lizards on the beach"
+],
+[
+10.17,
+118.92
+]
+],
+[
+"Boracay",
+"Boracay",
+"KLO",
+"Aklan",
+1,
+"c",
+"A small island with the long White Beach, known for sunsets and nightlife.",
+[
+"Swim at White Beach",
+"Sail at sunset",
+"Try parasailing or kitesurfing at Bulabog"
+],
+[
+11.97,
+121.92
+]
+],
+[
+"Chocolate_Hills",
+"Chocolate Hills",
+"TAG",
+"Bohol",
+0,
+"s",
+"More than 1,200 grass-covered limestone mounds that turn brown in the dry season.",
+[
+"Climb to the Carmen viewing deck",
+"Visit the tarsier sanctuary",
+"Cruise the Loboc River"
+],
+[
+9.83,
+124.14
+]
+],
+[
+"Panglao",
+"Panglao",
+"TAG",
+"Bohol",
+1,
+"c",
+"A Bohol island with Alona Beach, dive sites and the airport for the island.",
+[
+"Dive at Balicasag Island",
+"Relax on Alona Beach",
+"Island hop to Virgin Island"
+],
+[
+9.58,
+123.77
+]
+],
+[
+"Siargao",
+"Siargao",
+"CGY",
+"Surigao del Norte",
+1,
+"c",
+"A teardrop island famed for the Cloud 9 surf break and lagoons.",
+[
+"Surf at Cloud 9",
+"Swim at Sugba Lagoon",
+"Island hop to Naked Island"
+],
+[
+9.85,
+126.05
+]
+],
+[
+"Cebu_City",
+"Cebu City",
+"CEB",
+"Cebu",
+0,
+"c",
+"The Philippines' oldest city, with Spanish-era churches and a gateway to the Visayas.",
+[
+"See Magellan's Cross",
+"Visit the Basilica del Santo Nino",
+"Walk Fort San Pedro"
+],
+[
+10.32,
+123.89
+]
+],
+[
+"Moalboal",
+"Moalboal",
+"CEB",
+"Cebu",
+0,
+"c",
+"A Cebu coastal town with a sardine run right off the beach.",
+[
+"Snorkel with the sardine shoal",
+"Dive Pescador Island",
+"Swim at Kawasan Falls"
+],
+[
+9.95,
+123.4
+]
+],
+[
+"Oslob",
+"Oslob",
+"CEB",
+"Cebu",
+0,
+"s",
+"A southern Cebu town where visitors swim with whale sharks.",
+[
+"Snorkel with whale sharks",
+"Visit Tumalog Falls",
+"See the Sumilon sandbar"
+],
+[
+9.46,
+123.38
+]
+],
+[
+"Malapascua_Island",
+"Malapascua",
+"CEB",
+"Cebu",
+1,
+"c",
+"A small island north of Cebu, famed for diving with thresher sharks.",
+[
+"Dive at Monad Shoal",
+"Relax at Bounty Beach",
+"Visit Gato Island"
+],
+[
+11.33,
+124.11
+]
+],
+[
+"Manila",
+"Manila",
+"MNL",
+"Metro Manila",
+0,
+"c",
+"The capital, a dense mix of colonial history, markets, malls and food.",
+[
+"Walk the walls of Intramuros",
+"See the National Museum",
+"Eat at Binondo's Chinatown"
+],
+[
+14.6,
+120.98
+]
+],
+[
+"Intramuros",
+"Intramuros",
+"MNL",
+"Metro Manila",
+0,
+"s",
+"The walled Spanish colonial core of Manila with churches and fortifications.",
+[
+"Tour Fort Santiago",
+"Visit San Agustin Church",
+"Ride a kalesa carriage"
+],
+[
+14.59,
+120.97
+]
+],
+[
+"Taal_Volcano",
+"Taal Volcano",
+"MNL",
+"Batangas",
+0,
+"s",
+"A small volcano on an island inside a lake, south of Manila.",
+[
+"Look over the lake from Tagaytay",
+"Visit Taal Heritage Town",
+"Eat bulalo at a Tagaytay restaurant"
+],
+[
+14.0,
+120.99
+]
+],
+[
+"Banaue_Rice_Terraces",
+"Banaue Rice Terraces",
+"MNL",
+"Ifugao",
+0,
+"s",
+"Rice terraces carved into the Cordillera mountains about 2,000 years ago.",
+[
+"Hike to Batad's amphitheatre terraces",
+"See Tappiya Falls",
+"Stay in an Ifugao village"
+],
+[
+16.92,
+121.06
+]
+],
+[
+"Sagada",
+"Sagada",
+"MNL",
+"Mountain Province",
+0,
+"c",
+"A cool mountain town known for hanging coffins, caves and rice terraces.",
+[
+"See the hanging coffins at Echo Valley",
+"Explore Sumaguing Cave",
+"Watch sunrise at Kiltepan"
+],
+[
+17.08,
+120.9
+]
+],
+[
+"Vigan",
+"Vigan",
+"LAO",
+"Ilocos Sur",
+0,
+"c",
+"A Spanish colonial town with cobbled Calle Crisologo and old stone houses.",
+[
+"Walk Calle Crisologo",
+"Ride a kalesa",
+"Visit the Pagburnayan pottery"
+],
+[
+17.57,
+120.39
+]
+],
+[
+"Baguio",
+"Baguio",
+"MNL",
+"Benguet",
+0,
+"c",
+"A pine-covered hill city in the Cordillera, cool all year.",
+[
+"Stroll Burnham Park",
+"Shop at the public market",
+"See Mines View Park"
+],
+[
+16.41,
+120.59
+]
+],
+[
+"Mayon_Volcano",
+"Mayon Volcano",
+"DRP",
+"Albay",
+0,
+"s",
+"A near-perfect cone volcano rising above Legazpi.",
+[
+"See Mayon from Cagsawa Ruins",
+"Walk to the Lava Wall viewpoint",
+"Try Bicol Express"
+],
+[
+13.26,
+123.69
+]
+],
+[
+"Donsol,_Sorsogon",
+"Donsol",
+"DRP",
+"Sorsogon",
+0,
+"s",
+"A fishing town known for seasonal whale shark encounters.",
+[
+"Swim with whale sharks",
+"Take a firefly river tour at night",
+"Stay in a beach cottage"
+],
+[
+12.91,
+123.59
+]
+],
+[
+"Camiguin",
+"Camiguin",
+"CGY",
+"Northern Mindanao",
+1,
+"c",
+"A small volcanic island with hot springs, waterfalls and a white sandbar.",
+[
+"Visit White Island sandbar",
+"Soak at Ardent Hot Springs",
+"See the sunken cemetery"
+],
+[
+9.17,
+124.72
+]
+],
+[
+"Davao_City",
+"Davao City",
+"DVO",
+"Davao del Sur",
+0,
+"c",
+"Mindanao's largest city, close to Mount Apo and the Philippine eagle center.",
+[
+"See Philippine eagles at the center",
+"Eat fresh durian",
+"Visit Samal Island"
+],
+[
+7.07,
+125.61
+]
+],
+[
+"Iloilo_City",
+"Iloilo City",
+"ILO",
+"Iloilo",
+0,
+"c",
+"A Western Visayas city of heritage churches and a well-known food scene.",
+[
+"Visit Miagao Church",
+"Walk the Iloilo River Esplanade",
+"Eat batchoy at La Paz"
+],
+[
+10.72,
+122.56
+]
+],
+[
+"Bacolod",
+"Bacolod",
+"BCD",
+"Negros Occidental",
+0,
+"c",
+"The City of Smiles, known for sugar mansions and chicken inasal.",
+[
+"See The Ruins at Talisay",
+"Eat chicken inasal",
+"Visit Mambukal Resort"
+],
+[
+10.68,
+122.95
+]
+],
+[
+"Hundred_Islands_National_Park",
+"Hundred Islands",
+"MNL",
+"Pangasinan",
+0,
+"s",
+"A cluster of small limestone islands in Lingayen Gulf, reached by boat from Alaminos.",
+[
+"Island hop by boat",
+"Snorkel at Governor's Island",
+"Climb to the Quezon Island viewpoint"
+],
+[
+16.2,
+120.04
+]
+],
+[
+"Siquijor",
+"Siquijor",
+"CEB",
+"Central Visayas",
+1,
+"c",
+"A quiet island with white beaches, waterfalls and a folklore of healers.",
+[
+"Swim at Cambugahay Falls",
+"See the century-old Balete tree",
+"Ride a scooter around the island"
+],
+[
+9.2,
+123.52
+]
+],
+[
+"Subic_Bay",
+"Subic Bay",
+"SFS",
+"Zambales",
+0,
+"c",
+"A former US naval base turned beach and nature zone with a jungle environment.",
+[
+"Visit the Ocean Adventure park",
+"Dive the wrecks in the bay",
+"Go on a jungle survival trail"
+],
+[
+14.79,
+120.28
+]
+]
+],
+"SG": [
+[
+"Marina_Bay,_Singapore",
+"Marina Bay",
+"SIN",
+"Central",
+0,
+"c",
+"The waterfront district with Marina Bay Sands and the city's skyline.",
+[
+"See the evening Spectra light show",
+"Visit the ArtScience Museum",
+"Walk the Helix Bridge"
+],
+[
+1.28,
+103.86
+]
+],
+[
+"Gardens_by_the_Bay",
+"Gardens by the Bay",
+"SIN",
+"Central",
+0,
+"s",
+"A large garden with glass conservatories and the Supertree Grove.",
+[
+"Walk the OCBC Skyway",
+"See Flower Dome",
+"Watch the Supertree light show"
+],
+[
+1.28,
+103.86
+]
+],
+[
+"Sentosa",
+"Sentosa",
+"SIN",
+"Southern Islands",
+0,
+"c",
+"A resort island with beaches, Universal Studios and an aquarium.",
+[
+"Visit Universal Studios Singapore",
+"Relax on Siloso Beach",
+"See the S.E.A. Aquarium"
+],
+[
+1.25,
+103.83
+]
+],
+[
+"Chinatown,_Singapore",
+"Chinatown",
+"SIN",
+"Central",
+0,
+"c",
+"A heritage district of temples, shophouses and hawker food.",
+[
+"Visit the Buddha Tooth Relic Temple",
+"Eat at Maxwell Food Centre",
+"See the Sri Mariamman Temple"
+],
+[
+1.28,
+103.84
+]
+],
+[
+"Little_India,_Singapore",
+"Little India",
+"SIN",
+"Central",
+0,
+"c",
+"A colorful district of Hindu temples, spice shops and Indian food.",
+[
+"See Sri Veeramakaliamman Temple",
+"Shop at Tekka Centre",
+"Walk through Mustafa Centre"
+],
+[
+1.31,
+103.85
+]
+],
+[
+"Kampong_Glam",
+"Kampong Glam",
+"SIN",
+"Central",
+0,
+"c",
+"The Malay-Muslim quarter with Sultan Mosque, Haji Lane and street art.",
+[
+"See the Sultan Mosque",
+"Browse the shops on Haji Lane",
+"Eat at Arab Street cafes"
+],
+[
+1.3,
+103.86
+]
+],
+[
+"Orchard_Road",
+"Orchard Road",
+"SIN",
+"Central",
+0,
+"c",
+"The main shopping street with malls and department stores.",
+[
+"Browse ION Orchard",
+"See the Christmas lights",
+"Eat at the Takashimaya food hall"
+],
+[
+1.3,
+103.83
+]
+],
+[
+"Singapore_Botanic_Gardens",
+"Botanic Gardens",
+"SIN",
+"Central",
+0,
+"s",
+"A UNESCO listed garden with a famous orchid collection.",
+[
+"See the National Orchid Garden",
+"Walk the Rainforest trail",
+"Catch a concert at the Symphony Lake"
+],
+[
+1.31,
+103.82
+]
+],
+[
+"Pulau_Ubin",
+"Pulau Ubin",
+"SIN",
+"North-East",
+1,
+"s",
+"A rural island off Singapore with kampong life and mangroves.",
+[
+"Cycle the island trails",
+"Walk the Chek Jawa boardwalk",
+"Eat at a village seafood stall"
+],
+[
+1.41,
+103.96
+]
+],
+[
+"Singapore_Zoo",
+"Singapore Zoo",
+"SIN",
+"North",
+0,
+"s",
+"An open-concept zoo in rainforest with orangutans and a night safari next door.",
+[
+"Have breakfast with orangutans",
+"Take the Night Safari tram",
+"Visit River Wonders"
+],
+[
+1.4,
+103.79
+]
+],
+[
+"Clarke_Quay",
+"Clarke Quay",
+"SIN",
+"Central",
+0,
+"c",
+"A riverside quay of restaurants and bars in restored warehouses.",
+[
+"Take a river bumboat cruise",
+"Eat on the riverside",
+"See the Fort Canning hill park"
+],
+[
+1.29,
+103.85
+]
+],
+[
+"Jewel_Changi_Airport",
+"Jewel Changi",
+"SIN",
+"East",
+0,
+"s",
+"A glass dome at Changi Airport with the world's tallest indoor waterfall.",
+[
+"See the HSBC Rain Vortex",
+"Walk the Canopy Park",
+"Eat at the food hall"
+],
+[
+1.36,
+103.99
+]
+]
+],
+"KR": [
+[
+"Seoul",
+"Seoul",
+"ICN",
+"Seoul",
+0,
+"c",
+"The capital, with palaces, markets, cafes and a deep food scene.",
+[
+"Tour Gyeongbokgung Palace",
+"Eat at Gwangjang Market",
+"Climb to N Seoul Tower"
+],
+[
+37.57,
+126.98
+]
+],
+[
+"Gyeongbokgung",
+"Gyeongbokgung",
+"ICN",
+"Seoul",
+0,
+"s",
+"Seoul's main royal palace, built in 1395.",
+[
+"Watch the guard changing ceremony",
+"See the Gyeonghoeru pavilion",
+"Visit the National Palace Museum"
+],
+[
+37.58,
+126.98
+]
+],
+[
+"Bukchon_Hanok_Village",
+"Bukchon Hanok Village",
+"ICN",
+"Seoul",
+0,
+"s",
+"A hillside of traditional Korean houses between two palaces.",
+[
+"Walk the alleys of Bukchon",
+"Try a tea at a hanok cafe",
+"Look over the rooftops to Seoul"
+],
+[
+37.58,
+126.98
+]
+],
+[
+"Myeongdong",
+"Myeongdong",
+"ICN",
+"Seoul",
+0,
+"c",
+"A shopping and street-food district in central Seoul.",
+[
+"Eat at the night street food stalls",
+"Shop Korean cosmetics",
+"See Myeongdong Cathedral"
+],
+[
+37.56,
+126.98
+]
+],
+[
+"Hongdae",
+"Hongdae",
+"ICN",
+"Seoul",
+0,
+"c",
+"A student area with live music, clubs and independent shops.",
+[
+"See street buskers",
+"Visit the Hongdae art market",
+"Eat late at a pocha"
+],
+[
+37.56,
+126.92
+]
+],
+[
+"Korean_Demilitarized_Zone",
+"DMZ",
+"ICN",
+"Gyeonggi",
+0,
+"s",
+"The border zone between North and South Korea, visited on guided tours.",
+[
+"Visit the Third Tunnel",
+"See Dora Observatory",
+"Stand at Panmunjom on a tour"
+],
+[
+37.95,
+126.68
+]
+],
+[
+"Suwon_Hwaseong",
+"Suwon Hwaseong",
+"ICN",
+"Gyeonggi",
+0,
+"s",
+"An 18th century fortress wall around Suwon, listed by UNESCO.",
+[
+"Walk the fortress wall",
+"See the Hwaseong Haenggung palace",
+"Watch the archery show"
+],
+[
+37.29,
+127.01
+]
+],
+[
+"Incheon",
+"Incheon",
+"ICN",
+"Incheon",
+0,
+"c",
+"A port city next to the airport with a Chinatown and Songdo's skyline.",
+[
+"Walk Incheon Chinatown",
+"See Songdo Central Park",
+"Take the ferry to Wolmido"
+],
+[
+37.46,
+126.71
+]
+],
+[
+"Chuncheon",
+"Chuncheon",
+"ICN",
+"Gangwon",
+0,
+"c",
+"A lake city east of Seoul, known for dakgalbi chicken and Nami Island.",
+[
+"Visit Nami Island",
+"Eat dakgalbi",
+"Cycle the Soyang Lake shore"
+],
+[
+37.87,
+127.73
+]
+],
+[
+"Nami_Island",
+"Nami Island",
+"ICN",
+"Gangwon",
+1,
+"s",
+"A small tree-lined island in the Han River, reached by short ferry.",
+[
+"Cycle the tree avenues",
+"Take the zipline across the river",
+"See the autumn leaves"
+],
+[
+37.79,
+127.53
+]
+],
+[
+"Seoraksan",
+"Seoraksan",
+"ICN",
+"Gangwon",
+0,
+"s",
+"A granite national park of sharp peaks, temples and waterfalls.",
+[
+"Take the cable car to Gwongeumseong",
+"Hike to Ulsanbawi",
+"Visit Sinheungsa Temple"
+],
+[
+38.12,
+128.47
+]
+],
+[
+"Sokcho",
+"Sokcho",
+"ICN",
+"Gangwon",
+0,
+"c",
+"A fishing city on the east coast next to Seoraksan.",
+[
+"Eat at Sokcho Tourist Fish Market",
+"Ride the Abai ferry",
+"Walk to Sokcho Lighthouse"
+],
+[
+38.21,
+128.59
+]
+],
+[
+"Gangneung",
+"Gangneung",
+"ICN",
+"Gangwon",
+0,
+"c",
+"An east coast city with beaches, coffee and a traditional house.",
+[
+"Visit Gyeongpo Beach",
+"Drink coffee at Anmok",
+"See Ojukheon house"
+],
+[
+37.75,
+128.88
+]
+],
+[
+"Jeonju",
+"Jeonju",
+"ICN",
+"North Jeolla",
+0,
+"c",
+"The home of bibimbap, with a large hanok village.",
+[
+"Eat bibimbap",
+"Walk Jeonju Hanok Village",
+"See Jeondong Cathedral"
+],
+[
+35.82,
+127.15
+]
+],
+[
+"Gyeongju",
+"Gyeongju",
+"TAE",
+"North Gyeongsang",
+0,
+"c",
+"The old capital of Silla, with royal tombs and temples.",
+[
+"See Daereungwon tombs",
+"Walk Donggung and Wolji at night",
+"Cycle through the town"
+],
+[
+35.84,
+129.21
+]
+],
+[
+"Bulguksa",
+"Bulguksa",
+"TAE",
+"North Gyeongsang",
+0,
+"s",
+"A 8th century Buddhist temple above Gyeongju, listed by UNESCO.",
+[
+"Cross the Cheongungyo bridge",
+"See the Seokgatap pagoda",
+"Hike to Seokguram Grotto"
+],
+[
+35.79,
+129.33
+]
+],
+[
+"Andong",
+"Andong",
+"TAE",
+"North Gyeongsang",
+0,
+"c",
+"A traditional city known for Hahoe Folk Village and the mask dance.",
+[
+"Walk Hahoe Village",
+"See the mask dance",
+"Eat Andong jjimdak"
+],
+[
+36.57,
+128.73
+]
+],
+[
+"Daegu",
+"Daegu",
+"TAE",
+"Daegu",
+0,
+"c",
+"A large inland city with markets, medicine streets and Palgongsan mountain.",
+[
+"Walk Seomun Market",
+"Visit Donghwasa Temple",
+"Eat tteokbokki at Dongseongno"
+],
+[
+35.87,
+128.6
+]
+],
+[
+"Haeinsa",
+"Haeinsa",
+"TAE",
+"South Gyeongsang",
+0,
+"s",
+"A mountain temple that holds the Tripitaka Koreana woodblocks.",
+[
+"See the Tripitaka storehouses",
+"Walk the Gayasan trails",
+"Join a temple stay"
+],
+[
+35.8,
+128.1
+]
+],
+[
+"Busan",
+"Busan",
+"PUS",
+"Busan",
+0,
+"c",
+"Korea's second city, with beaches, hillside villages and a big fish market.",
+[
+"Eat at Jagalchi Fish Market",
+"Swim at Haeundae Beach",
+"Walk the Gwangalli bridge at night"
+],
+[
+35.18,
+129.08
+]
+],
+[
+"Gamcheon_Culture_Village",
+"Gamcheon Village",
+"PUS",
+"Busan",
+0,
+"s",
+"A colorful hillside village of stacked houses and art, in Busan.",
+[
+"Walk the stairs and murals",
+"Find the Little Prince statue",
+"See the harbour viewpoints"
+],
+[
+35.1,
+129.01
+]
+],
+[
+"Haedong_Yonggungsa",
+"Haedong Yonggungsa",
+"PUS",
+"Busan",
+0,
+"s",
+"A seaside temple on cliffs east of Busan.",
+[
+"See the temple at sunrise",
+"Walk the stone stairs by the sea",
+"Visit the Buddha statues"
+],
+[
+35.19,
+129.22
+]
+],
+[
+"Yeosu",
+"Yeosu",
+"MWX",
+"South Jeolla",
+0,
+"c",
+"A southern port with islands, seafood and a night harbor.",
+[
+"Ride the Yeosu cable car",
+"Walk Odongdo Island",
+"Eat gejang"
+],
+[
+34.76,
+127.66
+]
+],
+[
+"Boseong_County",
+"Boseong Green Tea Fields",
+"MWX",
+"South Jeolla",
+0,
+"s",
+"Terraced green tea fields on the hills of South Jeolla.",
+[
+"Walk the tea terraces",
+"Drink green tea",
+"Visit in May for the brightest green"
+],
+[
+34.77,
+127.08
+]
+],
+[
+"Jeju_Island",
+"Jeju",
+"CJU",
+"Jeju",
+0,
+"c",
+"A volcanic island with beaches, lava tubes, waterfalls and tangerine farms.",
+[
+"Drive the coastal road",
+"Visit Manjanggul lava tube",
+"Eat black pork"
+],
+[
+33.5,
+126.53
+]
+],
+[
+"Hallasan",
+"Hallasan",
+"CJU",
+"Jeju",
+0,
+"s",
+"South Korea's highest mountain, a volcano with a crater lake.",
+[
+"Hike the Seongpanak trail",
+"See the Baengnokdam lake",
+"Walk the Yeongsil trail"
+],
+[
+33.36,
+126.53
+]
+],
+[
+"Seongsan_Ilchulbong",
+"Seongsan Ilchulbong",
+"CJU",
+"Jeju",
+0,
+"s",
+"A tuff cone on Jeju's east coast, a popular sunrise spot.",
+[
+"Climb for sunrise",
+"Watch the haenyeo divers",
+"See the sea cliffs"
+],
+[
+33.46,
+126.94
+]
+]
+]
+}
