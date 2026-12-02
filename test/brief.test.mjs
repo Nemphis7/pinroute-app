@@ -93,3 +93,13 @@ test('names it could not read are noticed, so Claude is asked for them too', () 
   assert.equal(leftover('I want to go to Japan in April'), false);
   assert.equal(leftover('Two weeks in Peru from Frankfurt'), false);
 });
+
+test('a wish with a "not", a range, a lead time, a region or two stays is left to Claude', () => {
+  for (const w of ['Italy but not August', 'anytime except August, Greece', 'before June, Portugal', 'March to May Japan', 'may-june Italy', 'in 3 weeks, Portugal for 5 days',
+    'South America in March', 'North Korea', 'Northern Ireland in June', 'Spain jul 10-20', 'Spain 1-15 Aug', 'Japan, May', 'I have been to Japan, now Korea', 'summer or autumn Greece',
+    '1,5k euros Italy in May', '€500-800 Italy in May', '3 nights Rome, 4 nights Florence, Italy', 'Italy 10 days then Greece 5 days', 'skip Thailand, Vietnam instead']) {
+    const b = read(w); assert.equal(b.dated || b.placed, false, `${w}: ${JSON.stringify(b.fields)}`);
+  }
+  for (const w of ['10 days in Vietnam in February', 'Portugal in May, a week']) assert.equal(read(w).dated, true, w);
+  assert.equal(read('60 days in Peru').fields.maxNights, 60, 'never above what the server takes');
+});

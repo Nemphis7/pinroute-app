@@ -35,10 +35,19 @@ export function readBrief(words, today) {
   let amb = false;
 
   // months and seasons
-  const ms = [...t.matchAll(MONTH_RE)].filter((x) => !PLAIN.test(x[1]) || CUE.test(t.slice(0, x.index).trimEnd() + ' ') || t.trim() === x[1]).map((x) => monthIdx(x[1])).filter((x) => x >= 0);
+  const all = [...t.matchAll(MONTH_RE)], kept = all.filter((x) => !PLAIN.test(x[1]) || CUE.test(t.slice(0, x.index).trimEnd() + ' ') || t.trim() === x[1]);
+  const ms = kept.map((x) => monthIdx(x[1])).filter((x) => x >= 0);
+  if (kept.length < all.length) amb = true;   // a month word that may be an ordinary word, in a spot with no cue: Claude reads it
   const season = Object.keys(SEASONS).find((k) => (k === 'fall' ? /\b(?:in|this|next|the|during) fall\b/ : new RegExp(`\\b${k}\\b`)).test(t));
   // Things that read like a number or a date but are not what the planner needs: left to Claude
-  const unclear = /\b(?:week or two|few (?:days|weeks)|(?:days?|weeks?|months?|years?) old)\b/.test(t) || /\d{3,} ?(?:days?|nights?|weeks?)/.test(t) || /\b20\d\d\b/.test(t)
+  const unclear = /\b(?:not|no|never|except|but|avoid|avoiding|skip|instead|before|after|via|been|home|live|living|lived|based|then|already|again|without|can'?t|cannot|don'?t|won'?t)\b|n't/.test(t)   // a wish with a "not", a "before" or a "then" says more than a reader of fields can hold
+    || /\b(?:north|northern|south|southern|central|latin|east|eastern|west|western)\b/.test(t)   // part of a region, or a continent, is not a country
+    || /\bin \d+ (?:weeks?|days?|months?)\b|\bfrom now\b/.test(t)   // a lead time is not a trip length
+    || (t.match(/\b\d{1,3} ?(?:days?|nights?|weeks?)\b/g) || []).length > 1   // two stays
+    || (Object.keys(SEASONS).filter((k) => k !== 'fall' && new RegExp(`\\b${k}\\b`).test(t)).length > 1)
+    || /\d[.,]\d{1,2}k\b|\d ?[-–] ?\d{3,}/.test(t)   // 1,5k or €500-800
+    || new RegExp(`\\b(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\.? ?\\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?|adults?|people))|\\b\\d{1,2}(?:st|nd|rd|th)? ?(?:of )?(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\b`).test(t)
+    || /\b(?:week or two|few (?:days|weeks)|(?:days?|weeks?|months?|years?) old)\b/.test(t) || /\d{3,} ?(?:days?|nights?|weeks?)/.test(t) || /\b20\d\d\b/.test(t)
     || new RegExp(`\\b(?:${MONTHS.map((m) => m.toLowerCase()).join('|')}) \\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?))`).test(t) || /\b\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(t);
   if (ms.length) {
     const a = ms[0], far = ms.length > 1 && (ms[1] - a + 12) % 12 > 3, b = ms.length > 1 && !far ? ms[1] : a;
@@ -59,7 +68,7 @@ export function readBrief(words, today) {
     else if (a) { f.minNights = 7 * a - 1; f.maxNights = 7 * (b || a) + 2; say.push(`${b ? `${a}–${b}` : a} week${(b || a) > 1 ? 's' : ''}`); }
   } else if ((m = t.match(/\b(\d{1,2}) ?(?:-|–| to )? ?(\d{1,2})? ?(?:days?|nights?)\b/))) {
     const a = Number(m[1]), b = m[2] ? Number(m[2]) : null;
-    if (a >= 2 && a <= 60 && (!b || (b > a && b <= 60))) { f.minNights = Math.max(1, (b ? a : a - 1)); f.maxNights = b ? b : a + 1; say.push(b ? `${a}–${b} days` : `${a} days`); }
+    if (a >= 2 && a <= 60 && (!b || (b > a && b <= 60))) { f.minNights = Math.max(1, (b ? a : a - 1)); f.maxNights = Math.min(60, b ? b : a + 1); say.push(b ? `${a}–${b} days` : `${a} days`); }
   } else if (/\b(long )?weekend\b/.test(t)) { f.minNights = 2; f.maxNights = 3; say.push('Weekend'); }
   if (f.minNights && f.from) {   // the free window must hold the trip
     const need = addDays(f.from, f.maxNights + 3);
