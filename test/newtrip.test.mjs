@@ -266,7 +266,7 @@ test('the I-know-where way: a country, its best months, then flights for one mon
   const d = reset.structuredContent.draft;
   assert.deepEqual([d.homes, d.adults, d.compare, d.country, d.step], [[], 2, [], null, 'prompt'], 'a new draft assumes no airport and starts from the words');
   assert.deepEqual(reset.structuredContent.usedHomes.map((a) => a.code), ['FRA', 'MUC'], 'the airports used before are offered, not filled in');
-  assert.match(reset.content[0].text, /No departure airport yet: ask the traveller where they fly from rather than assume one/);
+  assert.match(reset.content[0].text, /No departure airport yet.*never assume one/);
   const given = (await call('plan_new_trip', { reset: true, home_airports: ['LIS'] })).structuredContent;
   assert.deepEqual([given.draft.homes, given.usedHomes.map((a) => a.code).slice(0, 2)], [['LIS'], ['FRA', 'MUC']], 'airports given with the reset are kept');
   assert.deepEqual(reset.structuredContent.deals, {});
