@@ -28,6 +28,13 @@ test('known train lines show as trains in any country, and a drive stays a drive
   assert.equal(mode(at(-15.84, -70.02, 'JUL'), at(-13.53, -71.97, 'CUZ')), 'train', 'Puno to Cusco');
   assert.equal(mode(at(33.57, -7.59, 'CMN'), at(31.63, -8.0, 'RAK')), 'train', 'Casablanca to Marrakech');
   assert.equal(mode(at(7.29, 80.63, 'CMB'), at(6.87, 81.05, 'CMB')), 'train', 'Kandy to Ella');
+  assert.equal(mode({ ...at(7.29, 80.63, 'CMB'), island: true }, { ...at(6.87, 81.05, 'CMB'), island: true }), 'train', 'Kandy to Ella, flagged as island stops');
+  assert.equal(mode(at(16.07, 108.2, 'DAD'), at(15.88, 108.33, 'DAD')), 'road', 'Da Nang to Hoi An');
+  assert.equal(mode(at(30.04, 31.24, 'CAI'), at(29.98, 31.13, 'CAI')), 'road', 'Cairo to Giza');
+  assert.equal(mode(at(60.39, 5.32, 'BGO'), at(58.97, 5.73, 'SVG')), 'road', 'Bergen to Stavanger');
+  assert.equal(mode(at(55.95, -3.37, 'EDI'), at(60.39, 5.32, 'BGO')), 'flight', 'Edinburgh to Bergen');
+  assert.equal(mode(at(22.31, 114.17, 'HKG'), at(22.2, 113.55, 'MFM')), 'road', 'Hong Kong to Macau');
+  assert.equal(mode(at(30.04, 31.24, 'CAI'), at(25.69, 32.64, 'LXR')), 'flight', 'Cairo to Luxor');
   assert.equal(mode(at(30.57, 104.07, 'CTU'), at(34.34, 108.94, 'XIY')), 'train', 'Chengdu to Xian');
   assert.equal(mode(at(59.91, 10.75, 'OSL'), at(60.39, 5.32, 'BGO')), 'train', 'Oslo to Bergen');
   assert.equal(mode(at(-13.53, -71.97, 'CUZ'), at(-12.05, -77.04, 'LIM')), 'flight', 'Cusco to Lima is still a flight');

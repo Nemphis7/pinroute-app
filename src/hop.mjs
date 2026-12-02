@@ -13,9 +13,10 @@ const RAIL = {
   kr: { in: [[34.6, 126, 38.4, 129.5]] },
   tw: { in: [[22.5, 120, 25.3, 121.6]] },
   // China's high-speed network: the east and the south, Chengdu and Xi'an included; Tibet and the far west are left out
-  cn: { in: [[21, 103.5, 41.5, 122.5]] },
+  // Taiwan, Macau and the far north of Vietnam are left out
+  cn: { in: [[21, 103.5, 41.5, 122.5]], out: [[21.8, 120, 25.4, 122.1], [22.1, 113.5, 22.25, 113.65], [21, 103.5, 23.4, 107.6]] },
   eu: {
-    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2], [56.5, 4.5, 64.2, 19]], // the last box is Norway and Sweden: Oslo, Bergen, Stockholm
+    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
     // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
     // Islands whose railways don't link the places a traveller goes between: the Balearics (Mallorca's only line runs
     // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on)
@@ -29,17 +30,23 @@ const RAIL = {
 // within the radius of one of its stops.
 const RAIL_LINES = [
   { id: 'cusco-puno', max: 500, stops: [[-13.53, -71.97, 15], [-15.84, -70.02, 30]] }, // PeruRail's Andean Explorer, the Titicaca train
-  { id: 'kandy-ella', max: 150, stops: [[7.29, 80.63, 25], [6.87, 81.05, 25], [6.95, 80.78, 20]] }, // Sri Lanka's hill-country line
-  { id: 'morocco', max: 650, stops: [[35.77, -5.8, 25], [34.02, -6.84, 25], [33.57, -7.59, 30], [31.63, -8.0, 25], [34.03, -5.0, 25], [33.89, -5.55, 20]] },
-  { id: 'egypt', max: 900, stops: [[30.04, 31.24, 40], [31.2, 29.92, 30], [25.69, 32.64, 25], [24.09, 32.9, 25]] },
-  { id: 'vietnam', max: 400, stops: [[21.03, 105.85, 30], [20.25, 105.97, 20], [16.46, 107.59, 20], [16.05, 108.2, 25]] },
-  { id: 'india-north', max: 520, stops: [[28.61, 77.21, 40], [27.18, 78.02, 20], [26.91, 75.79, 25], [26.24, 73.02, 25]] },
-  { id: 'turkey', max: 500, stops: [[41.01, 28.98, 40], [39.93, 32.86, 30], [37.87, 32.49, 25], [39.78, 30.52, 20]] },
-  { id: 'us-northeast', max: 500, stops: [[42.36, -71.06, 30], [40.71, -74.0, 40], [39.95, -75.17, 25], [38.9, -77.04, 25]] },
+  { id: 'kandy-ella', max: 150, stops: [[7.29, 80.63, 20], [6.87, 81.05, 20], [6.95, 80.78, 15]] }, // Sri Lanka's hill-country line
+  { id: 'morocco', max: 650, stops: [[35.77, -5.8, 20], [34.02, -6.84, 20], [33.57, -7.59, 25], [31.63, -8.0, 20], [34.03, -5.0, 20], [33.89, -5.55, 15]] },
+  { id: 'egypt', max: 250, stops: [[30.04, 31.24, 20], [31.2, 29.92, 20], [25.69, 32.64, 15], [24.09, 32.9, 15]] },
+  { id: 'vietnam', max: 400, stops: [[21.03, 105.85, 20], [20.25, 105.97, 15], [16.46, 107.59, 15], [16.07, 108.2, 12]] },
+  { id: 'india-north', max: 300, stops: [[28.61, 77.21, 20], [27.18, 78.02, 15], [26.91, 75.79, 20]] },
+  { id: 'turkey', max: 500, stops: [[41.01, 28.98, 20], [39.93, 32.86, 25], [37.87, 32.49, 20], [39.78, 30.52, 15]] },
+  { id: 'us-northeast', max: 500, stops: [[42.36, -71.06, 20], [40.71, -74.0, 20], [39.95, -75.17, 20], [38.9, -77.04, 20]] },
+  { id: 'scandinavia', max: 600, stops: [[59.91, 10.75, 20], [57.71, 11.97, 20], [59.33, 18.07, 20], [55.6, 13.0, 20], [55.68, 12.57, 20]] },
+  { id: 'oslo-bergen', max: 450, stops: [[59.91, 10.75, 20], [60.39, 5.32, 20]] },
 ];
-const lineOf = (p) => (has(p) && !p.island ? RAIL_LINES.filter((l) => l.stops.some(([lat, lon, r]) => near(p, { lat, lon }, r))).map((l) => l.id) : []);
-// Whether the hop is along one of those lines
-export const railLine = (a, b, dist) => { const la = lineOf(a); return la.length > 0 && dist != null && lineOf(b).some((id) => la.includes(id) && dist <= RAIL_LINES.find((l) => l.id === id).max); };
+const lineStops = (p) => (has(p) ? RAIL_LINES.flatMap((l) => l.stops.flatMap(([lat, lon, r], i) => (near(p, { lat, lon }, r) ? [[l.id, i]] : []))) : []);
+// Whether the hop runs between two different stops of one line, and is no longer than that line's `max`
+export const railLine = (a, b, dist) => {
+  if (dist == null) return false;
+  const sb = lineStops(b);
+  return lineStops(a).some(([id, i]) => sb.some(([jd, j]) => jd === id && j !== i) && dist <= RAIL_LINES.find((l) => l.id === id).max);
+};
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 // The rail network a place is on, or null
