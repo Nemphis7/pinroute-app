@@ -120,6 +120,6 @@ test('the photo folder holds exactly the photos listed, each small, with a short
   }
   for (const [id, x] of Object.entries(PHOTOS)) {
     assert.ok(files.includes(x.f), `${id}: ${x.f} exists`);
-    assert.ok(x.by.length <= 61 && !/feel free|machine-readable|unknown author|may re-use|please/i.test(x.by), `${id}: credit "${x.by}"`);
+    assert.ok(x.by.length <= 61 && !/feel free|machine-readable|unknown author|may re-use|please/i.test(x.by) && !/https?:/.test(x.by), `${id}: credit "${x.by}"`);
   }
 });

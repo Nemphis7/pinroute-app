@@ -37,6 +37,11 @@ test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia n
   // Boats to the small islands, even from inside a big island's box; La Digue, Aland, Jeju and Bohol are driven around
   for (const [a, b] of [[at(53.27, -9.05), at(53.12, -9.7, true)], [at(52.06, -9.5), at(51.77, -10.54, true)], [at(-4.32, 55.73, true), at(-4.28, 55.72, true)], [at(5.0, 118.0), at(4.11, 118.63, true)], [at(-18.15, 49.4), at(-17.0, 49.85, true)], [at(-12.28, 49.3), at(-13.6, 47.82, true)], [at(2.15, 117.5), at(2.29, 118.24, true)]]) assert.equal(hopMode(a, b, km(a, b)), 'ferry', JSON.stringify(b));
   for (const [a, b] of [[at(-4.37, 55.84, true), at(-4.36, 55.83, true)], [at(60.1, 19.9, true), at(60.09, 19.95, true)], [at(33.5, 126.53, true), at(33.46, 126.94, true)], [at(9.83, 124.14, true), at(9.58, 123.77, true)], [at(16.6, -22.91, true), at(16.76, -22.94, true)]]) assert.equal(hopMode(a, b, km(a, b)), 'road', JSON.stringify(b));
+  // Cayo Largo, Stewart Island and Vancouver Island are boat trips; Chiloe, Key West, Flores and the PEI bridge are driven
+  for (const [a, b] of [[at(23.14, -82.36), at(21.62, -81.57, true)], [at(-45.03, 168.66), at(-46.9, 168.1, true)], [at(49.28, -123.12), at(48.43, -123.37, true)], [at(-41.47, -72.94), at(-42.47, -73.76, true)]]) assert.equal(hopMode(a, b, km(a, b)), 'ferry', JSON.stringify(b));
+  for (const [a, b] of [[at(-42.47, -73.76, true), at(-42.6, -73.8, true)], [at(48.43, -123.37, true), at(49.15, -125.9, true)], [at(25.77, -80.19), at(24.56, -81.78)], [at(16.93, -89.89), at(17.22, -89.62)]]) assert.equal(hopMode(a, b, km(a, b)), 'road', JSON.stringify(b));
+  assert.equal(hopMode({ lat: -33.87, lon: 151.2, iata: 'SYD' }, { lat: -25.34, lon: 131.04, iata: 'AYQ' }, 2500), 'flight');
+  assert.equal(hopMode({ lat: -0.12, lon: -78.5, iata: 'UIO' }, { lat: -0.74, lon: -90.3, iata: 'GPS', island: true }, 1339), 'flight');
   assert.equal(hopMode({ lat: 16.6, lon: -22.91, iata: 'SID', island: true }, { lat: 14.93, lon: -23.51, iata: 'RAI', island: true }, 196), 'ferry');
   assert.equal(hopMode({ lat: 32.65, lon: -16.91, iata: 'FNC', island: true }, { lat: 32.73, lon: -16.93, iata: 'FNC', island: true }, 12), 'road');
   assert.equal(hopMode({ lat: 41.9, lon: 8.74, iata: 'AJA' }, { lat: 42.7, lon: 9.45, iata: 'BIA' }, 110), 'road');
