@@ -138,3 +138,14 @@ test('driving your own car or walking has nothing to book: no booking site, link
   assert.equal(chosen.source, null);
   assert.doesNotMatch(c.content[0].text, /book on/i);
 });
+
+test('a drive is priced per vehicle, clears an earlier booked mark, and a kept drive gets no booking site', async () => {
+  const r0 = await call('create_trip', THAILAND_TRIP);
+  const t = r0.structuredContent.trip, leg = r0.structuredContent.legs.find((l) => l.mode === 'ferry');
+  await call('mark_leg', { trip_id: t.id, leg_key: leg.key, booked: true });
+  await call('save_transport_options', { trip_id: t.id, leg_key: leg.key, options: [{ mode: 'drive', operator: 'Own car', price: 75, currency: 'EUR' }] });
+  const c = await call('choose_transport', { trip_id: t.id, leg_key: leg.key, option: 0 });
+  const l = c.structuredContent.legs.find((x) => x.key === leg.key);
+  assert.equal(l.chosen.price, 75, 'fuel is for the car, not each traveller');
+  assert.equal(l.booked, false);
+});

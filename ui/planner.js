@@ -50,7 +50,7 @@ const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
 // Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
-const noBooking = (l) => !!l.selfDrive || ['drive', 'walk'].includes(l.chosen?.ride);
+const noBooking = (l) => (l.chosen ? ['drive', 'walk'].includes(l.chosen.ride) : !!l.selfDrive);
 const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
 const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
@@ -717,7 +717,6 @@ function stopRow(x) {
 
 function legState(l) {
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.mode !== 'flight' && noBooking(l) && l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
@@ -1196,7 +1195,7 @@ function rideTicket(l, c) {
     h('div', { class: 'tmain' },
       h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(legIcon(l))), m ? `${m[1]} → ${m[2]}` : parts[0] || c.summary),
       h('p', { class: 'small', text: [...(m ? parts : parts.slice(1)), c.source && !noBooking(l) ? `book on ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
-    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'fuel and tolls, about' : noBooking(l) ? 'about' : `usual, for ${V.trip.adults}` })) : null);
+    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'about, fuel and tolls' : noBooking(l) ? 'about' : `usual, for ${V.trip.adults}` })) : null);
 }
 
 // Where to book, from Got a Plan's own search: straight away, without Claude

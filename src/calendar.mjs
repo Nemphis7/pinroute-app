@@ -79,7 +79,7 @@ const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLoca
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
-const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], flight: ['✈️', 'Small plane'] };
+const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 export function tripEvents(trip, picks = {}) {
@@ -158,19 +158,19 @@ export function tripEvents(trip, picks = {}) {
     const utc = zf && zf[0] && zf[1] && start && fin ? [utcFrom(start, zf[0]), utcFrom(fin, zf[1])] : null;
     if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
-    const ride = l.mode !== 'flight' && RIDE[chosen?.ride];
+    const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
     const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
     const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
-      mark.booked ? `Booked${mark.note ? `: ${mark.note}` : ''}` : mark.note ? mark.note : l.mode === 'flight' || chosen ? 'Not booked yet.' : null,
+      mark.booked ? `Booked${mark.note ? `: ${mark.note}` : ''}` : mark.note ? mark.note : l.mode === 'flight' || (chosen && !free) ? 'Not booked yet.' : null,
       t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
-      chosen?.link ? chosen.link : null,
+      chosen?.link && !free ? chosen.link : null,
     ].filter(Boolean).join('\n');
     list.push({
       uid: uid(trip.id, `${l.kind}|${l.after}|${l.fromName}|${l.toName}`), allDay: !t, start, end: fin, sort: t ? `${day}T${hm(t.dep)}` : `${day}T00a`,
-      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: chosen?.link || null,
+      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : chosen?.link || null,
     });
   }
   list.sort((a, b) => a.sort.localeCompare(b.sort));

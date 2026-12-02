@@ -156,7 +156,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
-      rides = ridesFor(t, l.key);
+      rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
@@ -240,10 +240,12 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const list = ridesFor(t, leg_key) || [];
     const o = list[option];
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
-    const total = o.price == null ? null : o.per_person === false ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
+    const total = o.price == null ? null : o.per_person === false || o.mode === 'drive' ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
     const line = rideLine(o, l);
     others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
+    // Nothing to book for a drive or walk: a booked mark left from before the choice goes
+    const marks = NO_BOOKING.has(o.mode) && t.marks?.[leg_key]?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the
@@ -258,13 +260,13 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     t = store.getTrip(owner, t.id);
     if (!t) return fail('That trip was deleted.');
     const others = withoutLeg(t.choices, legs(t), l.key);
-    const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
-    others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
+    others[l.key] = { ...c, link: c.link && !NO_BOOKING.has(c.ride) ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const saved = store.putTrip(owner, { ...t, choices: others, rides });
-    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). Check its times on ${book.site} for the new day.${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
+    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }
