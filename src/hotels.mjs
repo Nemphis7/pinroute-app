@@ -253,13 +253,13 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
 
   server.registerTool('save_stay_options', {
     title: 'Save hotel options for a stop',
-    description: 'Saves two to five hotels or other places to stay for one stop of a trip, identified by stay_key from the trip\'s stays, so the traveller can compare them in the planner as cards and pick one there: each with its name, a Booking.com link to that place, and what is known of its stars, review score, price for the stay and meals. Use it after searching a hotel connector for the stop\'s dates, best fit first. New options replace the ones saved before for that stop. It does not choose one; the traveller does, or choose_stay saves the one they name.'+commission,
+    description: 'Saves one to five hotels or other places to stay for one stop of a trip, identified by stay_key from the trip\'s stays, so the traveller can compare them in the planner as cards and pick one there: each with its name, a Booking.com link to that place, and what is known of its stars, review score, price for the stay and meals. Use it after searching a hotel connector for the stop\'s dates, best fit first. New options replace the ones saved before for that stop. It does not choose one; the traveller does, or choose_stay saves the one they name.'+commission,
     inputSchema: {
       trip_id: z.string().max(40),
       stay_key: z.string().max(160),
       options: z.array(z.object({
         name: z.string().min(1).max(120),
-        link: webLink().optional().describe('The place\'s own page on Booking.com'),
+        link: webLink().refine((l) => { try { return /(^|\.)booking\.com$/i.test(new URL(l).hostname); } catch { return false; } }, 'A page on booking.com').optional().describe('The place\'s own page on Booking.com; other sites are not accepted'),
         stars: z.number().int().min(1).max(5).optional(),
         score: z.number().min(0).max(10).optional().describe('Review score out of 10'),
         reviews: z.number().int().min(0).max(1e6).optional(),

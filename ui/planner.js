@@ -892,29 +892,41 @@ function hotelBlock(x) {
     waiting[key] ? skeleton(`Claude is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     h('div', { class: 'acts' },
-      h('button', { class: c ? '' : 'primary', onclick: () => app.openLink({ url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
+      h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     V.hotels?.partnerLinks ? adNote('Booking.com') : null);
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
+const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
 function stayOptions(st) {
   const choose = (o) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.price != null && { price: o.price, currency: o.currency }), ...(o.link && { link: o.link }),
     source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) }, `the traveller chose ${o.name} in ${st.place}.`);
-  return h('div', { class: 'stay-opts', role: 'list', 'aria-label': `Places to stay in ${st.place}` },
+  const n = st.options.length;
+  const row = h('div', { class: 'stay-opts', role: 'list', tabindex: '0', 'aria-label': `Places to stay in ${st.place}` },
     st.options.map((o) => h('div', { class: 'stay-opt', role: 'listitem' },
       h('p', { class: 'so-name', text: o.name }),
       h('p', { class: 'small so-meta' }, o.stars ? h('span', { class: 'so-stars', 'aria-label': `${o.stars} stars` }, icon(Star), String(o.stars)) : null,
-        o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${o.reviews.toLocaleString()} reviews` : ''}` : null),
+        o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${o.reviews} reviews` : ''}` : null),
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
       h('div', { class: 'so-foot' },
         o.price != null ? h('span', { class: 'price', text: money(o.price, o.currency) }) : h('span'),
         h('span', { class: 'small', text: nightsTxt(st.nights) })),
       h('div', { class: 'acts' },
-        h('button', { class: 'primary', disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),
-        o.link ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
+        h('button', { class: 'primary', 'aria-label': `Choose ${o.name}`, disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),
+        o.link ? h('button', { class: 'ghost', 'aria-label': `${o.name} on Booking.com`, onclick: () => app.openLink({ url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
+  const step = (dir) => row.scrollBy({ left: dir * (row.firstElementChild?.getBoundingClientRect().width + 8 || 240), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const count = h('span', { class: 'small', text: `${n} place${n === 1 ? '' : 's'} to choose from` });
+  const at = () => { const w = row.firstElementChild?.getBoundingClientRect().width + 8 || 1; return Math.min(n, Math.round(row.scrollLeft / w) + 1); };
+  row.addEventListener('scroll', () => { optScroll[st.key] = row.scrollLeft; if (n > 1) count.textContent = `${at()} of ${n}`; }, { passive: true });
+  requestAnimationFrame(() => { row.scrollLeft = optScroll[st.key] || 0; });
+  return h('div', { class: 'stay-opts-wrap' },
+    h('div', { class: 'so-head' }, count, n > 1 ? h('span', { class: 'so-nav' },
+      h('button', { class: 'ghost icon-btn', 'aria-label': 'Previous place', onclick: () => step(-1) }, icon(ChevronLeft)),
+      h('button', { class: 'ghost icon-btn', 'aria-label': 'Next place', onclick: () => step(1) }, icon(ChevronRight))) : null),
+    row);
 }
 // What matters in a hotel: one price level and any number of wishes, for the whole trip or for one place only (a
 // jungle lodge or a one-night stop seldom wants what the resort weeks do). A tap shows at once and is saved a moment

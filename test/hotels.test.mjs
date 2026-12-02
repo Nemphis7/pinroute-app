@@ -179,3 +179,25 @@ test('save_stay_options keeps up to five options per stop, replaces them, and a 
   const picked = (await call('choose_stay', { trip_id: t.trip.id, stay_key: key, name: 'Hotel 9', link: again.stays.find((x) => x.key === key).options[0].link })).structuredContent;
   assert.equal(picked.stays.find((x) => x.key === key).chosen.name, 'Hotel 9');
 });
+
+test('options: only booking.com pages, an unknown stop is refused, a tagged pick is stored raw, options go when the dates move', async () => {
+  const p = await startServer(null, { BOOKING_AID: '123456' });
+  const c = await connect(p.url);
+  const cc = (name, args) => c.callTool({ name, arguments: args });
+  try {
+    const t = (await cc('create_trip', THAILAND_TRIP)).structuredContent;
+    const key = t.stays[2].key, id = t.trip.id;
+    const o = { name: 'Hotel A', link: 'https://www.booking.com/hotel/th/a.html', price: 100, currency: 'EUR' };
+    assert.ok((await cc('save_stay_options', { trip_id: id, stay_key: key, options: [{ ...o, link: 'https://www.expedia.com/h3' }] })).isError, 'other sites are refused');
+    assert.match((await cc('save_stay_options', { trip_id: id, stay_key: 'stay|Nowhere|2027-01-01|2027-01-02', options: [o] })).content[0].text, /has no stay/);
+    const saved = (await cc('save_stay_options', { trip_id: id, stay_key: key, options: [o] })).structuredContent;
+    const shown = saved.stays.find((x) => x.key === key).options[0].link;
+    assert.equal(new URL(shown).searchParams.get('aid'), '123456');
+    // The planner sends the tagged link back: it is not tagged twice, and still opens as the one tagged link
+    const picked = (await cc('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', link: shown })).structuredContent;
+    assert.equal(picked.stays.find((x) => x.key === key).chosen.link, shown);
+    // Moving the dates leaves the old dates' options behind
+    const moved = (await cc('set_nights', { trip_id: id, stop: 0, nights: 5 })).structuredContent;
+    assert.ok(moved.stays.every((x) => !(x.options || []).length), 'options belong to the dates they were saved for');
+  } finally { await c.close(); p.server.close(); }
+});
