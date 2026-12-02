@@ -1,7 +1,7 @@
 // Reading the traveller's own words into the new-trip draft, so the planner can answer at once
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBrief, briefArgs, leftover } from '../src/brief.mjs';
+import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 
 const TODAY = '2026-12-02';
 const read = (w) => readBrief(w, TODAY);
@@ -117,4 +117,30 @@ test('review fixes: a budget stops at its number; ordinary "from" phrases are no
   for (const w of ['Japan in April, 3 weeks, €500 a week', '€1000 p.p., 2 adults, Italy in May']) assert.equal(read(w).fields.budget, undefined, w);
   assert.equal(read('a week in Portugal €1500').fields.budget, 1500);
   for (const w of ['Greece in June, away from crowds', 'Portugal in May, a week, out of season', 'Japan from Dec to Feb, 2 weeks', 'Italy in June, anything from beaches to hiking', 'escape from work, Portugal in May', 'from mid-April, Spain']) assert.equal(leftover(w), false, w);
+});
+
+test('ground travel, holidays and "a few days" are read; a road trip alone is only shown', () => {
+  for (const [w, label] of [['Portugal in September, 10 days, by car from Porto', 'By car'], ['a few days over new year by train or car from Cologne to Austria', 'By train or car'], ['Italy in May, no flights, 1 week', 'No flights'], ['Spain in May, without flying, 10 days', 'No flights'], ['interrail from Cologne through Italy in July 2 weeks', 'By train']]) {
+    const b = read(w); assert.equal(b.fields.ground, true, w); assert.ok(b.understood.includes(label), `${w}: ${b.understood}`); assert.equal(b.dated && b.placed, true, w);
+  }
+  for (const w of ['road trip in Iceland in August 7 days', 'fly to Japan then trains in April', 'Japan in April, flights and trains']) assert.notEqual(read(w).fields.ground, true, w);
+  assert.equal(read('Germany by train in May, not Berlin').dated, false, 'a "not" still goes to Claude');
+  assert.deepEqual([read('a few days in Prague in March').fields.minNights, read('a few days in Prague in March').fields.maxNights], [2, 4]);
+  assert.equal(read('a few weeks in Peru').ambiguous, true);
+  const ny = read('New Year in Prague', '2026-12-02'.slice(0)).fields; assert.deepEqual([ny.from, ny.until], ['2026-12-28', '2027-01-02']);
+  const xm = read('Christmas in Vienna by train 4 days').fields; assert.deepEqual([xm.from, xm.until], ['2026-12-22', '2026-12-30']);
+  assert.deepEqual(read('island hopping in Greece in June, ferries').understood.slice(-2), ['Ferries', 'Island hopping']);
+  assert.deepEqual(placeNames('Sicily in May from Berlin with my wife'), ['Sicily']);
+  assert.equal(departureName('Sicily in May from Berlin'), 'Berlin');
+  assert.equal(read('Italy in May').open, true); assert.equal(read('New Year in Prague').open, false);
+});
+
+test('review fixes: qualified no-flights, getting around, other new years, late December, names', () => {
+  for (const w of ['Italy in May, no flights over 300 euros', 'Japan in April, no flights with stopovers', 'Italy in May, not flying Ryanair', "Italy in May, i don't want to fly with a layover"]) assert.notEqual(read(w).fields.ground, true, w);
+  for (const w of ['Japan in April by train', 'Italy in May, get around by train', 'Portugal in June by car from Porto, we land in Lisbon', 'Norway in July by car from Bergen, taking a plane to Oslo', 'Thailand in March by bus', 'Portugal in September by car']) assert.notEqual(read(w).fields.ground, true, w);
+  assert.equal(read('Portugal in September by car').understood.includes('By car'), true, 'shown as a way');
+  for (const w of ['Vietnam for Chinese New Year by train', 'Germany christmas markets by train']) assert.equal(read(w).dated, false, w);
+  assert.deepEqual([readBrief('Italy for Christmas', '2026-12-24').fields.from, readBrief('Italy for New Year', '2026-12-30').fields.until], ['2026-12-24', '2027-01-02']);
+  assert.deepEqual(placeNames('Italy in May by train from Cologne, Staying near Lake Como With Kids'), ['Lake Como']);
+  assert.equal(departureName('Away from Crowds in Italy'), null);
 });
