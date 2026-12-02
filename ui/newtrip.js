@@ -627,7 +627,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${time(x.at)}` }),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults + (x.children || 0) })) },
+      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }

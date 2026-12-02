@@ -18,6 +18,7 @@ import { airMapDialog } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
 import { applyInsets } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
+const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
 import { stageEl, updateStage } from './stage.js';
@@ -961,7 +962,6 @@ const setStayBooked = async (st, booked) => {
   return r;
 };
 function askStay(x, st) {
-  const n = V.trip.adults;
   const before = JSON.stringify(st.chosen);
   const where = x.region ? `${x.place} (${x.region})` : x.place;
   const p = hotelPrefs(st), wish = prefsWords(st);
@@ -971,7 +971,7 @@ function askStay(x, st) {
   const trip = V.trip.wishes ? ` What I have in mind for the whole trip, in my words: "${V.trip.wishes}".` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${n} adult${n === 1 ? '' : 's'}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and name two or three places that fit, with their price for the stay and what meals it includes; otherwise answer from what you know. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). When I tell you the place I picked, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and name two or three places that fit, with their price for the stay and what meals it includes; otherwise answer from what you know. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). When I tell you the place I picked, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
 }
 
@@ -1066,7 +1066,7 @@ const findButton = (l, cls) => {
   const own = V.flights.own !== false, asking = !!waiting[`fly|${l.key}`], loading = fares[l.key]?.state === 'loading';
   return [h('button', { class: cls || null, disabled: asking || loading, onclick: () => findLeg(l) }, icon(Plane),
     loading ? 'Searching…' : asking && !own ? 'Claude is searching…' : 'Find flights'),
-  own ? null : h('button', { class: 'ghost', onclick: () => openFlightLink({ from: l.from, to: l.to, depart: l.date, adults: V.trip.adults }) }, icon(ExternalLink), 'Compare on Trip.com'),
+  own ? null : h('button', { class: 'ghost', onclick: () => openFlightLink({ from: l.from, to: l.to, depart: l.date, adults: V.trip.adults, ...kidsArgs(V.trip.children, V.trip.adults) }) }, icon(ExternalLink), 'Compare on Trip.com'),
   own && asking ? h('p', { class: 'meta busy leg-sites', text: `Claude is also searching ${legSites('your flight sites')} for this leg. Pick one in the chat and it is saved here.` }) : null];
 };
 function findLeg(l) {
@@ -1080,9 +1080,9 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
 };
 // Claude searches the flight-search sites the traveller has in Claude for this leg, and saves the one they pick
 function askLegFlights(l) {
-  const n = V.trip.adults, before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
+  const before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
   return ask(`fly|${l.key}`,
-    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
