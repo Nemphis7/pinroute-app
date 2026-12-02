@@ -1384,9 +1384,11 @@ app.ontoolinput = () => {};
 // shows the flights step with nothing chosen, as if the flight were lost. When the draft has not been changed since the
 // trip was made, the trip it made is what the traveller wants to see.
 async function tripMadeFrom(r) {
-  const d = r.structuredContent?.screen === 'new' ? r.structuredContent.draft : null;
-  if (!d?.made?.trip || d.made.edited) return r;
+  if (r.structuredContent?.screen !== 'new') return r;
   try {
+    // The card's own result may be from before the trip was made (a chat reopened replays it): ask for the draft as it is now
+    const d = (await call('plan_new_trip', {})).structuredContent?.draft;
+    if (!d?.made?.trip || d.made.edited) return r;
     const t = await call('open_planner', { trip_id: d.made.trip });
     return t.structuredContent?.trip ? t : r;
   } catch { return r; }

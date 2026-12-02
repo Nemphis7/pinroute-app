@@ -208,12 +208,16 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
     // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
-    t = store.getTrip(owner, trip_id) || t;
+    t = store.getTrip(owner, trip_id);
+    if (!t) return noTrip(trip_id);
+    const again = legOf(t, leg_key);
+    if (again.error) return again.error;
+    const l2 = again.l;
     const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
-    rides[leg_key] = { options: clean, names: [l.fromName, l.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l.fromName} to ${l.toName} on ${l.date}:\n${clean.map(optionText).join('\n')}`);
+    rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
+    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map(optionText).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {
@@ -249,8 +253,9 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const booked = !!t.marks?.[oldKey]?.booked;
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
     // Read the trip again after the wait, so a choice saved meanwhile is not written over
-    t = store.getTrip(owner, t.id) || t;
-    const others = withoutLeg(t.choices, all, l.key);
+    t = store.getTrip(owner, t.id);
+    if (!t) return fail('That trip was deleted.');
+    const others = withoutLeg(t.choices, legs(t), l.key);
     const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
     others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
