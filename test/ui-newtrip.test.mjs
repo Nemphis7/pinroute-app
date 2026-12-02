@@ -83,6 +83,7 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
   await frame().getByRole('checkbox', { name: `Compare ${name}` }).click();      // clicked, not check(): the list redraws at once
   await frame().locator('.dest.on').nth(4).waitFor();
   assert.equal((await draft()).draft.compare.length, 5);
+  await frame().locator('.refine summary').click();      // narrowing it down sits under Refine, out of the way of the countries
   await frame().getByRole('button', { name: 'Beaches' }).click();
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
   await frame().getByRole('button', { name: 'Ask Claude about these' }).click();
@@ -393,5 +394,26 @@ test('the countries ticked to compare can be cleared at once', { skip }, async (
   await f.getByRole('button', { name: 'Clear all' }).click();
   await f.locator('.picked').waitFor({ state: 'detached' });
   assert.deepEqual((await draft()).draft.compare, []);
+  await p.close();
+});
+
+test('on a phone Where shows the countries first; the map under them stays open while countries are tapped on it', { skip }, async () => {
+  await client.callTool({ name: 'plan_new_trip', arguments: { reset: true, way: 'when', step: 'where', free_from: FROM, free_until: UNTIL, min_nights: 13, max_nights: 16 } });
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, {}, { inline: [390, 420], full: [390, 800], tool: 'plan_new_trip' }]);
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('.dests').waitFor();
+  const y = (sel) => f.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  assert.ok((await y('.dests')) < (await y('.nt-mapd')), 'the countries come before the map');
+  assert.equal(await f.locator('.nt-mapd').evaluate((el) => el.open), false, 'the map starts closed');
+  await f.locator('.nt-mapd summary').click();
+  const before = await f.locator('.world .cmp').count();
+  await f.locator('.world .dest:not(.cmp)').first().dispatchEvent('click');
+  await f.locator('.world .cmp').nth(before).waitFor();
+  assert.equal(await f.locator('.nt-mapd').evaluate((el) => el.open), true, 'tapping a country does not close the map');
+  const box = await f.locator('.refine summary').boundingBox();
+  assert.ok(box.height >= 44, 'Refine is a full-size tap target');
   await p.close();
 });

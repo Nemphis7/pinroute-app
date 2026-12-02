@@ -26,7 +26,7 @@ import { siteById } from '../src/sites.mjs';
 // A country's postcard, from what it is known for
 const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
 
-const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mx: {} };
+const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mapOpen: false, mx: {} };
 const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves, hiking: Mountain, food: Utensils };
 const STEPS = { when: [['when', 'When'], ['where', 'Where'], ['flights', 'Flights']], where: [['country', 'Country'], ['season', 'Best time'], ['flights', 'Flights']] };
 const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
@@ -203,8 +203,10 @@ export const newKey = () => `new|${N.d.step}`;
 export function newScreen() {
   const step = N.d.step;
   const body = { prompt: promptStep, when: whenStep, where: whereStep, flights: flightsStep, country: countryStep, season: seasonStep }[step] || whenStep;
-  const mapFirst = narrow() && (step === 'where' || step === 'country');
+  const mapFirst = narrow() && step === 'country';
   const map = mapPane();
+  // On a phone the countries come first and the map sits under them, opened when wanted (picking a country on it stays first)
+  N.mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd', open: N.mapOpen, ontoggle: (e) => { N.mapOpen = e.target.open; } }, h('summary', { text: 'See them on the map' }), map) : null;
   return h('div', { class: 'nt' },
     briefLine(),
     mapFirst ? map : null,
@@ -354,19 +356,15 @@ function whereStep() {
   const shown = N.all ? ranked : ranked.slice(0, 12);
   const ms = months();
   return [
-    head('Where is good then?', `Countries ranked by the weather in ${monthNames()}, your interests${home() ? ` and the flight time from ${home().city}` : ''}. Tick up to 8 to compare flights, here or on the map.`),
-    box(
-      h('details', { class: 'regions-pick', open: N.regionsOpen, ontoggle: (e) => { N.regionsOpen = e.target.open; } },
-        h('summary', {}, h('span', { text: 'Regions' }), h('span', { class: 'meta', text: d.regions.length ? d.regions.join(', ') : 'Anywhere' })),
-        h('div', { class: 'chips' },
-          chip('Anywhere', !d.regions.length, () => save({ regions: [] })),
-          REGIONS.map((r) => chip(r, d.regions.includes(r), () => save({ regions: d.regions.includes(r) ? d.regions.filter((x) => x !== r) : [...d.regions, r] }))))),
-      h('div', { class: 'field' }, h('span', { text: 'You want' }), h('div', { class: 'chips' },
-        INTERESTS.map((t) => chip(INTEREST_NAME[t], d.interests.includes(t), () => save({ interests: d.interests.includes(t) ? d.interests.filter((x) => x !== t) : [...d.interests, t] }), icon(ICON[t])))))),
-    h('div', { class: 'acts' },
-      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask Claude about these'),
-      h('span', { class: 'small', text: waiting.take ? 'Claude is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
-    answerBlock('take'),
+    head('Where is good then?', `Best matches for ${monthNames()}${home() ? `, flying from ${home().city}` : ''}. Tick up to 8 to compare flights.`),
+    // The list comes first; narrowing it down is one tap away and out of the way until wanted
+    h('details', { class: 'regions-pick refine', open: N.regionsOpen, ontoggle: (e) => { N.regionsOpen = e.target.open; } },
+      h('summary', {}, h('span', { text: 'Refine' }), h('span', { class: 'meta', text: [d.regions.length ? d.regions.join(', ') : 'Anywhere', ...d.interests.map((t) => INTEREST_NAME[t])].join(' · ') })),
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'Regions' },
+        chip('Anywhere', !d.regions.length, () => save({ regions: [] })),
+        REGIONS.map((r) => chip(r, d.regions.includes(r), () => save({ regions: d.regions.includes(r) ? d.regions.filter((x) => x !== r) : [...d.regions, r] })))),
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'You want' },
+        INTERESTS.map((t) => chip(INTEREST_NAME[t], d.interests.includes(t), () => save({ interests: d.interests.includes(t) ? d.interests.filter((x) => x !== t) : [...d.interests, t] }), icon(ICON[t]))))),
     d.compare.length ? h('div', { class: 'picked' },
       h('span', { class: 'small', text: `Comparing ${d.compare.length} of 8:` }),
       h('span', { class: 'chips' }, d.compare.map((id) => h('span', { class: 'token' }, h('b', { text: destById(id)?.name || id }),
@@ -374,6 +372,11 @@ function whereStep() {
       h('button', { class: 'ghost clear-all', onclick: () => save({ compare: [] }, 'the traveller cleared the countries to compare.') }, icon(X), 'Clear all')) : null,
     h('ul', { class: 'dests' }, shown.map((r, i) => destRow(r, i, ms))),
     ranked.length > 12 ? h('button', { class: 'ghost', onclick: () => { N.all = !N.all; render(); } }, N.all ? 'Show the top 12' : `Show all ${ranked.length}`) : null,
+    N.mapLast || null,
+    h('div', { class: 'acts' },
+      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask Claude about these'),
+      h('span', { class: 'small', text: waiting.take ? 'Claude is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
+    answerBlock('take'),
     stepNav(['When', () => goStep('when')], [`Next: compare flights (${d.compare.length})`, () => goStep('flights'), !d.compare.length],
       d.compare.length ? d.compare.map((id) => destById(id)?.name).filter(Boolean).join(', ') : null),
   ];
