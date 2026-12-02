@@ -4,15 +4,18 @@
 // A flight when the hop is long and has an airport at both ends; a ferry to or from an island; a train between two
 // places on the same fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to
 // about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a
-// place no road reaches (Aguas Calientes, below Machu Picchu); else the road. A traveller can also move a leg to the ground: see overlandMode below.
+// place no road reaches (Aguas Calientes, below Machu Picchu); a train along a known line outside those networks (Cusco to
+// Puno, Marrakech to Casablanca: RAIL_LINES); else the road. A traveller can also move a leg to the ground: see overlandMode below.
 
 // Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
 const RAIL = {
   jp: { in: [[31, 129.5, 45.6, 146]] },
   kr: { in: [[34.6, 126, 38.4, 129.5]] },
   tw: { in: [[22.5, 120, 25.3, 121.6]] },
+  // China's high-speed network: the east and the south, Chengdu and Xi'an included; Tibet and the far west are left out
+  cn: { in: [[21, 103.5, 41.5, 122.5]] },
   eu: {
-    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
+    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2], [56.5, 4.5, 64.2, 19]], // the last box is Norway and Sweden: Oslo, Bergen, Stockholm
     // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
     // Islands whose railways don't link the places a traveller goes between: the Balearics (Mallorca's only line runs
     // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on)
@@ -21,6 +24,22 @@ const RAIL = {
       [42, 15.2, 45.25, 19.5]],
   },
 };
+// Lines outside those networks where the train is the way to go between two places, whatever the distance up to `max` km:
+// a hop between two stops on the same line is a train. Stops are [lat, lon, radius km]; a place is on a line when it is
+// within the radius of one of its stops.
+const RAIL_LINES = [
+  { id: 'cusco-puno', max: 500, stops: [[-13.53, -71.97, 15], [-15.84, -70.02, 30]] }, // PeruRail's Andean Explorer, the Titicaca train
+  { id: 'kandy-ella', max: 150, stops: [[7.29, 80.63, 25], [6.87, 81.05, 25], [6.95, 80.78, 20]] }, // Sri Lanka's hill-country line
+  { id: 'morocco', max: 650, stops: [[35.77, -5.8, 25], [34.02, -6.84, 25], [33.57, -7.59, 30], [31.63, -8.0, 25], [34.03, -5.0, 25], [33.89, -5.55, 20]] },
+  { id: 'egypt', max: 900, stops: [[30.04, 31.24, 40], [31.2, 29.92, 30], [25.69, 32.64, 25], [24.09, 32.9, 25]] },
+  { id: 'vietnam', max: 400, stops: [[21.03, 105.85, 30], [20.25, 105.97, 20], [16.46, 107.59, 20], [16.05, 108.2, 25]] },
+  { id: 'india-north', max: 520, stops: [[28.61, 77.21, 40], [27.18, 78.02, 20], [26.91, 75.79, 25], [26.24, 73.02, 25]] },
+  { id: 'turkey', max: 500, stops: [[41.01, 28.98, 40], [39.93, 32.86, 30], [37.87, 32.49, 25], [39.78, 30.52, 20]] },
+  { id: 'us-northeast', max: 500, stops: [[42.36, -71.06, 30], [40.71, -74.0, 40], [39.95, -75.17, 25], [38.9, -77.04, 25]] },
+];
+const lineOf = (p) => (has(p) && !p.island ? RAIL_LINES.filter((l) => l.stops.some(([lat, lon, r]) => near(p, { lat, lon }, r))).map((l) => l.id) : []);
+// Whether the hop is along one of those lines
+export const railLine = (a, b, dist) => { const la = lineOf(a); return la.length > 0 && dist != null && lineOf(b).some((id) => la.includes(id) && dist <= RAIL_LINES.find((l) => l.id === id).max); };
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 // The rail network a place is on, or null
@@ -68,6 +87,7 @@ export function hopMode(a, b, dist) {
   if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return 'flight';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
+  if (railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
   if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
   return fly ? 'flight' : 'road';
@@ -76,7 +96,7 @@ export function hopMode(a, b, dist) {
 // A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island, else the road
 export function overlandMode(a, b, dist) {
   if ((a.island || b.island) && !sameIsland(a, b)) return 'ferry';
-  if (railOnly(a) || railOnly(b)) return 'train';
+  if (railOnly(a) || railOnly(b) || railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
   return rail && rail === railArea(b) ? 'train' : 'road';
 }

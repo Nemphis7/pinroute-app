@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect } from './helpers.mjs';
-import { hopMode, railOnly } from '../src/hop.mjs';
+import { hopMode, railOnly, overlandMode } from '../src/hop.mjs';
 import { bookingFilters, placeQuery } from '../src/hotels.mjs';
 import { searchSites } from '../src/transport.mjs';
 import { planDays, timeSaid } from '../ui/days.js';
@@ -18,6 +18,22 @@ test('the hop to Aguas Calientes is a train, whichever way', () => {
   assert.equal(hopMode(VALLEY, AGUAS, 50), 'train');
   assert.equal(hopMode(AGUAS, VALLEY, 50), 'train');
   assert.equal(hopMode({ place: 'Lima', lat: -12.05, lon: -77.04, iata: 'LIM' }, { place: 'Cusco', lat: -13.53, lon: -71.97, iata: 'CUZ' }, 580), 'flight');
+});
+
+test('known train lines show as trains in any country, and a drive stays a drive off them', () => {
+  const at = (lat, lon, iata) => ({ lat, lon, iata });
+  const km = (a, b) => Math.round(Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 111 * Math.cos((a.lat * Math.PI) / 180)));
+  const mode = (a, b) => hopMode(a, b, km(a, b));
+  assert.equal(mode(at(-13.53, -71.97, 'CUZ'), at(-15.84, -70.02, 'JUL')), 'train', 'Cusco to Puno');
+  assert.equal(mode(at(-15.84, -70.02, 'JUL'), at(-13.53, -71.97, 'CUZ')), 'train', 'Puno to Cusco');
+  assert.equal(mode(at(33.57, -7.59, 'CMN'), at(31.63, -8.0, 'RAK')), 'train', 'Casablanca to Marrakech');
+  assert.equal(mode(at(7.29, 80.63, 'CMB'), at(6.87, 81.05, 'CMB')), 'train', 'Kandy to Ella');
+  assert.equal(mode(at(30.57, 104.07, 'CTU'), at(34.34, 108.94, 'XIY')), 'train', 'Chengdu to Xian');
+  assert.equal(mode(at(59.91, 10.75, 'OSL'), at(60.39, 5.32, 'BGO')), 'train', 'Oslo to Bergen');
+  assert.equal(mode(at(-13.53, -71.97, 'CUZ'), at(-12.05, -77.04, 'LIM')), 'flight', 'Cusco to Lima is still a flight');
+  assert.equal(mode(at(-13.53, -71.97, 'CUZ'), at(-13.33, -72.08, 'CUZ')), 'road', 'near Cusco, off the line');
+  assert.equal(mode(at(6.93, 79.85, 'CMB'), at(7.29, 80.63, 'CMB')), 'road', 'Colombo to Kandy stays a drive');
+  assert.equal(overlandMode(at(-13.53, -71.97, 'CUZ'), at(-15.84, -70.02, 'JUL'), 340), 'train', 'a long Cusco to Puno moved to the ground is the train');
 });
 
 test('all-inclusive filters Booking.com by meal plan, and a bracketed note stays out of the search', () => {
