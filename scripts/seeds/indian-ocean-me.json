@@ -96,14 +96,14 @@
 ["Salalah","Salalah","SLL","Dhofar",0,"c","The southern city, green during the monsoon season, with frankincense and beaches.",["Browse the Al Husn Souq","Visit the Frankincense Land Museum","Go in khareef for green hills"],[17.02,54.09]],
 ["Wadi_Darbat","Wadi Darbat","SLL","Dhofar",0,"s","A wadi with a lake and waterfalls that fill in the monsoon.",["See the waterfall in khareef","Walk by the lake","Picnic on the banks"],[17.08,54.45]],
 ["Mughsail","Mughsail Beach","SLL","Dhofar",0,"s","A cliff backed beach west of Salalah with blowholes that spray in the monsoon.",["See the blowholes","Walk the long beach","Visit frankincense trees nearby"],[16.87,53.78]],
-["Khasab","Khasab","MCT","Musandam",0,"c","The main town of the Musandam peninsula, with fjord like inlets.",["Take a dhow cruise in the fjords","See the Khasab Fort","Swim with dolphins"],[26.18,56.25]],
+["Khasab","Khasab","KHS","Musandam",0,"c","The main town of the Musandam peninsula, with fjord like inlets.",["Take a dhow cruise in the fjords","See the Khasab Fort","Swim with dolphins"],[26.18,56.25]],
 ["Bahla,_Oman","Bahla","MCT","Ad Dakhiliyah",0,"c","A walled oasis town with a UNESCO listed mud fort and pottery.",["See Bahla Fort","Visit the pottery workshops","Walk the old town walls"],[22.97,57.3]],
 ["Jabrin_Castle","Jabreen Castle","MCT","Ad Dakhiliyah",0,"s","A 17th century fortified palace with painted ceilings.",["See the painted ceilings","Climb the towers","Visit the date store rooms"],[22.89,57.33]],
 ["Misfat_Al_Abriyyin","Misfat Al Abriyyin","MCT","Ad Dakhiliyah",0,"c","A mountain village of stone houses and falaj water channels.",["Walk the falaj channels","See the old stone houses","Take a village guided tour"],[23.1,57.5]],
 ["Rustaq","Rustaq","MCT","Al Batinah",0,"c","A town with a large fort and hot springs at the foot of the Hajar.",["See Rustaq Fort","Bathe at Al Kasfa hot spring","Visit Wadi Bani Auf"],[23.39,57.42]],
 ["Ras_al_Jinz","Ras Al Jinz","MCT","Ash Sharqiyah",0,"s","A cape that is one of the main turtle nesting beaches on the Indian Ocean.",["Join a night turtle tour","See hatchlings in season","Visit the visitor centre"],[22.49,59.82]],
 ["Wadi_Bani_Khalid","Wadi Bani Khalid","MCT","Ash Sharqiyah",0,"s","A wadi with clear green pools and palms, near the edge of the Wahiba Sands.",["Swim in the pools","Walk to Moqal Cave","Have a picnic under the palms"],[22.65,59.12]],
-["Duqm","Duqm","DQM","Al Wusta",0,"c","A coastal town in the centre with rock formations and long empty beaches.",["Visit the Duqm rock garden","See the Ras Madrakah beaches","Look for flamingos"],[19.66,57.7]],
-["Sohar","Sohar","OHS","Al Batinah",0,"c","A northern port town with a fort, long coast and a link to Sinbad legends.",["Visit Sohar Fort","Walk the corniche","Browse the Friday market"],[24.35,56.71]]
+["Duqm","Duqm","MCT","Al Wusta",0,"c","A coastal town in the centre with rock formations and long empty beaches.",["Visit the Duqm rock garden","See the Ras Madrakah beaches","Look for flamingos"],[19.66,57.7]],
+["Sohar","Sohar","MCT","Al Batinah",0,"c","A northern port town with a fort, long coast and a link to Sinbad legends.",["Visit Sohar Fort","Walk the corniche","Browse the Friday market"],[24.35,56.71]]
 ]
 }

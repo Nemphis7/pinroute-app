@@ -79,6 +79,8 @@ const BIG_ISLANDS = [
   // La Digue, the Aland islands, Sal, Santiago (Cape Verde), Jeju and Bohol
   [-4.39, 55.815, -4.335, 55.86], [59.95, 19.5, 60.45, 20.35], [16.55, -23.05, 16.9, -22.85], [14.85, -23.85, 15.4, -23.4], [33.15, 126.1, 33.6, 127.0],
   [9.55, 123.75, 10.2, 124.6],
+  // Chiloe and Vancouver Island
+  [-43.5, -74.5, -41.8, -73.35], [48.3, -128.5, 50.9, -123.25],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
 // islands, La Maddalena, Mull, Islay, Arran, the Isle of Man, the Isle of Wight, the French coast, Nosy Be, Green and Orchid
@@ -91,6 +93,8 @@ const BOAT_ONLY = [
   // The Aran Islands, Skellig Michael, Curieuse, Sainte Marie, Nosy Iranja and the Derawan islands
   [53.03, -9.85, 53.17, -9.5], [51.75, -10.57, 51.79, -10.5], [-4.295, 55.705, -4.265, 55.745], [-17.15, 49.78, -16.68, 50.05], [-13.65, 47.75, -13.55, 47.9],
   [2.0, 118.15, 2.45, 118.75],
+  // Cayo Largo and Stewart Island
+  [21.5, -81.7, 21.72, -81.3], [-47.35, 167.3, -46.65, 168.35],
 ];
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 export const onBigIsland = (p) => bigIsland(p) >= 0;
