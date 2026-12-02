@@ -6,7 +6,7 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Plane, Ship, Car, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
+import { Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural, travellers } from './dom.js';
@@ -48,8 +48,10 @@ const rides = {};          // ground leg key → { state, sites, error }: where 
 
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
-const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, flight: Plane };
-const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', flight: 'Small plane' };
+const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
+// Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
+const noBooking = (l) => !!l.selfDrive || ['drive', 'walk'].includes(l.chosen?.ride);
+const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
 const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 const legByKey = (k) => V.legs.find((l) => l.key === k);
@@ -259,7 +261,7 @@ const groundNoun = (tr) => {
   return listed(kinds.map((k) => word[k][1]));
 };
 function tally() {
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !l.selfDrive), car = V.legs.filter((l) => l.selfDrive);
+  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
   const parts = [];
   if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
   if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ${groundNoun(tr)} booked`);
@@ -281,7 +283,7 @@ function tripWhen() {
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || l.selfDrive));
+const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || noBooking(l)));
 // What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
 // A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
@@ -293,7 +295,7 @@ function progress() {
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !l.selfDrive);
+  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
   const chip = (ic, a, b, label) => h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` }));
   const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
   return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
@@ -715,6 +717,7 @@ function stopRow(x) {
 
 function legState(l) {
   if (l.booked) return { text: 'Booked', tone: 'done' };
+  if (l.mode !== 'flight' && noBooking(l) && l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
@@ -1134,14 +1137,15 @@ function transferBlock(l) {
   return [
     !c && l.stale ? staleRide(l) : null,
     c ? rideTicket(l, c) : null,
+    c && noBooking(l) ? h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove')) : null,
     l.booked && l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
-    legBooking(l),
-    c ? h('div', { class: 'acts' },
+    noBooking(l) ? null : legBooking(l),
+    c && !noBooking(l) ? h('div', { class: 'acts' },
       c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
       bookedButton(l),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove')) : null,
     list.length ? h('section', { class: 'block rides' },
-      h('div', { class: 'block-head' }, h('h3', { text: `Ways to get there (${list.length})` }), h('span', { class: 'small', text: `Usual times and prices; check them on ${list[0].book?.site || 'the booking site'} for ${day(l.date)}` })),
+      h('div', { class: 'block-head' }, h('h3', { text: `Ways to get there (${list.length})` }), h('span', { class: 'small', text: `Usual times and prices; ${list.some((o) => o.book) ? `check them on ${list.find((o) => o.book).book.site} for ${day(l.date)}` : 'nothing to book'}` })),
       h('ul', { class: 'picks' }, list.map((o, i) => rideCard(l, o, i)))) : null,
     waiting[key] ? skeleton(`Claude is working out the ferries, buses and trains from ${l.fromName} to ${l.toName}`, 2) : null,
     answerBlock(key, { poll: refresh }),
@@ -1172,7 +1176,7 @@ const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: 
 
 const mins = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 function rideCard(l, o, i) {
-  const price = o.price != null ? `${money(o.price, o.currency)}${o.per_person === false ? '' : ' each'}` : null;
+  const price = o.price != null ? (o.mode === 'drive' ? `about ${money(o.price, o.currency)} fuel and tolls` : `${money(o.price, o.currency)}${o.per_person === false ? '' : ' each'}`) : null;
   const picked = l.chosen && l.chosen.summary && o.operator && l.chosen.summary.includes(o.operator) && (!o.depart || l.chosen.summary.includes(o.depart));
   return h('li', { class: `pick ride${picked ? ' on' : ''}`, style: `animation-delay:${i * 50}ms` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(RIDE[o.mode] || Car)),
@@ -1191,8 +1195,8 @@ function rideTicket(l, c) {
   return h('div', { class: 'ticket ride-ticket' },
     h('div', { class: 'tmain' },
       h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(legIcon(l))), m ? `${m[1]} → ${m[2]}` : parts[0] || c.summary),
-      h('p', { class: 'small', text: [...(m ? parts : parts.slice(1)), c.source ? `book on ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
-    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: `usual, for ${V.trip.adults}` })) : null);
+      h('p', { class: 'small', text: [...(m ? parts : parts.slice(1)), c.source && !noBooking(l) ? `book on ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
+    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'fuel and tolls, about' : noBooking(l) ? 'about' : `usual, for ${V.trip.adults}` })) : null);
 }
 
 // Where to book, from Got a Plan's own search: straight away, without Claude

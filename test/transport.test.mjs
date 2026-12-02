@@ -119,3 +119,22 @@ test('a small plane can be a ride on a ground leg, such as a safari fly-in', asy
   assert.equal(r.isError, undefined, r.content[0].text);
   assert.match(r.content[0].text, /Small plane/);
 });
+
+test('driving your own car or walking has nothing to book: no booking site, link or source comes with it', async () => {
+  const r0 = await call('create_trip', THAILAND_TRIP);
+  const t = r0.structuredContent.trip, leg = r0.structuredContent.legs.find((l) => l.mode === 'ferry');
+  const r = await call('save_transport_options', { trip_id: t.id, leg_key: leg.key, options: [
+    { mode: 'drive', operator: 'Own car', depart: '08:00', arrive: '13:30', price: 75, currency: 'eur', per_person: false },
+    { mode: 'walk' }, { mode: 'ferry', operator: 'Opal Marine', price: 20, currency: 'THB' }] });
+  assert.equal(r.isError, undefined, r.content[0].text);
+  const opts = r.structuredContent.legs.find((l) => l.key === leg.key).rides;
+  assert.equal(opts[0].book, undefined);
+  assert.equal(opts[1].book, undefined);
+  assert.ok(opts[2].book?.url, 'a ferry still has its booking search');
+  const c = await call('choose_transport', { trip_id: t.id, leg_key: leg.key, option: 0 });
+  const chosen = c.structuredContent.legs.find((l) => l.key === leg.key).chosen;
+  assert.equal(chosen.ride, 'drive');
+  assert.equal(chosen.link, null);
+  assert.equal(chosen.source, null);
+  assert.doesNotMatch(c.content[0].text, /book on/i);
+});
