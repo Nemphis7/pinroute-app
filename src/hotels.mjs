@@ -93,6 +93,18 @@ export function partnerUrl(url, env = process.env) {
   return /^\d+$/.test(aid) ? `${url}&aid=${aid}&label=pinroute` : url;
 }
 
+// A hotel page saved from a Booking.com search or connector gets the partner tag too, so booking it there still counts
+export function tagHotelLink(link, env = process.env) {
+  if (!link || !linksOn(env)) return link || null;
+  let u;
+  try { u = new URL(link); } catch { return link; }
+  if (!/(^|\.)booking\.com$/i.test(u.hostname)) return link;
+  if (template(env)) return partnerUrl(link, env);
+  u.searchParams.set('aid', String(env.BOOKING_AID).trim());
+  u.searchParams.set('label', 'pinroute');
+  return u.toString();
+}
+
 export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
 const stayPlace = (key) => String(key).split('|')[1];
 
@@ -113,7 +125,7 @@ export function stays(trip, env = process.env) {
   }
   return rows.map((s) => {
     const key = stayKey(s);
-    const chosen = saved[key] || null;
+    const chosen = saved[key] ? { ...saved[key], link: tagHotelLink(saved[key].link, env) } : null;
     const oldKey = chosen ? null : taken.get(key), old = oldKey && [oldKey, saved[oldKey]];
     const prefs = prefsFor(trip, s.place), own = !!trip.placePrefs?.[s.place];
     const link = partnerUrl(searchUrl({ place: placeQuery(s), checkin: s.arrive, checkout: s.depart, adults: trip.adults, children: trip.children, rooms: trip.rooms || 1, prefs }), env);
