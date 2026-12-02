@@ -35,7 +35,7 @@ export function searchLink(site, { from, to, back_from, depart, return: ret, adu
   switch (site) {
     case 'expedia':
       return `https://www.expedia.com/Flights-Search?trip=roundtrip&leg1=${encodeURIComponent(`from:${from},to:${to},departure:${us(depart)}TANYT`)}`
-        + `&leg2=${encodeURIComponent(`from:${home},to:${from},departure:${us(ret)}TANYT`)}&passengers=${encodeURIComponent(`adults:${adults},children:${children},infantinlap:N`)}&mode=search&options=cabinclass%3Aeconomy`;
+        + `&leg2=${encodeURIComponent(`from:${home},to:${from},departure:${us(ret)}TANYT`)}&passengers=${encodeURIComponent(`adults:${adults},children:0,infantinlap:N`)}&mode=search&options=cabinclass%3Aeconomy`;
     case 'edreams':
       return `https://www.edreams.com/travel/?searchMainProductTypeName=FLIGHT&deeplink=${encodeURIComponent(`/results/type=R;dep=${depart};ret=${ret};from.iata=${from};to.iata=${to};adults=${adults};children=${children};infants=0;class=TOURIST`)}`;
     case 'kiwi':

@@ -89,6 +89,8 @@ export function searchUrl({ from, to, depart, ret, adults = 1 }) {
 // starts at home. A one-way search can be a hop abroad, so it stays in euros.
 export const searchCurrency = (from, ret) => (ret ? draftCurrency({}, airport(from)?.country) : 'EUR');
 export function tripSearchUrl({ from, to, depart, ret, adults = 1, children = 0, infants = 0, currency = searchCurrency(from, ret) }) {
+  // Seats are at most 9; a lap infant needs an adult, so the rest of the babies count as children
+  adults = Math.max(1, Math.min(9, adults)); infants = Math.min(infants, adults); children = Math.min(children + (arguments[0].infants || 0) - infants, 9 - adults);
   const q = new URLSearchParams({ dcity: from.toLowerCase(), acity: to.toLowerCase(), ddate: depart });
   if (ret) q.set('rdate', ret);
   q.set('triptype', ret ? 'rt' : 'ow'); q.set('class', 'y'); q.set('quantity', String(Math.max(1, Math.min(9, adults))));

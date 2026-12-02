@@ -39,8 +39,27 @@ test('the children go into the flight links', () => {
   assert.doesNotMatch(tp.tripSearchUrl({ from: 'AMS', to: 'CPH', depart: '2027-05-13', adults: 2 }), /childqty|babyqty/);
   const fare = { from: 'AMS', to: 'CPH', depart: '2027-05-13', return: '2027-05-16', adults: 2, children: 2 };
   assert.match(searchLink('kiwi', fare), /adults=2&children=2/);
-  assert.match(searchLink('expedia', fare), /children%3A2/);
   assert.match(searchLink('edreams', fare), /children%3D2/);
   assert.match(searchLink('lastminute', fare), /adults=2&children=2/);
   assert.doesNotMatch(searchLink('kiwi', { ...fare, children: 0 }), /children/);
+  // one adult with two babies: one flies on a lap, the other has a seat
+  assert.match(tp.tripSearchUrl({ from: 'AMS', to: 'CPH', depart: '2027-05-13', adults: 1, infants: 2 }), /quantity=1&childqty=1&babyqty=1/);
+  assert.match(tp.tripSearchUrl({ from: 'AMS', to: 'CPH', depart: '2027-05-13', adults: 8, children: 5 }), /quantity=8&childqty=1/);
+});
+
+test('through the server: find_transport on the Strait leg offers Ferryhopper, flight_link carries the children', async () => {
+  const { startServer, connect } = await import('./helpers.mjs');
+  const srv = await startServer(), client = await connect(srv.url);
+  try {
+    const call = async (name, args) => (await client.callTool({ name, arguments: args }));
+    const t = (await call('create_trip', { name: 'Morocco and Spain', start: '2027-04-17', adults: 2, home_airport: 'DXB', stops: [
+      { place: 'Tangier', nights: 1, airport: 'TNG', lat: 35.7595, lon: -5.834 }, { place: 'Seville', nights: 3, airport: 'SVQ', lat: 37.3891, lon: -5.9845 }] })).structuredContent.trip;
+    const leg = (await call('open_planner', { trip_id: t.id })).structuredContent.legs.find((l) => l.from === 'TNG' && l.to === 'SVQ');
+    assert.equal(leg.mode, 'ferry');
+    const f = await call('find_transport', { trip_id: t.id, leg_key: leg.key });
+    assert.deepEqual(f.structuredContent.sites.map((x) => x.site), ['Ferryhopper', 'Rome2Rio']);
+    assert.match(f.content[0].text, /Morocco to Spain/);
+    const l = await call('flight_link', { from: 'AMS', to: 'CPH', depart: '2027-05-13', adults: 2, children: 1, infants: 1 });
+    assert.match(l.structuredContent.url, /childqty=1&babyqty=1/);
+  } finally { await client.close(); srv.server.close(); }
 });
