@@ -40,6 +40,9 @@ test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia n
   // Cayo Largo, Stewart Island and Vancouver Island are boat trips; Chiloe, Key West, Flores and the PEI bridge are driven
   for (const [a, b] of [[at(23.14, -82.36), at(21.62, -81.57, true)], [at(-45.03, 168.66), at(-46.9, 168.1, true)], [at(49.28, -123.12), at(48.43, -123.37, true)], [at(-41.47, -72.94), at(-42.47, -73.76, true)]]) assert.equal(hopMode(a, b, km(a, b)), 'ferry', JSON.stringify(b));
   for (const [a, b] of [[at(-42.47, -73.76, true), at(-42.6, -73.8, true)], [at(48.43, -123.37, true), at(49.15, -125.9, true)], [at(25.77, -80.19), at(24.56, -81.78)], [at(16.93, -89.89), at(17.22, -89.62)]]) assert.equal(hopMode(a, b, km(a, b)), 'road', JSON.stringify(b));
+  // Small islands off a bigger one are boat trips; two stops on Tobago, Eleuthera or Lombok are driven
+  for (const [x, y] of [[at(-6.97, 110.42), at(-5.8, 110.45, true)], [at(25.0, -76.2), at(25.5, -76.64, true)], [at(-8.58, 116.1), at(-8.35, 116.03, true)], [at(-6.17, 39.2), at(-6.28, 39.17, true)]]) assert.equal(hopMode(x, y, km(x, y)), 'ferry', JSON.stringify(y));
+  for (const [x, y] of [[at(11.15, -60.8, true), at(11.3, -60.55, true)], [at(58.25, 22.5, true), at(58.38, 22.0, true)], [at(-8.5, 119.88, true), at(-8.7, 121.0, true)]]) assert.equal(hopMode(x, y, km(x, y)), 'road', JSON.stringify(y));
   assert.equal(hopMode({ lat: -33.87, lon: 151.2, iata: 'SYD' }, { lat: -25.34, lon: 131.04, iata: 'AYQ' }, 2500), 'flight');
   assert.equal(hopMode({ lat: -0.12, lon: -78.5, iata: 'UIO' }, { lat: -0.74, lon: -90.3, iata: 'GPS', island: true }, 1339), 'flight');
   assert.equal(hopMode({ lat: 16.6, lon: -22.91, iata: 'SID', island: true }, { lat: 14.93, lon: -23.51, iata: 'RAI', island: true }, 196), 'ferry');

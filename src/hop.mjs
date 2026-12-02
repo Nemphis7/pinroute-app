@@ -81,6 +81,10 @@ const BIG_ISLANDS = [
   [9.55, 123.75, 10.2, 124.6],
   // Chiloe and Vancouver Island
   [-43.5, -74.5, -41.8, -73.35], [48.3, -128.5, 50.9, -123.25],
+  // Tobago, Grand Bahama, Eleuthera, Saaremaa with Muhu, Hiiumaa, Santo Antao, Sao Vicente, Fogo, Lombok, Flores, Vanua Levu, Boa Vista
+  [11.1, -60.9, 11.4, -60.45], [26.45, -79.0, 26.8, -77.85], [24.6, -76.9, 25.6, -76.1], [57.9, 21.7, 58.7, 23.4], [58.72, 22.0, 59.1, 23.1],
+  [16.93, -25.4, 17.25, -24.95], [16.75, -25.12, 16.92, -24.85], [14.8, -24.55, 15.05, -24.25], [-8.96, 115.8, -8.2, 116.75],
+  [-9.0, 119.75, -8.05, 123.0], [-17.05, 178.4, -16.1, 179.8], [15.95, -23.0, 16.25, -22.65],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
 // islands, La Maddalena, Mull, Islay, Arran, the Isle of Man, the Isle of Wight, the French coast, Nosy Be, Green and Orchid
@@ -95,6 +99,10 @@ const BOAT_ONLY = [
   [2.0, 118.15, 2.45, 118.75],
   // Cayo Largo and Stewart Island
   [21.5, -81.7, 21.72, -81.3], [-47.35, 167.3, -46.65, 168.35],
+  // Harbour Island, Karimunjawa, Grimsey, Chumbe, Mnemba, Sainte Anne, Cousin, Xiaoliuqiu, Isla de la Juventud, Bruny and the Gili islands
+  [25.485, -76.66, 25.53, -76.62], [-5.95, 110.3, -5.7, 110.6], [66.5, -18.1, 66.6, -17.9], [-6.3, 39.15, -6.26, 39.19], [-5.84, 39.36, -5.8, 39.4],
+  [-4.63, 55.48, -4.59, 55.53], [-4.345, 55.65, -4.32, 55.67], [22.31, 120.34, 22.37, 120.4], [21.4, -83.2, 21.95, -82.5], [-43.52, 147.28, -43.1, 147.46],
+  [-8.4, 116.0, -8.3, 116.1],
 ];
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 export const onBigIsland = (p) => bigIsland(p) >= 0;

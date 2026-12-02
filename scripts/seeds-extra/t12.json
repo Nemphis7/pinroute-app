@@ -1,5 +1,5 @@
 {
-"EG":[
+"EG": [
 ["Port_Said","Port Said","PSD","Port Said",0,"c","A Suez Canal port city with colonial balconies and a lively waterfront at the canal mouth.",["Watch ships enter the canal","Walk the colonial-era Port Fouad streets","Eat fresh fish at the harbour"],[31.26,32.3]],
 ["Taba,_Egypt","Taba","TCP","South Sinai",0,"c","A quiet Red Sea border town on the Gulf of Aqaba with clear water and mountain views.",["Snorkel the reefs","Visit Pharaoh's Island fortress","Hike in the nearby canyons"],[29.49,34.89]],
 ["El_Gouna","El Gouna","HRG","Red Sea",0,"c","A canal-laced resort town north of Hurghada known for kitesurfing and relaxed beach days.",["Kitesurf at the lagoon","Dive the nearby reefs","Wander the marina and old town"],[27.4,33.68]],
@@ -12,7 +12,7 @@
 ["Nuweiba","Nuweiba","SSH","South Sinai",0,"c","A relaxed Sinai beach town on the Gulf of Aqaba with Bedouin camps and good snorkelling.",["Stay at a Bedouin beach camp","Snorkel off the coast","Hike to Coloured Canyon"],[28.98,34.66]],
 ["Ain_Sokhna","Ain Sokhna","CAI","Suez",0,"c","A Red Sea resort strip close to Cairo with beaches, diving and desert mountains behind.",["Spend a day at the beach","Dive the Gulf of Suez","Visit Saint Anthony's Monastery"],[29.6,32.35]]
 ],
-"MA":[
+"MA": [
 ["Safi,_Morocco","Safi","ESU","Marrakesh-Safi",0,"c","A working Atlantic port known for its pottery quarter and Portuguese sea castle.",["Browse the pottery quarter","Visit the Dar el Bahar castle","Eat grilled sardines"],[32.3,-9.24]],
 ["Oualidia","Oualidia","CMN","Casablanca-Settat",0,"c","A small lagoon town famed for oysters, calm water and flamingos in season.",["Eat oysters by the lagoon","Take a boat on the lagoon","Walk the beach"],[32.73,-9.04]],
 ["Azrou","Azrou","FEZ","Fes-Meknes",0,"c","A Middle Atlas Amazigh town with cedar forests and wild Barbary macaques nearby.",["See macaques in the cedar forest","Visit the craft cooperative","Hike to Lake Aguelmame"],[33.43,-5.22]],
@@ -28,7 +28,7 @@
 ["Tinghir","Tinghir","OZZ","Draa-Tafilalet",0,"c","An oasis town beside a palm valley and the base for Todra Gorge trips.",["Walk the palm grove","Visit the old kasbah","Drive to Todra Gorge"],[31.52,-5.53]],
 ["Dakhla,_Western_Sahara","Dakhla",null,"Dakhla-Oued Ed-Dahab",0,"c","A long lagoon peninsula in the far south famed for kitesurfing and desert meeting ocean.",["Kitesurf in the lagoon","Visit the Dune Blanche","Try oysters from local farms"],[23.68,-15.96]]
 ],
-"TN":[
+"TN": [
 ["Kelibia","Kelibia","NBE","Nabeul",0,"c","A Cap Bon fishing town with a Byzantine hilltop fort and white sand beaches.",["Climb the fortress","Swim at the beach","Taste Muscat wine"],[36.85,11.09]],
 ["El_Haouaria","El Haouaria","TUN","Nabeul",0,"c","A cape-end town known for falconry, sea caves and bird migration.",["See the falconry festival","Explore the Roman caves","Watch birds at Cap Bon"],[37.05,11]],
 ["Zaghouan","Zaghouan","TUN","Zaghouan",0,"c","A hill town with a Roman water temple that once fed ancient Carthage.",["Visit the Water Temple","Hike Jebel Zaghouan","Walk the old town"],[36.4,10.14]],
@@ -45,11 +45,11 @@
 ["Port_El_Kantaoui","Port El Kantaoui","NBE","Sousse",0,"c","A purpose-built marina resort north of Sousse with beaches and a golf course.",["Walk the marina","Play golf","Take a boat trip"],[35.89,10.6]],
 ["Aïn_Draham","Ain Draham","TBJ","Jendouba",0,"c","A cork-oak forest hill town in the north with cool air and walking trails.",["Hike the cork forest","Stay in a mountain lodge","Visit the Friday market"],[36.78,8.69]]
 ],
-"KE":[
+"KE": [
 ["Mount_Elgon","Mount Elgon","EDL","Western",0,"s","An extinct volcano on the Uganda border with caves where elephants come to mine salt.",["Hike to the caves","Walk the crater rim","Spot forest birds"],[1.13,34.55]],
 ["Lake_Baringo","Lake Baringo","EDL","Baringo",0,"s","A freshwater Rift lake with hippos, crocodiles and over 400 bird species.",["Take a boat to see hippos","Go birdwatching at dawn","Visit the Njemps people"],[0.6,36.07]],
 ["Lake_Elementaita","Lake Elementaita","NBO","Nakuru",0,"s","A shallow soda lake with flamingos and pelicans beneath a volcanic ridge.",["Spot flamingos and pelicans","Walk the shore","Stay at a lakeside lodge"],[-0.45,36.25]],
-["Ol_Pejeta_Conservancy","Ol Pejeta","NBO","Laikipia",0,"s","A conservancy with the last northern white rhinos and a chimpanzee sanctuary.",["See the northern white rhinos","Visit the chimp sanctuary","Do a night drive"],[0.0,36.9]],
+["Ol_Pejeta_Conservancy","Ol Pejeta","NBO","Laikipia",0,"s","A conservancy with the last northern white rhinos and a chimpanzee sanctuary.",["See the northern white rhinos","Visit the chimp sanctuary","Do a night drive"],[0,36.9]],
 ["Lewa_Wildlife_Conservancy","Lewa","NBO","Meru",0,"s","A private conservancy with black and white rhino, Grevy's zebra and walking safaris.",["Track rhino on foot","See Grevy's zebra","Go on a game drive"],[0.2,37.42]],
 ["Meru_National_Park","Meru National Park","NBO","Meru",0,"s","A quiet park of rivers and open plains known for rhino, elephants and few visitors.",["Drive the river tracks","See white rhino","Spot reticulated giraffe"],[0.2,38.2]],
 ["Kericho","Kericho","KIS","Kericho",0,"c","A highland town surrounded by rolling tea estates in cool, green country.",["Tour a tea estate","Walk the tea hills","Visit the Kericho market"],[-0.37,35.28]],
@@ -63,14 +63,14 @@
 ["Karen_Blixen_Museum","Karen Blixen Museum","NBO","Nairobi",0,"s","The farmhouse of the Out of Africa author, set in gardens beneath the Ngong Hills.",["Tour the farmhouse","Walk the gardens","See the Ngong Hills view"],[-1.35,36.72]],
 ["Lake_Turkana","Lake Turkana",null,"Turkana",0,"s","A vast jade-coloured desert lake in the far north, with remote tribal communities.",["Visit a Turkana village","See crocodiles","Explore the volcanic islands"],[3.5,36]]
 ],
-"TZ":[
+"TZ": [
 ["Ruaha_National_Park","Ruaha",null,"Iringa",0,"s","A big, wild park of baobabs and rocky hills with many lions and elephants.",["Go on a game drive","Spot greater kudu","Walk with a guide"],[-7.6,34.9]],
 ["Mahale_Mountains_National_Park","Mahale Mountains",null,"Kigoma",0,"s","A remote lakeside park where wild chimpanzees are tracked on foot.",["Track chimpanzees","Swim in Lake Tanganyika","Hike Mount Nkungwe"],[-6.1,29.8]],
 ["Gombe_Stream_National_Park","Gombe",null,"Kigoma",0,"s","The small forested reserve where Jane Goodall began her chimpanzee research.",["Track chimpanzees","Hike to the waterfall","Swim from the beach"],[-4.67,29.63]],
 ["Kigoma","Kigoma",null,"Kigoma",0,"c","A lakeside town on Lake Tanganyika and base for chimpanzee parks.",["Take a lake boat","Visit Ujiji","Watch sunset on the lake"],[-4.88,29.63]],
 ["Katavi_National_Park","Katavi",null,"Katavi",0,"s","A remote park with huge buffalo herds and hippos packed into drying pools.",["See hippo pools","Watch buffalo herds","Walk on a guided safari"],[-6.9,31.2]],
 ["Iringa","Iringa",null,"Iringa",0,"c","A hill town in the southern highlands with colonial buildings and Gangilonga rock.",["Climb Gangilonga rock","Visit Isimila Stone Age site","Shop for crafts"],[-7.77,35.7]],
-["Mbeya","Mbeya",null,"Mbeya",0,"c","A highland city and base for crater lakes, Lake Nyasa and volcanic peaks.",["Hike Mbeya Peak","See Lake Ngozi crater","Visit the Kitulo plateau"],[-8.9,33.45]],
+["Mbeya","Mbeya","MBI","Mbeya",0,"c","A highland city and base for crater lakes, Lake Nyasa and volcanic peaks.",["Hike Mbeya Peak","See Lake Ngozi crater","Visit the Kitulo plateau"],[-8.9,33.45]],
 ["Tanga","Tanga","ZNZ","Tanga",0,"c","A sleepy coastal city with colonial ruins and access to caves and beaches.",["See the Amboni Caves","Walk the old port","Swim at the beach"],[-5.07,39.1]],
 ["Pangani","Pangani","ZNZ","Tanga",0,"c","A quiet Swahili coastal town with old trading buildings on the river mouth.",["Walk the old town","Take a dhow trip","Stay at a beach lodge"],[-5.43,38.97]],
 ["Saadani_National_Park","Saadani","DAR","Tanga",0,"s","A park where savannah meets the Indian Ocean, with wildlife near the beach.",["Take a safari by boat","See wildlife on the beach","Watch turtles"],[-6.1,38.8]],

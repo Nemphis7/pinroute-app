@@ -13,7 +13,7 @@
 ["Mértola","Mértola","FAO","Alentejo",0,"c","Quiet hill town above the Guadiana with Moorish roots and a castle.",["Climb the castle keep","Visit the Islamic Art museum","Take a river cruise"],[37.64,-7.66]],
 ["Cabo_da_Roca","Cabo da Roca","LIS","Lisbon",0,"s","Windswept cliffs at the westernmost point of mainland Europe.",["Stand at the lighthouse marker","Walk the clifftop trail","Collect a certificate at the kiosk"],[38.78,-9.5]],
 ["Peniche","Peniche","LIS","Leiria",0,"c","Fishing town and surf base with a fortress and boats to the Berlengas.",["Surf at Supertubos","Visit the Peniche fortress","Take a boat to Berlenga Grande"],[39.36,-9.38]],
-["Pico_Island","Pico Island","PDL","Azores",1,"s","Azores island with Portugal's highest peak and black vineyards of UNESCO fame.",["Climb Mount Pico","Walk the vineyard lava walls","Go whale watching"],[38.47,-28.33]]
+["Pico_Island","Pico Island","PIX","Azores",1,"s","Azores island with Portugal's highest peak and black vineyards of UNESCO fame.",["Climb Mount Pico","Walk the vineyard lava walls","Go whale watching"],[38.47,-28.33]]
 ],
 "ES": [
 ["Burgos","Burgos","SDR","Castile and León",0,"c","Castilian city with a Gothic cathedral and a stop on the Camino.",["See the cathedral","Walk up to the castle","Try morcilla and roast lamb"],[42.34,-3.7]],
@@ -26,7 +26,7 @@
 ["Cabo_de_Gata-Níjar_Natural_Park","Cabo de Gata","LEI","Andalusia",0,"s","Dry volcanic coast with coves, white villages and clear water.",["Swim at Playa de los Genoveses","Hike to Mesa Roldán","Snorkel at San José"],[36.8,-2.15]],
 ["Ordesa_y_Monte_Perdido_National_Park","Ordesa","ZAZ","Aragon",0,"s","Pyrenean park of deep canyons, waterfalls and limestone walls.",["Walk the Cola de Caballo trail","Hike the Cañón de Añisclo","Look for ibex"],[42.65,0.05]],
 ["Santillana_del_Mar","Santillana del Mar","SDR","Cantabria",0,"c","Well-kept medieval village of stone houses near the Altamira caves.",["Walk the cobbled streets","See the collegiate church","Visit the Altamira museum"],[43.39,-4.11]],
-["Serra_de_Tramuntana","Serra de Tramuntana","PMI","Mallorca",0,"s","Mountain range on Mallorca's west coast with terraced villages and coastal roads.",["Hike the Torrent de Pareis","Visit Valldemossa","Drive to Sa Calobra"],[39.75,2.75]],
+["Serra_de_Tramuntana","Serra de Tramuntana","PMI","Mallorca",1,"s","Mountain range on Mallorca's west coast with terraced villages and coastal roads.",["Hike the Torrent de Pareis","Visit Valldemossa","Drive to Sa Calobra"],[39.75,2.75]],
 ["La_Palma","La Palma","SPC","Canary Islands",1,"s","Green Canary island with a huge volcanic crater and very dark skies.",["Hike Caldera de Taburiente","Stargaze at Roque de los Muchachos","See Cumbre Vieja volcano trails"],[28.7,-17.87]],
 ["Formentera","Formentera","IBZ","Balearic Islands",1,"s","Small island of white sand and clear water, reached by ferry from Ibiza.",["Swim at Ses Illetes","Cycle to Cap de Barbaria lighthouse","Walk the salt flats"],[38.7,1.45]]
 ],
@@ -42,7 +42,7 @@
 ["Arles","Arles","MRS","Provence",0,"c","Roman town of an amphitheatre and the places Van Gogh painted.",["See the Roman arena","Visit the Alyscamps","Follow Van Gogh sites"],[43.68,4.63]],
 ["Saint-Tropez","Saint-Tropez","TLN","Côte d'Azur",0,"c","Old fishing port turned Riviera resort with beaches nearby.",["Walk the old port","Swim at Pampelonne beach","Visit the Citadel"],[43.27,6.64]],
 ["Calanques_National_Park","Calanques","MRS","Provence",0,"s","Limestone inlets with turquoise water between Marseille and Cassis.",["Hike to Sormiou","Take a boat from Cassis","Swim at Sugiton"],[43.21,5.45]],
-["Calvi,_Haute-Corse","Calvi","CLY","Corsica",0,"c","Corsican port town with a citadel on the rock and a long beach.",["Walk the citadel","Swim at Calvi beach","Take the Balagne train"],[42.57,8.76]]
+["Calvi,_Haute-Corse","Calvi","CLY","Corsica",1,"c","Corsican port town with a citadel on the rock and a long beach.",["Walk the citadel","Swim at Calvi beach","Take the Balagne train"],[42.57,8.76]]
 ],
 "HR": [
 ["Rijeka","Rijeka","RJK","Kvarner",0,"c","Port city with a Habsburg centre and a hilltop castle above the bay.",["Walk the Korzo","Visit Trsat Castle","Eat at the fish market"],[45.33,14.44]],
