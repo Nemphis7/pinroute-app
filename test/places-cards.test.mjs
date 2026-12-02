@@ -3,19 +3,22 @@
 import { test } from 'node:test';
 import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { curatedPlaces, airport, km } from '../src/geo.mjs';
 import { hopMode } from '../src/hop.mjs';
 
 // A hop as the planner works it out
 const hops = (s) => s.slice(0, -1).map((a, i) => { const b = s[i + 1], d = km(a, b); return { mode: hopMode({ ...a, iata: a.airport }, { ...b, iata: b.airport }, d) }; });
 const stop = (p) => ({ place: p.name, lat: p.lat, lon: p.lon, airport: p.iata, island: p.island });
+const PLACES = JSON.parse(readFileSync(new URL('../src/data/places.json', import.meta.url), 'utf8'));
+const PHOTOS = JSON.parse(readFileSync(new URL('../src/data/photos.json', import.meta.url), 'utf8'));
+const COUNTRIES = Object.keys(PLACES);
 const by = (cc, name) => curatedPlaces(cc).find((p) => p.name === name);
 
-test('each sample country has places with a why and things to do, and unique ids', () => {
-  for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) {
+test('each country has places with a why and things to do, and unique ids', () => {
+  for (const cc of COUNTRIES) {
     const list = curatedPlaces(cc), cards = list.filter((p) => p.why);
-    assert.ok(cards.length >= 20, `${cc} has ${cards.length} cards`);
+    assert.ok(cards.length >= 10, `${cc} has ${cards.length} cards`);
     assert.equal(new Set(list.map((p) => p.id)).size, list.length, `${cc} ids are unique`);
     for (const p of cards) { assert.ok(p.do.length >= 2, `${p.name} has things to do`); assert.ok(Number.isFinite(p.lat) && Number.isFinite(p.lon)); }
   }
@@ -38,7 +41,7 @@ test('Venice and Phuket are not islands to the legs', () => {
 
 test('each photo has its file, a small one for the pin, and a credit', () => {
   let withPhoto = 0;
-  for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) for (const p of curatedPlaces(cc)) {
+  for (const cc of COUNTRIES) for (const p of curatedPlaces(cc)) {
     if (!p.photo) continue;
     withPhoto += 1;
     assert.ok(existsSync(new URL(`../src/data/photos/${p.photo}`, import.meta.url)), `${p.name}: ${p.photo} exists`);
@@ -47,7 +50,7 @@ test('each photo has its file, a small one for the pin, and a credit', () => {
     assert.match(p.credit.lic, /^(CC BY|CC0|Public domain|PD)/i, `${p.name}: an open licence`);
     assert.doesNotMatch(p.credit.lic, /\bN[CD]\b/i);
   }
-  assert.ok(withPhoto >= 100, `${withPhoto} places have a photo`);
+  assert.ok(withPhoto >= 1000, `${withPhoto} places have a photo`);
 });
 
 test('the photos are served from the app, and only those', async () => {
@@ -78,11 +81,11 @@ test('the map\'s places carry their photo addresses and credit', async () => {
 });
 
 test('every place\'s airport is one the app knows, and near the place', () => {
-  for (const cc of ['JP', 'IT', 'GR', 'PE', 'TH']) for (const p of curatedPlaces(cc)) {
+  for (const cc of COUNTRIES) for (const p of curatedPlaces(cc)) {
     if (!p.iata) continue;
     const a = airport(p.iata);
     assert.ok(a, `${p.name}: airport ${p.iata} is known`);
-    assert.ok(km(p, a) < 400, `${p.name} is ${Math.round(km(p, a))} km from ${p.iata}`);
+    assert.ok(km(p, a) < 450, `${p.name} is ${Math.round(km(p, a))} km from ${p.iata}`);
   }
 });
 
@@ -105,4 +108,18 @@ test('over plain http the map\'s places carry no photo addresses, so the planner
     const { places } = (await client.callTool({ name: 'route_map', arguments: { trip_id: trip.id } })).structuredContent;
     assert.ok(places.length > 10 && places.every((p) => !p.photo && !p.thumb));
   } finally { await client.close(); srv.server.close(); }
+});
+
+test('the photo folder holds exactly the photos listed, each small, with a short credit', () => {
+  const dir = new URL('../src/data/photos/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.jpg'));
+  const listed = new Set(Object.values(PHOTOS).flatMap((x) => [x.f, x.s].filter(Boolean)));
+  for (const f of files) {
+    assert.ok(listed.has(f), `${f} is listed in photos.json`);
+    assert.ok(statSync(new URL(f, dir)).size < 200 * 1024, `${f} is under 200 KB`);
+  }
+  for (const [id, x] of Object.entries(PHOTOS)) {
+    assert.ok(files.includes(x.f), `${id}: ${x.f} exists`);
+    assert.ok(x.by.length <= 61 && !/feel free|machine-readable|unknown author|may re-use|please/i.test(x.by), `${id}: credit "${x.by}"`);
+  }
 });

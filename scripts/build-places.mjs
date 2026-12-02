@@ -2,19 +2,25 @@
 // page, and one openly licensed photo (CC BY, CC BY-SA, CC0 or public domain) from Wikimedia Commons, with the photographer
 // and licence kept in src/data/photos.json so the card can credit them. Slow on purpose and resumable: every answer is
 // cached in .cache/places/, so a rerun only asks for what is missing. Run: node scripts/build-places.mjs [JP IT ...]
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { cleanCredit } from './credit.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// The seeds: scripts/place-seeds.json (the first five countries) and one file per region in scripts/seeds/
 const seeds = JSON.parse(readFileSync(join(root, 'scripts/place-seeds.json'), 'utf8'));
+const seedDir = join(root, 'scripts/seeds');
+if (existsSync(seedDir)) for (const f of readdirSync(seedDir).filter((n) => n.endsWith('.json')).sort()) Object.assign(seeds, JSON.parse(readFileSync(join(seedDir, f), 'utf8')));
 const placesFile = join(root, 'src/data/places.json');
 const photosFile = join(root, 'src/data/photos.json');
 const photoDir = join(root, 'src/data/photos');
 const cacheDir = join(root, '.cache/places');
 mkdirSync(photoDir, { recursive: true }); mkdirSync(cacheDir, { recursive: true });
 const UA = 'PinroutePhotoFetch/1.0 (open-licence place photos for a travel planner)';
-const GAP = 2500;
+const GAP = 1600;
+// Places whose Commons lead image is a collage, map or satellite shot: they keep the postcard
+const noPhoto = new Set(existsSync(join(root, 'scripts/no-photo.json')) ? JSON.parse(readFileSync(join(root, 'scripts/no-photo.json'), 'utf8')) : []);
 const only = process.argv.slice(2).map((s) => s.toUpperCase());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0;
@@ -62,7 +68,7 @@ async function photoFor(cc, id, title) {
     if (!buf || buf.length < 1000) { if (!suffix) return { sum, photo: null, why: 'download failed' }; continue; }
     writeFileSync(out, buf);
   }
-  const author = strip(em.Artist?.value).slice(0, 80) || strip(em.Credit?.value).slice(0, 80) || 'Wikimedia Commons';
+  const author = cleanCredit(strip(em.Artist?.value) || strip(em.Credit?.value));
   return { sum, photo: { f: `${id}.jpg`, s: existsSync(join(photoDir, `${id}-s.jpg`)) ? `${id}-s.jpg` : undefined, by: author, lic, src: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}` } };
 }
 
@@ -79,7 +85,7 @@ for (const cc of Object.keys(seeds)) {
     const id = idOf(cc, name);
     let r = { sum: null, photo: null };
     // Titles are tried in order until one has an openly licensed photo; coordinates come from the first page that has them
-    for (const title of [].concat(titles)) {
+    for (const title of noPhoto.has(id) ? [] : [].concat(titles)) {
       let x;
       try { x = await photoFor(cc, id, title); } catch (e) { console.log(`${cc} ${name}: ${e.message}`); continue; }
       if (!r.sum?.coordinates && x.sum) r.sum = x.sum;
