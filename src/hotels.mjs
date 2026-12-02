@@ -105,6 +105,9 @@ export function tagHotelLink(link, env = process.env) {
   return u.toString();
 }
 
+// The planner sends back the tagged link it was shown: the address saved before stays as it was
+export const keepRaw = (saved, incoming, env = process.env) => (saved && incoming && incoming === tagHotelLink(saved, env) ? saved : incoming || null);
+
 export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
 const stayPlace = (key) => String(key).split('|')[1];
 
@@ -239,7 +242,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (price != null && !currency) return fail('Give the currency with the price.');
     // A stay saved for the same place on other dates gives way to this one
     const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
-    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: link || null, source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
+    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: keepRaw(t.stays?.[stay_key]?.link, link, env), source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
     const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
     return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.`);
   }));
