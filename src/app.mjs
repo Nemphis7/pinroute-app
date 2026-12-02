@@ -295,7 +295,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     let at = 0;
     const points = {};
     for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); at += o.stops.length; }
-    return { w: m.w, h: m.h, land: m.land, points };
+    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points };
   }
   // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
   const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;
@@ -307,7 +307,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
