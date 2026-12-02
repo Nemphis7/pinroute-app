@@ -34,6 +34,9 @@ export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy
   const fits = (d) => out && !back && diffDays(out, d) >= win.minN && diffDays(out, d) <= win.maxN;
 
   const wd = (d) => (new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7;
+  // the cheapest day still open to pick, as a shortcut: the day to leave, or with that picked, the day to come back
+  const open = [...price].filter(([d]) => d >= first && !(out && !back && d <= out) && !back);
+  const top = open.length > (out ? 0 : 1) ? open.reduce((a, b) => (b[1] < a[1] ? b : a)) : null;
   const weekFrom = addDays(start, -wd(start)), weekTo = addDays(end, 6 - wd(end));
   const months = [];
   for (let m = `${start.slice(0, 7)}-01`; m <= end; m = addDays(`${m.slice(0, 7)}-28`, 4).slice(0, 7) + '-01') months.push(m);
@@ -67,6 +70,7 @@ export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy
     h('p', { class: 'small pc-hint', text: !out ? `Cheapest return per person by the day you leave${vals.length ? `, in ${cur}` : ''}. Green is cheap.`
       : !back ? `Now the day you come back. ${win.minN === win.maxN ? `${win.minN} nights` : `${win.minN}–${win.maxN} nights`} are tinted.`
         : `${diffDays(out, back)} nights. The fares below are for these dates.` }),
+    top ? h('button', { class: 'pc-cheap ghost', onclick: () => onPick(top[0]) }, `${out ? 'Cheapest day back' : 'Cheapest day to leave'}: ${day(top[0])}`, h('b', { text: ` ${money(top[1], cur)}` })) : null,
     h('div', { class: 'pc-week', 'aria-hidden': 'true' }, WEEK.map((w) => h('span', { text: w }))),
     h('div', { class: 'pc-months' }, months.map(month)),
     out && back ? h('button', { class: 'pc-go', disabled: busy, onclick: onSearch }, icon(Search), `Search ${day(out)} – ${day(back)} on every site`) : null);

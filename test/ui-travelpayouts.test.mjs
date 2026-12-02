@@ -55,8 +55,9 @@ test('a price calendar: the cheapest return under each day, pick out and back, a
   const priced = cal.locator('.pc-day:not(:disabled)').filter({ hasText: /\d\s*\d{2,}$/ });
   assert.ok(await priced.count() >= 5, 'a price under many departure days, not two or three dates');
   assert.ok(await cal.locator('.pc-day.low').count() >= 1, 'the cheap days in green');
-  await cal.locator('.pc-day.low').first().click();
+  await cal.locator('.pc-cheap', { hasText: 'Cheapest day to leave' }).click();     // the shortcut picks the cheapest day out
   await cal.locator('.pc-field.now', { hasText: 'Back' }).waitFor();
+  assert.ok(await cal.locator('.pc-day.sel.out').count() === 1, 'the cheapest day is the day out');
   assert.ok(await cal.locator('.pc-day.fit').count() >= 1, 'the nights that fit the trip are tinted');
   await cal.locator('.pc-day.fit').first().click();
   await cal.locator('.pc-day.sel.back').waitFor();

@@ -1783,6 +1783,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pc-field b { flex: 1; min-width: 0; font-size: 14px; font-weight: var(--medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc-field button.icon { width: 32px; min-height: 32px; padding: 8px; border-radius: 999px; }
 .pc-hint { margin: 0; }
+.pc-cheap { justify-content: center; min-height: 44px; color: var(--good); font-size: 14px; }
+.pc-cheap b { font-weight: var(--semibold); }
 .pc-week, .pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .pc-week { position: sticky; top: 0; z-index: 1; padding: 4px 0; background: var(--paper); border-bottom: 1px solid var(--line); }
 .pc-week span { text-align: center; font-size: 12px; color: var(--ink-3); }
