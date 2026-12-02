@@ -17,7 +17,7 @@
 ["Cingjing_Farm","Cingjing Farm","RMQ","Nantou",0,"s","A highland farm with sheep paddocks, green meadows and mountain views.",["Walk the Green Grass Meadow","Cross the Skywalk","Watch sheep at the shepherd show"],[24.05,121.16]],
 ["Hehuanshan","Hehuanshan","RMQ","Nantou",0,"s","A high mountain pass with easy peaks and winter snow, reached by road.",["Hike Hehuan East Peak","Watch sunrise from the main peak trail","Look for snow in winter"],[24.14,121.28]],
 ["Alishan_National_Scenic_Area","Alishan","TNN","Chiayi",0,"s","A cool mountain forest area with old trees, tea fields and a sunrise railway.",["Ride the Alishan Forest Railway","See the sunrise over the sea of clouds","Walk among the giant cypress trees"],[23.51,120.8]],
-["Tainan","Tainan","TNN","Tainan",0,"c","Taiwan's oldest city, with historic forts, temples and street food.",["Visit Fort Provintia","Eat at Garden Night Market","Walk Anping Old Street"],[23.0,120.2]],
+["Tainan","Tainan","TNN","Tainan",0,"c","Taiwan's oldest city, with historic forts, temples and street food.",["Visit Fort Provintia","Eat at Garden Night Market","Walk Anping Old Street"],[23,120.2]],
 ["Kaohsiung","Kaohsiung","KHH","Kaohsiung",0,"c","A southern port city with art districts, harbour ferries and night markets.",["Browse the Pier-2 Art Center","Visit Lotus Pond temples","Eat at Liuhe Night Market"],[22.63,120.3]],
 ["Kenting_National_Park","Kenting","KHH","Pingtung",0,"s","Taiwan's southern tip, with beaches, coral coastlines and a lively beach town.",["Swim at Baisha Beach","See the Eluanbi Lighthouse","Walk the night market on Kenting Street"],[21.95,120.8]],
 ["Taitung_City","Taitung","HUN","Taitung",0,"c","A quiet east coast city with Indigenous culture and balloon festivals.",["Join the Taiwan Balloon Festival","See Tiehua Music Village","Cycle the Taitung Forest Park paths"],[22.76,121.14]],
@@ -76,7 +76,7 @@
 ["Jodhpur","Jodhpur","JAI","Rajasthan",0,"c","The blue city under the huge Mehrangarh Fort.",["Walk Mehrangarh Fort","Explore the blue lanes","Eat at Sardar Market"],[26.3,73.03]],
 ["Udaipur","Udaipur","AMD","Rajasthan",0,"c","A lake city of white palaces and rooftop restaurants.",["Tour the City Palace","Take a boat on Lake Pichola","Eat on a rooftop at sunset"],[24.58,73.68]],
 ["Varanasi","Varanasi","VNS","Uttar Pradesh",0,"c","One of the world's oldest cities, on the Ganges, with daily river rituals.",["See the Ganga Aarti at Dashashwamedh Ghat","Take a boat at dawn","Walk the old lanes"],[25.32,83.01]],
-["Khajuraho_Group_of_Monuments","Khajuraho","VNS","Madhya Pradesh",0,"s","Medieval Hindu and Jain temples with finely carved sculpture.",["See the Kandariya Mahadeva Temple","Visit the Western Group at dawn","Watch the evening sound show"],[24.85,79.92]],
+["Khajuraho_Group_of_Monuments","Khajuraho","HJR","Madhya Pradesh",0,"s","Medieval Hindu and Jain temples with finely carved sculpture.",["See the Kandariya Mahadeva Temple","Visit the Western Group at dawn","Watch the evening sound show"],[24.85,79.92]],
 ["Mumbai","Mumbai","BOM","Maharashtra",0,"c","India's coastal metropolis of film, markets and colonial buildings.",["See the Gateway of India","Take a local train","Eat street food at Chowpatty"],[19.08,72.88]],
 ["Ajanta_Caves","Ajanta Caves","BOM","Maharashtra",0,"s","Buddhist rock cut caves with ancient paintings and sculpture.",["See the Cave 1 murals","Visit nearby Ellora Caves","Walk the horseshoe gorge"],[20.55,75.7]],
 ["Goa","Goa","GOI","Goa",0,"c","A coastal state of beaches, Portuguese churches and spice farms.",["Visit Old Goa churches","Relax on Palolem beach","Browse Anjuna flea market"],[15.5,73.83]],
@@ -104,7 +104,7 @@
 ["Kandy","Kandy","CMB","Central",0,"c","A hill city around a lake, the last royal capital and a Buddhist centre.",["Visit the Temple of the Tooth","Watch a Kandyan dance show","Walk around Kandy Lake"],[7.29,80.63]],
 ["Sigiriya","Sigiriya","CMB","Central",0,"s","A 5th century rock fortress rising 200 m from the forest, with frescoes.",["Climb the Lion Rock","See the frescoes","Walk the water gardens"],[7.957,80.76]],
 ["Dambulla_cave_temple","Dambulla","CMB","Central",0,"s","A cave temple complex with hundreds of painted and gilded Buddha statues.",["Climb the steps to the caves","See the painted ceilings","Visit at sunrise or late afternoon"],[7.857,80.65]],
-["Polonnaruwa","Polonnaruwa","CMB","North Central",0,"s","The medieval capital, with ruined palaces and rock carved Buddhas.",["Cycle the ancient city","See the Gal Vihara Buddhas","Visit the Royal Palace ruins"],[7.94,81.0]],
+["Polonnaruwa","Polonnaruwa","CMB","North Central",0,"s","The medieval capital, with ruined palaces and rock carved Buddhas.",["Cycle the ancient city","See the Gal Vihara Buddhas","Visit the Royal Palace ruins"],[7.94,81]],
 ["Anuradhapura","Anuradhapura","CMB","North Central",0,"s","An ancient capital with dagobas and a sacred Bodhi tree.",["See the Jaya Sri Maha Bodhi","Climb the Ruwanwelisaya","Cycle between the ruins"],[8.34,80.4]],
 ["Jaffna","Jaffna","JAF","Northern",0,"c","The Tamil cultural centre in the far north with a Dutch fort and Hindu temples.",["Visit Nallur Kandaswamy Temple","See Jaffna Fort","Eat crab curry"],[9.67,80.01]],
 ["Trincomalee","Trincomalee","BTC","Eastern",0,"c","A harbour town on the northeast coast with beaches and whale watching.",["Dive at Pigeon Island","Visit Koneswaram Temple","Go whale watching"],[8.57,81.23]],
@@ -118,7 +118,7 @@
 ["Galle","Galle","CMB","Southern",0,"c","A southern port city, with a walled Dutch fort and cafes by the sea.",["Walk the fort ramparts","See the Galle Lighthouse","Browse the old fort shops"],[6.03,80.22]],
 ["Mirissa","Mirissa","CMB","Southern",0,"c","A beach town on the south coast, known for whale watching boats.",["Go whale watching","Swim at Mirissa beach","See Coconut Tree Hill"],[5.95,80.45]],
 ["Tangalle","Tangalle","HRI","Southern",0,"c","A quiet southern beach town with calm coves and turtle nesting beaches.",["Swim at Goyambokka Beach","See the Rekawa turtle beach","Visit Mulkirigala rock temple"],[6.02,80.8]],
-["Bentota","Bentota","CMB","Southern",0,"c","A west coast beach resort town on a river mouth, with water sports.",["Ride a jet ski on the Bentota river","Visit Lunuganga Estate","See the turtle hatchery"],[6.43,80.0]],
+["Bentota","Bentota","CMB","Southern",0,"c","A west coast beach resort town on a river mouth, with water sports.",["Ride a jet ski on the Bentota river","Visit Lunuganga Estate","See the turtle hatchery"],[6.43,80]],
 ["Sinharaja_Forest_Reserve","Sinharaja","CMB","Sabaragamuwa",0,"s","A rainforest reserve with many endemic birds and trails with a local guide.",["Walk with a local guide","Look for endemic birds","Spot leeches and frogs"],[6.4,80.4]]
 ]
 }

@@ -2,13 +2,13 @@
 // page, and one openly licensed photo (CC BY, CC BY-SA, CC0 or public domain) from Wikimedia Commons, with the photographer
 // and licence kept in src/data/photos.json so the card can credit them. Slow on purpose and resumable: every answer is
 // cached in .cache/places/, so a rerun only asks for what is missing. Run: node scripts/build-places.mjs [JP IT ...]
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
+import { cleanCredit } from './credit.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // The seeds: scripts/place-seeds.json (the first five countries) and one file per region in scripts/seeds/
-import { readdirSync } from 'node:fs';
 const seeds = JSON.parse(readFileSync(join(root, 'scripts/place-seeds.json'), 'utf8'));
 const seedDir = join(root, 'scripts/seeds');
 if (existsSync(seedDir)) for (const f of readdirSync(seedDir).filter((n) => n.endsWith('.json')).sort()) Object.assign(seeds, JSON.parse(readFileSync(join(seedDir, f), 'utf8')));
@@ -68,7 +68,7 @@ async function photoFor(cc, id, title) {
     if (!buf || buf.length < 1000) { if (!suffix) return { sum, photo: null, why: 'download failed' }; continue; }
     writeFileSync(out, buf);
   }
-  const author = strip(em.Artist?.value).slice(0, 80) || strip(em.Credit?.value).slice(0, 80) || 'Wikimedia Commons';
+  const author = cleanCredit(strip(em.Artist?.value) || strip(em.Credit?.value));
   return { sum, photo: { f: `${id}.jpg`, s: existsSync(join(photoDir, `${id}-s.jpg`)) ? `${id}-s.jpg` : undefined, by: author, lic, src: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file)}` } };
 }
 
