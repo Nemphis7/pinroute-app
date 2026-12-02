@@ -196,7 +196,7 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   await stay.getByRole('button', { name: 'Mark booked' }).click();
   await stay.getByRole('button', { name: 'Booked', exact: true }).waitFor();
   assert.equal((await server()).stays.find((x) => x.key === key).chosen.booked, true);
-  await stay.getByRole('button', { name: 'Remove' }).click();
+  await stay.getByRole('button', { name: 'Choose another hotel' }).click();
   await stay.getByRole('button', { name: 'Find hotels on Booking.com' }).waitFor();
   assert.equal((await server()).stays.find((x) => x.key === key).chosen, null);
 });
