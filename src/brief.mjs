@@ -36,6 +36,9 @@ export function readBrief(words, today) {
     .replace(/\b(?:a|one) fortnight\b|\b(?:a )?couple of weeks\b/g, '2 weeks');
   const f = {}, say = [];
   let amb = false;
+  // Not flying: "no flights", "without flying". Said plainly, it is a reading of its own, not a "not" that Claude must weigh
+  const NEGFLY = /\b(?:no flights?|no flying|without (?:a )?flights?|without flying|don'?t want to fly|won'?t fly|not (?:to )?fly(?:ing)?)\b/g;
+  const noFly = NEGFLY.test(t), tu = t.replace(NEGFLY, ' ');
 
   // months and seasons
   const all = [...t.matchAll(MONTH_RE)], kept = all.filter((x) => !PLAIN.test(x[1]) || CUE.test(t.slice(0, x.index).trimEnd() + ' ') || t.trim() === x[1]);
@@ -43,14 +46,14 @@ export function readBrief(words, today) {
   if (kept.length < all.length) amb = true;   // a month word that may be an ordinary word, in a spot with no cue: Claude reads it
   const season = Object.keys(SEASONS).find((k) => (k === 'fall' ? /\b(?:in|this|next|the|during) fall\b/ : new RegExp(`\\b${k}\\b`)).test(t));
   // Things that read like a number or a date but are not what the planner needs: left to Claude
-  const unclear = /\b(?:not|no|never|except|but|avoid|avoiding|skip|instead|before|after|via|been|home|live|living|lived|based|then|already|again|without|can'?t|cannot|don'?t|won'?t)\b|n't/.test(t)   // a wish with a "not", a "before" or a "then" says more than a reader of fields can hold
+  const unclear = /\b(?:not|no|never|except|but|avoid|avoiding|skip|instead|before|after|via|been|home|live|living|lived|based|then|already|again|without|can'?t|cannot|don'?t|won'?t)\b|n't/.test(tu)   // a wish with a "not", a "before" or a "then" says more than a reader of fields can hold
     || /\b(?:north|northern|south|southern|central|latin|east|eastern|west|western)\b/.test(t)   // part of a region, or a continent, is not a country
     || /\bin \d+ (?:weeks?|days?|months?)\b|\bfrom now\b/.test(t)   // a lead time is not a trip length
     || (t.match(/\b\d{1,3} ?(?:days?|nights?|weeks?)\b/g) || []).length > 1   // two stays
     || (Object.keys(SEASONS).filter((k) => k !== 'fall' && new RegExp(`\\b${k}\\b`).test(t)).length > 1)
     || /\d[.,]\d{1,2}k\b|\d ?[-–] ?\d{3,}/.test(t)   // 1,5k or €500-800
     || new RegExp(`\\b(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\.? ?\\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?|adults?|people))|\\b\\d{1,2}(?:st|nd|rd|th)? ?(?:of )?(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\b`).test(t)
-    || /\b(?:week or two|few (?:days|weeks)|(?:days?|weeks?|months?|years?) old)\b/.test(t) || /\d{3,} ?(?:days?|nights?|weeks?)/.test(t) || /\b20\d\d\b/.test(t)
+    || /\b(?:week or two|few weeks|(?:days?|weeks?|months?|years?) old)\b/.test(t) || /\d{3,} ?(?:days?|nights?|weeks?)/.test(t) || /\b20\d\d\b/.test(t)
     || new RegExp(`\\b(?:${MONTHS.map((m) => m.toLowerCase()).join('|')}) \\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?))`).test(t) || /\b\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(t);
   if (ms.length) {
     const a = ms[0], far = ms.length > 1 && (ms[1] - a + 12) % 12 > 3, b = ms.length > 1 && !far ? ms[1] : a;
@@ -61,6 +64,14 @@ export function readBrief(words, today) {
     const [a, b] = SEASONS[season];
     Object.assign(f, window(a, b, today));
     say.push(season === 'fall' ? 'Autumn' : season[0].toUpperCase() + season.slice(1));
+  } else if (/\b(?:new year'?s?|christmas|xmas)\b/.test(t)) {
+    // The days around it, this year or the next: Christmas 22 to 27 December, New Year 28 December to 2 January
+    const xmas = /\b(?:christmas|xmas)\b/.test(t), ny = /\bnew year'?s?\b/.test(t), ty = Number(today.slice(0, 4));
+    for (const y of [ty, ty + 1]) {
+      const from = `${y}-12-${xmas ? 22 : 28}`, until = `${y + (ny ? 1 : 0)}-${ny ? '01-02' : '12-27'}`;
+      if (until >= addDays(today, 6)) { f.from = from < today ? today : from; f.until = until; break; }
+    }
+    say.push(xmas && ny ? 'Christmas and New Year' : xmas ? 'Christmas' : 'New Year');
   }
 
   // trip length
@@ -72,6 +83,7 @@ export function readBrief(words, today) {
   } else if ((m = t.match(/\b(\d{1,2}) ?(?:-|–| to )? ?(\d{1,2})? ?(?:days?|nights?)\b/))) {
     const a = Number(m[1]), b = m[2] ? Number(m[2]) : null;
     if (a >= 2 && a <= 60 && (!b || (b > a && b <= 60))) { f.minNights = Math.max(1, (b ? a : a - 1)); f.maxNights = Math.min(60, b ? b : a + 1); say.push(b ? `${a}–${b} days` : `${a} days`); }
+  } else if (/\b(?:a )?few days\b/.test(t)) { f.minNights = 2; f.maxNights = 4; say.push('A few days');
   } else if (/\b(long )?weekend\b/.test(t)) { f.minNights = 2; f.maxNights = 3; say.push('Weekend'); }
   if (f.minNights && f.from) {   // the free window must hold the trip
     const need = addDays(f.from, f.maxNights + 3);
@@ -115,8 +127,21 @@ export function readBrief(words, today) {
   const interests = INTERESTS.filter((k) => INTEREST_WORDS[k].test(t));
   if (interests.length) { f.interests = interests; say.push(...interests.map((k) => INTEREST_NAME[k])); }
 
+  // How they get there: by car, by train, no flights. A trip that needs no flight skips the flights step; a road trip or a
+  // campervan alone does not (people fly to those), it is only shown as a way
+  const by = [...new Set([...(tu.match(/\bby ((?:car|train|bus|coach|bike|bicycle|rail)(?:(?:,| or| and) (?:by )?(?:car|train|bus|coach|bike|bicycle|rail))*)/)?.[1] || '').matchAll(/car|train|bus|coach|bike|bicycle|rail/g)].map((x) => x[0]))];
+  const flyWord = /\b(?:fly|flying|flights?|airports?|flew)\b/.test(tu);
+  if ((by.length || /\b(?:interrail|eurail)\b/.test(tu)) && !flyWord || noFly) {
+    f.ground = true;
+    const nm = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' };
+    const ways = [...new Set(by.map((x) => nm[x]))];
+    say.push(ways.length ? `By ${ways.join(' or ')}` : noFly ? 'No flights' : 'By train');
+  }
+  const ways = [/\bferr(?:y|ies)\b/.test(t) ? 'Ferries' : null, /\bisland[- ]hopping\b/.test(t) ? 'Island hopping' : null, /\b(?:road ?trip|camper ?van|motorhome|self-drive)\b/.test(t) ? 'Road trip' : null].filter(Boolean);
+  say.push(...ways);
+
   if (unclear || !f.from && ms.length) amb = true;
-  return { fields: f, understood: say, found: say.length > 0, dated: !amb && !!f.from, placed: !amb && !!(f.country || f.compare), ambiguous: amb || unclear };
+  return { fields: f, open: !!(ms.length || season), understood: say, found: say.length > 0, dated: !amb && !!f.from, placed: !amb && !!(f.country || f.compare), ambiguous: amb || unclear };
 }
 
 // Names the words carry that were not read (an island, a region, a town): Claude is asked for those after the instant start
@@ -130,6 +155,18 @@ export function leftover(words) {
   return toks.some((w, i) => (i > 0 || !STARTER.test(w)) && /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !/^(from|leaving)$/i.test(toks[i - 1] || '') && !destByName(w) && !/^(Christmas|Easter|January|Spring|Summer|Autumn|Winter|Fall)$/.test(w)
     && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || '')));
 }
+
+// The place names and the town they start from, as the words give them, for the summary line while Claude sets them
+const NOTNAME = /^(i|we|a|an|the|my|our|us|one|two|three|four|five|six|seven|eight|nine|ten|some|somewhere|anywhere|warm|cold|hot|looking|planning|thinking|trip|holiday|vacation|weekend|week|long|short|quick|family|couple|solo|beach|city|summer|winter|spring|autumn|fall|christmas|easter|new|year|years|island|islands|road|train|car|by|ferry|ferries)$/i;
+export function placeNames(words) {
+  const toks = String(words || '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').split(/\s+/).filter(Boolean), out = [];
+  toks.forEach((w, i) => {
+    if (!/^\p{Lu}\p{Ll}{2,}$/u.test(w) || (i === 0 && NOTNAME.test(w)) || MONTHS.includes(w) || MON.includes(w) || destByName(w) || NOTNAME.test(w) || /^(from|leaving|departing)$/i.test(toks[i - 1] || '') || (i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''))) return;
+    if (!out.includes(w)) out.push(w);
+  });
+  return out.slice(0, 3);
+}
+export const departureName = (words) => String(words || '').match(/\b(?:from|leaving|departing)\s+(\p{Lu}[\p{L}'.-]+(?:\s+\p{Lu}[\p{L}'.-]+)?)/u)?.[1] || null;
 
 // The arguments for plan_new_trip, from what readBrief found
 export function briefArgs(brief, words) {

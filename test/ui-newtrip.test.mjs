@@ -341,6 +341,33 @@ test('on a computer the one-line summary spans the top and the map stays beside 
   await p.close();
 });
 
+test('words with a country, dates and "by train" start the trip at once, mid-month, with no flights step', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Italy in May, 1 week, by train from Cologne');
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.locator('#name', { hasText: /^Italy · May/ }).waitFor({ timeout: 30000 });
+  const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
+  const t = trips.find((x) => /^Italy · May/.test(x.name));
+  assert.ok(t, 'the trip exists');
+  assert.ok(/-05-(0[5-9]|1\d)$/.test(t.start), `starts mid-month, not on the 1st (${t.start})`);
+  await p.waitForFunction(() => /town they start from/.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 15000 });
+  await p.close();
+});
+
+test('ways, places and the start town from the words show in the summary line while Claude sets them', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Island hopping near Sicily in June, 10 days from Cologne');
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.locator('.brief').waitFor({ timeout: 30000 });
+  const line = await f.locator('.brief').textContent();
+  for (const x of ['June', 'Island hopping', 'Sicily', 'from Cologne']) assert.match(line, new RegExp(x), x);
+  await p.close();
+});
+
 test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');

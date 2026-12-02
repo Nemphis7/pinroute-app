@@ -9,7 +9,7 @@ import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
-import { readBrief, briefArgs, leftover } from '../src/brief.mjs';
+import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers } from './dom.js';
@@ -186,6 +186,15 @@ export async function startFromWords(text) {
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
     const r = await go('plan_new_trip', briefArgs(b, text));
+    // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
+    if (r && b.fields.ground && b.dated && b.fields.country) {
+      const t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined });
+      if (t) {
+        N.wish = null;
+        tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.`);
+        return t;
+      }
+    }
     if (r) {
       N.wish = null;
       tell(`the traveller started a new trip from their words "${text}"; the planner read ${b.understood.join(', ')} from them and moved on.`);
@@ -217,11 +226,13 @@ export function newScreen() {
 // What the planner has so far, as one line of small chips under the steps; a tap goes to where it is changed
 function briefLine() {
   const d = N.d, said = readBrief(d.wishes, today());
-  if (!d.wishes || !said.found || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
+  const names = placeNames(d.wishes), dep = departureName(d.wishes);
+  if (!d.wishes || !(said.found || names.length || dep) || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
   const f = said.fields, c = d.country ? destById(d.country) : null;
   const cmp = !c && (d.compare || []).length > 1 ? d.compare.map((id) => destById(id)?.name).filter(Boolean).slice(0, 2).join(', ') + (d.compare.length > 2 ? ` +${d.compare.length - 2}` : '') : null;
-  const bits = [c ? c.name : cmp, d.datesSet === false ? null : monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
-    f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean);
+  const bits = [c ? c.name : cmp, d.datesSet === false ? null : said.understood.find((x) => /^(New Year|Christmas)/.test(x)) || monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
+    f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : dep ? `from ${dep}` : null,
+    ...said.understood.filter((x) => /^(By |No flights|Ferries|Island hopping|Road trip)/.test(x)), ...names].filter(Boolean);
   if (!bits.length) return null;
   return h('button', { class: 'brief', title: 'Change these', 'aria-label': `Your trip so far: ${bits.join(', ')}. Change`, onclick: () => goStep(d.way === 'where' && !d.datesSet ? 'country' : 'when') },
     bits.map((b) => h('span', { class: 'bchip', text: b })), icon(Pencil));

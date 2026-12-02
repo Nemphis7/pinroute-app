@@ -1,7 +1,7 @@
 // Reading the traveller's own words into the new-trip draft, so the planner can answer at once
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBrief, briefArgs, leftover } from '../src/brief.mjs';
+import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 
 const TODAY = '2026-12-02';
 const read = (w) => readBrief(w, TODAY);
@@ -117,4 +117,20 @@ test('review fixes: a budget stops at its number; ordinary "from" phrases are no
   for (const w of ['Japan in April, 3 weeks, €500 a week', '€1000 p.p., 2 adults, Italy in May']) assert.equal(read(w).fields.budget, undefined, w);
   assert.equal(read('a week in Portugal €1500').fields.budget, 1500);
   for (const w of ['Greece in June, away from crowds', 'Portugal in May, a week, out of season', 'Japan from Dec to Feb, 2 weeks', 'Italy in June, anything from beaches to hiking', 'escape from work, Portugal in May', 'from mid-April, Spain']) assert.equal(leftover(w), false, w);
+});
+
+test('ground travel, holidays and "a few days" are read; a road trip alone is only shown', () => {
+  for (const [w, label] of [['Portugal in September, 10 days, by car', 'By car'], ['a few days over new year by train or car to Austria', 'By train or car'], ['Italy in May, no flights, 1 week', 'No flights'], ['Spain in May, without flying, 10 days', 'No flights'], ['interrail through Italy in July 2 weeks', 'By train']]) {
+    const b = read(w); assert.equal(b.fields.ground, true, w); assert.ok(b.understood.includes(label), `${w}: ${b.understood}`); assert.equal(b.dated && b.placed, true, w);
+  }
+  for (const w of ['road trip in Iceland in August 7 days', 'fly to Japan then trains in April', 'Japan in April, flights and trains']) assert.notEqual(read(w).fields.ground, true, w);
+  assert.equal(read('Germany by train in May, not Berlin').dated, false, 'a "not" still goes to Claude');
+  assert.deepEqual([read('a few days in Prague in March').fields.minNights, read('a few days in Prague in March').fields.maxNights], [2, 4]);
+  assert.equal(read('a few weeks in Peru').ambiguous, true);
+  const ny = read('New Year in Prague', '2026-12-02'.slice(0)).fields; assert.deepEqual([ny.from, ny.until], ['2026-12-28', '2027-01-02']);
+  const xm = read('Christmas in Vienna by train 4 days').fields; assert.deepEqual([xm.from, xm.until], ['2026-12-22', '2026-12-30']);
+  assert.deepEqual(read('island hopping in Greece in June, ferries').understood.slice(-2), ['Ferries', 'Island hopping']);
+  assert.deepEqual(placeNames('Sicily in May from Berlin with my wife'), ['Sicily']);
+  assert.equal(departureName('Sicily in May from Berlin'), 'Berlin');
+  assert.equal(read('Italy in May').open, true); assert.equal(read('New Year in Prague').open, false);
 });

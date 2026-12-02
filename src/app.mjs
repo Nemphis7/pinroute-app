@@ -1559,18 +1559,19 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   registerAppTool(server, 'start_trip_without_flights', {
     title: 'Start a trip without a flight',
     description: 'Creates a trip from the new-trip draft for a traveller who needs no flight (they drive or take the train from home, or arrange the way there themselves): no departure airport and no fare are needed. It starts on the draft\'s first free day with one stop in the country\'s main city (the focus area\'s when the draft has one), for the draft\'s trip length, with the traveller\'s wishes and budget. The route is then planned with update_trip or on the planner\'s map. When the traveller starts from home, add their home town as a 0-night first and last stop with update_trip so the drives to and from home show. Shows the trip in the planner.',
-    inputSchema: { country: z.string().min(2).max(60).optional().describe('The country; the draft\'s chosen country when left out'), name: z.string().min(1).max(80).optional() },
+    inputSchema: { country: z.string().min(2).max(60).optional().describe('The country; the draft\'s chosen country when left out'), name: z.string().min(1).max(80).optional(), centre: z.boolean().optional().describe('The free window is a whole month or season, not days the traveller named: the trip starts in the middle of it, not on its first day') },
     annotations: { title: 'Start a trip without a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
-  }, mine(async ({ country, name }) => {
+  }, mine(async ({ country, name, centre }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
-    const dr = draftOf();
+    const dr = { ...draftOf() };
     if (country && !findDest(country)) return fail(destIds([country]).error);
     const d = country ? findDest(country) : destById(dr.country || (dr.compare?.length === 1 ? dr.compare[0] : null));
     if (!d) return fail('No country chosen yet: choose one with plan_new_trip (country), or give country.');
     if (dr.datesSet === false) return fail('No dates yet: ask the traveller when they travel and set free_from and free_until with plan_new_trip.');
     if (dr.from < earliest()) return fail(`The draft's dates start ${dr.from}, which has passed; set new ones with plan_new_trip (free_from, free_until).`);
     const nights = Math.max(1, Math.min(diffDays(dr.from, dr.until), dr.maxNights || 14));
+    if (centre && diffDays(dr.from, dr.until) > nights) dr.from = addDays(dr.from, Math.floor((diffDays(dr.from, dr.until) - nights) / 2));   // a whole month stays open: mid-month, not the 1st
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
     const place = resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
     const focus = dr.focus?.[d.id];
