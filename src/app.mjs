@@ -180,8 +180,10 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
   + 'open_planner shows trips they saved before. '
   + 'Its own lookups cover OWN_FLIGHTS, a Booking.com search for each stop\'s dates (hotel_link), '
   + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Got a Plan never books or pays for anything. '
-  + 'A planner already showing in the conversation refreshes itself after every change saved with these tools, so a change does not need open_planner or plan_new_trip to show it; '
-  + 'save_new_trip_draft changes the new-trip draft without showing another planner. '
+  + 'A planner showing higher up in the conversation refreshes itself after every change, but it scrolls out of sight as the chat goes on. '
+  + 'So end every answer in which you planned, changed or discussed a trip with one open_planner call for that trip (plan_new_trip while the trip is still a new-trip draft): once per answer, after your last change, never one per tool call, '
+  + 'so the traveller finds the current plan in your newest message. Skip it only when a tool that shows the planner already ran after your last change, or the traveller is answering from inside the planner. '
+  + 'save_new_trip_draft changes the new-trip draft without showing a planner. '
   + 'A message sent from the planner names a key when the traveller wants the answer in the planner: show_answer puts it there.';
 // With its own airline search hidden (see ownSearchOn), flights are compared on Trip.com and the traveller's flight-search sites
 export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
@@ -284,15 +286,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); at += o.stops.length; }
     return { w: m.w, h: m.h, land: m.land, points };
   }
+  // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
+  const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change.`;
   // The map goes in _meta: the planner draws it, the model never needs the coastline
-  const viewResult = (trip, line) => {
+  const viewResult = (trip, line, showNote = true) => {
     const v = tripView(trip);
     // The options in full while the traveller compares them or when the trip is shown; once one is the route, a name each
     const chosen = v.options.some((o) => o.current);
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts)], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20 }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -322,14 +326,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- the planner screen
   registerAppTool(server, 'open_planner', {
     title: 'Open my trip plans',
-    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. A planner already showing in the conversation refreshes itself after changes, so this is for opening it, or another trip.',
+    description: 'Use when the traveller wants to see, continue or change a trip they planned before. Shows the interactive Got a Plan planner. With trip_id it opens that saved trip: the route with dates, the flight or road and ferry leg between stops, flights chosen so far and saved local picks. Without trip_id it opens the start screen: the traveller\'s trips, the one under way first, and the two ways to plan a new trip. The planner shows in the answer this is called in, current as of then: call it once at the end of an answer that planned, changed or discussed a trip, so the traveller finds the plan in the newest message.',
     inputSchema: { trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips') },
     annotations: { title: 'Open my trip plans', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id }) => {
     if (!trip_id) return homeResult();
     const trip = store.getTrip(owner, trip_id);
-    return trip ? viewResult(trip) : noTrip(trip_id);
+    return trip ? viewResult(trip, undefined, false) : noTrip(trip_id);
   }));
 
   registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
@@ -1024,7 +1028,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The same changes without showing a planner: for when one is already open in the conversation, which refreshes itself
   server.registerTool('save_new_trip_draft', {
     title: 'Save the new-trip draft',
-    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when the planner is already open in the conversation: it refreshes itself. Fields left out stay as they were.',
+    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when a planner is already open in the conversation, which refreshes itself; end the answer with plan_new_trip so it shows in the newest message. Fields left out stay as they were.',
     inputSchema: draftSchema,
     annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async (a) => {

@@ -61,6 +61,10 @@ test('asks Claude to keep the planner in the side panel beside the chat, so it d
   assert.equal(r.contents[0]._meta.ui.preferredDisplayMode, 'fullscreen');
 });
 
+test('the instructions ask for the planner in the newest answer', () => {
+  assert.match(client.getInstructions(), /end every answer[^.]*one open_planner call/i);
+});
+
 test('creates the Thailand trip with airports, dates and flight legs', async () => {
   const r = await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP });
   assert.ok(!r.isError, JSON.stringify(r.content));
@@ -192,7 +196,8 @@ test('changes nights at one stop, and flags a flight whose date moved', async ()
   const leg = r.structuredContent.legs.find((l) => l.from === 'KBV' && l.to === 'BKK');
   assert.equal(leg.chosen, null);
   assert.deepEqual([leg.stale.date, leg.stale.price, leg.stale.booked], [LAST_DAY, 186, false], 'the flight chosen for the old date is kept and flagged');
-  assert.match(r.content[0].text, new RegExp(`need a new pick: the flight Ao Nang → Bangkok \\(saved for ${LAST_DAY}\\)\\.$`), 'Claude hears what to pick again');
+  assert.match(r.content[0].text, new RegExp(`need a new pick: the flight Ao Nang → Bangkok \\(saved for ${LAST_DAY}\\)\\.\n`), 'Claude hears what to pick again');
+  assert.match(r.content[0].text, /finish with one open_planner call \(trip_id "trp_[\w-]+"\)/, 'and is asked to show the planner once, in the newest message');
   const back = await client.callTool({ name: 'set_nights', arguments: { trip_id: trip.id, stop: lanta, nights: 3 } });
   assert.doesNotMatch(back.content[0].text, /new pick/, 'nothing to pick again once it fits');
   assert.equal(back.structuredContent.legs.find((l) => l.key === KBV_BKK).chosen.price, 186, 'and it fits again once the date is back');
