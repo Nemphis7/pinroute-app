@@ -53,6 +53,8 @@ const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
 const earliest = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 
+// Children's ages → the seats and the lap infants (under 2) a flight search asks for
+const kidsOf = (ages = []) => { const infants = ages.filter((a) => a < 2).length; return { children: ages.length - infants, infants }; };
 function plannerHtml() {
   try { return readFileSync(new URL('../dist/planner.html', import.meta.url), 'utf8'); }
   catch { return '<!doctype html><meta charset="utf-8"><p style="font:14px system-ui">The planner is not built yet: run <code>npm run build</code> on the server.</p>'; }
@@ -769,7 +771,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (failed.length && failed.length === liveRan && !quotes.some((x) => x.quote) && !skipped) return fail(failed[0].error || 'The flight search failed. Try again in a minute.');
     if (!quotes.some((x) => x.quote) && runs.every((r) => !r.ok || r.value.skipped)) {
       // nothing live and nothing recent: say so plainly and hand over Trip.com's search, not an error
-      const link = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults: adults + children }, { env });
+      const link = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults, children, infants }, { env });
       const why = skipped ? outOfSearches() : `The live search failed (${failed[0].error})`;
       return {
         content: [text(`${why}${quotes.length ? `, and Aviasales has no recent price for ${origin.toUpperCase()} → ${destination.toUpperCase()} on ${date}` : ''}. Trip.com's search for it: ${link}`)],
@@ -797,7 +799,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // The two quotes for the date asked for: Amadeus's cheapest offer now, and the cheapest price Aviasales travellers found
     const am = onDay[0] ? Math.min(...onDay.map((f) => f.total)) : null;
     const av = quotes[todo.findIndex(([d]) => d === date)]?.quote || null;
-    const tripcom = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults: adults + children }, { env });
+    const tripcom = await tp.flightLink({ from: origin, to: destination, depart: date, ret: return_date, adults, children, infants }, { env });
     const compare = {
       amadeus: am == null ? null : { total: am, currency: onDay[0].currency, airline: sortFares(onDay, 'price')[0].airline, link: sortFares(onDay, 'price')[0].link },
       aviasales: av,
@@ -1173,7 +1175,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const saved = dealsFor(draftOf().deals?.[d.id], { ...draftOf(), from: lo, until: hi });
     const out = depart || addDays(lo, 7), back = ret || addDays(out, Math.round((dr.minNights + dr.maxNights) / 2));
-    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults, ...(dr.budgetCurrency && { currency: dr.budgetCurrency }) }, { env });
+    const link = await tp.flightLink({ from: froms[0], to: tos[0], depart: out, ret: back, adults: dr.adults, ...kidsOf(dr.children), ...(dr.budgetCurrency && { currency: dr.budgetCurrency }) }, { env });
     const lines = [`${why}${tp.configured(env) ? ', and Aviasales has no recent prices for these routes either' : ''}.`,
       saved.length ? `Fares already saved for ${d.name}:` : null, ...saved.slice(0, 3).map(dealLine),
       `Trip.com's search for ${froms[0]} → ${tos[0]}: ${link}`];
@@ -1443,7 +1445,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const bySource = new Map();
     for (const x of deals) {
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
-      const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults });
+      const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
       const item = { ...namedFare(x), id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
         arrive: x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
@@ -1712,11 +1714,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('flight_link', {
     title: 'Flight link on Trip.com',
     description: `Makes a link to a Trip.com search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : ''}`,
-    inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional() },
+    inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional(),
+      children: z.number().int().min(0).max(8).optional().describe('Children aged 2 to 17 travelling besides the adults'), infants: z.number().int().min(0).max(8).optional().describe('Children under 2, flying on a lap') },
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
-  }, mine(async ({ from, to, depart, return: back, adults }) => {
+  }, mine(async ({ from, to, depart, return: back, adults, children, infants }) => {
     if (back && back < depart) return fail('The return date is before the departure date.');
-    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
+    const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, children, infants, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
     return { content: [text(url)], structuredContent: { url, partner: tp.linksOn(env) } };
   }));
 
