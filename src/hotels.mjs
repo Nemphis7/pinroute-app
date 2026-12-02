@@ -180,7 +180,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       place: z.string().min(1).max(80).optional().describe('A stop\'s place, as the trip names it, for choices that apply there only'),
       same_as_trip: z.boolean().optional().describe('With place: drop that place\'s own choices'),
     },
-    annotations: { title: 'Set what matters in a hotel', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    annotations: { title: 'Set what matters in a hotel', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, price, wants, place, same_as_trip }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -217,7 +217,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
       note: z.string().max(160).optional().describe('e.g. a booking reference, free cancellation until, what the stay includes'),
     },
-    annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, meals, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -236,7 +236,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     title: 'Remove a chosen hotel',
     description: 'Removes the hotel saved for one stop of a trip, so the stop shows as not chosen again. It does not cancel any booking.',
     inputSchema: { trip_id: z.string().max(40), stay_key: z.string().max(160) },
-    annotations: { title: 'Remove a chosen hotel', readOnlyHint: false, destructiveHint: true },
+    annotations: { title: 'Remove a chosen hotel', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stay_key }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
