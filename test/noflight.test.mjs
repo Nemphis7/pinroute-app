@@ -18,7 +18,7 @@ test('a trip starts without a flight or a departure airport', async () => {
   const stops = r.structuredContent.stops;
   assert.equal(stops.length, 1);
   assert.equal(t.country, 'Austria');
-  assert.ok(stops[0].nights >= 1 && stops[0].nights <= 6);
+  assert.equal(stops[0].nights, 6);
   assert.equal(r.structuredContent.legs.filter((l) => l.mode === 'flight').length, 0);
   assert.ok(!t.ticket && !t.home);
   assert.match(r.content[0].text, /without flights/);
@@ -29,4 +29,23 @@ test('without a country it says what to do', async () => {
   const r = await call('start_trip_without_flights', {});
   assert.equal(r.isError, true);
   assert.match(r.content[0].text, /country/);
+});
+
+test('it refuses dates the traveller never gave', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Austria', adults: 1 });
+  const r = await call('start_trip_without_flights', {});
+  assert.equal(r.isError, true);
+  assert.match(r.content[0].text, /No dates yet/);
+});
+
+test('a short trip is routed at once, the country can be given by name, and the draft is marked made', async () => {
+  await call('plan_new_trip', { reset: true, adults: 2, children: [6], free_from: addDays(START, 30), free_until: addDays(START, 32), min_nights: 2, max_nights: 3, budget: 500 });
+  const r = await call('start_trip_without_flights', { country: 'austria' });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.equal(r.structuredContent.stops[0].nights, 2);
+  assert.equal(r.structuredContent.trip.routed, true);
+  assert.deepEqual(r.structuredContent.trip.children, [6]);
+  assert.equal(r.structuredContent.trip.budget, 500);
+  const bad = await call('start_trip_without_flights', { country: 'Atlantis' });
+  assert.equal(bad.isError, true);
 });

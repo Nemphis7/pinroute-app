@@ -702,11 +702,12 @@ async function findOwn(ids) {
 const noFlightLine = (rows) => {
   const only = rows.find((r) => r.d.id === N.only) || (rows.length === 1 ? rows[0] : null) || (N.d.country ? rows.find((r) => r.d.id === N.d.country) : null);
   return h('p', { class: 'small own-line no-flight' }, 'No flight needed? ',
-    h('button', { class: 'ghost', disabled: ui.busy || !only, title: only ? '' : 'Pick one country first', onclick: () => startWithout(only.d) }, `Plan ${only ? only.d.name : 'the trip'} without flights`));
+    only ? h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)
+      : h('span', { text: 'Pick one country below to plan it without flights.' }));
 };
 async function startWithout(c) {
   const r = await go('start_trip_without_flights', { country: c.id });
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far. Don't ask for an airport.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
 }
 const ownLine = () => h('p', { class: 'small own-line' }, 'Booked your flights already? ', ownLink('new', 'Start from your flights'));
 const ownTrip = {
