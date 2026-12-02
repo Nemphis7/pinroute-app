@@ -1,0 +1,64 @@
+{
+"US": [
+["Savannah,_Georgia","Savannah","CHS","Georgia",0,"c","Oak-shaded squares and antebellum houses make this the most walkable old city in the Deep South.",["Walk the historic squares","Tour Forsyth Park and the fountain","Take a ghost or river tour"],[32.08,-81.09]],
+["Austin,_Texas","Austin","AUS","Texas",0,"c","The Texas capital is known for live music, barbecue and a relaxed lakeside setting.",["Catch live music on 6th Street","Swim at Barton Springs Pool","Eat brisket at a barbecue joint"],[30.27,-97.74]],
+["San_Diego","San Diego","SAN","California",0,"c","A sunny coastal city with long beaches, a large zoo and a historic old town.",["Walk Balboa Park","Visit the San Diego Zoo","Surf or stroll at La Jolla Cove"],[32.72,-117.16]],
+["Portland,_Oregon","Portland","PDX","Oregon",0,"c","Food carts, bookshops and rose gardens sit within reach of the Columbia River Gorge.",["Browse Powell's Books","Eat at the food cart pods","Hike to waterfalls in the Gorge"],[45.52,-122.68]],
+["Olympic_National_Park","Olympic National Park","SEA","Washington",0,"s","One park holds glacier peaks, a temperate rainforest and a wild Pacific coastline.",["Hike the Hoh Rain Forest","Watch the sunset at Ruby Beach","Drive up to Hurricane Ridge"],[47.8,-123.6]],
+["Death_Valley_National_Park","Death Valley","LAS","California",0,"s","The hottest and lowest place in North America, with salt flats, dunes and colourful badlands.",["See the sunrise at Zabriskie Point","Walk the Mesquite Flat dunes","Stand at Badwater Basin"],[36.5,-117.08]],
+["Everglades_National_Park","Everglades","MIA","Florida",0,"s","A vast subtropical wetland of sawgrass and mangroves, home to alligators and manatees.",["Take an airboat or tram tour","Walk the Anhinga Trail","Paddle the mangrove channels"],[25.3,-80.9]],
+["Mount_Rainier_National_Park","Mount Rainier","SEA","Washington",0,"s","A glaciated volcano towering over wildflower meadows and old-growth forest.",["Hike the Skyline Trail at Paradise","See Reflection Lakes","Visit the Sunrise viewpoint"],[46.85,-121.75]],
+["Palm_Springs,_California","Palm Springs","PSP","California",0,"c","A desert resort town known for mid-century architecture, hot springs and an aerial tramway.",["Ride the Aerial Tramway","Tour mid-century modern houses","Hike Indian Canyons"],[33.83,-116.55]]
+],
+"CA": [
+["Niagara-on-the-Lake","Niagara-on-the-Lake","YYZ","Ontario",0,"c","A pretty Georgian town surrounded by vineyards, with a famous summer theatre festival.",["Taste wine at local estates","See a Shaw Festival play","Walk Queen Street"],[43.25,-79.07]],
+["Kingston,_Ontario","Kingston","YOW","Ontario",0,"c","A limestone waterfront city with a fort and the gateway to the Thousand Islands.",["Tour Fort Henry","Cruise the Thousand Islands","Walk the downtown waterfront"],[44.23,-76.48]],
+["Prince_Edward_County,_Ontario","Prince Edward County","YYZ","Ontario",0,"c","A peninsula of wineries, farm stands and sandy beaches on Lake Ontario.",["Visit Sandbanks Provincial Park","Taste wine and cider","Eat at farm-to-table restaurants"],[44,-77.14]],
+["Charlevoix","Charlevoix","YQB","Quebec",0,"c","A hilly region on the St. Lawrence with villages, farms and whale-watching coast.",["Drive the Route du Fleuve","Visit Baie-Saint-Paul galleries","Watch whales near Tadoussac"],[47.6,-70.5]],
+["Lunenburg,_Nova_Scotia","Lunenburg","YHZ","Nova Scotia",0,"c","A UNESCO-listed fishing port with colourful wooden houses and a tall-ship heritage.",["Walk the old town waterfront","Visit the Fisheries Museum","See the Bluenose II"],[44.38,-64.31]],
+["Saint_John,_New_Brunswick","Saint John","YQM","New Brunswick",0,"c","A harbour city on the Bay of Fundy, famous for its reversing falls and tidal range.",["Watch the Reversing Falls","Browse the City Market","Hike the Fundy Trail Parkway"],[45.27,-66.06]],
+["Hopewell_Rocks","Hopewell Rocks","YQM","New Brunswick",0,"s","Tall sea stacks that you can walk among at low tide in the Bay of Fundy.",["Walk the ocean floor at low tide","Kayak among the rocks at high tide","Hike the nearby shore trails"],[45.82,-64.58]],
+["Saskatoon","Saskatoon","YXE","Saskatchewan",0,"c","A prairie city on the South Saskatchewan River with riverside parks and Indigenous heritage sites.",["Stroll the Meewasin Valley Trail","Visit Wanuskewin Heritage Park","See the Remai Modern gallery"],[52.13,-106.67]],
+["Edmonton","Edmonton","YEG","Alberta",0,"c","Alberta's capital has a big river valley park, a huge mall and a busy festival calendar.",["Walk the North Saskatchewan river valley","Visit the Royal Alberta Museum","Catch a summer festival"],[53.55,-113.49]],
+["Waterton_Lakes_National_Park","Waterton Lakes","YYC","Alberta",0,"s","Mountains rise straight from the prairie in this quiet park beside the US border.",["Cruise Upper Waterton Lake","Hike to Bear's Hump","Walk the Cameron Falls area"],[49.05,-113.9]],
+["Dawson_City","Dawson City",null,"Yukon",0,"c","A Klondike gold rush town with wooden boardwalks and a long summer daylight.",["Pan for gold at a creek claim","Climb Midnight Dome","Visit Diamond Tooth Gertie's"],[64.06,-139.43]],
+["Haida_Gwaii","Haida Gwaii","YZP","British Columbia",1,"s","A remote archipelago with ancient totem poles, old-growth forest and Haida culture.",["See the Haida Heritage Centre","Visit SGang Gwaay village","Kayak around Gwaii Haanas"],[53.25,-132.1]]
+],
+"AU": [
+["Alice_Springs","Alice Springs","ASP","Northern Territory",0,"c","The main town of the Red Centre, a base for the MacDonnell Ranges and Aboriginal art.",["Hike the West MacDonnell Ranges","Visit the Royal Flying Doctor base","Browse Aboriginal art galleries"],[-23.7,133.88]],
+["Newcastle,_New_South_Wales","Newcastle","NTL","New South Wales",0,"c","A surf and port city with historic buildings, ocean baths and a lively cafe scene.",["Swim at Merewether Ocean Baths","Walk the Bathers Way","Visit Nobbys Lighthouse"],[-32.93,151.78]],
+["Fremantle","Fremantle","PER","Western Australia",0,"c","A port town with a convict-built prison, Victorian streets and a famous market.",["Tour Fremantle Prison","Browse Fremantle Markets","Take the ferry to Rottnest"],[-32.06,115.75]],
+["Bruny_Island","Bruny Island","HBA","Tasmania",1,"s","A ferry-reached island of cliffs, oysters, cheese and a long narrow isthmus.",["Climb The Neck lookout","Eat fresh oysters","Cruise past the sea cliffs"],[-43.3,147.3]],
+["Wilsons_Promontory","Wilsons Promontory","MEL","Victoria",0,"s","The southernmost point of mainland Australia, with granite peaks and white beaches.",["Walk to Squeaky Beach","Hike up Mount Oberon","Spot wombats at Tidal River"],[-39.03,146.32]],
+["Grampians_National_Park","Grampians","AVV","Victoria",0,"s","Sandstone ranges with waterfalls, wildflowers and rock art in western Victoria.",["Hike to The Pinnacle","See MacKenzie Falls","Spot kangaroos at Halls Gap"],[-37.15,142.5]],
+["Ningaloo_Coast","Ningaloo Reef",null,"Western Australia",0,"s","A fringing coral reef that you can snorkel from the beach, with whale sharks in season.",["Swim with whale sharks","Snorkel at Turquoise Bay","Walk Cape Range gorges"],[-22.7,113.7]],
+["Mornington_Peninsula","Mornington Peninsula","MEL","Victoria",0,"c","A bay-and-surf peninsula near Melbourne with wineries, hot springs and coastal walks.",["Soak at Peninsula Hot Springs","Taste pinot noir at Red Hill","Walk Cape Schanck"],[-38.35,145]]
+],
+"NZ": [
+["Hamilton,_New_Zealand","Hamilton","HLZ","Waikato",0,"c","A river city with a large garden complex and a base for Waitomo and Hobbiton.",["Walk the Hamilton Gardens","Cycle the Waikato River path","Visit the Waikato Museum"],[-37.79,175.28]],
+["Nelson,_New_Zealand","Nelson","NSN","Nelson",0,"c","A sunny arts town near beaches and national parks at the top of the South Island.",["Visit the Centre of New Zealand","Browse the Saturday market","Start the Abel Tasman walks"],[-41.27,173.28]],
+["Hokitika","Hokitika","CHC","West Coast",0,"c","A west coast town known for pounamu greenstone carving and a driftwood beach.",["Watch greenstone carvers","Walk Hokitika Gorge","See sunset at the driftwood beach"],[-42.72,170.97]],
+["Fox_Glacier","Fox Glacier","CHC","West Coast",0,"s","A glacier that descends close to rainforest, reached by walking or by helicopter.",["Walk the glacier valley","Take a heli-hike","See Lake Matheson reflections"],[-43.46,170.02]],
+["Oamaru","Oamaru","DUD","Otago",0,"c","A Victorian whitestone port town with steampunk art and a penguin colony.",["Watch blue penguins return","Explore the Victorian precinct","Visit Steampunk HQ"],[-45.1,170.97]],
+["Te_Anau","Te Anau","ZQN","Southland",0,"c","A lakeside town and the main base for Milford Sound and the Fiordland tracks.",["Tour the Te Anau glowworm caves","Start the Kepler Track","Drive to Milford Sound"],[-45.41,167.72]],
+["Glenorchy,_New_Zealand","Glenorchy","ZQN","Otago",0,"c","A tiny town at the head of Lake Wakatipu, used as a Lord of the Rings location.",["Drive the Paradise road","Hike the Routeburn Track","Jet boat the Dart River"],[-44.85,168.39]],
+["Mount_Maunganui","Mount Maunganui","HLZ","Bay of Plenty",0,"c","A beach town under an extinct volcanic cone, with a popular surf and hot pools scene.",["Climb Mauao for the view","Surf the main beach","Soak at the salt water pools"],[-37.63,176.18]],
+["Cape_Reinga","Cape Reinga","AKL","Northland",0,"s","The northern tip of New Zealand, where the Tasman Sea meets the Pacific at a lighthouse.",["Walk to the lighthouse","Slide down Te Paki sand dunes","Drive Ninety Mile Beach"],[-34.43,172.68]],
+["Martinborough","Martinborough","WLG","Wellington",0,"c","A small wine village in the Wairarapa, known for pinot noir and cycling.",["Cycle between vineyards","Taste pinot noir","Visit Cape Palliser lighthouse"],[-41.22,175.46]],
+["The_Catlins","The Catlins","DUD","Southland",0,"s","A rugged coast of waterfalls, sea lions and sandy bays in New Zealand's far south.",["See Nugget Point lighthouse","Walk to McLean Falls","Look for sea lions at Surat Bay"],[-46.5,169.4]],
+["Hanmer_Springs","Hanmer Springs","CHC","Canterbury",0,"c","An alpine village with thermal pools and forest walks, a short drive from the coast.",["Soak in the thermal pools","Mountain bike the forest","Walk Conical Hill"],[-42.52,172.83]]
+],
+"FJ": [
+["Malolo_Island","Malolo Island","NAN","Western Division",1,"s","The largest of the Mamanuca group, with reef-fringed beaches and small villages.",["Snorkel the house reef","Visit Malolo village","Dive the nearby reefs"],[-17.78,177.19]],
+["Beqa_Island","Beqa Island","SUV","Central Division",1,"s","A reef-ringed island south of Viti Levu, home to shark dives and fire-walking tradition.",["Dive with bull sharks","See a fire-walking show","Snorkel the barrier reef"],[-18.4,178.1]],
+["Navala","Navala","NAN","Western Division",0,"s","A highland village where every house is a traditional thatched bure.",["Walk through the bure village","Join a kava ceremony","Swim in the Ba River"],[-17.62,177.78]],
+["Koroyanitu_National_Heritage_Park","Koroyanitu Park","NAN","Western Division",0,"s","A highland park with waterfalls, forest walks and Fijian village stays.",["Hike to Savuione Falls","Walk Mt Evans range","Stay in Abaca village"],[-17.66,177.57]],
+["Colo-I-Suva_Forest_Park","Colo-i-Suva","SUV","Central Division",0,"s","A rainforest park above Suva with swimming holes and birdlife.",["Swim in the forest pools","Walk the jungle trails","Watch for tropical birds"],[-18.07,178.5]],
+["Rakiraki","Rakiraki","NAN","Western Division",0,"c","A north coast town on Viti Levu, a base for diving and the Nananu-i-Ra islands.",["Dive the Bligh Water reefs","Visit Ra's sugar mill","Take a boat to Nananu-i-Ra"],[-17.37,178.17]],
+["Nananu-i-Ra","Nananu-i-Ra","NAN","Western Division",1,"s","A small island off Rakiraki known for wind sports, quiet beaches and cheap stays.",["Kitesurf in the windy season","Snorkel the shallow reefs","Walk the island ridge"],[-17.28,178.22]],
+["Labasa","Labasa","LBS","Northern Division",1,"c","The main town of Vanua Levu's north, with a sugar mill and Hindu temples.",["Visit the Shri Sanatan temple","Walk the Waiqele hot springs","Take a market tour"],[-16.43,179.38]],
+["Vatulele","Vatulele Island","NAN","Western Division",1,"s","A quiet island south of Viti Levu with ancient red prawn pools and tapa weaving.",["See the red prawn pools","Watch tapa making","Snorkel the walled reef"],[-18.52,177.6]],
+["Natadola_Beach","Natadola Beach","NAN","Western Division",0,"s","A long white sand bay on the Coral Coast with calm turquoise water.",["Swim and snorkel off the beach","Ride horses on the sand","Book a catamaran day trip"],[-18.09,177.32]],
+["Waya_Island","Waya Island","NAN","Western Division",1,"s","A volcanic island at the south of the Yasawas with hill walks and village visits.",["Hike to the peak viewpoint","Join a village kava evening","Swim at Sharks Bay beach"],[-17.27,177.12]]
+]
+}

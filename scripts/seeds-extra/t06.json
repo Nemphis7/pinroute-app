@@ -1,0 +1,1200 @@
+{
+ "AT": [
+  [
+   "Burg_Hochosterwitz",
+   "Hochosterwitz Castle",
+   "KLU",
+   "Carinthia",
+   0,
+   "s",
+   "A medieval fortress on a rock above the Carinthian plain, reached through fourteen gates.",
+   [
+    "Walk up through the 14 gates",
+    "See the armoury museum",
+    "Look over the countryside from the top"
+   ],
+   [
+    46.75,
+    14.45
+   ]
+  ],
+  [
+   "Mayrhofen",
+   "Mayrhofen",
+   "INN",
+   "Tyrol",
+   0,
+   "c",
+   "The main resort of the Zillertal, good for hiking in summer and skiing in winter.",
+   [
+    "Ride the Ahorn cable car",
+    "Hike in the Zillertal Alps",
+    "Ski the Penken area"
+   ],
+   [
+    47.15,
+    11.86
+   ]
+  ],
+  [
+   "Lech_am_Arlberg",
+   "Lech",
+   "INN",
+   "Vorarlberg",
+   0,
+   "c",
+   "An upscale ski village on the Arlberg with a long season and quiet summer hiking.",
+   [
+    "Ski the Arlberg ski area",
+    "Hike the Lech valley trails",
+    "Walk the Formarinsee route"
+   ],
+   [
+    47.21,
+    10.14
+   ]
+  ],
+  [
+   "Bad_Gastein",
+   "Bad Gastein",
+   "SZG",
+   "Salzburg",
+   0,
+   "c",
+   "A spa and ski town built around a waterfall in the middle of the village.",
+   [
+    "Soak in the thermal baths",
+    "Ride the Stubnerkogel gondola",
+    "Walk the waterfall promenade"
+   ],
+   [
+    47.11,
+    13.13
+   ]
+  ],
+  [
+   "Admont_Abbey",
+   "Admont Abbey",
+   "GRZ",
+   "Styria",
+   0,
+   "s",
+   "A Benedictine abbey that holds the largest monastery library in the world.",
+   [
+    "See the baroque library hall",
+    "Visit the abbey museum",
+    "Walk into Gesäuse from the village"
+   ],
+   [
+    47.57,
+    14.46
+   ]
+  ],
+  [
+   "Klosterneuburg",
+   "Klosterneuburg",
+   "VIE",
+   "Lower Austria",
+   0,
+   "c",
+   "A town just north of Vienna with a large Augustinian monastery and wine cellars.",
+   [
+    "Tour the monastery and Verdun Altar",
+    "Taste wine at the abbey estate",
+    "Hike on the Leopoldsberg"
+   ],
+   [
+    48.3,
+    16.32
+   ]
+  ],
+  [
+   "Seefeld_in_Tirol",
+   "Seefeld",
+   "INN",
+   "Tyrol",
+   0,
+   "c",
+   "A plateau resort known for cross-country skiing and easy walking above Innsbruck.",
+   [
+    "Cross-country ski the loipen",
+    "Ride the Seefelder Spitze lift",
+    "Walk around Wildsee lake"
+   ],
+   [
+    47.33,
+    11.19
+   ]
+  ],
+  [
+   "Mauthausen_concentration_camp",
+   "Mauthausen Memorial",
+   "LNZ",
+   "Upper Austria",
+   0,
+   "s",
+   "The memorial at a former Nazi concentration camp near Linz, with a detailed museum.",
+   [
+    "Walk the camp grounds",
+    "See the exhibition rooms",
+    "Visit the memorial monuments"
+   ],
+   [
+    48.26,
+    14.5
+   ]
+  ],
+  [
+   "Steyr",
+   "Steyr",
+   "LNZ",
+   "Upper Austria",
+   0,
+   "c",
+   "A well-kept old town where two rivers meet, with a pedestrian centre and Christmas traditions.",
+   [
+    "Walk the Stadtplatz",
+    "See the Bummerlhaus",
+    "Visit the Museum Arbeitswelt"
+   ],
+   [
+    48.04,
+    14.42
+   ]
+  ],
+  [
+   "Hallein",
+   "Hallein",
+   "SZG",
+   "Salzburg",
+   0,
+   "c",
+   "A salt town on the Salzach, close to a mine you can enter by train.",
+   [
+    "Tour the Dürrnberg salt mine",
+    "Walk the old town",
+    "Visit the Celtic Museum"
+   ],
+   [
+    47.68,
+    13.1
+   ]
+  ],
+  [
+   "Mondsee",
+   "Mondsee",
+   "SZG",
+   "Upper Austria",
+   0,
+   "c",
+   "A lake town with a yellow-towered abbey church used in The Sound of Music.",
+   [
+    "Visit the Basilica of St. Michael",
+    "Swim or paddle on the lake",
+    "Climb the Drachenwand"
+   ],
+   [
+    47.85,
+    13.37
+   ]
+  ],
+  [
+   "St._Wolfgang_im_Salzkammergut",
+   "St. Wolfgang",
+   "SZG",
+   "Upper Austria",
+   0,
+   "c",
+   "A lakeside pilgrimage village with the White Horse Inn and a famous altar.",
+   [
+    "See the Pacher altar in the church",
+    "Ride the Schafberg cog railway",
+    "Take a boat on Wolfgangsee"
+   ],
+   [
+    47.74,
+    13.45
+   ]
+  ],
+  [
+   "Achensee",
+   "Achensee",
+   "INN",
+   "Tyrol",
+   0,
+   "s",
+   "Tyrol's largest lake, ringed by mountains, with sailing, hiking and a steam rack railway.",
+   [
+    "Ride the Achensee steam railway",
+    "Take a lake boat",
+    "Hike up the Rofan range"
+   ],
+   [
+    47.45,
+    11.72
+   ]
+  ]
+ ],
+ "CZ": [
+  [
+   "Pernštejn_Castle",
+   "Pernštejn Castle",
+   "BRQ",
+   "Vysočina",
+   0,
+   "s",
+   "A large Gothic castle on a rocky ridge, among the best preserved in Moravia.",
+   [
+    "Tour the castle halls",
+    "Walk the outer courtyards",
+    "See the bear moat"
+   ],
+   [
+    49.45,
+    16.32
+   ]
+  ],
+  [
+   "Hradec_Králové",
+   "Hradec Králové",
+   "PED",
+   "Hradec Králové",
+   0,
+   "c",
+   "A city on the Elbe with an early 20th century centre planned by Jan Kotěra.",
+   [
+    "Walk the cubist and modernist centre",
+    "Visit the White Tower",
+    "Stroll the Elbe bank"
+   ],
+   [
+    50.21,
+    15.83
+   ]
+  ],
+  [
+   "Pardubice",
+   "Pardubice",
+   "PED",
+   "Pardubice",
+   0,
+   "c",
+   "A compact town known for gingerbread, a Renaissance square and a big steeplechase.",
+   [
+    "Taste Pardubice gingerbread",
+    "Visit Pardubice Castle",
+    "See the Green Gate"
+   ],
+   [
+    50.04,
+    15.78
+   ]
+  ],
+  [
+   "České_Budějovice",
+   "České Budějovice",
+   "JCL",
+   "South Bohemia",
+   0,
+   "c",
+   "The southern Bohemian hub with a huge square and the original Budweiser brewery.",
+   [
+    "Tour the Budvar brewery",
+    "Climb the Black Tower",
+    "Walk Přemysl Otakar II Square"
+   ],
+   [
+    48.97,
+    14.47
+   ]
+  ],
+  [
+   "Jindřichův_Hradec",
+   "Jindřichův Hradec",
+   "JCL",
+   "South Bohemia",
+   0,
+   "c",
+   "A quiet town with a large castle complex, a lake and a famous Nativity scene.",
+   [
+    "Tour the castle",
+    "See the Krýza Nativity scene",
+    "Walk by Vajgar pond"
+   ],
+   [
+    49.14,
+    15
+   ]
+  ],
+  [
+   "Tábor",
+   "Tábor",
+   "JCL",
+   "South Bohemia",
+   0,
+   "c",
+   "A hilltop town founded by Hussites, with underground passages beneath the centre.",
+   [
+    "Walk the Tábor underground tunnels",
+    "Visit the Hussite museum",
+    "Climb the Town Hall tower"
+   ],
+   [
+    49.41,
+    14.68
+   ]
+  ],
+  [
+   "Špindlerův_Mlýn",
+   "Špindlerův Mlýn",
+   "PED",
+   "Hradec Králové",
+   0,
+   "c",
+   "The main resort of the Krkonoše mountains, popular for skiing and summer hiking.",
+   [
+    "Ski the Medvědín area",
+    "Hike to the Elbe spring",
+    "Visit the Labská Bouda area"
+   ],
+   [
+    50.73,
+    15.61
+   ]
+  ],
+  [
+   "Praděd",
+   "Praděd and Jeseníky",
+   "OSR",
+   "Olomouc",
+   0,
+   "s",
+   "The highest peak in Moravia, topped by a transmitter tower with a viewing deck.",
+   [
+    "Take the tower lift",
+    "Hike the Jeseníky ridge",
+    "Visit the Karlova Studánka spa"
+   ],
+   [
+    50.08,
+    17.23
+   ]
+  ],
+  [
+   "Lipno_nad_Vltavou",
+   "Lipno",
+   "JCL",
+   "South Bohemia",
+   0,
+   "c",
+   "A big reservoir resort in the Šumava foothills with a treetop walkway.",
+   [
+    "Walk the Treetop Trail",
+    "Swim or sail on the lake",
+    "Cycle around the shore"
+   ],
+   [
+    48.63,
+    14.23
+   ]
+  ],
+  [
+   "Loket",
+   "Loket",
+   "KLV",
+   "Karlovy Vary",
+   0,
+   "c",
+   "A small town bent inside a loop of the Ohře river, with a Romanesque castle.",
+   [
+    "Tour Loket Castle",
+    "Walk the old town square",
+    "Canoe the Ohře"
+   ],
+   [
+    50.19,
+    12.75
+   ]
+  ],
+  [
+   "Cheb",
+   "Cheb",
+   "KLV",
+   "Karlovy Vary",
+   0,
+   "c",
+   "A border town with a half-timbered Stöckl and an old Romanesque imperial castle.",
+   [
+    "See the Špalíček houses",
+    "Visit Cheb Castle",
+    "Walk the old market square"
+   ],
+   [
+    50.08,
+    12.37
+   ]
+  ],
+  [
+   "Křivoklát_Castle",
+   "Křivoklát Castle",
+   "PRG",
+   "Central Bohemia",
+   0,
+   "s",
+   "A royal Gothic castle in a forested river valley west of Prague.",
+   [
+    "Tour the castle",
+    "Walk in the Křivoklátsko forest",
+    "Visit the torture chamber"
+   ],
+   [
+    50.04,
+    13.87
+   ]
+  ],
+  [
+   "Žďár_nad_Sázavou",
+   "Žďár nad Sázavou",
+   "BRQ",
+   "Vysočina",
+   0,
+   "s",
+   "Home of the Pilgrimage Church of St John of Nepomuk, a UNESCO baroque church in a star shape.",
+   [
+    "See the Green Mountain church",
+    "Walk the cemetery ring",
+    "Visit the monastery"
+   ],
+   [
+    49.56,
+    15.94
+   ]
+  ],
+  [
+   "Slavonice",
+   "Slavonice",
+   "JCL",
+   "South Bohemia",
+   0,
+   "c",
+   "A border town of Renaissance sgraffito houses around a long square.",
+   [
+    "Look at the sgraffito facades",
+    "Visit the cellar labyrinth",
+    "Walk the square arcades"
+   ],
+   [
+    49,
+    15.35
+   ]
+  ]
+ ],
+ "HU": [
+  [
+   "Hollókő",
+   "Hollókő",
+   "BUD",
+   "Nógrád",
+   0,
+   "c",
+   "A preserved Palóc village with whitewashed houses and a hilltop castle ruin.",
+   [
+    "Walk the old village",
+    "Visit the castle",
+    "Try the Easter customs museum"
+   ],
+   [
+    47.99,
+    19.58
+   ]
+  ],
+  [
+   "Sárospatak",
+   "Sárospatak",
+   "DEB",
+   "Borsod-Abaúj-Zemplén",
+   0,
+   "c",
+   "A Tokaj-region town with a Renaissance castle and a historic Reformed college.",
+   [
+    "Tour the Rákóczi Castle",
+    "Visit the Reformed College library",
+    "Taste Tokaj wine"
+   ],
+   [
+    48.32,
+    21.57
+   ]
+  ],
+  [
+   "Hajdúszoboszló",
+   "Hajdúszoboszló",
+   "DEB",
+   "Hajdú-Bihar",
+   0,
+   "c",
+   "A big thermal bath resort on the Great Plain.",
+   [
+    "Soak in the thermal spa",
+    "Try the waterslides",
+    "Visit the reformed church"
+   ],
+   [
+    47.45,
+    21.4
+   ]
+  ],
+  [
+   "Kőszeg",
+   "Kőszeg",
+   "BUD",
+   "Vas",
+   0,
+   "c",
+   "A small western town of lanes and a castle that held back an Ottoman army in 1532.",
+   [
+    "Tour Jurisics Castle",
+    "Walk the old town",
+    "Hike the Írottkő nature park"
+   ],
+   [
+    47.39,
+    16.54
+   ]
+  ],
+  [
+   "Szombathely",
+   "Szombathely",
+   "BUD",
+   "Vas",
+   0,
+   "c",
+   "A city with Roman ruins of Savaria and baroque streets near the Austrian border.",
+   [
+    "See the Iseum temple",
+    "Visit the Roman ruins garden",
+    "Walk the old centre"
+   ],
+   [
+    47.23,
+    16.62
+   ]
+  ],
+  [
+   "Mohács",
+   "Mohács",
+   "PEV",
+   "Baranya",
+   0,
+   "c",
+   "A Danube town known for the 1526 battle and the Busójárás carnival.",
+   [
+    "Visit the Battle Memorial Park",
+    "See the Busó masks",
+    "Walk the Danube bank"
+   ],
+   [
+    45.99,
+    18.68
+   ]
+  ],
+  [
+   "Szekszárd",
+   "Szekszárd",
+   "PEV",
+   "Tolna",
+   0,
+   "c",
+   "A wine town in the Szekszárd hills known for red Bikavér.",
+   [
+    "Taste Szekszárd red wines",
+    "Visit the Babits house",
+    "Walk the Gemenc forest"
+   ],
+   [
+    46.35,
+    18.7
+   ]
+  ],
+  [
+   "Kalocsa",
+   "Kalocsa",
+   "BUD",
+   "Bács-Kiskun",
+   0,
+   "c",
+   "A town on the Danube famed for paprika and floral folk embroidery.",
+   [
+    "Visit the Paprika Museum",
+    "See the Archbishop's library",
+    "Look at the folk art"
+   ],
+   [
+    46.53,
+    18.98
+   ]
+  ],
+  [
+   "Miskolc",
+   "Miskolc",
+   "DEB",
+   "Borsod-Abaúj-Zemplén",
+   0,
+   "c",
+   "A northern industrial city with a cave bath and a castle in nearby Diósgyőr.",
+   [
+    "Soak in the Miskolctapolca cave bath",
+    "Tour Diósgyőr Castle",
+    "Walk the Avas hill cellars"
+   ],
+   [
+    48.1,
+    20.78
+   ]
+  ],
+  [
+   "Lake_Tisza",
+   "Lake Tisza",
+   "DEB",
+   "Heves",
+   0,
+   "s",
+   "A large artificial lake on the Great Plain, with birdlife and a wetland nature reserve.",
+   [
+    "Take a boat on the lake",
+    "Watch birds in the reserve",
+    "Cycle the shore"
+   ],
+   [
+    47.6,
+    20.75
+   ]
+  ],
+  [
+   "Tata,_Hungary",
+   "Tata",
+   "BUD",
+   "Komárom-Esztergom",
+   0,
+   "c",
+   "A town of lakes and an old castle, called the town of springs.",
+   [
+    "Walk around the Old Lake",
+    "Visit Tata Castle",
+    "See the Esterházy Palace"
+   ],
+   [
+    47.65,
+    18.32
+   ]
+  ],
+  [
+   "Badacsony",
+   "Badacsony",
+   "BUD",
+   "Veszprém",
+   0,
+   "c",
+   "A volcanic hill on Lake Balaton's north shore, covered in vineyards.",
+   [
+    "Hike the Badacsony hill",
+    "Taste Grey Friar wine",
+    "Swim at the beach"
+   ],
+   [
+    46.8,
+    17.5
+   ]
+  ],
+  [
+   "Gyula",
+   "Gyula",
+   "DEB",
+   "Békés",
+   0,
+   "c",
+   "A southeastern spa town with a brick medieval castle and a thermal bath.",
+   [
+    "Visit Gyula Castle",
+    "Soak in the castle bath",
+    "Walk the Ladics gardens"
+   ],
+   [
+    46.65,
+    21.28
+   ]
+  ],
+  [
+   "Orfű",
+   "Orfű",
+   "PEV",
+   "Baranya",
+   0,
+   "c",
+   "A village among lakes in the Mecsek hills, with trails and a water mill.",
+   [
+    "Walk the Mecsek forest",
+    "Hike to the Pécs Thermal",
+    "Visit the mill museum"
+   ],
+   [
+    46.15,
+    18.15
+   ]
+  ]
+ ],
+ "CH": [
+  [
+   "Neuchâtel",
+   "Neuchâtel",
+   "GVA",
+   "Neuchâtel",
+   0,
+   "c",
+   "A lakeside city with a yellow stone old town and a hilltop castle.",
+   [
+    "Visit the castle and collegiate church",
+    "Walk the lake promenade",
+    "Tour the Art Nouveau district"
+   ],
+   [
+    46.99,
+    6.93
+   ]
+  ],
+  [
+   "Fribourg",
+   "Fribourg",
+   "BRN",
+   "Fribourg",
+   0,
+   "c",
+   "A well-kept medieval city on a river bend, on the French-German language border.",
+   [
+    "Walk the old town lanes",
+    "Climb to the cathedral tower",
+    "Visit the Espace Tinguely"
+   ],
+   [
+    46.8,
+    7.15
+   ]
+  ],
+  [
+   "St._Gallen",
+   "St. Gallen",
+   "ACH",
+   "St. Gallen",
+   0,
+   "c",
+   "A city with a baroque abbey library and an old town of painted oriel windows.",
+   [
+    "See the Abbey Library",
+    "Walk the old town",
+    "Visit the Textile Museum"
+   ],
+   [
+    47.42,
+    9.37
+   ]
+  ],
+  [
+   "Thun",
+   "Thun",
+   "BRN",
+   "Bern",
+   0,
+   "c",
+   "A lakeside town on the gateway to the Bernese Oberland, with a hill castle.",
+   [
+    "Climb to Thun Castle",
+    "Take a lake boat",
+    "Walk the covered bridge"
+   ],
+   [
+    46.76,
+    7.63
+   ]
+  ],
+  [
+   "Brienz,_Switzerland",
+   "Brienz",
+   "BRN",
+   "Bern",
+   0,
+   "c",
+   "A woodcarving village on Lake Brienz, with a cog railway up the Rothorn.",
+   [
+    "Ride the Brienzer Rothorn railway",
+    "See woodcarving workshops",
+    "Visit Ballenberg open-air museum"
+   ],
+   [
+    46.75,
+    8.03
+   ]
+  ],
+  [
+   "Engelberg",
+   "Engelberg",
+   "ZRH",
+   "Obwalden",
+   0,
+   "c",
+   "A mountain resort with a Benedictine monastery and the Titlis rotating cable car.",
+   [
+    "Ride the Titlis Rotair",
+    "Visit the monastery cheese dairy",
+    "Hike the Brunni valley"
+   ],
+   [
+    46.82,
+    8.4
+   ]
+  ],
+  [
+   "Andermatt",
+   "Andermatt",
+   "ZRH",
+   "Uri",
+   0,
+   "c",
+   "An alpine village at a crossroads of passes, with skiing and Gotthard hiking.",
+   [
+    "Ski the Gemsstock",
+    "Hike the Gotthard Pass",
+    "Visit the Devil's Bridge"
+   ],
+   [
+    46.63,
+    8.59
+   ]
+  ],
+  [
+   "Gstaad",
+   "Gstaad",
+   "BRN",
+   "Bern",
+   0,
+   "c",
+   "A chalet resort in the Saanenland known for skiing and quiet alpine walking.",
+   [
+    "Ride the Glacier 3000 lift",
+    "Ski the Eggli area",
+    "Hike the Wispile ridge"
+   ],
+   [
+    46.47,
+    7.29
+   ]
+  ],
+  [
+   "Lavaux",
+   "Lavaux Vineyards",
+   "GVA",
+   "Vaud",
+   0,
+   "s",
+   "Terraced vineyards above Lake Geneva, a UNESCO site with trails between wine villages.",
+   [
+    "Walk the terrace trail",
+    "Taste Chasselas wine",
+    "Visit Cully and Lutry"
+   ],
+   [
+    46.49,
+    6.73
+   ]
+  ],
+  [
+   "Sion,_Switzerland",
+   "Sion",
+   "GVA",
+   "Valais",
+   0,
+   "c",
+   "The Valais capital with two hilltop castles and vineyards around the old town.",
+   [
+    "Climb to Valère Basilica",
+    "Visit Tourbillon Castle",
+    "Taste Valais wine"
+   ],
+   [
+    46.23,
+    7.36
+   ]
+  ],
+  [
+   "Winterthur",
+   "Winterthur",
+   "ZRH",
+   "Zurich",
+   0,
+   "c",
+   "A museum city near Zurich with a car-free old town and several strong art collections.",
+   [
+    "Visit the Oskar Reinhart collection",
+    "Walk the old town",
+    "Tour the Technorama science centre"
+   ],
+   [
+    47.5,
+    8.72
+   ]
+  ],
+  [
+   "Murten",
+   "Murten",
+   "BRN",
+   "Fribourg",
+   0,
+   "c",
+   "A small medieval town on a lake, with a complete wall you can walk on.",
+   [
+    "Walk the town wall",
+    "Swim in Lake Murten",
+    "Climb the clock tower"
+   ],
+   [
+    46.93,
+    7.12
+   ]
+  ]
+ ],
+ "PL": [
+  [
+   "Białystok",
+   "Białystok",
+   "WAW",
+   "Podlaskie",
+   0,
+   "c",
+   "The main city of the northeast, with the Branicki Palace and nearby Orthodox villages.",
+   [
+    "Tour Branicki Palace",
+    "Walk the old town",
+    "Visit the Ludwik Zamenhof centre"
+   ],
+   [
+    53.13,
+    23.16
+   ]
+  ],
+  [
+   "Olsztyn",
+   "Olsztyn",
+   "GDN",
+   "Warmia-Masuria",
+   0,
+   "c",
+   "A lake-edged city with a Gothic castle where Copernicus once worked.",
+   [
+    "Visit the castle museum",
+    "Walk the old town",
+    "Paddle on Lake Ukiel"
+   ],
+   [
+    53.78,
+    20.49
+   ]
+  ],
+  [
+   "Rzeszów",
+   "Rzeszów",
+   "RZE",
+   "Subcarpathia",
+   0,
+   "c",
+   "A city in the southeast with a tunnel network under the old town and a lively centre.",
+   [
+    "Tour the underground route",
+    "See the castle",
+    "Walk the market square"
+   ],
+   [
+    50.04,
+    22
+   ]
+  ],
+  [
+   "Przemyśl",
+   "Przemyśl",
+   "RZE",
+   "Subcarpathia",
+   0,
+   "c",
+   "An old border town on the San river with a castle and a hilltop old town.",
+   [
+    "Visit Przemyśl Castle",
+    "Walk the old town",
+    "Take the Przemyśl fortress trail"
+   ],
+   [
+    49.78,
+    22.77
+   ]
+  ],
+  [
+   "Kielce",
+   "Kielce",
+   "KRK",
+   "Świętokrzyskie",
+   0,
+   "c",
+   "The main town near the Holy Cross Mountains, with a palace of the bishops.",
+   [
+    "Visit the Palace of Kraków Bishops",
+    "Walk the Kadzielnia quarry",
+    "Hike Świętokrzyski National Park"
+   ],
+   [
+    50.87,
+    20.63
+   ]
+  ],
+  [
+   "Opole",
+   "Opole",
+   "WRO",
+   "Opole",
+   0,
+   "c",
+   "A small city on the Oder, known for its colourful square and song festival.",
+   [
+    "Walk the market square",
+    "See the Piast Tower",
+    "Stroll Pasieka island"
+   ],
+   [
+    50.67,
+    17.93
+   ]
+  ],
+  [
+   "Bydgoszcz",
+   "Bydgoszcz",
+   "BZG",
+   "Kuyavia-Pomerania",
+   0,
+   "c",
+   "A canal city on the Brda with old granaries and an island of riverside walks.",
+   [
+    "Walk Mill Island",
+    "See the granaries",
+    "Take a boat on the Brda"
+   ],
+   [
+    53.12,
+    18
+   ]
+  ],
+  [
+   "Kołobrzeg",
+   "Kołobrzeg",
+   "SZZ",
+   "West Pomerania",
+   0,
+   "c",
+   "A Baltic spa and beach town with a long promenade and a lighthouse.",
+   [
+    "Walk the pier and beach",
+    "Climb the lighthouse",
+    "Visit the Kołobrzeg Fortress"
+   ],
+   [
+    54.18,
+    15.58
+   ]
+  ],
+  [
+   "Ojców_National_Park",
+   "Ojców National Park",
+   "KRK",
+   "Lesser Poland",
+   0,
+   "s",
+   "Poland's smallest national park, with limestone cliffs, caves and the Eagle's Nests castles.",
+   [
+    "Walk the Prądnik valley",
+    "Visit Pieskowa Skała Castle",
+    "See Hercules' Club rock"
+   ],
+   [
+    50.21,
+    19.83
+   ]
+  ],
+  [
+   "Książ_Castle",
+   "Książ Castle",
+   "WRO",
+   "Lower Silesia",
+   0,
+   "s",
+   "One of the largest castles in Poland, above a forested valley near Wałbrzych.",
+   [
+    "Tour the castle rooms",
+    "Visit the Nazi tunnels",
+    "Walk the terraced gardens"
+   ],
+   [
+    50.84,
+    16.29
+   ]
+  ],
+  [
+   "Pieniny",
+   "Pieniny",
+   "KRK",
+   "Lesser Poland",
+   0,
+   "s",
+   "A limestone range on the Slovak border, known for a Dunajec river gorge raft trip.",
+   [
+    "Raft the Dunajec gorge",
+    "Climb Three Crowns peak",
+    "Visit Niedzica Castle"
+   ],
+   [
+    49.4,
+    20.4
+   ]
+  ],
+  [
+   "Elbląg_Canal",
+   "Elbląg Canal",
+   "GDN",
+   "Warmia-Masuria",
+   0,
+   "s",
+   "A 19th century canal where boats are hauled over hills on rail ramps.",
+   [
+    "Ride a boat over the slopes",
+    "See the Buczyniec lock",
+    "Cycle the towpath"
+   ],
+   [
+    54,
+    19.6
+   ]
+  ],
+  [
+   "Świnoujście",
+   "Świnoujście",
+   "SZZ",
+   "West Pomerania",
+   0,
+   "c",
+   "A Baltic island town and beach resort at the German border, linked by ferry.",
+   [
+    "Walk the wide beach",
+    "Climb the lighthouse",
+    "Visit the Gerhard fort"
+   ],
+   [
+    53.91,
+    14.25
+   ]
+  ]
+ ]
+}

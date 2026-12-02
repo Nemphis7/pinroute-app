@@ -3,7 +3,7 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 
-// 77 countries. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
+// 121 countries. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
 export const REGIONS = DATA.regions;
 export const DESTS = DATA.dests;

@@ -34,7 +34,7 @@ test('the shared rules: months in a window, best months, deal labels, countries 
 test('ranks countries by the weather in the window, interests and distance, within the regions chosen', () => {
   const draft = { from: '2027-03-01', until: '2027-03-22', minNights: 9, maxNights: 12, adults: 2, budget: 0, regions: [], interests: ['beach'] };
   const fra = { lat: 50.03, lon: 8.56 };
-  const top = rankDests(draft, fra).slice(0, 10).map((r) => r.d.name);
+  const top = rankDests(draft, fra).slice(0, 16).map((r) => r.d.name);
   assert.ok(top.includes('Sri Lanka') && top.includes('Maldives'), top.join(', '));
   assert.ok(!top.includes('Norway') && !top.includes('Iceland'), 'no winter north in March');
   const europe = rankDests({ ...draft, regions: ['Southern Europe'] }, fra);

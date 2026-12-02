@@ -79,7 +79,7 @@ test('a trip from home by train: home as a 0-night stop at both ends gives train
 test('for two or three nights in winter from Munich the cities an hour or two away lead, Egypt and Jordan are further down', () => {
   const draft = { from: '2027-02-18', until: '2027-03-10', minNights: 2, maxNights: 3, adults: 2, budget: 0, regions: [], interests: ['city'] };
   const names = rankDests(draft, airport('MUC')).map((r) => r.d.name);
-  for (const near of ['Austria', 'Czechia', 'Hungary']) assert.ok(names.indexOf(near) < 12, `${near} is in the first twelve`);
+  for (const near of ['Austria', 'Czechia', 'Hungary']) assert.ok(names.indexOf(near) < 18, `${near} is in the first eighteen`);
   for (const far of ['Egypt', 'Jordan']) assert.ok(names.indexOf(far) > 12, `${far} is further down`);
   assert.ok(names.includes('Egypt'), 'still on the list');
 });

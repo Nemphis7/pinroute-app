@@ -1,6 +1,6 @@
 # Got a Plan app
 
-Got a Plan as an **MCP App**: a trip planner that runs inside Claude. A trip usually starts from the traveller's own words ("I want to go on a trip to Japan in April"): Claude fills the draft from them and the planner opens at the first step still open. Set up by hand, it starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time → Flights). It ends with a trip planned around the fare they picked, where Claude suggests two or three routes to compare on the map. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 77 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
+Got a Plan as an **MCP App**: a trip planner that runs inside Claude. A trip usually starts from the traveller's own words ("I want to go on a trip to Japan in April"): Claude fills the draft from them and the planner opens at the first step still open. Set up by hand, it starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time → Flights). It ends with a trip planned around the fare they picked, where Claude suggests two or three routes to compare on the map. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 121 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
 
 Why inside Claude: Anthropic does not allow other apps to offer a Claude login or to run on people's Claude plans ([policy](https://code.claude.com/docs/en/legal-and-compliance)). An app that runs inside Claude, as a connector with its own screen, is the supported way.
 
@@ -12,7 +12,7 @@ Claude (the traveller's own plan)
  ├─ calls this server's tools ──── token from the sign-in service ────► Got a Plan server (this repo)
  └─ shows the planner (ui/, one HTML; Back, Home, New trip, Trips)       ├─ checks the token (src/auth.mjs)
       ├─ start screen: your words, I know when / where, the trips         ├─ trips, draft, fares, picks per person (SQLite on the volume)
-      ├─ new trip: When → Where → Flights, Country → Best time → Flights  ├─ 77 countries by season and price level (src/discover.mjs)
+      ├─ new trip: When → Where → Flights, Country → Best time → Flights  ├─ 121 countries by season and price level (src/discover.mjs)
       ├─ a trip: route (or build it on the map), flights, ferries, local picks                     ├─ airports and Thailand places (src/data)
       └─ "Ask Claude": Claude searches with the traveller's tools ──────► └─ fares: demo data
 ```
@@ -242,7 +242,7 @@ src/store.mjs         SQLite on the volume: trips, drafts, picks and search coun
 src/pages.mjs         /help, /privacy and the icon
 src/providers/        amadeus.mjs (live fares, switched off), travelpayouts.mjs (recent prices, partner links), demo.mjs, index.mjs
 src/geo.mjs           airports (OurAirports, public domain), Got a Plan's Thailand places, airports near a point and per country
-src/data/             airports.json, places-th.json, destinations.json (77 countries: seasons, gateway, price level)
+src/data/             airports.json, places-th.json, destinations.json (121 countries: seasons, gateway, price level)
 src/trips.mjs         dates and legs of a trip
 src/map.mjs           a trip's coastline map and the map around a point for picking airports; src/world.mjs the world map, drawn at build time
 ui/                   the planner: planner.js (screens, trip), home.js, newtrip.js, nav.js, airmap.js, world.js, core.js, dom.js,
@@ -264,7 +264,7 @@ Every message the planner sends to Claude asks it to use only Got a Plan's tools
 
 ## Places to tap
 
-Each country can have curated places in `src/data/places.json` (so far 77 countries, 10 to 40 places each, most 25 to 30: cities and regions as well as sights), keyed by country code: `[name, lat, lon, airport, region, island, why, [things to do], kind]`, `kind` being `c` for a city or area and `s` for a sight. They are the pins of the route map (`curatedPlaces` in `src/geo.mjs`, through `route_map`); a pin with a `why` opens a card with its photo, why it is worth a stop, what to do there and an Add button that puts it on the route where it adds the least travel. A trip still to be routed opens on this map. `island` is only for places reached by boat (Venice and Phuket are not), because it turns legs into ferries. Places Got a Plan knew before stay as plain pins.
+Each country can have curated places in `src/data/places.json` (so far 121 countries, 13 to 45 places each, most 37 to 41: cities and regions as well as sights), keyed by country code: `[name, lat, lon, airport, region, island, why, [things to do], kind]`, `kind` being `c` for a city or area and `s` for a sight. They are the pins of the route map (`curatedPlaces` in `src/geo.mjs`, through `route_map`); a pin with a `why` opens a card with its photo, why it is worth a stop, what to do there and an Add button that puts it on the route where it adds the least travel. A trip still to be routed opens on this map. `island` is only for places reached by boat (Venice and Phuket are not), because it turns legs into ferries. Places Got a Plan knew before stay as plain pins.
 
 Photos come from Wikimedia Commons, only openly licensed ones (CC BY, CC BY-SA, CC0, public domain): `src/data/photos/<id>.jpg` for the card, `<id>-s.jpg` (120 px) for the round pin, and `src/data/photos.json` with the photographer and licence, shown on the card. The server hands them out at `/places/<file>`, and the planner's CSP names its own address (`resourceDomains`). A place without a photo, or one that fails to load, shows a generated postcard (`ui/scene.js`). `scripts/place-seeds.json` lists the places and the Wikipedia pages to take coordinates and photo from; `node scripts/build-places.mjs [JP IT ...]` rebuilds the data and photos slowly (Wikimedia rate-limits), resumably (`.cache/places/`), and the result should be looked at before it is committed, since a lead image can be a map or a collage. `test/places-cards.test.mjs` checks the data, licences, files and serving.
 

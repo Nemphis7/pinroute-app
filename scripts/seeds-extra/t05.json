@@ -1,0 +1,56 @@
+{
+"DK":[
+["Viborg,_Denmark","Viborg","AAL","Central Jutland",0,"c","A cathedral town on lakes that was the old seat of Jutland's medieval assemblies.",["Visit Viborg Cathedral and its frescoes","Walk the lakeside path","See the Skovgaard Museum"],[56.45,9.40]],
+["Kolding","Kolding","BLL","Southern Denmark",0,"c","A fjord-side town with a hilltop royal castle and a striking modern design museum.",["Climb the tower of Koldinghus","Visit the Trapholt art museum","Stroll Geografisk Have gardens"],[55.49,9.47]],
+["Sønderborg","Sonderborg","BLL","Southern Denmark",0,"c","A harbour town on the island of Als with a castle and the history of the Danish-German border.",["Tour Sønderborg Castle museum","Walk the harbour promenade","Visit the Dybbøl Banke battlefield"],[54.91,9.79]],
+["Ebeltoft","Ebeltoft","AAR","Central Jutland",0,"c","A cobbled old town on the Djursland coast with timber houses and a historic warship.",["Board the frigate Jylland","Walk the old town lanes","Watch glassblowing at the glass museum"],[56.19,10.68]],
+["Mols_Bjerge_National_Park","Mols Bjerge","AAR","Central Jutland",0,"s","A hilly coastal national park of heath, grazing cattle and sea views.",["Hike the heath ridges","Walk to Agri Bavnehøj viewpoint","Cycle the coastal roads"],[56.22,10.55]],
+["Thy_National_Park","Thy National Park","AAL","North Jutland",0,"s","Denmark's first national park, with dunes, heath and a wild North Sea shore.",["Walk the dunes at Vorupør","Hike the Hanstholm reserve paths","Try surfing at Klitmøller"],[56.95,8.40]],
+["Himmelbjerget","Himmelbjerget","BLL","Central Jutland",0,"s","A small hill above the lake district that is a classic Danish viewpoint.",["Climb the tower for the lake views","Take a lake boat from Silkeborg","Walk the Ry lakeside trails"],[56.10,9.69]],
+["Samsø","Samso","AAR","Central Jutland",1,"c","A quiet island of villages and farms, run largely on renewable energy.",["Cycle between the villages","Tour the wind turbines","Visit the Nordby Bakker hills"],[55.85,10.60]],
+["Fredericia","Fredericia","BLL","Southern Denmark",0,"c","A planned fortress town with intact ramparts and a lively waterfront.",["Walk the old star-shaped ramparts","Visit the Landsoldaten statue","See the Little Belt waterfront"],[55.57,9.75]],
+["Vejle","Vejle","BLL","Southern Denmark",0,"c","A fjord-head town known for its wave-shaped apartment towers and nearby forests.",["See the Bølgen waves building","Walk the Vejle Fjord shore","Visit the Jelling-area forests"],[55.71,9.54]],
+["Trelleborg_(Slagelse)","Trelleborg Fortress","CPH","Zealand",0,"s","A circular Viking ring fortress with reconstructed longhouses.",["Walk the ring rampart","Enter a rebuilt Viking house","Join a living-history day"],[55.39,11.26]],
+["Hanstholm","Hanstholm","AAL","North Jutland",0,"c","A fishing port on the North Sea coast with bunkers and open dunes.",["Visit the Hanstholm bunker museum","Walk to the lighthouse","Watch the harbour boats"],[57.12,8.62]]
+],
+"SE":[
+["Norrköping","Norrkoping","NRK","Östergötland",0,"c","An old industrial city of brick mills turned into museums, studios and cafes.",["Walk the Motala ström mill district","Visit the Arbetets museum","See the Holmens paper mill area"],[58.59,16.18]],
+["Linköping","Linkoping","LPI","Östergötland",0,"c","A university city with a medieval cathedral and an open-air old-town museum.",["Visit Linköping Cathedral","Tour Gamla Linköping","See the Air Force Museum"],[58.41,15.62]],
+["Jönköping","Jonkoping","VXO","Småland",0,"c","A city at the southern tip of Lake Vättern with museums and a lake shore.",["See the Match Museum","Walk the Vättern waterfront","Take the Gränna road for views"],[57.78,14.16]],
+["Växjö","Vaxjo","VXO","Småland",0,"c","A Småland lake town with the Swedish emigrants' museum nearby.",["Visit the House of Emigrants","See the Kronoberg Castle ruins","Walk the Växjösjön lake loop"],[56.88,14.81]],
+["Helsingborg","Helsingborg","MMX","Skåne",0,"c","A harbour city facing Denmark across the strait, with a hilltop tower and old palace gardens.",["Climb Kärnan tower","Walk the Sofiero Palace gardens","Take the ferry to Helsingør"],[56.05,12.69]],
+["Karlstad","Karlstad","KSD","Värmland",0,"c","A lakeside city on Lake Vänern at the start of the Värmland forests.",["Walk the Klarälven riverside","Visit the Värmland Museum","Cruise on Lake Vänern"],[59.38,13.50]],
+["Umeå","Umea","UME","Västerbotten",0,"c","A birch-lined university city on the Gulf of Bothnia, once a European Capital of Culture.",["See the Bildmuseet art museum","Walk the Umeälven river path","Visit Gammlia open-air museum"],[63.83,20.26]],
+["Luleå","Lulea","LLA","Norrbotten",0,"c","An Arctic coastal city with a frozen sea in winter and an island archipelago.",["Visit Gammelstad Church Town","Skate or walk on the sea ice","Boat to the Luleå archipelago"],[65.58,22.15]],
+["Marstrand","Marstrand","GOT","Bohuslän",1,"c","A car-free island resort town with a hilltop fortress and sailing harbour.",["Climb Carlsten Fortress","Walk the harbour front","Try a sailing day trip"],[57.89,11.58]],
+["Tanum_Hundred","Tanum Rock Carvings","GOT","Bohuslän",0,"s","A UNESCO site of Bronze Age rock carvings of ships and figures.",["See the Vitlycke carvings","Visit the Tanum museum","Walk the nearby carving trail"],[58.70,11.35]],
+["Sarek_National_Park","Sarek","KRN","Lapland",0,"s","A roadless Arctic wilderness of glaciers and peaks, for experienced hikers.",["Plan a multi-day trek","Look for the Rapa Valley delta","Hike from Kvikkjokk"],[67.30,17.70]],
+["Vadstena","Vadstena","LPI","Östergötland",0,"c","A small lakeside town with a Renaissance castle and a medieval abbey.",["Tour Vadstena Castle","See the Bridgettine abbey church","Walk the Lake Vättern shore"],[58.45,14.89]],
+["Varberg","Varberg","GOT","Halland",0,"c","A west coast spa town with a hilltop fortress and cold-water bathing.",["Visit Varberg Fortress","Swim at the Kallbadhus","Walk the Getterön reserve"],[57.11,12.25]]
+],
+"FI":[
+["Jyväskylä","Jyvaskyla","TMP","Central Finland",0,"c","A lake city known for Alvar Aalto buildings and its forested surroundings.",["See the Aalto Museum","Climb the Harju ridge","Visit the Alvar Aalto Workers' Club"],[62.24,25.75]],
+["Pori","Pori","POR","Satakunta",0,"c","A west coast city best known for its summer jazz festival and Yyteri beach.",["Attend Pori Jazz in July","Walk Yyteri beach","Visit the Satakunta Museum"],[61.48,21.80]],
+["Rauma,_Finland","Rauma","POR","Satakunta",0,"c","A UNESCO old town of wooden houses and a lace-making tradition.",["Wander Old Rauma","Visit the Lace Museum","Walk to the Kuuskajaskari fort island"],[61.13,21.51]],
+["Lappeenranta","Lappeenranta","LPP","South Karelia",0,"c","A lakeside town on Lake Saimaa near the Russian border, with a fortress and sandcastle.",["Walk the Fortress of Lappeenranta","See the Saimaa harbour","Visit the Sand Castle in summer"],[61.06,28.19]],
+["Hanko","Hanko","HEL","Uusimaa",0,"c","A southern seaside town with villas and Finland's southernmost point.",["Walk the Spa Park and villas","Swim at the East Harbour","Visit the Hanko Front museum"],[59.82,22.95]],
+["Fiskars_Village","Fiskars Village","HEL","Uusimaa",0,"c","An old ironworks village turned home to craft workshops and cafes.",["Visit artisan studios","Walk the riverside paths","Try a local cafe"],[60.10,23.50]],
+["Kemi","Kemi","OUL","Lapland",0,"c","A northern port city known for the SnowCastle and an icebreaker cruise.",["Take the Sampo icebreaker cruise","See the SnowCastle in winter","Visit the Kemi Gemstone Gallery"],[65.74,24.56]],
+["Pallas-Yllästunturi_National_Park","Pallas","KTT","Lapland",0,"s","A fell-top national park with clear air and long hut-to-hut trails.",["Hike the Hetta-Pallas trail","See the Pallastunturi fells","Ski in winter"],[68.07,24.00]],
+["Kilpisjärvi","Kilpisjarvi","KTT","Lapland",0,"c","A tiny Arctic village by a lake at the foot of Finland's highest fells.",["Hike Saana fell","Walk to the tripoint with Norway and Sweden","See the northern lights"],[69.05,20.80]],
+["Repovesi_National_Park","Repovesi","LPP","Kymenlaakso",0,"s","A forested lake park with narrow ridges and a suspension bridge.",["Cross the Katajaharju suspension bridge","Hike or paddle between lakes","Camp at a park hut"],[61.20,26.90]],
+["Hailuoto","Hailuoto","OUL","North Ostrobothnia",1,"c","A quiet Gulf of Bothnia island reached by ferry, with sandy shores and fishing villages.",["Cycle across the island","See the Marjaniemi lighthouse","Walk the sand beaches"],[65.00,24.70]]
+],
+"DE":[
+["Weimar","Weimar","ERF","Thuringia",0,"c","A small city of Goethe, Schiller and the Bauhaus, with parks and palaces.",["Visit Goethe's house","See the Bauhaus Museum","Walk the Park an der Ilm"],[50.98,11.33]],
+["Hanover","Hannover","HAJ","Lower Saxony",0,"c","A big city with grand baroque gardens and a green city centre.",["Walk the Herrenhausen Gardens","See the New Town Hall viewpoint","Visit the Sprengel Museum"],[52.37,9.73]],
+["Münster","Munster","FMO","North Rhine-Westphalia",0,"c","A bike-friendly university city with a rebuilt historic centre.",["Cycle the Promenade","See the Prinzipalmarkt","Visit St. Paul's Cathedral"],[51.96,7.63]],
+["Aachen","Aachen","CGN","North Rhine-Westphalia",0,"c","A border city with Charlemagne's cathedral and thermal springs.",["Visit Aachen Cathedral","Walk to the Elisenbrunnen","Taste Aachener Printen"],[50.78,6.08]],
+["Würzburg","Wurzburg","NUE","Bavaria",0,"c","A baroque city on the Main with a UNESCO palace and vineyards.",["Tour the Würzburg Residence","Cross the Old Main Bridge","Taste Franconian wine"],[49.79,9.93]],
+["Regensburg","Regensburg","MUC","Bavaria",0,"c","A medieval Danube city with a UNESCO old town and a stone bridge.",["See the Stone Bridge","Visit Regensburg Cathedral","Eat at the Historic Sausage Kitchen"],[49.02,12.10]],
+["Augsburg","Augsburg","MUC","Bavaria",0,"c","One of Germany's oldest cities, with Renaissance streets and the Fuggerei.",["Walk the Fuggerei housing","See the Town Hall's Golden Hall","Visit the Maximilianstrasse"],[48.37,10.90]],
+["Quedlinburg","Quedlinburg","LEJ","Saxony-Anhalt",0,"c","A UNESCO town with over a thousand half-timbered houses at the foot of the Harz.",["Walk the old town","Visit the castle hill","Take a Harz railway day trip"],[51.79,11.15]],
+["Rügen","Rugen","RLG","Mecklenburg-Vorpommern",0,"c","Germany's largest island, with chalk cliffs and Baltic seaside resorts.",["See Königsstuhl in Jasmund National Park","Walk Binz beach","Ride the Rasender Roland train"],[54.40,13.40]],
+["Mainz","Mainz","FRA","Rhineland-Palatinate",0,"c","A Rhine city of Gutenberg, with a Romanesque cathedral and a wine tradition.",["Visit the Gutenberg Museum","See Mainz Cathedral","Taste Rheinhessen wine"],[50.00,8.27]]
+]
+}
