@@ -111,3 +111,10 @@ test('a budget that is a rate (per person, a day) is left to Claude; length in w
   assert.deepEqual([read('ten days in Japan in April').fields.minNights, read('ten days in Japan in April').fields.maxNights], [9, 11]);
   assert.deepEqual([read('a fortnight in Greece in July').fields.minNights, read('a couple of weeks in Mexico in June').fields.minNights], [13, 13]);
 });
+
+test('review fixes: a budget stops at its number; ordinary "from" phrases are not departure places', () => {
+  for (const w of ['Portugal in May, €1500, ten days', 'Portugal in May, €1500, 10 days', '€1500 two nights in Portugal in May']) assert.equal(read(w).fields.budget, 1500, w);
+  for (const w of ['Japan in April, 3 weeks, €500 a week', '€1000 p.p., 2 adults, Italy in May']) assert.equal(read(w).fields.budget, undefined, w);
+  assert.equal(read('a week in Portugal €1500').fields.budget, 1500);
+  for (const w of ['Greece in June, away from crowds', 'Portugal in May, a week, out of season', 'Japan from Dec to Feb, 2 weeks', 'Italy in June, anything from beaches to hiking', 'escape from work, Portugal in May', 'from mid-April, Spain']) assert.equal(leftover(w), false, w);
+});

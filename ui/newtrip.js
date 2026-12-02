@@ -219,7 +219,7 @@ function briefLine() {
   const d = N.d, said = readBrief(d.wishes, today());
   if (!d.wishes || !said.found || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
   const f = said.fields, c = d.country ? destById(d.country) : null;
-  const cmp = !c && (d.compare || []).length > 1 ? d.compare.map((id) => destById(id)?.name).filter(Boolean).join(', ') : null;
+  const cmp = !c && (d.compare || []).length > 1 ? d.compare.map((id) => destById(id)?.name).filter(Boolean).slice(0, 2).join(', ') + (d.compare.length > 2 ? ` +${d.compare.length - 2}` : '') : null;
   const bits = [c ? c.name : cmp, d.datesSet === false ? null : monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
     f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean);
   if (!bits.length) return null;
