@@ -201,6 +201,24 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   assert.equal((await server()).stays.find((x) => x.key === key).chosen, null);
 });
 
+test('a stop\'s hotel: saved options show as cards, Choose picks one and the way back brings the cards again', { skip }, async () => {
+  await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
+  const stay = frame().locator('.detail .stay');
+  const key = (await server()).stays.find((x) => x.place === 'Koh Lanta').key;
+  const opt = (n) => ({ name: `Lanta Option ${n}`, link: `https://www.booking.com/hotel/th/lanta-${n}.html`, stars: 4, score: 8.4, reviews: 512, price: 200 + n, currency: 'EUR', meals: 'breakfast', note: 'Beach side' });
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [1, 2, 3, 4, 5].map(opt) } });
+  await stay.getByRole('button', { name: 'Refresh' }).click().catch(() => {});
+  await stay.locator('.stay-opt').first().waitFor();
+  assert.equal(await stay.locator('.stay-opt').count(), 5);
+  await stay.locator('.stay-opt', { hasText: 'Lanta Option 2' }).getByRole('button', { name: 'Choose' }).click();
+  await stay.locator('.stay-ticket', { hasText: 'Lanta Option 2' }).waitFor();
+  assert.equal(await stay.locator('.stay-opt').count(), 0, 'the cards give way to the pick');
+  assert.equal((await server()).stays.find((x) => x.key === key).chosen.link, 'https://www.booking.com/hotel/th/lanta-2.html');
+  await stay.getByRole('button', { name: 'Choose another hotel' }).click();
+  await stay.locator('.stay-opt').first().waitFor();
+  assert.equal(await stay.locator('.stay-opt').count(), 5, 'the cards come back');
+});
+
 test('a stop\'s hotel: chips for what matters filter the Booking.com search and go into what Claude is asked', { skip }, async () => {
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const stay = frame().locator('.detail .stay');

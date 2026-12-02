@@ -1010,6 +1010,16 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .stay-ticket .tsum { display: flex; align-items: center; gap: var(--s-2); overflow-wrap: anywhere; }
 .stay-ticket .tsum .kind-ic { flex: none; }
 .stay-ticket .meals { margin: 0; }
+.stay-opts { display: flex; gap: var(--s-2); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(var(--s-3) * -1); padding: 2px var(--s-3) var(--s-2); scroll-padding-inline: var(--s-3); }
+.stay-opts::-webkit-scrollbar { display: none; }
+.stay-opt { flex: 0 0 min(264px, 82%); scroll-snap-align: start; display: grid; align-content: start; gap: var(--s-1); padding: var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-1); background: var(--paper); }
+.stay-opt p { margin: 0; }
+.so-name { font-weight: 600; overflow-wrap: anywhere; }
+.so-meta { display: flex; align-items: center; gap: var(--s-2); }
+.so-stars { display: inline-flex; align-items: center; gap: 2px; }
+.so-stars svg { width: 12px; height: 12px; fill: currentColor; }
+.so-foot { display: flex; justify-content: space-between; align-items: baseline; padding-top: var(--s-1); }
+.stay-opt .acts { margin-top: var(--s-1); }
 /* ---- flight results: two quotes, the cheapest day, filters */
 /* ---- flight results (fares.js): a plane on a dotted arc while searching, the two quotes as a price duel, the days
    around as tinted calendar days, filters as one quiet bar, and each fare as a boarding pass with a tear-off stub.
