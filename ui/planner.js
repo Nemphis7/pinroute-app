@@ -6,7 +6,7 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
+import { Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural, travellers } from './dom.js';
@@ -888,14 +888,45 @@ function hotelBlock(x) {
     c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
     hotelPrefsEl(st),
+    !c && st.options?.length ? stayOptions(st) : null,
     waiting[key] ? skeleton(`Claude is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     h('div', { class: 'acts' },
-      h('button', { class: c ? '' : 'primary', onclick: () => app.openLink({ url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
+      h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     V.hotels?.partnerLinks ? adNote('Booking.com') : null);
+}
+// The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
+const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
+function stayOptions(st) {
+  const choose = (o) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.price != null && { price: o.price, currency: o.currency }), ...(o.link && { link: o.link }),
+    source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) }, `the traveller chose ${o.name} in ${st.place}.`);
+  const n = st.options.length;
+  const row = h('div', { class: 'stay-opts', role: 'list', tabindex: '0', 'aria-label': `Places to stay in ${st.place}` },
+    st.options.map((o) => h('div', { class: 'stay-opt', role: 'listitem' },
+      h('p', { class: 'so-name', text: o.name }),
+      h('p', { class: 'small so-meta' }, o.stars ? h('span', { class: 'so-stars', 'aria-label': `${o.stars} stars` }, icon(Star), String(o.stars)) : null,
+        o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${o.reviews} reviews` : ''}` : null),
+      o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
+      o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
+      h('div', { class: 'so-foot' },
+        o.price != null ? h('span', { class: 'price', text: money(o.price, o.currency) }) : h('span'),
+        h('span', { class: 'small', text: nightsTxt(st.nights) })),
+      h('div', { class: 'acts' },
+        h('button', { class: 'primary', 'aria-label': `Choose ${o.name}`, disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),
+        o.link ? h('button', { class: 'ghost', 'aria-label': `${o.name} on Booking.com`, onclick: () => app.openLink({ url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
+  const step = (dir) => row.scrollBy({ left: dir * (row.firstElementChild?.getBoundingClientRect().width + 8 || 240), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const count = h('span', { class: 'small', text: `${n} place${n === 1 ? '' : 's'} to choose from` });
+  const at = () => { const w = row.firstElementChild?.getBoundingClientRect().width + 8 || 1; return Math.min(n, Math.round(row.scrollLeft / w) + 1); };
+  row.addEventListener('scroll', () => { optScroll[st.key] = row.scrollLeft; if (n > 1) count.textContent = `${at()} of ${n}`; }, { passive: true });
+  requestAnimationFrame(() => { row.scrollLeft = optScroll[st.key] || 0; });
+  return h('div', { class: 'stay-opts-wrap' },
+    h('div', { class: 'so-head' }, count, n > 1 ? h('span', { class: 'so-nav' },
+      h('button', { class: 'ghost icon-btn', 'aria-label': 'Previous place', onclick: () => step(-1) }, icon(ChevronLeft)),
+      h('button', { class: 'ghost icon-btn', 'aria-label': 'Next place', onclick: () => step(1) }, icon(ChevronRight))) : null),
+    row);
 }
 // What matters in a hotel: one price level and any number of wishes, for the whole trip or for one place only (a
 // jungle lodge or a one-night stop seldom wants what the resort weeks do). A tap shows at once and is saved a moment
@@ -979,7 +1010,7 @@ function askStay(x, st) {
   const trip = V.trip.wishes ? ` What I have in mind for the whole trip, in my words: "${V.trip.wishes}".` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and name two or three places that fit, with their price for the stay and what meals it includes; otherwise answer from what you know. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). When I tell you the place I picked, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
 }
 

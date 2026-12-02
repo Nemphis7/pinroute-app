@@ -157,7 +157,47 @@ test('tagging is stable, works with a template, and a tagged link sent back keep
     assert.notEqual(tagged, raw);
     assert.equal(tagHotelLink(tagged, env), tagged);
     assert.equal(keepRaw(raw, tagged, env), raw);
+    assert.equal(keepRaw([null, raw], tagged, env), raw);
     assert.equal(keepRaw(raw, 'https://other.example/x', env), 'https://other.example/x');
   }
   assert.equal(keepRaw(null, raw, {}), raw);
+});
+
+test('save_stay_options keeps up to five options per stop, replaces them, and a picked option keeps its saved address', async () => {
+  const t = (await call('create_trip', THAILAND_TRIP)).structuredContent;
+  const key = t.stays[0].key;
+  const opt = (n) => ({ name: `Hotel ${n}`, link: `https://www.booking.com/hotel/th/h${n}.html`, stars: 4, score: 8.5, price: 100 + n, currency: 'eur', meals: 'breakfast' });
+  assert.match((await call('save_stay_options', { trip_id: t.trip.id, stay_key: key, options: [{ name: 'x', price: 1 }] })).content[0].text, /currency/);
+  assert.ok((await call('save_stay_options', { trip_id: t.trip.id, stay_key: key, options: [1, 2, 3, 4, 5, 6].map(opt) })).isError, 'six is too many');
+  const r = (await call('save_stay_options', { trip_id: t.trip.id, stay_key: key, options: [1, 2, 3].map(opt) })).structuredContent;
+  const st = r.stays.find((x) => x.key === key);
+  assert.equal(st.options.length, 3);
+  assert.equal(st.options[0].currency, 'EUR');
+  assert.equal(st.chosen, null, 'saving options does not choose one');
+  const again = (await call('save_stay_options', { trip_id: t.trip.id, stay_key: key, options: [opt(9)] })).structuredContent;
+  assert.equal(again.stays.find((x) => x.key === key).options.length, 1, 'new options replace the old');
+  const picked = (await call('choose_stay', { trip_id: t.trip.id, stay_key: key, name: 'Hotel 9', link: again.stays.find((x) => x.key === key).options[0].link })).structuredContent;
+  assert.equal(picked.stays.find((x) => x.key === key).chosen.name, 'Hotel 9');
+});
+
+test('options: only booking.com pages, an unknown stop is refused, a tagged pick is stored raw, options go when the dates move', async () => {
+  const p = await startServer(null, { BOOKING_AID: '123456' });
+  const c = await connect(p.url);
+  const cc = (name, args) => c.callTool({ name, arguments: args });
+  try {
+    const t = (await cc('create_trip', THAILAND_TRIP)).structuredContent;
+    const key = t.stays[2].key, id = t.trip.id;
+    const o = { name: 'Hotel A', link: 'https://www.booking.com/hotel/th/a.html', price: 100, currency: 'EUR' };
+    assert.ok((await cc('save_stay_options', { trip_id: id, stay_key: key, options: [{ ...o, link: 'https://www.expedia.com/h3' }] })).isError, 'other sites are refused');
+    assert.match((await cc('save_stay_options', { trip_id: id, stay_key: 'stay|Nowhere|2027-01-01|2027-01-02', options: [o] })).content[0].text, /has no stay/);
+    const saved = (await cc('save_stay_options', { trip_id: id, stay_key: key, options: [o] })).structuredContent;
+    const shown = saved.stays.find((x) => x.key === key).options[0].link;
+    assert.equal(new URL(shown).searchParams.get('aid'), '123456');
+    // The planner sends the tagged link back: it is not tagged twice, and still opens as the one tagged link
+    const picked = (await cc('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', link: shown })).structuredContent;
+    assert.equal(picked.stays.find((x) => x.key === key).chosen.link, shown);
+    // Moving the dates leaves the old dates' options behind
+    const moved = (await cc('set_nights', { trip_id: id, stop: 0, nights: 5 })).structuredContent;
+    assert.ok(moved.stays.every((x) => !(x.options || []).length), 'options belong to the dates they were saved for');
+  } finally { await c.close(); p.server.close(); }
 });
