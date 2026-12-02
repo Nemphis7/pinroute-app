@@ -413,6 +413,7 @@ input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* ---- new trip: content and the world map */
 .nt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%); gap: var(--s-6); align-items: start; }
 .nt-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: start; min-width: 0; padding-bottom: var(--s-6); max-width: 720px; }
+.nt > .brief { grid-column: 1 / -1; margin-bottom: 0; }
 .nt-map { position: sticky; top: 0; display: grid; gap: var(--s-2); }
 #app[data-narrow="true"] .nt { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
 #app[data-narrow="true"] .nt-map { position: static; }

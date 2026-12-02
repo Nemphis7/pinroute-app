@@ -326,6 +326,21 @@ test('words with dates but no country land on where is good then, at once', { sk
   await p.close();
 });
 
+test('on a computer the one-line summary spans the top and the map stays beside the list', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Warm in the summer, 10 days');
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
+  await f.locator('.brief').waitFor();
+  assert.match(await f.locator('.brief').textContent(), /June to August/, 'three months read as a span');
+  const [brief, list, map] = await Promise.all(['.brief', '.nt-main', '.nt-map'].map((s) => f.locator(s).boundingBox()));
+  assert.ok(brief.width > 900, 'the summary spans the width');
+  assert.ok(map.x > list.x + list.width - 1 && map.y < list.y + 400, 'the map sits beside the list, not under it');
+  await p.close();
+});
+
 test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
