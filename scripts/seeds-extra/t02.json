@@ -1,21 +1,21 @@
 {
-"PT":[
+"PT": [
 ["Arrábida_Natural_Park","Arrábida","LIS","Setúbal",0,"s","Limestone ridge above quiet beaches and a clear bay south of Lisbon.",["Swim at Portinho da Arrábida","Drive the ridge road","Taste Azeitão cheese and wine"],[38.48,-8.98]],
-["Alcobaça_Monastery",["Alcobaça","Alcobaça,_Portugal"],"LIS","Leiria",0,"s","Large Cistercian abbey holding the tombs of Pedro and Inês.",["See the royal tombs in the church","Walk the medieval kitchen and cloister","Try conventual sweets in town"],[39.55,-8.98]],
+["Alcobaça_Monastery","Alcobaça","LIS","Leiria",0,"s","Large Cistercian abbey holding the tombs of Pedro and Inês.",["See the royal tombs in the church","Walk the medieval kitchen and cloister","Try conventual sweets in town"],[39.55,-8.98]],
 ["Batalha_Monastery","Batalha","LIS","Leiria",0,"s","Gothic monastery with an unfinished chapel and fine stone tracery.",["Visit the Founder's Chapel","Walk the royal cloister","See the Unfinished Chapels"],[39.66,-8.82]],
 ["Viana_do_Castelo","Viana do Castelo","OPO","Minho",0,"c","Coastal town with a hilltop basilica, an old centre and long beaches.",["Take the funicular to Santa Luzia","Walk the Praça da República","Surf or sunbathe at Cabedelo"],[41.69,-8.83]],
 ["Ponte_de_Lima","Ponte de Lima","OPO","Minho",0,"c","Small riverside town with a Roman bridge and walking routes through green farmland.",["Cross the Roman bridge","Walk the Via Natura riverside path","Eat at the Tuesday market"],[41.77,-8.58]],
 ["Faro,_Portugal","Faro","FAO","Algarve",0,"c","Algarve capital with a walled old town and a lagoon park at its door.",["Walk the Cidade Velha","See the Capela dos Ossos","Take a boat into the lagoon"],[37.02,-7.93]],
-["Ria_Formosa","Ria Formosa","FAO","Algarve",0,"s","Lagoon with barrier islands, salt pans and flocks of flamingos.",["Take a boat to Culatra island","Watch birds near Olhão","Kayak the channels"],[37.0,-7.8]],
+["Ria_Formosa","Ria Formosa","FAO","Algarve",0,"s","Lagoon with barrier islands, salt pans and flocks of flamingos.",["Take a boat to Culatra island","Watch birds near Olhão","Kayak the channels"],[37,-7.8]],
 ["Lamego","Lamego","OPO","Douro",0,"c","Douro town known for a long baroque stairway and sparkling wine.",["Climb the Nossa Senhora dos Remédios stairs","Visit a Raposeira cellar","See the cathedral"],[41.1,-7.81]],
 ["Marvão","Marvão","LIS","Alentejo",0,"c","Walled village on a granite ridge with wide views into Spain.",["Walk the castle walls","Wander the whitewashed lanes","Hike the Serra de São Mamede"],[39.39,-7.38]],
 ["Elvas","Elvas","LIS","Alentejo",0,"c","Star-shaped fortress town on the Spanish border and a UNESCO site.",["Walk the Amoreira Aqueduct","Visit Fort of Graça","Taste sugar plums"],[38.88,-7.16]],
 ["Mértola","Mértola","FAO","Alentejo",0,"c","Quiet hill town above the Guadiana with Moorish roots and a castle.",["Climb the castle keep","Visit the Islamic Art museum","Take a river cruise"],[37.64,-7.66]],
 ["Cabo_da_Roca","Cabo da Roca","LIS","Lisbon",0,"s","Windswept cliffs at the westernmost point of mainland Europe.",["Stand at the lighthouse marker","Walk the clifftop trail","Collect a certificate at the kiosk"],[38.78,-9.5]],
 ["Peniche","Peniche","LIS","Leiria",0,"c","Fishing town and surf base with a fortress and boats to the Berlengas.",["Surf at Supertubos","Visit the Peniche fortress","Take a boat to Berlenga Grande"],[39.36,-9.38]],
-["Pico_Island",["Pico Island","Pico_Island"],"PDL","Azores",1,"s","Azores island with Portugal's highest peak and black vineyards of UNESCO fame.",["Climb Mount Pico","Walk the vineyard lava walls","Go whale watching"],[38.47,-28.33]]
+["Pico_Island","Pico Island","PDL","Azores",1,"s","Azores island with Portugal's highest peak and black vineyards of UNESCO fame.",["Climb Mount Pico","Walk the vineyard lava walls","Go whale watching"],[38.47,-28.33]]
 ],
-"ES":[
+"ES": [
 ["Burgos","Burgos","SDR","Castile and León",0,"c","Castilian city with a Gothic cathedral and a stop on the Camino.",["See the cathedral","Walk up to the castle","Try morcilla and roast lamb"],[42.34,-3.7]],
 ["León,_Spain","León","OVD","Castile and León",0,"c","Camino city with a cathedral of stained glass and a lively tapas quarter.",["See the cathedral windows","Eat tapas in Barrio Húmedo","Visit San Isidoro"],[42.6,-5.57]],
 ["Ávila,_Spain","Ávila","MAD","Castile and León",0,"c","Town ringed by intact medieval walls you can walk along.",["Walk the city walls","Visit the cathedral","Try yemas de Santa Teresa"],[40.66,-4.7]],
@@ -30,7 +30,7 @@
 ["La_Palma","La Palma","SPC","Canary Islands",1,"s","Green Canary island with a huge volcanic crater and very dark skies.",["Hike Caldera de Taburiente","Stargaze at Roque de los Muchachos","See Cumbre Vieja volcano trails"],[28.7,-17.87]],
 ["Formentera","Formentera","IBZ","Balearic Islands",1,"s","Small island of white sand and clear water, reached by ferry from Ibiza.",["Swim at Ses Illetes","Cycle to Cap de Barbaria lighthouse","Walk the salt flats"],[38.7,1.45]]
 ],
-"FR":[
+"FR": [
 ["Rouen","Rouen","CDG","Normandy",0,"c","Normandy city of half-timbered streets, a Gothic cathedral and Joan of Arc history.",["See the cathedral","Walk Rue du Gros-Horloge","Visit the Joan of Arc memorial"],[49.44,1.1]],
 ["Bayeux","Bayeux","DOL","Normandy",0,"c","Small town with an intact old centre and the famous medieval tapestry.",["See the Bayeux Tapestry","Visit the cathedral","Tour the D-Day beaches"],[49.28,-0.7]],
 ["Honfleur","Honfleur","DOL","Normandy",0,"c","Harbour town of slate-fronted houses that painters loved.",["Walk around the Vieux Bassin","Visit Sainte-Catherine church","Eat seafood on the quay"],[49.42,0.23]],
@@ -44,18 +44,19 @@
 ["Calanques_National_Park","Calanques","MRS","Provence",0,"s","Limestone inlets with turquoise water between Marseille and Cassis.",["Hike to Sormiou","Take a boat from Cassis","Swim at Sugiton"],[43.21,5.45]],
 ["Calvi,_Haute-Corse","Calvi","CLY","Corsica",0,"c","Corsican port town with a citadel on the rock and a long beach.",["Walk the citadel","Swim at Calvi beach","Take the Balagne train"],[42.57,8.76]]
 ],
-"HR":[
+"HR": [
 ["Rijeka","Rijeka","RJK","Kvarner",0,"c","Port city with a Habsburg centre and a hilltop castle above the bay.",["Walk the Korzo","Visit Trsat Castle","Eat at the fish market"],[45.33,14.44]],
 ["Cres","Cres","RJK","Kvarner",1,"c","Long island of quiet harbours, sheep pastures and clear coves.",["Walk through Cres town","Hike to Beli","Swim in Valun cove"],[44.96,14.41]],
 ["Mali_Lošinj","Mali Lošinj","RJK","Kvarner",1,"c","Island town with a deep harbour, pine-lined beaches and dolphin watching.",["Walk the harbour front","See dolphins","Swim at Čikat"],[44.53,14.47]],
-["Rab_(town)",["Rab","Rab_(town)"],"RJK","Kvarner",1,"c","Island town with four bell towers and sandy beaches nearby.",["Climb the bell towers","Walk the old town","Swim at Rajska Plaža"],[44.76,14.77]],
+["Rab_(town)","Rab","RJK","Kvarner",1,"c","Island town with four bell towers and sandy beaches nearby.",["Climb the bell towers","Walk the old town","Swim at Rajska Plaža"],[44.76,14.77]],
 ["Nin,_Croatia","Nin","ZAD","Dalmatia",0,"c","Small historic town on a lagoon with salt pans and shallow beaches.",["See the Church of the Holy Cross","Walk the salt pans","Swim at Queen's Beach"],[44.24,15.18]],
 ["Poreč","Poreč","PUY","Istria",0,"c","Istrian coast town with a Byzantine basilica and a stone-paved centre.",["See the Euphrasian Basilica","Walk the old town","Swim at Plava Laguna"],[45.23,13.6]],
 ["Brijuni","Brijuni","PUY","Istria",1,"s","Island national park with safari park, Roman ruins and dinosaur footprints.",["Cycle the main island","See dinosaur footprints","Visit the safari park"],[44.92,13.77]],
 ["Cavtat","Cavtat","DBV","Dubrovnik-Neretva",0,"c","Quiet harbour town south of Dubrovnik with a seafront promenade.",["Walk the Rat peninsula","Visit the Račić Mausoleum","Take a boat to Dubrovnik"],[42.58,18.22]],
 ["Biokovo","Biokovo","SPU","Split-Dalmatia",0,"s","Mountain above Makarska with a skywalk and sea views to Italy.",["Drive to Sveti Jure","Walk the Biokovo Skywalk","Hike in the nature park"],[43.34,17.04]],
-["Vukovar","Vukovar","OSI","Slavonia",0,"c","Danube town rebuilt after war with a museum and a manor.",["Visit the Eltz Manor","See the water tower","Walk the Danube bank"],[45.35,19.0]],
+["Vukovar","Vukovar","OSI","Slavonia",0,"c","Danube town rebuilt after war with a museum and a manor.",["Visit the Eltz Manor","See the water tower","Walk the Danube bank"],[45.35,19]],
 ["Samobor","Samobor","ZAG","Zagreb County",0,"c","Small town near Zagreb known for cream cakes and walks in the hills.",["Eat Samoborska kremšnita","Walk to Smerovišće","Visit the old town square"],[45.8,15.71]],
 ["Lastovo","Lastovo","DBV","Dubrovnik-Neretva",1,"c","Remote island nature park with dark skies and a stepped medieval village.",["Walk Lastovo town","Dive in the nature park","Stargaze"],[42.76,16.9]],
-["Trsteno_Arboretum","Trsteno","DBV","Dubrovnik-Neretva",0,"s","Old Renaissance arboretum near Dubrovnik with ancient plane trees.",["Walk the old garden","See the aqueduct","Enjoy sea views"],[42.71,18.0]]
-]}
+["Trsteno_Arboretum","Trsteno","DBV","Dubrovnik-Neretva",0,"s","Old Renaissance arboretum near Dubrovnik with ancient plane trees.",["Walk the old garden","See the aqueduct","Enjoy sea views"],[42.71,18]]
+]
+}

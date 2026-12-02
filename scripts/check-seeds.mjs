@@ -22,7 +22,7 @@ for (const [cc, list] of Object.entries(seeds)) {
   for (const e of list) {
     total += 1;
     const [titles, name, iata, region, island, kind, why, doing, given] = e;
-    if (e.length < 8) { say(cc, name || '?', 'too few fields'); continue; }
+    if (e.length < 8 || typeof name !== 'string') { say(cc, String(name) || '?', 'too few fields or the name is not a string'); continue; }
     if (names.has(name)) say(cc, name, 'twice'); names.add(name);
     if (EXTRA.has(e)) {   // a top-up must be new: not a place the country already has, by name or within 5 km
       if (!Array.isArray(given) || !given.every(Number.isFinite)) say(cc, name, 'needs approximate [lat, lon]');
