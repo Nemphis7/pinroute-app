@@ -8,6 +8,9 @@ const n = (s) => (/^\d+$/.test(s) ? Number(s) : NUM[s] ?? null);
 const NUMW = '\\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
 const SEASONS = { spring: [2, 4], summer: [5, 7], autumn: [8, 10], fall: [8, 10], winter: [11, 1] };
 const MONTH_RE = new RegExp(`\\b(${MONTHS.map((m) => m.toLowerCase()).join('|')}|${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\b`, 'g');
+// Words that are also ordinary English count as a month only after a cue ("in May", "next march", "to may"), or as the whole phrase
+const PLAIN = /^(may|march|mar|jan|jun)$/;
+const CUE = /(?:\b(?:in|during|next|this|early|mid|late|every|until|till|by|or|and|to|before|after)|[-–]) ?$/;
 const monthIdx = (w) => { const k = w === 'sept' ? 8 : MON.findIndex((m) => m.toLowerCase() === w.slice(0, 3)); return k; };
 const CUR = { '€': 'EUR', eur: 'EUR', euro: 'EUR', euros: 'EUR', '£': 'GBP', gbp: 'GBP', pounds: 'GBP', '$': 'USD', usd: 'USD', dollars: 'USD' };
 const INTEREST_WORDS = { beach: /\b(beach|beaches|diving|snorkell?ing|surf(?:ing)?)\b/, hiking: /\b(hik(?:e|es|ing)|trek(?:king)?|trails?)\b/, city: /\b(city|cities|city breaks?|nightlife)\b/,
@@ -16,30 +19,31 @@ const INTEREST_WORDS = { beach: /\b(beach|beaches|diving|snorkell?ing|surf(?:ing
 const lastDay = (y, m) => new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
 const first = (y, m) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
 
-// The next time a month (or a run of months) comes round, from today: a window of whole months
+// The next time a month (or a run of months) comes round, as whole months: the run under way counts while a week or more of it is left
 function window(m1, m2, today) {
-  const ty = Number(today.slice(0, 4)), tm = Number(today.slice(5, 7)) - 1;
-  let y = ty;
-  const span = (m2 - m1 + 12) % 12;
-  // the run ends on or after this month; a run already over this year is next year's
-  const endMonthAbs = m1 + span;
-  if (endMonthAbs < tm && !(m1 > m2 && tm <= m2)) y = ty + 1;
-  let from = first(y, m1), until = lastDay(y + (m2 < m1 ? 1 : 0), m2);
-  if (until < today) { from = first(y + 1, m1); until = lastDay(y + 1 + (m2 < m1 ? 1 : 0), m2); }
-  if (from < today) from = today;
-  return { from, until };
+  const ty = Number(today.slice(0, 4)), wrap = m2 < m1 ? 1 : 0, enough = addDays(today, 6);
+  for (const y of [ty - 1, ty, ty + 1]) {
+    const from = first(y, m1), until = lastDay(y + wrap, m2);
+    if (until >= enough) return { from: from < today ? today : from, until };
+  }
+  return null;
 }
 
 export function readBrief(words, today) {
   const t = ` ${String(words || '').toLowerCase().replace(/[“”"]/g, ' ')} `;
   const f = {}, say = [];
+  let amb = false;
 
   // months and seasons
-  const ms = [...t.matchAll(MONTH_RE)].map((x) => monthIdx(x[1])).filter((x) => x >= 0);
-  const season = Object.keys(SEASONS).find((k) => new RegExp(`\\b${k}\\b`).test(t));
+  const ms = [...t.matchAll(MONTH_RE)].filter((x) => !PLAIN.test(x[1]) || CUE.test(t.slice(0, x.index).trimEnd() + ' ') || t.trim() === x[1]).map((x) => monthIdx(x[1])).filter((x) => x >= 0);
+  const season = Object.keys(SEASONS).find((k) => (k === 'fall' ? /\b(?:in|this|next|the|during) fall\b/ : new RegExp(`\\b${k}\\b`)).test(t));
+  // Things that read like a number or a date but are not what the planner needs: left to Claude
+  const unclear = /\b(?:week or two|few (?:days|weeks)|(?:days?|weeks?|months?|years?) old)\b/.test(t) || /\d{3,} ?(?:days?|nights?|weeks?)/.test(t) || /\b20\d\d\b/.test(t)
+    || new RegExp(`\\b(?:${MONTHS.map((m) => m.toLowerCase()).join('|')}) \\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?))`).test(t) || /\b\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:january|february|march|april|may|june|july|august|september|october|november|december)\b/.test(t);
   if (ms.length) {
-    const a = ms[0], b = ms.length > 1 && (ms[1] - a + 12) % 12 <= 3 ? ms[1] : a;
+    const a = ms[0], far = ms.length > 1 && (ms[1] - a + 12) % 12 > 3, b = ms.length > 1 && !far ? ms[1] : a;
     Object.assign(f, window(a, b, today));
+    if (far) amb = true;
     say.push(a === b ? MONTHS[a] : `${MONTHS[a]} to ${MONTHS[b]}`);
   } else if (season) {
     const [a, b] = SEASONS[season];
@@ -51,7 +55,8 @@ export function readBrief(words, today) {
   let m;
   if ((m = t.match(new RegExp(`\\b(${NUMW}) ?(?:-| to | or )?(?:(${NUMW}) )?weeks?\\b`)))) {
     const a = n(m[1]), b = m[2] ? n(m[2]) : null;
-    if (a) { f.minNights = 7 * a - 1; f.maxNights = 7 * (b || a) + 2; say.push(`${b ? `${a}–${b}` : a} week${(b || a) > 1 ? 's' : ''}`); }
+    if (a > 8 || (b && b > 8)) amb = true;
+    else if (a) { f.minNights = 7 * a - 1; f.maxNights = 7 * (b || a) + 2; say.push(`${b ? `${a}–${b}` : a} week${(b || a) > 1 ? 's' : ''}`); }
   } else if ((m = t.match(/\b(\d{1,2}) ?(?:-|–| to )? ?(\d{1,2})? ?(?:days?|nights?)\b/))) {
     const a = Number(m[1]), b = m[2] ? Number(m[2]) : null;
     if (a >= 2 && a <= 60 && (!b || (b > a && b <= 60))) { f.minNights = Math.max(1, (b ? a : a - 1)); f.maxNights = b ? b : a + 1; say.push(b ? `${a}–${b} days` : `${a} days`); }
@@ -63,10 +68,12 @@ export function readBrief(words, today) {
 
   // who is travelling
   const kids = t.match(/\b(?:kids?|children|child|daughters?|sons?)\b[^.,;]*?\b(?:aged?|are|is|of)\b ?((?:\d{1,2}(?:\s*(?:,|and|&)\s*)?)+)/);
-  if (kids) { const ages = kids[1].match(/\d{1,2}/g).map(Number).filter((a) => a <= 17); if (ages.length && ages.length <= 8) { f.children = ages; say.push(`${ages.length} ${ages.length > 1 ? 'children' : 'child'}`); } }
+  const mentions = (t.match(/\b(?:kids?|children|child|daughters?|sons?|babies|baby|toddlers?|teens?)\b/g) || []).length;
+  if (kids) { const ages = kids[1].match(/\d{1,2}/g).map(Number).filter((a) => a <= 17); if (ages.length && ages.length <= 8) { f.children = ages; say.push(`${ages.length} ${ages.length > 1 ? 'children' : 'child'}`); } if (ages.length < mentions) amb = true; }
+  else if (mentions) amb = true;   // children, but no ages: Claude asks
   if ((m = t.match(new RegExp(`\\b(${NUMW}) (?:adults?|people|travell?ers|of us|persons)\\b`))) && n(m[1]) >= 1 && n(m[1]) <= 9) { f.adults = n(m[1]); say.push(`${f.adults} adult${f.adults > 1 ? 's' : ''}`); }
   else if (/\b(solo|on my own|by myself|alone)\b/.test(t)) { f.adults = 1; say.push('Solo'); }
-  else if (/\b(couple|honeymoon|my partner|my wife|my husband|my girlfriend|my boyfriend|us two|the two of us)\b/.test(t) || /\bfor two\b(?! (?:weeks?|days?|nights?|months?))/.test(t)) { f.adults = 2; say.push('2 adults'); }
+  else if (/\b(couple(?! of (?:weeks?|days?|nights?))|honeymoon|my partner|my wife|my husband|my girlfriend|my boyfriend|us two|the two of us)\b/.test(t) || /\bfor two\b(?! (?:weeks?|days?|nights?|months?))/.test(t)) { f.adults = 2; say.push('2 adults'); }
 
   // budget: only with a currency sign or word, or the word "budget"
   const bm = t.match(/([€£$]) ?(\d[\d,. ]*\d|\d)(k)?/) || t.match(/\b(\d[\d,.]*\d|\d)(k)? ?(eur|euros?|gbp|pounds|usd|dollars)\b/) || t.match(/\bbudget\b[^\d€£$]{0,18}(\d[\d,.]*\d|\d)(k)?\b/);
@@ -85,6 +92,7 @@ export function readBrief(words, today) {
     if (gram.length < 4 && !/^(usa|uae)$/.test(gram)) continue;
     if (/^(from|leaving|departing|out of|flying from)$/.test(toks.slice(Math.max(0, i - 2), i).join(' ')) || /^(from|leaving)$/.test(toks[i - 1] || '')) continue;   // where they fly from is not where they go
     const d = destByName(gram);
+    if (d && /^(not|but|except|avoid|avoiding|without|live|living|lived|based|been|new)$/.test(toks[i - 1] || '') || (d && /^(live|living|based|lived) in$/.test(toks.slice(Math.max(0, i - 2), i).join(' '))) || (d && /^(dinner|sandwich|recipe|meat)$/.test(toks[i + len] || ''))) { if (d && !/^(dinner|sandwich|recipe|meat)$/.test(toks[i + len] || '')) amb = true; continue; }
     if (d) { if (!ids.includes(d.id)) ids.push(d.id); i += len - 1; break; }
   }
   if (ids.length === 1) { f.country = ids[0]; say.unshift(DESTS.find((d) => d.id === ids[0]).name); }
@@ -93,7 +101,16 @@ export function readBrief(words, today) {
   const interests = INTERESTS.filter((k) => INTEREST_WORDS[k].test(t));
   if (interests.length) { f.interests = interests; say.push(...interests.map((k) => INTEREST_NAME[k])); }
 
-  return { fields: f, understood: say, found: say.length > 0, dated: !!f.from, placed: !!(f.country || f.compare) };
+  if (unclear || !f.from && ms.length) amb = true;
+  return { fields: f, understood: say, found: say.length > 0, dated: !amb && !!f.from, placed: !amb && !!(f.country || f.compare), ambiguous: amb || unclear };
+}
+
+// Names the words carry that were not read (an island, a region, a town): Claude is asked for those after the instant start
+export function leftover(words) {
+  const toks = String(words || '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').split(/\s+/).filter(Boolean);
+  const STARTER = /^(i|we|a|an|the|my|our|us|one|two|three|four|five|six|seven|eight|nine|ten|some|somewhere|anywhere|warm|cold|hot|looking|planning|thinking|trip|holiday|vacation|weekend|week|long|short|quick|family|couple|solo|beach|city|summer|winter|spring|autumn|fall|christmas|easter)$/i;
+  return toks.some((w, i) => (i > 0 || !STARTER.test(w)) && /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !MONTHS.includes(w) && !/^(from|leaving)$/i.test(toks[i - 1] || '') && !destByName(w) && !/^(Christmas|Easter|January|Spring|Summer|Autumn|Winter|Fall)$/.test(w)
+    && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || '')));
 }
 
 // The arguments for plan_new_trip, from what readBrief found

@@ -310,6 +310,21 @@ test('words with dates and a country move on at once, with no wait for Claude', 
   await p.close();
 });
 
+test('words with dates but no country land on where is good then, at once', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Warm in February, 10 days, about €1,000');
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
+  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Where');
+  const line = await f.locator('.brief').textContent();
+  assert.match(line, /February/); assert.match(line, /9–11 nights/); assert.match(line, /1,000/);
+  assert.equal(await f.locator('.brief').textContent().then((t) => /adults|travellers/.test(t)), false, 'what was never said is not shown as understood');
+  assert.equal(await p.evaluate(() => (window.__messages || []).length), 0);
+  await p.close();
+});
+
 test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');

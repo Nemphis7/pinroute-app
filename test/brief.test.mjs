@@ -1,7 +1,7 @@
 // Reading the traveller's own words into the new-trip draft, so the planner can answer at once
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readBrief, briefArgs } from '../src/brief.mjs';
+import { readBrief, briefArgs, leftover } from '../src/brief.mjs';
 
 const TODAY = '2026-12-02';
 const read = (w) => readBrief(w, TODAY);
@@ -64,4 +64,32 @@ test('the arguments for plan_new_trip keep the words as the wishes', () => {
   assert.equal(a.country, '604');
   assert.equal(a.free_from, '2027-05-01');
   assert.equal(a.min_nights, 13);
+});
+
+test('ordinary words that look like months, seasons or countries are not read as such', () => {
+  for (const w of ['I may go somewhere warm', 'we may travel with my son who is 4', 'march through the mountains', 'I want to fall in love with a place',
+    'I live in Germany and want sun', 'based in Germany, 10 days in May', 'not Turkey, somewhere else', 'anywhere but Spain', 'New Mexico in June', 'turkey dinner and good food']) {
+    const b = read(w); assert.equal(b.dated || b.placed, false, `${w}: ${JSON.stringify(b.fields)}`);
+  }
+  assert.equal(read('in May').fields.from, '2027-05-01', 'after a cue, May is the month');
+});
+
+test('numbers and dates it cannot hold are left to Claude', () => {
+  for (const w of ['12 weeks in Asia', '100 days in Asia', 'a week or two in Italy', 'my son is 30 days old in Italy', 'Italy in July 2028', 'Italy from October to February',
+    'Italy, December 20 to January 5', 'Italy with my daughter who is 12 and my son who is 8', 'Italy with kids in May']) {
+    const b = read(w); assert.equal(b.dated || b.placed, false, `${w}: ${JSON.stringify(b.fields)}`);
+  }
+});
+
+test('a month or season nearly over rolls on, one under way starts today', () => {
+  assert.deepEqual(readBrief('in December', '2026-12-31').fields, { from: '2027-12-01', until: '2027-12-31' });
+  assert.equal(readBrief('spring', '2026-05-31').fields.from, '2027-03-01');
+  assert.deepEqual([readBrief('winter', '2026-01-15').fields.from, readBrief('winter', '2026-01-15').fields.until], ['2026-01-15', '2026-02-28']);
+  for (const [w, today] of [['august', '2026-08-31'], ['summer', '2026-08-30'], ['in December', '2026-12-31']]) { const f = readBrief(w, today).fields; assert.ok(f.until > f.from, w); }
+});
+
+test('names it could not read are noticed, so Claude is asked for them too', () => {
+  assert.equal(leftover('Sicily in May from Berlin with my wife'), true);
+  assert.equal(leftover('I want to go to Japan in April'), false);
+  assert.equal(leftover('Two weeks in Peru from Frankfurt'), false);
 });

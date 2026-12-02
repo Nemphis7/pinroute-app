@@ -9,7 +9,7 @@ import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
-import { readBrief, briefArgs } from '../src/brief.mjs';
+import { readBrief, briefArgs, leftover } from '../src/brief.mjs';
 import { app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers } from './dom.js';
@@ -185,8 +185,13 @@ function askStart(text) {
 export async function startFromWords(text) {
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
-    N.wish = null;
-    return go('plan_new_trip', briefArgs(b, text));
+    const r = await go('plan_new_trip', briefArgs(b, text));
+    if (r) {
+      N.wish = null;
+      tell(`the traveller started a new trip from their words "${text}"; the planner read ${b.understood.join(', ')} from them and moved on.`);
+      if (leftover(text)) askStart(text);   // a place or name it could not read: Claude sets that, while the planner is already usable
+      return r;
+    }
   }
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
@@ -209,12 +214,13 @@ export function newScreen() {
 
 // What the planner has so far, as one line of small chips under the steps; a tap goes to where it is changed
 function briefLine() {
-  const d = N.d;
-  if (d.step === 'prompt' || d.step === 'when' || d.step === 'country') return null;   // the steps that set these themselves
-  const c = d.country ? destById(d.country) : null;
-  const bits = [c ? c.name : null, d.datesSet === false ? null : monthNames(), `${nightsRange()} nights`, travellers(d.adults, d.children), d.budget ? money(d.budget, draftCurrency(d, home()?.country)) : null,
-    N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean);
-  return h('button', { class: 'brief', title: 'Change these', 'aria-label': `Your trip so far: ${bits.join(', ')}. Change`, onclick: () => goStep(d.way === 'where' ? 'country' : 'when') },
+  const d = N.d, said = readBrief(d.wishes, today());
+  if (!d.wishes || !said.found || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
+  const f = said.fields, c = d.country ? destById(d.country) : null;
+  const bits = [c ? c.name : null, d.datesSet === false ? null : monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
+    f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean);
+  if (!bits.length) return null;
+  return h('button', { class: 'brief', title: 'Change these', 'aria-label': `Your trip so far: ${bits.join(', ')}. Change`, onclick: () => goStep(d.way === 'where' && !d.datesSet ? 'country' : 'when') },
     bits.map((b) => h('span', { class: 'bchip', text: b })), icon(Pencil));
 }
 
