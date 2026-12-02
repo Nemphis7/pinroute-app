@@ -34,8 +34,10 @@ const LATAM = new Set(['Peru', 'Bolivia', 'Ecuador', 'Colombia', 'Chile', 'Argen
 const PERU_RAIL = /aguas calientes|machu picchu|ollantaytambo|sacred valley|urubamba|cusco|cuzco|puno|titicaca|arequipa/i;
 
 // 'flight' is a small plane over a ground leg: a safari fly-in between camps, an inter-island hop
-export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive', 'flight'];
-const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', flight: 'Small plane' };
+export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive', 'walk', 'flight'];
+// Driving your own car or walking: there is nothing to book, so no booking site, link or "mark booked" goes with it
+export const NO_BOOKING = new Set(['drive', 'walk']);
+const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
 export const modeWord = (m) => MODE_WORD[m] || 'Transfer';
 
 // Which country a stop is in, as the airport data names it
@@ -154,7 +156,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
-      rides = ridesFor(t, l.key);
+      rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
@@ -182,7 +184,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
 
   server.registerTool('save_transport_options', {
     title: 'Save ferry, bus or train options',
-    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, flight for a small plane such as a safari fly-in, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
+    description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, flight for a small plane such as a safari fly-in, combined; drive for the traveller\'s own car and walk for going on foot, which have nothing to book: no booking site is attached, and the price of a drive is the fuel and tolls, per vehicle), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site (a drive or walk has no booking).',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
       overland: z.boolean().optional().describe('True for a leg Got a Plan worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -213,7 +215,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const again = legOf(t, leg_key);
     if (again.error) return again.error;
     const l2 = again.l;
-    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, book: { site: book.site, url: book.url, partner: book.partner } }));
+    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, ...(!NO_BOOKING.has(o.mode) && { book: { site: book.site, url: book.url, partner: book.partner } }) }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
@@ -238,10 +240,12 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const list = ridesFor(t, leg_key) || [];
     const o = list[option];
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
-    const total = o.price == null ? null : o.per_person === false ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
+    const total = o.price == null ? null : o.per_person === false || o.mode === 'drive' ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: o.book?.url || null, source: o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, choices: others }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
+    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    // Nothing to book for a drive or walk: a booked mark left from before the choice goes
+    const marks = NO_BOOKING.has(o.mode) && t.marks?.[leg_key]?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the
@@ -256,13 +260,13 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     t = store.getTrip(owner, t.id);
     if (!t) return fail('That trip was deleted.');
     const others = withoutLeg(t.choices, legs(t), l.key);
-    const fresh = (o) => ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
-    others[l.key] = { ...c, link: c.link ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
+    others[l.key] = { ...c, link: c.link && !NO_BOOKING.has(c.ride) ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const saved = store.putTrip(owner, { ...t, choices: others, rides });
-    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). Check its times on ${book.site} for the new day.${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
+    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }
