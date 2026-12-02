@@ -87,6 +87,7 @@ test('points Claude to Got a Plan\'s own sign-in service, which registers client
   assert.equal(as.authorization_endpoint, `${PUBLIC}/authorize`);
   assert.equal(as.registration_endpoint, `${PUBLIC}/register`);
   assert.deepEqual(as.code_challenge_methods_supported, ['S256']);
+  assert.equal(as.authorization_response_iss_parameter_supported, true);
   // Without a token, a tool call still answers 401, which starts Claude's connect
   const r = await rpc(srv.url, 'tools/call', { name: 'list_trips', arguments: {} });
   assert.equal(r.status, 401);
@@ -98,6 +99,7 @@ test('connecting needs no sign-in screen: /authorize goes straight back to Claud
   assert.equal(a.r.status, 302);
   assert.equal(`${a.to.origin}${a.to.pathname}`, CALLBACK);
   assert.equal(a.to.searchParams.get('state'), 'st8');
+  assert.equal(a.to.searchParams.get('iss'), `${PUBLIC}/`);   // equals the issuer in the metadata (RFC 9207)
   assert.match(a.to.searchParams.get('code'), /^prc_/);
   assert.match(a.r.headers.get('set-cookie'), /pinroute_device=.*HttpOnly.*SameSite=Lax/i);
 });

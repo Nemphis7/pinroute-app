@@ -1702,6 +1702,9 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
   .ch-open { flex-basis: 100%; }
   .ch-fix { flex: 1; justify-content: center; margin: 0 var(--s-1) var(--s-1) 44px; }
 }
+.changes.cheaper { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
+.changes.cheaper .ch-ic { background: var(--accent); }
+.changes.cheaper .ch-fix { justify-self: start; margin: 0 0 0 44px; }
 .stale-ride { display: grid; gap: var(--s-2); margin-bottom: var(--s-3); }
 .next.warn { border-color: color-mix(in srgb, var(--warn) 35%, var(--line)); background: linear-gradient(100deg, var(--warn-soft), var(--paper) 70%); }
 .next.warn .next-ic { background: var(--warn); color: var(--paper); box-shadow: none; }

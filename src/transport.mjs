@@ -178,7 +178,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, flight for a small plane such as a safari fly-in, combined, drive), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
       overland: z.boolean().optional().describe('True for a leg Got a Plan worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
-    annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, options, overland }) => {
     let t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -212,7 +212,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     description: 'Saves the ride the traveller picked for one ferry or road leg of a trip: option is its position in the options saved for the leg, counted from 0. After the trip\'s dates moved, same_ride keeps the ride chosen for the old date on the leg\'s new date instead (not booked; its times are the usual ones, to check on the booking site). Booking itself happens on the booking site; mark_leg marks it booked. clear_flight removes the choice again.',
     inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), option: z.number().int().min(0).max(7).optional(),
       same_ride: z.boolean().optional().describe('True to keep the ride chosen for this hop before its date moved, on the new date') },
-    annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: false },
+    annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, option, same_ride }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
