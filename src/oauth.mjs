@@ -93,6 +93,7 @@ export function makeProvider(cfg) {
       const to = new URL(params.redirectUri);
       to.searchParams.set('code', code);
       if (params.state !== undefined) to.searchParams.set('state', params.state);
+      to.searchParams.set('iss', new URL(cfg.resource).origin + '/');   // RFC 9207: ChatGPT then uses its one fixed callback address
       res.redirect(302, to.href);
     },
 

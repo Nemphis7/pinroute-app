@@ -144,6 +144,8 @@ export function helpPage(env = process.env) {
 <li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any Claude. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
+<h2>Other assistants</h2>
+<p>Got a Plan is built for Claude. Any assistant that accepts custom MCP connectors can also use it: add a custom connector (in ChatGPT under Plugins, in Le Chat under Connectors, in the Gemini app with Developer Mode) with the same address, <span class="url">${esc(address)}</span>, and choose Connect. The planner may look different there, and what each assistant allows depends on your plan and workspace settings.</p>
 <h2>Try these</h2>
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>

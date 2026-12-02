@@ -16,6 +16,7 @@ test('lists every tool, each with a title and the right read or write annotation
   for (const t of tools) {
     assert.ok(t.title && t.annotations?.title, `${t.name} has a title`);
     assert.ok(t.name.length <= 64);
+    assert.equal(typeof t.annotations.openWorldHint, 'boolean', `${t.name} declares openWorldHint`);
     const read = t.annotations.readOnlyHint === true;
     assert.ok(read || 'destructiveHint' in t.annotations, `${t.name} declares read-only or destructive`);
     if (/^(delete|update|clear)_/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} is destructive`);
