@@ -178,15 +178,24 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
   + 'wants to compare flight deals for a trip, or wants a day-by-day route with flights, ferries, hotels and local favourites. '
   + 'A trip usually starts from the traveller\'s own words ("I want to go to Japan in April"): plan_new_trip takes those words as wishes, with every field they give, '
   + 'and the planner opens at the next step that still needs the traveller; its "I know when" and "I know where" set-up is there for when the words don\'t say enough. '
+  // What the planner's short messages ask of Claude lives here, early, because a host may cut a long text: the traveller sees these messages in the chat box before sending
+  + 'A message from the planner ends with a bracketed note: [Got a Plan planner · answer key "K"], with no key when the answer belongs in the chat. '
+  + 'It means the planner is open and refreshes itself, so do not open another one. With a key, put your full answer in the planner with show_answer under that key, exactly as written inside the quotes, and say one short line in the chat; with no key, answer in the chat and do not call show_answer. '
+  + 'A message that starts "New trip in Got a Plan:" carries the traveller\'s own words for a new trip: set the new-trip draft from them with save_new_trip_draft (leave way and step out, so the planner moves on by itself): '
+  + 'the country if they named one, or the countries worth comparing; their free dates (free_from, free_until; a month or season counts as its first and last day) and the trip length (min_nights, max_nights) if they said them; '
+  + 'travellers, budget and departure airports if they said them; regions and interests. For a part of a country they named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights '
+  + '(IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY), so fares are looked up to all of them. Leave their wishes as they are. Then say in two or three lines what you set. '
+  + 'If their words don\'t say enough to choose a country or dates, set what they do say and ask one short question. '
+  + 'A message that starts "Set up my new trip in Got a Plan from these words" asks the same for the draft already open: the country (country) when it says they know it, otherwise the countries worth comparing (compare); save what the words give before asking anything. '
   + 'create_trip fits when they already know their stops. For a trip that travels around, suggest_routes keeps two or three route options the traveller compares on the planner\'s map. '
   + 'open_planner shows trips they saved before. '
   + 'Its own lookups cover OWN_FLIGHTS, a Booking.com search for each stop\'s dates (hotel_link), '
   + 'tours and activities at each stop (find_activities), where to book the ferries, buses and trains between stops (find_transport), and each trip\'s route with its flight, ferry and road legs. Got a Plan never books or pays for anything. '
   + 'A planner showing higher up in the conversation refreshes itself after every change, but it scrolls out of sight as the chat goes on. '
   + 'So when you saved a change to a trip or its new-trip draft with these tools in an answer, finish that answer with one open_planner call for the trip (plan_new_trip while it is still a draft), so the traveller finds the current plan in your newest message: once per answer, after your last change, never one per tool call. '
-  + 'Skip it when a tool that shows the planner already ran after your last change, when the message came from inside the planner (it says the planner is open, or names a show_answer key), after delete_trip, and when no change was saved. '
+  + 'Skip it when a tool that shows the planner already ran after your last change, when the message came from inside the planner (it ends with the \"[Got a Plan planner …]\" note), after delete_trip, and when no change was saved. '
   + 'save_new_trip_draft changes the new-trip draft without showing a planner. '
-  + 'A message sent from the planner names a key when the traveller wants the answer in the planner: show_answer puts it there.';
+  + 'A message sent from the planner ends with the note described above, and its key is the one the answer goes under.';
 // With its own airline search hidden (see ownSearchOn), flights are compared on Trip.com and the traveller's flight-search sites
 export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
   ? 'live airline fares with a Trip.com search to compare (search_flights, scan_flight_deals)'
@@ -1030,7 +1039,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The same changes without showing a planner: for when one is already open in the conversation, which refreshes itself
   server.registerTool('save_new_trip_draft', {
     title: 'Save the new-trip draft',
-    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when a planner is already open in the conversation, which refreshes itself. Fields left out stay as they were.',
+    description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when a planner is already open in the conversation, which refreshes itself. Fields left out stay as they were. For a message from the planner that starts "New trip in Got a Plan:" or "Set up my new trip in Got a Plan from these words", read the traveller\'s words and set every field they give: the country (or countries to compare), free dates (a month or season counts as its first and last day), nights, travellers, budget, airports, regions, interests; for a named part of a country add a focus with its name and every airport in it with scheduled passenger flights (IATA, busiest first, small ones too: Sicily is CTA, PMO, TPS, CIY). Leave way and step out so the planner moves on by itself, leave their wishes as they are, and say in two or three lines what you set. If the words are thin, save what they say first, then ask one short question.',
     inputSchema: draftSchema,
     annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async (a) => {
@@ -1971,9 +1980,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const ANSWER_KEY = z.string().min(3).max(160).regex(/^[\w|:.,@>+\- ]+$/u, 'The key as the planner gave it');
   server.registerTool('show_answer', {
     title: 'Show an answer in the planner',
-    description: 'Shows Claude\'s answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
+    description: 'Shows Claude\'s answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use in its closing note, [Got a Plan planner · answer key "K"]: pass K exactly as written inside the quotes, not when the note has no key; do not open another planner, and say one short line in the chat. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
     inputSchema: {
-      key: ANSWER_KEY.describe('The key named in the planner\'s message'),
+      key: ANSWER_KEY.describe('The key in quotes in the planner\'s closing note, exactly as written'),
       answer: z.string().min(1).max(6000),
       links: z.array(z.object({ title: z.string().min(1).max(120), url: webLink(500) })).max(12).optional()
         .describe('Booking pages, timetables or sources the answer mentions'),

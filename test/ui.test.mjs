@@ -255,7 +255,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await page.waitForFunction(() => /Find the ferries, buses, minivans or trains from Koh Phi Phi to Koh Lanta/.test(window.__messages.at(-1).content[0].text));
   const msg = await lastMessage();
   assert.ok(msg.includes(`save_transport_options (trip_id "${tripId}", leg_key "${ferry.key}")`) && msg.includes('find_transport'));
-  assert.match(msg, /From what you know.*use only Got a Plan's own tools/s, 'getting around is answered without other travel tools');
+  assert.match(msg, /From what you know.*use only Got a Plan's own tools/si, 'getting around is answered without other travel tools');
   await frame().getByText(/Claude is working out the ferries/).waitFor();
   // Claude saves two ways; the open planner shows them as they land
   await client.callTool({ name: 'save_transport_options', arguments: { trip_id: tripId, leg_key: ferry.key, options: [
