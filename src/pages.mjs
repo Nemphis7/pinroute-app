@@ -145,7 +145,7 @@ export function helpPage(env = process.env) {
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
 <h2>Other assistants</h2>
-<p>Got a Plan is built for Claude. Any assistant that accepts custom MCP connectors can also use it: add a custom connector (in ChatGPT under Plugins, in Le Chat under Connectors, in the Gemini app with Developer Mode) with the same address, <span class="url">${esc(address)}</span>, and choose Connect. The planner may look different there, and what each assistant allows depends on your plan and workspace settings.</p>
+<p>Got a Plan is built for and tested in Claude. Other assistants that accept custom MCP connectors may be able to use the same address, <span class="url">${esc(address)}</span>, but we have not tested them yet: the planner may look different there, or not appear at all.</p>
 <h2>Try these</h2>
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>

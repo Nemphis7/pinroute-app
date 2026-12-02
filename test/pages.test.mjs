@@ -23,6 +23,9 @@ test('help explains setup, gives at least three example prompts and a support co
 test('help mentions other assistants, and ChatGPT\'s ownership check is served when set', async () => {
   assert.match((await get('/help')).text, /Other assistants/);
   assert.equal((await get('/.well-known/openai-apps-challenge')).text, 'challenge-token-1');
+  const plain = await startServer(null, {});
+  assert.equal((await fetch(`${plain.base}/.well-known/openai-apps-challenge`)).status, 404);
+  plain.server.close();
 });
 
 test('the privacy policy covers collection, use, sharing, retention and contact', async () => {

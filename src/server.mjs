@@ -119,7 +119,9 @@ export function createApp(env = process.env) {
   if (anon) {
     const per = (max, windowMs) => ({ rateLimit: { max, windowMs } });
     // RFC 9207: say that authorization responses carry the issuer, which ChatGPT asks for
-    app.use('/.well-known/oauth-authorization-server', (req, res, next) => { const json = res.json.bind(res); res.json = (b) => json({ ...b, authorization_response_iss_parameter_supported: true }); next(); });
+    app.use('/.well-known/oauth-authorization-server', (req, res, next) => { const json = res.json.bind(res); res.json = (b) => json(b && b.issuer ? { ...b, authorization_response_iss_parameter_supported: true } : b); next(); });
+    // ... and every redirect from /authorize, errors included, carries it
+    app.use('/authorize', (req, res, next) => { const go = res.redirect.bind(res); res.redirect = (...a) => { const to = a.pop(); try { const u = new URL(to); u.searchParams.set('iss', new URL(auth.base).href); a.push(u.href); } catch { a.push(to); } return go(...a); }; next(); });
     app.use(mcpAuthRouter({
       provider: makeProvider(anon),
       issuerUrl: new URL(auth.base),
@@ -148,7 +150,7 @@ export function createApp(env = process.env) {
 
   // Public pages for people and for the directory listing
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
-  if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE));
+  if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
   app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
