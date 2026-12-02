@@ -415,6 +415,7 @@ function flightsStep() {
   const scanning = rows.some((x) => N.scan[x.d.id] === 'loading');
   return [
     head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
+    noFlightLine(rows),
     searchCard(rows, scanning),
     top ? bestBanner(top) : null,
     rows.length ? results(rows, scanning)
@@ -454,7 +455,7 @@ function searchCard(rows, scanning) {
       row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
     sitePicker(d, { toggle: toggleSite, busy }),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
-      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search' : busy ? 'Searching…' : `Find flights${n > 1 ? ` on ${n} sites` : ''}`));
+      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : `Find flights${n > 1 ? ` on ${n} sites` : ''}`));
 }
 
 // Every fare in one list. Country chips and the cheapest-on-each-site rows narrow it; Stops and Sort apply to all.
@@ -696,6 +697,17 @@ async function findOwn(ids) {
 // ---------------------------------------------------------------- flights the traveller already booked
 // A quiet line under the search; the panel (ownflight.js) reads a pasted booking with Claude or takes the flights as
 // filled in, and the trip starts from them with add_booked_flight: no search, both flights booked, planned around their times.
+// The whole step is optional: driving, or a train, or the way there is sorted already. The trip starts without a flight
+// or a departure airport; its map and route steps work the same.
+const noFlightLine = (rows) => {
+  const only = rows.find((r) => r.d.id === N.only) || (rows.length === 1 ? rows[0] : null) || (N.d.country ? rows.find((r) => r.d.id === N.d.country) : null);
+  return h('p', { class: 'small own-line no-flight' }, 'No flight needed? ',
+    h('button', { class: 'ghost', disabled: ui.busy || !only, title: only ? '' : 'Pick one country first', onclick: () => startWithout(only.d) }, `Plan ${only ? only.d.name : 'the trip'} without flights`));
+};
+async function startWithout(c) {
+  const r = await go('start_trip_without_flights', { country: c.id });
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far. Don't ask for an airport.`);
+}
 const ownLine = () => h('p', { class: 'small own-line' }, 'Booked your flights already? ', ownLink('new', 'Start from your flights'));
 const ownTrip = {
   mode: 'trip',
