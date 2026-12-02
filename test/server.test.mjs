@@ -61,8 +61,17 @@ test('asks Claude to keep the planner in the side panel beside the chat, so it d
   assert.equal(r.contents[0]._meta.ui.preferredDisplayMode, 'fullscreen');
 });
 
-test('the instructions ask for the planner in the newest answer', () => {
-  assert.match(client.getInstructions(), /end every answer[^.]*one open_planner call/i);
+test('the instructions ask for the planner in the newest answer, once, and not from inside the planner', () => {
+  const i = client.getInstructions();
+  assert.match(i, /finish that answer with one open_planner call[^.]*once per answer/);
+  assert.match(i, /Skip it when[^.]*came from inside the planner[^.]*after delete_trip/);
+});
+
+test('the tools that show the planner themselves do not ask for another', async () => {
+  const r = await client.callTool({ name: 'add_booked_flight', arguments: { out: { from: 'FRA', to: 'BKK', date: '2027-09-01', departs: '21:55', arrives: '14:30', arrive_date: '2027-09-02', number: 'LH 772' }, back: { from: 'BKK', to: 'FRA', date: '2027-09-10', departs: '23:45', arrives: '06:10', number: 'TG 920' } } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.doesNotMatch(r.content[0].text, /finish with one open_planner call/);
+  await client.callTool({ name: 'delete_trip', arguments: { trip_id: r.structuredContent.trip.id } });
 });
 
 test('creates the Thailand trip with airports, dates and flight legs', async () => {
