@@ -32,6 +32,9 @@ export function findDest(q) {
   return BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k) || DESTS.find((d) => norm(d.name).startsWith(k)) || null;
 }
 
+// A country only when the words are exactly its name or a common other name (no prefix matches): for reading free text
+export const destByName = (q) => { const k = norm(q); return k ? BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k) || null : null; };
+
 // ---- dates, as YYYY-MM-DD strings in UTC
 export const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 export const diffDays = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);

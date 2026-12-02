@@ -295,16 +295,30 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
   await p.close();
 });
 
-test('a new trip starts from the traveller\'s words; Claude fills it and the planner moves on', { skip }, async () => {
+test('words with dates and a country move on at once, with no wait for Claude', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('I want to go on a trip to Japan in April for two weeks');
   assert.equal(await f.locator('.way').count(), 2, 'setting it up by hand stays, as two small buttons');
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
-  await p.waitForFunction(() => /^I want to plan a new trip in Got a Plan\. In my words: "I want to go on a trip to Japan in April/.test(window.__messages?.at(-1)?.content[0].text));
+  await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
+  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '3Flights', 'straight to the flights for Japan');
+  assert.match(await f.locator('.brief').textContent(), /Japan.*April.*13–16 nights/s, 'the planner shows what it understood');
+  assert.equal(await p.evaluate(() => (window.__messages || []).length), 0, 'no message went to Claude');
+  assert.equal((await draft()).draft.country, '392');
+  await p.close();
+});
+
+test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Somewhere quiet with good food');
+  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await p.waitForFunction(() => /^I want to plan a new trip in Got a Plan\. In my words: "Somewhere quiet with good food"/.test(window.__messages?.at(-1)?.content[0].text));
   await f.locator('#words').waitFor();
-  assert.equal(await f.locator('#words').inputValue(), 'I want to go on a trip to Japan in April for two weeks');
+  assert.equal(await f.locator('#words').inputValue(), 'Somewhere quiet with good food');
   assert.equal((await draft()).draft.step, 'prompt');
   await client.callTool({ name: 'save_new_trip_draft', arguments: { country: 'Japan', free_from: addDays(FROM, 30), free_until: addDays(FROM, 50), min_nights: 13, max_nights: 15 } });
   await f.locator('.fsearch .fs-text', { hasText: 'Japan' }).waitFor({ timeout: 30000 });
@@ -316,7 +330,7 @@ for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claud
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
-  await f.locator('#start-words').fill('Two weeks in Peru');
+  await f.locator('#start-words').fill('Somewhere quiet with good food');
   await p.evaluate((fl) => { window[fl] = true; }, flag);
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
   await f.locator('#words').waitFor();

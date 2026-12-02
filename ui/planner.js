@@ -98,8 +98,13 @@ function render() {
   else {
     frame(`${screen}|${L}`, () => [h('div', { id: 'body', class: 'body' })]);
     const body = $('body'), key = screen === 'home' ? 'home' : newKey();
-    body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
-    if (body.dataset.key !== key) { body.dataset.key = key; body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); }
+    // A new step cross-fades into place (the root view transition); a redraw of the same step swaps at once, so typing is never held up
+    const changed = body.dataset.key !== key, swap = () => {
+      body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
+      if (changed) { body.dataset.key = key; body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); }
+    };
+    if (changed && body.dataset.key && document.startViewTransition && !reduced() && screen === 'new') document.startViewTransition(swap);
+    else swap();
   }
   const dialog = airMapDialog() || tripDialog(), overlay = $('overlay'), shown = overlay.querySelector(':scope > :not(.closing)');
   if (dialog) {

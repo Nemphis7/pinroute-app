@@ -1852,3 +1852,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 #app[data-narrow="true"] .pc-why { font-size: 13px; line-height: 18px; }
 #app[data-narrow="true"] .pc-do li:nth-child(n+3) { display: none; }
 #app[data-narrow="true"] .pc-add { min-height: 44px; }
+
+/* What the planner has so far, kept in view while the steps change */
+.brief { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); width: 100%; margin: 0 0 var(--s-4); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper-2); color: var(--ink); text-align: left; }
+.brief .bchip { padding: 2px var(--s-3); border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 13px; font-weight: var(--medium); font-variant-numeric: tabular-nums; }
+.brief svg { margin-left: auto; width: 14px; height: 14px; color: var(--ink-3); }
+.brief:active { transform: scale(0.99); }
+/* Steps cross-fade; closing the old one is quicker than opening the new */
+::view-transition-old(root) { animation: 120ms var(--ease) both fade-out; }
+::view-transition-new(root) { animation: 220ms var(--ease) both fade-in; }
+@keyframes fade-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
