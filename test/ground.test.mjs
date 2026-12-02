@@ -28,6 +28,11 @@ const S = (place, nights, airport, lat, lon) => ({ place, nights, airport, lat, 
 test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia none either', () => {
   const alc = { lat: 39.853, lon: 3.121, iata: 'PMI' }, cala = { lat: 39.3736, lon: 3.2275, iata: 'PMI' };
   assert.equal(hopMode(alc, cala, 55), 'road');
+  // Stops on the same small island are driven between; the boat is only for getting there
+  const gozoA = { lat: 36.044, lon: 14.24, iata: null, island: true }, gozoB = { lat: 36.07, lon: 14.27, iata: null, island: true };
+  assert.equal(hopMode(gozoA, gozoB, 4), 'road');
+  assert.equal(hopMode({ lat: 35.9, lon: 14.51, iata: 'MLA' }, gozoA, 15), 'ferry');
+  assert.equal(hopMode({ lat: 32.65, lon: -16.91, iata: 'FNC', island: true }, { lat: 32.73, lon: -16.93, iata: 'FNC', island: true }, 12), 'road');
   assert.equal(hopMode({ lat: 41.9, lon: 8.74, iata: 'AJA' }, { lat: 42.7, lon: 9.45, iata: 'BIA' }, 110), 'road');
   assert.equal(hopMode({ lat: 48.85, lon: 2.35, iata: 'CDG' }, { lat: 45.76, lon: 4.84, iata: 'LYS' }, 390), 'train', 'the mainland keeps its trains');
 });
