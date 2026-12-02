@@ -2,7 +2,13 @@
 // when it looks like that, the author's name is picked out (or "Wikimedia Commons" is used). Other credits stay as they are.
 const BOILER = /feel free|may re-use|not in the public domain|machine-readable|unknown author|taken by|work by|if you (use|want)|assumed|upload|when reusing|please/i;
 export function cleanCredit(raw) {
-  const s = String(raw || '').replace(/\bUser:/g, '').replace(/\s+/g, ' ').trim();
+  let s0 = String(raw || '');
+  const up = /original uploader was\s+(.+?)\s+at\s/i.exec(s0);
+  if (up) s0 = up[1].replace(/\s*\(.*\)\s*$/, '');
+  const url = /^https?:\/\/(?:www\.)?(?:flickr\.com\/photos|pixabay\.com\/(?:en\/)?users)\/([^/]+)/i.exec(s0.trim());
+  if (url) s0 = url[1].replace(/-\d+$/, '').replace(/_/g, ' ');
+  s0 = s0.replace(/^File:[^:]*\.\w{3,4}:\s*/, '').replace(/\s+derivative work.*$/i, '').replace(/^derivative work:\s*/i, '').replace(/\s*\[\d+\]/g, '').replace(/\s*\(talk\)/g, '').replace(/\s*\[?https?:\/\/\S+\]?/g, '').replace(/\s*\[[^\]]*\]/g, '').replace(/\s+from [A-Z][a-z]+ \([-\d., ]+\).*$/, '').replace(/\s*\($/, '').replace(/\s+from\s*-?\s*$/, '').replace(/ - .*$/, '').replace(/[,\s-]+$/, '');
+  const s = s0.replace(/\bUser:/g, '').replace(/\s+/g, ' ').trim();
   const name = (t) => (/\s[A-Z]$/.test(t) ? `${t}.` : t);
   const cut = (t) => (t.length > 60 ? `${t.slice(0, 57).replace(/\s+\S*$/, '')}…` : t);
   if (!BOILER.test(s)) return s ? cut(s) : 'Wikimedia Commons';
