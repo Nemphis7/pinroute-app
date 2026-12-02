@@ -183,6 +183,26 @@ export function dealsFor(list, draft) {
     .sort((a, b) => (b.fits - a.fits) || dealPPeur(a) - dealPPeur(b));
 }
 
+// A fare already found for a few days either side of the trip's dates that costs less per person: same airports and
+// same number of nights, never a new search. It is weighed against the fares found for the trip's own dates, else
+// against the fare the trip's flights were saved with.
+export function cheaperNearby(trip, end, list, today, { days = 3, least = 0.05 } = {}) {
+  const t = trip.ticket;
+  if (!t || t.own || !trip.start || !end) return null;
+  if ((t.arrive || t.depart) === trip.start && t.return === end) return null;          // the dates have not moved
+  const lands = (x) => x.arrive || x.depart;
+  const same = (x) => x.from === t.from && x.to === t.to && (x.back_from || x.to) === (t.back_from || t.to);
+  const pool = [...(list || []), { ...t, adults: t.adults || trip.adults + (trip.children?.length || 0), children: t.adults ? t.children : 0 }].filter(same);
+  const exact = pool.filter((x) => lands(x) === trip.start && x.return === end), base = exact.length ? exact : [pool.at(-1)];
+  const now = Math.min(...base.map(dealPPeur)), nights = diffDays(trip.start, end);
+  const best = pool.filter((x) => x.id && x.depart >= today && lands(x) !== trip.start && diffDays(lands(x), x.return) === nights && Math.abs(diffDays(trip.start, lands(x))) <= days)
+    .sort((a, b) => dealPPeur(a) - dealPPeur(b))[0];
+  if (!best || dealPPeur(best) > now * (1 - least)) return null;
+  const was = base.filter((x) => x.currency === best.currency).map(dealPP);
+  const less = was.length ? Math.round(Math.min(...was) - dealPP(best)) : 0;
+  return { id: best.id, arrive: lands(best), return: best.return, shift: diffDays(trip.start, lands(best)), pp: dealPP(best), currency: best.currency, saves: less > 0 ? less : null, basis: exact.length ? 'dates' : 'saved', source: best.source || null };
+}
+
 // ---- times of year that change a trip: a sight worth going for (cherry blossom) or a holiday that fills trains, planes
 // and hotels (Golden Week). Days are month-day, about the same each year; words are what a traveller says wanting it.
 export const EVENTS = {

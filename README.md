@@ -55,6 +55,8 @@ Every tool has a title and a read-only or destructive annotation, and its descri
 
 Changing nights or dates leaves things saved for the old dates: flights, ferries and buses, hotels, and tours planned for a day no longer in their stay. Each is marked "Date moved" where it sits, Claude's trip summary lists them, and a **Changes to sort** list at the top of the trip settles each in one tap: search flights for the new day, keep the same ride on its new day, keep the same hotel for the new nights (not booked, no old price), or move the tour into its stay. A booking made for the old dates still has to be changed with the company, and the list says so. The chat card's next step points to the list while it has anything in it. Island hops that share an airport code (Koh Phi Phi, Koh Lanta and Ao Nang are all KBV) keep their own picks: an old pick goes to the nearest leg of the same hop that has nothing saved (`movedKeys` in `src/trips.mjs`).
 
+When the dates have moved and the trip's flights came from a saved fare, the trip view carries `cheaper`: a fare already found for up to three days either side, with the same airports and nights, that costs at least 5% less per person than the fare for the trip's own dates (else than the fare the trip's flights were saved with). The planner offers it under the changes, and one tap runs `set_trip_fare`. It reads saved fares only; nothing is searched.
+
 The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare.
 
 ## Flight search on the traveller's own sites

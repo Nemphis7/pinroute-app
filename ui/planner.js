@@ -430,7 +430,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [changesBlock(), cheaperBlock(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
 }
@@ -486,6 +486,18 @@ const keepStay = (st) => {
 async function fixChange(c) {
   const r = await c.run();
   if (r && !changes().length) celebrate('Every change is sorted', sel);
+}
+// After the dates moved: a fare already found for a few days either side is cheaper, same airports and nights. Nothing
+// is searched; the fares are the ones saved before. One tap moves the trip onto them.
+function cheaperBlock() {
+  const c = V.cheaper;
+  if (!c) return null;
+  const n = Math.abs(c.shift), when = `${n} day${n === 1 ? '' : 's'} ${c.shift < 0 ? 'earlier' : 'later'}`;
+  return h('section', { class: 'changes cheaper', 'aria-label': 'A cheaper date' },
+    h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
+      h('div', { class: 'ch-t' }, h('b', { text: `Going ${when} is cheaper` }),
+        h('span', { class: 'small', text: `${span(c.arrive, c.return)}: ${money(c.pp, c.currency)} per person${c.saves ? `, ${money(c.saves, c.currency)} less than ${c.basis === 'dates' ? 'your dates' : 'the flights you saved'}` : ''}. From fares already found, ${c.source ? `on ${c.source}` : 'not searched again'}.` }))),
+    h('button', { class: 'ch-fix', disabled: ui.busy, onclick: () => save('set_trip_fare', { trip_id: V.trip.id, deal_id: c.id }, `the traveller moved "${V.trip.name}" to the cheaper fare ${c.id}, ${c.arrive} to ${c.return}.`) }, `Use ${span(c.arrive, c.return)}`));
 }
 function changesBlock() {
   const list = changes();
