@@ -110,6 +110,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns them off). They sit on the same volume, so they don't help if the volume is lost: set the `BACKUP_S3_*` variables below as well. |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | An S3-compatible bucket (a Railway Bucket works) for the off-volume copy: each day's backup is gzipped and uploaded over https, and the last `BACKUP_OFFSITE_DAYS` (default 14) kept. `BACKUP_S3_REGION` (default `auto`), `BACKUP_S3_PATH_STYLE=1` for stores that need path-style addresses. Unset = no off-volume copy. |
 | `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
+| `MAP_TILES` | `off` keeps the planner on its drawn map: no tile map and no tile server named in its security rules. On by default; the real map (MapLibre, OpenFreeMap tiles, no key) falls back to the drawn one when the tiles don't load |
 | `DATA_DIR`, `HOST`, `ALLOWED_HOSTS`, `PORT` | Set by themselves on Railway. Elsewhere: `HOST=0.0.0.0`, your domain in `ALLOWED_HOSTS`, and `DATA_DIR` on a disk that persists. |
 
 ## Amadeus (switched off)

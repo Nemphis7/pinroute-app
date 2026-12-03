@@ -7,8 +7,9 @@ import { Plane, Ship, Car, Footprints, Bus, TrainFront, CarTaxiFront, Play, Paus
 import { h, s, icon, span, nightsTxt, day } from './dom.js';
 import { scene, kindOf } from './scene.js';
 import { spring, project, tracker } from './motion.js';
+import { createLive } from './live.js';
 
-const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null };
+const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false };
 // A ferry or road leg moves as the ride chosen for it: a bus, a train, a boat
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, combined: Bus, train: TrainFront, taxi: CarTaxiFront, drive: Car, walk: Footprints, flight: Plane };
 const rideOf = (l) => (l.mode !== 'flight' && l.chosen?.ride) || l.mode;
@@ -20,9 +21,10 @@ export function stageEl() {
   if (S.el) return S.el;
   S.cap = h('div', { class: 'stage-cap', hidden: true, 'aria-live': 'polite' });
   S.play = h('button', { class: 'stage-btn', title: 'Play your trip', 'aria-label': 'Play your trip', onclick: () => (S.playing ? stopPlay() : playTrip()) }, icon(Play), h('span', { text: 'Play your trip' }));
-  S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); flyTo(fullBox()); } }, icon(Expand));
+  S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); camFull(); } }, icon(Expand));
   S.wrap = h('div', { class: 'stage-map' });
-  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit), S.cap);
+  S.liveEl = h('div', { class: 'stage-live' });
+  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit), S.cap);
   gestures(S.wrap);
   window.addEventListener('resize', () => { if (S.svg && S.target && !G.touched) flyTo(S.target, 0); });
   return S.el;
@@ -38,12 +40,39 @@ export function updateStage(o) {
   const fresh = key !== S.key;
   if (fresh) { S.key = key; build(); }
   mark();
+  ensureLive();
+  S.live?.update(o);
   if (!S.playing) {
-    const t = boxFor(o.sel);
-    if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
-    if (!S.target || JSON.stringify(t) !== JSON.stringify(S.target)) flyTo(t, fresh ? 1600 : 1100);
+    // The camera goes where the traveller pointed, not back to it whenever something on the route changes: the real map
+    // flies when the selection, the trip or its places change, the drawn one when the box it shows does
+    const k = JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat]);
+    if (S.liveOn) { if (k !== S.liveSel) { S.liveSel = k; S.live.sel(o.sel, fresh ? 1600 : 1100); } }
+    else {
+      const t = boxFor(o.sel);
+      if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
+      if (!S.target || JSON.stringify(t) !== JSON.stringify(S.target)) flyTo(t, fresh ? 1600 : 1100);
+    }
   }
 }
+
+// The real map (ui/live.js) draws over the stage once its tiles are there; until then, and for good if they never come
+// (no network, no WebGL, a host that blocks the tile server), the drawn stage is what the traveller sees and uses
+function ensureLive() {
+  if (S.live || S.liveDead || !S.M?.lonlat?.some(Boolean) || !S.el.isConnected || !S.el.getBoundingClientRect().width) return;
+  S.live = createLive(S.liveEl, {
+    subOf: (x) => (x.nights ? nightsTxt(x.nights) : day(x.arrive)),
+    onPick: (sel) => { stopPlay(); S.o.onPick(sel); },
+    onHover: (i, on) => S.o.onHover(i, on),
+    onGhost: (id) => { stopPlay(); S.o.onGhost?.(id); },
+    onGrab: () => { stopPlay(); },
+    onReady: () => { S.liveOn = true; S.el.classList.add('live'); S.live.update(S.o); S.liveSel = JSON.stringify([S.o.V.trip.id, S.o.sel && { ...S.o.sel, auto: undefined }, S.o.M.lonlat]); S.live.sel(S.o.sel, 0); },
+    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live'); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
+  }, S.M.lonlat);
+  if (!S.live) S.liveDead = true;
+}
+// One camera for both maps
+const camFull = () => (S.liveOn ? S.live.full(1100) : flyTo(fullBox()));
+const camSel = (sel, ms) => (S.liveOn ? S.live.sel(sel, ms) : flyTo(boxFor(sel), ms));
 
 function rose() {
   const svg = s('svg', { viewBox: '-20 -20 40 40' });
@@ -332,7 +361,7 @@ async function playTrip() {
   S.el.classList.add('playing');
   S.play.replaceChildren(icon(Pause), h('span', { text: 'Pause' }));
   const stops = V.stops.filter((x, i) => S.M.points[i]);
-  await flyTo(fullBox(), 900);
+  await (S.liveOn ? S.live.full(900) : flyTo(fullBox(), 900));
   for (let n = 0; n < stops.length; n++) {
     if (S.playing !== run) return;
     const x = stops[n], i = x.index;
@@ -342,7 +371,8 @@ async function playTrip() {
     caption(x, leg);
     for (const g of S.svg.querySelectorAll('.pin')) g.classList.toggle('play', Number(g.dataset.stop) === i);
     S.o.onHover(i, true);
-    await flyTo(boxFor({ kind: 'stop', index: i }), 1300);
+    S.live?.play(i);
+    await camSel({ kind: 'stop', index: i }, 1300);
     await wait(1500);
     S.o.onHover(i, false);
   }
@@ -357,7 +387,8 @@ function stopPlay() {
   for (const g of S.svg?.querySelectorAll('.pin.play') || []) g.classList.remove('play');
   S.moverKey = null;
   mark();
-  flyTo(boxFor(S.o.sel), 1000);
+  S.live?.play(-1);
+  camSel(S.o.sel, 1000);
 }
 const RIDE_WORD = { ferry: 'ferry', speedboat: 'speedboat', bus: 'bus', minivan: 'minivan', combined: 'bus and ferry', train: 'train', taxi: 'private transfer', drive: 'car', walk: 'foot', flight: 'small plane' };
 // How the traveller got here: "By ferry · 09:00–10:30" when a ride is chosen for the leg in

@@ -23,7 +23,7 @@ const out = await build({
 });
 const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');   // never close the inline script early
 const html = read('ui/planner.html')
-  .replace('/*CSS*/', () => read('ui/planner.css'))
+  .replace('/*CSS*/', () => read('node_modules/maplibre-gl/dist/maplibre-gl.css') + read('ui/planner.css'))
   .replace('/*JS*/', () => js);
 
 mkdirSync(new URL('dist/', root), { recursive: true });

@@ -17,7 +17,7 @@ const { Client } = await import('@modelcontextprotocol/sdk/client/index.js');
 const { StreamableHTTPClientTransport } = await import('@modelcontextprotocol/sdk/client/streamableHttp.js');
 
 export async function startServer(extraRoutes, env = {}) {
-  const { app, path } = createApp({ ...process.env, HOST: '127.0.0.1', ...env });
+  const { app, path } = createApp({ MAP_TILES: 'off', ...process.env, HOST: '127.0.0.1', ...env });   // the drawn map: tests never reach the tile server
   // The stand-in Claude host pages run scripts and frame the planner, which the real pages' headers forbid
   app.use((req, res, next) => { if (req.path.startsWith('/__')) { res.removeHeader('Content-Security-Policy'); res.removeHeader('X-Frame-Options'); } next(); });
   if (extraRoutes) extraRoutes(app);

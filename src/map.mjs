@@ -18,6 +18,7 @@ const countrySet = () => (COUNTRY_SET ||= (() => {
   return { borders: mesh(topo, topo.objects.countries, (a, b) => a !== b), list: feature(topo, topo.objects.countries).features };
 })());
 
+const round4 = (v) => Math.round(v * 1e4) / 1e4;
 const cache = new Map();                       // stops' coordinates → map, the last 64 kept
 
 // Without w and h the frame takes the trip's shape: tall for a trip down a coast, wide for one across a continent.
@@ -67,6 +68,8 @@ export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360, border
     borders: mapBorders,
     names,
     points: stops.map((s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? proj([s.lon, s.lat]).map(round) : null)),
+    // The same places as longitude and latitude, for the planner's real map (vector tiles) that does its own projecting
+    lonlat: stops.map((s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? [round4(s.lon), round4(s.lat)] : null)),
   };
   cache.set(sig, map);
   if (cache.size > 64) cache.delete(cache.keys().next().value);
