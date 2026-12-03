@@ -1,0 +1,69 @@
+// Must-sees: the traveller keeps the places they do not want to miss, the ones that fit their wishes come first, and the
+// stops and nights follow from what was kept. Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser, page, tripId;
+before(async () => {
+  if (!chromium) return;
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  tripId = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip.id;
+  await client.callTool({ name: 'update_trip', arguments: { trip_id: tripId, interests: ['Beaches', 'Hiking'] } });
+  browser = await chromium.launch();
+  page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, tripId]);
+  await frame().locator('#strip .seg').first().waitFor();
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#app[data-layout="app"]').waitFor();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+const frame = () => page.frameLocator('#planner');
+const route = async () => (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops.map((x) => `${x.place}:${x.nights}`).join(' > ');
+const saved = async (want) => { for (let i = 0; i < 40; i++) { if ((await route()) === want) return; await page.waitForTimeout(150); } assert.equal(await route(), want); };
+const lastContext = () => page.evaluate(() => window.__context.at(-1)?.content[0].text || '');
+
+test('places that fit the wishes are ringed, listed first, and the route is built from the kept ones', { skip }, async () => {
+  await frame().locator('#build-open').click();
+  await frame().locator('#app[data-build="true"]').waitFor();
+  await frame().locator('.bl-musts .chip').first().waitFor();
+  assert.ok(await frame().locator('.bm .cand.fit').count(), 'places that fit are ringed on the map');
+  const names = await frame().locator('.bl-musts .chip').allTextContents();
+  assert.ok(names.length >= 3 && names.length <= 12);
+  assert.equal(await frame().locator('#musts-build').isDisabled(), true, 'nothing kept yet');
+  for (const i of [0, 1, 2]) await frame().locator('.bl-musts .chip').nth(i).click();
+  assert.equal(await frame().locator('.bl-musts .chip[aria-pressed="true"]').count(), 3);
+  await frame().locator('#musts-build').click();
+  const want = names.slice(0, 3);
+  await frame().locator('.bl-stop', { hasText: want[0] }).waitFor();
+  const rows = await frame().locator('.bl-stop .place').allTextContents();
+  for (const n of want) assert.ok(rows.includes(n), `${n} is a stop`);
+  assert.equal(rows.length, 5, 'where the trip starts, three kept places and where it ends');
+  assert.equal(rows[0], 'Bangkok', 'the trip still starts where it did');
+  for (let i = 0; i < 40; i++) { const r = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops; if (r.length === 5) break; await page.waitForTimeout(150); }
+  const stops = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops;
+  assert.deepEqual(stops.map((x) => x.place).sort(), [...want, 'Bangkok', 'Bangkok'].sort());
+  assert.equal(stops.at(-1).nights, 0);
+  assert.ok(stops.slice(1, 4).every((x) => x.nights >= 2), 'nights follow the kept places');
+  assert.equal(await frame().locator('.bl-musts .chip[aria-pressed="true"]').count(), 0, 'kept places became stops');
+});
+
+test('Claude is asked for places with the wishes', { skip }, async () => {
+  await frame().getByRole('button', { name: 'Ask Claude for places' }).click();
+  await page.waitForFunction(() => window.__messages.length > 0);
+  assert.match(await page.evaluate(() => window.__messages.at(-1).content[0].text), /What I want to do: Beaches, Hiking/);
+});
