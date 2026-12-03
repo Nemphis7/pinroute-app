@@ -42,6 +42,7 @@ test('places that fit the wishes are ringed, listed first, and the route is buil
   await frame().locator('#app[data-build="true"]').waitFor();
   await frame().locator('.bl-musts .chip').first().waitFor();
   assert.ok(await frame().locator('.bm .cand.fit').count(), 'places that fit are ringed on the map');
+  assert.ok(!/null/.test(await frame().locator('#list').innerText()), 'no stray "null" among the stops');
   const names = await frame().locator('.bl-musts .chip').allTextContents();
   assert.ok(names.length >= 3 && names.length <= 12);
   assert.equal(await frame().locator('#musts-build').isDisabled(), true, 'nothing kept yet');

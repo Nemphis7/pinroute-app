@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, richness, nightsFor } from './musts.js';
+import { routeFromMusts, richness, nightsFor, nearPins } from './musts.js';
 
 const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -201,7 +201,7 @@ export function builderList() {
     rows.push(stopRow(x, i));
     if (L[i]) rows.push(legRow(L[i]));
   });
-  return [
+  return [   // never a null among them: replaceChildren would write it as the text "null"
     h('div', { class: 'bl-head' },
       h('h2', { text: 'Build your route' }),
       h('p', { class: 'meta', text: 'Tap a place on the map to add it where it fits best. Tap a stop to change its nights or its place in the route.' })),
@@ -221,7 +221,7 @@ export function builderList() {
       ...(B.hooks.extra?.() || []),
       hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null,
       B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null),
-  ];
+  ].filter(Boolean);
 }
 
 // ---------------------------------------------------------------- must-sees: what to see first, the route after
@@ -550,7 +550,7 @@ function tip() {
 
 // ---- the camera: fit, zoom, drag
 function fullBox(all) {
-  const list = [...B.stops.filter(has), ...(all || B.stops.length < 2 ? B.places.filter(has) : [])].map(pt);
+  const list = [...B.stops.filter(has), ...(all === true ? B.places.filter(has) : all || B.stops.length < 2 ? nearPins(B.places, B.stops) : [])].map(pt);
   if (!list.length) return { x: 0, y: 0, w: B.M.w, h: B.M.h };
   const xs = list.map((p) => p[0]), ys = list.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
