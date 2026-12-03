@@ -128,7 +128,7 @@ function datePairs(dr, windows, deals, cap = 11) {
   const add = (a, b) => { const k = `${a}|${b}`; if (!seen.has(k) && a >= dr.from && b <= dr.until && out.length < cap + 3) { seen.add(k); out.push([a, b]); } };
   // a spread over every day the traveller could leave (all of them in a short window), the trip length stepping through
   // their range, so the price calendar fills across the window instead of under one or two days
-  const lens = [...new Set([dr.minNights, Math.round((dr.minNights + dr.maxNights) / 2), dr.maxNights])];   // every length is tried in turn; one that runs past the last day gives way to a shorter one
+  const lens = [...new Set([dr.maxNights, dr.minNights, Math.round((dr.minNights + dr.maxNights) / 2)])];   // every length is tried in turn; one that runs past the last day gives way to a shorter one
   const lastDay = Math.max(0, diffDays(dr.from, addDays(dr.until, -dr.minNights))), days = Math.min(cap, lastDay + 1);
   for (let i = 0; i < days; i++) { const a = addDays(dr.from, days === 1 ? 0 : Math.round((lastDay * i) / (days - 1))); const room = diffDays(a, dr.until), len = lens.slice(i % lens.length).concat(lens).find((n) => n <= room) ?? dr.minNights; add(a, addDays(a, len)); }
   for (const w of (windows || []).slice().sort((a, b) => a.perAdult - b.perAdult).slice(0, 2)) add(w.depart, w.return);
