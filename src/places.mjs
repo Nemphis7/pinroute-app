@@ -24,15 +24,39 @@ const WORDS = {
   hiking: /\bhik|\btrek|\btrail|summit|\bpeak|mountain|\bclimb|\bridge|volcano|canyon/,
   cities: /city|capital|downtown|skyline|old town|district/,
   food: /food|\beat|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
-  nightlife: /nightlife|\bbars?\b|\bclub|night market|rooftop|live music/,
+  nightlife: /nightlife|\bbars?\b|\bclub|night market|rooftop|live music|izakaya|cocktail|\bpubs?\b|tavern|nightclub|after dark/,
   markets: /market|bazaar|souk/,
   relaxing: /relax|\bspa\b|hot spring|onsen|thermal|calm|quiet|retreat|beach/,
+  history: /histor|ancient|castle|temple|shrine|\bruin|heritage|monument|\bfort|medieval|palace|old town/,
+  diving: /diving|snorkel|scuba|reef|marine park/,
+  family: /\bkids?\b|child|family|\bzoo\b|aquarium|theme park|playground/,
+  skiing: /\bski|snow|slope|alpine|glacier/,
+  shopping: /shopping|\bshops?\b|\bmall\b|boutique|bazaar|souk|market/,
 };
+// The same ticks in other words and other languages, each standing for one of the above
+const ALIAS = {
+  museums: 'culture', museum: 'culture', temples: 'history', castles: 'history', architecture: 'culture', kultur: 'culture', cultura: 'culture', culturel: 'culture',
+  mountains: 'hiking', mountain: 'hiking', trekking: 'hiking', wandern: 'hiking', senderismo: 'hiking', randonnee: 'hiking', wanderlust: 'hiking',
+  strande: 'beaches', strand: 'beaches', playa: 'beaches', playas: 'beaches', plage: 'beaches', plages: 'beaches', beach: 'beaches', praia: 'beaches', spiaggia: 'beaches',
+  essen: 'food', comida: 'food', cuisine: 'food', nourriture: 'food', gastronomia: 'food', gastronomie: 'food', cibo: 'food', 'street food': 'food', foodie: 'food',
+  natur: 'nature', naturaleza: 'nature', wildlife: 'nature', outdoors: 'nature',
+  nachtleben: 'nightlife', 'vida nocturna': 'nightlife', 'vie nocturne': 'nightlife', bars: 'nightlife', clubbing: 'nightlife',
+  markte: 'markets', mercados: 'markets', marches: 'markets', market: 'markets',
+  entspannung: 'relaxing', relax: 'relaxing', relajarse: 'relaxing', wellness: 'relaxing', spa: 'relaxing',
+  stadte: 'cities', ciudades: 'cities', villes: 'cities', city: 'cities',
+  geschichte: 'history', historia: 'history', histoire: 'history',
+  tauchen: 'diving', snorkeling: 'diving', buceo: 'diving', plongee: 'diving',
+  kids: 'family', children: 'family', kinder: 'family', ninos: 'family', enfants: 'family',
+  ski: 'skiing', snowboarding: 'skiing', skifahren: 'skiing', esqui: 'skiing',
+  einkaufen: 'shopping', compras: 'shopping', shop: 'shopping',
+};
+const plain = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').trim();
 // Which of the traveller's wishes a place fits, by name, as they ticked it
 export function fits(place, interests) {
   const text = `${place.name} ${place.why || ''} ${(place.do || []).join(' ')}`.toLowerCase();
   return (interests || []).filter((w) => {
-    const k = String(w).toLowerCase().trim();
+    const raw = String(w).toLowerCase().trim(), p = plain(w);
+    const k = Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw;
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
     const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
     return word.length >= 3 && new RegExp(`\\b${word}`).test(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
