@@ -1911,10 +1911,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     date: DATE.optional().describe('For a tour or ticket the traveller plans on a set day: that day, so it shows in their calendar'),
     time: z.string().max(20).optional().describe('Its start time as HH:MM local, or "HH:MM–HH:MM"'),
     lat: z.number().min(-90).max(90).optional().describe('Where it is, when known, so the planner can show it on the map and fly there when the traveller taps it in their day plan'),
-    lon: z.number().min(-180).max(180).optional(),
+    lon: z.number().min(-180).max(180).optional().describe('Give both lat and lon, or neither'),
     day_trip: z.boolean().optional().describe('True when it is a whole-day outing away from the stop (Sintra, a boat trip), so the day plan gives it a whole day'),
     status: z.enum(['keep', 'skip']).optional().describe('Only when the traveller already said: "keep" for one they want to do, "skip" for one they don\'t'),
-  });
+  }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
 
   server.registerTool('save_local_picks', {

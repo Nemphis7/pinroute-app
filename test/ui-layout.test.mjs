@@ -5,18 +5,18 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, START } from './helpers.mjs';
+import { startServer, connect, START, THAILAND_TRIP } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
 const skip = !chromium && 'Playwright not installed';
 
-let srv, client, browser, hostJs, trip;
-async function open(w, h) {
+let srv, client, browser, hostJs, trip, thai;
+async function open(w, h, t = trip) {
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   page.on('pageerror', (e) => console.error('page error:', e.message));
   await page.goto(`${srv.base}/__host`);
-  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, { trip_id: trip.id }, { inline: [760, 420], full: [w, h - 40] }]);
+  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, { trip_id: t.id }, { inline: [760, 420], full: [w, h - 40] }]);
   const f = page.frameLocator('#planner');
   await f.locator('#strip .seg').first().waitFor();
   await f.getByRole('button', { name: 'Open planner' }).click().catch(() => {});
@@ -34,6 +34,7 @@ before(async () => {
   });
   client = await connect(srv.url);
   trip = (await client.callTool({ name: 'create_trip', arguments: { name: 'Layout trip', start: START, adults: 2, stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Koh Lanta', nights: 4 }] } })).structuredContent.trip;
+  thai = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
@@ -122,4 +123,46 @@ test('a picked place with a position gets a marker data for the map, and none wi
     { name: 'Kantiang Bay', kind: 'beach', why: 'Calm sand.', source_url: 'https://example.com/a', lat: 7.52, lon: 99.08, status: 'keep' },
     { name: 'Old Town', kind: 'activity', why: 'Stilt houses.', source_url: 'https://example.com/b', status: 'keep' }] } })).structuredContent;
   assert.ok(JSON.stringify(saved).includes('7.52'), 'the position is kept with the pick');
+});
+
+// The route builder has a map of its own; the sizes and the tablet band are for the route's map, not for it
+test('the route builder keeps its map beside its list at tablet width', { skip }, async () => {
+  const { page, f } = await open(1000, 800, thai);
+  await f.locator('#build-open').click();
+  await f.locator('#app[data-build="true"]').waitFor();
+  const bm = await box(f.locator('.bm')), list = await box(f.locator('#list'));
+  assert.ok(bm.h > 400 && bm.x > list.x, `a full-height map beside the list (${Math.round(bm.w)}x${Math.round(bm.h)})`);
+  await page.close();
+});
+
+test('a map hidden on the route does not hide the builder\'s map', { skip }, async () => {
+  for (const [w, h] of [[1400, 900]]) {
+    const { page, f } = await open(w, h, thai);
+    await f.locator('.stage:not(.bm) .stage-btn[aria-label="Hide the map"]').click();
+    await page.waitForTimeout(350);
+    await f.locator('#build-open').click();
+    await f.locator('#app[data-build="true"]').waitFor();
+    await page.waitForTimeout(350);
+    const bm = await box(f.locator('.bm'));
+    assert.ok(bm.h > 200 && bm.w > 200, `${w}px: the builder's map is there (${Math.round(bm.w)}x${Math.round(bm.h)})`);
+    assert.equal(await f.getByRole('button', { name: /Hide map|Show map/ }).count(), 0, 'and no hide button in the builder');
+    await page.close();
+  }
+});
+
+test('a larger map gives the plan back when something is picked', { skip }, async () => {
+  const { page, f } = await open(1400, 900);
+  await f.locator('.stage:not(.bm) .stage-btn[aria-label="Larger map"]').click();
+  assert.equal(await f.locator('#detail').isHidden(), true);
+  await f.locator('.row.stop', { hasText: 'Koh Lanta' }).first().click();
+  assert.equal(await f.locator('#app').getAttribute('data-map'), 'normal');
+  assert.equal(await f.locator('#detail').isVisible(), true);
+  await page.close();
+});
+
+test('the map buttons keep the keyboard where it was', { skip }, async () => {
+  const { page, f } = await open(1400, 900);
+  await f.locator('.stage:not(.bm) .stage-btn[aria-label="Hide the map"]').click();
+  assert.equal(await f.locator('#map-toggle').evaluate((e) => e === document.activeElement), true, 'focus goes to the banner\'s Show map');
+  await page.close();
 });

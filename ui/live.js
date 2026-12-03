@@ -17,7 +17,7 @@ const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFi
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onGrab(), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], placeKey: '', pending: null, ghostsBound: false, flight: 0 };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0 };
   let timer = 0, ro = null, mo = null;
   const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
@@ -130,14 +130,14 @@ export function createLive(host, cb, start = []) {
       map.getSource('ghosts')?.setData({ type: 'FeatureCollection', features: gh });
     }
     // The kept picks of the picked stop that have a position: small markers, the tapped one picked out
-    const places = o.places || [], pk = JSON.stringify(places.map((q) => [q.name, q.lonlat]));
-    if (pk !== L.placeKey) {
-      L.placeKey = pk;
-      for (const m of L.places) m.marker.remove();
-      L.places = places.filter((q) => lonlatOk(q.lonlat)).map((q) => {
-        const node = el('div', 'lm-place'); node.append(el('i'), el('b', null, q.name));
-        return { name: q.name, node, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) };
-      });
+    // Diffed by name and place, so a change to the kept list brings in only what is new
+    const places = (o.places || []).filter((q) => lonlatOk(q.lonlat)), wanted = new Map(places.map((q) => [`${q.name}|${q.lonlat}`, q]));
+    for (const m of L.places) if (!wanted.has(m.id)) { m.marker.remove(); m.gone = true; }
+    L.places = L.places.filter((m) => !m.gone);
+    for (const [id, q] of wanted) {
+      if (L.places.some((m) => m.id === id)) continue;
+      const node = el('div', 'lm-place'); node.append(el('i'), el('b', null, q.name));
+      L.places.push({ id, name: q.name, node, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
     }
     mark();
   }

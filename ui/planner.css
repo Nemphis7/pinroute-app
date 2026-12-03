@@ -1922,41 +1922,44 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 
 /* ---- how the room is shared (planner.js sets data-map, data-mid and data-compact on #app):
    phone: the map is a band above the plan; tablet width (under 1200 px): the same band, the route and the day plan under it in
-   two columns; wide: three columns, with the map beside. The traveller can make the map larger (the plan gives way) or hide it. */
+   two columns; wide: three columns, with the map beside. The traveller can make the map larger (the plan gives way) or hide it.
+   The route builder has a map of its own (.bm) and its own layout above: none of this touches it. */
 .stage-show { display: none; }
 .map-toggle svg.i { opacity: 0.9; }
-.fold-btn { justify-self: start; min-height: 32px; padding: 0 var(--s-2); }
+.fold-btn { justify-self: start; min-height: 44px; padding: 0 var(--s-3); }
 .fold-btn svg.i { transition: rotate 200ms var(--ease); }
 .fold-btn[aria-expanded="true"] svg.i { rotate: 180deg; }
 .answer-text.fold { max-height: 7.2em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-/* the banner shrinks to its title once a stop or leg is picked, so the plan and the map get the height */
-#app[data-compact="true"] .hero { min-height: 64px; padding-top: var(--s-2); padding-bottom: var(--s-2); transition: min-height 300ms var(--ease), padding 300ms var(--ease); }
+/* the banner shrinks to its title once a stop or leg is picked, so the plan and the map get the height; it grows back the same way */
+.hero { transition: min-height 240ms var(--ease), padding 240ms var(--ease); }
+.hero h1 { transition: font-size 240ms var(--ease), line-height 240ms var(--ease); }
+#app[data-compact="true"] .hero { min-height: 64px; padding-top: var(--s-2); padding-bottom: var(--s-2); }
 #app[data-compact="true"] .hero h1 { font-size: 18px; line-height: 24px; }
-#app[data-compact="true"] .hero .meta, #app[data-compact="true"] .hero .eyebrow-pill { display: none; }
-/* wide: larger map takes the plan's column, a hidden one gives its column to the plan */
-#app[data-layout="app"][data-narrow="false"][data-mid="false"][data-map="large"] .panes { grid-template-columns: minmax(270px, 310px) minmax(0, 1fr); }
-#app[data-layout="app"][data-narrow="false"][data-mid="false"][data-map="large"] .detail { display: none; }
-#app[data-layout="app"][data-narrow="false"][data-map="hidden"] .panes { grid-template-columns: minmax(270px, 310px) minmax(0, 1fr); }
-#app[data-layout="app"][data-narrow="false"][data-map="hidden"] .stage { display: none; }
+#app[data-compact="true"] .hero .meta, #app[data-compact="true"] .hero .eyebrow-pill, #app[data-compact="true"] .hero #hero-progress { display: none; }
+/* wide: a larger map takes the plan's column, a hidden one gives its column to the plan */
+#app[data-layout="app"][data-narrow="false"][data-mid="false"][data-build="false"][data-map="large"] .panes { grid-template-columns: minmax(270px, 310px) minmax(0, 1fr); }
+#app[data-layout="app"][data-narrow="false"][data-mid="false"][data-build="false"][data-map="large"] .detail { display: none; }
+#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="hidden"] .panes { grid-template-columns: minmax(270px, 310px) minmax(0, 1fr); }
+#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="hidden"] .stage:not(.bm) { display: none; }
 /* tablet width: the map above, the route and the plan in two columns under it */
-#app[data-layout="app"][data-narrow="false"][data-mid="true"] .panes { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-#app[data-layout="app"][data-narrow="false"][data-mid="true"] .stage { grid-column: 1 / -1; grid-row: 1; height: clamp(240px, 36vh, 380px); margin: var(--s-3) 0; transition: height 300ms var(--ease); }
-#app[data-layout="app"][data-narrow="false"][data-mid="true"][data-map="large"] .stage { height: clamp(320px, 64vh, 680px); }
-/* phone: the band grows, or shrinks to a bar that brings the map back */
-#app[data-narrow="true"][data-layout="app"][data-map="large"] .stage { height: min(62vh, 480px); }
-#app[data-narrow="true"][data-layout="app"][data-map="hidden"] .stage { height: 52px; }
-#app[data-narrow="true"][data-map="hidden"] .stage .stage-map, #app[data-narrow="true"][data-map="hidden"] .stage .stage-live, #app[data-narrow="true"][data-map="hidden"] .stage .stage-cap,
-#app[data-narrow="true"][data-map="hidden"] .stage .stage-ctl > :not(.stage-show) { display: none; }
-#app[data-narrow="true"][data-map="hidden"] .stage .stage-show { display: inline-flex; }
-#app[data-narrow="true"][data-map="hidden"] .stage .stage-ctl { inset: 0; display: grid; place-items: center; }
-#app[data-narrow="true"] .stage { transition: height 300ms var(--ease); }
-@media (prefers-reduced-motion: reduce) { #app .stage, #app[data-compact="true"] .hero, .fold-btn svg.i { transition: none; } }
-#app[data-compact="true"] .hero #hero-progress { display: none; }
+#app[data-layout="app"][data-narrow="false"][data-mid="true"][data-build="false"] .panes { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+#app[data-layout="app"][data-narrow="false"][data-mid="true"][data-build="false"] .stage:not(.bm) { grid-column: 1 / -1; grid-row: 1; height: clamp(220px, 28vh, 320px); margin: var(--s-3) 0; }
+#app[data-layout="app"][data-narrow="false"][data-mid="true"][data-build="false"][data-map="large"] .stage:not(.bm) { height: clamp(300px, 52vh, 520px); }
+/* phone and stacked: the band grows, or shrinks to a bar that brings the map back */
+#app[data-narrow="true"][data-build="false"] .stage:not(.bm) { transition: height 220ms var(--ease); }
+#app[data-narrow="true"][data-build="false"][data-map="large"] .stage:not(.bm) { height: min(62vh, 480px); }
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) { height: 52px; }
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-map, #app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-live,
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-cap, #app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-ctl > :not(.stage-show) { display: none; }
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-ctl { inset: 0; display: grid; place-items: center; }
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-show { display: inline-flex; width: auto; min-height: 44px; padding: 0 var(--s-4); gap: var(--s-2); white-space: nowrap; }
+#app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-show span { display: inline; }
+@media (prefers-reduced-motion: reduce) { #app .stage, .hero, .hero h1, .fold-btn svg.i { transition: none; } }
 /* kept places of the picked stop, on the real map */
 .lm-place { position: relative; width: 12px; height: 12px; cursor: default; }
+.lm-place::before { content: ''; position: absolute; inset: -16px; }
 .lm-place i { position: absolute; inset: 0; border-radius: 50%; background: var(--sun); border: 2px solid var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transition: transform 140ms var(--ease); animation: lm-drop 360ms var(--spring) backwards; }
 .lm-place b { position: absolute; left: 16px; top: 50%; translate: 0 -50%; white-space: nowrap; font: var(--semibold) 12px var(--font); color: var(--ink); opacity: 0; transition: opacity 140ms var(--ease); pointer-events: none; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 5px var(--paper); }
 .lm-place:hover b, .lm-place.focus b { opacity: 1; }
 .lm-place.focus i { transform: scale(1.6); background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
-#app[data-narrow="true"][data-map="hidden"] .stage .stage-show span { display: inline; }

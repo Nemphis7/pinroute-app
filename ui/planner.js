@@ -21,7 +21,7 @@ import { applyInsets } from './keyboard.js';
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
-import { stageEl, updateStage } from './stage.js';
+import { stageEl, updateStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
@@ -83,12 +83,12 @@ function focusPick(p, place) {
 function stagePlaces() {
   const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
   if (!x) { focused = null; return {}; }
-  if (focused && focused.place !== x.place) focused = null;
   const places = (V.picks?.[x.place] || []).filter((p) => p.status === 'keep' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, lonlat: [p.lon, p.lat] }));
+  if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused };
 }
 // The banner's own button for the map: away and back, for when the plan needs the whole width
-const mapButton = () => h('button', { class: 'map-toggle', 'aria-pressed': String(lay.map !== 'hidden'), title: lay.map === 'hidden' ? 'Show the map' : 'Hide the map', onclick: () => { lay.map = lay.map === 'hidden' ? 'normal' : 'hidden'; render(); } }, icon(MapIcon), lay.map === 'hidden' ? 'Show map' : 'Hide map');
+const mapButton = () => h('button', { class: 'map-toggle', id: 'map-toggle', title: lay.map === 'hidden' ? 'Show the map' : 'Hide the map', onclick: () => { stopPlay(); lay.map = lay.map === 'hidden' ? 'normal' : 'hidden'; render(); } }, icon(MapIcon), lay.map === 'hidden' ? 'Show map' : 'Hide map');
 const artSize = (L) => (L === 'card' ? { w: 760, h: 112 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
 // The postcard's picture changes only with what it shows, so it isn't drawn again on every render
 function art(key, make) {
@@ -213,7 +213,7 @@ function renderTrip(L) {
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   $('strip').replaceChildren(strip());
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
@@ -1291,6 +1291,7 @@ function faresBlock(l, st) {
 
 // ---------------------------------------------------------------- actions
 function pick(next) {
+  if (lay.map === 'large' && !narrow() && window.innerWidth >= 1200) lay.map = 'normal';       // a larger map hides the plan: picking something brings it back
   sel = next;
   pane = 'detail';
   render();

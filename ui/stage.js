@@ -25,8 +25,8 @@ export function stageEl() {
   S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); camFull(); } }, icon(Expand));
   // The map's size: larger (the plan gives way to it) and back, hide it, and, when hidden on a phone, bring it back
   S.big = h('button', { class: 'stage-btn icon', onclick: () => { lay.map = lay.map === 'large' ? 'normal' : 'large'; render(); } });
-  S.hide = h('button', { class: 'stage-btn icon', title: 'Hide the map', 'aria-label': 'Hide the map', onclick: () => { stopPlay(); lay.map = 'hidden'; render(); } }, icon(EyeOff));
-  S.show = h('button', { class: 'stage-btn stage-show', onclick: () => { lay.map = 'normal'; render(); } }, icon(MapIcon), h('span', { text: 'Show map' }));
+  S.hide = h('button', { class: 'stage-btn icon', title: 'Hide the map', 'aria-label': 'Hide the map', onclick: () => { stopPlay(); lay.map = 'hidden'; render(); (document.getElementById('map-toggle') || S.show).focus(); } }, icon(EyeOff));
+  S.show = h('button', { class: 'stage-btn stage-show', onclick: () => { lay.map = 'normal'; render(); S.hide.focus(); } }, icon(MapIcon), h('span', { text: 'Show map' }));
   S.wrap = h('div', { class: 'stage-map' });
   S.liveEl = h('div', { class: 'stage-live' });
   S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit, S.big, S.hide, S.show), S.cap);
@@ -53,8 +53,8 @@ export function updateStage(o) {
   if (!S.playing) {
     // The camera goes where the traveller pointed, not back to it whenever something on the route changes: the real map
     // flies when the selection, the trip or its places change, the drawn one when the box it shows does
-    const k = JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat]);
-    if (S.liveOn) { if (k !== S.liveSel) { S.liveSel = k; if (o.focus) S.live.focus(o.focus, 1100); else S.live.sel(o.sel, fresh ? 1600 : 1100); } }
+    const k = JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map]);
+    if (S.liveOn && lay.map !== 'hidden') { if (k !== S.liveSel) { S.liveSel = k; if (o.focus) S.live.focus(o.focus, 1100); else S.live.sel(o.sel, fresh ? 1600 : 1100); } }
     else {
       const t = boxFor(o.sel);
       if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
@@ -386,7 +386,7 @@ async function playTrip() {
   }
   if (S.playing === run) stopPlay();
 }
-function stopPlay() {
+export function stopPlay() {
   if (!S.playing) return;
   S.playing = 0;
   S.el.classList.remove('playing');
