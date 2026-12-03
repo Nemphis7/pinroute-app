@@ -10,7 +10,7 @@ import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
 import {
-  REGIONS, DESTS, INTERESTS, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
+  REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
@@ -259,7 +259,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return {
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, choices, country: d ? d.name : null, countryId: trip.country || null,
-        selfDrive: !!trip.selfDrive, ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || isShortTrip(trip), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null },
+        selfDrive: !!trip.selfDrive, ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || isShortTrip(trip), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
+        style: trip.style || null, interests: trip.interests || [], diet: trip.diet || [] },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
       legs: legList,
       stays: stayList,
@@ -416,14 +417,23 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
       self_drive: z.boolean().optional().describe('True when the traveller drives themselves (own or rental car): the trip\'s road legs are drives they make, with a drive time, and nothing to book'),
+      style: z.enum(['base', 'around', 'none']).optional().describe('What the trip is: "base" to stay in one place, "around" to travel around; "none" clears it. Set it only when the traveller said so'),
+      interests: z.array(z.string().min(1).max(40)).max(16).optional().describe('What the traveller wants to do on this trip, in their words ("temples", "hiking", "street food"); an empty list clears them. Local picks are looked for from these'),
+      diet: z.array(z.string().min(1).max(40)).max(16).optional().describe('How the traveller eats ("vegetarian", "halal", "gluten-free"); an empty list clears it. Places to eat are looked for with it'),
     },
     annotations: { title: 'Change a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, mine(async ({ trip_id, name, start, adults, children, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive }) => {
+  }, mine(async ({ trip_id, name, start, adults, children, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive, style, interests, diet }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (children) { if (children.length) next.children = children; else delete next.children; }
     if (self_drive !== undefined) { if (self_drive) next.selfDrive = true; else delete next.selfDrive; }
+    if (style === 'none') delete next.style; else if (style) next.style = style;
+    for (const [key, list] of [['interests', interests], ['diet', diet]]) {
+      if (list === undefined) continue;
+      const words = list.map((w) => w.trim()).filter((w, i, a) => w && a.findIndex((v) => v.toLowerCase() === w.toLowerCase()) === i);
+      if (words.length) next[key] = words; else delete next[key];
+    }
     if (stops) next.stops = resolveStops(stops);
     // A hop switched to overland stays so only while the route still has that hop
     if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
@@ -1555,7 +1565,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const fit = fitToFare({ stops: [], choices: {}, adults: dr.adults, ...(dr.children?.length && { children: dr.children }) }, x);
     if (fit.error) return fail(fit.error);
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: dr.wishes || null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`, false);
@@ -1581,7 +1591,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const place = resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
     const focus = dr.focus?.[d.id];
     const trip = { id: store.newId('trp'), name: name || `${focus?.area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`, start: dr.from, adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
-      home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, area: focus?.area || null,
+      home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString() } }), freshDraft);
@@ -1753,7 +1763,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, ...(draftIsAbout(dr, d) && dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`, false);
@@ -1919,7 +1929,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('save_local_picks', {
     title: 'Save local picks',
-    description: 'Saves local favourites for a place (restaurants, bars, beaches, viewpoints, activities and so on) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
+    description: 'Saves local favourites for a place (sights, viewpoints, beaches, activities, and places to eat and drink once the days are known) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
     inputSchema: { place: z.string().min(1).max(80), picks: z.array(pick).min(1).max(15) },
     annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ place, picks }) => {

@@ -3,13 +3,14 @@
 // morning, afternoon and evening, the arrival day from the afternoon, the leaving day a morning. A pick the traveller
 // moves to another day or part of the day stays there (plan_local_picks); the rest follow Got a Plan's arrangement.
 import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, PlaneLanding, Luggage, Trash2 } from 'lucide';
-import { app, textOf, showError, tell, waiting } from './core.js';
+import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
 import { h, icon, day, money } from './dom.js';
 import { scene } from './scene.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, planDays, timesOf } from './days.js';
+import { eatBlock } from './taste.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
 export const KIND_ICON = { food: Utensils, drink: Wine, beach: Umbrella, view: Mountain, activity: Compass, stay: BedDouble, shop: ShoppingBag, other: Sparkles, ticket: Ticket };
@@ -38,8 +39,12 @@ function toDecide(x) {
   const have = new Set(picks.map((p) => lc(p.name)));
   const t = C.tourState(x);
   const tours = (t.list || []).filter((a) => !have.has(lc(a.title)) && !(t.skipped || []).includes(a.title));
-  return [...picks.filter((p) => !p.status).map((p) => ({ type: 'pick', name: p.name, p })),
-    ...tours.map((a) => ({ type: 'tour', name: a.title, a }))];
+  // Things to do first; food and drink come last, because they are planned around the days
+  const eat = (p) => p.kind === 'food' || p.kind === 'drink';
+  const open = picks.filter((p) => !p.status);
+  return [...open.filter((p) => !eat(p)).map((p) => ({ type: 'pick', name: p.name, p })),
+    ...tours.map((a) => ({ type: 'tour', name: a.title, a })),
+    ...open.filter(eat).map((p) => ({ type: 'pick', name: p.name, p }))];
 }
 
 export function picksSection(x) {
@@ -62,6 +67,9 @@ export function picksSection(x) {
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
   const plan = days ? daysBlock(x, days, kept) : kept.length && !x.nights ? keptList(x, kept) : null;
+  // Places to eat are offered once the things to do are decided (or kept), so the food fits the days
+  const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
+  const eatReady = !!picks.length && (kept.some(things) || !queue.some((it) => it.type === 'tour' || things(it.p)));
   const undated = outings.filter((a) => !a.date || !days);
   return [
     undated.length ? ticketsBlock(x, undated) : null,
@@ -78,6 +86,7 @@ export function picksSection(x) {
     t.state === 'done' && !t.list.length && V.activities?.search ? h('p', { class: 'meta', text: `No tours found around ${x.place}.` }) : null,
     answerBlock(`picks|${x.place}`, { poll: C.refresh }),
     plan,
+    eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
     t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
     t.state === 'done' && V.activities?.partnerLinks ? adNote('Tour booking') : null,
