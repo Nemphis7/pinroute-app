@@ -9,7 +9,7 @@
 // nothing could be saved to an account, so sign-in works as before. ANONYMOUS_START=off turns it off.
 // Tokens issued before (WorkOS JWTs) keep working: server.mjs checks both kinds.
 import { createHash, randomBytes } from 'node:crypto';
-import { InvalidGrantError, InvalidRequestError, InvalidTargetError, TemporarilyUnavailableError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
+import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidTargetError, TemporarilyUnavailableError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import * as store from './store.mjs';
 
 export const ACCESS_TTL = 3600;                   // an hour; Claude refreshes it by itself
@@ -28,7 +28,24 @@ export function anonConfig(env = process.env, auth) {
     newPerDay: Number(env.ANONYMOUS_PER_DAY) || 2000,
     resource: auth.resource,
     secure: auth.base.startsWith('https:'),
+    redirectAllow: String(env.OAUTH_REDIRECT_ALLOW || '').split(',').map((x) => x.trim()).filter(Boolean),
   };
+}
+
+// Where a sign-in code may be sent. /authorize has no consent screen, so a code goes straight to the client's return
+// address: if anyone could register one, a crafted link could send a traveller's code (and their unsaved plans) to a
+// stranger. Only the AI apps' own return addresses are accepted: Claude's, ChatGPT's, and loopback addresses (Claude
+// Code listens on the traveller's own computer, on a changing port). OAUTH_REDIRECT_ALLOW adds more: an exact address,
+// or an address ending in * to allow everything that starts with it (README).
+export function redirectAllowed(uri, extra = []) {
+  let u; try { u = new URL(String(uri)); } catch { return false; }
+  if (u.username || u.password || u.hash) return false;
+  if (u.protocol === 'https:' && !u.port && !u.search) {
+    if ((u.hostname === 'claude.ai' || u.hostname === 'claude.com') && u.pathname === '/api/mcp/auth_callback') return true;
+    if (u.hostname === 'chatgpt.com' && (u.pathname === '/connector_platform_oauth_redirect' || /^\/connector\/oauth\/[A-Za-z0-9_-]{4,80}$/.test(u.pathname))) return true;
+  }
+  if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return true;
+  return extra.some((x) => (x.endsWith('*') ? u.href.startsWith(x.slice(0, -1)) && x.startsWith('https://') : u.href === x));
 }
 
 const hash = (s) => createHash('sha256').update(String(s)).digest('base64url');
@@ -67,8 +84,13 @@ export function makeProvider(cfg) {
   };
   return {
     clientsStore: {
-      getClient: (id) => store.getClient(id),
-      registerClient: (client) => store.putClient(client),
+      // A client registered with a return address that is not allowed (before this rule, or after it was narrowed) is unknown
+      getClient: (id) => { const c = store.getClient(id); return c && (c.redirect_uris || []).every((u) => redirectAllowed(u, cfg.redirectAllow)) ? c : undefined; },
+      registerClient: (client) => {
+        const bad = (client.redirect_uris || []).find((u) => !redirectAllowed(u, cfg.redirectAllow));
+        if (bad || !(client.redirect_uris || []).length) throw new InvalidClientMetadataError('This return address is not one Got a Plan sends sign-in codes to. Write to the support address on /help to have your AI app added.');
+        return store.putClient(client);
+      },
     },
 
     // No sign-in screen: the window goes straight back to Claude with a code for an identity. The same browser gets
