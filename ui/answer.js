@@ -1,6 +1,6 @@
 // Claude's answer to a question asked in the planner, shown where it was asked: the text Claude saved with show_answer,
 // its links, and a box to ask a follow-up, whose answer lands in the same place. Text goes through textContent only.
-import { MessageSquare, ExternalLink, Sparkles } from 'lucide';
+import { MessageSquare, ExternalLink, Sparkles, ChevronDown } from 'lucide';
 import { app, ask, answers, answerKey, waiting, render } from './core.js';
 import { h, icon } from './dom.js';
 
@@ -30,12 +30,15 @@ export function prose(text) {
 
 const when = (iso) => { try { return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch { return ''; } };
 const drafts = {};
+const opened = new Set();                 // the answers the traveller unfolded: Claude's text is long, the plan is what they work on
+const FOLD = 160;                         // a text this short is never folded; a longer one folds only if it really needs more than a few lines
 
 // key: what was asked, as passed to ask(); follow: the options to ask() a follow-up with (poll, done…)
 export function answerBlock(key, follow = {}) {
   const a = answers[answerKey(key)];
   if (!a) return null;
   const id = `reply-${answerKey(key).replace(/[^\w-]/g, '_')}`;
+  const open = opened.has(key), folds = String(a.answer || '').length > FOLD;
   const send = async () => {
     const t = (drafts[key] || '').trim();
     if (!t) return;
@@ -43,9 +46,13 @@ export function answerBlock(key, follow = {}) {
     // A message that did not get through gives the traveller their words back
     if ((await ask(key, `${t} (A follow-up to my question in the Got a Plan planner.)`, follow)) === false) { drafts[key] = t; render(); }
   };
+  // Once on screen: text that fits in the folded height is shown whole, with no fade and no button
+  if (folds && !open) requestAnimationFrame(() => { const t = document.getElementById(`${id}-t`); if (t && t.scrollHeight <= t.clientHeight + 2) { t.classList.remove('fold'); document.getElementById(`${id}-fold`)?.remove(); } });
   return h('section', { class: 'answer', 'aria-label': 'Claude\'s answer' },
     h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Claude' }), a.at ? ` · ${when(a.at)}` : ''),
-    h('div', { class: 'answer-text' }, prose(a.answer)),
+    h('div', { class: `answer-text${folds && !open ? ' fold' : ''}`, id: `${id}-t` }, prose(a.answer)),
+    folds ? h('button', { class: 'ghost fold-btn', id: `${id}-fold`, 'aria-expanded': String(open), 'aria-controls': `${id}-t`, onclick: () => { if (open) opened.delete(key); else opened.add(key); render(); } },
+      icon(ChevronDown), open ? 'Show less' : 'Show more') : null,
     a.links?.length ? h('div', { class: 'answer-links' }, a.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), l.title))) : null,
     waiting[key] ? h('p', { class: 'small busy', text: 'Claude is answering; it shows here.' }) : null,
     h('div', { class: 'answer-reply' },

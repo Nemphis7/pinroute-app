@@ -17,7 +17,7 @@ const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFi
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onGrab(), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), pending: null, ghostsBound: false, flight: 0 };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0 };
   let timer = 0, ro = null, mo = null;
   const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
@@ -129,6 +129,16 @@ export function createLive(host, cb, start = []) {
       }
       map.getSource('ghosts')?.setData({ type: 'FeatureCollection', features: gh });
     }
+    // The kept picks of the picked stop that have a position: small markers, the tapped one picked out
+    // Diffed by name and place, so a change to the kept list brings in only what is new
+    const places = (o.places || []).filter((q) => lonlatOk(q.lonlat)), wanted = new Map(places.map((q) => [`${q.name}|${q.lonlat}`, q]));
+    for (const m of L.places) if (!wanted.has(m.id)) { m.marker.remove(); m.gone = true; }
+    L.places = L.places.filter((m) => !m.gone);
+    for (const [id, q] of wanted) {
+      if (L.places.some((m) => m.id === id)) continue;
+      const node = el('div', 'lm-place'); node.append(el('i'), el('b', null, q.name));
+      L.places.push({ id, name: q.name, node, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
+    }
     mark();
   }
 
@@ -148,6 +158,7 @@ export function createLive(host, cb, start = []) {
     const o = L.o;
     if (!o || !L.loaded) return;
     map.getSource('legs')?.setData(legsData());
+    for (const m of L.places) m.node.classList.toggle('focus', o.focus?.name === m.name);
     for (const m of L.markers) {
       m.node.classList.toggle('sel', o.sel?.kind === 'stop' && o.sel.index === m.index);
       m.node.classList.toggle('play', L.playing === m.index);
@@ -185,6 +196,7 @@ export function createLive(host, cb, start = []) {
       const l = o.V.legs.find((x) => x.key === sel.key);
       return l ? fly([ll[l.after], ll[l.after + 1]], ms, 10) : fly(all(), ms, 9);
     },
+    focus(f, ms = 1100) { return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
     mark,
     destroy() { L.dead = true; ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
