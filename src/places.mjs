@@ -27,11 +27,11 @@ const WORDS = {
   nightlife: /nightlife|\bbars?\b|\bclub|night market|rooftop|live music|izakaya|cocktail|\bpubs?\b|tavern|nightclub|after dark/,
   markets: /market|bazaar|souk/,
   relaxing: /relax|\bspa\b|hot spring|onsen|thermal|calm|quiet|retreat|beach/,
-  history: /histor|ancient|castle|temple|shrine|\bruin|heritage|monument|\bfort|medieval|palace|old town/,
+  history: /histor|ancient|castle|temple|shrine|\bruin|heritage|monument|\bfort(s|ress)?\b|medieval|palace|old town/,
   diving: /diving|snorkel|scuba|reef|marine park/,
-  family: /\bkids?\b|child|family|\bzoo\b|aquarium|theme park|playground/,
-  skiing: /\bski|snow|slope|alpine|glacier/,
-  shopping: /shopping|\bshops?\b|\bmall\b|boutique|bazaar|souk|market/,
+  family: /\bkids?\b|child|family[- ]friendly|for families|\bfamilies\b|\bzoo\b|aquarium|theme park|playground/,
+  skiing: /\bski(s|ing|ers?)?\b|snowboard|ski resort|\bpiste|powder snow|glacier/,
+  shopping: /shopping|\bshops?\b|\bmall\b|boutique|outlet|flea market/,
 };
 // The same ticks in other words and other languages, each standing for one of the above
 const ALIAS = {

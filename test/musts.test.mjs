@@ -84,3 +84,8 @@ test('wishes match in more words and in other languages', () => {
   assert.deepEqual(fits({ name: 'Playa', why: 'A beach with calm water' }, ['playa', 'Straße']), ['playa']);
   assert.deepEqual(fits({ name: 'X', why: 'diving and reef' }, ['diving', 'Tauchen']), ['diving', 'Tauchen']);
 });
+
+test('the new word groups do not fire on look-alike words', () => {
+  assert.deepEqual(fits({ name: 'Lanes', why: 'Skinny lanes, skilled artisans, fortune tellers, family-run guesthouses and a night market' }, ['Skiing', 'History', 'Family', 'Shopping']), []);
+  assert.deepEqual(fits({ name: 'Resort', why: 'Ski slopes and a glacier, great for families' }, ['skiing', 'family']), ['skiing', 'family']);
+});
