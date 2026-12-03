@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts } from '../ui/musts.js';
+import { routeFromMusts, nearPins } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -53,4 +53,13 @@ test('a place fits the wishes in its own words, and odd words break nothing', ()
   assert.deepEqual(fits({ name: 'Nara', why: 'Great deer park' }, ['Food']), [], '"great" is not "eat"');
   assert.deepEqual(fits(p, ['constructor', '__proto__', '寺', '(']), []);
   assert.deepEqual(fits({ name: 'Ubud', why: 'Rice terraces and yoga' }, ['yoga']), ['yoga']);
+});
+
+test('the map\'s first look leaves out pins far from the rest, but never ones near a stop', () => {
+  const at = (name, lat, lon) => ({ name, lat, lon });
+  const pt = [at('Lisbon', 38.7, -9.1), at('Porto', 41.1, -8.6), at('Faro', 37.0, -7.9), at('Evora', 38.6, -7.9), at('Coimbra', 40.2, -8.4), at('Funchal', 32.65, -16.9), at('Ponta Delgada', 37.7, -25.7)];
+  assert.deepEqual(nearPins(pt, []).map((p) => p.name), ['Lisbon', 'Porto', 'Faro', 'Evora', 'Coimbra'], 'Madeira and the Azores wait outside');
+  assert.ok(nearPins(pt, [at('Ponta Delgada', 37.7, -25.7)]).some((p) => p.name === 'Ponta Delgada'), 'a stop on the Azores brings its pins');
+  assert.equal(nearPins(pt.slice(0, 3), []).length, 3, 'a few pins are all kept');
+  assert.deepEqual(nearPins([at('A', 1, 1), { name: 'no place' }, at('B', 1.1, 1.1), at('C', 1.2, 1.2), at('D', 1.3, 1.3)], []).length, 4, 'a pin with no position is not a pin');
 });

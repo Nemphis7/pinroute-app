@@ -41,3 +41,16 @@ export function routeFromMusts(stops, kept, total) {
   }
   return [...head, ...order.map((q) => q.stop), ...tail];
 }
+
+// The pins that belong in the first look at the builder's map: not the ones far from the rest (the Azores and Madeira on a
+// Portugal trip would shrink the mainland to a corner). A pin near a stop always counts; the others are still there to
+// pan or zoom out to.
+export function nearPins(places, stops) {
+  const list = places.filter(has);
+  if (list.length < 4) return list;
+  const mid = (k) => list.map((p) => p[k]).sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  const c = { lat: mid('lat'), lon: mid('lon') };
+  const d = list.map((p) => km(c, p)), spread = [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)];
+  const reach = Math.max(800, spread * 3);
+  return list.filter((p, i) => d[i] <= reach || stops.some((x) => has(x) && km(x, p) <= reach / 2));
+}
