@@ -10,8 +10,9 @@ import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
+import { routeFromMusts, richness, nightsFor } from './musts.js';
 
-const B = { musts: new Set(), mustTrip: null, on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
+const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
 const MODE_IC = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 const MODE_WORD = { flight: 'flight', ferry: 'ferry', train: 'train', road: 'road' };
@@ -88,7 +89,7 @@ const hi = () => (B.stops.length > 1 && (B.fixedEnds || B.stops.at(-1).nights ==
 const movable = (i) => i >= lo() && i < hi();
 
 function change(fn, sel) {
-  B.undo = [...B.undo, { stops: B.stops.map((x) => ({ ...x })), sel: B.sel }].slice(-20);
+  B.undo = [...B.undo, { stops: B.stops.map((x) => ({ ...x })), sel: B.sel, musts: new Set(B.musts) }].slice(-20);
   fn();
   B.sel = sel === undefined ? B.sel : sel;
   B.saved = false;
@@ -162,7 +163,7 @@ function undo() {
   const u = B.undo.at(-1);
   if (!u) return;
   B.undo = B.undo.slice(0, -1);
-  B.stops = u.stops; B.sel = u.sel; B.saved = false;
+  B.stops = u.stops; B.sel = u.sel; if (u.musts) B.musts = u.musts; B.saved = false;
   queueSave(); render();
 }
 
@@ -227,8 +228,6 @@ export function builderList() {
 // The traveller keeps the places they would not want to miss (the ones that fit their wishes come first), and the stops
 // and nights follow from that: the kept places in the order that travels least, with more nights where there is more
 // to do, inside the nights the flights leave.
-const richness = (p) => (p.fit?.length || 0) * 2 + (p.do?.length || 0);
-const nightsFor = (p) => (p.fit?.length >= 2 ? 3 : 2);
 function mustCandidates() {
   return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)))
     .sort((a, b) => richness(b) - richness(a)).slice(0, 12);
@@ -238,7 +237,7 @@ function toggleMust(p) {
   render();
 }
 function mustBox() {
-  const list = mustCandidates(), kept = B.places.filter((p) => B.musts.has(p.id));
+  const list = mustCandidates(), kept = B.places.filter((p) => B.musts.has(p.id) && !B.stops.some((x) => same(x, p)));
   const shown = [...kept, ...list.filter((p) => !B.musts.has(p.id))];
   if (!shown.length) return null;
   return h('section', { class: 'bl-musts', 'aria-labelledby': 'musts-t' },
@@ -250,31 +249,7 @@ function mustBox() {
       icon(MapPinPlus), kept.length ? `Build my route from ${plural(kept.length, 'place')}` : 'Keep a place to build from')));
 }
 function buildFromMusts(kept) {
-  const a = lo(), b = hi();
-  change(() => {
-    const head = B.stops.slice(0, a), tail = B.stops.slice(b);
-    // The kept places in the order that travels least, from the last fixed stop (or the one nearest to where we begin)
-    const left = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null } }));
-    const order = [];
-    let at = head.at(-1) || null;
-    while (left.length) {
-      let best = 0;
-      if (at) { let d = Infinity; left.forEach((q, i) => { const k = km(at, q.stop) ?? 0; if (k < d) { d = k; best = i; } }); }
-      const [q] = left.splice(best, 1); order.push(q); at = q.stop;
-    }
-    // With set flights the nights add up to what they leave: shave the longest stays, or give the richest places more
-    if (B.total != null && order.length) {
-      const room = B.total - nightsIn(head) - nightsIn(tail);
-      if (room >= order.length) {
-        let sum = order.reduce((n, q) => n + q.stop.nights, 0);
-        while (sum > room) { const q = order.filter((m) => m.stop.nights > 1).sort((x, y) => y.stop.nights - x.stop.nights)[0]; if (!q) break; q.stop.nights -= 1; sum -= 1; }
-        const rich = [...order].sort((x, y) => richness(y.p) - richness(x.p));
-        for (let i = 0; sum < room; i++) { rich[i % rich.length].stop.nights += 1; sum += 1; }
-      }
-    }
-    B.stops = [...head, ...order.map((q) => q.stop), ...tail];
-    B.musts = new Set();
-  }, null);
+  change(() => { B.stops = routeFromMusts(B.stops, kept, B.total); B.musts = new Set(); }, null);
   tellLater();
 }
 

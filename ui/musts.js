@@ -1,0 +1,43 @@
+// The route that follows from the places the traveller kept: the stop the trip starts at (and where it ends) stay, the
+// kept places go in between in the order that travels least, with more nights where a place fits more of what they
+// want, and with set flights the nights still add up to what the flights leave. Pure: no screen, no network.
+const rad = (d) => (d * Math.PI) / 180;
+const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
+function km(a, b) {
+  if (!has(a) || !has(b)) return null;
+  const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(x));
+}
+export const richness = (p) => (p.fit?.length || 0) * 2 + (p.do?.length || 0);
+export const nightsFor = (p) => (p.fit?.length >= 2 ? 3 : 2);
+const sum = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
+
+// stops: the route now; kept: the places to build from; total: the nights the flights leave (null without flights).
+// Returns the new route. The first stop is where the trip starts and stays; the last stays when the trip has flights
+// or ends on a stop with no nights.
+export function routeFromMusts(stops, kept, total) {
+  if (!kept.length) return stops;
+  const first = stops.length ? 1 : 0;
+  const endFixed = stops.length > 1 && (total != null || stops.at(-1).nights === 0);
+  const head = stops.slice(0, first).map((x) => ({ ...x })), tail = stops.slice(endFixed ? -1 : stops.length).map((x) => ({ ...x }));
+  const left = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null } }));
+  const order = [];
+  let at = head.at(-1) || null;
+  while (left.length) {
+    let best = 0;
+    if (at) { let d = Infinity; left.forEach((q, i) => { const k = km(at, q.stop) ?? 0; if (k < d) { d = k; best = i; } }); }
+    const [q] = left.splice(best, 1); order.push(q); at = q.stop;
+  }
+  if (total != null) {
+    // The kept places' nights come out of the stays already there (never below one night each), then the kept places
+    // are shaved or given more so the total is exactly what the flights leave
+    const cut = (list) => { const x = list.filter((m) => m.nights > 1).sort((a, b) => b.nights - a.nights)[0]; if (!x) return false; x.nights -= 1; return true; };
+    let room = total - sum(head) - sum(tail);
+    const want = () => sum(order.map((q) => q.stop));
+    while (room < want() && (cut(head) || cut(tail))) room += 1;
+    while (want() > Math.max(room, order.length)) { if (!cut(order.map((q) => q.stop))) break; }
+    const rich = [...order].sort((a, b) => richness(b.p) - richness(a.p));
+    for (let i = 0; want() < room && rich.length; i++) rich[i % rich.length].stop.nights += 1;
+  }
+  return [...head, ...order.map((q) => q.stop), ...tail];
+}

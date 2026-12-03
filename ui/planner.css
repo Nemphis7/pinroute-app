@@ -1978,6 +1978,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (pointer: coarse) { .taste .chips, .eat .chips { row-gap: 14px; } }
 .taste.done .ghost { flex: none; }
 .bm .cand.fit .dot { stroke: var(--accent); stroke-width: 3.5; }
+.bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--accent); }
 .pc-fit { color: var(--accent); font-weight: var(--semibold); margin: 0; }
 .bm .cand.must .dot { fill: var(--accent); stroke: var(--accent); }
 .bl-musts { display: grid; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft);
