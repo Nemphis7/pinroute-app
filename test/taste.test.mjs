@@ -30,3 +30,18 @@ test('style, interests and diet are saved, tidied and can be cleared', async () 
   assert.deepEqual(t.interests, []);
   assert.deepEqual(t.diet, []);
 });
+
+test('style can be cleared, and more than eight interests are accepted', async () => {
+  let t = (await call('update_trip', { trip_id: id, style: 'base', interests: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'] })).structuredContent.trip;
+  assert.equal(t.style, 'base');
+  assert.equal(t.interests.length, 9);
+  t = (await call('update_trip', { trip_id: id, style: 'none' })).structuredContent.trip;
+  assert.equal(t.style, null);
+});
+
+test('interests from the new-trip draft reach the trip, by their names', async () => {
+  await call('save_new_trip_draft', { country: 'TH', free_from: '2027-03-01', free_until: '2027-03-20', min_nights: 5, max_nights: 7, home_airports: ['FRA'], interests: ['city', 'hiking'] });
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.deepEqual(r.structuredContent.trip.interests, ['Cities', 'Hiking']);
+});

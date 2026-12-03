@@ -12,10 +12,23 @@ const toggle = (list, w) => (has(list, w) ? (list || []).filter((x) => lc(x) !==
 
 let C = null;              // { view, save, render, askEat }
 export const initTaste = (ctx) => { C = ctx; };
-let hidden = false;        // skipped for now, this visit
+// Per trip, for this visit: whether the card was opened, was skipped, and what was just tapped (shown at once, before
+// the server has answered)
+const mem = {};
+const of = () => { const id = C.view().trip.id; return mem[id] || (mem[id] = { open: false, skipped: false, over: {} }); };
+const cur = (t, m) => ({ ...t, ...m.over });
+const slug = (w) => lc(w).replace(/[^a-z0-9]+/g, '-');
 
-const chip = (label, on, onclick, disabled) => h('button', { class: 'chip', 'aria-pressed': String(!!on), disabled: disabled || null, onclick }, label);
-const setTrip = (patch, told) => C.save('update_trip', { trip_id: C.view().trip.id, ...patch }, told);
+const chip = (id, label, on, onclick) => h('button', { id, class: 'chip', 'aria-pressed': String(!!on), onclick }, label);
+// A tap shows at once, then saves; the chips stay tappable meanwhile
+async function setTrip(patch) {
+  const m = of(); m.open = true;
+  Object.assign(m.over, patch);
+  C.render();
+  await C.save('update_trip', { trip_id: C.view().trip.id, ...(patch.style === null ? { style: 'none' } : patch) });
+  for (const k of Object.keys(patch)) if (m.over[k] === patch[k]) delete m.over[k];
+  C.render();
+}
 
 // The words the traveller already gave stay among the chips, even when they are not in the usual list
 const all = (base, picked) => [...base, ...(picked || []).filter((w) => !has(base, w))];
@@ -23,38 +36,39 @@ const all = (base, picked) => [...base, ...(picked || []).filter((w) => !has(bas
 // A line that stands for the card once it is filled in
 const summary = (t) => [t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null, ...(t.interests || [])].filter(Boolean).join(' · ');
 
-export function tasteCard(busy) {
-  const V = C.view(), t = V.trip;
+export function tasteCard() {
+  const m = of(), t = cur(C.view().trip, m);
   const filled = !!(t.style || (t.interests || []).length);
-  if (hidden && !filled) return null;
-  if (filled && !open) {
+  if (m.skipped && !filled) return null;
+  // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card with no style yet
+  // still asks stay or around.
+  if (filled && !m.open && (t.style || m.skipped)) {
     return h('section', { class: 'taste done', 'aria-label': 'What you want from this trip' },
       h('span', { class: 'taste-ic' }, icon(Compass)),
       h('span', { class: 'taste-sum' }, h('b', { text: 'Your wishes' }), h('span', { class: 'small', text: summary(t) })),
-      h('button', { class: 'ghost', onclick: () => { open = true; C.render(); } }, 'Change'));
+      h('button', { class: 'ghost', onclick: () => { m.open = true; C.render(); } }, 'Change'));
   }
   return h('section', { class: 'taste', 'aria-labelledby': 'taste-t' },
     h('div', { class: 'taste-head' }, h('span', { class: 'taste-ic' }, icon(Compass)),
       h('div', { class: 'taste-t' }, h('b', { id: 'taste-t', text: 'What do you want from this trip?' }),
         h('span', { class: 'small', text: 'Claude looks for things to do from this. Skip it if you would rather decide as you go.' }))),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Where you will be' },
-      chip('Stay in one place', t.style === 'base', () => setTrip({ style: 'base' }), busy),
-      chip('Travel around', t.style === 'around', () => setTrip({ style: 'around' }), busy)),
+      chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
+      chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'What you want to do' },
-      all(THINGS, t.interests).map((w) => chip(w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) }), busy))),
+      all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
     h('div', { class: 'acts' },
-      filled ? h('button', { class: 'primary', onclick: () => { open = false; C.render(); } }, icon(Check), 'Done') : null,
-      !filled ? h('button', { class: 'ghost', onclick: () => { hidden = true; C.render(); } }, 'Skip for now') : null));
+      filled ? h('button', { class: 'primary', onclick: () => { m.open = false; m.skipped = true; C.render(); } }, icon(Check), 'Done') : null,
+      !filled ? h('button', { class: 'ghost', onclick: () => { m.skipped = true; C.render(); } }, 'Skip for now') : null));
 }
-let open = false;
 
 // ---- places to eat: after the days have things in them, around where the traveller will be
 export function eatBlock(x, busy, researching) {
-  const t = C.view().trip;
+  const t = cur(C.view().trip, of());
   return h('section', { class: 'block eat' },
     h('div', { class: 'block-head' }, h('h3', { text: `Places to eat in ${x.place}` })),
     h('p', { class: 'meta', text: 'Claude looks for places near what you are doing each day. How do you eat?' }),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'How you eat' },
-      all(DIETS, t.diet).map((w) => chip(w, has(t.diet, w), () => setTrip({ diet: toggle(t.diet, w) }), busy))),
+      all(DIETS, t.diet).map((w) => chip(`diet-${slug(w)}`, w, has(t.diet, w), () => setTrip({ diet: toggle(t.diet, w) })))),
     h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: researching || busy || null, onclick: () => C.askEat(x) }, icon(Utensils), 'Find places to eat')));
 }
