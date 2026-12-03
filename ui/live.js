@@ -1,0 +1,181 @@
+// The real map under the route stage: vector tiles from OpenFreeMap drawn by MapLibre, so it zooms into streets and
+// names instead of enlarging a picture. It sits over the drawn stage (ui/stage.js), which stays as the first thing
+// on screen and as the fallback: if the tiles or WebGL don't come within a few seconds, nothing changes for the traveller.
+// The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
+import maplibregl from 'maplibre-gl';
+import { arc } from './arc.js';
+
+export const TILE_HOST = 'https://tiles.openfreemap.org';
+const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
+const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const dark = () => document.documentElement.dataset.theme === 'dark';
+const TIMEOUT = 9000;
+
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
+
+// host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onGrab(), onReady(), onFail() }
+export function createLive(host, cb) {
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map() };
+  let timer = 0, ro = null;
+  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
+
+  let map;
+  try {
+    map = new maplibregl.Map({ container: host, style: STYLE[dark() ? 'dark' : 'light'], center: [10, 30], zoom: 2, attributionControl: false,
+      dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: reduced() ? 0 : 200, maxZoom: 17 });
+  } catch { fail(); return null; }
+  L.map = map;
+  host.__map = map;                                       // for the tests and a look in the console
+  ro = new ResizeObserver(() => { if (!L.dead) map.resize(); });
+  ro.observe(host);
+  map.touchZoomRotate.disableRotation();
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+  timer = setTimeout(() => { if (!L.ready) fail(); }, TIMEOUT);
+  map.on('error', (e) => { if (!L.ready && /style|404|Failed|fetch/i.test(String(e?.error?.message || e?.error || ''))) fail(); });
+  for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) cb.onGrab?.(); });
+  map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
+  // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
+  const settle = () => {
+    if (L.dead || L.ready) return;
+    let drawn = false;
+    try { drawn = map.queryRenderedFeatures().length > 0; } catch { /* not drawn yet */ }
+    if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
+  };
+  map.once('idle', settle);
+  // The theme changed: the other style, then the route layers again
+  new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const after = () => { L.loaded = true; L.base.clear(); L.key = ''; tint(); layers(); draw(); };
+
+  // The sea and land in the planner's own colours, so the map belongs to the page around it
+  function tint() {
+    if (dark()) return;
+    const set = (id, prop, v) => { try { if (map.getLayer(id)) map.setPaintProperty(id, prop, v); } catch { /* style differs */ } };
+    set('background', 'background-color', '#f4f1e8');
+    set('water', 'fill-color', '#cdddd8');
+  }
+
+  function layers() {
+    for (const id of ['ghosts', 'legs']) if (map.getSource(id)) { for (const l of map.getStyle().layers.filter((x) => x.source === id)) map.removeLayer(l.id); map.removeSource(id); }
+    const empty = { type: 'FeatureCollection', features: [] };
+    map.addSource('ghosts', { type: 'geojson', data: empty });
+    map.addSource('legs', { type: 'geojson', data: empty });
+    const ink = dark() ? '#e8e6dc' : '#1f4d3a', halo = dark() ? '#1b1d1c' : '#ffffff';
+    map.addLayer({ id: 'ghost-line', type: 'line', source: 'ghosts', layout: { 'line-cap': 'round' }, paint: { 'line-color': dark() ? '#9a9a90' : '#6b6a60', 'line-opacity': 0.6, 'line-width': 2, 'line-dasharray': [0.5, 2.5] } });
+    map.addLayer({ id: 'ghost-hit', type: 'line', source: 'ghosts', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 20 } });
+    map.addLayer({ id: 'leg-halo', type: 'line', source: 'legs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': halo, 'line-opacity': 0.85, 'line-width': ['case', ['get', 'sel'], 9, 6] } });
+    map.addLayer({ id: 'leg-ground', type: 'line', source: 'legs', filter: ['!', ['get', 'flight']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4.5, 3] } });
+    map.addLayer({ id: 'leg-flight', type: 'line', source: 'legs', filter: ['get', 'flight'], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4, 2.5], 'line-dasharray': [2, 1.6] } });
+    map.on('click', 'ghost-hit', (e) => { const id = e.features?.[0]?.properties?.id; if (id) cb.onGhost?.(id); });
+    map.on('mouseenter', 'ghost-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'ghost-hit', () => { map.getCanvas().style.cursor = ''; });
+  }
+
+  // The names of the stops, so the map's own label for the same town doesn't double the pin's
+  function quiet(names) {
+    const lower = names.map((n) => String(n).toLowerCase());
+    const nameIn = (field) => ['in', ['downcase', ['coalesce', ['get', field], '']], ['literal', lower]];
+    const named = ['any', nameIn('name'), nameIn('name:latin'), nameIn('name_en'), nameIn('name:en')];
+    for (const l of map.getStyle().layers) {
+      if (l.type !== 'symbol' || l['source-layer'] !== 'place') continue;
+      if (!L.base.has(l.id)) L.base.set(l.id, l.filter ? structuredClone(l.filter) : null);
+      const root = L.base.get(l.id), hide = ['!', named];
+      try { map.setFilter(l.id, !lower.length ? root : root ? ['all', root, hide] : hide); } catch { /* a layer without the field */ }
+    }
+  }
+
+  function pinEl(x, i, n, num) {
+    const b = el('button', 'lm-pin'); b.type = 'button'; b.dataset.stop = i; b.setAttribute('aria-label', `${x.place}, stop ${num}`);
+    b.append(el('b', 'lm-n', num), el('span', 'lm-l', x.place), el('span', 'lm-s', x.sub || ''));
+    b.addEventListener('click', (e) => { e.stopPropagation(); cb.onPick?.({ kind: 'stop', index: i }); });
+    b.addEventListener('mouseenter', () => cb.onHover?.(i, true));
+    b.addEventListener('mouseleave', () => cb.onHover?.(i, false));
+    return b;
+  }
+
+  function draw() {
+    const o = L.o;
+    if (!o || !L.loaded || L.dead) return;
+    const ll = o.M.lonlat || [], stops = o.V.stops;
+    const key = JSON.stringify([o.V.trip.id, ll, stops.map((x) => [x.place, x.nights]), o.V.legs.map((l) => [l.key, l.mode]), (o.ghosts || []).map((g) => g.id)]);
+    if (key !== L.key) {
+      L.key = key;
+      for (const m of L.markers) m.marker.remove();
+      L.markers = [];
+      const seen = new Map();
+      stops.forEach((x, i) => {
+        const p = ll[i];
+        if (!lonlatOk(p)) return;
+        const k = p.join();
+        if (seen.has(k)) { const m = seen.get(k); m.nums.push(i + 1); m.node.querySelector('.lm-n').textContent = m.nums.join('·'); return; }
+        const node = pinEl({ place: x.place, sub: cb.subOf?.(x) }, i, stops.length, String(i + 1));
+        const marker = new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(p).addTo(map);
+        const m = { marker, node, index: i, nums: [i + 1] };
+        seen.set(k, m); L.markers.push(m);
+      });
+      quiet(stops.filter((x, i) => lonlatOk(ll[i])).map((x) => x.place));
+      const gh = [];
+      for (const g of o.ghosts || []) {
+        const pts = (g.lonlat || []).filter(lonlatOk);
+        if (pts.length > 1) gh.push({ type: 'Feature', properties: { id: g.id }, geometry: { type: 'LineString', coordinates: pts } });
+      }
+      map.getSource('ghosts')?.setData({ type: 'FeatureCollection', features: gh });
+    }
+    mark();
+  }
+
+  function legsData() {
+    const o = L.o, ll = o.M.lonlat || [], out = [];
+    for (const l of o.V.legs) {
+      const a = ll[l.after], b = ll[l.after + 1];
+      if (l.after < 0 || l.after >= o.V.stops.length - 1 || !lonlatOk(a) || !lonlatOk(b) || (a[0] === b[0] && a[1] === b[1])) continue;
+      const flight = l.mode === 'flight';
+      out.push({ type: 'Feature', properties: { key: l.key, flight, sel: o.sel?.kind === 'leg' && o.sel.key === l.key }, geometry: { type: 'LineString', coordinates: flight ? arc(a, b) : [a, b] } });
+    }
+    return { type: 'FeatureCollection', features: out };
+  }
+
+  // Selection and the pin being played, as classes and a fresh leg source
+  function mark() {
+    const o = L.o;
+    if (!o || !L.loaded) return;
+    map.getSource('legs')?.setData(legsData());
+    for (const m of L.markers) {
+      m.node.classList.toggle('sel', o.sel?.kind === 'stop' && o.sel.index === m.index);
+      m.node.classList.toggle('play', L.playing === m.index);
+      m.node.style.zIndex = m.node.classList.contains('sel') || m.node.classList.contains('play') ? 3 : 1;
+    }
+  }
+
+  const pad = () => { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; };
+  function fly(points, ms, maxZoom = 12) {
+    const p = points.filter(lonlatOk);
+    if (!p.length || !L.loaded) return Promise.resolve();
+    const b = p.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(p[0], p[0]));
+    const dur = reduced() ? 0 : ms;
+    return new Promise((done) => {
+      map.once('moveend', () => done());
+      map.fitBounds(b, { padding: pad(), maxZoom, duration: dur, essential: false, curve: 1.3 });
+      if (!dur) setTimeout(done, 0);
+    });
+  }
+  const all = () => { const o = L.o; return [...(o.M.lonlat || []), ...(o.ghosts || []).flatMap((g) => g.lonlat || [])]; };
+
+  return Object.assign(L, {
+    update(o) { L.o = o; draw(); },
+    full(ms = 1100) { return L.o ? fly(all(), ms, 9) : Promise.resolve(); },
+    sel(sel, ms = 1100) {
+      const o = L.o;
+      if (!o) return Promise.resolve();
+      const ll = o.M.lonlat || [];
+      if (!sel) return fly(all(), ms, 9);
+      if (sel.kind === 'stop') { const near = [sel.index - 1, sel.index, sel.index + 1].map((j) => ll[j]).filter(lonlatOk); return fly(near.length ? near : [ll[sel.index]], ms, 10); }
+      const l = o.V.legs.find((x) => x.key === sel.key);
+      return l ? fly([ll[l.after], ll[l.after + 1]], ms, 10) : fly(all(), ms, 9);
+    },
+    play(i) { L.playing = i; mark(); },
+    mark,
+    destroy() { L.dead = true; ro.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
+  });
+}

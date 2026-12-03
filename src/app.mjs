@@ -204,6 +204,8 @@ export const INSTRUCTIONS = instructions({});
 
 // The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
 // Where the planner may load images from: the tour photos' host, and this server's own address for the place photos
+// The planner's real map (vector tiles, style, fonts and symbols) comes from OpenFreeMap; the host's sandbox loads from nowhere else
+const MAP_HOSTS = ['https://tiles.openfreemap.org'];
 const imageHosts = (env) => [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), ...(publicUrl(env).startsWith('https://') ? [publicUrl(env)] : [])];
 const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }, { src: `${base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }]; };
 
@@ -294,9 +296,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const m = tripMap(all);
     if (!m) return null;
     let at = 0;
-    const points = {};
-    for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); at += o.stops.length; }
-    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points };
+    const points = {}, lonlat = {};
+    for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); lonlat[o.id] = m.lonlat.slice(at, at + o.stops.length); at += o.stops.length; }
+    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points, lonlat };
   }
   // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
   const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;
@@ -354,7 +356,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml(),
-      _meta: { ui: { preferredDisplayMode: 'fullscreen', ...(imageHosts(env).length ? { csp: { resourceDomains: imageHosts(env) } } : {}) } } }],
+      _meta: { ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...MAP_HOSTS], connectDomains: MAP_HOSTS } } } }],
   }));
 
   // ---- trips

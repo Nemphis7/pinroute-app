@@ -208,8 +208,8 @@ function renderTrip(L) {
     $('list').replaceChildren(...routesList(o));
     const det = $('detail'), key = `route|${o.id}`;
     det.replaceChildren(...routeDetail(o));
-    updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, borders: ROUTES.borders, names: ROUTES.names, points: ROUTES.points[o.id] || [] } : null, sel: null,
-      settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id] })) : [], onGhost: previewRoute });
+    updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, borders: ROUTES.borders, names: ROUTES.names, points: ROUTES.points[o.id] || [], lonlat: ROUTES.lonlat?.[o.id] || [] } : null, sel: null,
+      settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id], lonlat: ROUTES.lonlat?.[x.id] || [] })) : [], onGhost: previewRoute });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
   } else if (L !== 'card') {
     $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));

@@ -89,13 +89,13 @@ test('every place\'s airport is one the app knows, and near the place', () => {
   }
 });
 
-test('the planner may load photos from the app\'s own https address, and only that', async () => {
+test('the planner may load photos from the app\'s own https address and the map from the tile server, and only those', async () => {
   const { startServer, connect } = await import('./helpers.mjs');
   for (const [env, want] of [[{ PUBLIC_URL: 'https://gotaplan.test' }, ['https://gotaplan.test']], [{ PUBLIC_URL: 'http://localhost:3000' }, []]]) {
     const srv = await startServer(null, env), client = await connect(srv.url);
     try {
       const res = await client.readResource({ uri: 'ui://pinroute/planner' });
-      assert.deepEqual(res.contents[0]._meta?.ui?.csp?.resourceDomains ?? [], want);
+      assert.deepEqual(res.contents[0]._meta?.ui?.csp?.resourceDomains ?? [], [...want, 'https://tiles.openfreemap.org']);   // the real map's tiles come after the photos
     } finally { await client.close(); srv.server.close(); }
   }
 });
