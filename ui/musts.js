@@ -12,6 +12,13 @@ export const richness = (p) => (p.fit?.length || 0) * 2 + (p.do?.length || 0);
 export const nightsFor = (p) => (p.fit?.length >= 2 ? 3 : 2);
 const sum = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
 
+// How many places the nights the flights leave can hold: each new stop needs a night, the first and a stop that has
+// nights (not a closing one) keep one
+export function mustRoom(stops, total) {
+  const first = stops.length ? 1 : 0, endFixed = stops.length > 1;
+  return Math.max(0, total - first - (endFixed && stops.at(-1).nights > 0 ? 1 : 0));
+}
+
 // stops: the route now; kept: the places to build from; total: the nights the flights leave (null without flights).
 // Returns the new route. The first stop is where the trip starts and stays; the last stays when the trip has flights
 // or ends on a stop with no nights.

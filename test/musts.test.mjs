@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, nearPins } from '../ui/musts.js';
+import { routeFromMusts, nearPins, mustRoom } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -68,4 +68,11 @@ test('a second country\'s pins are not taken for strays', () => {
   const th = [[13.7, 100.5], [18.8, 99], [7.9, 98.4], [12.9, 100.9], [14.0, 99.5], [9.5, 100]].map(([a, b], i) => ({ name: `T${i}`, lat: a, lon: b }));
   const bali = [[-8.5, 115.2], [-8.4, 115.3], [-8.7, 115.1]].map(([a, b], i) => ({ name: `B${i}`, lat: a, lon: b }));
   assert.equal(nearPins([...th, ...bali], []).length, 9);
+});
+
+test('the nights the flights leave hold only so many new places', () => {
+  assert.equal(mustRoom([stop('Bangkok', 10)], 10), 9, 'one night stays with the first stop');
+  assert.equal(mustRoom([stop('Bangkok', 10), stop('Phuket', 0)], 10), 9);
+  assert.equal(mustRoom([stop('Bangkok', 4), stop('Chiang Mai', 2), stop('Bangkok', 2)], 8), 6, 'a closing stop with nights keeps one too');
+  assert.equal(mustRoom([stop('Bangkok', 1)], 1), 0);
 });
