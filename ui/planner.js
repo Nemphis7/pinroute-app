@@ -201,7 +201,7 @@ function renderTrip(L) {
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
   $('eyebrow').textContent = tripWhen();
-  $('sub').replaceChildren(...[span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i) => [i ? ' · ' : '', h('span', { class: 'nw', text: x })]));   // each part stays on one line
+  $('sub').replaceChildren(...[span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i, all) => [i ? ' ' : '', h('span', { class: 'nw', text: i < all.length - 1 ? `${x} ·` : x })]));   // each part stays on one line, and a line never starts with the dot
   const st = $('status');
   // The card keeps to a few facts: the name, the dates, where the traveller is today, the next step and the nights
   st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');

@@ -76,3 +76,16 @@ test('the nights the flights leave hold only so many new places', () => {
   assert.equal(mustRoom([stop('Bangkok', 4), stop('Chiang Mai', 2), stop('Bangkok', 2)], 8), 6, 'a closing stop with nights keeps one too');
   assert.equal(mustRoom([stop('Bangkok', 1)], 1), 0);
 });
+
+test('wishes match in more words and in other languages', () => {
+  const kyoto = { name: 'Kyoto', why: 'Temples and shrines, old town, izakaya nights and bars', do: [] };
+  assert.deepEqual(fits(kyoto, ['Nightlife', 'History', 'Temples', 'Kultur', 'Skiing']), ['Nightlife', 'History', 'Temples', 'Kultur']);
+  assert.deepEqual(fits({ name: 'Alps', why: 'Mountain trails and glaciers' }, ['Wandern', 'mountains', 'Strände']), ['Wandern', 'mountains']);
+  assert.deepEqual(fits({ name: 'Playa', why: 'A beach with calm water' }, ['playa', 'Straße']), ['playa']);
+  assert.deepEqual(fits({ name: 'X', why: 'diving and reef' }, ['diving', 'Tauchen']), ['diving', 'Tauchen']);
+});
+
+test('the new word groups do not fire on look-alike words', () => {
+  assert.deepEqual(fits({ name: 'Lanes', why: 'Skinny lanes, skilled artisans, fortune tellers, family-run guesthouses and a night market' }, ['Skiing', 'History', 'Family', 'Shopping']), []);
+  assert.deepEqual(fits({ name: 'Resort', why: 'Ski slopes and a glacier, great for families' }, ['skiing', 'family']), ['skiing', 'family']);
+});
