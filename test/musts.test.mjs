@@ -63,3 +63,9 @@ test('the map\'s first look leaves out pins far from the rest, but never ones ne
   assert.equal(nearPins(pt.slice(0, 3), []).length, 3, 'a few pins are all kept');
   assert.deepEqual(nearPins([at('A', 1, 1), { name: 'no place' }, at('B', 1.1, 1.1), at('C', 1.2, 1.2), at('D', 1.3, 1.3)], []).length, 4, 'a pin with no position is not a pin');
 });
+
+test('a second country\'s pins are not taken for strays', () => {
+  const th = [[13.7, 100.5], [18.8, 99], [7.9, 98.4], [12.9, 100.9], [14.0, 99.5], [9.5, 100]].map(([a, b], i) => ({ name: `T${i}`, lat: a, lon: b }));
+  const bali = [[-8.5, 115.2], [-8.4, 115.3], [-8.7, 115.1]].map(([a, b], i) => ({ name: `B${i}`, lat: a, lon: b }));
+  assert.equal(nearPins([...th, ...bali], []).length, 9);
+});

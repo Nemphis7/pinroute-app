@@ -550,7 +550,7 @@ function tip() {
 
 // ---- the camera: fit, zoom, drag
 function fullBox(all) {
-  const list = [...B.stops.filter(has), ...(all || B.stops.length < 2 ? nearPins(B.places, B.stops) : [])].map(pt);
+  const list = [...B.stops.filter(has), ...(all === true ? B.places.filter(has) : all || B.stops.length < 2 ? nearPins(B.places, B.stops) : [])].map(pt);
   if (!list.length) return { x: 0, y: 0, w: B.M.w, h: B.M.h };
   const xs = list.map((p) => p[0]), ys = list.map((p) => p[1]);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
