@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, richness, nightsFor, nearPins } from './musts.js';
+import { routeFromMusts, richness, nightsFor, nearPins, mustRoom } from './musts.js';
 
 const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -42,6 +42,8 @@ export async function openBuilder(V, hooks = {}) {
   Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
+  B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
+  B.note = '';
   B.total = V.trip.ticket ? nightsIn(B.stops) : null;
   B.drawn = new Set(legsOf(B.stops).map((l) => l.id));
   B.dropped = new Set(B.stops.map((x) => x.place));
@@ -88,9 +90,22 @@ const lo = () => (B.fixedEnds ? 1 : 0);
 const hi = () => (B.stops.length > 1 && (B.fixedEnds || B.stops.at(-1).nights === 0) ? B.stops.length - 1 : B.stops.length);
 const movable = (i) => i >= lo() && i < hi();
 
+// The flight home leaves from where the trip landed: once a one-stop trip from flights gets a second stop, that place
+// closes the route again (no nights), so the flight home stays and the way back shows as a leg
+function closeAtHome() {
+  const home = B.homeStop;
+  B.fixedEnds = !!B.trip.ticket && B.stops.length > 1;
+  if (!home || B.stops.length < 2) return;
+  const last = B.stops.at(-1);
+  if (last.nights === 0 && same(last, { name: home.place, lat: home.lat, lon: home.lon })) return;
+  B.stops.push({ ...home });
+  B.fixedEnds = true;
+}
 function change(fn, sel) {
   B.undo = [...B.undo, { stops: B.stops.map((x) => ({ ...x })), sel: B.sel, musts: new Set(B.musts) }].slice(-20);
+  B.note = '';
   fn();
+  closeAtHome();
   B.sel = sel === undefined ? B.sel : sel;
   B.saved = false;
   queueSave();
@@ -163,7 +178,7 @@ function undo() {
   const u = B.undo.at(-1);
   if (!u) return;
   B.undo = B.undo.slice(0, -1);
-  B.stops = u.stops; B.sel = u.sel; if (u.musts) B.musts = u.musts; B.saved = false;
+  B.stops = u.stops; B.fixedEnds = !!B.trip.ticket && B.stops.length > 1; B.sel = u.sel; if (u.musts) B.musts = u.musts; B.saved = false;
   queueSave(); render();
 }
 
@@ -214,6 +229,7 @@ export function builderList() {
     searchBox(),
     B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
+    B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
     waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Claude is finding places; they appear on the map as pins.') : null,
     h('div', { class: 'acts bl-acts' },
       h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
@@ -249,7 +265,12 @@ function mustBox() {
       icon(MapPinPlus), kept.length ? `Build my route from ${plural(kept.length, 'place')}` : 'Keep a place to build from')));
 }
 function buildFromMusts(kept) {
-  change(() => { B.stops = routeFromMusts(B.stops, kept, B.total); B.musts = new Set(); }, null);
+  // With flights set, every stop needs a night of the nights they leave: the places that fit the wishes best come first
+  const room = B.total != null ? mustRoom(B.stops, B.total) : kept.length;
+  const use = [...kept].sort((a, b) => richness(b) - richness(a)).slice(0, room);
+  if (!use.length) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
+  change(() => { B.stops = routeFromMusts(B.stops, use, B.total); B.musts = new Set(); }, null);
+  if (use.length < kept.length) { B.note = `Your flights leave nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
   tellLater();
 }
 
