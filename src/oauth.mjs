@@ -45,7 +45,11 @@ export function redirectAllowed(uri, extra = []) {
     if (u.hostname === 'chatgpt.com' && (u.pathname === '/connector_platform_oauth_redirect' || /^\/connector\/oauth\/[A-Za-z0-9_-]{4,80}$/.test(u.pathname))) return true;
   }
   if (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)) return true;
-  return extra.some((x) => (x.endsWith('*') ? u.href.startsWith(x.slice(0, -1)) && x.startsWith('https://') : u.href === x));
+  return extra.some((x) => {
+    if (!x.endsWith('*')) { try { return u.href === new URL(x).href; } catch { return false; } }
+    let p; try { p = new URL(x.slice(0, -1)); } catch { return false; }       // a prefix names a host and ends at a path slash
+    return p.protocol === 'https:' && p.pathname.endsWith('/') && !p.search && u.origin === p.origin && u.href.startsWith(p.href);
+  });
 }
 
 const hash = (s) => createHash('sha256').update(String(s)).digest('base64url');
@@ -84,12 +88,13 @@ export function makeProvider(cfg) {
   };
   return {
     clientsStore: {
-      // A client registered with a return address that is not allowed (before this rule, or after it was narrowed) is unknown
-      getClient: (id) => { const c = store.getClient(id); return c && (c.redirect_uris || []).every((u) => redirectAllowed(u, cfg.redirectAllow)) ? c : undefined; },
+      // Only the allowed return addresses of a client count, so one that listed others too (before this rule, or after
+      // it was narrowed) keeps working through the allowed ones, and never through the rest
+      getClient: (id) => { const c = store.getClient(id); const ok = (c?.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow)); return ok.length ? { ...c, redirect_uris: ok } : undefined; },
       registerClient: (client) => {
-        const bad = (client.redirect_uris || []).find((u) => !redirectAllowed(u, cfg.redirectAllow));
-        if (bad || !(client.redirect_uris || []).length) throw new InvalidClientMetadataError('This return address is not one Got a Plan sends sign-in codes to. Write to the support address on /help to have your AI app added.');
-        return store.putClient(client);
+        const ok = (client.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow));
+        if (!ok.length) throw new InvalidClientMetadataError('This return address is not one Got a Plan sends sign-in codes to. Write to the support address on /help to have your AI app added.');
+        return store.putClient({ ...client, redirect_uris: ok });
       },
     },
 

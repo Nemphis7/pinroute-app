@@ -25,7 +25,8 @@ test('the AI apps\' own return addresses are allowed', () => {
 test('anything else is not, including look-alikes', () => {
   for (const u of ['https://evil.example/cb', 'https://claude.ai.evil.example/api/mcp/auth_callback', 'https://evil.example/https://claude.ai/api/mcp/auth_callback',
     'https://claude.ai/api/mcp/auth_callback?x=1', 'http://claude.ai/api/mcp/auth_callback', 'https://claude.ai:8443/api/mcp/auth_callback', 'https://user@claude.ai/api/mcp/auth_callback',
-    'https://chatgpt.com/other', 'http://localhost.evil.example/cb', 'javascript:alert(1)', 'not a url', '']) assert.equal(redirectAllowed(u), false, u);
+    'https://chatgpt.com/other', 'http://localhost.evil.example/cb', 'javascript:alert(1)', 'not a url', '', 'https://claude.ai\\@evil.example/api/mcp/auth_callback', 'https://claude.ai./api/mcp/auth_callback',
+    'http://localhost@evil.example/', 'http://[::ffff:127.0.0.1]/cb', 'cursor://anysphere.cursor-mcp/oauth/callback', 'https://chatgpt.com/connector/oauth/../x']) assert.equal(redirectAllowed(u), false, u);
 });
 test('OAUTH_REDIRECT_ALLOW adds exact and prefix addresses, only over https for a prefix', () => {
   const extra = ['https://other.example/cb', 'https://apps.example/oauth/*', 'http://insecure.example/*'];
@@ -33,12 +34,20 @@ test('OAUTH_REDIRECT_ALLOW adds exact and prefix addresses, only over https for 
   assert.equal(redirectAllowed('https://other.example/cb2', extra), false);
   assert.equal(redirectAllowed('https://apps.example/oauth/x/y', extra), true);
   assert.equal(redirectAllowed('http://insecure.example/a', extra), false);
+  // a prefix stops at a path slash: it can't match a longer host name
+  assert.equal(redirectAllowed('https://apps.example.evil.com/x', ['https://apps.example*']), false);
+  assert.equal(redirectAllowed('https://apps.example/x', ['https://apps.example*']), true);   // the same host
+  assert.equal(redirectAllowed('https://other.example/', ['https://other.example']), true);
 });
 test('registering a client with a stranger\'s address is refused, with Claude\'s it works', async () => {
   const bad = await register(srv.base, ['https://evil.example/cb']);
   assert.equal(bad.status, 400);
   assert.equal((await bad.json()).error, 'invalid_client_metadata');
-  assert.equal((await register(srv.base, ['https://claude.ai/api/mcp/auth_callback', 'https://evil.example/cb'])).status, 400);
+  assert.equal((await register(srv.base, [])).status, 400);
+  // A list with both keeps only what is allowed
+  const mixed = await register(srv.base, ['https://claude.ai/api/mcp/auth_callback', 'https://evil.example/cb']);
+  assert.equal(mixed.status, 201);
+  assert.deepEqual((await mixed.json()).redirect_uris, ['https://claude.ai/api/mcp/auth_callback']);
   assert.equal((await register(srv.base, ['https://claude.ai/api/mcp/auth_callback'])).status, 201);
   assert.equal((await register(wide.base, ['https://other.example/cb'])).status, 201);
 });
@@ -48,4 +57,23 @@ test('a client registered earlier with a stranger\'s address no longer signs any
   const r = await fetch(`${srv.base}/authorize?${q}`, { redirect: 'manual' });
   assert.equal(r.status, 400);
   assert.equal(r.headers.get('location'), null);
+});
+
+const authorizeUrl = (base, client, redirect) => `${base}/authorize?${new URLSearchParams({ response_type: 'code', client_id: client, redirect_uri: redirect, code_challenge: 'x'.repeat(43), code_challenge_method: 'S256', state: 's', resource: `${PUBLIC}/mcp` })}`;
+test('an allowed client cannot ask for a different return address than it registered', async () => {
+  const id = (await (await register(srv.base, ['https://claude.ai/api/mcp/auth_callback'])).json()).client_id;
+  const r = await fetch(authorizeUrl(srv.base, id, 'https://evil.example/cb'), { redirect: 'manual' });
+  assert.equal(r.status, 400);
+  assert.equal(r.headers.get('location'), null);
+});
+test('Claude Code on a changing loopback port still connects', async () => {
+  const id = (await (await register(srv.base, ['http://127.0.0.1:50111/callback'])).json()).client_id;
+  const r = await fetch(authorizeUrl(srv.base, id, 'http://127.0.0.1:50999/callback'), { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  assert.match(r.headers.get('location'), /^http:\/\/127\.0\.0\.1:50999\/callback\?code=prc_/);
+});
+test('a client that only had a stranger\'s address cannot get tokens either', async () => {
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: 'prr_x', client_id: 'old-client' }) });
+  assert.ok(r.status >= 400 && r.status < 500);
 });
