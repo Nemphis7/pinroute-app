@@ -26,6 +26,7 @@ import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builder
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
+import { initTaste, tasteCard } from './taste.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
@@ -459,7 +460,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), cheaperBlock(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [changesBlock(), cheaperBlock(), tasteCard(ui.busy), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
 }
@@ -802,6 +803,7 @@ function stopDetail(x) {
 
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
+initTaste({ view: () => V, save, render: () => render(), askEat });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 async function findTours(x) {
@@ -1372,9 +1374,20 @@ async function findFlights(l) {
 function askPicks(x) {
   const before = (V.picks[x.place] || []).length;
   const where = x.region ? `${x.place} (${x.region})` : x.place;
+  const likes = V.trip.interests?.length ? ` The traveller wants: ${V.trip.interests.join(', ')}.` : '';
   return ask(`picks|${x.place}`,
-    `Find local favourites in ${where} for my trip: what recent Reddit threads, TikTok and Instagram posts, and food and travel blogs recommend. Search the web for those posts and blogs. Choose up to 10, each with its source link, then save them with save_local_picks (place: "${x.place}").`,
+    `Find things to do in ${where} for my trip: sights, viewpoints, beaches, activities, markets and experiences that recent Reddit threads, TikTok and Instagram posts and travel blogs recommend.${likes} Search the web for those posts and blogs. Leave out restaurants, cafes and bars: places to eat are planned later, around the days. Choose up to 10, each with its source link and its latitude and longitude, then save them with save_local_picks (place: "${x.place}").`,
     { poll: refresh, done: () => (V.picks[x.place] || []).length > before });
+}
+// Food comes once the days have things in them: near what the traveller keeps for the stop, and how they eat
+function askEat(x) {
+  const picks = V.picks[x.place] || [], food = (p) => p.kind === 'food' || p.kind === 'drink';
+  const before = picks.filter(food).length;
+  const kept = picks.filter((p) => p.status === 'keep' && !food(p)).map((p) => p.name);
+  const diet = V.trip.diet?.length ? ` They eat: ${V.trip.diet.join(', ')}. Only suggest places that suit that.` : '';
+  return ask(`picks|${x.place}`,
+    `Find places to eat and drink in ${x.region ? `${x.place} (${x.region})` : x.place} for my trip.${kept.length ? ` On this stop I will be at: ${kept.join('; ')}. Pick places close to those.` : ''}${diet} Use what recent Reddit threads, Instagram posts and food blogs recommend. Choose up to 8, each with its source link and its latitude and longitude, kind "food" or "drink", then save them with save_local_picks (place: "${x.place}").`,
+    { poll: refresh, done: () => (V.picks[x.place] || []).filter(food).length > before });
 }
 
 // Redraws only when something changed, so a refresh in the background leaves the screen as it is
