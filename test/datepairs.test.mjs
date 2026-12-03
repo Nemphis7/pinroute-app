@@ -40,3 +40,9 @@ test('exact dates: every arrival airport on that pair, no coverage wording', { s
   assert.match(m, /Search every one of these airports on that date pair/);
   assert.match(m, /Search that one date pair on every arrival airport/);
 });
+
+test('the search budget printed is the date pairs listed plus a small airport allowance', () => {
+  const c = (n) => ({ id: 'x', name: 'X', airports: ['AAA'], pairs: Array.from({ length: n }, (_, i) => [`2027-03-0${i + 1}`, `2027-03-1${i + 1}`]) });
+  const m = mod.sitesMessage({ ...base, sites: ['kiwi', 'expedia'] }, { countries: [c(5), c(4)], homes: ['FRA'] });
+  assert.match(m, /Keep to about 13 searches per exact-date site/);
+});
