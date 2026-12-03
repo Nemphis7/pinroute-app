@@ -73,7 +73,7 @@ function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 &
 export function builderSync(V) {
   if (!B.on || B.timer || B.saving || V.trip.id !== B.trip.id) return;
   const next = V.stops.map(stopOf);
-  if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; }
+  if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
 
 export function closeBuilder() {
@@ -93,13 +93,13 @@ const movable = (i) => i >= lo() && i < hi();
 // The flight home leaves from where the trip landed: once a one-stop trip from flights gets a second stop, that place
 // closes the route again (no nights), so the flight home stays and the way back shows as a leg
 function closeAtHome() {
-  const home = B.homeStop;
+  const home = B.homeStop, isHome = (x) => same(x, { name: home.place, lat: home.lat, lon: home.lon });
+  if (home && B.stops.length > 1) {
+    const last = B.stops.at(-1);
+    if (B.stops.length === 2 && isHome(B.stops[0]) && isHome(last)) { B.stops[0].nights += last.nights; B.stops.pop(); }   // nothing in between any more: one stop again
+    else if (!isHome(last)) B.stops.push({ ...home });
+  }
   B.fixedEnds = !!B.trip.ticket && B.stops.length > 1;
-  if (!home || B.stops.length < 2) return;
-  const last = B.stops.at(-1);
-  if (last.nights === 0 && same(last, { name: home.place, lat: home.lat, lon: home.lon })) return;
-  B.stops.push({ ...home });
-  B.fixedEnds = true;
 }
 function change(fn, sel) {
   B.undo = [...B.undo, { stops: B.stops.map((x) => ({ ...x })), sel: B.sel, musts: new Set(B.musts) }].slice(-20);
@@ -113,6 +113,8 @@ function change(fn, sel) {
 }
 
 export function addPlace(p) {
+  // With flights set, every stop needs one of the nights they leave
+  if (B.total != null && B.stops.filter((x) => x.nights > 0).length >= B.total) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
   const stop = { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null };
   const at = bestSpot(stop);
   change(() => {
@@ -178,7 +180,7 @@ function undo() {
   const u = B.undo.at(-1);
   if (!u) return;
   B.undo = B.undo.slice(0, -1);
-  B.stops = u.stops; B.fixedEnds = !!B.trip.ticket && B.stops.length > 1; B.sel = u.sel; if (u.musts) B.musts = u.musts; B.saved = false;
+  B.note = ''; B.stops = u.stops; B.fixedEnds = !!B.trip.ticket && B.stops.length > 1; B.sel = u.sel; if (u.musts) B.musts = u.musts; B.saved = false;
   queueSave(); render();
 }
 
