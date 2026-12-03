@@ -6,8 +6,8 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
-import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
+import { Map as MapIcon, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
+import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural, travellers } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -74,6 +74,21 @@ const cardFrame = () => [
   h('div', { id: 'strip' }), h('div', { id: 'open-row', class: 'open-row', hidden: true }),
 ];
 // A wide banner gets a wide drawing, so the picture isn't blown up to fill it
+// A plan item the traveller tapped, shown on the map: the kept picks of the picked stop that have a position are small
+// markers, the tapped one is picked out and the camera flies to it. Tapping it again, or another stop, lets go.
+let focused = null;                      // { name, place, lonlat }
+function focusPick(p, place) {
+  focused = focused && focused.name === p.name && focused.place === place ? null : Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
+}
+function stagePlaces() {
+  const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
+  if (!x) { focused = null; return {}; }
+  if (focused && focused.place !== x.place) focused = null;
+  const places = (V.picks?.[x.place] || []).filter((p) => p.status === 'keep' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, lonlat: [p.lon, p.lat] }));
+  return { places, focus: focused };
+}
+// The banner's own button for the map: away and back, for when the plan needs the whole width
+const mapButton = () => h('button', { class: 'map-toggle', 'aria-pressed': String(lay.map !== 'hidden'), title: lay.map === 'hidden' ? 'Show the map' : 'Hide the map', onclick: () => { lay.map = lay.map === 'hidden' ? 'normal' : 'hidden'; render(); } }, icon(MapIcon), lay.map === 'hidden' ? 'Show map' : 'Hide map');
 const artSize = (L) => (L === 'card' ? { w: 760, h: 112 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
 // The postcard's picture changes only with what it shows, so it isn't drawn again on every render
 function art(key, make) {
@@ -90,6 +105,10 @@ function render() {
   root.dataset.screen = screen;
   root.dataset.narrow = String(L !== 'card' && narrow());
   root.dataset.pane = pane;
+  // The map is a band above the plan from tablet width down; wide screens put it beside; a stop picked shrinks the banner
+  root.dataset.map = lay.map;
+  root.dataset.mid = String(L === 'app' && !narrow() && window.innerWidth < 1200);
+  root.dataset.compact = String(L === 'app' && !narrow() && screen === 'trip' && (((sel?.kind === 'stop' || sel?.kind === 'leg') && !sel.auto) || lay.map === 'large'));
   root.dataset.build = String(screen === 'trip' && L !== 'card' && builderOn());
   // While a leg shows fares, the map beside it makes room for them
   const fs = screen === 'trip' && sel?.kind === 'leg' ? fares[sel.key]?.state : null;
@@ -194,7 +213,7 @@ function renderTrip(L) {
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   $('strip').replaceChildren(strip());
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
@@ -215,7 +234,7 @@ function renderTrip(L) {
     $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
     const det = $('detail'), key = JSON.stringify(sel && { ...sel, auto: undefined });
     det.replaceChildren(...detailView());
-    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k) });
+    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
     if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
     // Phone full screen scrolls as one page: a stop or leg opens at its top, the route comes back where it was
     const scr = $('screen');
@@ -783,7 +802,7 @@ function stopDetail(x) {
 
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
-initPicks({ view: () => V, render: () => render(), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 async function findTours(x) {
   const k = tourKey(x);

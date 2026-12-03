@@ -26,6 +26,8 @@ export const isFull = () => ui.ctx.displayMode === 'fullscreen';
 export const canPip = () => (ui.ctx.availableDisplayModes || []).includes('pip');
 export const isPip = () => ui.ctx.displayMode === 'pip';
 export const layout = () => (isFull() ? 'app' : canFull() ? 'card' : 'stacked');
+// How the traveller has sized the map: 'normal', 'large' (the plan makes room) or 'hidden'. Kept for the session.
+export const lay = { map: 'normal' };
 export const narrow = () => layout() === 'stacked' || window.innerWidth < 720;
 
 export const textOf = (r) => (r?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');

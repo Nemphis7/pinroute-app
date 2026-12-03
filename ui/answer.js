@@ -1,6 +1,6 @@
 // Claude's answer to a question asked in the planner, shown where it was asked: the text Claude saved with show_answer,
 // its links, and a box to ask a follow-up, whose answer lands in the same place. Text goes through textContent only.
-import { MessageSquare, ExternalLink, Sparkles } from 'lucide';
+import { MessageSquare, ExternalLink, Sparkles, ChevronDown } from 'lucide';
 import { app, ask, answers, answerKey, waiting, render } from './core.js';
 import { h, icon } from './dom.js';
 
@@ -30,12 +30,15 @@ export function prose(text) {
 
 const when = (iso) => { try { return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch { return ''; } };
 const drafts = {};
+const opened = new Set();                 // the answers the traveller unfolded: Claude's text is long, the plan is what they work on
+const FOLD = 280;                         // a text shorter than this is shown whole
 
 // key: what was asked, as passed to ask(); follow: the options to ask() a follow-up with (poll, done…)
 export function answerBlock(key, follow = {}) {
   const a = answers[answerKey(key)];
   if (!a) return null;
   const id = `reply-${answerKey(key).replace(/[^\w-]/g, '_')}`;
+  const open = opened.has(key), folds = String(a.answer || '').length > FOLD;
   const send = async () => {
     const t = (drafts[key] || '').trim();
     if (!t) return;
@@ -45,7 +48,9 @@ export function answerBlock(key, follow = {}) {
   };
   return h('section', { class: 'answer', 'aria-label': 'Claude\'s answer' },
     h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Claude' }), a.at ? ` · ${when(a.at)}` : ''),
-    h('div', { class: 'answer-text' }, prose(a.answer)),
+    h('div', { class: `answer-text${folds && !open ? ' fold' : ''}`, id: `${id}-t` }, prose(a.answer)),
+    folds ? h('button', { class: 'ghost fold-btn', 'aria-expanded': String(open), 'aria-controls': `${id}-t`, onclick: () => { if (open) opened.delete(key); else opened.add(key); render(); } },
+      icon(ChevronDown), open ? 'Show less' : 'Show more') : null,
     a.links?.length ? h('div', { class: 'answer-links' }, a.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), l.title))) : null,
     waiting[key] ? h('p', { class: 'small busy', text: 'Claude is answering; it shows here.' }) : null,
     h('div', { class: 'answer-reply' },

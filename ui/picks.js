@@ -346,7 +346,7 @@ function planItem(x, p, days, at) {
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
   return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}` },
-    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.render(); } },
+    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(p, x.place); C.render(); } },
       h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind])),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
         h('span', { class: 'kind', text: [KIND[kind], p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') })),
