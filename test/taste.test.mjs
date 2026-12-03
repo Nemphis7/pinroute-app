@@ -45,3 +45,11 @@ test('interests from the new-trip draft reach the trip, by their names', async (
   assert.ok(!r.isError, r.content?.[0]?.text);
   assert.deepEqual(r.structuredContent.trip.interests, ['Cities', 'Hiking']);
 });
+
+test('places on the route map say which wishes they fit', async () => {
+  await call('update_trip', { trip_id: id, interests: ['Beaches', 'Hiking'] });
+  const r = (await call('route_map', { trip_id: id })).structuredContent;
+  const fit = r.places.filter((p) => p.fit?.length);
+  assert.ok(fit.length > 0 && fit.length < r.places.length, 'some places fit, not all');
+  assert.ok(fit.every((p) => p.fit.every((w) => ['Beaches', 'Hiking'].includes(w))));
+});

@@ -16,6 +16,28 @@ export function tripCountries(trip) {
   return Object.entries(nights).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cc]) => cc);
 }
 
+// What each thing a traveller can tick looks like in a place's own words; a tick not listed is matched as itself
+const WORDS = {
+  culture: /temple|shrine|museum|palace|castle|cathedral|church|mosque|ruin|histor|heritage|monaster|old town|art\b|gallery|cultur/,
+  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|nature|canyon|cave|volcano|garden|mangrove/,
+  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim/,
+  hiking: /hik|trek|trail|summit|peak|mountain|climb|ridge|volcano|canyon/,
+  cities: /city|capital|downtown|skyline|old town|district/,
+  food: /food|eat|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
+  nightlife: /nightlife|bar\b|bars\b|club|night market|rooftop|live music/,
+  markets: /market|bazaar|souk/,
+  relaxing: /relax|spa|hot spring|onsen|thermal|calm|quiet|retreat|beach/,
+};
+// Which of the traveller's wishes a place fits, by name, as they ticked it
+export function fits(place, interests) {
+  const text = `${place.name} ${place.why || ''} ${(place.do || []).join(' ')}`.toLowerCase();
+  return (interests || []).filter((w) => {
+    const k = String(w).toLowerCase().trim();
+    const re = WORDS[k] || new RegExp(`\\b${k.replace(/[^a-z0-9 ]/g, '')}`);
+    return k && re.test(text);
+  });
+}
+
 export function routePlaces(trip, { limit = 28 } = {}) {
   const ccs = tripCountries(trip);
   const out = [];
@@ -25,5 +47,6 @@ export function routePlaces(trip, { limit = 28 } = {}) {
   for (const cc of ccs) for (const p of curatedPlaces(cc)) add({ ...p, from: 'pinroute' }, 4);
   const per = Math.max(8, Math.round(limit / Math.max(1, ccs.length)));
   for (const cc of ccs) for (const c of countryCities(cc, per)) if (out.length < limit) add({ id: `air-${c.iata.toLowerCase()}`, name: c.name, lat: c.lat, lon: c.lon, iata: c.iata, island: false, region: c.region, from: 'airport' }, 25);
+  if (trip.interests?.length) for (const p of out) { const f = fits(p, trip.interests); if (f.length) p.fit = f; }
   return { countries: ccs.map((cc) => countryName(cc) || cc), places: out };
 }
