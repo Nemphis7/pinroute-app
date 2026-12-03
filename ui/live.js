@@ -15,14 +15,16 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onGrab(), onReady(), onFail() }
-export function createLive(host, cb) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map() };
-  let timer = 0, ro = null;
-  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
+// start: the points the map should open on (the trip), so it never loads the world first
+export function createLive(host, cb, start = []) {
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), pending: null, ghostsBound: false, flight: 0 };
+  let timer = 0, ro = null, mo = null;
+  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
   let map;
   try {
-    map = new maplibregl.Map({ container: host, style: STYLE[dark() ? 'dark' : 'light'], center: [10, 30], zoom: 2, attributionControl: false,
+    const pts = start.filter(lonlatOk), box = pts.length ? pts.reduce((b, q) => b.extend(q), new maplibregl.LngLatBounds(pts[0], pts[0])) : null;
+    map = new maplibregl.Map({ container: host, style: STYLE[dark() ? 'dark' : 'light'], attributionControl: false, ...(box ? { bounds: box, fitBoundsOptions: { padding: pad(), maxZoom: 9 } } : { center: [10, 30], zoom: 2 }),
       dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: reduced() ? 0 : 200, maxZoom: 17 });
   } catch { fail(); return null; }
   L.map = map;
@@ -31,22 +33,25 @@ export function createLive(host, cb) {
   ro.observe(host);
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
-  timer = setTimeout(() => { if (!L.ready) fail(); }, TIMEOUT);
-  map.on('error', (e) => { if (!L.ready && /style|404|Failed|fetch/i.test(String(e?.error?.message || e?.error || ''))) fail(); });
+  // The wait doesn't run while the tab is in the background: nothing draws there, which is not a failure
+  const wait = () => { timer = setTimeout(() => { if (L.ready || L.dead) return; if (document.hidden) wait(); else fail(); }, TIMEOUT); };
+  wait();
+  // A style that won't load, before or after the map was shown, ends the real map; a tile that fails is left to the wait
+  map.on('error', (e) => { if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
   for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) cb.onGrab?.(); });
   map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
   // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
   const settle = () => {
     if (L.dead || L.ready) return;
     let drawn = false;
-    try { drawn = map.queryRenderedFeatures().length > 0; } catch { /* not drawn yet */ }
+    try { drawn = map.queryRenderedFeatures().some((f) => f.source !== 'legs' && f.source !== 'ghosts'); } catch { /* not drawn yet */ }
     if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
   };
   map.once('idle', settle);
   // The theme changed: the other style, then the route layers again
-  new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
-    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  const after = () => { L.loaded = true; L.base.clear(); L.key = ''; tint(); layers(); draw(); };
+  mo = new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
+  mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const after = () => { L.loaded = true; L.base.clear(); L.key = ''; tint(); layers(); draw(); if (L.pending) { const [sel, ms] = L.pending; L.pending = null; L.sel(sel, ms); } };
 
   // The sea and land in the planner's own colours, so the map belongs to the page around it
   function tint() {
@@ -67,6 +72,8 @@ export function createLive(host, cb) {
     map.addLayer({ id: 'leg-halo', type: 'line', source: 'legs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': halo, 'line-opacity': 0.85, 'line-width': ['case', ['get', 'sel'], 9, 6] } });
     map.addLayer({ id: 'leg-ground', type: 'line', source: 'legs', filter: ['!', ['get', 'flight']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4.5, 3] } });
     map.addLayer({ id: 'leg-flight', type: 'line', source: 'legs', filter: ['get', 'flight'], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4, 2.5], 'line-dasharray': [2, 1.6] } });
+    if (L.ghostsBound) return;                              // the handlers belong to the layer's id and outlive a style change
+    L.ghostsBound = true;
     map.on('click', 'ghost-hit', (e) => { const id = e.features?.[0]?.properties?.id; if (id) cb.onGhost?.(id); });
     map.on('mouseenter', 'ghost-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'ghost-hit', () => { map.getCanvas().style.cursor = ''; });
@@ -98,7 +105,7 @@ export function createLive(host, cb) {
     const o = L.o;
     if (!o || !L.loaded || L.dead) return;
     const ll = o.M.lonlat || [], stops = o.V.stops;
-    const key = JSON.stringify([o.V.trip.id, ll, stops.map((x) => [x.place, x.nights]), o.V.legs.map((l) => [l.key, l.mode]), (o.ghosts || []).map((g) => g.id)]);
+    const key = JSON.stringify([o.V.trip.id, ll, stops.map((x) => [x.place, x.nights, x.arrive]), o.V.legs.map((l) => [l.key, l.mode]), (o.ghosts || []).map((g) => g.id)]);
     if (key !== L.key) {
       L.key = key;
       for (const m of L.markers) m.marker.remove();
@@ -148,16 +155,19 @@ export function createLive(host, cb) {
     }
   }
 
-  const pad = () => { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; };
+  function pad() { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
   function fly(points, ms, maxZoom = 12) {
     const p = points.filter(lonlatOk);
     if (!p.length || !L.loaded) return Promise.resolve();
     const b = p.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(p[0], p[0]));
-    const dur = reduced() ? 0 : ms;
+    const dur = reduced() ? 0 : ms, id = ++L.flight;
     return new Promise((done) => {
-      map.once('moveend', () => done());
-      map.fitBounds(b, { padding: pad(), maxZoom, duration: dur, essential: false, curve: 1.3 });
-      if (!dur) setTimeout(done, 0);
+      // Done when this flight ends (an earlier one cut short ends too, but isn't ours), or a little after it should have
+      const end = () => { map.off('moveend', onEnd); clearTimeout(t); done(); };
+      const onEnd = (e) => { if (e.pinroute === id || !dur) end(); };
+      const t = setTimeout(end, dur + 400);
+      map.on('moveend', onEnd);
+      map.fitBounds(b, { padding: pad(), maxZoom, duration: dur, essential: false, curve: 1.3 }, { pinroute: id });
     });
   }
   const all = () => { const o = L.o; return [...(o.M.lonlat || []), ...(o.ghosts || []).flatMap((g) => g.lonlat || [])]; };
@@ -168,6 +178,7 @@ export function createLive(host, cb) {
     sel(sel, ms = 1100) {
       const o = L.o;
       if (!o) return Promise.resolve();
+      if (!L.loaded) { L.pending = [sel, ms]; return Promise.resolve(); }      // the style is changing: fly when it is back
       const ll = o.M.lonlat || [];
       if (!sel) return fly(all(), ms, 9);
       if (sel.kind === 'stop') { const near = [sel.index - 1, sel.index, sel.index + 1].map((j) => ll[j]).filter(lonlatOk); return fly(near.length ? near : [ll[sel.index]], ms, 10); }
@@ -176,6 +187,6 @@ export function createLive(host, cb) {
     },
     play(i) { L.playing = i; mark(); },
     mark,
-    destroy() { L.dead = true; ro.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
+    destroy() { L.dead = true; ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
   });
 }

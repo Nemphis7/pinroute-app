@@ -43,11 +43,15 @@ export function updateStage(o) {
   ensureLive();
   S.live?.update(o);
   if (!S.playing) {
-    const t = boxFor(o.sel);
-    if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
-    if (!S.target || JSON.stringify(t) !== JSON.stringify(S.target)) flyTo(t, fresh ? 1600 : 1100);
-    const k = JSON.stringify([o.sel && { ...o.sel, auto: undefined }, fresh]);
-    if (S.liveOn && (k !== S.liveSel || fresh)) { S.liveSel = k; S.live.sel(o.sel, fresh ? 1600 : 1100); }
+    // The camera goes where the traveller pointed, not back to it whenever something on the route changes: the real map
+    // flies when the selection, the trip or its places change, the drawn one when the box it shows does
+    const k = JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat]);
+    if (S.liveOn) { if (k !== S.liveSel) { S.liveSel = k; S.live.sel(o.sel, fresh ? 1600 : 1100); } }
+    else {
+      const t = boxFor(o.sel);
+      if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
+      if (!S.target || JSON.stringify(t) !== JSON.stringify(S.target)) flyTo(t, fresh ? 1600 : 1100);
+    }
   }
 }
 
@@ -61,9 +65,9 @@ function ensureLive() {
     onHover: (i, on) => S.o.onHover(i, on),
     onGhost: (id) => { stopPlay(); S.o.onGhost?.(id); },
     onGrab: () => { stopPlay(); },
-    onReady: () => { S.liveOn = true; S.el.classList.add('live'); S.live.update(S.o); S.live.sel(S.o.sel, 0); },
-    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live'); S.liveEl.replaceChildren(); },
-  });
+    onReady: () => { S.liveOn = true; S.el.classList.add('live'); S.live.update(S.o); S.liveSel = JSON.stringify([S.o.V.trip.id, S.o.sel && { ...S.o.sel, auto: undefined }, S.o.M.lonlat]); S.live.sel(S.o.sel, 0); },
+    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live'); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
+  }, S.M.lonlat);
   if (!S.live) S.liveDead = true;
 }
 // One camera for both maps

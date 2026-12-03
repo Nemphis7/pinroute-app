@@ -22,10 +22,25 @@ test('a flight curves between its two places and keeps both ends', () => {
 });
 
 test('the planner names the tile server for the map, as a place to connect to and to load from', async () => {
-  const srv = await startServer(null, { PUBLIC_URL: 'http://localhost:3000' }), client = await connect(srv.url);
+  const srv = await startServer(null, { PUBLIC_URL: 'http://localhost:3000', MAP_TILES: 'on' }), client = await connect(srv.url);
   try {
     const csp = (await client.readResource({ uri: 'ui://pinroute/planner' })).contents[0]._meta.ui.csp;
     assert.deepEqual(csp.connectDomains, ['https://tiles.openfreemap.org']);
     assert.ok(csp.resourceDomains.includes('https://tiles.openfreemap.org'));
   } finally { await client.close(); srv.server.close(); }
+});
+
+test('with the tile map switched off the planner gets no positions for it and no tile server in its rules', async () => {
+  const srv = await startServer(null, { PUBLIC_URL: 'http://localhost:3000', MAP_TILES: 'off' }), client = await connect(srv.url);
+  try {
+    const csp = (await client.readResource({ uri: 'ui://pinroute/planner' })).contents[0]._meta.ui.csp;
+    assert.deepEqual(csp.connectDomains ?? [], []);
+    assert.ok(!csp.resourceDomains.includes('https://tiles.openfreemap.org'));
+  } finally { await client.close(); srv.server.close(); }
+});
+
+test('the privacy policy names OpenFreeMap, which sees the traveller\'s address and the map areas viewed', async () => {
+  const srv = await startServer(), text = await (await fetch(`${srv.base}/privacy`)).text();
+  srv.server.close();
+  assert.match(text, /OpenFreeMap/);
 });

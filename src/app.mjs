@@ -206,6 +206,8 @@ export const INSTRUCTIONS = instructions({});
 // Where the planner may load images from: the tour photos' host, and this server's own address for the place photos
 // The planner's real map (vector tiles, style, fonts and symbols) comes from OpenFreeMap; the host's sandbox loads from nowhere else
 const MAP_HOSTS = ['https://tiles.openfreemap.org'];
+// MAP_TILES=off keeps the planner on its drawn map: no positions for the tile map, no host named for it (the tests run this way)
+const tilesOn = (env) => env.MAP_TILES !== 'off';
 const imageHosts = (env) => [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), ...(publicUrl(env).startsWith('https://') ? [publicUrl(env)] : [])];
 const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }, { src: `${base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }]; };
 
@@ -298,8 +300,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     let at = 0;
     const points = {}, lonlat = {};
     for (const o of opts) { points[o.id] = m.points.slice(at, at + o.stops.length); lonlat[o.id] = m.lonlat.slice(at, at + o.stops.length); at += o.stops.length; }
-    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points, lonlat };
+    return { w: m.w, h: m.h, land: m.land, borders: m.borders, names: m.names, points, ...(tilesOn(env) ? { lonlat } : {}) };
   }
+  const tileless = (m) => (m && !tilesOn(env) ? { ...m, lonlat: undefined } : m);
   // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
   const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;
   // The map goes in _meta: the planner draws it, the model never needs the coastline
@@ -310,7 +313,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tripMap(trip.stops), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -356,7 +359,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml(),
-      _meta: { ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...MAP_HOSTS], connectDomains: MAP_HOSTS } } } }],
+      _meta: { ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...(tilesOn(env) ? MAP_HOSTS : [])], ...(tilesOn(env) ? { connectDomains: MAP_HOSTS } : {}) } } } }],
   }));
 
   // ---- trips
