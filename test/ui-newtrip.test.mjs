@@ -157,7 +157,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /Nights count by the calendar, from the day the flight leaves to the day the flight home leaves/);
   assert.match(msg, /search each of these airports on the cheapest dates/);
   assert.match(msg, /eDreams \(search_flights\): .*total_booking_price .*clickout_url/);
-  assert.match(msg, /If that site still fails, report it as failed and go on with the other sites/);
+  assert.match(msg, /A site is failed only when none of its searches gave a result/);
   assert.match(msg, /Don't list the fares or compare them in the chat/);
   assert.match(msg, /eDreams search exact dates, these date pairs, and the cheapest dates Kiwi\.com finds:\n- /);
   assert.match(msg, /From: (FRA, MUC|MUC, FRA)\.\nAlso nearby, often cheaper on a long flight: [A-Z]{3} \(/);

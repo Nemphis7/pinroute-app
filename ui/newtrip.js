@@ -705,7 +705,7 @@ function askSites(ids, exact = null) {
   const countries = ids.map(destById).filter(Boolean).map((d) => ({
     id: d.id, name: N.d.focus?.[d.id] ? `${d.name} (${N.d.focus[d.id].area})` : d.name,
     airports: (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 8 : 5),   // a focus: every airport in the area
-    pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id], Math.max(4, Math.floor(24 / ids.length))),
+    pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id], Math.max(2, Math.floor(16 / ids.length))),
     openJaw: N.view.openJaw?.[d.id] || [],
   })).filter((c) => c.airports.length);
   if (!countries.length) return;
