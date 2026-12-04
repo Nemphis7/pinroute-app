@@ -6,7 +6,7 @@
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
-import { h, s, icon, nightsTxt, plural } from './dom.js';
+import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
@@ -276,13 +276,19 @@ function buildFromMusts(kept) {
   tellLater();
 }
 
+// A stop's first and last day, worked from the trip's start and the nights before it
+const whenOf = (x, i) => {
+  const from = addDay(B.trip.start, B.stops.slice(0, i).reduce((n, y) => n + (y.nights || 0), 0));
+  return x.nights ? `${span(from, addDay(from, x.nights))} · ${nightsTxt(x.nights)}` : day(from);
+};
+const addDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 function stopRow(x, i) {
   const on = B.sel === i, fixed = !movable(i);
   const why = B.fixedEnds && (i === 0 || i === B.stops.length - 1) ? (i === 0 ? 'Your flight lands here' : 'Your flight home leaves here') : null;
   return h('li', { class: `bl-stop${on ? ' sel' : ''}`, 'data-bstop': i },
     h('button', { class: 'bl-name', 'aria-pressed': String(on), onclick: () => { B.sel = on ? null : i; render(); focusStop(i); } },
       h('span', { class: 'badge-n', text: String(i + 1) }),
-      h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: why || (x.nights ? nightsTxt(x.nights) : 'Where the trip ends') }))),
+      h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: [why, B.trip.start ? whenOf(x, i) : x.nights ? nightsTxt(x.nights) : null].filter(Boolean).join(' · ') || 'Where the trip ends' }))),
     h('div', { class: 'stepper sm', role: 'group', 'aria-label': `Nights in ${x.place}` },
       h('button', { class: 'icon', 'aria-label': `One night fewer in ${x.place}`, disabled: x.nights === 0, onclick: () => nights(i, -1) }, icon(Minus)),
       h('span', { class: 'val', text: String(x.nights) }),
