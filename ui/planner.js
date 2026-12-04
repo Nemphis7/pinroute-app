@@ -45,6 +45,8 @@ let sel = null;            // { kind: 'stop', index } or { kind: 'leg', key }
 let pane = 'list';         // one-pane layouts: 'list' or 'detail'
 const tours = {};          // trip id|stop|place → { state, list, more, error, kept }
 const fares = {};          // leg key → { state, fares, note, live, error, filter, sort, facets, calendar, compare }
+const alsoHotels = {};     // stay key + dates → [{ site, url }]: the other hotel programmes that are on, from hotel_link
+const esim = {};           // trip id → { state, offers }: eSIM links for countries outside the traveller's roaming area, from find_esim
 const rides = {};          // ground leg key → { state, sites, error }: where to book it, from find_transport
 
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
@@ -808,6 +810,7 @@ function stopDetail(x) {
     nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `animation-delay:${i * 40}ms` }))) : null,
     where ? h('p', { class: 'small where', text: where }) : null,
     hotelBlock(x),
+    esimBlock(x),
     ...picksSection(x),
   ];
 }
@@ -893,6 +896,22 @@ function celebrate(what, after) {
 }
 
 // Where to sleep: the stop's nights as a Booking.com search, the hotel picked (from any hotel search) and whether it's booked
+// A mobile data plan for a country outside the traveller's roaming area: on the first stop there, once the trip is known to leave it
+function esimBlock(x) {
+  if (!V.esim?.on || !V.esim.home || !V.esim.needed?.length) return null;
+  const ek = `${V.trip.id}|${V.stops.map((y) => y.place).join('>')}|${V.esim.home}`, e = esim[ek];
+  if (!e) {
+    esim[ek] = { offers: [] };
+    app.callServerTool({ name: 'find_esim', arguments: { trip_id: V.trip.id } }).then((r) => { if (r.isError) { delete esim[ek]; return; } esim[ek] = { offers: r.structuredContent?.offers || [] }; if (esim[ek].offers.length) render(); }).catch(() => { delete esim[ek]; });
+    return null;
+  }
+  const o = e.offers.find((y) => y.first_stop === x.index);
+  if (!o) return null;
+  return h('section', { class: 'block esim' },
+    h('div', { class: 'block-head' }, h('h3', { text: `Mobile data in ${o.country}` }), h('span', { class: 'small', text: 'An eSIM works on arrival, without roaming fees' })),
+    h('div', { class: 'acts' }, o.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), `${l.site} eSIM`))),
+    adNote(o.links.map((l) => l.site).join(' and ')));
+}
 const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
 function stayState(st) {
   if (st.chosen?.booked) return { text: 'Booked', tone: 'done' };
@@ -900,9 +919,22 @@ function stayState(st) {
   if (st.stale) return { text: 'Dates moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
+// Besides Booking.com, the other hotel programmes that are on: asked once per stay and its dates, shown as small links
+function loadAlso(st) {
+  const k = `${st.key}|${V.trip.id}|${V.trip.adults}|${(V.trip.children || []).join(',')}|${V.trip.rooms || 1}`;
+  if (!V.hotels?.also || st.chosen || alsoHotels[k]) return st.chosen ? [] : alsoHotels[k]?.list || [];
+  alsoHotels[k] = { list: [] };
+  app.callServerTool({ name: 'hotel_link', arguments: { trip_id: V.trip.id, stop: st.stop } }).then((r) => {
+    if (r.isError) { delete alsoHotels[k]; return; }
+    alsoHotels[k] = { list: r.structuredContent?.stays?.find((y) => y.key === st.key)?.also || [] };
+    if (alsoHotels[k].list.length) render();
+  }).catch(() => { delete alsoHotels[k]; });
+  return [];
+}
 function hotelBlock(x) {
   const st = stayOf(x);
   if (!st) return null;
+  const also = loadAlso(st);
   const state = stayState(st), c = st.chosen, key = `stay|${st.key}`;
   return h('section', { class: 'block stay' },
     h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }),
@@ -928,7 +960,8 @@ function hotelBlock(x) {
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
-    V.hotels?.partnerLinks ? adNote('Booking.com') : null);
+    !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
+    V.hotels?.partnerLinks || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [] : also.map((l) => l.site))].filter(Boolean).join(', ')) : null);
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there

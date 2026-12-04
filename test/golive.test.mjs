@@ -65,13 +65,13 @@ test('the terms page: no bookings by Got a Plan, prices a guide, partner links n
   assert.match(r.headers.get('content-type'), /text\/html/);
   const text = await r.text();
   for (const part of ['Got a Plan never books, sells or pays for anything', 'Prices and information', 'Partner links', 'Liability', 'Got a Plan Test Ltd', 'mailto:help@pinroute.example']) assert.match(text, new RegExp(part), part);
-  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook and 12Go carry Got a Plan's partner ID/);
+  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook, Airalo, Saily and 12Go carry Got a Plan's partner ID/);
   assert.match(await (await fetch(`${off.base}/privacy`)).text(), /href="[^"]*\/terms">Terms<\/a>/, 'every page links to the terms');
 });
 
 test('the privacy policy names every partner and the backups', async () => {
   const text = await (await fetch(`${off.base}/privacy`)).text();
-  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook and 12Go carry Got a Plan's partner ID/);
+  assert.match(text, /Links to Trip\.com, GetYourGuide, Klook, Airalo, Saily and 12Go carry Got a Plan's partner ID/);
   assert.match(text, /daily copy of its database for 7 days/);
   assert.doesNotMatch(text, /keeps no backup copy/);
 });

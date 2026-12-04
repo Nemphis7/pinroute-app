@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { schedule, legs, legRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import * as tp from './providers/travelpayouts.mjs';
+import { active } from './partners.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -76,10 +77,9 @@ export function searchSites({ from, to, date, adults, country, toCountry, mode }
 }
 
 // The booking sites whose Travelpayouts program accepted Got a Plan, from TRANSPORT_PARTNER_LINKS ("12go,omio");
-// it needs TRAVELPAYOUTS_MARKER too. Every other site keeps a plain link and no Links API call is made for it.
+// it needs TRAVELPAYOUTS_MARKER too (PARTNER_LINKS works the same). Every other site keeps a plain link and no Links API call is made for it.
 export function trackedSites(env = process.env) {
-  if (!tp.linksOn(env)) return new Set();
-  return new Set(String(env.TRANSPORT_PARTNER_LINKS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
+  return new Set([...active(env)].filter((k) => k === '12go' || k === 'omio'));
 }
 export const linksOn = (env = process.env) => trackedSites(env).size > 0;
 

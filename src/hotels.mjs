@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { hotelAlternatives, withKind } from './partners.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -22,6 +23,8 @@ const template = (env) => {
   const t = String(env.BOOKING_LINK_TEMPLATE || '').trim();
   return /^https:\/\/[^\s]+$/.test(t) && t.includes('{url}') ? t : null;
 };
+// Other hotel programmes that are switched on (Trip.com, Agoda...), for the "Also on" links of a stop
+export const alsoOn = (env = process.env) => withKind('hotel', env).length > 0;
 export const linksOn = (env = process.env) => !!(template(env) || /^\d+$/.test(String(env.BOOKING_AID || '').trim()));
 
 // Where a stop is, in words Booking.com's search understands: "Khao Sok, Thailand", "Hoi An, Vietnam"
@@ -148,10 +151,11 @@ const MEAL = z.enum(Object.keys(MEALS));
 
 export function registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const commission = linksOn(env) ? ' The link carries Got a Plan\'s Booking.com partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : '';
+  const alsoNote = alsoOn(env) ? ' With other hotel partners switched on (Trip.com, Agoda...), each stop also has up to two "also" links, which carry Got a Plan\'s partner ID the same way.' : '';
 
   server.registerTool('hotel_link', {
     title: 'Hotel link on Booking.com',
-    description: `Makes a link to a Booking.com search for hotels at a place and dates, where the traveller can compare and book. Give trip_id to get one link per stop of a saved trip, with each stop's check-in and check-out dates; add stop for one stop only. Or give place, checkin and checkout.${commission}`,
+    description: `Makes a link to a Booking.com search for hotels at a place and dates, where the traveller can compare and book. Give trip_id to get one link per stop of a saved trip, with each stop's check-in and check-out dates; add stop for one stop only. Or give place, checkin and checkout.${commission}${alsoNote}`,
     inputSchema: {
       trip_id: z.string().max(40).optional(),
       stop: z.number().int().min(0).max(19).optional().describe('Position of the stop, 0 for the first'),
@@ -177,15 +181,18 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         if (!list.length) return fail(`${t.stops[stop].place} has no nights in this trip, so there is no hotel to book there.`);
       }
       if (!list.length) return fail(`"${t.name}" has no nights at any stop yet.`);
-      const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}${s.chosen.meals ? ` (${MEALS[s.chosen.meals].toLowerCase()})` : ''}` : ''}${s.ownPrefs ? `, here the traveller wants ${prefsAsk(s.prefs) || 'nothing in particular'}` : ''}: ${s.link}`);
+      const also = await hotelAlternatives(list.map((s) => ({ ...s, place: placeQuery(t.stops[s.stop] || s) })), { adults: adults || t.adults, children: children || t.children, rooms: rooms || t.rooms }, env);
+      list.forEach((s, i) => { s.also = also[i]; });
+      const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}${s.chosen.meals ? ` (${MEALS[s.chosen.meals].toLowerCase()})` : ''}` : ''}${s.ownPrefs ? `, here the traveller wants ${prefsAsk(s.prefs) || 'nothing in particular'}` : ''}: ${s.link}${s.also.length ? ` (also ${s.also.map((a) => `${a.site}: ${a.url}`).join(' · ')})` : ''}`);
       const prefs = cleanPrefs(t.hotelPrefs);
-      return { content: [text(lines.join('\n') + wantsLine(prefs))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
+      return { content: [text(lines.join('\n') + wantsLine(prefs))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs, also }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, also, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
     }
     if (!place || !checkin || !checkout) return fail('Give trip_id, or place with checkin and checkout.');
     if (checkout <= checkin) return fail('The check-out date must be after the check-in date.');
     const prefs = cleanPrefs({ price, wants });
     const url = partnerUrl(searchUrl({ place, checkin, checkout, adults: adults || 2, children, rooms: rooms || 1, prefs }), env);
-    return { content: [text(url + wantsLine(prefs))], structuredContent: { url, prefs, partner } };
+    const [also] = await hotelAlternatives([{ place, checkin, checkout }], { adults: adults || 2, children, rooms: rooms || 1 }, env);
+    return { content: [text(url + (also.length ? `\nAlso: ${also.map((a) => `${a.site}: ${a.url}`).join(' · ')}` : '') + wantsLine(prefs))], structuredContent: { url, also, prefs, partner } };
   }));
 
   server.registerTool('set_hotel_prefs', {
