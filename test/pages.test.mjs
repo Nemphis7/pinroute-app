@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // The public pages the directory listing links to: help with example prompts, the privacy policy, the icon.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -91,4 +92,15 @@ test('help and privacy never name Amadeus while it is switched off', async () =>
   const off = await startServer(null, { AMADEUS_API_KEY: 'k', TRAVELPAYOUTS_MARKER: '1', FLIGHT_PROVIDER: '' });
   for (const path of ['/help', '/privacy']) assert.doesNotMatch(await (await fetch(`${off.base}${path}`)).text(), /Amadeus/i, path);
   off.server.close();
+});
+
+test('the add page explains the three steps with the real address, and the country count matches the data', async () => {
+  const { type, text } = await get('/add');
+  assert.match(type, /html/);
+  assert.match(text, /Add custom connector/);
+  assert.match(text, /\/mcp\/&lt;the secret you were given&gt;/);
+  assert.match(text, /never books/);
+  const n = Object.keys(JSON.parse(readFileSync(new URL('../src/data/destinations.json', import.meta.url), 'utf8')).dests).length;
+  assert.match(text, new RegExp(`${n} countries`));
+  assert.doesNotMatch(text, /s3cret-path/);
 });

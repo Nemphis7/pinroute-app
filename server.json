@@ -1,0 +1,10 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Nemphis7/got-a-plan",
+  "title": "Got a Plan Trip Planner",
+  "description": "Trip planner for Claude: where to go for your free days, flight deals, routes and local favourites.",
+  "version": "0.8.0",
+  "websiteUrl": "https://gotaplan.app/add",
+  "repository": { "url": "https://github.com/Nemphis7/pinroute-app", "source": "github" },
+  "remotes": [{ "type": "streamable-http", "url": "https://gotaplan.app/mcp" }]
+}

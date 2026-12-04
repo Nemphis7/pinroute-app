@@ -14,7 +14,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { addPage, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -153,6 +153,7 @@ export function createApp(env = process.env) {
   // Public pages for people and for the directory listing
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
+  app.get('/add', (req, res) => res.type('html').send(addPage(env)));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>
   if (env.STATS_TOKEN && String(env.STATS_TOKEN).length >= 16) {
