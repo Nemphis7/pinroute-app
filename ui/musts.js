@@ -14,18 +14,18 @@ const sum = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
 
 // How many places the nights the flights leave can hold: each new stop needs a night, the first and a stop that has
 // nights (not a closing one) keep one
-export function mustRoom(stops, total) {
-  const first = stops.length ? 1 : 0, endFixed = stops.length > 1;
+export function mustRoom(stops, total, free = false) {
+  const first = stops.length ? 1 : 0, endFixed = stops.length > 1 && (!free || stops.at(-1).nights === 0);
   return Math.max(0, total - first - (endFixed && stops.at(-1).nights > 0 ? 1 : 0));
 }
 
 // stops: the route now; kept: the places to build from; total: the nights the flights leave (null without flights).
 // Returns the new route. The first stop is where the trip starts and stays; the last stays when the trip has flights
 // or ends on a stop with no nights.
-export function routeFromMusts(stops, kept, total) {
+export function routeFromMusts(stops, kept, total, flights = total != null) {
   if (!kept.length) return stops;
   const first = stops.length ? 1 : 0;
-  const endFixed = stops.length > 1 && (total != null || stops.at(-1).nights === 0);
+  const endFixed = stops.length > 1 && (flights || stops.at(-1).nights === 0);
   const head = stops.slice(0, first).map((x) => ({ ...x })), tail = stops.slice(endFixed ? -1 : stops.length).map((x) => ({ ...x }));
   const left = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null } }));
   const order = [];
@@ -62,4 +62,18 @@ export function nearPins(places, stops) {
   // A far pin stays when it belongs to a group of real size (a second country), not when it is one of a few strays
   const group = (p) => list.filter((q) => km(p, q) <= 800).length >= list.length / 4;
   return list.filter((p, i) => d[i] <= reach || stops.some((x) => has(x) && km(x, p) <= reach / 2) || group(p));
+}
+
+// A place worth a must-see is within reach of the trip: a bit of travel is fine, a far-off island or region is not. A big
+// country's own far corners stay (Cairns from Sydney): they are not strays among the places the trip offers.
+export function reachable(p, stops, places = [], within = 900) {
+  const at = stops.filter(has);
+  return !at.length || at.some((x) => km(x, p) <= within) || nearPins(places, stops).includes(p);
+}
+
+// How far the last stop, where the flight home leaves, is from the one before it (null when too short to matter or unknown)
+export function wayBack(prev, last, from = 150) {
+  if (!last || last.nights !== 0) return null;
+  const d = km(prev, last);
+  return d != null && d >= from ? d : null;
 }
