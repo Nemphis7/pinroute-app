@@ -112,7 +112,7 @@ export function tripEvents(trip, picks = {}) {
       list.push({
         uid: uid(trip.id, `pick|${s.place}|${p.name.toLowerCase()}`), allDay: !t, start, end: fin, sort: t ? `${p.date}T${hm(t.dep)}` : `${p.date}T00`,
         summary: `🎟️ ${p.name}`, location: [p.area, placeLine(s)].filter(Boolean).join(', '),
-        description: [p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
+        description: [p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book${p.partner ? ' (Ad · Anzeige: partner link)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
         url: p.book_url || p.source_url || null,
       });
     }

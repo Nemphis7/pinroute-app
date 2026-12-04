@@ -91,7 +91,7 @@ test('a trip can be deleted from the start screen, after a question', { skip }, 
   await f.getByRole('button', { name: 'Delete Thailand with Ella' }).click();
   await f.getByRole('dialog').getByRole('button', { name: 'Delete trip' }).click();
   await f.getByRole('dialog').waitFor({ state: 'detached' });
-  await f.locator('.home .empty').waitFor();
+  await f.locator('.home .first').waitFor();
   assert.equal((await call('list_trips')).trips.length, 0);
   await page.close();
 });

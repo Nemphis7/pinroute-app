@@ -681,7 +681,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${time(x.at)}` }),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
+      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }
@@ -695,7 +695,7 @@ export const adNote = (sites) => h('p', { class: 'small foot' }, h('b', { text: 
 export const commissionNote = () => adNote('Trip.com');
 // A link to compare and book any flight on Trip.com, made on the server (with the partner ID when it has one)
 export async function openFlightLink(args) {
-  try { const r = await call('flight_link', args); await app.openLink({ url: r.structuredContent.url }); }
+  try { const r = await call('flight_link', args); await app.openLink({ kind: 'flight', url: r.structuredContent.url }); }
   catch (e) { showError(e.message || String(e)); }
 }
 
@@ -766,10 +766,10 @@ function flightWays(rows) {
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
   const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
   const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : 'Compare and book there';
-  const way = (ic, label, sub, props) => h('button', { class: 'way', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));
-  return h('section', { class: 'ways', 'aria-label': 'Ways forward' },
-    h('p', { class: 'ways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
-    h('div', { class: 'ways-grid' },
+  const way = (ic, label, sub, props) => h('button', { class: 'fway', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));
+  return h('section', { class: 'fways', 'aria-label': 'Ways forward' },
+    h('p', { class: 'fways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
+    h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', trip, { disabled: trip !== 'Compare and book there', onclick: () => openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) }) }),
       way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => startWithout(only.d) }),
       way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; render(); } })),

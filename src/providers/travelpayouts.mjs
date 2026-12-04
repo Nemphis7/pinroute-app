@@ -101,11 +101,14 @@ export function tripSearchUrl({ from, to, depart, ret, adults = 1, children = 0,
 }
 // The Trip.com search as Got a Plan's partner link when Travelpayouts can make one, else the plain search
 export async function flightLink(args, ctx = {}) {
-  const [url] = await partnerLinks([tripSearchUrl(args)], { ...ctx, fallback: 'plain' });
+  const [url] = await partnerLinks([tripSearchUrl(args)], { ...ctx, fallback: 'plain', step: 'flight' });
   return url;
 }
 
-const made = new Map();                        // Aviasales link → partner link, the last 2000
+const made = new Map();                        // step and brand link → partner link, the last 2000
+// The step of the journey a link belongs to rides along as its label (sub_id), so Travelpayouts' reports show which
+// step earns. It says what kind of link it is and nothing about the traveller.
+export const LINK_STEPS = ['flight', 'tour', 'hotel', 'esim', 'ground'];
 const withMarker = (url, env) => `${url}${url.includes('?') ? '&' : '?'}marker=${encodeURIComponent(env.TRAVELPAYOUTS_MARKER)}`;
 // One warning line when links fall back to marker=, at most once per reason every 10 minutes so the logs stay readable.
 // The reason names what went wrong, never a token, ID or link.
@@ -119,9 +122,10 @@ function warnFallback(reason, count, log, how = 'marker=') {
 // Partner links for any number of brand links (Aviasales, GetYourGuide, Klook...), ten to a request, in the same order.
 // A link that can't be converted gets marker= (how Aviasales counts it), or stays as it is with fallback 'plain', for
 // brands where a marker= would not count.
-export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch, timeoutMs = 4000, log = console.warn, fallback = 'marker' } = {}) {
+export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch, timeoutMs = 4000, log = console.warn, fallback = 'marker', step = null } = {}) {
   if (!linksOn(env)) return urls.slice();
-  const todo = [...new Set(urls.filter((u) => u && !made.has(u)))];
+  const label = LINK_STEPS.includes(step) ? step : 'pinroute', key = (u) => `${label} ${u}`;
+  const todo = [...new Set(urls.filter((u) => u && !made.has(key(u))))];
   const warn = (reason, count) => warnFallback(reason, count, log, fallback === 'plain' ? 'plain links' : 'marker=');
   if (todo.length && !(env.TRAVELPAYOUTS_TOKEN && env.TRAVELPAYOUTS_TRS)) {
     warn(`${env.TRAVELPAYOUTS_TOKEN ? 'TRAVELPAYOUTS_TRS' : 'TRAVELPAYOUTS_TOKEN'} is not set`, todo.length);
@@ -133,13 +137,13 @@ export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch,
         const res = await fetchImpl(`${base(env)}/links/v1/create`, {
           method: 'POST', signal: AbortSignal.timeout(timeoutMs),
           headers: { 'X-Access-Token': env.TRAVELPAYOUTS_TOKEN, 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ trs: Number(env.TRAVELPAYOUTS_TRS), marker: Number(env.TRAVELPAYOUTS_MARKER), shorten: true, links: batch.map((url) => ({ url, sub_id: 'pinroute' })) }),
+          body: JSON.stringify({ trs: Number(env.TRAVELPAYOUTS_TRS), marker: Number(env.TRAVELPAYOUTS_MARKER), shorten: true, links: batch.map((url) => ({ url, sub_id: label })) }),
         });
         if (!res.ok) reason = `Links API answered ${res.status}`;
         else {
           const j = await res.json();
-          for (const l of j.result?.links || []) if (l.code === 'success' && l.partner_url) made.set(l.url, l.partner_url);
-          const missed = batch.filter((u) => !made.has(u)).length;
+          for (const l of j.result?.links || []) if (l.code === 'success' && l.partner_url) made.set(key(l.url), l.partner_url);
+          const missed = batch.filter((u) => !made.has(key(u))).length;
           if (missed) warn('Links API did not return a partner link for them', missed);
         }
       } catch (e) {
@@ -149,6 +153,6 @@ export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch,
     }
     while (made.size > 2000) made.delete(made.keys().next().value);
   }
-  return urls.map((u) => (u ? made.get(u) || (fallback === 'plain' ? u : withMarker(u, env)) : u));
+  return urls.map((u) => (u ? made.get(key(u)) || (fallback === 'plain' ? u : withMarker(u, env)) : u));
 }
 export const _forget = () => { made.clear(); warned.clear(); };      // for tests

@@ -161,3 +161,40 @@ test('the impressum never shows [address]', async () => {
   assert.match(t.text, /c\/o Test Mailbox<br>Example Street 1<br>10115 Berlin/);
   assert.match(t.text, /reachable by post at the address above and by email/);
 });
+
+test('the privacy page names its legal basis and where data goes outside the EU', async () => {
+  const { text } = await get('/privacy');
+  assert.match(text, /<p><b>Legal basis<\/b>[^<]*Art\. 6\(1\)\(b\)[^<]*Art\. 6\(1\)\(f\)/);
+  assert.match(text, /<p><b>Outside the EU:<\/b>/);
+  assert.doesNotMatch(text, /Email to us/, 'no email route line until SUPPORT_EMAIL_ROUTE is set');
+});
+
+test('the privacy page says how email to the support address travels only when SUPPORT_EMAIL_ROUTE is set, escaped', async () => {
+  const routed = await startServer(null, { SUPPORT_EMAIL: 'help@pinroute.example', SUPPORT_EMAIL_ROUTE: 'Forwarded through <b>Mailgun</b> & Gmail' });
+  const text = await (await fetch(`${routed.base}/privacy`)).text();
+  routed.server.close();
+  assert.match(text, /<p><b>Email to us:<\/b> Forwarded through &lt;b&gt;Mailgun&lt;\/b&gt; &amp; Gmail<\/p>/);
+  assert.doesNotMatch(text, /<b>Mailgun<\/b>/);
+});
+
+test('every page names the person or company behind it in full, "run by Ada Example, trading as Got a Plan"', async () => {
+  const named = await startServer(null, { SUPPORT_EMAIL: 'help@pinroute.example', OPERATOR_NAME: 'Ada Example, trading as Got a Plan', OPERATOR_ADDRESS: 'c/o Test Mailbox | Example Street 1 | 10115 Berlin' });
+  const page = async (p) => (await fetch(`${named.base}${p}`)).text();
+  try {
+    for (const p of ['/privacy', '/terms', '/impressum']) {
+      const text = await page(p);
+      assert.match(text, /run by Ada Example, trading as Got a Plan/, p);
+      assert.doesNotMatch(text, /run by Got a Plan/, p);
+    }
+    const help = await page('/help');
+    assert.match(help, /Run by Ada Example, trading as Got a Plan/);
+    assert.doesNotMatch(help, /run by Got a Plan/i);
+  } finally { named.server.close(); }
+});
+
+test('the Travelpayouts line of the privacy page covers the tour or hotel pages saved to a trip', async () => {
+  const on = await startServer(null, { SUPPORT_EMAIL: 'help@pinroute.example', TRAVELPAYOUTS_MARKER: '123456' });
+  const text = await (await fetch(`${on.base}/privacy`)).text();
+  on.server.close();
+  assert.match(text, /a tour's name and place, the page of a tour or hotel saved to your trip from one of those sites, or a country for an eSIM\)/);
+});

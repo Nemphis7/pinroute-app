@@ -49,7 +49,7 @@ export async function hotelAlternatives(stays, party, env = process.env, ctx = {
   if (!sites.length || !stays.length) return stays.map(() => []);
   const args = (s) => ({ place: s.place, checkin: s.checkin, checkout: s.checkout, adults: Math.max(1, party.adults || 2), children: (party.children || []).length, rooms: party.rooms || 1 });
   const urls = stays.flatMap((s) => sites.map((id) => HOTEL_SEARCH[id](args(s))));
-  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain' });
+  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain', step: 'hotel' });
   return stays.map((_, i) => sites.flatMap((id, j) => (made[i * sites.length + j] !== urls[i * sites.length + j] ? [{ site: PROGRAMMES[id].name, url: made[i * sites.length + j] }] : [])));
 }
 
@@ -75,7 +75,7 @@ export async function esimOffers(countries, home, env = process.env, ctx = {}) {
   const list = [...new Set(countries.filter(Boolean))].filter((c) => needsEsim(home, c));
   if (!sites.length || !list.length) return [];
   const urls = list.flatMap((c) => sites.map((id) => ESIM_SEARCH[id](c)));
-  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain' });
+  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain', step: 'esim' });
   return list.map((country, i) => ({ country, links: sites.flatMap((id, j) => (made[i * sites.length + j] !== urls[i * sites.length + j] ? [{ site: PROGRAMMES[id].name, url: made[i * sites.length + j] }] : [])) }))
     .filter((o) => o.links.length);
 }

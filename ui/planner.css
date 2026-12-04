@@ -1989,14 +1989,24 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (pointer: coarse) { .bl-musts .chips { row-gap: 14px; } }
 
 /* Flights step: three ways forward while there are no fares, and the Refine fold (grows from its button once, closes at once) */
-.ways { display: grid; gap: var(--s-2); }
-.ways-head { margin: 0; font-size: 13px; color: var(--ink-2); }
-.ways-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
-#app[data-narrow="true"] .ways-grid { grid-template-columns: 1fr; }
-.way { display: grid; gap: 2px; text-align: left; min-height: 64px; padding: var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--paper); color: inherit; }
-.way:disabled { opacity: 0.5; cursor: default; }
+.fways { display: grid; gap: var(--s-2); container-type: inline-size; }
+.fways-head { margin: 0; font-size: 13px; color: var(--ink-2); }
+.fways-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+@container (max-width: 560px) { .fways-grid { grid-template-columns: 1fr; } }
+.fway { display: grid; gap: 2px; text-align: left; min-height: 64px; padding: var(--s-3); border: 1px solid var(--line-2); border-radius: var(--r-2); background: var(--paper); color: inherit; }
+.fway:disabled { opacity: 0.5; cursor: default; }
 .refine { display: grid; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-2); background: var(--paper-2); }
 .refine.opening { animation: refine-in 150ms var(--ease) both; transform-origin: top right; }
 @keyframes refine-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 @media (prefers-reduced-motion: reduce) { .refine.opening { animation: none; } }
-#app[data-narrow="true"] .refine-btn, #app[data-narrow="true"] .way, #app[data-narrow="true"] .refine .sorter > button { min-height: 44px; }
+#app[data-narrow="true"] .refine-btn, #app[data-narrow="true"] .fway, #app[data-narrow="true"] .refine .sorter > button { min-height: 44px; }
+
+/* First visit: how it works, three small cards; calm, no entrance of its own */
+.first { display: grid; gap: var(--s-3); container-type: inline-size; }
+.first-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.first-steps li { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-1); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--sh-1); min-width: 0; }
+.first-steps li > div { display: grid; gap: var(--s-1); min-width: 0; }
+.first-steps b { font-weight: var(--semibold); }
+.first-steps .small { color: var(--ink-2); overflow-wrap: anywhere; }
+.first > .small { color: var(--ink-3); margin: 0; }
+@container (max-width: 560px) { .first-steps { grid-template-columns: 1fr; } }

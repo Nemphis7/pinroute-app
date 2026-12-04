@@ -18,6 +18,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces } from './places.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
+import { savedPartnerLinks } from './savedlinks.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import * as acts from './providers/activities.mjs';
 import { airlineName, withAirlineName, namedFare } from './airlines.mjs';
@@ -533,8 +534,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
   server.registerTool('note_link_opened', {
     title: 'Count a link opened',
-    description: 'For the planner itself: counts, anonymously, that a hotel, tour or booking link was opened. Nothing else is sent or kept.',
-    inputSchema: { kind: z.enum(['hotel', 'tour', 'booking']) },
+    description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened. Nothing else is sent or kept.',
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
     annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ kind }) => { count(`${kind}_link`); return { content: [text('Counted.')] }; }));
@@ -762,7 +763,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }), 3);
     const best = runs.map((r) => (r.ok ? r.value.sort((a, b) => a.pricePerAdult - b.pricePerAdult)[0] || null : null));
     const urls = pairs.map(([d, r], i) => best[i]?.url || tp.searchUrl({ from: origin, to: destination, depart: d, ret: r, adults: seats }));
-    const links = await tp.partnerLinks(urls, { env });
+    const links = await tp.partnerLinks(urls, { env, step: 'flight' });
     return pairs.map(([d, r], i) => ({
       date: d,
       link: links[i],
@@ -1318,7 +1319,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const failed = runs.filter((r) => !r.ok).map((r) => r.error);
     const fares = runs.filter((r) => r.ok).flatMap((r) => r.value);
     if (!fares.length && failed.length === runs.length) return fail(failed[0]);
-    const links = await tp.partnerLinks(fares.map((x) => x.url), { env });
+    const links = await tp.partnerLinks(fares.map((x) => x.url), { env, step: 'flight' });
     const now = new Date().toISOString();
     const found = fares.map((x, i) => ({
       id: store.newId('dl'), country: d.id, from: x.from, to: x.to, back_from: x.to, depart: x.depart, arrive: x.depart, return: x.return,
@@ -1961,7 +1962,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
     if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
-    const saved = store.mergePicks(owner, place, picks);
+    // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the Ad note
+    const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
+    const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, partner: made[i].partner } : p)));
     return { content: [text(`${saved.length} local picks saved for ${place}.`)], structuredContent: { place, picks: saved } };
   }));
 

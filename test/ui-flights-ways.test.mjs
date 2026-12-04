@@ -42,13 +42,13 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 test('three equal ways, Trip.com waits for a departure airport, then opens the flight link', { skip }, async () => {
   const p = await openHost();
   const f = frame(p);
-  await f.locator('.ways').waitFor();
-  assert.equal(await f.locator('.ways').getAttribute('aria-label'), 'Ways forward');
-  assert.equal(await f.locator('.ways-head').textContent(), 'Three ways forward');
-  assert.deepEqual(await f.locator('.way b').allTextContents(), LABELS);
-  assert.equal(await f.locator('.way').count(), 3);
-  assert.equal(await f.locator('.way.primary').count(), 0);
-  const trip = f.locator('.way', { hasText: 'See flights on Trip.com' });
+  await f.locator('.fways').waitFor();
+  assert.equal(await f.locator('.fways').getAttribute('aria-label'), 'Ways forward');
+  assert.equal(await f.locator('.fways-head').textContent(), 'Three ways forward');
+  assert.deepEqual(await f.locator('.fway b').allTextContents(), LABELS);
+  assert.equal(await f.locator('.fway').count(), 3);
+  assert.equal(await f.locator('.fway.primary').count(), 0);
+  const trip = f.locator('.fway', { hasText: 'See flights on Trip.com' });
   assert.equal(await trip.isDisabled(), true);
   assert.match(await trip.textContent(), /Add where you fly from first/);
   assert.equal(await f.locator('.refine').count(), 0);
@@ -63,7 +63,7 @@ test('three equal ways, Trip.com waits for a departure airport, then opens the f
   await plan({ home_airports: ['FRA'] });
   const q = await openHost();
   const g = frame(q);
-  const t = g.locator('.way', { hasText: 'See flights on Trip.com' });
+  const t = g.locator('.fway', { hasText: 'See flights on Trip.com' });
   await t.waitFor();
   assert.equal(await t.isDisabled(), false);
   await t.click();
@@ -74,10 +74,10 @@ test('three equal ways, Trip.com waits for a departure airport, then opens the f
 test('a not_connected report names the site in the head; Connect shows how, with Customize → Connectors', { skip }, async () => {
   const p = await openHost();
   const f = frame(p);
-  await f.locator('.ways').waitFor();
+  await f.locator('.fways').waitFor();
   await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', sites: [{ site: 'kiwi', status: 'not_connected' }] } });
-  await f.locator('.ways-head', { hasText: 'Kiwi.com isn\'t connected' }).waitFor({ timeout: 20000 });
-  const connect = f.locator('.way', { hasText: 'Connect Kiwi.com' });
+  await f.locator('.fways-head', { hasText: 'Kiwi.com isn\'t connected' }).waitFor({ timeout: 20000 });
+  const connect = f.locator('.fway', { hasText: 'Connect Kiwi.com' });
   assert.equal(await connect.getAttribute('aria-expanded'), 'false');
   await connect.click();
   assert.equal(await connect.getAttribute('aria-expanded'), 'true');
@@ -88,19 +88,19 @@ test('a not_connected report names the site in the head; Connect shows how, with
 test('"Plan the trip now, add flights later" starts the trip with no flight legs; the ways go once fares are in', { skip }, async () => {
   const p = await openHost();
   const f = frame(p);
-  const later = f.locator('.way', { hasText: 'Plan the trip now, add flights later' });
+  const later = f.locator('.fway', { hasText: 'Plan the trip now, add flights later' });
   await later.waitFor();
   assert.match(await later.textContent(), /Start Thailand without flights/);
   await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 14), price: 700, currency: 'EUR', adults: 2, airline: 'Kiwi Air', source: 'Kiwi.com' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await f.locator('.fare-card').first().waitFor({ timeout: 20000 });
-  assert.equal(await f.locator('.ways').count(), 0, 'gone once fares exist');
+  assert.equal(await f.locator('.fways').count(), 0, 'gone once fares exist');
   await p.close();
 
   // fares gone again (a fresh draft): start without flights
   await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
   const q = await openHost();
-  await frame(q).locator('.way', { hasText: 'Plan the trip now, add flights later' }).click();
+  await frame(q).locator('.fway', { hasText: 'Plan the trip now, add flights later' }).click();
   await frame(q).locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   assert.equal(trips.length, 1);

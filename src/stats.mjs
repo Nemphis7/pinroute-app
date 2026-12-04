@@ -13,7 +13,9 @@ export const STEPS = {
   route_chosen: 'Chose a route',
   hotel_link: 'Opened a hotel link',
   tour_link: 'Opened a tour link',
-  booking_link: 'Opened a flight, ferry, train or eSIM link',
+  flight_link: 'Opened a flight link',
+  ground_link: 'Opened a ferry, bus or train link',
+  esim_link: 'Opened an eSIM link',
 };
 export const GOALS = { 30: 50, 60: 250, 90: 600 };   // people connected by day 30, 60 and 90 (business plan)
 
