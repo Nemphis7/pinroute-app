@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
+import { routeFromMusts, shortestOrder, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -36,7 +36,7 @@ test('few nights to share: kept places come down to one night each, never more t
 
 test('without flights the start stays, the order travels least and nights come from what each fits', () => {
   const r = routeFromMusts([stop('Bangkok', 1), stop('Bangkok', 0)], kept, null);
-  assert.deepEqual(r.map((x) => x.place), ['Bangkok', 'Kanchanaburi', 'Koh Tao', 'Similan Islands', 'Bangkok']);
+  assert.deepEqual(r.map((x) => x.place), ['Bangkok', 'Kanchanaburi', 'Similan Islands', 'Koh Tao', 'Bangkok'], 'the way back to Bangkok counts: Koh Tao is nearer to it than the Similans');
   assert.equal(r.find((x) => x.place === 'Koh Tao').nights, 3, 'fits two wishes');
   assert.equal(r.find((x) => x.place === 'Kanchanaburi').nights, 2);
   assert.equal(r.at(-1).nights, 0);
@@ -73,7 +73,7 @@ test('a second country\'s pins are not taken for strays', () => {
 test('the nights the flights leave hold only so many new places', () => {
   assert.equal(mustRoom([stop('Bangkok', 10)], 10), 9, 'one night stays with the first stop');
   assert.equal(mustRoom([stop('Bangkok', 10), stop('Phuket', 0)], 10), 9);
-  assert.equal(mustRoom([stop('Bangkok', 4), stop('Chiang Mai', 2), stop('Bangkok', 2)], 8), 6, 'a closing stop with nights keeps one too');
+  assert.equal(mustRoom([stop('Bangkok', 4), stop('Chiang Mai', 2), stop('Bangkok', 2)], 8), 5, 'every stop with nights keeps one');
   assert.equal(mustRoom([stop('Bangkok', 1)], 1), 0);
 });
 
@@ -83,6 +83,15 @@ test('wishes match in more words and in other languages', () => {
   assert.deepEqual(fits({ name: 'Alps', why: 'Mountain trails and glaciers' }, ['Wandern', 'mountains', 'Strände']), ['Wandern', 'mountains']);
   assert.deepEqual(fits({ name: 'Playa', why: 'A beach with calm water' }, ['playa', 'Straße']), ['playa']);
   assert.deepEqual(fits({ name: 'X', why: 'diving and reef' }, ['diving', 'Tauchen']), ['diving', 'Tauchen']);
+});
+
+test('a wish said in the plural fits a place that has one, and more languages are understood', () => {
+  const falls = { name: 'Kuang Si', why: 'A turquoise waterfall in the jungle, with a butterfly garden and a beach at the lagoon' };
+  assert.deepEqual(fits(falls, ['waterfalls', 'butterflies', 'beaches', 'volcanoes', 'churches']), ['waterfalls', 'butterflies', 'beaches']);
+  const shrine = { name: 'Fushimi Inari Shrine', why: 'Thousands of gates up a mountain trail', do: ['walk the gates'] };
+  assert.deepEqual(fits(shrine, ['Tempel', 'shrines', 'templos', 'Berge', 'montañas', 'storia', 'Strände', 'Familie']), ['Tempel', 'shrines', 'templos', 'Berge', 'montañas', 'storia']);
+  assert.deepEqual(fits({ name: 'Uffizi', why: 'Renaissance art in a great gallery' }, ['Kunst', 'Museen', 'art']), ['Kunst', 'Museen', 'art']);
+  assert.deepEqual(fits({ name: 'Souk', why: 'Skilled artisans and a night market' }, ['art', 'bus']), [], 'no look-alikes: artisans are not art, and "bus" is not cut down to "bu"');
 });
 
 test('the new word groups do not fire on look-alike words', () => {
@@ -97,7 +106,42 @@ test('without flights the trip keeps the length the traveller gave, and a closin
   const two = routeFromMusts([stop('Bangkok', 2), stop('Chiang Mai', 4, 18.8, 99)], kept, 6, false);
   assert.equal(total(two), 6);
   assert.ok(two.some((x) => x.place === 'Koh Tao'), 'places go in beside the last stop, which has nights and is free to move');
-  assert.equal(mustRoom([stop('Bangkok', 2), stop('Chiang Mai', 4)], 6, true), 5);
+  assert.deepEqual(two.map((x) => x.place).slice(0, 1), ['Bangkok']);
+  assert.ok(two.some((x) => x.place === 'Chiang Mai'), 'the stop that was there stays');
+  assert.equal(mustRoom([stop('Bangkok', 2), stop('Chiang Mai', 4)], 6), 4, 'both stops keep a night');
+});
+
+test('stops already on the route stay when a kept place joins them', () => {
+  const route = [stop('Bangkok', 3), stop('Chiang Mai', 3, 18.8, 99), stop('Krabi', 4, 8.1, 98.9), stop('Bangkok', 0)];
+  const r = routeFromMusts(route, [kept[0]], 10);
+  assert.deepEqual(r.map((x) => x.place), ['Bangkok', 'Chiang Mai', 'Krabi', 'Koh Tao', 'Bangkok'], 'Koh Tao goes in where it adds the least way');
+  assert.equal(total(r), 10);
+  assert.ok(r.slice(0, -1).every((x) => x.nights >= 1));
+  assert.equal(r.at(-1).nights, 0);
+  assert.deepEqual(route.map((x) => x.nights), [3, 3, 4, 0], 'the route given is not changed');
+  const open = routeFromMusts([stop('Munich', 2, 48.14, 11.58), stop('Vienna', 3, 48.21, 16.37)], [{ name: 'Salzburg', lat: 47.8, lon: 13.04 }], 5, false);
+  assert.deepEqual(open.map((x) => x.place), ['Munich', 'Salzburg', 'Vienna']);
+  assert.equal(total(open), 5);
+});
+
+test('the order counts the way back: a round trip does not leave its farthest place for the last day', () => {
+  const P = (name, lat, lon) => ({ name, lat, lon });
+  const lisbon = stop('Lisbon', 10, 38.72, -9.14);
+  const r = routeFromMusts([lisbon, { ...lisbon, nights: 0 }], [P('Sintra', 38.8, -9.39), P('Porto', 41.15, -8.61), P('Lagos', 37.1, -8.67), P('Évora', 38.57, -7.91), P('Coimbra', 40.21, -8.43)], 10);
+  assert.deepEqual(r.map((x) => x.place), ['Lisbon', 'Sintra', 'Porto', 'Coimbra', 'Évora', 'Lagos', 'Lisbon']);
+  assert.equal(total(r), 10);
+  // without a set end the order only has to travel least on the way out
+  assert.deepEqual(shortestOrder(lisbon, [P('Porto', 41.15, -8.61), P('Sintra', 38.8, -9.39)].map((p) => ({ ...p, place: p.name }))).map((x) => x.place), ['Sintra', 'Porto']);
+  // many places: still every one of them once, and places with no position break nothing
+  const many = Array.from({ length: 11 }, (_, i) => ({ place: `P${i}`, lat: 38 + (i * 7) % 5, lon: -9 + (i * 3) % 4 }));
+  assert.equal(new Set(shortestOrder(lisbon, many, lisbon).map((x) => x.place)).size, 11);
+  assert.deepEqual(shortestOrder(lisbon, [{ place: 'A' }, { place: 'B' }], lisbon).map((x) => x.place), ['A', 'B']);
+});
+
+test('with few nights the place that fits the wishes best keeps its nights longest', () => {
+  const r = routeFromMusts([stop('Bangkok', 5), stop('Bangkok', 0)], [kept[1], kept[0]], 5);
+  assert.equal(total(r), 5);
+  assert.ok(r.find((x) => x.place === 'Koh Tao').nights >= r.find((x) => x.place === 'Kanchanaburi').nights);
 });
 
 test('far-off places are not offered as must-sees, a bit of travel is', () => {
