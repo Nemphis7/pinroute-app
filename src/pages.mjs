@@ -4,6 +4,8 @@
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
+import { readFileSync } from 'node:fs';
+const COUNTRY_COUNT = Object.keys(JSON.parse(readFileSync(new URL('./data/destinations.json', import.meta.url), 'utf8')).dests).length;
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION } from './app.mjs';
 import { flightProvider, ownSearchOn, amadeusOn } from './providers/index.mjs';
@@ -84,7 +86,7 @@ function page(title, body, env) {
 <title>${esc(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
 <header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand">got <b>a</b> plan</div><h1>${esc(title)}</h1></div></header>
 ${body}
-<footer class="muted"><a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
+<footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
 }
 
@@ -129,6 +131,30 @@ export function impressumPage(env = process.env) {
 <p>Got a Plan is run by ${operator(env)}, reachable by post at the address above and by email at ${contact(env)}.</p>`, env);
 }
 
+export function addPage(env = process.env) {
+  const auth = authConfig(env);
+  const base = publicUrl(env);
+  const address = auth || !env.MCP_SECRET ? `${base}/mcp` : `${base}/mcp/<the secret you were given>`;
+  return page('Add Got a Plan to Claude', `
+<p>Got a Plan is a trip planner that works inside Claude: tell Claude where or when you want to travel, and it opens a planner with the map, route, flights, hotels and days. It takes about a minute to add, and you need a Claude account.</p>
+<h2>In three steps</h2>
+<ol>
+<li>In Claude, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>. (On a Team or Enterprise plan, an owner may need to allow custom connectors first.)</li>
+<li>Name it <b>Got a Plan Trip Planner</b> and enter this address: <span class="url">${esc(address)}</span></li>
+<li>${anonOf(env) ? 'Choose <b>Connect</b>. There is no sign-up: the window closes by itself.' : auth ? 'Sign in when Claude asks.' : 'Choose Connect.'} Then write what you have in mind, for example <i>I want to go on a trip to Japan in April</i>.</li>
+</ol>
+<p class="muted">It works in Claude on the web, in the desktop app and in the iOS and Android apps. Add it once on claude.ai and it shows up in the apps too.</p>
+<h2>What to know</h2>
+<ul>
+<li><b>It never books or takes payment.</b> It links to the airline's or booking site, where you book. Some of those links carry Got a Plan's partner ID, and are marked as such.</li>
+<li><b>Plans cover ${COUNTRY_COUNT} countries</b>, from the days you are free or from a country you choose.</li>
+<li><b>Your data</b> is only the trips you save. Ask Claude to <i>delete my Got a Plan data</i> at any time. See the <a href="${esc(base)}/privacy">privacy policy</a>.</li>
+</ul>
+<h2>Other assistants</h2>
+<p>Got a Plan is built for and tested in Claude. Assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env);
+}
+
 export function helpPage(env = process.env) {
   const auth = authConfig(env);
   const base = publicUrl(env);
@@ -138,7 +164,7 @@ export function helpPage(env = process.env) {
 <p>Plan trips inside Claude, starting from the days you are free or from where you want to go: see where the weather is good, compare flight deals, then plan the route and dates, the flight or ferry between stops, and local favourites for each place, together in one planner. Claude does the thinking on your own Claude plan; Got a Plan keeps your trips.</p>
 <h2>Two ways to start</h2>
 <ul>
-<li><b>I know when:</b> give your free days, how long to go and where you fly from (type an airport, or pick several on a map within the distance you would travel). Got a Plan ranks 121 countries by the weather in those months, the flight time and your budget; tick a few and compare flight deals; plan the trip from the fare you like.</li>
+<li><b>I know when:</b> give your free days, how long to go and where you fly from (type an airport, or pick several on a map within the distance you would travel). Got a Plan ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and your budget; tick a few and compare flight deals; plan the trip from the fare you like.</li>
 <li><b>I know where:</b> pick a country and see its weather month by month for the next year, with the cheapest fares found for the good months; choose a month to see its flights.</li>
 </ul>
 <p>Already know what you want, such as <i>Indonesia, but only Sulawesi</i>? Write it under <b>What do you have in mind?</b> when you start, or just tell Claude. Claude sets up the planner from it: the country, the part of it you mean and that area's airports, so fares are looked up to Makassar or Manado instead of Jakarta, and the route stays in that area.</p>

@@ -92,3 +92,13 @@ test('help and privacy never name Amadeus while it is switched off', async () =>
   for (const path of ['/help', '/privacy']) assert.doesNotMatch(await (await fetch(`${off.base}${path}`)).text(), /Amadeus/i, path);
   off.server.close();
 });
+
+test('the add page explains the three steps with the real address, and the country count matches the data', async () => {
+  const { type, text } = await get('/add');
+  assert.match(type, /html/);
+  assert.match(text, /Add custom connector/);
+  assert.match(text, /\/mcp/);
+  assert.match(text, /never books/);
+  assert.match(text, /121 countries/);
+  assert.doesNotMatch(text, /s3cret-path/);
+});
