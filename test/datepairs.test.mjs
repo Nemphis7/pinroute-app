@@ -46,3 +46,22 @@ test('the search budget printed is the date pairs listed plus a small airport al
   const m = mod.sitesMessage({ ...base, sites: ['kiwi', 'expedia'] }, { countries: [c(5), c(4)], homes: ['FRA'] });
   assert.match(m, /Keep to about 13 searches per exact-date site/);
 });
+
+test('a cheap window that leaves on a day already searched gives way to the next cheapest', { skip: skip || !mod && 'not loadable' }, () => {
+  const w = dr('2027-02-12', '2027-03-07', 13, 16);
+  const plain = mod.pairsFor(w, [], [], 2);                       // two spread days: the first and the last
+  const windows = [{ depart: plain[0][0], return: '2027-02-27', perAdult: 100 }, { depart: '2027-02-18', return: '2027-03-05', perAdult: 120 }];
+  const days = mod.pairsFor(w, windows, [], 2).map(([a]) => a);
+  assert.equal(new Set(days).size, days.length, `every leaving day once: ${days}`);
+  assert.ok(days.includes('2027-02-18'), 'the next cheapest window is searched instead');
+});
+
+test('two windows on the same new day count once; a short window still searches its cheapest pair', { skip: skip || !mod && 'not loadable' }, () => {
+  const w = dr('2027-02-12', '2027-03-07', 13, 16);
+  const ws = [{ depart: '2027-02-18', return: '2027-03-03', perAdult: 100 }, { depart: '2027-02-18', return: '2027-03-05', perAdult: 110 }, { depart: '2027-02-20', return: '2027-03-06', perAdult: 120 }];
+  const days = mod.pairsFor(w, ws, [], 2).map(([a]) => a);
+  assert.deepEqual([days.includes('2027-02-18'), days.includes('2027-02-20')], [true, true]);
+  assert.equal(days.filter((d) => d === '2027-02-18').length, 1);
+  const short = mod.pairsFor(w, [{ depart: '2027-02-14', return: '2027-02-27', perAdult: 90 }], []);
+  assert.ok(short.some(([a, b]) => a === '2027-02-14' && b === '2027-02-27'));
+});

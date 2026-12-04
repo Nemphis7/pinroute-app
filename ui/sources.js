@@ -131,8 +131,12 @@ function datePairs(dr, windows, deals, cap = 11) {
   const lens = [...new Set([dr.maxNights, dr.minNights, Math.round((dr.minNights + dr.maxNights) / 2)])];   // every length is tried in turn; one that runs past the last day gives way to a shorter one
   const lastDay = Math.max(0, diffDays(dr.from, addDays(dr.until, -dr.minNights))), days = Math.min(cap, lastDay + 1);
   for (let i = 0; i < days; i++) { const a = addDays(dr.from, days === 1 ? 0 : Math.round((lastDay * i) / (days - 1))); const room = diffDays(a, dr.until), len = lens.slice(i % lens.length).concat(lens).find((n) => n <= room) ?? dr.minNights; add(a, addDays(a, len)); }
-  for (const w of (windows || []).slice().sort((a, b) => a.perAdult - b.perAdult).slice(0, 2)) add(w.depart, w.return);
-  for (const x of (deals || []).slice().sort((a, b) => dealPPeur(a) - dealPPeur(b)).slice(0, 2)) add(x.depart, x.return);
+  // the cheapest windows and fares come next, but one that leaves on a day already in the list adds nothing the price
+  // calendar needs: the next cheapest takes its place (unless the spread already has every possible day)
+  const every = days === lastDay + 1;
+  const next = (list, by) => { let n = 0; for (const x of list.slice().sort(by)) { if (n >= 2) break; if (every || !out.some(([a]) => a === x.depart)) { const before = out.length; add(x.depart, x.return); if (out.length > before) n++; } } };
+  next(windows || [], (a, b) => a.perAdult - b.perAdult);
+  next(deals || [], (a, b) => dealPPeur(a) - dealPPeur(b));
   return out;
 }
 // The departure range cut into up to four pieces, so a search that returns only its cheapest few fares still gives some from every part
