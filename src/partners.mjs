@@ -1,6 +1,6 @@
 // Every booking programme Got a Plan can earn from, in one place. Each is built in from the start, so once a programme
 // accepts Got a Plan, switching it on is one line in Railway and no code change:
-//   PARTNER_LINKS=viator,tripadvisor,agoda,expedia,hotelscom,12go,omio
+//   PARTNER_LINKS=viator,tripadvisor,expedia,hotelscom,12go,omio
 // (the older TOUR_PARTNER_LINKS and TRANSPORT_PARTNER_LINKS still work and are read the same way.)
 // All of them need TRAVELPAYOUTS_MARKER, TRAVELPAYOUTS_TOKEN and TRAVELPAYOUTS_TRS: the Links API turns a plain search
 // into a partner link, and only for a programme the Travelpayouts project is connected to.
@@ -10,20 +10,18 @@ import * as tp from './providers/travelpayouts.mjs';
 
 export const PROGRAMMES = {
   tripcom: { name: 'Trip.com', kinds: ['flight'], on: true },                // connected: its flight links already work
-  'tripcom-hotels': { name: 'Trip.com', kinds: ['hotel'] },                  // switched on by name once its hotel search link is checked
   getyourguide: { name: 'GetYourGuide', kinds: ['tour'], on: true },
   klook: { name: 'Klook', kinds: ['tour'], on: true },
   airalo: { name: 'Airalo', kinds: ['esim'], on: true },                     // Airalo and Saily made links on 4 Dec 2026
   saily: { name: 'Saily', kinds: ['esim'], on: true },
   viator: { name: 'Viator', kinds: ['tour'] },
   tripadvisor: { name: 'Tripadvisor', kinds: ['tour'] },                     // Tripadvisor Experiences
-  agoda: { name: 'Agoda', kinds: ['hotel'] },
   expedia: { name: 'Expedia', kinds: ['hotel'] },
   hotelscom: { name: 'Hotels.com', kinds: ['hotel'] },
   '12go': { name: '12Go', kinds: ['ground'] },
   omio: { name: 'Omio', kinds: ['ground'] },
 };
-const ALIASES = { 'tripcom-hotel': 'tripcom-hotels', 'trip.com-hotels': 'tripcom-hotels', 'trip.com': 'tripcom', 'hotels.com': 'hotelscom', 'tripadvisor-experiences': 'tripadvisor' };
+const ALIASES = { 'trip.com': 'tripcom', 'hotels.com': 'hotelscom', 'tripadvisor-experiences': 'tripadvisor' };
 
 // The programmes whose links are partner links on this server: those built in as connected, and the ones named in env
 export function active(env = process.env) {
@@ -34,15 +32,16 @@ export function active(env = process.env) {
 export const isOn = (id, env = process.env) => active(env).has(id);
 export const withKind = (kind, env = process.env) => Object.keys(PROGRAMMES).filter((k) => PROGRAMMES[k].kinds.includes(kind) && active(env).has(k));
 
+// Trip.com and Agoda hotel searches are not built: both need the site's own city ID for the place (checked on a phone, 4 Dec 2026:
+// a text destination left the search empty), and Got a Plan has no list of them.
 // ---- hotels: besides Booking.com, a search on each other programme that is on, for the stop's own place and dates.
 // At most MAX_ALSO are shown for a stop, so many partners never mean many buttons.
 export const MAX_ALSO = 2;
 const q = (o) => new URLSearchParams(o).toString();
 const HOTEL_SEARCH = {
-  'tripcom-hotels': ({ place, checkin, checkout, adults, children, rooms }) => `https://www.trip.com/hotels/list?${q({ searchWord: place, checkin, checkout, adult: adults, children, crn: rooms })}`,
-  agoda: ({ place, checkin, checkout, adults, children, rooms }) => `https://www.agoda.com/search?${q({ textToSearch: place, checkIn: checkin, checkOut: checkout, rooms, adults, children })}`,
-  expedia: ({ place, checkin, checkout, adults, rooms }) => `https://www.expedia.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,
-  hotelscom: ({ place, checkin, checkout, adults, rooms }) => `https://www.hotels.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,
+  expedia: ({ place, checkin, checkout, adults, rooms }) => `https://www.expedia.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,   // checked on a phone, 4 Dec 2026: Lisbon, dates and guests carried
+  // startDate/endDate lost the dates on Hotels.com (checked 4 Dec 2026); d1/d2 are its own date parameters, to be checked
+  hotelscom: ({ place, checkin, checkout, adults, rooms }) => `https://www.hotels.com/Hotel-Search?${q({ destination: place, d1: checkin, d2: checkout, startDate: checkin, endDate: checkout, adults, rooms })}`,
 };
 // stays: [{ place, checkin, checkout }], party: { adults, children (ages), rooms } → one list per stay of { site, url }
 export async function hotelAlternatives(stays, party, env = process.env, ctx = {}) {
