@@ -106,6 +106,13 @@ test('Flights: one Find flights button prices every country, the best deal leads
 test('Flights: every fare is a card, cheapest first, each with a Book button, and Stops narrows them to direct or one change', { skip }, async () => {
   const card = frame().locator('.results');
   assert.match(await card.locator('.res-head h3').textContent(), /^\d+ fares? from \d+ sites?$/);
+  // by default the step shows less: Refine is closed, the calendar and the fares stay in view
+  assert.equal(await frame().locator('.sorter').count(), 0, 'Stops and Sort sit inside Refine');
+  assert.equal(await frame().locator('.pcal').first().isVisible(), true);
+  assert.equal(await frame().locator('.fare-card').first().isVisible(), true);
+  assert.equal(await frame().locator('.foot', { hasText: /Ratings compare/ }).count(), 0, 'no rating-formula footnote');
+  await frame().locator('.refine-btn').click();
+  await frame().locator('#refine').waitFor();
   await frame().locator('.sorter[aria-label="Sort"]').getByRole('button', { name: 'Price' }).click();
   assert.equal(await card.locator('.fare-card .fc-place').count() > 0, true, 'every country in one list, each card says its country');
   const cards = card.locator('.fare-cards').first().locator('.fare-card:not(.outside)');
@@ -135,6 +142,7 @@ test('fares Claude saves show up on the Flights step', { skip }, async () => {
 });
 
 test('Flights: the traveller taps the sites to search, Claude searches them, the sites compared side by side', { skip }, async () => {
+  if (!(await frame().locator('#refine').count())) await frame().locator('.refine-btn').click();
   const chips = frame().locator('.site-chip');
   assert.deepEqual((await frame().locator('.site-chip .site-txt b').allTextContents()), ['Got a Plan', 'Kiwi.com', 'Expedia', 'eDreams', 'lastminute.com']);
   assert.equal(await frame().locator('.site-chip.on').count(), 1, 'Got a Plan\'s own search to start with');
@@ -173,8 +181,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await frame().locator('.sprog', { hasText: '1 of 2 sites done' }).waitFor({ timeout: 20000 });
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'not_connected' }] } });
+  await frame().locator('.way', { hasText: 'Connect eDreams' }).waitFor({ timeout: 20000 });
+  await frame().locator('.way', { hasText: 'Connect eDreams' }).click();
   await frame().locator('.connect', { hasText: 'eDreams isn\'t connected in your Claude yet' }).waitFor({ timeout: 20000 });
-  assert.match(await frame().locator('.connect ol').textContent(), /Settings → Connectors/);
+  assert.match(await frame().locator('.connect ol').textContent(), /Customize → Connectors/);
   assert.equal(await frame().locator('.site-chip.miss').textContent().then((t) => /eDreams.*Not connected/.test(t)), true);
   await frame().locator('.res-head .busy').waitFor({ state: 'detached', timeout: 20000 });
 

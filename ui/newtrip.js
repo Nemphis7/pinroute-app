@@ -4,7 +4,7 @@
 //   I know where: Country → Best time (weather and fares by month) → Flights
 // Both end with "Plan <country> with this flight", which creates the trip from the fare. Fares come from Got a Plan's
 // own search, behind one Find flights button: recent Aviasales prices and live airline fares.
-import { ArrowLeft, ArrowRight, MessageSquare, Plane, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
+import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
@@ -20,7 +20,7 @@ import { scene, kindOfTags } from './scene.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
 import { priceCalendar } from './pricecal.js';
-import { sitePicker, siteCompare, sitesMessage, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
+import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
 // A country's postcard, from what it is known for
@@ -456,14 +456,14 @@ function flightsStep() {
   const scanning = rows.some((x) => N.scan[x.d.id] === 'loading');
   return [
     head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
-    noFlightLine(rows),
     searchCard(rows, scanning),
+    flightWays(rows),
     top ? bestBanner(top) : null,
     rows.length ? results(rows, scanning)
       : h('div', { class: 'empty' }, h('p', { text: 'No countries to compare yet.' }), h('button', { onclick: () => goStep(d.way === 'where' ? 'country' : 'where') }, 'Choose countries')),
     ownLine(),
     ownPanel('new', ownTrip),
-    h('p', { class: 'small foot', text: `Ratings compare the price per person with a rough guide for the distance, about €120 plus 7 cents a km for a return economy ticket. They point out unusual prices; they are not a forecast. Fares change quickly${N.flights.recent ? '; recent prices are what Aviasales travellers found in the last days, so check them before booking' : ''}.` }),
+    N.flights.recent ? h('p', { class: 'small foot', text: 'Recent prices are what Aviasales travellers found in the last days, so check them before booking.' }) : null,
     N.flights.partnerLinks ? commissionNote() : null,
     stepNav([d.way === 'where' ? 'Best time' : 'Where', () => goStep(d.way === 'where' ? 'season' : 'where')], null),
   ];
@@ -494,9 +494,16 @@ function searchCard(rows, scanning) {
       row('From', fromField('f', { inline: true }), null, 'fs-from'),
       row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where')]),
       row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
-    sitePicker(d, { toggle: toggleSite, busy }),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
-      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : `Find flights${n > 1 ? ` on ${n} sites` : ''}`));
+      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : `Find flights on ${n > 1 ? `${n} sites` : siteById(pickedSites(d)[0])?.name || 'one site'}`));
+}
+
+// Refine opens the site chips, Stops, Sort and the site comparison; it grows from its button on the first draw only
+function toggleRefine() {
+  N.refine = !N.refine;
+  N.refineFresh = N.refine;
+  render();
+  N.refineFresh = false;
 }
 
 // Every fare in one list. Country chips and the cheapest-on-each-site rows narrow it; Stops and Sort apply to all.
@@ -524,23 +531,28 @@ function results(rows, scanning) {
   const searching = scanning || waiting.sites;
   const empty = rows.filter((r) => !r.list.length).map((r) => r.d.name);
   const best = (r) => r.list.filter((x) => x.fits)[0] || r.list[0];
+  const refines = (N.stops != null ? 1 : 0) + (N.sort !== 'deal' ? 1 : 0) + (N.site ? 1 : 0) + pickedSites(N.d).filter((id) => !defaultSites().includes(id)).length;
 
   return h('section', { class: 'results', 'aria-label': 'Fares found' },
     h('header', { class: 'res-head' },
       h('h3', { text: list.length ? `${plural(list.length, 'fare')}${sites.size ? ` from ${plural(sites.size, 'site')}` : ''}` : 'Fares' }),
       waiting.sites && N.sitesRun?.wanted.length > 1 ? siteProgress() : null,
-      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}. ${CHAT_NOTE}` : 'Checking fares' }) : null),
+      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}. ${CHAT_NOTE}` : 'Checking fares' }) : null,
+      h('button', { class: 'ghost refine-btn', type: 'button', 'aria-expanded': String(!!N.refine), 'aria-controls': 'refine', onclick: toggleRefine }, icon(SlidersHorizontal), refines ? `Refine · ${refines}` : 'Refine')),
+    siteIssues(N.d),
+    N.refine ? h('div', { class: `refine${N.refineFresh ? ' opening' : ''}`, id: 'refine' },
+      sitePicker(N.d, { toggle: toggleSite, busy: searching }),
+      h('div', { class: 'res-tools' },
+        h('div', { class: 'sorter', role: 'group', 'aria-label': 'Changes' }, h('span', { class: 'small', text: 'Stops' }),
+          [[null, 'Any'], [1, 'Max 1'], [0, 'Direct']].map(([k, l]) => h('button', { 'aria-pressed': String(N.stops === k), onclick: () => { N.stops = k; N.pick = {}; render(); } }, l))),
+        h('div', { class: 'sorter', role: 'group', 'aria-label': 'Sort' }, h('span', { class: 'small', text: 'Sort' }),
+          [['deal', 'Deal'], ['price', 'Price'], ['weather', 'Weather']].map(([k, l]) => h('button', { 'aria-pressed': String(N.sort === k), onclick: () => { N.sort = k; render(); } }, l)))),
+      siteCompare(dated.map(({ x, r }) => ({ ...x, place: r.d.name })), { active: N.site, currency: draftCurrency(N.d, home()?.country), pick: (k) => { N.site = N.site === k ? null : k; render(); } })) : null,
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
-    h('div', { class: 'res-tools' },
-      h('div', { class: 'sorter', role: 'group', 'aria-label': 'Changes' }, h('span', { class: 'small', text: 'Stops' }),
-        [[null, 'Any'], [1, 'Max 1'], [0, 'Direct']].map(([k, l]) => h('button', { 'aria-pressed': String(N.stops === k), onclick: () => { N.stops = k; N.pick = {}; render(); } }, l))),
-      h('div', { class: 'sorter', role: 'group', 'aria-label': 'Sort' }, h('span', { class: 'small', text: 'Sort' }),
-        [['deal', 'Deal'], ['price', 'Price'], ['weather', 'Weather']].map(([k, l]) => h('button', { 'aria-pressed': String(N.sort === k), onclick: () => { N.sort = k; render(); } }, l)))),
     priceCalendar({ fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
       onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
-    siteCompare(dated.map(({ x, r }) => ({ ...x, place: r.d.name })), { active: N.site, currency: draftCurrency(N.d, home()?.country), pick: (k) => { N.site = N.site === k ? null : k; render(); } }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
       : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? 'The fares appear here as each site answers.' : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? ': search them on every site above' : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),
@@ -740,12 +752,29 @@ async function findOwn(ids) {
 // filled in, and the trip starts from them with add_booked_flight: no search, both flights booked, planned around their times.
 // The whole step is optional: driving, or a train, or the way there is sorted already. The trip starts without a flight
 // or a departure airport; its map and route steps work the same.
-const noFlightLine = (rows) => {
-  const only = rows.find((r) => r.d.id === N.only) || (rows.length === 1 ? rows[0] : null) || (N.d.country ? rows.find((r) => r.d.id === N.d.country) : null);
-  return h('p', { class: 'small own-line no-flight' }, 'No flight needed? ',
-    only ? h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)
-      : h('span', { text: 'Pick one country below to plan it without flights.' }));
-};
+// The one country the traveller has chosen: the one picked in the chips, the only one, or the one they came in with
+const onlyCountry = (rows) => rows.find((r) => r.d.id === N.only) || (rows.length === 1 ? rows[0] : null) || (N.d.country ? rows.find((r) => r.d.id === N.d.country) : null);
+const kidsFor = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
+
+// Three ways forward while there are no fares, so nobody is stuck: Trip.com, the trip without flights, or connecting a
+// flight site in Claude. Equal weight; it goes once fares are in.
+function flightWays(rows) {
+  const status = N.d.siteStatus || {};
+  const missing = pickedSites(N.d).find((id) => status[id]?.status === 'not_connected');
+  if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
+  const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
+  const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
+  const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
+  const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : 'Compare and book there';
+  const way = (ic, label, sub, props) => h('button', { class: 'way', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));
+  return h('section', { class: 'ways', 'aria-label': 'Ways forward' },
+    h('p', { class: 'ways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
+    h('div', { class: 'ways-grid' },
+      way(ExternalLink, 'See flights on Trip.com', trip, { disabled: trip !== 'Compare and book there', onclick: () => openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) }) }),
+      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => startWithout(only.d) }),
+      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; render(); } })),
+    N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
+}
 async function startWithout(c) {
   const r = await go('start_trip_without_flights', { country: c.id });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
@@ -789,7 +818,7 @@ function countryGroups() {
   const groups = REGIONS.filter((r) => list.some((d) => d.region === r)).map((r) => h('section', { class: 'region' }, h('h3', { text: r }),
     h('div', { class: 'picks-grid' }, list.filter((d) => d.region === r).map((d) => h('button', { class: 'dp', 'aria-pressed': String(N.d.country === d.id), onclick: () => pickCountry(d.id) },
       h('b', { text: d.name }), h('span', { class: 'small', text: `Best ${bestMonthsText(d)}` }))))));
-  return groups.length ? groups : [h('p', { class: 'meta', text: 'No country matches. Got a Plan has weather and prices for 121 countries so far.' })];
+  return groups.length ? groups : [h('p', { class: 'meta', text: `No country matches. Got a Plan has weather and prices for ${DESTS.length} countries so far.` })];
 }
 const pickCountry = (id) => save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
 
