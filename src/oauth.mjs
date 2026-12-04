@@ -9,7 +9,7 @@
 // nothing could be saved to an account, so sign-in works as before. ANONYMOUS_START=off turns it off.
 // Tokens issued before (WorkOS JWTs) keep working: server.mjs checks both kinds.
 import { createHash, randomBytes } from 'node:crypto';
-import { count } from './stats.mjs';
+import { count, countHealth } from './stats.mjs';
 import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidTargetError, TemporarilyUnavailableError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import * as store from './store.mjs';
 
@@ -72,8 +72,8 @@ function newLimiter(cfg, now = () => Date.now()) {
     const t = now(), hour = 3600_000;
     for (const [k, list] of byAddress) if (list.at(-1) < t - hour) byAddress.delete(k);
     const list = (byAddress.get(ip) || []).filter((x) => x > t - hour);
-    if (list.length >= cfg.newPerAddressHour) return 'Too many new Got a Plan connections from this network. Try again in an hour.';
-    if (store.countIdentitiesSince(new Date(t - 86400_000).toISOString()) >= cfg.newPerDay) return 'Got a Plan is taking no new connections for a few hours. Try again later.';
+    if (list.length >= cfg.newPerAddressHour) { countHealth('x_turned_away'); return 'Too many new Got a Plan connections from this network. Try again in an hour.'; }
+    if (store.countIdentitiesSince(new Date(t - 86400_000).toISOString()) >= cfg.newPerDay) { countHealth('x_turned_away'); return 'Got a Plan is taking no new connections for a few hours. Try again later.'; }
     byAddress.set(ip, [...list, t]);
     return null;
   };

@@ -2,7 +2,7 @@
 // Every row belongs to an owner: the signed-in person's id, or "local" while sign-in is off (one person, or Claude
 // Desktop on your own computer). Callers always pass the owner, so one person never reads another's rows.
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { repairStop } from './geo.mjs';
@@ -27,6 +27,7 @@ function open() {
     CREATE TABLE IF NOT EXISTS picks (owner TEXT NOT NULL, place TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, place));
     CREATE TABLE IF NOT EXISTS usage (owner TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (owner, day, kind));
     CREATE TABLE IF NOT EXISTS funnel (week TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (week, step));
+    CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS drafts (owner TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS answers (owner TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, key));
     CREATE TABLE IF NOT EXISTS shared (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
@@ -205,6 +206,13 @@ export function funnelWeeks(limit = 12) {
 export function funnelTotals() {
   return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel GROUP BY step').all().map((r) => [r.step, r.n]));
 }
+
+// ---- small facts about the server itself (last backup outcome): a key and a text, never about a person
+export function getMeta(key) { return open().prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null; }
+export function setMeta(key, value) {
+  open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
+}
+export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 
 // ---- daily counters, for limits such as flight searches per person
 export function bumpUsage(owner, kind, day = new Date().toISOString().slice(0, 10)) {
