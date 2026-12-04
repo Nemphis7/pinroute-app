@@ -33,11 +33,12 @@ test('nothing is on without a partner ID; with one, the connected programmes are
 test('hotel_link adds at most two "also" links per stop, as partner links, in list order', async () => {
   const r = await call('hotel_link', { trip_id: trip.trip.id, stop: 1 });
   const [stay] = r.structuredContent.stays;
+  const [stayCheckin, stayCheckout] = [stay.checkin, stay.checkout];
   assert.deepEqual(stay.also.map((a) => a.site), ['Expedia', 'Hotels.com']);
   assert.ok(stay.also.every((a) => a.url.startsWith('https://aviasales.tp.st/')));
   const sent = fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links.map((l) => l.url);
   assert.ok(sent.some((u) => u.startsWith('https://www.expedia.com/Hotel-Search?') && u.includes('destination=Khao+Sok%2C+Thailand')));
-  assert.ok(sent.some((u) => u.startsWith('https://www.hotels.com/Hotel-Search?') && u.includes('d1=') && u.includes('d2=') && u.includes('adults=2')));
+  assert.ok(sent.some((u) => u.startsWith('https://www.hotels.com/Hotel-Search?') && u.includes(`d1=${stayCheckin}`) && u.includes(`d2=${stayCheckout}`) && u.includes('adults=2')));
 });
 
 test('with only the built-in programmes, hotel stops get no extra links until one is named; with no partner ID, nothing', async () => {
