@@ -10,7 +10,7 @@ import { flightProvider, ownSearchOn, amadeusOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
-import { PROGRAMMES } from './partners.mjs';
+import { PROGRAMMES, withKind } from './partners.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
@@ -100,13 +100,15 @@ function partners(env) {
     ...(env.TRAVELPAYOUTS_MARKER ? ['GetYourGuide', 'Klook'] : []),
     ...(env.TRAVELPAYOUTS_MARKER && tourPartners(env).has('viator') ? ['Viator'] : []),
     ...(env.TRAVELPAYOUTS_MARKER && tourPartners(env).has('tripadvisor') ? ['Tripadvisor Experiences'] : []),
-    ...['agoda', 'expedia', 'hotelscom'].filter((k) => tourPartners(env).has(k)).map((k) => PROGRAMMES[k].name),
+    ...withKind('hotel', env).map((k) => PROGRAMMES[k].name),
     ...(env.TRAVELPAYOUTS_MARKER ? ['Airalo', 'Saily'] : []),
     ...(bookingLinksOn(env) ? ['Booking.com'] : []),
     ...(tracked.has('12go') ? ['12Go'] : []),
     ...(tracked.has('omio') ? ['Omio'] : []),
   ];
 }
+const hotelAlso = (env) => withKind('hotel', env).length > 0;
+const hotelAlsoNames = (env) => withKind('hotel', env).map((k) => PROGRAMMES[k].name);
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] || '');
 
 // Until OPERATOR_NAME and SUPPORT_EMAIL are set, bracketed placeholders show where they go
@@ -161,7 +163,7 @@ ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
 <h2>Hotels</h2>
-<p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}</p>
+<p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
 <h2>What Got a Plan can do</h2>
 <div class="table"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
 ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
@@ -201,7 +203,7 @@ ${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, i
 <li><b>OpenFreeMap</b> serves the map's tiles, fonts and symbols straight to your browser (tiles.openfreemap.org), so it sees your IP address and which map areas you look at, but no account id and nothing else from Got a Plan. Its own privacy policy applies to that.</li>
 <li><b>Railway</b> hosts the Got a Plan server and its database in ${esc(region)}.</li>
 ${amadeusOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
-${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, or a tour's name and place), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
+${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, a hotel search's place, dates and guests, a tour's name and place, or a country for an eSIM), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
 </ul>
@@ -214,7 +216,7 @@ ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b
 }
 
 export function termsPage(env = process.env) {
-  const updated = env.TERMS_UPDATED || '29 November 2026';
+  const updated = env.TERMS_UPDATED || '4 December 2026';
   const paid = partners(env);
   return page('Got a Plan terms of use', `
 <p class="muted">Last updated ${esc(updated)}.</p>

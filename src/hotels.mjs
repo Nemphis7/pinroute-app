@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
-import { hotelAlternatives, active } from './partners.mjs';
+import { hotelAlternatives, withKind } from './partners.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -24,7 +24,7 @@ const template = (env) => {
   return /^https:\/\/[^\s]+$/.test(t) && t.includes('{url}') ? t : null;
 };
 // Other hotel programmes that are switched on (Trip.com, Agoda...), for the "Also on" links of a stop
-export const alsoOn = (env = process.env) => [...active(env)].some((k) => ['tripcom', 'agoda', 'expedia', 'hotelscom'].includes(k));
+export const alsoOn = (env = process.env) => withKind('hotel', env).length > 0;
 export const linksOn = (env = process.env) => !!(template(env) || /^\d+$/.test(String(env.BOOKING_AID || '').trim()));
 
 // Where a stop is, in words Booking.com's search understands: "Khao Sok, Thailand", "Hoi An, Vietnam"
@@ -155,7 +155,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
 
   server.registerTool('hotel_link', {
     title: 'Hotel link on Booking.com',
-    description: `Makes a link to a Booking.com search for hotels at a place and dates, where the traveller can compare and book. Give trip_id to get one link per stop of a saved trip, with each stop's check-in and check-out dates; add stop for one stop only. Or give place, checkin and checkout.${commission}`,
+    description: `Makes a link to a Booking.com search for hotels at a place and dates, where the traveller can compare and book. Give trip_id to get one link per stop of a saved trip, with each stop's check-in and check-out dates; add stop for one stop only. Or give place, checkin and checkout.${commission}${alsoNote}`,
     inputSchema: {
       trip_id: z.string().max(40).optional(),
       stop: z.number().int().min(0).max(19).optional().describe('Position of the stop, 0 for the first'),

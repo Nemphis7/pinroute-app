@@ -32,16 +32,18 @@ test('nothing is on without a partner ID; with one, the connected programmes are
 test('hotel_link adds at most two "also" links per stop, as partner links, in list order', async () => {
   const r = await call('hotel_link', { trip_id: trip.trip.id, stop: 1 });
   const [stay] = r.structuredContent.stays;
-  assert.deepEqual(stay.also.map((a) => a.site), ['Trip.com', 'Agoda']);
+  assert.deepEqual(stay.also.map((a) => a.site), ['Agoda', 'Expedia']);
   assert.ok(stay.also.every((a) => a.url.startsWith('https://aviasales.tp.st/')));
   const sent = fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links.map((l) => l.url);
-  assert.ok(sent.some((u) => u.startsWith('https://www.trip.com/hotels/list?') && u.includes('searchWord=Khao+Sok%2C+Thailand')));
-  assert.ok(sent.some((u) => u.startsWith('https://www.agoda.com/search?') && u.includes('adults=2')));
+  assert.ok(sent.some((u) => u.startsWith('https://www.expedia.com/Hotel-Search?') && u.includes('destination=Khao+Sok%2C+Thailand')));
+  assert.ok(sent.some((u) => u.startsWith('https://www.agoda.com/search?') && u.includes('adults=2') && u.includes('children=0')));
 });
 
-test('with only the built-in programmes, hotel stops get Trip.com and nothing else; with no partner ID, nothing', async () => {
+test('with only the built-in programmes, hotel stops get no extra links until one is named; with no partner ID, nothing', async () => {
   const [a] = await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, { ...BASE(fake.url) });
-  assert.deepEqual(a.map((x) => x.site), ['Trip.com']);
+  assert.deepEqual(a, []);
+  const [t] = await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, { ...BASE(fake.url), PARTNER_LINKS: 'tripcom-hotels' });
+  assert.deepEqual(t.map((x) => x.site), ['Trip.com']);
   const [b] = await partners.hotelAlternatives([{ place: 'Hoi An', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, {});
   assert.deepEqual(b, []);
 });
@@ -60,6 +62,8 @@ test('an eSIM is offered only outside the traveller\'s own roaming area', () => 
   assert.equal(partners.needsEsim('Thailand', 'Thailand'), false);
   assert.equal(partners.needsEsim('United States', 'Mexico'), true);
   assert.equal(partners.needsEsim(null, 'Japan'), false, 'no home known, no assumption');
+  assert.equal(partners.needsEsim('germany', 'Germany'), false, 'spelling case does not matter');
+  assert.equal(partners.needsEsim('france', 'Spain'), false);
 });
 
 test('find_esim: a trip from Frankfurt to Thailand gets Airalo and Saily once; a trip with no home airport asks for one', async () => {
@@ -81,5 +85,13 @@ test('find_esim: a trip from Frankfurt to Thailand gets Airalo and Saily once; a
 
 test('the planner view tells the UI whether to look for extras', async () => {
   assert.equal(trip.hotels.also, true);
-  assert.deepEqual([trip.esim.on, trip.esim.home], [true, 'Germany']);
+  assert.deepEqual([trip.esim.on, trip.esim.home, trip.esim.needed], [true, 'Germany', ['Thailand']]);
+});
+
+test('Tripadvisor Experiences joins the tour links only when named; the eSIM tool exists only with a partner set up', async () => {
+  const acts = await import('../src/providers/activities.mjs');
+  const sitesOf = async (extra) => (await acts.withBookingLinks([], 'Hoi An', { env: { ...BASE(fake.url), ...extra }, log: () => {} })).more.map((l) => l.site);
+  assert.deepEqual(await sitesOf({}), ['GetYourGuide', 'Klook']);
+  assert.deepEqual(await sitesOf({ PARTNER_LINKS: 'tripadvisor' }), ['GetYourGuide', 'Klook', 'Tripadvisor']);
+  assert.ok((await client.listTools()).tools.some((t) => t.name === 'find_esim'));
 });

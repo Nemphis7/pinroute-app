@@ -888,18 +888,18 @@ function celebrate(what, after) {
 // Where to sleep: the stop's nights as a Booking.com search, the hotel picked (from any hotel search) and whether it's booked
 // A mobile data plan for a country outside the traveller's roaming area: on the first stop there, once the trip is known to leave it
 function esimBlock(x) {
-  if (!V.esim?.on || !V.esim.home) return null;
+  if (!V.esim?.on || !V.esim.home || !V.esim.needed?.length) return null;
   const ek = `${V.trip.id}|${V.stops.map((y) => y.place).join('>')}|${V.esim.home}`, e = esim[ek];
   if (!e) {
     esim[ek] = { offers: [] };
-    app.callServerTool({ name: 'find_esim', arguments: { trip_id: V.trip.id } }).then((r) => { esim[ek] = { offers: r.structuredContent?.offers || [] }; if (esim[ek].offers.length) render(); }).catch(() => {});
+    app.callServerTool({ name: 'find_esim', arguments: { trip_id: V.trip.id } }).then((r) => { if (r.isError) { delete esim[ek]; return; } esim[ek] = { offers: r.structuredContent?.offers || [] }; if (esim[ek].offers.length) render(); }).catch(() => { delete esim[ek]; });
     return null;
   }
   const o = e.offers.find((y) => y.first_stop === x.index);
   if (!o) return null;
   return h('section', { class: 'block esim' },
     h('div', { class: 'block-head' }, h('h3', { text: `Mobile data in ${o.country}` }), h('span', { class: 'small', text: 'An eSIM works on arrival, without roaming fees' })),
-    h('div', { class: 'acts' }, o.links.map((l, i) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), `${l.site} eSIM`))),
+    h('div', { class: 'acts' }, o.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), `${l.site} eSIM`))),
     adNote(o.links.map((l) => l.site).join(' and ')));
 }
 const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
@@ -911,13 +911,14 @@ function stayState(st) {
 }
 // Besides Booking.com, the other hotel programmes that are on: asked once per stay and its dates, shown as small links
 function loadAlso(st) {
-  const k = `${st.key}|${V.trip.id}`;
-  if (!V.hotels?.also || alsoHotels[k]) return alsoHotels[k]?.list || [];
+  const k = `${st.key}|${V.trip.id}|${V.trip.adults}|${(V.trip.children || []).join(',')}|${V.trip.rooms || 1}`;
+  if (!V.hotels?.also || st.chosen || alsoHotels[k]) return st.chosen ? [] : alsoHotels[k]?.list || [];
   alsoHotels[k] = { list: [] };
   app.callServerTool({ name: 'hotel_link', arguments: { trip_id: V.trip.id, stop: st.stop } }).then((r) => {
+    if (r.isError) { delete alsoHotels[k]; return; }
     alsoHotels[k] = { list: r.structuredContent?.stays?.find((y) => y.key === st.key)?.also || [] };
     if (alsoHotels[k].list.length) render();
-  }).catch(() => {});
+  }).catch(() => { delete alsoHotels[k]; });
   return [];
 }
 function hotelBlock(x) {
@@ -950,7 +951,7 @@ function hotelBlock(x) {
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
-    V.hotels?.partnerLinks || also.length ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...also.map((l) => l.site)].filter(Boolean).join(', ')) : null);
+    V.hotels?.partnerLinks || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [] : also.map((l) => l.site))].filter(Boolean).join(', ')) : null);
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there

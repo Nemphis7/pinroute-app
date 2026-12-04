@@ -9,7 +9,8 @@
 import * as tp from './providers/travelpayouts.mjs';
 
 export const PROGRAMMES = {
-  tripcom: { name: 'Trip.com', kinds: ['flight', 'hotel'], on: true },       // connected: its flight links already work
+  tripcom: { name: 'Trip.com', kinds: ['flight'], on: true },                // connected: its flight links already work
+  'tripcom-hotels': { name: 'Trip.com', kinds: ['hotel'] },                  // switched on by name once its hotel search link is checked
   getyourguide: { name: 'GetYourGuide', kinds: ['tour'], on: true },
   klook: { name: 'Klook', kinds: ['tour'], on: true },
   airalo: { name: 'Airalo', kinds: ['esim'], on: true },                     // Airalo and Saily made links on 4 Dec 2026
@@ -22,7 +23,7 @@ export const PROGRAMMES = {
   '12go': { name: '12Go', kinds: ['ground'] },
   omio: { name: 'Omio', kinds: ['ground'] },
 };
-const ALIASES = { 'trip.com': 'tripcom', 'hotels.com': 'hotelscom', 'tripadvisor-experiences': 'tripadvisor' };
+const ALIASES = { 'tripcom-hotel': 'tripcom-hotels', 'trip.com-hotels': 'tripcom-hotels', 'trip.com': 'tripcom', 'hotels.com': 'hotelscom', 'tripadvisor-experiences': 'tripadvisor' };
 
 // The programmes whose links are partner links on this server: those built in as connected, and the ones named in env
 export function active(env = process.env) {
@@ -38,7 +39,7 @@ export const withKind = (kind, env = process.env) => Object.keys(PROGRAMMES).fil
 export const MAX_ALSO = 2;
 const q = (o) => new URLSearchParams(o).toString();
 const HOTEL_SEARCH = {
-  tripcom: ({ place, checkin, checkout, adults, children, rooms }) => `https://www.trip.com/hotels/list?${q({ searchWord: place, checkin, checkout, adult: adults, children, crn: rooms })}`,
+  'tripcom-hotels': ({ place, checkin, checkout, adults, children, rooms }) => `https://www.trip.com/hotels/list?${q({ searchWord: place, checkin, checkout, adult: adults, children, crn: rooms })}`,
   agoda: ({ place, checkin, checkout, adults, children, rooms }) => `https://www.agoda.com/search?${q({ textToSearch: place, checkIn: checkin, checkOut: checkout, rooms, adults, children })}`,
   expedia: ({ place, checkin, checkout, adults, rooms }) => `https://www.expedia.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,
   hotelscom: ({ place, checkin, checkout, adults, rooms }) => `https://www.hotels.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,
@@ -58,7 +59,9 @@ export async function hotelAlternatives(stays, party, env = process.env, ctx = {
 // home is the country of the airport their trip starts from; it is never assumed.
 const EU_EEA = new Set(['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czechia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland',
   'Italy', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Slovakia', 'Slovenia', 'Spain', 'Sweden']);
-export const needsEsim = (home, country) => !!home && !!country && home !== country && !(EU_EEA.has(home) && EU_EEA.has(country));
+const EU_LOW = new Set([...EU_EEA].map((c) => c.toLowerCase()));
+const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+export const needsEsim = (home, country) => !!home && !!country && !same(home, country) && !(EU_LOW.has(String(home).trim().toLowerCase()) && EU_LOW.has(String(country).trim().toLowerCase()));
 const slug = (c) => String(c).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 // Short names the sellers use for countries the airport data spells out
 const SELLER_NAME = { 'Korea, Republic of': 'south-korea', Korea: 'south-korea', 'Republic of Korea': 'south-korea', 'Viet Nam': 'vietnam', "Lao People's Democratic Republic": 'laos',
