@@ -1,11 +1,11 @@
 // Public pages, for travellers and for the Claude directory listing: /help (setup, example prompts, tools),
 // /privacy, /terms and /icon.svg. Who runs the server and how to reach them come from OPERATOR_NAME and SUPPORT_EMAIL,
 // never from code; until they are set the pages say so plainly.
+import { readFileSync } from 'node:fs';
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
-// Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
-import { readFileSync } from 'node:fs';
 const COUNTRY_COUNT = Object.keys(JSON.parse(readFileSync(new URL('./data/destinations.json', import.meta.url), 'utf8')).dests).length;
+// Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION } from './app.mjs';
 import { flightProvider, ownSearchOn, amadeusOn } from './providers/index.mjs';
@@ -146,9 +146,9 @@ export function addPage(env = process.env) {
 <p class="muted">It works in Claude on the web, in the desktop app and in the iOS and Android apps. Add it once on claude.ai and it shows up in the apps too.</p>
 <h2>What to know</h2>
 <ul>
-<li><b>It never books or takes payment.</b> It links to the airline's or booking site, where you book. Some of those links carry Got a Plan's partner ID, and are marked as such.</li>
+<li><b>It never books or takes payment.</b> It links to the airline's or booking site, where you book. ${partners(env).length ? " Some of those links carry Got a Plan's partner ID, and are marked as such." : ''}</li>
 <li><b>Plans cover ${COUNTRY_COUNT} countries</b>, from the days you are free or from a country you choose.</li>
-<li><b>Your data</b> is only the trips you save. Ask Claude to <i>delete my Got a Plan data</i> at any time. See the <a href="${esc(base)}/privacy">privacy policy</a>.</li>
+<li><b>Your data:</b> Got a Plan stores what you plan (trips, your new-trip draft and picks) under a random id, with no name or email. Ask Claude to <i>delete my Got a Plan data</i> at any time. See the <a href="${esc(base)}/privacy">privacy policy</a>.</li>
 </ul>
 <h2>Other assistants</h2>
 <p>Got a Plan is built for and tested in Claude. Assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
