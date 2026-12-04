@@ -279,7 +279,7 @@ function buildFromMusts(kept) {
 // A stop's first and last day, worked from the trip's start and the nights before it
 const whenOf = (x, i) => {
   const from = addDay(B.trip.start, B.stops.slice(0, i).reduce((n, y) => n + (y.nights || 0), 0));
-  return x.nights ? `${span(from, addDay(from, x.nights))} · ${nightsTxt(x.nights)}` : day(from);
+  return x.nights ? `${span(from, addDay(from, x.nights))} · ${nightsTxt(x.nights)}` : i === B.stops.length - 1 && i > 0 ? `Where the trip ends · ${day(from)}` : day(from);
 };
 const addDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 function stopRow(x, i) {

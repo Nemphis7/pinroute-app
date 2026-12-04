@@ -515,8 +515,11 @@ const keepStay = (st) => {
 };
 // One tap for everything that only needs to stay as it was on the new dates (rides, hotels, tours not marked booked);
 // flights need a new search and a booked tour needs the provider, so those stay in the list
+let batch = null;
 async function keepAll() {
-  for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break;
+  batch = [];
+  try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
+  finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
   if (!changes().length) celebrate('Every change is sorted', sel);
 }
 async function fixChange(c) {
@@ -1322,7 +1325,7 @@ async function save(name, args, told) {
     const r = await call(name, args);
     take(r);
     showError('');
-    if (told) await tell(told);
+    if (told) { if (batch) batch.push(told); else await tell(told); }
     return r;
   } catch (e) { showError(e.message || String(e)); return null; }
   finally { ui.busy = false; render(); }
