@@ -4,6 +4,8 @@
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
+import { timingSafeEqual } from 'node:crypto';
+import { statsPage } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
@@ -152,6 +154,15 @@ export function createApp(env = process.env) {
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
+  // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>
+  if (env.STATS_TOKEN && String(env.STATS_TOKEN).length >= 16) {
+    const want = Buffer.from(String(env.STATS_TOKEN));
+    app.get('/stats/:token', (req, res) => {
+      const got = Buffer.from(String(req.params.token));
+      if (got.length !== want.length || !timingSafeEqual(got, want)) return res.status(404).type('text').send('Not found');
+      res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(statsPage());
+    });
+  }
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
   app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
   app.get('/terms', (req, res) => res.type('html').send(termsPage(env)));

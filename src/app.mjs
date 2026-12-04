@@ -33,6 +33,7 @@ import { sendCode, checkCode } from './oauth.mjs';
 import { publicUrl } from './auth.mjs';
 import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
 import { needsEsim } from './partners.mjs';
+import { count } from './stats.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -77,6 +78,13 @@ export function tightNote(v) {
   if (!l) return '';
   const prev = v.stops[l.after];
   return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${l.date}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
+}
+
+// Flights of about an hour between two stops: with the rides to and from the airports, the ground way is often as quick
+export function shortNote(v) {
+  const l = v.legs.filter((x) => x.shortFlight && x.kind === 'flight' && !x.booked && !x.chosen);
+  if (!l.length) return '';
+  return ` Short flight${l.length > 1 ? 's' : ''}: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km, on ${x.date})`).join('; ')}. With the ride to and from each airport the train, bus or drive is often as quick: mention it, and if the traveller prefers it, set overland: true on that leg with save_transport_options.`;
 }
 
 // Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
@@ -217,6 +225,10 @@ const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${ba
 // person signed in with an account token from before
 export function buildServer({ owner = store.LOCAL, env = process.env, account = null } = {}) {
   const server = new McpServer({ name: 'pinroute', title: 'Got a Plan Trip Planner', version: VERSION, icons: serverIcons(env) }, { instructions: instructions(env) });
+  // Anonymous weekly counts of the journey's steps (stats.mjs): a tool that worked counts once, and nothing about who or what
+  const STEP_OF = { create_trip: 'trip_started', start_trip_from_flight: 'trip_started', start_trip_without_flights: 'trip_started', choose_route: 'route_chosen', search_flights: 'fares_shown', save_flight_deals: 'fares_shown' };
+  const register = server.registerTool.bind(server);
+  server.registerTool = (name, config, handler) => register(name, config, STEP_OF[name] ? async (...a) => { const r = await handler(...a); if (!r?.isError) count(STEP_OF[name]); return r; } : handler);
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
@@ -317,7 +329,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -517,6 +529,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
     return viewResult(store.putTrip(owner, { ...t, stops }), `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}`);
   }));
+
+  // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
+  server.registerTool('note_link_opened', {
+    title: 'Count a link opened',
+    description: 'For the planner itself: counts, anonymously, that a hotel, tour or booking link was opened. Nothing else is sent or kept.',
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'booking']) },
+    annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    _meta: { ui: { visibility: ['app'] } },
+  }, mine(async ({ kind }) => { count(`${kind}_link`); return { content: [text('Counted.')] }; }));
 
   // ---- building the route on the map: the places to tap, and the ones Claude suggests for the trip
   server.registerTool('route_map', {

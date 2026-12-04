@@ -9,6 +9,7 @@
 // nothing could be saved to an account, so sign-in works as before. ANONYMOUS_START=off turns it off.
 // Tokens issued before (WorkOS JWTs) keep working: server.mjs checks both kinds.
 import { createHash, randomBytes } from 'node:crypto';
+import { count } from './stats.mjs';
 import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, InvalidTargetError, TemporarilyUnavailableError } from '@modelcontextprotocol/sdk/server/auth/errors.js';
 import * as store from './store.mjs';
 
@@ -113,6 +114,7 @@ export function makeProvider(cfg) {
         if (no) throw new TemporarilyUnavailableError(no);
         device = randomBytes(32).toString('base64url');
         who = store.makeIdentity(hash(device));
+        count('connected');
       }
       const code = secret('prc_');
       store.putGrant(hash(code), 'code', client.client_id, who.id, { challenge: params.codeChallenge, redirectUri: params.redirectUri, scopes: params.scopes?.length ? params.scopes : ['openid'] }, Date.now() + CODE_TTL * 1000);

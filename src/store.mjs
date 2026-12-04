@@ -26,6 +26,7 @@ function open() {
     CREATE INDEX IF NOT EXISTS trips_by_owner ON trips (owner, updated);
     CREATE TABLE IF NOT EXISTS picks (owner TEXT NOT NULL, place TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, place));
     CREATE TABLE IF NOT EXISTS usage (owner TEXT NOT NULL, day TEXT NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (owner, day, kind));
+    CREATE TABLE IF NOT EXISTS funnel (week TEXT NOT NULL, step TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (week, step));
     CREATE TABLE IF NOT EXISTS drafts (owner TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS answers (owner TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, key));
     CREATE TABLE IF NOT EXISTS shared (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
@@ -190,6 +191,19 @@ export function getShared(key) {
 export function putShared(key, data) {
   open().prepare('INSERT INTO shared (key, data, updated) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data, updated = excluded.updated')
     .run(key, JSON.stringify(data), new Date().toISOString());
+}
+
+// ---- anonymous weekly counters of the journey's steps (see stats.mjs): a week and a step name, never an owner
+export function bumpFunnel(week, step) {
+  open().prepare('INSERT INTO funnel (week, step, n) VALUES (?, ?, 1) ON CONFLICT (week, step) DO UPDATE SET n = n + 1').run(week, step);
+}
+export function funnelWeeks(limit = 12) {
+  const weeks = open().prepare('SELECT DISTINCT week FROM funnel ORDER BY week DESC LIMIT ?').all(limit).map((r) => r.week);
+  const get = open().prepare('SELECT step, n FROM funnel WHERE week = ?');
+  return weeks.map((week) => ({ week, counts: Object.fromEntries(get.all(week).map((r) => [r.step, r.n])) }));
+}
+export function funnelTotals() {
+  return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel GROUP BY step').all().map((r) => [r.step, r.n]));
 }
 
 // ---- daily counters, for limits such as flight searches per person

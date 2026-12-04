@@ -37,7 +37,7 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
 // "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
 const ALIAS = {
-  marrakech: 'marrakesh', fez: 'fes', saigon: 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
+  marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
   rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
