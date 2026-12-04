@@ -25,6 +25,9 @@ export function schedule(trip) {
 // A train, ferry or drive into the last stop on the day the flight home leaves (that stop has no nights), more than an hour's
 // travel away is marked `tight`: the trip there takes the morning of the flight, so the planner and Claude say so.
 export const TIGHT_KM = 80;
+// A flight between two stops that is about an hour in the air: with the ride to and from each airport, the ground way
+// (train, bus, boat or drive) is often as quick, so Claude offers it too (see shortNote in app.mjs).
+export const SHORT_FLIGHT_KM = 300;
 // A flight from or to a stop far from its airport (Paracas uses Lima's, 230 km away) or one no road reaches: the ride
 // between the stop and the airport, on the day of the flight, so the planner and Claude don't hide it behind "Fly".
 export const ACCESS_KM = 60;
@@ -52,7 +55,7 @@ export function legs(trip) {
     // A hop the traveller moved to the ground (trip.modes, by hop): a long leg Got a Plan would fly, by train, ferry or road
     const mode = trip.modes?.[route] ? overlandMode(a, b, dist) : hopMode(a, b, dist);
     const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
-    const leg = { key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }),
+    const leg = { key: `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }), ...(mode === 'flight' && dist != null && dist < SHORT_FLIGHT_KM && !a.island && !b.island && overlandMode(a, b, dist) !== 'ferry' && { shortFlight: true }),
       ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist) }), ...(mode === 'road' && trip.selfDrive && { selfDrive: true }), ...(trip.modes?.[route] && { overland: true }) };
     out.push(mode === 'flight' ? withAccess(leg, a, b) : leg);
   }

@@ -104,6 +104,9 @@ export function groundLeg(trip, key) {
   return { ...l, country: countryOf(rows[l.after]) || countryOf(rows[l.after + 1]), toCountry: countryOf(rows[l.after + 1]) };
 }
 
+// "Greece to Turkey" for a leg across a border, else the country; null when no stop has one
+export const legHeader = (l) => (l.country ? (l.toCountry && l.toCountry !== l.country ? `${l.country} to ${l.toCountry}` : l.country) : null);
+
 // The saved options of a leg, on its current date only: options for an earlier date of the same hop are not shown
 export const ridesFor = (trip, key) => trip.rides?.[key]?.options || null;
 
@@ -162,7 +165,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
     }
     const sites = await withPartnerLinks(searchSites(leg), { env });
-    const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${leg.country ? `, ${leg.toCountry && leg.toCountry !== leg.country ? `${leg.country} to ${leg.toCountry}` : leg.country}` : ''}.`,
+    const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${legHeader(leg) ? `, ${legHeader(leg)}` : ''}.`,
       ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
       rides?.length ? `Options saved for this leg:\n${rides.map(optionText).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };

@@ -956,11 +956,11 @@ function hotelBlock(x) {
     waiting[key] ? skeleton(`Claude is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     h('div', { class: 'acts' },
-      h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
+      h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
-    !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
+    !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
     V.hotels?.partnerLinks || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [] : also.map((l) => l.site))].filter(Boolean).join(', ')) : null);
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
@@ -981,7 +981,7 @@ function stayOptions(st) {
         h('span', { class: 'small', text: nightsTxt(st.nights) })),
       h('div', { class: 'acts' },
         h('button', { class: 'primary', 'aria-label': `Choose ${o.name}`, disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),
-        o.link ? h('button', { class: 'ghost', 'aria-label': `${o.name} on Booking.com`, onclick: () => app.openLink({ url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
+        o.link ? h('button', { class: 'ghost', 'aria-label': `${o.name} on Booking.com`, onclick: () => app.openLink({ kind: 'hotel', url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
   const step = (dir) => row.scrollBy({ left: dir * (row.firstElementChild?.getBoundingClientRect().width + 8 || 240), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   const count = h('span', { class: 'small', text: `${n} place${n === 1 ? '' : 's'} to choose from` });
   const at = () => { const w = row.firstElementChild?.getBoundingClientRect().width + 8 || 1; return Math.min(n, Math.round(row.scrollLeft / w) + 1); };

@@ -177,7 +177,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '3 December 2026';
+  const updated = env.PRIVACY_UPDATED || '4 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside Claude. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -189,6 +189,7 @@ export function privacyPage(env = process.env) {
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
+<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, and hotel, tour and booking links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one.</li>
 </ul>
 <p>Got a Plan uses this data only to provide the planner you asked for. It shows no advertising apart from the links marked Ad, which are partner links to booking sites (see below); it does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
 <h2>What Got a Plan does not keep</h2>

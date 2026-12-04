@@ -1,6 +1,7 @@
 // The planner's link to Claude and the state every screen shares: which screen is up, the host's display mode,
 // calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
+import { linkKind } from './linkkind.js';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
@@ -9,7 +10,15 @@ export const app = new App({ name: 'Got a Plan planner', version: '0.8.0' }, { a
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);
-app.openLink = (params) => (/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || '')) ? openWeb(params) : Promise.reject(new Error('Got a Plan only opens web links.')));
+// A hotel, tour or booking link opened is counted, anonymously: only its kind goes to the server, after the link has
+// opened and without waiting for it. A failed count is never seen.
+app.openLink = ({ kind: given, ...params } = {}) => {
+  if (!/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || ''))) return Promise.reject(new Error('Got a Plan only opens web links.'));
+  // The button knows what it opens; the address is only a fallback (a shortened partner link says nothing)
+  const kind = ['hotel', 'tour', 'booking'].includes(given) ? given : linkKind(params.url), opened = openWeb(params);
+  if (kind) Promise.resolve(opened).then((r) => (r?.isError ? null : app.callServerTool({ name: 'note_link_opened', arguments: { kind } }))).catch(() => {});
+  return opened;
+};
 export const $ = (id) => document.getElementById(id);
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
 export const ui = { ctx: {}, busy: false, scope: '' };

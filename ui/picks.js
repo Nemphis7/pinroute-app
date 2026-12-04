@@ -88,7 +88,7 @@ export function picksSection(x) {
     plan,
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
-    t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ url: l.url }) })])) : null,
+    t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'tour', url: l.url }) })])) : null,
     t.state === 'done' && V.activities?.partnerLinks ? adNote('Tour booking') : null,
   ];
 }
@@ -149,7 +149,7 @@ function card(x, it, depth) {
       facts ? h('p', { class: 'dfacts', text: facts }) : null,
       why ? h('p', { class: 'why', text: why }) : null,
       depth ? null : h('div', { class: 'acts dlinks' },
-        a ? a.links.map((l) => h('button', { class: 'chip', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), l.site))
+        a ? a.links.map((l) => h('button', { class: 'chip', onclick: () => app.openLink({ kind: 'tour', url: l.url }) }, icon(ExternalLink), l.site))
           : p.source_url ? h('button', { class: 'chip', onclick: () => app.openLink({ url: p.source_url }) }, icon(ExternalLink), `Source · ${host(p.source_url)}`) : null)));
   seen.add(`${x.place}|${it.name}`);
   if (!depth) swipe(el, x, it);
@@ -367,7 +367,7 @@ function planItem(x, p, days, at) {
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },
-        p.book_url || p.source_url ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: p.book_url || p.source_url }) }, icon(ExternalLink), p.book_url ? 'Book' : 'Source') : null,
+        p.book_url || p.source_url ? h('button', { class: 'ghost', onclick: () => app.openLink({ kind: 'tour', url: p.book_url || p.source_url }) }, icon(ExternalLink), p.book_url ? 'Book' : 'Source') : null,
         p.pinned ? h('button', { class: 'ghost', onclick: () => { editing = null; choose(x, [{ name: p.name, date: null, slot: null }]); } }, icon(CalendarDays), 'Let Got a Plan place it') : null,
         h('button', { class: 'ghost danger', onclick: () => { editing = null; choose(x, [{ name: p.name, status: 'skip' }], `the traveller took ${p.name} out of their plan for ${x.place}.`); } }, icon(Trash2), 'Remove'))) : null);
 }
