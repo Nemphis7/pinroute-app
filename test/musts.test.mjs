@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, nearPins, mustRoom, reachable } from '../ui/musts.js';
+import { routeFromMusts, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -106,4 +106,20 @@ test('far-off places are not offered as must-sees, a bit of travel is', () => {
   assert.equal(reachable({ lat: 37.74, lon: -25.67 }, porto), false, 'the Azores');
   assert.equal(reachable({ lat: 32.65, lon: -16.9 }, porto), false, 'Madeira');
   assert.equal(reachable({ lat: 1, lon: 1 }, []), true, 'no stop, no reach to judge');
+});
+
+test('a big country\'s far corner stays among the must-sees, a far island does not', () => {
+  const at = (name, lat, lon) => ({ name, lat, lon });
+  const au = [at('Sydney', -33.9, 151.2), at('Melbourne', -37.8, 145), at('Brisbane', -27.5, 153), at('Cairns', -16.9, 145.8), at('Hobart', -42.9, 147.3), at('Uluru', -25.3, 131)];
+  assert.equal(reachable(au[3], [au[0]], au), true, 'Cairns from Sydney');
+  const pt = [at('Lisbon', 38.7, -9.1), at('Porto', 41.1, -8.6), at('Faro', 37, -7.9), at('Evora', 38.6, -7.9), at('Coimbra', 40.2, -8.4), at('Funchal', 32.65, -16.9), at('Ponta Delgada', 37.7, -25.7)];
+  assert.equal(reachable(pt[5], [pt[0]], pt), false, 'Madeira from Lisbon');
+});
+
+test('the way back to the airport is flagged when it is long, and only for a closing stop with no nights', () => {
+  const a = { place: 'Chiang Mai', lat: 18.79, lon: 98.98, nights: 2 };
+  assert.ok(wayBack(a, { place: 'Bangkok', lat: 13.75, lon: 100.5, nights: 0 }) > 150);
+  assert.equal(wayBack(a, { place: 'Bangkok', lat: 13.75, lon: 100.5, nights: 1 }), null);
+  assert.equal(wayBack(a, { place: 'Chiang Mai', lat: 18.8, lon: 98.99, nights: 0 }), null, 'too short');
+  assert.equal(wayBack(a, { place: 'X', nights: 0 }), null, 'no position');
 });

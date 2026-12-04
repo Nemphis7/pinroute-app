@@ -64,8 +64,16 @@ export function nearPins(places, stops) {
   return list.filter((p, i) => d[i] <= reach || stops.some((x) => has(x) && km(x, p) <= reach / 2) || group(p));
 }
 
-// A place worth a must-see is within reach of the trip: a bit of travel is fine, a far-off island or region is not
-export function reachable(p, stops, within = 900) {
+// A place worth a must-see is within reach of the trip: a bit of travel is fine, a far-off island or region is not. A big
+// country's own far corners stay (Cairns from Sydney): they are not strays among the places the trip offers.
+export function reachable(p, stops, places = [], within = 900) {
   const at = stops.filter(has);
-  return !at.length || at.some((x) => km(x, p) <= within);
+  return !at.length || at.some((x) => km(x, p) <= within) || nearPins(places, stops).includes(p);
+}
+
+// How far the last stop, where the flight home leaves, is from the one before it (null when too short to matter or unknown)
+export function wayBack(prev, last, from = 150) {
+  if (!last || last.nights !== 0) return null;
+  const d = km(prev, last);
+  return d != null && d >= from ? d : null;
 }

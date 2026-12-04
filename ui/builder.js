@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, richness, nightsFor, nearPins, mustRoom, reachable } from './musts.js';
+import { routeFromMusts, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 
 const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -248,7 +248,7 @@ export function builderList() {
 // and nights follow from that: the kept places in the order that travels least, with more nights where there is more
 // to do, inside the nights the flights leave.
 function mustCandidates() {
-  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)) && reachable(p, B.stops))
+  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)) && reachable(p, B.stops, B.places))
     .sort((a, b) => richness(b) - richness(a)).slice(0, 12);
 }
 function toggleMust(p) {
@@ -268,13 +268,17 @@ function mustBox() {
       icon(MapPinPlus), kept.length ? `Build my route from ${plural(kept.length, 'place')}` : 'Keep a place to build from')));
 }
 function buildFromMusts(kept) {
-  // With flights set, every stop needs a night of the nights they leave: the places that fit the wishes best come first
-  // Without flights the trip keeps the length the traveller gave, as with flights
-  const total = B.total ?? nightsIn(B.stops), room = mustRoom(B.stops, total, B.total == null);
+  // The trip keeps its length, with flights or without: every stop needs a night of the nights there are, and the places
+  // that fit the wishes best come first. A trip with no nights yet has no length to keep.
+  const flights = B.total != null, have = nightsIn(B.stops);
+  const hold = flights || have >= (B.stops.length ? 1 : 0) + 1;
+  const total = flights ? B.total : hold ? have : null;
+  const room = total != null ? mustRoom(B.stops, total, !flights) : kept.length;
   const use = [...kept].sort((a, b) => richness(b) - richness(a)).slice(0, room);
-  if (!use.length) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
-  change(() => { B.stops = routeFromMusts(B.stops, use, total, B.total != null); B.musts = new Set(); }, null);
-  if (use.length < kept.length) { B.note = `Your flights leave nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
+  const nights = flights ? 'Your flights leave' : 'Your trip has';
+  if (!use.length) { B.note = `${nights} no night to spare for another place.`; render(); return; }
+  change(() => { B.stops = routeFromMusts(B.stops, use, total, flights); B.musts = new Set(); }, null);
+  if (use.length < kept.length) { B.note = `${nights} nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
   tellLater();
 }
 
@@ -296,10 +300,8 @@ function stopRow(x, i) {
 }
 // The way back to the airport falls on the morning of the flight home: say so when it is long
 function backWarning() {
-  const home = B.homeStop, n = B.stops.length, last = B.stops[n - 1], prev = B.stops[n - 2];
-  if (!home || n < 2 || last.nights !== 0 || !prev) return null;
-  const d = km(prev, last);
-  if (d == null || d < 150 || modeOf(prev, last) === 'flight') return null;
+  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last) : null;
+  if (d == null || modeOf(B.stops[n - 2], last) === 'flight') return null;
   return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${Math.round(d / 10) * 10} km, on the morning of your flight home.` });
 }
 function legRow(l) {
