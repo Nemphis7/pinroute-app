@@ -101,3 +101,12 @@ test('a place name is not an airport code, and airstrips without flights are lef
   assert.ok(!findAirports('lisb').some((a) => a.code === 'LUR'));
   assert.ok(findAirports('lisb').some((a) => a.code === 'LIS'));
 });
+
+test('local names and other spellings find the same airport as the usual one', async () => {
+  const { findAirports, resolvePlace } = await import('../src/geo.mjs');
+  const first = (q) => findAirports(q, 1, { byCode: false })[0]?.code;
+  const cases = { Marrakech: 'RAK', Fez: 'FEZ', Fes: 'FEZ', Wien: 'VIE', Roma: 'FCO', Saigon: 'SGN', Bombay: 'BOM', Peking: 'PEK', Cuzco: 'CUZ', Lisboa: 'LIS', 'München': 'MUC', Genf: 'GVA', 'Köln': 'CGN', 'København': 'CPH', Kopenhagen: 'CPH' };
+  for (const [q, code] of Object.entries(cases)) assert.equal(first(q), code, q);
+  assert.deepEqual([resolvePlace('Marrakech').iata, resolvePlace('Fes').iata, resolvePlace('Wien').iata, resolvePlace('Köln').iata], ['RAK', 'FEZ', 'VIE', 'CGN']);
+  assert.equal(resolvePlace('Marrakech').place, 'Marrakech', 'the stop keeps the traveller’s own spelling');
+});

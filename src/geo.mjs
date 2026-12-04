@@ -23,7 +23,7 @@ const CITY = {
   FLR: 'Florence', GOA: 'Genoa', TRN: 'Turin', VRN: 'Verona', ADB: 'Izmir', CHQ: 'Chania', CFU: 'Corfu', FUE: 'Fuerteventura',
   ACE: 'Lanzarote', MAH: 'Menorca', DJE: 'Djerba', OUD: 'Oujda', DMM: 'Dammam', MRU: 'Mauritius', SID: 'Sal', BVC: 'Boa Vista',
   RUN: 'Réunion', SEZ: 'Mahé', ANU: 'Antigua', VRA: 'Varadero', MVD: 'Montevideo', IAD: 'Washington', EWR: 'New York',
-  GIG: 'Rio de Janeiro', SDJ: 'Sendai', FSZ: 'Shizuoka', IBR: 'Ibaraki', SPN: 'Saipan', KUT: 'Kutaisi', NYO: 'Stockholm', EMA: 'East Midlands', MLA: 'Malta',
+  GIG: 'Rio de Janeiro', SDJ: 'Sendai', FSZ: 'Shizuoka', IBR: 'Ibaraki', SPN: 'Saipan', KUT: 'Kutaisi', NYO: 'Stockholm', EMA: 'East Midlands', MLA: 'Malta', FEZ: 'Fes',
 };
 const plainCity = (s) => String(s).replace(/\s*\(.*\)\s*$/, '').split(/\s*\/\s*/)[0].split(',')[0].trim() || String(s);
 for (const r of AIR.a) {
@@ -32,7 +32,18 @@ for (const r of AIR.a) {
 }
 const BY = new Map(AIR.a.map((r) => [r[0], r]));
 const COUNTRY = AIR.c || {};
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+
+// Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
+// "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
+const ALIAS = {
+  marrakech: 'marrakesh', fez: 'fes', saigon: 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
+  rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
+  sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
+  geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
+  constantinople: 'istanbul', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
+};
+const asked = (s) => { const q = norm(s); return ALIAS[q] || q; };
 
 export function airport(code) {
   const r = BY.get(String(code || '').toUpperCase());
@@ -41,7 +52,7 @@ export function airport(code) {
 
 // Airports matching a code, a city or an airport name; busiest first.
 export function findAirports(query, limit = 8, { byCode = true } = {}) {
-  const q = norm(query);
+  const q = asked(query);
   if (!q) return [];
   const exact = byCode && q.length === 3 ? airport(q) : null;
   const hits = [];
@@ -94,7 +105,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
   // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
-  const q = norm(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
+  const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
   const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
