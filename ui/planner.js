@@ -481,20 +481,20 @@ function changes() {
         run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
     } else {
       out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${staleWord(l)} ${l.fromName} → ${l.toName}`,
-        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
+        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, keep: true, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
     }
   }
   for (const st of V.stays || []) {
     if (!st.stale || st.chosen) continue;
     out.push({ id: `stay|${st.key}`, date: st.checkin, ic: BedDouble, booked: st.stale.booked, title: `${st.stale.name}, ${st.place}`,
-      sub: `${was(span(st.stale.checkin, st.stale.checkout), st.stale.booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`,
+      sub: `${was(span(st.stale.checkin, st.stale.checkout), st.stale.booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
       open: { kind: 'stop', index: st.stop }, run: () => keepStay(st) });
   }
   for (const a of V.outings || []) {
     if (!a.moved) continue;
     const to = newDayFor(a);
     out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: a.booked, title: `${a.name}, ${a.place}`,
-      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `I rebooked it for ${day(to)}` : `Move to ${day(to)}`, open: { kind: 'budget' },
+      sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `I rebooked it for ${day(to)}` : `Move to ${day(to)}`, keep: !a.booked, open: { kind: 'budget' },
       run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, after the trip's dates changed.`) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -513,6 +513,15 @@ const keepStay = (st) => {
   return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.note && !o.booked ? { note: o.note } : {}) },
     `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}).`);
 };
+// One tap for everything that only needs to stay as it was on the new dates (rides, hotels, tours not marked booked);
+// flights need a new search and a booked tour needs the provider, so those stay in the list
+let batch = null;
+async function keepAll() {
+  batch = [];
+  try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
+  finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
+  if (!changes().length) celebrate('Every change is sorted', sel);
+}
 async function fixChange(c) {
   const r = await c.run();
   if (r && !changes().length) celebrate('Every change is sorted', sel);
@@ -536,6 +545,7 @@ function changesBlock() {
     h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
       h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
         h('span', { class: 'small', text: `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
+    list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep all ${list.filter((c) => c.keep).length} on the new dates`) : null,
     h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
       h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
         h('span', { class: 'ch-main' }, h('span', { class: 'ch-name', text: c.title }), h('span', { class: 'small', text: c.sub }))),
@@ -1315,7 +1325,7 @@ async function save(name, args, told) {
     const r = await call(name, args);
     take(r);
     showError('');
-    if (told) await tell(told);
+    if (told) { if (batch) batch.push(told); else await tell(told); }
     return r;
   } catch (e) { showError(e.message || String(e)); return null; }
   finally { ui.busy = false; render(); }

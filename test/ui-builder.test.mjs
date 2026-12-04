@@ -50,6 +50,9 @@ test('opens from the route: places to tap, the numbered stops and what each leg 
   assert.equal(await frame().locator('.bm .cand[aria-label="Add Koh Lanta"]').count(), 0, 'a place on the route is a stop, not a place to add');
   assert.deepEqual(await frame().locator('.bl-leg').evaluateAll((els) => els.map((e) => e.className.replace('bl-leg m-', ''))), ['flight', 'road', 'ferry', 'ferry', 'ferry', 'ferry', 'flight']);
   assert.match(await frame().locator('.bl-sum').textContent(), /8 stops · 14 nights.*2 flights, 4 ferries, 1 drive/);
+  // each stop says its first and last day beside its nights; the one that ends the trip, its day
+  assert.match(await frame().locator('.bl-stop').first().locator('.sub').textContent(), /\d.* · \d+ nights?/);
+  assert.doesNotMatch(await frame().locator('.bl-stop').last().locator('.sub').textContent(), /night/);
 });
 
 test('tapping a place adds it where it fits best, draws its legs and saves the route', { skip }, async () => {
