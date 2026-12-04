@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, nearPins, mustRoom } from '../ui/musts.js';
+import { routeFromMusts, nearPins, mustRoom, reachable } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -88,4 +88,22 @@ test('wishes match in more words and in other languages', () => {
 test('the new word groups do not fire on look-alike words', () => {
   assert.deepEqual(fits({ name: 'Lanes', why: 'Skinny lanes, skilled artisans, fortune tellers, family-run guesthouses and a night market' }, ['Skiing', 'History', 'Family', 'Shopping']), []);
   assert.deepEqual(fits({ name: 'Resort', why: 'Ski slopes and a glacier, great for families' }, ['skiing', 'family']), ['skiing', 'family']);
+});
+
+test('without flights the trip keeps the length the traveller gave, and a closing stop with nights is not held back', () => {
+  const r = routeFromMusts([stop('Bangkok', 6)], kept, 6, false);
+  assert.equal(total(r), 6);
+  assert.equal(r[0].place, 'Bangkok');
+  const two = routeFromMusts([stop('Bangkok', 2), stop('Chiang Mai', 4, 18.8, 99)], kept, 6, false);
+  assert.equal(total(two), 6);
+  assert.ok(two.some((x) => x.place === 'Koh Tao'), 'places go in beside the last stop, which has nights and is free to move');
+  assert.equal(mustRoom([stop('Bangkok', 2), stop('Chiang Mai', 4)], 6, true), 5);
+});
+
+test('far-off places are not offered as must-sees, a bit of travel is', () => {
+  const porto = [{ place: 'Porto', lat: 41.15, lon: -8.6 }];
+  assert.equal(reachable({ lat: 37.0, lon: -7.9 }, porto), true, 'Faro');
+  assert.equal(reachable({ lat: 37.74, lon: -25.67 }, porto), false, 'the Azores');
+  assert.equal(reachable({ lat: 32.65, lon: -16.9 }, porto), false, 'Madeira');
+  assert.equal(reachable({ lat: 1, lon: 1 }, []), true, 'no stop, no reach to judge');
 });
