@@ -134,7 +134,7 @@ test('with a partner template, links and the tool description say so; the status
     assert.match(t.stays[0].link, /^https:\/\/www\.anrdoezrs\.net\/click-111-222\?url=https%3A%2F%2Fwww\.booking\.com%2F/);
     assert.equal(t.hotels.partnerLinks, true);
     assert.match((await c.listTools()).tools.find((x) => x.name === 'hotel_link').description, /may earn a commission/);
-    const page = await (await fetch(`${p.base}/`)).text();
+    const page = await (await fetch(`${p.base}/status`)).text();
     assert.match(page, /Hotels \(Booking\.com links\): partner links on\./);
     assert.doesNotMatch(page, /111-222/);
     assert.match(await (await fetch(`${p.base}/help`)).text(), /Booking\.com partner ID/);

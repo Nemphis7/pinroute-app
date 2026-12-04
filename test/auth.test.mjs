@@ -111,7 +111,7 @@ test('says so when the sign-in service cannot be reached, instead of asking to s
 });
 
 test('the status page says sign-in is on', async () => {
-  const t = await (await fetch(`${srv.base}/`)).text();
+  const t = await (await fetch(`${srv.base}/status`)).text();
   assert.match(t, new RegExp(`Sign-in: on, through ${issuer}`));
   assert.match(t, /Address for Claude: https:\/\/127\.0\.0\.1:\d+\/mcp\n/);
   assert.doesNotMatch(t, /ignored-when-sign-in-is-on/);

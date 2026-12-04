@@ -40,7 +40,7 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
     assert.equal(other.status, 403, 'requests for another host name are refused');
     const wrong = await call(port, '/mcp', RAILWAY.RAILWAY_PUBLIC_DOMAIN, list);
     assert.equal(wrong.status, 404, 'without the secret there is nothing to talk to');
-    const home = await call(port, '/', RAILWAY.RAILWAY_PUBLIC_DOMAIN);
+    const home = await call(port, '/status', RAILWAY.RAILWAY_PUBLIC_DOMAIN);
     assert.match(home.text, /Flights: Demo data/);
     assert.match(home.text, /https:\/\/pinroute-test\.up\.railway\.app\/mcp\/<your MCP_SECRET>/);
     assert.match(home.text, /Sign-in: off; the address is protected by MCP_SECRET/);
@@ -77,7 +77,7 @@ test('status page shows the build, and marks a test copy', async () => {
   const { app } = createApp(env);
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   try {
-    const home = await call(srv.address().port, '/', env.RAILWAY_PUBLIC_DOMAIN);
+    const home = await call(srv.address().port, '/status', env.RAILWAY_PUBLIC_DOMAIN);
     assert.match(home.text, /is running\. Build abc1234\./);
     assert.match(home.text, /Environment: staging \(test copy, not live\)/);
   } finally { srv.close(); }

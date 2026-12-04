@@ -83,7 +83,7 @@ test('the Impressum escapes markup in the address, and the footer links it only 
   try {
     assert.match(await (await fetch(`${set.base}/impressum`)).text(), /A &lt;b&gt;&amp;<br>B/);
     assert.match(await (await fetch(`${set.base}/help`)).text(), /\/impressum/);
-    assert.match(await (await fetch(`${unset.base}/impressum`)).text(), /\[address\]/);
+    assert.doesNotMatch(await (await fetch(`${unset.base}/impressum`)).text(), /\[address\]/);
     assert.doesNotMatch(await (await fetch(`${unset.base}/help`)).text(), /\/impressum/);
   } finally { set.server.close(); unset.server.close(); }
 });
@@ -103,4 +103,61 @@ test('the add page explains the three steps with the real address, and the count
   const n = Object.keys(JSON.parse(readFileSync(new URL('../src/data/destinations.json', import.meta.url), 'utf8')).dests).length;
   assert.match(text, new RegExp(`${n} countries`));
   assert.doesNotMatch(text, /s3cret-path/);
+});
+
+// Welcome page, one-tap link and status page
+const PUB = 'https://gotaplan.example';
+const open = (extra = {}) => startServer(null, { MCP_SECRET: '', PUBLIC_URL: PUB, SUPPORT_EMAIL: '', OPERATOR_NAME: '', OPERATOR_ADDRESS: '', ...extra });
+
+test('the welcome page at / has the one-tap Add to Claude link and no placeholders', async () => {
+  const s = await open();
+  try {
+    const r = await fetch(`${s.base}/`);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+    const t = await r.text();
+    assert.match(t, /Plan your trip inside Claude/);
+    const href = t.match(/<a class="cta" href="([^"]+)">Add to Claude<\/a>/)[1].replaceAll('&amp;', '&');
+    const u = new URL(href);
+    assert.equal(`${u.origin}${u.pathname}`, 'https://claude.ai/customize/connectors');
+    assert.equal(u.searchParams.get('modal'), 'add-custom-connector');
+    assert.equal(u.searchParams.get('connectorName'), 'Got a Plan Trip Planner');
+    assert.equal(u.searchParams.get('connectorUrl'), `${PUB}/mcp`);
+    assert.doesNotMatch(t, /is running/);
+    assert.doesNotMatch(t, /\[/);
+    assert.match(t, /pip-and-wren\.jpg/);
+  } finally { s.server.close(); }
+});
+
+test('with MCP_SECRET and no sign-in the welcome page has no claude.ai link', async () => {
+  const t = await (await fetch(`${srv.base}/`)).text();
+  assert.doesNotMatch(t, /claude\.ai/);
+  assert.match(t, /Add to Claude/);
+  assert.doesNotMatch(t, /s3cret-path/);
+});
+
+test('/status keeps the status text, and the picture is served', async () => {
+  assert.match((await get('/status')).text, /Got a Plan MCP server .* is running\./);
+  const r = await fetch(`${srv.base}/pip-and-wren.jpg`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /image\/jpeg/);
+});
+
+test('/add and /help say Customize → Connectors', async () => {
+  for (const p of ['/add', '/help']) {
+    const { text } = await get(p);
+    assert.match(text, /Customize → Connectors/);
+    assert.doesNotMatch(text, /Settings → Connectors/);
+  }
+});
+
+test('the impressum never shows [address]', async () => {
+  const s = await open();
+  try {
+    const t = await (await fetch(`${s.base}/impressum`)).text();
+    assert.doesNotMatch(t, /\[address\]/);
+    assert.match(t, /is run by \[operator name\], reachable by email at/);
+  } finally { s.server.close(); }
+  const t = await get('/impressum');
+  assert.match(t.text, /c\/o Test Mailbox<br>Example Street 1<br>10115 Berlin/);
+  assert.match(t.text, /reachable by post at the address above and by email/);
 });

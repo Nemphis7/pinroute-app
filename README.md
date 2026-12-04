@@ -188,7 +188,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
    - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).
 4. Open `https://<your domain>/`. It says whether live fares and sign-in are on, and never shows a key or the secret.
-5. In Claude, go to **Settings → Connectors → Add custom connector** and enter the address shown there.
+5. In Claude, go to **Customize → Connectors → + Add → Add custom connector** and enter the address shown there.
 
 **Plans:**
 - **Trial and Free**: fine for testing. On Free, the server sleeps after a few idle minutes, and the first request then wakes it.
