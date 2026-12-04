@@ -9,6 +9,7 @@
 // and is reduced to plain text here; galleryImages come in no fixed order; bookingUrl can be missing.
 import * as tp from './travelpayouts.mjs';
 import { amadeusOn } from './index.mjs';
+import { active } from '../partners.mjs';
 
 export const name = 'Amadeus Travel Builder';
 // The Amadeus activity search is switched off unless AMADEUS_ENABLED=on; without it only the partner search links remain
@@ -39,10 +40,11 @@ export const gygSearch = (q) => `https://www.getyourguide.com/s/?q=${encodeURICo
 export const klookSearch = (q) => `https://www.klook.com/search/result/?query=${encodeURIComponent(q)}`;
 export const viatorSearch = (q) => `https://www.viator.com/searchResults/all?text=${encodeURIComponent(q)}`;
 const SITES = [['GetYourGuide', gygSearch], ['Klook', klookSearch]];
-// Viator is shown only as a partner link, and only when TOUR_PARTNER_LINKS names it (once the Travelpayouts project is
+// Viator and Tripadvisor Experiences are shown only as partner links, and only when PARTNER_LINKS names them (once the Travelpayouts project is
 // connected to Viator). Until then no extra Links API calls are made for it, and a plain link would earn nothing.
-export const tourPartners = (env = process.env) => new Set(String(env.TOUR_PARTNER_LINKS || '').toLowerCase().split(/[\s,;]+/).filter(Boolean));
-const PARTNER_ONLY = [['Viator', viatorSearch]];
+export const tourPartners = (env = process.env) => active(env);
+export const tripadvisorSearch = (q) => `https://www.tripadvisor.com/Search?q=${encodeURIComponent(q)}`;
+const PARTNER_ONLY = [['Viator', viatorSearch], ['Tripadvisor', tripadvisorSearch]];
 
 export function mapProduct(p) {
   const img = [...(p.galleryImages || [])].filter((g) => g?.url).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];

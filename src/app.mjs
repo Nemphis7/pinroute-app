@@ -31,6 +31,7 @@ import { createHash } from 'node:crypto';
 import { webLink } from './links.mjs';
 import { sendCode, checkCode } from './oauth.mjs';
 import { publicUrl } from './auth.mjs';
+import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -270,8 +271,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // sites: the flight-search connectors the traveller picked on the new-trip planner, for a leg's Find flights to ask Claude
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env),
         sites: (store.getDraft(owner)?.sites || []).filter((id) => CONNECTOR_IDS.includes(id)) },
-      hotels: { partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
+      hotels: { also: hotels.alsoOn(env), partnerLinks: hotels.linksOn(env), prefs: hotels.cleanPrefs(trip.hotelPrefs), filters: hotels.bookingFilters(trip.hotelPrefs).nflt || null },
       transport: { partnerLinks: transport.linksOn(env) },
+      esim: { on: esimOn(env), home: homeCountry(trip) },
       activities: { on: true, search: acts.configured(env), partnerLinks: tp.linksOn(env) },
       calendar: { links: cal.calendarLinks(trip.calendar?.token, env), hosted: !!cal.publicBase(env) },
       cheaper: trip.country ? cheaperNearby(trip, endDate(trip), draftOf().deals?.[trip.country], earliest()) : null,
@@ -1783,6 +1785,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // ---- hotels per stop: a Booking.com search for each stop's dates, and the stay the traveller picked
   hotels.registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult });
+  registerEsimTool(server, { env, owner, store, mine, noTrip });
   transport.registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult });
   costs.registerActivityTools(server, { owner, store, mine, noTrip, viewResult });
   // ---- tours and activities: search links to GetYourGuide and Klook for a place (partner links when set up).

@@ -10,6 +10,7 @@ import { flightProvider, ownSearchOn, amadeusOn } from './providers/index.mjs';
 import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
+import { PROGRAMMES } from './partners.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
@@ -55,7 +56,8 @@ const TOOLS = [
   ['save_stay_options', 'Saves a few hotels found for a stop, shown in the planner as cards to compare and choose from', 'Writes'],
   ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
-  ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator where set up)', 'Reads'],
+  ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside the traveller\'s own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
+  ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
   ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes; can be renewed or switched off', 'Writes'],
@@ -97,6 +99,9 @@ function partners(env) {
     ...(env.TRAVELPAYOUTS_MARKER ? ['Trip.com'] : []),
     ...(env.TRAVELPAYOUTS_MARKER ? ['GetYourGuide', 'Klook'] : []),
     ...(env.TRAVELPAYOUTS_MARKER && tourPartners(env).has('viator') ? ['Viator'] : []),
+    ...(env.TRAVELPAYOUTS_MARKER && tourPartners(env).has('tripadvisor') ? ['Tripadvisor Experiences'] : []),
+    ...['agoda', 'expedia', 'hotelscom'].filter((k) => tourPartners(env).has(k)).map((k) => PROGRAMMES[k].name),
+    ...(env.TRAVELPAYOUTS_MARKER ? ['Airalo', 'Saily'] : []),
     ...(bookingLinksOn(env) ? ['Booking.com'] : []),
     ...(tracked.has('12go') ? ['12Go'] : []),
     ...(tracked.has('omio') ? ['Omio'] : []),
@@ -154,6 +159,7 @@ export function helpPage(env = process.env) {
 ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 <p><b>Tours and activities</b> at each stop: Got a Plan gives you search links to GetYourGuide and Klook for the place, and Claude can research local picks for it. You book on those sites, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
+${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}</p>
 <h2>What Got a Plan can do</h2>
