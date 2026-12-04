@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
-import { copyTo, dataDir } from './store.mjs';
+import { copyTo, dataDir, setMeta } from './store.mjs';
 import { s3FromEnv } from './s3.mjs';
 
 const NAME = /^pinroute-(\d{4}-\d{2}-\d{2})\.db$/;
@@ -41,6 +41,17 @@ export async function backupOffsite({ client, file, keep = 14, now = new Date() 
   for (const k of removed) await client.del(k);
   return { made, removed, skipped };
 }
+
+// The newest local daily copy: { day, bytes }, or null when there is none or the folder can't be read
+export function lastBackup(dir = join(dataDir(), 'backups')) {
+  try {
+    const f = readdirSync(dir).filter((n) => NAME.test(n)).sort().at(-1);
+    return f ? { day: NAME.exec(f)[1], bytes: statSync(join(dir, f)).size } : null;
+  } catch { return null; }
+}
+
+// Remembers the outcome of the last upload attempt for the private stats page (a day and a word, nothing else)
+const noteOffsite = (outcome) => { try { setMeta('offsite', `${new Date().toISOString().slice(0, 10)}|${outcome}`); } catch { /* not worth failing for */ } };
 
 // Takes today's copy unless it exists, then removes the oldest beyond `keep`. Returns what it did, for the log and tests.
 export function backupNow({ dir = join(dataDir(), 'backups'), keep = keepDays(), now = new Date() } = {}) {
@@ -80,9 +91,10 @@ export function scheduleBackups({ env = process.env, log = console } = {}) {
     try {
       const day = new Date().toISOString().slice(0, 10);
       const o = await backupOffsite({ client, file: join(dataDir(), 'backups', `pinroute-${day}.db`), keep: offsiteDays(env) });
+      noteOffsite(o.skipped ? 'skipped' : o.made ? 'saved' : 'there');
       if (o.skipped) log.error('Off-volume backup skipped: the database has no trips but the bucket has copies. Restore (README) or remove old copies.');
       if (o.made) log.log(`Off-volume backup saved (${o.made}); ${o.removed.length} old one${o.removed.length === 1 ? '' : 's'} removed.`);
-    } catch (e) { log.error('Off-volume backup failed:', e.message); }
+    } catch (e) { noteOffsite('failed'); log.error('Off-volume backup failed:', e.message); }
   };
   const first = setTimeout(run, 60_000);
   const every = setInterval(run, 6 * 3600_000);

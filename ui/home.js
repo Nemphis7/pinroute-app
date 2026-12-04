@@ -1,6 +1,6 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
-import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles } from 'lucide';
+import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
 import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.js';
@@ -43,12 +43,13 @@ export function homeScreen() {
   // The other way in, kept small: setting the trip up by hand when the words don't say enough
   const way = (id, ic, title, flow) => h('button', { class: 'way ghost', title: flow, onclick: () => startWay(id) }, icon(ic), h('span', { text: title }));
   const go = () => { const t = H.words.trim(); if (t) { H.words = ''; startFromWords(t); } };
+  const first = !v.trips.length && !d;
   const dc = d?.country ? destById(d.country) : null;
   return h('div', { class: 'home' },
     h('header', { class: 'home-hero' },
       h('div', { class: 'hero-art' }, scene('Where to next', 'beach', { sky: 'golden', w: 1200, h: 260 })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'home-hero-t' },
-        h('span', { class: 'eyebrow', text: v.trips.length ? `${plural(v.trips.length, 'trip')} planned` : 'Got a Plan' }),
+        h('span', { class: 'eyebrow', text: v.trips.length ? `${plural(v.trips.length, 'trip')} planned` : first ? 'Welcome to Got a Plan' : 'Got a Plan' }),
         h('h2', { text: 'Where to next?' }),
         h('p', { class: 'meta lead', text: 'Say it the way you would tell a friend. Claude fills in the trip, and you pick from there.' }))),
     h('section', { class: 'prompt' },
@@ -68,7 +69,7 @@ export function homeScreen() {
       h('div', { class: 'resume-t' }, h('b', { text: d.country ? `New trip: ${d.country}` : 'New trip in progress' }),
         h('p', { class: 'small', text: [d.datesSet === false ? 'no dates yet' : `free ${span(d.from, d.until)}`, `${d.minNights}–${d.maxNights} nights`, d.compare.length && !d.country ? `comparing ${d.compare.join(', ')}` : null, d.deals ? plural(d.deals, 'fare') + ' saved' : null].filter(Boolean).join(' · ') })),
       h('button', { class: 'primary', onclick: continueDraft }, 'Continue', icon(ArrowRight))) : null,
-    h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), v.trips.length ? h('span', { class: 'small', text: plural(v.trips.length, 'trip') }) : null),
+    first ? firstUse(!!v.account) : h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), v.trips.length ? h('span', { class: 'small', text: plural(v.trips.length, 'trip') }) : null),
     v.trips.length ? h('ul', { class: 'trips tiles' }, v.trips.map((t, i) => h('li', { class: `trip-li tile ${t.state}`, style: `animation-delay:${i * 60}ms` },
       h('button', { class: `row trip ${t.state}`, onclick: () => openTrip(t.id) },
         h('span', { class: 'tile-art' }, scene(t.name, 'island', { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
@@ -79,8 +80,20 @@ export function homeScreen() {
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),
         h('button', { class: 'ghost icon', 'aria-label': `Delete ${t.name}`, title: 'Delete', onclick: () => openDelete(t, reload) }, icon(Trash2))))))
-      : h('p', { class: 'empty', text: 'No trips yet. Tell Claude about one above, and it ends up here.' }),
+      : null,
     legalRow(v.site));
+}
+
+// What a first visit gets instead of an empty trip list: the way it works, in three lines
+function firstUse(noSignup) {
+  const step = (ic, title, line) => h('li', {}, h('span', { class: 'kind-ic' }, icon(ic)), h('div', {}, h('b', { text: title }), h('span', { class: 'small', text: line })));
+  return h('section', { class: 'first', 'aria-label': 'How it works' },
+    h('h3', { class: 'sect', text: 'How it works' }),
+    h('ol', { class: 'first-steps' },
+      step(MessageSquare, 'Say what you have in mind', 'Where, when, or just “somewhere warm in March”. Claude sets up the trip from your words.'),
+      step(MapPin, 'Pick what you want to see', 'Must-see places on a real map. Keep the ones you like.'),
+      step(Route, 'Get your route', 'Stops, nights and the way between them, then hotels and your days. You book on the sites yourself.')),
+    h('p', { class: 'small', text: `Nothing is booked or paid here${noSignup ? ', and you need no account to start' : ''}.` }));
 }
 
 // One quiet place for the pages and for deleting everything saved; the links open in the browser, as the host allows

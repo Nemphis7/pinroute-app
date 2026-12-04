@@ -32,7 +32,9 @@ test('a trip made, a route chosen and fares saved are each counted once; a faile
 });
 
 test('a link opened is counted by kind, and nothing else is stored', async () => {
-  for (const kind of ['hotel', 'tour', 'booking']) assert.equal(await delta(`${kind}_link`, () => call('note_link_opened', { kind })), 1);
+  for (const kind of ['hotel', 'tour', 'flight', 'ground', 'esim']) assert.equal(await delta(`${kind}_link`, () => call('note_link_opened', { kind })), 1);
+  assert.equal((await call('note_link_opened', { kind: 'booking' })).isError, undefined, 'a planner loaded before the split is not refused');
+  assert.equal(STEPS.booking_link, undefined, 'the lumped counter is gone: each step has its own');
   assert.equal((await call('note_link_opened', { kind: 'cats' })).isError, true);
   const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
   const cols = db.prepare('PRAGMA table_info(funnel)').all().map((c) => c.name);
@@ -72,10 +74,11 @@ test('without STATS_TOKEN there is no page', async () => {
 test('links are told apart by their address, partner links by the address inside', () => {
   assert.equal(linkKind('https://www.booking.com/searchresults.html?ss=Rome'), 'hotel');
   assert.equal(linkKind('https://www.trip.com/hotels/list?searchWord=Rome'), 'hotel');
-  assert.equal(linkKind('https://www.trip.com/flights/rome-to-paris/'), 'booking');
+  assert.equal(linkKind('https://www.trip.com/flights/rome-to-paris/'), 'flight');
   assert.equal(linkKind('https://www.getyourguide.com/s/?q=Rome'), 'tour');
-  assert.equal(linkKind('https://www.omio.com/trains/rome/florence'), 'booking');
-  assert.equal(linkKind('https://www.ferryhopper.com/en/'), 'booking');
+  assert.equal(linkKind('https://www.omio.com/trains/rome/florence'), 'ground');
+  assert.equal(linkKind('https://www.ferryhopper.com/en/'), 'ground');
+  assert.equal(linkKind('https://www.airalo.com/japan-esim'), 'esim');
   assert.equal(linkKind(`https://tp.media/r?marker=1&u=${encodeURIComponent('https://www.viator.com/searchResults/all?text=Rome')}`), 'tour');
   assert.equal(linkKind(`https://tp.media/r?u=${encodeURIComponent('https://www.agoda.com/search?textToSearch=Rome')}`), 'hotel');
   assert.equal(linkKind('https://tp.media/r?nothing=1'), null);

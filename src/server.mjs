@@ -5,7 +5,7 @@ import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
-import { statsPage } from './stats.mjs';
+import { statsPage, countHealth } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
@@ -14,7 +14,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { addPage, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -61,6 +61,8 @@ export function createApp(env = process.env) {
     });
     next();
   });
+  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else)
+  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599) countHealth('x_error'); }); next(); });
   const rate = rateLimits(env);
   const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
   const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Got a Plan. Try again in ${wait} seconds.`));
@@ -161,13 +163,14 @@ export function createApp(env = process.env) {
     app.get('/stats/:token', (req, res) => {
       const got = Buffer.from(String(req.params.token));
       if (got.length !== want.length || !timingSafeEqual(got, want)) return res.status(404).type('text').send('Not found');
-      res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(statsPage());
+      res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(statsPage(12, { env }));
     });
   }
   app.get('/privacy', (req, res) => res.type('html').send(privacyPage(env)));
   app.get('/impressum', (req, res) => res.type('html').send(impressumPage(env)));
   app.get('/terms', (req, res) => res.type('html').send(termsPage(env)));
   const cache = { 'Cache-Control': 'public, max-age=86400' };
+  const PIP_AND_WREN = readFileSync(new URL('./assets/pip-and-wren.jpg', import.meta.url));
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_SVG));
   app.get('/icon-dark.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_DARK_SVG));
   // Photos of the places on the map, openly licensed (credits are in the places' data and shown on the card)
@@ -182,11 +185,14 @@ export function createApp(env = process.env) {
     app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
   }
 
+  // The welcome page for travellers
+  app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
+  app.get('/pip-and-wren.jpg', (req, res) => res.type('image/jpeg').set(cache).send(PIP_AND_WREN));
   // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
-  app.get('/', (req, res) => {
+  app.get('/status', (req, res) => {
     const p = flightProvider(env);
     const site = `https://${req.headers.host || '<this domain>'}`;
-    res.type('text').send([
+    res.set('X-Robots-Tag', 'noindex').type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
       `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,

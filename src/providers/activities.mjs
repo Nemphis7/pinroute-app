@@ -131,7 +131,7 @@ export async function withBookingLinks(list, place, ctx = {}) {
   const sites = partner ? [...SITES, ...PARTNER_ONLY.filter(([site]) => on.has(site.toLowerCase()))] : SITES;
   const query = (a) => (place && !a.title.toLowerCase().includes(place.toLowerCase()) ? `${a.title} ${place}` : a.title).slice(0, 120);
   const urls = [...list.flatMap((a) => sites.map(([, f]) => f(query(a)))), ...(place ? sites.map(([, f]) => f(place)) : [])];
-  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain' });
+  const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain', step: 'tour' });
   let i = 0;
   const partnerOnly = new Set(PARTNER_ONLY.map(([site]) => site));
   const next = () => sites.flatMap(([site]) => {

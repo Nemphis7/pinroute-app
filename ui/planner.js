@@ -909,7 +909,7 @@ function esimBlock(x) {
   if (!o) return null;
   return h('section', { class: 'block esim' },
     h('div', { class: 'block-head' }, h('h3', { text: `Mobile data in ${o.country}` }), h('span', { class: 'small', text: 'An eSIM works on arrival, without roaming fees' })),
-    h('div', { class: 'acts' }, o.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), `${l.site} eSIM`))),
+    h('div', { class: 'acts' }, o.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ kind: 'esim', url: l.url }) }, icon(ExternalLink), `${l.site} eSIM`))),
     adNote(o.links.map((l) => l.site).join(' and ')));
 }
 const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
@@ -961,7 +961,7 @@ function hotelBlock(x) {
       h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
-    V.hotels?.partnerLinks || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [] : also.map((l) => l.site))].filter(Boolean).join(', ')) : null);
+    V.hotels?.partnerLinks || c?.partner || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
@@ -1148,7 +1148,7 @@ function flightBlock(l) {
       legBooking(l),
       h('div', { class: 'acts' },
         bookedButton(l),
-        l.chosen.link ? h('button', { onclick: () => app.openLink({ url: l.chosen.link }) }, icon(ExternalLink), 'Booking page') : null,
+        l.chosen.link ? h('button', { onclick: () => app.openLink({ kind: 'flight', url: l.chosen.link }) }, icon(ExternalLink), 'Booking page') : null,
         l.chosen.part === 'return' || l.chosen.own ? null : findButton(l, ''),
         h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l) }, 'Remove')),
       ...results(l)].filter(Boolean);
@@ -1236,7 +1236,7 @@ function transferBlock(l) {
     l.booked && l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
     noBooking(l) ? null : legBooking(l),
     c && !noBooking(l) ? h('div', { class: 'acts' },
-      c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
+      c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ kind: 'ground', url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
       bookedButton(l),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove')) : null,
     list.length ? h('section', { class: 'block rides' },
@@ -1246,7 +1246,7 @@ function transferBlock(l) {
     answerBlock(key, { poll: refresh }),
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
-      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
+      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
     c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
     c || waiting[key] ? null : h('div', { class: 'acts' },
@@ -1280,7 +1280,7 @@ function rideCard(l, o, i) {
     o.from_point || o.to_point || o.note ? h('p', { class: 'why', text: [o.from_point || o.to_point ? `${o.from_point || l.fromName} → ${o.to_point || l.toName}` : null, o.note].filter(Boolean).join(' · ') }) : null,
     h('div', { class: 'acts tour-acts' },
       picked ? h('span', { class: 'small kept' }, icon(Check), ' Chosen') : h('button', { disabled: ui.busy, onclick: () => chooseRide(l, o, i) }, 'Choose'),
-      o.book?.url ? h('button', { class: 'ghost', onclick: () => app.openLink({ url: o.book.url }) }, icon(ExternalLink), `Check on ${o.book.site}`) : null));
+      o.book?.url ? h('button', { class: 'ghost', onclick: () => app.openLink({ kind: 'ground', url: o.book.url }) }, icon(ExternalLink), `Check on ${o.book.site}`) : null));
 }
 
 // The chosen ride as a stub: its times when the summary has them ("Ferry, Opal Marine, 08:00–10:30, A → B"), what and where
@@ -1316,7 +1316,7 @@ function askRides(l) {
 }
 
 function faresBlock(l, st) {
-  const open = (url) => app.openLink({ url });
+  const open = (url) => app.openLink({ kind: 'flight', url });
   const top = [quotes(st, open, open), dateStrip(st, l.date)].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,

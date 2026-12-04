@@ -3,10 +3,11 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 
-// 121 countries. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
+// One entry per country. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
 export const REGIONS = DATA.regions;
 export const DESTS = DATA.dests;
+export const COUNTRY_COUNT = Object.keys(DATA.dests).length;
 // A trip this many nights or fewer is one base: no route to plan between its flights
 export const SHORT_TRIP_NIGHTS = 4;
 export const INTERESTS = ['city', 'culture', 'nature', 'beach', 'hiking', 'food'];

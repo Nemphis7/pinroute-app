@@ -1,10 +1,9 @@
 // Public pages, for travellers and for the Claude directory listing: /help (setup, example prompts, tools),
 // /privacy, /terms and /icon.svg. Who runs the server and how to reach them come from OPERATOR_NAME and SUPPORT_EMAIL,
 // never from code; until they are set the pages say so plainly.
-import { readFileSync } from 'node:fs';
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
-const COUNTRY_COUNT = Object.keys(JSON.parse(readFileSync(new URL('./data/destinations.json', import.meta.url), 'utf8')).dests).length;
+import { COUNTRY_COUNT } from './discover.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION } from './app.mjs';
@@ -32,7 +31,7 @@ export const EXAMPLE_PROMPTS = [
 const OWN_SEARCH_TOOLS = new Set(['scan_flight_deals', 'search_flights']);
 const TOOLS = [
   ['open_planner', 'Shows the start screen, or the planner for a saved trip', 'Reads'],
-  ['plan_new_trip', 'Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks 121 countries by the weather then', 'Writes'],
+  ['plan_new_trip', `Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks ${COUNTRY_COUNT} countries by the weather then`, 'Writes'],
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes'],
   ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
   ['save_flight_deals', 'Keeps return fares Claude found with any flight search, for one country', 'Writes'],
@@ -72,19 +71,23 @@ const CSS = `
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:46rem;margin:0 auto;padding:2.5rem max(16px,env(safe-area-inset-right)) 4rem max(16px,env(safe-area-inset-left))}
 header{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem}header img{width:56px;height:56px}
-h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand a{color:inherit;text-decoration:none}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}
 p,li{max-width:65ch}.muted{color:var(--muted)}a{color:var(--accent)}
 code,.url{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.1em .4em;overflow-wrap:anywhere}
 .prompts li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0;list-style:none}.prompts{padding:0}
 .table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;padding:.55rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
-th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}footer{margin-top:3rem;font-size:.9rem}`;
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}footer{margin-top:3rem;font-size:.9rem}
+.cta{display:inline-block;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;padding:.8rem 1.4rem;border-radius:999px;min-height:44px}.cta:active{opacity:.85}
+.actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1.2rem 0 .4rem}
+a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
+.duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}`;
 
-function page(title, body, env) {
+function page(title, body, env, { description } = {}) {
   const base = publicUrl(env);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
-<header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand">got <b>a</b> plan</div><h1>${esc(title)}</h1></div></header>
+<title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
+<header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand"><a href="${esc(base)}/">got <b>a</b> plan</a></div><h1>${esc(title)}</h1></div></header>
 ${body}
 <footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
@@ -119,27 +122,55 @@ const operator = (env) => (env.OPERATOR_NAME ? esc(env.OPERATOR_NAME) : '[operat
 
 // Impressum (legal notice): name, an address a letter can reach, and an email. OPERATOR_ADDRESS can be a c/o or mailbox
 // address, so a home address need not be shown; lines are separated by "|" or a new line.
-const addressLines = (env) => (env.OPERATOR_ADDRESS ? env.OPERATOR_ADDRESS.split(/\s*[|\n]\s*/).map(esc).join('<br>') : '[address]');
+const addressLines = (env) => env.OPERATOR_ADDRESS.split(/\s*[|\n]\s*/).map(esc).join('<br>');
 
 export function impressumPage(env = process.env) {
   return page('Impressum', `
 <h2>Angaben gemäß § 5 DDG</h2>
-<p>${operator(env)}<br>${addressLines(env)}</p>
+<p>${operator(env)}${env.OPERATOR_ADDRESS ? `<br>${addressLines(env)}` : ''}</p>
 <h2>Kontakt</h2>
 <p>E-Mail: ${contact(env)}</p>
 <h2>Legal notice</h2>
-<p>Got a Plan is run by ${operator(env)}, reachable by post at the address above and by email at ${contact(env)}.</p>`, env);
+<p>Got a Plan is run by ${operator(env)}, reachable ${env.OPERATOR_ADDRESS ? 'by post at the address above and ' : ''}by email at ${contact(env)}.</p>`, env);
+}
+
+// Anthropic's custom connector install link; null when the address would hold a secret
+export function addToClaudeUrl(env = process.env) {
+  if (!(authConfig(env) || !env.MCP_SECRET)) return null;
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('Got a Plan Trip Planner')}&connectorUrl=${encodeURIComponent(`${publicUrl(env)}/mcp`)}`;
+}
+
+export function welcomePage(env = process.env) {
+  const base = publicUrl(env);
+  const cta = addToClaudeUrl(env) || `${base}/add`;
+  return page('Plan your trip inside Claude', `
+<p>Tell Claude where or when you want to travel. Got a Plan opens a planner right in the conversation, with the map, your route, flights, hotels and days.</p>
+<div class="actions"><a class="cta" href="${esc(cta)}">Add to Claude</a><a href="${esc(base)}/add">How it works</a></div>
+<p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''}</p>
+<img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
+<h2>What you get</h2>
+<ul>
+<li><b>A route you can see.</b> Must-see places on a real map, nights that add up, and the ferry, train or flight between stops.</li>
+<li><b>Your own words are enough.</b> Say “two weeks in Japan in April” and the planner opens at the first step still open. Plans cover ${COUNTRY_COUNT} countries.</li>
+<li><b>It never books or takes payment.</b> You book on the airline's or booking site.</li>
+</ul>
+<h2>Try saying</h2>
+<ul class="prompts">${[0, 4, 2].map((i) => `<li>${esc(EXAMPLE_PROMPTS[i])}</li>`).join('')}</ul>
+${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { description: 'Got a Plan is a trip planner that works inside Claude: map, route, flights, hotels and days in one place.' });
 }
 
 export function addPage(env = process.env) {
   const auth = authConfig(env);
   const base = publicUrl(env);
   const address = auth || !env.MCP_SECRET ? `${base}/mcp` : `${base}/mcp/<the secret you were given>`;
+  const oneTap = addToClaudeUrl(env);
   return page('Add Got a Plan to Claude', `
 <p>Got a Plan is a trip planner that works inside Claude: tell Claude where or when you want to travel, and it opens a planner with the map, route, flights, hotels and days. It takes about a minute to add, and you need a Claude account.</p>
-<h2>In three steps</h2>
+${oneTap ? `<div class="actions"><a class="cta" href="${esc(oneTap)}">Add to Claude</a></div>
+<p class="muted">One tap: Claude opens with the name and address filled in, and you confirm. If that window does not open, for example in a phone app, follow the three steps.</p>` : ''}
+<h2>${oneTap ? 'Or in three steps' : 'In three steps'}</h2>
 <ol>
-<li>In Claude, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>. (On a Team or Enterprise plan, an owner may need to allow custom connectors first.)</li>
+<li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>. (On a Team or Enterprise plan, an owner adds it under Organization settings → Connectors first.)</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter this address: <span class="url">${esc(address)}</span></li>
 <li>${anonOf(env) ? 'Choose <b>Connect</b>. There is no sign-up: the window closes by itself.' : auth ? 'Sign in when Claude asks.' : 'Choose Connect.'} Then write what you have in mind, for example <i>I want to go on a trip to Japan in April</i>.</li>
 </ol>
@@ -174,7 +205,7 @@ export function helpPage(env = process.env) {
 <p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one Claude finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
 <h2>Add Got a Plan to Claude</h2>
 <ol>
-<li>In Claude, open <b>Settings → Connectors</b> and choose <b>Add custom connector</b>.</li>
+<li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>.</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter <span class="url">${esc(address)}</span></li>
 <li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any Claude. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
@@ -215,9 +246,10 @@ export function privacyPage(env = process.env) {
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
-<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, and hotel, tour and booking links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one.</li>
+<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one.</li>
 </ul>
 <p>Got a Plan uses this data only to provide the planner you asked for. It shows no advertising apart from the links marked Ad, which are partner links to booking sites (see below); it does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
+<p><b>Legal basis</b> (for people in the EU and UK): keeping your trips, draft and picks is needed to provide the planner you asked for (Art. 6(1)(b) GDPR). The anonymous totals, the daily search limits, backups and technical logs rest on our legitimate interest in a safe, working service (Art. 6(1)(f) GDPR).</p>
 <h2>What Got a Plan does not keep</h2>
 <ul>
 <li><b>Your conversations with Claude.</b> Got a Plan only receives what Claude sends to its tools, such as the places and dates of a trip.</li>
@@ -230,10 +262,11 @@ ${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, i
 <li><b>OpenFreeMap</b> serves the map's tiles, fonts and symbols straight to your browser (tiles.openfreemap.org), so it sees your IP address and which map areas you look at, but no account id and nothing else from Got a Plan. Its own privacy policy applies to that.</li>
 <li><b>Railway</b> hosts the Got a Plan server and its database in ${esc(region)}.</li>
 ${amadeusOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
-${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, a hotel search's place, dates and guests, a tour's name and place, or a country for an eSIM), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
+${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, a hotel search's place, dates and guests, a tour's name and place, the page of a tour or hotel saved to your trip from one of those sites, or a country for an eSIM), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
 <li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
 </ul>
+${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUTE)}</p>\n` : ''}<p><b>Outside the EU:</b> Railway${auth ? ' and WorkOS' : ''}, like Anthropic, ${auth ? 'are' : 'is a'} compan${auth ? 'ies' : 'y'} in the United States, so your data can be processed there. Railway states that it is certified under the EU-U.S. Data Privacy Framework${auth ? ', and WorkOS\'s data processing terms include the EU standard contractual clauses' : ''}.</p>
 <h2>How long it is kept</h2>
 <p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask Claude to delete a trip, or to <i>delete my Got a Plan data</i> to remove everything at once; it is gone from Got a Plan immediately. ${keepDays(env) ? `To recover from a fault, Got a Plan keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Got a Plan keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
 <h2>Your rights</h2>

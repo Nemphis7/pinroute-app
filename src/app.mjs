@@ -11,13 +11,14 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } fr
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces } from './places.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
+import { savedPartnerLinks } from './savedlinks.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import * as acts from './providers/activities.mjs';
 import { airlineName, withAirlineName, namedFare } from './airlines.mjs';
@@ -533,8 +534,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
   server.registerTool('note_link_opened', {
     title: 'Count a link opened',
-    description: 'For the planner itself: counts, anonymously, that a hotel, tour or booking link was opened. Nothing else is sent or kept.',
-    inputSchema: { kind: z.enum(['hotel', 'tour', 'booking']) },
+    description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened. Nothing else is sent or kept.',
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
     annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ kind }) => { count(`${kind}_link`); return { content: [text('Counted.')] }; }));
@@ -762,7 +763,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }), 3);
     const best = runs.map((r) => (r.ok ? r.value.sort((a, b) => a.pricePerAdult - b.pricePerAdult)[0] || null : null));
     const urls = pairs.map(([d, r], i) => best[i]?.url || tp.searchUrl({ from: origin, to: destination, depart: d, ret: r, adults: seats }));
-    const links = await tp.partnerLinks(urls, { env });
+    const links = await tp.partnerLinks(urls, { env, step: 'flight' });
     return pairs.map(([d, r], i) => ({
       date: d,
       link: links[i],
@@ -1070,7 +1071,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   };
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a trip (where and when to go)',
-    description: 'Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller\'s words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country\'s best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don\'t say enough. Shows Got a Plan\'s new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area\'s airports. The planner ranks 121 countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area\'s airports. With country set it shows that country\'s best months and the fares found in each. Fields left out stay as they were.',
+    description: `Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller's words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country's best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don't say enough. Shows Got a Plan's new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area's airports. The planner ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area's airports. With country set it shows that country's best months and the fares found in each. Fields left out stay as they were.`,
     inputSchema: draftSchema,
     annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
@@ -1318,7 +1319,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const failed = runs.filter((r) => !r.ok).map((r) => r.error);
     const fares = runs.filter((r) => r.ok).flatMap((r) => r.value);
     if (!fares.length && failed.length === runs.length) return fail(failed[0]);
-    const links = await tp.partnerLinks(fares.map((x) => x.url), { env });
+    const links = await tp.partnerLinks(fares.map((x) => x.url), { env, step: 'flight' });
     const now = new Date().toISOString();
     const found = fares.map((x, i) => ({
       id: store.newId('dl'), country: d.id, from: x.from, to: x.to, back_from: x.to, depart: x.depart, arrive: x.depart, return: x.return,
@@ -1961,7 +1962,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
     if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
-    const saved = store.mergePicks(owner, place, picks);
+    // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the Ad note;
+    // the page as it was saved is kept beside it (book_raw), so it can be put back
+    const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
+    const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
     return { content: [text(`${saved.length} local picks saved for ${place}.`)], structuredContent: { place, picks: saved } };
   }));
 

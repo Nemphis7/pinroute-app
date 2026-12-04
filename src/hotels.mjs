@@ -12,6 +12,7 @@ import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
+import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -114,6 +115,14 @@ export const keepRaw = (saved, incoming, env = process.env) => {
   return incoming ? list.find((x) => tagHotelLink(x, env) === incoming) || incoming : null;
 };
 
+// A stay as the planner shows it. Its partner link (plink) is shown only while the programme it was made for is still
+// on; switched off, the page itself is shown again and nothing says partner.
+function shownStay(st, env) {
+  const { plink, partner, ...rest } = st;
+  if (plink && programmeOf(st.link, 'hotel', env)) return { ...rest, link: plink, partner };
+  return { ...rest, link: tagHotelLink(st.link, env), ...(partner === true ? { partner: true } : {}) };
+}
+
 export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
 const stayPlace = (key) => String(key).split('|')[1];
 
@@ -134,7 +143,8 @@ export function stays(trip, env = process.env) {
   }
   return rows.map((s) => {
     const key = stayKey(s);
-    const chosen = saved[key] ? { ...saved[key], link: tagHotelLink(saved[key].link, env) } : null;
+    // plink: the saved page as a partner link, made when it was chosen on a hotel programme that is on (src/savedlinks.mjs)
+    const chosen = saved[key] ? shownStay(saved[key], env) : null;
     const options = (trip.stayOptions?.[key] || []).map((o) => ({ ...o, link: tagHotelLink(o.link, env) }));
     const oldKey = chosen ? null : taken.get(key), old = oldKey && [oldKey, saved[oldKey]];
     const prefs = prefsFor(trip, s.place), own = !!trip.placePrefs?.[s.place];
@@ -253,7 +263,13 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (price != null && !currency) return fail('Give the currency with the price.');
     // A stay saved for the same place on other dates gives way to this one
     const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
-    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: keepRaw([t.stays?.[stay_key]?.link, ...(t.stayOptions?.[stay_key] || []).map((o) => o.link)], link, env), source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
+    // The planner sends back the link it was shown; a partner link made earlier stays with the page it was made from
+    const before = t.stays?.[stay_key];
+    const again = !!before?.plink && link === before.plink && !!programmeOf(before.link, 'hotel', env);
+    if (before?.plink && link === before.plink && !again) link = before.link;   // the programme went off since: back to the page itself
+    const raw = again ? before.link : keepRaw([before?.link, ...(t.stayOptions?.[stay_key] || []).map((o) => o.link)], link, env);
+    const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
+    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
     const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
     return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.`);
   }));

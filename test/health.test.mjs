@@ -1,0 +1,88 @@
+// The Health block of the private stats page: counted as things happen or read from disk when the page is opened.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
+import { join } from 'node:path';
+import { startServer } from './helpers.mjs';
+import * as store from '../src/store.mjs';
+import { weekOf, countHealth, statsPage, STEPS } from '../src/stats.mjs';
+import { lastBackup } from '../src/backup.mjs';
+import { makeProvider } from '../src/oauth.mjs';
+
+const TOKEN = 'a-long-random-test-token-456';
+let srv;
+before(async () => { srv = await startServer((app) => { app.get('/__boom', (q, r) => r.status(500).send('x')); app.get('/__gone', (q, r) => r.status(404).send('x')); }, { STATS_TOKEN: TOKEN }); });
+after(() => srv.server.close());
+const week = () => store.funnelWeeks(4).find((r) => r.week === weekOf())?.counts || {};
+const backups = () => join(store.dataDir(), 'backups');
+const health = (html) => html.slice(html.indexOf('<h2>Health</h2>'), html.indexOf('Counts per week'));
+
+test('the page shows every health item and the closing sentence', async () => {
+  const html = await (await fetch(`${srv.base}/stats/${TOKEN}`)).text();
+  const h = health(html);
+  for (const k of ['Last backup', 'Second copy', 'Disk', 'Server errors this week', 'New connections today', 'Running']) assert.ok(h.includes(k), k);
+  assert.ok(h.includes('Read when this page is opened. It cannot tell you about an outage while nobody is looking.'));
+  assert.ok(html.indexOf('<h2>Health</h2>') < html.indexOf('<table>'), 'above the weekly table');
+});
+
+test('a 500 is counted and a 404 is not', async () => {
+  const before = week().x_error || 0;
+  await fetch(`${srv.base}/__gone`);
+  assert.equal((week().x_error || 0) - before, 0);
+  await fetch(`${srv.base}/__boom`);
+  assert.equal((week().x_error || 0) - before, 1);
+  assert.match(health(await (await fetch(`${srv.base}/stats/${TOKEN}`)).text()), /look at the Railway log/);
+});
+
+test('a refused connection is counted as turned away', async () => {
+  const cfg = { resource: 'http://x/mcp', keepDays: 60, newPerAddressHour: 1, newPerDay: 2000, secure: false };
+  const p = makeProvider(cfg), client = { client_id: 'c' };
+  const res = () => { const r = { req: { headers: {}, ip: '9.9.9.9' }, cookie() {}, redirect() {} }; return r; };
+  const before = week().x_turned_away || 0;
+  await p.authorize(client, { redirectUri: 'http://localhost/cb', scopes: [] }, res());
+  await assert.rejects(p.authorize(client, { redirectUri: 'http://localhost/cb', scopes: [] }, res()));
+  assert.equal((week().x_turned_away || 0) - before, 1);
+});
+
+test('x_ counters are never columns or in the Totals line', async () => {
+  countHealth('x_error'); countHealth('x_turned_away');
+  const html = statsPage();
+  assert.ok(!/x_error|x_turned_away/.test(html));
+  const totals = html.slice(html.indexOf('Totals:'));
+  assert.ok(Object.values(STEPS).every((t) => totals.includes(t)));
+  assert.equal((html.match(/<th>/g) || []).length, Object.keys(STEPS).length + 1);
+});
+
+test('no backup folder renders "no backup yet" and does not throw', () => {
+  rmSync(backups(), { recursive: true, force: true });
+  assert.equal(lastBackup(backups()), null);
+  assert.match(health(statsPage()), /no backup yet/);
+});
+
+test('an old backup is flagged, a fresh one is not', () => {
+  mkdirSync(backups(), { recursive: true });
+  writeFileSync(join(backups(), 'pinroute-2020-01-01.db'), 'x'.repeat(2048));
+  assert.deepEqual(lastBackup(backups()), { day: '2020-01-01', bytes: 2048 });
+  assert.match(health(statsPage()), /look at this: 2020-01-01, 2\.0 kB \(older than yesterday\)/);
+  const today = new Date().toISOString().slice(0, 10);
+  writeFileSync(join(backups(), `pinroute-${today}.db`), 'x');
+  assert.match(health(statsPage()), /OK: \d{4}-\d{2}-\d{2}, 0\.0 kB/);
+  assert.match(health(statsPage(12, { env: { BACKUP_DAYS: '0' } })), /Backups are off/);
+});
+
+test('the second copy shows its last outcome, and a failure is flagged', () => {
+  const env = { BACKUP_S3_ENDPOINT: 'https://s3.example.com', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'a', BACKUP_S3_SECRET_ACCESS_KEY: 's' };
+  assert.match(health(statsPage(12, { env })), /no upload yet/);
+  store.setMeta('offsite', `${new Date().toISOString().slice(0, 10)}|saved`);
+  assert.match(health(statsPage(12, { env })), /OK: switched on; last attempt \d{4}-\d{2}-\d{2}: saved/);
+  store.setMeta('offsite', `${new Date().toISOString().slice(0, 10)}|failed`);
+  assert.match(health(statsPage(12, { env })), /look at this: switched on; last attempt \S+: failed/);
+});
+
+test('the health block holds no account id, and its cap and build follow the environment', () => {
+  const who = store.makeIdentity('devhash-health');
+  const h = health(statsPage());
+  assert.ok(!h.includes(who.id));
+  assert.match(health(statsPage(12, { env: { ANONYMOUS_PER_DAY: '1' } })), /look at this: \d+ of 1 a day/);
+  assert.match(health(statsPage(12, { env: { RAILWAY_GIT_COMMIT_SHA: 'abcdef0123456' } })), /build abcdef0/);
+});

@@ -104,6 +104,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `STATS_TOKEN` | A long random string (16 characters or more) that opens the private page of anonymous weekly counts at `/stats/<STATS_TOKEN>`: connections, trips started, fares looked at, routes chosen, links opened, and where the day-30, 60 and 90 goals stand. Unset, the page does not exist. |
 | `MCP_SECRET` | Without sign-in only: makes the address `/mcp/<secret>`, so only people with the link can connect. Ignored once sign-in is on. |
 | `OPERATOR_NAME`, `OPERATOR_ADDRESS`, `SUPPORT_EMAIL` | Who runs the server and how to reach you, shown on `/help`, `/privacy` and `/impressum`. The address can be a c/o or mailbox address; separate lines with `|`. |
+| `SUPPORT_EMAIL_ROUTE` | One sentence for the privacy page on how email to the support address travels, when it is forwarded through other services. Unset, the privacy page has no such line. |
 | `SEARCH_LIMIT_PER_DAY` | Live airline searches per person per day (default 150). A search asked again within 20 minutes, by anyone, comes from the server's cache and doesn't count; past the limit, searches answer with Aviasales's recent prices and a link to Aviasales's own search instead of an error. `TRIP_LIMIT`: trips per person (default 200). |
 | `RATE_LIMIT_PER_MINUTE` | Requests per minute per signed-in account before Got a Plan answers 429 (default 300); `RATE_LIMIT_ADDRESS_PER_MINUTE` the same per network address, before sign-in is checked (default 3000, high because Claude's requests for many people can share an address). A flood guard; the daily limits above are the quotas. |
 | `ADOPT_LOCAL_DATA` | `true` for one sign-in: the first signed-in person with no trips takes over the ones saved before sign-in. Remove it afterwards. |
@@ -188,7 +189,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
    - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).
 4. Open `https://<your domain>/`. It says whether live fares and sign-in are on, and never shows a key or the secret.
-5. In Claude, go to **Settings → Connectors → Add custom connector** and enter the address shown there.
+5. In Claude, go to **Customize → Connectors → + Add → Add custom connector** and enter the address shown there.
 
 **Plans:**
 - **Trial and Free**: fine for testing. On Free, the server sleeps after a few idle minutes, and the first request then wakes it.
@@ -224,7 +225,8 @@ Copies older than the retention are deleted from the bucket whenever the app run
 
 | Path | What it is |
 | --- | --- |
-| `/` | Status: version, fares, sign-in, the address for Claude |
+| `/` | The welcome page: what Got a Plan does, the "Add to Claude" install link, example prompts |
+| `/status` | The plain-text status note: version, fares, sign-in, the address for Claude |
 | `/help` | Setup, example prompts, tools, support contact: the directory's documentation URL |
 | `/privacy` | Privacy policy: the directory's privacy policy URL |
 | `/stats/<STATS_TOKEN>` | Private: anonymous weekly counts of the journey's steps (only with `STATS_TOKEN` set) |
@@ -282,8 +284,10 @@ Photos come from Wikimedia Commons, only openly licensed ones (CC BY, CC BY-SA, 
 
 `test/route-fixtures.mjs` holds two dozen trips from every region (Europe by train, the Adriatic, Greece and Turkey, Morocco and Spain, Japan, Korea, Southeast Asia, Peru, Egypt, Bali, Scandinavia, the Baltics, Australia, Mexico, families), each with the way every leg must be travelled, the first booking site it offers and the countries in its header. `test/routes.test.mjs` runs them with the normal `npm test`; nothing runs in the background. When a journey test finds a wrong leg, add the trip there. A flight under 300 km between two stops is marked `shortFlight`, and Claude is told to mention the ground way too.
 
-`src/stats.mjs` counts, per week and for everyone together, how often each step happens: connected, trip started, fares looked at, route chosen, hotel, tour and booking links opened. A count is a week, a step name and a number: no account id, trip, place, date or link, and nothing is sent to anyone. `/stats/<STATS_TOKEN>` shows them (see Settings).
+`src/stats.mjs` counts, per week and for everyone together, how often each step happens: connected, trip started, fares looked at, route chosen, and hotel, tour, flight, ferry or train, and eSIM links opened. A count is a week, a step name and a number: no account id, trip, place, date or link, and nothing is sent to anyone. `/stats/<STATS_TOKEN>` shows them (see Settings), with a Health block above them: last backup, second copy, disk, server errors this week, connections today against the cap, turned away, and running since.
 
 ## Partners built in from the start
 
 `src/partners.mjs` lists every Travelpayouts programme Got a Plan can earn from (Trip.com, GetYourGuide, Klook, Viator, Tripadvisor Experiences, Expedia, Hotels.com, 12Go, Omio, Airalo, Saily), each with its search link for the traveller's place, dates and party. Switching one on is one line (when they are applied for, the order is activities first, then eSIM, then hotels; decided 4 Dec 2026), `PARTNER_LINKS=…` in Railway. The planner stays slim: a stop's hotel step keeps Booking.com as the main button and, while no hotel is chosen, adds at most two "Also on …" links from the programmes that are on, tours add Viator and Tripadvisor when on, and an eSIM row (`find_esim`) shows on the first stop in each country outside the traveller's roaming area only when Airalo or Saily is on and the trip's home airport is known.
+
+Every partner link carries its step as the Travelpayouts `sub_id` (`flight`, `tour`, `hotel`, `esim`, `ground`), so the reports show which step earns; it says what kind of link it is and nothing about the traveller. A tour or hotel page Claude saves from a partner site that is switched on (a pick's `book_url`, or a stay chosen with `choose_stay`) becomes a partner link (`src/savedlinks.mjs`) and is shown with the Ad note; a page on any other site is saved and shown as it was.

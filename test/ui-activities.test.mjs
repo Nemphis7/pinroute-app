@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
 import { fakeAmadeus } from './fake-amadeus.mjs';
+import { fakeTravelpayouts } from './fake-travelpayouts.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -54,4 +55,31 @@ test('finds tours at a stop, shows them as cards to keep or skip, and keeps one 
   await frame().locator('.pickdeck .block-head', { hasText: '6 to go' }).waitFor();
   await frame().getByRole('button', { name: `Undo: ${next}` }).click();
   await frame().locator('.pickdeck .dcard.front', { hasText: next }).waitFor();
+});
+
+test('a kept pick saved from a partner page carries the Ad note under the stop\'s picks', { skip }, async () => {
+  // Its own server with Travelpayouts set up (against the stand-in), so the server itself makes the partner link and sets the flag
+  const fake = await fakeTravelpayouts();
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  const s2 = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  }, { TRAVELPAYOUTS_API_URL: fake.url, TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TRS: '987' });
+  const c2 = await connect(s2.url), p2 = await browser.newPage({ viewport: { width: 1200, height: 1700 } });
+  try {
+    const id = (await c2.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip.id;
+    const saved = (await c2.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [
+      { name: 'Four island snorkel', kind: 'activity', why: 'A day on the boat', source_url: 'https://example.com/a', book_url: 'https://www.getyourguide.com/koh-lanta-l1/four-island-t1/', status: 'keep' },
+    ] } })).structuredContent.picks;
+    assert.equal(saved.find((x) => x.name === 'Four island snorkel').partner, 'GetYourGuide', 'the server set the flag itself');
+    await p2.goto(`${s2.base}/__host`);
+    await p2.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [760, 400], full: [1100, 900] }), [s2.url, id]);
+    const f = p2.frameLocator('#planner');
+    await f.locator('#strip .seg').first().waitFor();
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    await f.locator('.row.stop', { hasText: 'Koh Lanta' }).click();
+    await f.locator('.plan .plan-item', { hasText: 'Four island snorkel' }).waitFor();
+    await f.locator('.foot', { hasText: 'Ad · Anzeige' }).first().waitFor();
+    assert.ok((await f.locator('.foot', { hasText: 'Ad · Anzeige' }).count()) >= 1);
+  } finally { await p2.close(); await c2.close(); s2.server.close(); fake.close(); }
 });

@@ -89,7 +89,7 @@ export function picksSection(x) {
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
     t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'tour', url: l.url }) })])) : null,
-    t.state === 'done' && V.activities?.partnerLinks ? adNote('Tour booking') : null,
+    (t.state === 'done' && V.activities?.partnerLinks) || picks.some((p) => p.partner && p.book_url) ? adNote('Tour booking') : null,
   ];
 }
 

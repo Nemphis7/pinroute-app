@@ -89,7 +89,7 @@ export async function withPartnerLinks(sites, ctx = {}) {
   const env = ctx.env || process.env;
   const on = trackedSites(env);
   const todo = sites.filter((x) => x.sells && on.has(x.site.toLowerCase()));
-  const made = todo.length ? await tp.partnerLinks(todo.map((x) => x.url), { ...ctx, env, fallback: 'plain' }) : [];
+  const made = todo.length ? await tp.partnerLinks(todo.map((x) => x.url), { ...ctx, env, fallback: 'plain', step: 'ground' }) : [];
   return sites.map((x) => {
     const i = todo.indexOf(x);
     return { ...x, url: i < 0 ? x.url : made[i], partner: i >= 0 && made[i] !== x.url };

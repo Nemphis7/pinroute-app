@@ -9,7 +9,7 @@ import { app } from './core.js';
 import { h, icon, money, day, plural } from './dom.js';
 
 // Where the traveller adds a connector in Claude
-export const CONNECT_URL = 'https://claude.ai/settings/connectors';
+export const CONNECT_URL = 'https://claude.ai/customize/connectors';
 
 // A site's monogram, in its own colour
 const MARK = { pinroute: ['P', 190], kiwi: ['K', 170], expedia: ['E', 48], edreams: ['eD', 215], lastminute: ['lm', 330] };
@@ -40,8 +40,6 @@ export const connectorsPicked = (d) => pickedSites(d).filter((id) => !siteById(i
 export function sitePicker(d, { toggle, busy }) {
   const on = new Set(pickedSites(d));
   const status = d.siteStatus || {};
-  const missing = [...on].filter((id) => status[id]?.status === 'not_connected');
-  const failed = [...on].filter((id) => status[id]?.status === 'failed');
   return h('section', { class: 'sites', 'aria-label': 'Where to search' },
     h('div', { class: 'sites-head' },
       h('span', { class: 'fs-label', text: 'Search on' }),
@@ -58,10 +56,13 @@ export function sitePicker(d, { toggle, busy }) {
         mark(x.id, x.name),
         h('span', { class: 'site-txt' }, h('b', { text: x.name }), note ? h('span', { text: note }) : null),
         h('span', { class: 'site-tick' }, icon(sel ? Check : Plus)));
-      })),
-    missing.length ? connectHelp(missing) : null,
-    failed.length ? h('p', { class: 'note warn site-failed', title: failed.map((id) => status[id].note).filter(Boolean).join(' · ') || null,
-      text: `${listOf(failed.map((id) => siteById(id).name))} couldn't be searched this time, so ${failed.length > 1 ? 'they are' : 'it is'} left out of the results.` }) : null);
+      })));
+}
+// A site picked whose last search failed, said in one line (shown under the results head)
+export function siteIssues(d) {
+  const status = d.siteStatus || {}, failed = pickedSites(d).filter((id) => status[id]?.status === 'failed');
+  return failed.length ? h('p', { class: 'note warn site-failed', title: failed.map((id) => status[id].note).filter(Boolean).join(' · ') || null,
+    text: `${listOf(failed.map((id) => siteById(id).name))} couldn't be searched this time, so ${failed.length > 1 ? 'they are' : 'it is'} left out of the results.` }) : null;
 }
 
 const listOf = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]);
@@ -70,14 +71,14 @@ export { siteOf };
 export const failedSites = (d) => connectorsPicked(d).filter((id) => d.siteStatus?.[id]?.status === 'failed');
 
 // How to add a connector the traveller picked but doesn't have
-function connectHelp(ids) {
+export function connectHelp(ids, { reported = true } = {}) {
   const names = ids.map((id) => siteById(id).name);
   const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
   return h('div', { class: 'connect' },
-    h('p', { class: 'connect-head' }, icon(Plug), h('b', { text: `${list} ${ids.length > 1 ? 'aren\'t' : 'isn\'t'} connected in your Claude yet` })),
+    h('p', { class: 'connect-head' }, icon(Plug), h('b', { text: reported ? `${list} ${ids.length > 1 ? 'aren\'t' : 'isn\'t'} connected in your Claude yet` : `Connect ${list} in your Claude` })),
     h('ol', {},
-      h('li', { text: 'In Claude, open Settings → Connectors (or the + button in the chat box → Connectors).' }),
-      h('li', { text: `Choose Browse connectors, search for ${names[0]}, and choose Connect.` }),
+      h('li', { text: `In Claude, open Customize → Connectors, choose + Add and find ${names[0]}.` }),
+      h('li', { text: `Choose Connect, and sign in to ${names[0]} if it asks.` }),
       h('li', { text: 'Come back here and tap Find flights again.' })),
     h('div', { class: 'acts' }, h('button', { class: 'ghost', onclick: () => app.openLink({ url: CONNECT_URL }).catch(() => {}) }, icon(ExternalLink), 'Open Connectors in Claude')));
 }

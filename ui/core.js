@@ -15,7 +15,7 @@ const openWeb = app.openLink.bind(app);
 app.openLink = ({ kind: given, ...params } = {}) => {
   if (!/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || ''))) return Promise.reject(new Error('Got a Plan only opens web links.'));
   // The button knows what it opens; the address is only a fallback (a shortened partner link says nothing)
-  const kind = ['hotel', 'tour', 'booking'].includes(given) ? given : linkKind(params.url), opened = openWeb(params);
+  const kind = ['hotel', 'tour', 'flight', 'ground', 'esim'].includes(given) ? given : linkKind(params.url), opened = openWeb(params);
   if (kind) Promise.resolve(opened).then((r) => (r?.isError ? null : app.callServerTool({ name: 'note_link_opened', arguments: { kind } }))).catch(() => {});
   return opened;
 };
