@@ -198,3 +198,11 @@ test('the Travelpayouts line of the privacy page covers the tour or hotel pages 
   on.server.close();
   assert.match(text, /a tour's name and place, the page of a tour or hotel saved to your trip from one of those sites, or a country for an eSIM\)/);
 });
+
+test('/status is kept out of search indexes', async () => {
+  assert.equal((await fetch(`${srv.base}/status`)).headers.get('x-robots-tag'), 'noindex');
+});
+
+test('with MCP_SECRET set and no sign-in, the welcome page does not claim Claude opens with the details filled in', async () => {
+  assert.doesNotMatch((await get('/')).text, /Opens Claude with the name and address filled in/);
+});

@@ -109,3 +109,44 @@ test('"Plan the trip now, add flights later" starts the trip with no flight legs
   assert.equal(view.legs.filter((l) => l.mode === 'flight').length, 0, 'no flight legs');
   await q.close();
 });
+
+test('the Trip.com way names the airports and dates, and the ways are at least 44 px tall on a phone', { skip }, async () => {
+  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, o]) => window.startHost(u, {}, 'light', o), [srv.url, { inline: [390, 1600], modes: ['inline'], tool: 'plan_new_trip' }]);
+  const f = frame(p);
+  await f.locator('#app[data-screen]').waitFor();
+  await f.locator('.fways').waitFor();
+  const sub = (await f.locator('.fway').first().locator('span.small').textContent()).trim();
+  assert.match(sub, /^[A-Z]{3} → [A-Z]{3}, .+ to .+\. Change them there\.$/);
+  const heights = await f.locator('.fway, .refine-btn').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  assert.ok(heights.length >= 4, 'three ways and the Refine button');
+  for (const h of heights) assert.ok(h >= 44, `touch target ${h}px is under 44`);
+  await p.close();
+});
+
+test('once fares exist a quiet line offers the trip without flights, and clicking it starts a trip with no flight legs', { skip }, async () => {
+  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 14), price: 700, currency: 'EUR', adults: 2, airline: 'Kiwi Air', source: 'Kiwi.com' }],
+    sites: [{ site: 'kiwi', status: 'searched' }] } });
+  const before = new Set((await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips.map((t) => t.id));
+  const p = await openHost();
+  const f = frame(p);
+  await f.locator('.fare-card').first().waitFor({ timeout: 20000 });
+  assert.equal(await f.locator('.fways').count(), 0);
+  const line = f.locator('p.own-line', { hasText: 'No flight needed?' });
+  await line.waitFor();
+  assert.match(await line.textContent(), /^No flight needed\?/);
+  const btn = line.locator('button.link');
+  assert.equal((await btn.textContent()).trim(), 'Plan Thailand without flights');
+  await btn.click();
+  await f.locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
+  const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips.filter((t) => !before.has(t.id));
+  assert.equal(trips.length, 1);
+  const view = (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips[0].id } })).structuredContent;
+  assert.ok(Array.isArray(view.legs));
+  assert.equal(view.legs.filter((l) => l.mode === 'flight').length, 0, 'no flight legs');
+  await p.close();
+});

@@ -146,7 +146,7 @@ export function welcomePage(env = process.env) {
   return page('Plan your trip inside Claude', `
 <p>Tell Claude where or when you want to travel. Got a Plan opens a planner right in the conversation, with the map, your route, flights, hotels and days.</p>
 <div class="actions"><a class="cta" href="${esc(cta)}">Add to Claude</a><a href="${esc(base)}/add">How it works</a></div>
-<p class="muted">Opens Claude with the name and address filled in; you confirm there.${anonOf(env) ? ' Free, no sign-up.' : ''}</p>
+<p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''}</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
 <h2>What you get</h2>
 <ul>

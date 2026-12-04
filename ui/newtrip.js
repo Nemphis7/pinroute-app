@@ -457,7 +457,7 @@ function flightsStep() {
   return [
     head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
     searchCard(rows, scanning),
-    flightWays(rows),
+    flightWays(rows) || noFlightLine(rows),
     top ? bestBanner(top) : null,
     rows.length ? results(rows, scanning)
       : h('div', { class: 'empty' }, h('p', { text: 'No countries to compare yet.' }), h('button', { onclick: () => goStep(d.way === 'where' ? 'country' : 'where') }, 'Choose countries')),
@@ -765,15 +765,21 @@ function flightWays(rows) {
   const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
   const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
-  const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : 'Compare and book there';
+  const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : null;
+  const tripSub = trip || `${from} → ${to}, ${dm(depart)} to ${dm(back)}. Change them there.`;
   const way = (ic, label, sub, props) => h('button', { class: 'fway', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));
   return h('section', { class: 'fways', 'aria-label': 'Ways forward' },
     h('p', { class: 'fways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
     h('div', { class: 'fways-grid' },
-      way(ExternalLink, 'See flights on Trip.com', trip, { disabled: trip !== 'Compare and book there', onclick: () => openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) }) }),
+      way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) }) }),
       way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => startWithout(only.d) }),
       way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; render(); } })),
     N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
+}
+// With fares in, the way without a flight stays within reach as one quiet line
+function noFlightLine(rows) {
+  const only = onlyCountry(rows);
+  return only ? h('p', { class: 'small own-line' }, 'No flight needed? ', h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)) : null;
 }
 async function startWithout(c) {
   const r = await go('start_trip_without_flights', { country: c.id });

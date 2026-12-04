@@ -5,12 +5,14 @@
 import * as tp from './providers/travelpayouts.mjs';
 import { PROGRAMMES, active } from './partners.mjs';
 
+// The sites' own country addresses, listed, so a look-alike (getyourguide.ab.io) is never taken for one
+const TLD = 'com|de|at|ch|fr|es|it|nl|be|pt|pl|dk|se|no|fi|ie|ca|in|jp|mx|co\\.uk|co\\.nz|co\\.jp|co\\.kr|co\\.in|com\\.au|com\\.br|com\\.mx|com\\.sg|com\\.hk|com\\.tr|com\\.ar';
 const HOSTS = {
-  getyourguide: /(^|\.)getyourguide\.[a-z.]{2,6}$/,
+  getyourguide: new RegExp(`(^|\\.)getyourguide\\.(${TLD})$`),
   klook: /(^|\.)klook\.com$/,
   viator: /(^|\.)viator\.com$/,
-  tripadvisor: /(^|\.)tripadvisor\.[a-z.]{2,6}$/,
-  expedia: /(^|\.)expedia\.[a-z.]{2,6}$/,
+  tripadvisor: new RegExp(`(^|\\.)tripadvisor\\.(${TLD})$`),
+  expedia: new RegExp(`(^|\\.)expedia\\.(${TLD})$`),
   hotelscom: /(^|\.)hotels\.com$/,
 };
 // Travelpayouts' own link hosts: such a link is a partner link already

@@ -94,6 +94,21 @@ test('an unrelated site, a link that already is one, null entries and look-alike
     { url: 'https://getyourguide.com.evil.test/x', partner: null }, { url: 'https://notklook.com/x', partner: null }, { url: 'not a url', partner: null },
   ]);
   assert.equal(fake.calls.length, 0, 'no request to the Links API');
+  const more = [['https://getyourguide.ab.io/x', 'tour', 'viator,klook,expedia'], ['https://expedia.ab.io/Hotel', 'hotel', 'expedia'], ['https://tripadvisor.evil.io/x', 'tour', 'tripadvisor']];
+  for (const [u, step, on] of more) {
+    assert.deepEqual(await savedPartnerLinks([u], step, { ...BASE(fake.url), PARTNER_LINKS: on }, quiet), [{ url: u, partner: null }], u);
+  }
+  assert.equal(fake.calls.length, 0, 'no request for the look-alikes');
+});
+
+test('real country sites of a partner still convert', async () => {
+  const env = BASE(fake.url);
+  const gyg = await savedPartnerLinks(['https://www.getyourguide.co.uk/x'], 'tour', env, quiet);
+  assert.equal(gyg[0].partner, 'GetYourGuide');
+  assert.notEqual(gyg[0].url, 'https://www.getyourguide.co.uk/x');
+  const exp = await savedPartnerLinks(['https://www.expedia.de/Hotel'], 'hotel', { ...env, PARTNER_LINKS: 'expedia' }, quiet);
+  assert.equal(exp[0].partner, 'Expedia');
+  assert.notEqual(exp[0].url, 'https://www.expedia.de/Hotel');
 });
 
 test('with no partner ID nothing is converted and no request is made; when the Links API fails the address comes back unchanged', async () => {
@@ -176,5 +191,67 @@ test('choose_stay with hotel partners off saves and shows the Expedia link uncha
     assert.equal(chosen.link, expedia);
     assert.ok(!chosen.partner);
     assert.equal(sent().length, 0);
+  } finally { await client.close(); srv.server.close(); }
+});
+
+test('a chosen Expedia stay shows the original page when the programme is switched off, and the partner link again when it is back on', async () => {
+  const env = { ...BASE(fake.url), PARTNER_LINKS: 'expedia' };
+  const srv = await startServer(null, env);
+  const client = await connect(srv.url);
+  let off = null, back = null;
+  try {
+    const t = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent;
+    const expedia = 'https://www.expedia.com/Khao-Lak-Hotels-Sea-Breeze.h1.Hotel-Information';
+    const r = await client.callTool({ name: 'choose_stay', arguments: { trip_id: t.trip.id, stay_key: t.stays[2].key, name: 'Sea Breeze Resort', link: expedia } });
+    const on = r.structuredContent.stays[2].chosen;
+    assert.equal(on.partner, 'Expedia');
+    off = await startServer(null, { ...BASE(fake.url), PARTNER_LINKS: '' });
+    const c2 = await connect(off.url);
+    try {
+      const v = (await c2.callTool({ name: 'open_planner', arguments: { trip_id: t.trip.id } })).structuredContent;
+      const chosen = v.stays[2].chosen;
+      assert.equal(chosen.link, expedia);
+      assert.equal(chosen.partner, undefined);
+    } finally { await c2.close(); }
+    back = await startServer(null, env);
+    const c3 = await connect(back.url);
+    try {
+      const chosen = (await c3.callTool({ name: 'open_planner', arguments: { trip_id: t.trip.id } })).structuredContent.stays[2].chosen;
+      assert.equal(chosen.link, on.link);
+      assert.equal(chosen.partner, 'Expedia');
+    } finally { await c3.close(); }
+  } finally { await client.close(); srv.server.close(); off?.server.close(); back?.server.close(); }
+});
+
+test('choose_stay with a link that already is a Travelpayouts link stores no plink and shows partner true', async () => {
+  const srv = await startServer(null, { ...BASE(fake.url), PARTNER_LINKS: 'expedia' });
+  const client = await connect(srv.url);
+  try {
+    const t = (await client.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent;
+    const tpLink = 'https://expedia.tp.st/abc';
+    const r = await client.callTool({ name: 'choose_stay', arguments: { trip_id: t.trip.id, stay_key: t.stays[2].key, name: 'Sea Breeze Resort', link: tpLink } });
+    assert.ok(!r.isError, r.content[0].text);
+    const chosen = r.structuredContent.stays[2].chosen;
+    assert.equal(chosen.partner, true);
+    assert.equal(chosen.link, tpLink);
+    assert.equal(chosen.plink, undefined);
+    assert.equal(sent().length, 0);
+  } finally { await client.close(); srv.server.close(); }
+});
+
+test('save_local_picks keeps the original page as book_raw beside a partner book_url, and none for a blog link', async () => {
+  const srv = await startServer(null, BASE(fake.url));
+  const client = await connect(srv.url);
+  try {
+    const gyg = 'https://www.getyourguide.com/koh-lanta-l1/four-island-t1/';
+    const r = await client.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [
+      { name: 'Four island snorkel', kind: 'activity', why: 'A day on the boat', source_url: 'https://example.com/a', book_url: gyg },
+      { name: 'Blog tip', kind: 'activity', why: 'From a blog', source_url: 'https://example.com/b', book_url: 'https://blog.example.org/book-here' },
+    ] } });
+    assert.ok(!r.isError, r.content[0].text);
+    const by = (n) => r.structuredContent.picks.find((p) => p.name === n);
+    assert.equal(by('Four island snorkel').book_raw, gyg);
+    assert.match(by('Four island snorkel').book_url, /^https:\/\/aviasales\.tp\.st\//);
+    assert.ok(!by('Blog tip').book_raw);
   } finally { await client.close(); srv.server.close(); }
 });
