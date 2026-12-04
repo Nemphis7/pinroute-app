@@ -53,13 +53,15 @@ test('places that fit the wishes are ringed, listed first, and the route is buil
   await frame().locator('.bl-stop', { hasText: want[0] }).waitFor();
   const rows = await frame().locator('.bl-stop .place').allTextContents();
   for (const n of want) assert.ok(rows.includes(n), `${n} is a stop`);
-  assert.equal(rows.length, 5, 'where the trip starts, three kept places and where it ends');
+  assert.equal(rows.length, 11, 'the eight stops the route had stay, and the three kept places join them');
   assert.equal(rows[0], 'Bangkok', 'the trip still starts where it did');
-  for (let i = 0; i < 40; i++) { const r = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops; if (r.length === 5) break; await page.waitForTimeout(150); }
+  for (let i = 0; i < 40; i++) { const r = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops; if (r.length === 11) break; await page.waitForTimeout(150); }
   const stops = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.stops;
-  assert.deepEqual(stops.map((x) => x.place).sort(), [...want, 'Bangkok', 'Bangkok'].sort());
+  assert.deepEqual(stops.map((x) => x.place).sort(), [...want, ...THAILAND_TRIP.stops.map((x) => x.place)].sort());
+  assert.deepEqual(stops.map((x) => x.place).filter((n) => !want.includes(n)), THAILAND_TRIP.stops.map((x) => x.place), 'in the order they were in');
   assert.equal(stops.at(-1).nights, 0);
-  assert.ok(stops.slice(1, 4).every((x) => x.nights >= 2), 'nights follow the kept places');
+  assert.equal(stops.reduce((n, x) => n + x.nights, 0), THAILAND_TRIP.stops.reduce((n, x) => n + x.nights, 0), 'the trip is as long as it was');
+  assert.ok(stops.slice(0, -1).every((x) => x.nights >= 1), 'every stop has a night');
   assert.equal(await frame().locator('.bl-musts .chip[aria-pressed="true"]').count(), 0, 'kept places became stops');
 });
 

@@ -19,8 +19,8 @@ export function tripCountries(trip) {
 // What each thing a traveller can tick looks like in a place's own words; a tick not listed is matched as itself
 const WORDS = {
   culture: /temple|shrine|museum|palace|castle|cathedral|church|mosque|\bruin|histor|heritage|monaster|old town|\bart\b|gallery|cultur/,
-  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|nature|canyon|cave|volcano|garden|mangrove/,
-  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim/,
+  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|animal|nature|canyon|cave|volcano|garden|mangrove/,
+  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim|\bsea\b/,
   hiking: /\bhik|\btrek|\btrail|summit|\bpeak|mountain|\bclimb|\bridge|volcano|canyon/,
   cities: /city|capital|downtown|skyline|old town|district/,
   food: /food|\beat|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
@@ -49,6 +49,15 @@ const ALIAS = {
   kids: 'family', children: 'family', kinder: 'family', ninos: 'family', enfants: 'family',
   ski: 'skiing', snowboarding: 'skiing', skifahren: 'skiing', esqui: 'skiing',
   einkaufen: 'shopping', compras: 'shopping', shop: 'shopping',
+  tempel: 'history', templos: 'history', templi: 'history', schreine: 'history', shrines: 'history', burgen: 'history', schlosser: 'history', chateaux: 'history', castillos: 'history', castelli: 'history', storia: 'history', ruinen: 'history', ruinas: 'history',
+  museen: 'culture', museos: 'culture', musees: 'culture', musei: 'culture', kunst: 'culture', arte: 'culture', art: 'culture', architektur: 'culture', arquitectura: 'culture',
+  berge: 'hiking', montanas: 'hiking', montagnes: 'hiking', montagne: 'hiking', wanderungen: 'hiking', escursioni: 'hiking',
+  natura: 'nature', tiere: 'nature', animals: 'nature', nationalparks: 'nature', 'national parks': 'nature', wasserfalle: 'nature', cascadas: 'nature',
+  spiagge: 'beaches', spiaggia: 'beaches', meer: 'beaches', mare: 'beaches', mer: 'beaches',
+  mangiare: 'food', wein: 'food', vino: 'food', vin: 'food', restaurants: 'food', restaurantes: 'food',
+  familie: 'family', familia: 'family', famille: 'family', famiglia: 'family', bambini: 'family',
+  stadt: 'cities', ciudad: 'cities', ville: 'cities', citta: 'cities',
+  schnorcheln: 'diving', snorkelling: 'diving', sci: 'skiing', erholung: 'relaxing', detente: 'relaxing', relajacion: 'relaxing',
 };
 const plain = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').trim();
 // Which of the traveller's wishes a place fits, by name, as they ticked it
@@ -59,7 +68,11 @@ export function fits(place, interests) {
     const k = Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw;
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
     const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
-    return word.length >= 3 && new RegExp(`\\b${word}`).test(text.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+    // "waterfalls" is a wish for a place with a waterfall: the word as said, then without its plural ending
+    // (a whole word there, so "cats" is no wish for catacombs)
+    const forms = [word.replace(/ies$/, 'y'), word.replace(/(ch|sh|ss|x|o)es$/, '$1'), word.replace(/s$/, '')].filter((f, i, a) => f.length >= 3 && f !== word && a.indexOf(f) === i);
+    const hay = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return word.length >= 3 && (new RegExp(`\\b${word}`).test(hay) || forms.some((f) => new RegExp(`\\b${f}(?:e?s)?\\b`).test(hay)));
   });
 }
 

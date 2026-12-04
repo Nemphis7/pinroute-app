@@ -110,3 +110,20 @@ test('local names and other spellings find the same airport as the usual one', a
   assert.deepEqual([resolvePlace('Marrakech').iata, resolvePlace('Fes').iata, resolvePlace('Wien').iata, resolvePlace('Köln').iata], ['RAK', 'FEZ', 'VIE', 'CGN']);
   assert.equal(resolvePlace('Marrakech').place, 'Marrakech', 'the stop keeps the traveller’s own spelling');
 });
+
+test('cities as German, French, Spanish and Italian speakers write them are stops with an airport', async () => {
+  const { resolvePlace } = await import('../src/geo.mjs');
+  const same = { Mailand: 'Milan', Milano: 'Milan', Venedig: 'Venice', Florenz: 'Florence', Neapel: 'Naples', Torino: 'Turin', Lissabon: 'Lisbon', Lisbonne: 'Lisbon', Warschau: 'Warsaw',
+    Bukarest: 'Bucharest', 'București': 'Bucharest', Beograd: 'Belgrade', Krakau: 'Kraków', Londres: 'London', Edimburgo: 'Edinburgh', 'Brüssel': 'Brussels', Atenas: 'Athens', Estambul: 'Istanbul',
+    'Nürnberg': 'Nuremberg', Moskau: 'Moscow', 'Sankt Petersburg': 'St. Petersburg', Korfu: 'Corfu', Kreta: 'Heraklion', Crete: 'Heraklion', Teneriffa: 'Tenerife', Mallorca: 'Palma de Mallorca',
+    Tokio: 'Tokyo', 'Pékin': 'Beijing', Singapur: 'Singapore', Delhi: 'New Delhi', Kairo: 'Cairo', 'Le Caire': 'Cairo', Kapstadt: 'Cape Town', 'Nueva York': 'New York',
+    'Ciudad de México': 'Mexico City', 'La Habana': 'Havana', Nizza: 'Nice', Genova: 'Genoa', 'Ha Noi': 'Hanoi' };
+  for (const [said, usual] of Object.entries(same)) {
+    const a = resolvePlace(said), b = resolvePlace(usual);
+    assert.ok(b.iata, `${usual} has an airport`);
+    assert.equal(a.iata, b.iata, `${said} is ${usual}`);
+    assert.equal(a.place, said, 'the stop keeps the traveller’s own spelling');
+  }
+  assert.equal(resolvePlace('Goa').iata, 'GOI', 'Goa is still not Genoa');
+  assert.equal(resolvePlace('Florencia').iata, 'FLA', 'Florencia in Colombia is still not Florence');
+});
