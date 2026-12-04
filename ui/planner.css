@@ -1723,6 +1723,7 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
   .ch-open { flex-basis: 100%; }
   .ch-fix { flex: 1; justify-content: center; margin: 0 var(--s-1) var(--s-1) 44px; }
 }
+.changes .ch-all { justify-self: start; margin: 0 0 0 44px; }
 .changes.cheaper { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
 .changes.cheaper .ch-ic { background: var(--accent); }
 .changes.cheaper .ch-fix { justify-self: start; margin: 0 0 0 44px; }

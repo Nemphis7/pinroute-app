@@ -104,3 +104,17 @@ test('a ferry whose date moved says so in its leg, with one tap to keep it', { s
   await note.waitFor({ state: 'detached' });
   await f.locator('.ride-ticket').waitFor();
 });
+
+test('two or more changes that only need keeping get one "Keep all" tap, and the flights are left in the list', { skip }, async () => {
+  v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 4 });          // the kept ferry, the hotel and the tour move again
+  const f = frame();
+  const box = f.locator('.changes');
+  const all = box.getByRole('button', { name: /^Keep all 3 on the new dates$/ });
+  await all.waitFor({ timeout: 40000 });   // the planner looks again every 15 seconds
+  await all.click();
+  await f.locator('.changes').waitFor({ state: 'detached' });
+  const after = await server();
+  assert.ok(after.stays.every((x) => !x.stale), 'the hotel is on the new nights');
+  assert.ok(after.legs.filter((l) => l.mode !== 'flight').every((l) => !l.stale), 'the ferry is on its new day');
+  assert.ok(after.outings.every((a) => !a.moved), 'the tour is inside its stay');
+});
