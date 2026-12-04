@@ -19,10 +19,11 @@ after(async () => { await client.close(); srv.server.close(); fake.close(); });
 const call = (name, args = {}) => client.callTool({ name, arguments: args });
 
 test('nothing is on without a partner ID; with one, the connected programmes are, and PARTNER_LINKS adds the rest (old switches too)', () => {
-  assert.equal(partners.active({ PARTNER_LINKS: 'agoda' }).size, 0);
+  assert.equal(partners.active({ PARTNER_LINKS: 'expedia' }).size, 0);
   const base = partners.active({ TRAVELPAYOUTS_MARKER: '1' });
   assert.deepEqual([...base].sort(), ['airalo', 'getyourguide', 'klook', 'saily', 'tripcom']);
-  assert.ok(partners.isOn('agoda', { TRAVELPAYOUTS_MARKER: '1', PARTNER_LINKS: 'Agoda' }));
+  assert.ok(partners.isOn('expedia', { TRAVELPAYOUTS_MARKER: '1', PARTNER_LINKS: 'Expedia' }));
+  assert.ok(!partners.isOn('agoda', { TRAVELPAYOUTS_MARKER: '1', PARTNER_LINKS: 'agoda' }), 'Agoda and Trip.com hotel searches need city ids, so they are not built');
   assert.ok(partners.isOn('hotelscom', { TRAVELPAYOUTS_MARKER: '1', PARTNER_LINKS: 'hotels.com' }));
   assert.ok(partners.isOn('viator', { TRAVELPAYOUTS_MARKER: '1', TOUR_PARTNER_LINKS: 'viator' }));
   assert.ok(partners.isOn('omio', { TRAVELPAYOUTS_MARKER: '1', TRANSPORT_PARTNER_LINKS: 'omio' }));
@@ -32,18 +33,16 @@ test('nothing is on without a partner ID; with one, the connected programmes are
 test('hotel_link adds at most two "also" links per stop, as partner links, in list order', async () => {
   const r = await call('hotel_link', { trip_id: trip.trip.id, stop: 1 });
   const [stay] = r.structuredContent.stays;
-  assert.deepEqual(stay.also.map((a) => a.site), ['Agoda', 'Expedia']);
+  assert.deepEqual(stay.also.map((a) => a.site), ['Expedia', 'Hotels.com']);
   assert.ok(stay.also.every((a) => a.url.startsWith('https://aviasales.tp.st/')));
   const sent = fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links.map((l) => l.url);
   assert.ok(sent.some((u) => u.startsWith('https://www.expedia.com/Hotel-Search?') && u.includes('destination=Khao+Sok%2C+Thailand')));
-  assert.ok(sent.some((u) => u.startsWith('https://www.agoda.com/search?') && u.includes('adults=2') && u.includes('children=0')));
+  assert.ok(sent.some((u) => u.startsWith('https://www.hotels.com/Hotel-Search?') && u.includes('d1=') && u.includes('d2=') && u.includes('adults=2')));
 });
 
 test('with only the built-in programmes, hotel stops get no extra links until one is named; with no partner ID, nothing', async () => {
   const [a] = await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, { ...BASE(fake.url) });
   assert.deepEqual(a, []);
-  const [t] = await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, { ...BASE(fake.url), PARTNER_LINKS: 'tripcom-hotels' });
-  assert.deepEqual(t.map((x) => x.site), ['Trip.com']);
   const [b] = await partners.hotelAlternatives([{ place: 'Hoi An', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, {});
   assert.deepEqual(b, []);
 });

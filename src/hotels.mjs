@@ -23,7 +23,7 @@ const template = (env) => {
   const t = String(env.BOOKING_LINK_TEMPLATE || '').trim();
   return /^https:\/\/[^\s]+$/.test(t) && t.includes('{url}') ? t : null;
 };
-// Other hotel programmes that are switched on (Trip.com, Agoda...), for the "Also on" links of a stop
+// Other hotel programmes that are switched on (Expedia, Hotels.com), for the "Also on" links of a stop
 export const alsoOn = (env = process.env) => withKind('hotel', env).length > 0;
 export const linksOn = (env = process.env) => !!(template(env) || /^\d+$/.test(String(env.BOOKING_AID || '').trim()));
 
@@ -151,7 +151,7 @@ const MEAL = z.enum(Object.keys(MEALS));
 
 export function registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const commission = linksOn(env) ? ' The link carries Got a Plan\'s Booking.com partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : '';
-  const alsoNote = alsoOn(env) ? ' With other hotel partners switched on (Trip.com, Agoda...), each stop also has up to two "also" links, which carry Got a Plan\'s partner ID the same way.' : '';
+  const alsoNote = alsoOn(env) ? ' With other hotel partners switched on (Expedia, Hotels.com), each stop also has up to two "also" links, which carry Got a Plan\'s partner ID the same way.' : '';
 
   server.registerTool('hotel_link', {
     title: 'Hotel link on Booking.com',
