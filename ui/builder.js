@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
+import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 
 const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -257,7 +257,7 @@ function mustBox() {
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Must-sees' },
       shown.map((p) => h('button', { class: 'chip', id: `must-${p.id}`, 'aria-pressed': String(B.musts.has(p.id)), title: p.why, onclick: () => toggleMust(p) }, p.name))),
     h('div', { class: 'acts' }, h('button', { class: 'primary', id: 'musts-build', disabled: !kept.length, onclick: () => buildFromMusts(kept) },
-      icon(MapPinPlus), !kept.length ? 'Keep a place to build from' : B.stops.filter((x) => x.nights > 0).length > 1 ? `Add ${plural(kept.length, 'place')} to my route` : `Build my route from ${plural(kept.length, 'place')}`)));   // a route that has stops keeps them
+      icon(MapPinPlus), !kept.length ? 'Keep a place to build from' : B.stops.length - (B.stops.length > 1 && B.stops.at(-1).nights === 0 ? 1 : 0) > 1 ? `Add ${plural(kept.length, 'place')} to my route` : `Build my route from ${plural(kept.length, 'place')}`)));   // a route that has stops keeps them
 }
 function buildFromMusts(kept) {
   // The trip keeps its length, with flights or without: every stop needs a night of the nights there are, and the places
@@ -269,7 +269,8 @@ function buildFromMusts(kept) {
   const use = [...kept].sort((a, b) => richness(b) - richness(a)).slice(0, room);
   const nights = flights ? 'Your flights leave' : 'Your trip has';
   if (!use.length) { B.note = `${nights} no night to spare for another place.`; render(); return; }
-  change(() => { B.stops = routeFromMusts(B.stops, use, total, flights); B.musts = new Set(); }, null);
+  // a one-stop trip from flights flies home from where it landed: the order counts that way back
+  change(() => { B.stops = routeFromMusts(withHome(B.stops, B.homeStop), use, total, flights); B.musts = new Set(); }, null);
   if (use.length < kept.length) { B.note = `${nights} nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
   tellLater();
 }

@@ -43,7 +43,7 @@ const ALIAS = {
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
   constantinople: 'istanbul', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
   // the same cities as German, French, Spanish and Italian speakers write them
-  mailand: 'milan', milano: 'milan', venedig: 'venice', venise: 'venice', venecia: 'venice', florenz: 'florence', florencia: 'florence', neapel: 'naples', napoles: 'naples',
+  mailand: 'milan', milano: 'milan', venedig: 'venice', venise: 'venice', venecia: 'venice', florenz: 'florence', neapel: 'naples', napoles: 'naples',
   torino: 'turin', genova: 'genoa', genua: 'genoa', nizza: 'nice', niza: 'nice', lissabon: 'lisbon', lisbonne: 'lisbon', vienne: 'vienna', viena: 'vienna',
   warschau: 'warsaw', varsovia: 'warsaw', varsovie: 'warsaw', praga: 'prague', bukarest: 'bucharest', bucuresti: 'bucharest', bucarest: 'bucharest', beograd: 'belgrade', belgrad: 'belgrade',
   krakau: 'krakow', cracow: 'krakow', cracovia: 'krakow', londres: 'london', londra: 'london', edimburgo: 'edinburgh', edimbourg: 'edinburgh', edinburg: 'edinburgh',

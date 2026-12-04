@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, shortestOrder, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
+import { routeFromMusts, withHome, shortestOrder, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -91,7 +91,9 @@ test('a wish said in the plural fits a place that has one, and more languages ar
   const shrine = { name: 'Fushimi Inari Shrine', why: 'Thousands of gates up a mountain trail', do: ['walk the gates'] };
   assert.deepEqual(fits(shrine, ['Tempel', 'shrines', 'templos', 'Berge', 'montañas', 'storia', 'Strände', 'Familie']), ['Tempel', 'shrines', 'templos', 'Berge', 'montañas', 'storia']);
   assert.deepEqual(fits({ name: 'Uffizi', why: 'Renaissance art in a great gallery' }, ['Kunst', 'Museen', 'art']), ['Kunst', 'Museen', 'art']);
-  assert.deepEqual(fits({ name: 'Souk', why: 'Skilled artisans and a night market' }, ['art', 'bus']), [], 'no look-alikes: artisans are not art, and "bus" is not cut down to "bu"');
+  assert.deepEqual(fits({ name: 'Souk', why: 'Skilled artisans and a night market' }, ['art', 'arts', 'bus']), [], 'no look-alikes: artisans are not art, and "bus" is not cut down to "bu"');
+  assert.deepEqual(fits({ name: 'Old town', why: 'Catacombs under the cathedral, a public square, carved temples, a canopy walk and a great team' }, ['cats', 'pubs', 'cars', 'canoes', 'teas']), []);
+  assert.deepEqual(fits({ name: 'Sanctuary', why: 'An elephant sanctuary with rescued animals by a clear sea' }, ['animals', 'Tiere', 'Meer', 'mer']), ['animals', 'Tiere', 'Meer', 'mer']);
 });
 
 test('the new word groups do not fire on look-alike words', () => {
@@ -130,6 +132,13 @@ test('the order counts the way back: a round trip does not leave its farthest pl
   const r = routeFromMusts([lisbon, { ...lisbon, nights: 0 }], [P('Sintra', 38.8, -9.39), P('Porto', 41.15, -8.61), P('Lagos', 37.1, -8.67), P('Évora', 38.57, -7.91), P('Coimbra', 40.21, -8.43)], 10);
   assert.deepEqual(r.map((x) => x.place), ['Lisbon', 'Sintra', 'Porto', 'Coimbra', 'Évora', 'Lagos', 'Lisbon']);
   assert.equal(total(r), 10);
+  // a one-stop trip from flights flies home from where it landed: the same order, though the route is one stop so far
+  const one = routeFromMusts(withHome([lisbon], { ...lisbon, nights: 3 }), [P('Sintra', 38.8, -9.39), P('Porto', 41.15, -8.61), P('Lagos', 37.1, -8.67), P('Évora', 38.57, -7.91), P('Coimbra', 40.21, -8.43)], 10);
+  assert.deepEqual(one.map((x) => `${x.place}:${x.nights}`), r.map((x) => `${x.place}:${x.nights}`));
+  assert.equal(withHome([lisbon, lisbon], lisbon).length, 2, 'only a one-stop route gets it');
+  assert.equal(withHome([lisbon], null).length, 1);
+  // a place with no position keeps its place in the list and is no free bridge for the others
+  assert.deepEqual(shortestOrder(lisbon, [{ place: 'Lagos', lat: 37.1, lon: -8.67 }, { place: 'X' }, { place: 'Sintra', lat: 38.8, lon: -9.39 }, { place: 'Porto', lat: 41.15, lon: -8.61 }], lisbon).map((x) => x.place)[1], 'X');
   // without a set end the order only has to travel least on the way out
   assert.deepEqual(shortestOrder(lisbon, [P('Porto', 41.15, -8.61), P('Sintra', 38.8, -9.39)].map((p) => ({ ...p, place: p.name }))).map((x) => x.place), ['Sintra', 'Porto']);
   // many places: still every one of them once, and places with no position break nothing

@@ -125,4 +125,5 @@ test('cities as German, French, Spanish and Italian speakers write them are stop
     assert.equal(a.place, said, 'the stop keeps the traveller’s own spelling');
   }
   assert.equal(resolvePlace('Goa').iata, 'GOI', 'Goa is still not Genoa');
+  assert.equal(resolvePlace('Florencia').iata, 'FLA', 'Florencia in Colombia is still not Florence');
 });

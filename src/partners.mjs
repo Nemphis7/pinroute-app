@@ -61,8 +61,8 @@ const EU_EEA = new Set(['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', '
 const EU_LOW = new Set([...EU_EEA].map((c) => c.toLowerCase()));
 // Places with a name of their own in the airport list where a SIM still works as at home: the French overseas
 // departments are in the EU's roaming area, and US plans treat Puerto Rico and the US Virgin Islands as home.
-const EU_TOO = ['Guadeloupe', 'Martinique', 'French Guiana', 'Mayotte', 'Réunion', 'Reunion', 'Saint Martin'];
-const US_AREA = new Set(['united states', 'usa', 'puerto rico', 'u.s. virgin islands', 'us virgin islands']);
+const EU_TOO = ['Guadeloupe', 'Martinique', 'French Guiana', 'Mayotte', 'Réunion', 'Saint Martin'];
+const US_AREA = new Set(['united states', 'puerto rico', 'u.s. virgin islands']);
 for (const c of EU_TOO) EU_LOW.add(c.toLowerCase());
 const low = (c) => String(c).trim().toLowerCase();
 const same = (a, b) => low(a) === low(b);

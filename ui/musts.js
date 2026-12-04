@@ -22,6 +22,8 @@ export function mustRoom(stops, total) {
 // way on to the end counts too, so a round trip does not leave its farthest place for the last day. Up to eight places
 // every order is compared; beyond that it is always on to the nearest one left.
 export function shortestOrder(start, items, end = null) {
+  // a place with no position stays where it is in the list: only the located ones are put in order
+  if (items.some((x) => !has(x))) { const put = shortestOrder(start, items.filter(has), end); return items.map((x) => (has(x) ? put.shift() : x)); }
   const d = (a, b) => (a && b ? km(a, b) ?? 0 : 0), n = items.length;
   if (n < 2) return [...items];
   if (n > 8) {
@@ -40,6 +42,10 @@ export function shortestOrder(start, items, end = null) {
   go(start, 0);
   return best;
 }
+
+// A one-stop trip that flies home from where it landed, with that closing stop written out (as the builder adds it
+// once there is a second stop), so the order of the places between counts the way back
+export const withHome = (stops, home) => (home && stops.length === 1 ? [...stops, { ...home, nights: 0 }] : stops);
 
 // stops: the route now; kept: the places to build from; total: the nights the trip has (null when it has none yet).
 // Returns the new route. Every stop already on the route stays, in its order: the first is where the trip starts, and

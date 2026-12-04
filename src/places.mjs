@@ -19,8 +19,8 @@ export function tripCountries(trip) {
 // What each thing a traveller can tick looks like in a place's own words; a tick not listed is matched as itself
 const WORDS = {
   culture: /temple|shrine|museum|palace|castle|cathedral|church|mosque|\bruin|histor|heritage|monaster|old town|\bart\b|gallery|cultur/,
-  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|nature|canyon|cave|volcano|garden|mangrove/,
-  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim/,
+  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|animal|nature|canyon|cave|volcano|garden|mangrove/,
+  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim|\bsea\b/,
   hiking: /\bhik|\btrek|\btrail|summit|\bpeak|mountain|\bclimb|\bridge|volcano|canyon/,
   cities: /city|capital|downtown|skyline|old town|district/,
   food: /food|\beat|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
@@ -69,9 +69,10 @@ export function fits(place, interests) {
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
     const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
     // "waterfalls" is a wish for a place with a waterfall: the word as said, then without its plural ending
-    const forms = [word, word.replace(/ies$/, 'y'), word.replace(/(ch|sh|ss|x|o)es$/, '$1'), word.replace(/s$/, '')].filter((f, i, a) => f.length >= 3 && a.indexOf(f) === i);
+    // (a whole word there, so "cats" is no wish for catacombs)
+    const forms = [word.replace(/ies$/, 'y'), word.replace(/(ch|sh|ss|x|o)es$/, '$1'), word.replace(/s$/, '')].filter((f, i, a) => f.length >= 3 && f !== word && a.indexOf(f) === i);
     const hay = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-    return forms.some((f) => new RegExp(`\\b${f}`).test(hay));
+    return word.length >= 3 && (new RegExp(`\\b${word}`).test(hay) || forms.some((f) => new RegExp(`\\b${f}(?:e?s)?\\b`).test(hay)));
   });
 }
 
