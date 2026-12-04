@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
 import { scene, kindOf } from './scene.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, richness, nightsFor, nearPins, mustRoom } from './musts.js';
+import { routeFromMusts, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 
 const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
@@ -232,6 +232,7 @@ export function builderList() {
     B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
     B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
+    backWarning(),
     waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Claude is finding places; they appear on the map as pins.') : null,
     h('div', { class: 'acts bl-acts' },
       h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
@@ -247,7 +248,7 @@ export function builderList() {
 // and nights follow from that: the kept places in the order that travels least, with more nights where there is more
 // to do, inside the nights the flights leave.
 function mustCandidates() {
-  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)))
+  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)) && reachable(p, B.stops, B.places))
     .sort((a, b) => richness(b) - richness(a)).slice(0, 12);
 }
 function toggleMust(p) {
@@ -267,12 +268,17 @@ function mustBox() {
       icon(MapPinPlus), kept.length ? `Build my route from ${plural(kept.length, 'place')}` : 'Keep a place to build from')));
 }
 function buildFromMusts(kept) {
-  // With flights set, every stop needs a night of the nights they leave: the places that fit the wishes best come first
-  const room = B.total != null ? mustRoom(B.stops, B.total) : kept.length;
+  // The trip keeps its length, with flights or without: every stop needs a night of the nights there are, and the places
+  // that fit the wishes best come first. A trip with no nights yet has no length to keep.
+  const flights = B.total != null, have = nightsIn(B.stops);
+  const hold = flights || have >= (B.stops.length ? 1 : 0) + 1;
+  const total = flights ? B.total : hold ? have : null;
+  const room = total != null ? mustRoom(B.stops, total, !flights) : kept.length;
   const use = [...kept].sort((a, b) => richness(b) - richness(a)).slice(0, room);
-  if (!use.length) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
-  change(() => { B.stops = routeFromMusts(B.stops, use, B.total); B.musts = new Set(); }, null);
-  if (use.length < kept.length) { B.note = `Your flights leave nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
+  const nights = flights ? 'Your flights leave' : 'Your trip has';
+  if (!use.length) { B.note = `${nights} no night to spare for another place.`; render(); return; }
+  change(() => { B.stops = routeFromMusts(B.stops, use, total, flights); B.musts = new Set(); }, null);
+  if (use.length < kept.length) { B.note = `${nights} nights for ${use.length} of the ${kept.length} places, so the ones that fit your wishes best are in.`; render(); }
   tellLater();
 }
 
@@ -297,6 +303,12 @@ function stopRow(x, i) {
       h('button', { class: 'ghost', disabled: fixed || !movable(i - 1), onclick: () => move(i, -1) }, icon(ArrowUp), 'Earlier'),
       h('button', { class: 'ghost', disabled: fixed || !movable(i + 1), onclick: () => move(i, 1) }, icon(ArrowDown), 'Later'),
       h('button', { class: 'ghost danger', disabled: fixed || B.stops.length < 2, onclick: () => removeStop(i) }, icon(X), 'Remove')) : null);
+}
+// The way back to the airport falls on the morning of the flight home: say so when it is long
+function backWarning() {
+  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last) : null;
+  if (d == null || modeOf(B.stops[n - 2], last) === 'flight') return null;
+  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${Math.round(d / 10) * 10} km, on the morning of your flight home.` });
 }
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },
@@ -351,7 +363,7 @@ function askIdeas(wishText = '') {
   const said = wishText.trim().slice(0, 400);
   const t = B.trip, taste = `${t.style === 'base' ? ' I want to stay in one place, so places for day trips from one base.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; suggest places for that.` : ''}`;
   const wish = taste + (said ? ` What I have in mind right now: "${said}".` : '') + (B.trip.wishes ? ` Earlier wishes: "${B.trip.wishes}".` : '');
-  return ask('ideas', `Suggest 8 to 12 places worth a stop on my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Don't change the route itself; I'll tap the ones I want.`,
+  return ask('ideas', `Suggest 8 to 12 places worth a stop on my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Keep them within reach of the route without a flight where you can, no far-off islands or distant regions. Don't change the route itself; I'll tap the ones I want.`,
     { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
 }
 
