@@ -59,8 +59,14 @@ export async function hotelAlternatives(stays, party, env = process.env, ctx = {
 const EU_EEA = new Set(['Austria', 'Belgium', 'Bulgaria', 'Croatia', 'Cyprus', 'Czechia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Germany', 'Greece', 'Hungary', 'Iceland', 'Ireland',
   'Italy', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Malta', 'Netherlands', 'Norway', 'Poland', 'Portugal', 'Romania', 'Slovakia', 'Slovenia', 'Spain', 'Sweden']);
 const EU_LOW = new Set([...EU_EEA].map((c) => c.toLowerCase()));
-const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-export const needsEsim = (home, country) => !!home && !!country && !same(home, country) && !(EU_LOW.has(String(home).trim().toLowerCase()) && EU_LOW.has(String(country).trim().toLowerCase()));
+// Places with a name of their own in the airport list where a SIM still works as at home: the French overseas
+// departments are in the EU's roaming area, and US plans treat Puerto Rico and the US Virgin Islands as home.
+const EU_TOO = ['Guadeloupe', 'Martinique', 'French Guiana', 'Mayotte', 'Réunion', 'Saint Martin'];
+const US_AREA = new Set(['united states', 'puerto rico', 'u.s. virgin islands']);
+for (const c of EU_TOO) EU_LOW.add(c.toLowerCase());
+const low = (c) => String(c).trim().toLowerCase();
+const same = (a, b) => low(a) === low(b);
+export const needsEsim = (home, country) => !!home && !!country && !same(home, country) && !(EU_LOW.has(low(home)) && EU_LOW.has(low(country))) && !(US_AREA.has(low(home)) && US_AREA.has(low(country)));
 const slug = (c) => String(c).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 // Short names the sellers use for countries the airport data spells out
 const SELLER_NAME = { 'Korea, Republic of': 'south-korea', Korea: 'south-korea', 'Republic of Korea': 'south-korea', 'Viet Nam': 'vietnam', "Lao People's Democratic Republic": 'laos',

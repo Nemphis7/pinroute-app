@@ -60,6 +60,12 @@ test('an eSIM is offered only outside the traveller\'s own roaming area', () => 
   assert.equal(partners.needsEsim('Germany', 'Thailand'), true);
   assert.equal(partners.needsEsim('Thailand', 'Germany'), true, 'any traveller: Thai SIMs roam badly in Europe');
   assert.equal(partners.needsEsim('Thailand', 'Thailand'), false);
+  assert.equal(partners.needsEsim('France', 'Réunion'), false, 'the French overseas departments are in the EU roaming area');
+  assert.equal(partners.needsEsim('Germany', 'Guadeloupe'), false);
+  assert.equal(partners.needsEsim('United States', 'Puerto Rico'), false, 'US plans work in Puerto Rico as at home');
+  assert.equal(partners.needsEsim('Germany', 'Puerto Rico'), true);
+  assert.equal(partners.needsEsim('United States', 'Guadeloupe'), true);
+  assert.equal(partners.needsEsim('Germany', 'Switzerland'), true, 'Switzerland is not in the EU roaming area');
   assert.equal(partners.needsEsim('United States', 'Mexico'), true);
   assert.equal(partners.needsEsim(null, 'Japan'), false, 'no home known, no assumption');
   assert.equal(partners.needsEsim('germany', 'Germany'), false, 'spelling case does not matter');

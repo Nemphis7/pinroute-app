@@ -42,6 +42,20 @@ const ALIAS = {
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
   constantinople: 'istanbul', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
+  // the same cities as German, French, Spanish and Italian speakers write them
+  mailand: 'milan', milano: 'milan', venedig: 'venice', venise: 'venice', venecia: 'venice', florenz: 'florence', neapel: 'naples', napoles: 'naples',
+  torino: 'turin', genova: 'genoa', genua: 'genoa', nizza: 'nice', niza: 'nice', lissabon: 'lisbon', lisbonne: 'lisbon', vienne: 'vienna', viena: 'vienna',
+  warschau: 'warsaw', varsovia: 'warsaw', varsovie: 'warsaw', praga: 'prague', bukarest: 'bucharest', bucuresti: 'bucharest', bucarest: 'bucharest', beograd: 'belgrade', belgrad: 'belgrade',
+  krakau: 'krakow', cracow: 'krakow', cracovia: 'krakow', londres: 'london', londra: 'london', edimburgo: 'edinburgh', edimbourg: 'edinburgh', edinburg: 'edinburgh',
+  bruessel: 'brussels', brussel: 'brussels', bruselas: 'brussels', antwerpen: 'antwerp', anvers: 'antwerp', copenhague: 'copenhagen', estocolmo: 'stockholm',
+  ginebra: 'geneva', ginevra: 'geneva', atenas: 'athens', athenes: 'athens', atene: 'athens', estambul: 'istanbul', barcelone: 'barcelona', barcellona: 'barcelona',
+  nurnberg: 'nuremberg', nuernberg: 'nuremberg', hanover: 'hannover', moskau: 'moscow', moskva: 'moscow', moscou: 'moscow', moscu: 'moscow',
+  'sankt petersburg': 'st petersburg', 'saint petersburg': 'st petersburg', 'san petersburgo': 'st petersburg',
+  korfu: 'corfu', corfou: 'corfu', kreta: 'heraklion', crete: 'heraklion', creta: 'heraklion', teneriffa: 'tenerife', mallorca: 'palma de mallorca', majorca: 'palma de mallorca',
+  tokio: 'tokyo', pekin: 'beijing', seul: 'seoul', hongkong: 'hong kong', singapur: 'singapore', singapour: 'singapore', delhi: 'new delhi', 'neu delhi': 'new delhi', 'nueva delhi': 'new delhi',
+  katmandu: 'kathmandu', 'ha noi': 'hanoi', kairo: 'cairo', 'le caire': 'cairo', 'el cairo': 'cairo', 'il cairo': 'cairo', kapstadt: 'cape town', 'le cap': 'cape town', 'ciudad del cabo': 'cape town',
+  algier: 'algiers', alger: 'algiers', argel: 'algiers', 'nueva york': 'new york', 'new york city': 'new york', 'mexiko stadt': 'mexico city', 'ciudad de mexico': 'mexico city',
+  havanna: 'havana', 'la habana': 'havana', 'la havane': 'havana', 'santiago de chile': 'santiago',
 };
 const asked = (s) => { const q = norm(s); return ALIAS[q] || q; };
 
