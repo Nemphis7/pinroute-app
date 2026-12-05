@@ -1,46 +1,65 @@
-# After a merge to main: waits for Railway to serve the new build, then checks the status page and the MCP endpoint.
-# The server keeps no MCP sessions, so initialize and tools/list are plain separate calls.
-# Runs once per deploy (no polling afterwards). A red run emails the repository owner. The address is a repository
+# After Railway has deployed a merge to main: checks that the live site serves that build, its public pages and the
+# MCP endpoint. Railway reports every deploy to GitHub as a deployment status, and that report starts this check.
+# It must not start on the push itself: with Railway's "Wait for CI" on, Railway waits for every workflow on the
+# commit before it deploys, and a check that waits for the deploy would then block it for good.
+# A report that is not final (queued, in progress, replaced by a newer deploy) ends green at once with nothing checked.
+# A red run emails the repository owner. Runs once per deploy (no polling afterwards). The address is a repository
 # variable (Settings > Variables > Actions): PROD_URL; without it https://gotaplan.app is used.
+# test/hosting.test.mjs reads this file: the page and the words waited for here must be what the server sends.
 name: Deploy check
+run-name: "Deploy check: ${{ github.event.deployment_status.state || 'by hand' }} ${{ github.event.deployment.sha || github.sha }}"
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['**.md', 'listing/**']
+  deployment_status:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: deploy-check
-  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     env:
       BASE: ${{ vars.PROD_URL || 'https://gotaplan.app' }}
-      SHA: ${{ github.sha }}
+      SHA: ${{ github.event.deployment.sha || github.sha }}
+      STATE: ${{ github.event.deployment_status.state || 'success' }}
+      DEPLOY_ENV: ${{ github.event.deployment.environment || 'production' }}
     steps:
+      - name: What Railway reported
+        id: report
+        run: |
+          echo "Deploy of ${SHA:0:7} to '$DEPLOY_ENV': $STATE"
+          case "$DEPLOY_ENV" in *production) ;; *) echo "Not the live site; nothing to check."; exit 0;; esac
+          case "$STATE" in
+            success) echo "live=yes" >> "$GITHUB_OUTPUT";;
+            failure|error) echo "::error::Railway reports that the deploy of ${SHA:0:7} failed. The build before it keeps running."; exit 1;;
+            *) echo "Not finished yet; the check runs when Railway reports the result.";;
+          esac
       - name: Address is set
+        if: steps.report.outputs.live == 'yes'
         run: |
           case "$BASE" in https://*) ;; *) echo "::error::Set the repository variable PROD_URL to the live address, starting with https://"; exit 1;; esac
           echo "BASE=${BASE%/}" >> "$GITHUB_ENV"
-      - name: Wait for this build to be live
+      - name: This build is live
+        if: steps.report.outputs.live == 'yes'
         run: |
           want="Build ${SHA:0:7}"
-          for i in $(seq 1 40); do
-            body=$(curl -fsSL --max-time 10 "$BASE/" 2>/dev/null || true)
+          for i in $(seq 1 20); do
+            body=$(curl -fsSL --max-time 10 "$BASE/status" 2>/dev/null || true)
             if echo "$body" | grep -q "$want"; then echo "Live: $want"; exit 0; fi
-            echo "Waiting ($i/40): $(echo "$body" | head -1)"; sleep 15
+            echo "Waiting ($i/20): $(echo "$body" | head -1)"; sleep 15
           done
-          echo "::error::$want never came up at $BASE (deploy failed, crashed or is still building)"; exit 1
-      - name: Status and public pages
+          if echo "$body" | grep -q 'Build [0-9a-f]\{7\}'; then echo "::error::$BASE/status still shows another build, not $want (a newer deploy took over, or this one never started serving)"
+          elif [ -n "$body" ]; then echo "::error::$BASE/status answers but shows no build number, so this check cannot tell which build is live"
+          else echo "::error::$BASE/status does not answer"; fi
+          exit 1
+      - name: Public pages
+        if: steps.report.outputs.live == 'yes'
         run: |
           for p in / /help /privacy /terms; do
             code=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 15 "$BASE$p"); echo "$p $code"
             [ "$code" = 200 ] || { echo "::error::$p answered $code"; exit 1; }
           done
       - name: MCP endpoint lists its tools
+        if: steps.report.outputs.live == 'yes'
         run: |
           H=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
           init=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"deploy-check","version":"1"}}}')

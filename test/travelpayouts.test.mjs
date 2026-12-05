@@ -136,7 +136,8 @@ test('says what is missing when Travelpayouts is not set up, or refuses the toke
 test('the status page says whether recent prices and partner links are on, without showing them', async () => {
   const page = await (await fetch(`${srv.base}/status`)).text();
   assert.match(page, /Recent prices \(Aviasales via Travelpayouts\): on\. Partner links: on\./);
-  assert.doesNotMatch(page, /tp-test|123456|987/);
+  // The page names its own address; the test server's port is random and may itself contain these digits
+  assert.doesNotMatch(page.replaceAll(new URL(srv.base).host, ''), /tp-test|123456|987/);
 });
 
 test('a window from five home airports to six arrival airports runs in one call: a spread that fits, every airport in it', async () => {

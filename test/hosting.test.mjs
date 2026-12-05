@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, defaultHost } from '../src/server.mjs';
@@ -80,6 +80,29 @@ test('status page shows the build, and marks a test copy', async () => {
     const home = await call(srv.address().port, '/status', env.RAILWAY_PUBLIC_DOMAIN);
     assert.match(home.text, /is running\. Build abc1234\./);
     assert.match(home.text, /Environment: staging \(test copy, not live\)/);
+  } finally { srv.close(); }
+});
+
+// The check reads its own words out of the workflow file, so the two cannot drift apart: on 4 Dec 2026 the build line
+// moved from "/" to "/status", the check kept looking at "/" and went red on every good deploy.
+test('the post-deploy check looks where the server shows the build, and at pages that exist', async () => {
+  const yml = readFileSync(new URL('../.github/workflows/deploy-check.yml', import.meta.url), 'utf8');
+  const want = yml.match(/want="([^"]*)\$\{SHA:0:7\}"/)?.[1];
+  const waits = [...yml.matchAll(/body=\$\(curl [^\n]*"\$BASE(\/[^"]*)"/g)].map((m) => m[1]);
+  const pages = yml.match(/for p in ([^;]+); do/)?.[1].trim().split(/\s+/);
+  assert.ok(want, 'the check names the words it waits for');
+  assert.equal(waits.length, 1, 'the check waits on one page');
+  assert.ok(pages?.length >= 3, 'the check lists public pages');
+  assert.match(yml, /^on:\n  deployment_status:\n  workflow_dispatch:\n/m, 'starts on Railway\'s report, never on the push (Wait for CI would wait for it)');
+  const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' };
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    const port = srv.address().port, host = env.RAILWAY_PUBLIC_DOMAIN;
+    const live = await call(port, waits[0], host);
+    assert.equal(live.status, 200);
+    assert.ok(live.text.includes(`${want}abc1234`), `${waits[0]} shows "${want}abc1234"`);
+    for (const p of pages) assert.equal((await call(port, p, host)).status, 200, p);
   } finally { srv.close(); }
 });
 
