@@ -535,7 +535,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('note_link_opened', {
     title: 'Count a link opened',
     description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened or a planner step was shown. Nothing else is sent or kept.',
-    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking', 'planner', 'way_tripcom', 'way_later', 'way_kiwi']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking', 'planner', 'way_tripcom', 'way_later', 'way_connect']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
     annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ kind }) => {
@@ -1864,8 +1864,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (day && day < earliest()) return fail(`${day} has already passed.`);
       if (!search) {
         if (!label) return fail('Give a place name, or a trip_id and stop.');
-        if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} tour look-ups in Got a Plan. The count starts again at 00:00 UTC.`);
-        store.bumpUsage(owner, 'activities');
+        // A stop of the traveller's own trip is not counted against the day: the planner asks for it each time a stop opens,
+        // no supplier is searched and the places are bounded by the trip. A free place name still is.
+        if (!trip_id) {
+          if (store.usage(owner, 'activities') >= limits.activitiesPerDay) return fail(`You have used today's ${limits.activitiesPerDay} tour look-ups in Got a Plan. The count starts again at 00:00 UTC.`);
+          store.bumpUsage(owner, 'activities');
+        }
         const { more, partner } = await acts.withBookingLinks([], label, { env });
         return {
           content: [text(`Search tours and activities in ${label}: ${more.map((l) => `${l.site}: ${l.url}`).join(' · ')}`)],

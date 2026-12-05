@@ -5,10 +5,13 @@ import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
 import * as store from '../src/store.mjs';
 import { realTap, biggestLoss, countOnce, notePartnerLinks, healthRows, statsPage, STEPS } from '../src/stats.mjs';
-import { privacyPage, addToClaudeUrl, startChatUrl, welcomePage, addPage } from '../src/pages.mjs';
+import { privacyPage, addToClaudeUrl, startChatUrl, START_PROMPT, welcomePage, addPage } from '../src/pages.mjs';
 import { partnerLinks, _forget } from '../src/providers/travelpayouts.mjs';
 
 const PUBLIC = 'https://pinroute.test', RESOURCE = `${PUBLIC}/mcp`, CALLBACK = 'https://claude.ai/api/mcp/auth_callback';
@@ -26,7 +29,9 @@ test('realTap tells a person from a checker', () => {
   assert.equal(realTap({ 'user-agent': '' }), false);
   assert.equal(realTap({}), false);
   assert.equal(realTap({ 'user-agent': 'Mozilla/5.0 (iPhone) Safari/605' }), true);
-  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate' }), false);
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }), true, 'a browser that leaves the "user" line out still counts when it followed a link to a page');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }), false, 'a page pulling the address in as a picture is no tap');
+  assert.equal(realTap({ 'user-agent': 'Googlebot/2.1', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }), false);
 });
 
 test('/go/add and /go/start redirect, and count only a real tap', async () => {
@@ -92,10 +97,10 @@ test('firsts count once per connection; ways and plain counts every time; no per
     t0 = { ...now() };
     await note(one, 'planner'); await note(one, 'planner');
     assert.equal((now().planner_first || 0) - (t0.planner_first || 0), 1);
-    await note(one, 'way_later'); await note(one, 'way_later'); await note(one, 'way_tripcom'); await note(one, 'way_kiwi');
+    await note(one, 'way_later'); await note(one, 'way_later'); await note(one, 'way_tripcom'); await note(one, 'way_connect');
     assert.equal((now().way_later || 0) - (t0.way_later || 0), 2);
     assert.equal((now().way_tripcom || 0) - (t0.way_tripcom || 0), 1);
-    assert.equal((now().way_kiwi || 0) - (t0.way_kiwi || 0), 1);
+    assert.equal((now().way_connect || 0) - (t0.way_connect || 0), 1);
     t0 = { ...now() };
     await make(two); await note(two, 'tour'); await note(two, 'planner');
     assert.equal((now().first_trip || 0) - (t0.first_trip || 0), 1, 'a second connection counts its own first');
@@ -135,7 +140,7 @@ test('the stats page has the people block, and the weekly table keeps only the o
   const table = html.slice(html.indexOf('<tr><th>Week of</th>'), html.indexOf('</tr>', html.indexOf('<tr><th>Week of</th>')));
   assert.doesNotMatch(table, /Saw the planner/);
   assert.match(table, /Started a trip/);
-  assert.ok(STEPS.way_kiwi && STEPS.add_tap);
+  assert.ok(STEPS.way_connect && STEPS.add_tap);
 });
 
 test('partnerLinks reports made and missed, and the Health line shows them', async () => {
@@ -154,10 +159,52 @@ test('partnerLinks reports made and missed, and the Health line shows them', asy
   _forget();
   const row = () => healthRows().find(([k]) => k === 'Partner links this week')[1];
   notePartnerLinks('tour', 1, 1);
-  assert.match(row(), /^⚠ look at this: .*tour 1 of 2 stayed plain/);
+  assert.match(row(), /^⚠ look at this: .*tour 1 of 2 not converted/);
   // Only successes for a step: it is listed as made and never as stayed plain
   notePartnerLinks('ground', 2, 0);
   assert.match(row(), /ground 2 made/);
   assert.doesNotMatch(row(), /ground \d+ of/);
   assert.match(healthRows().find(([k]) => k === 'Partner links this week')[1], /tour 1 made/);
+});
+
+test('a flood of taps from one address stops being counted, and is still sent on', async () => {
+  const before = now().start_tap || 0;
+  let last;
+  for (let i = 0; i < 30; i++) last = await fetch(`${srv.base}/go/start`, { redirect: 'manual', headers: { 'sec-fetch-user': '?1', 'user-agent': 'Mozilla/5.0' } });
+  assert.equal(last.status, 302);
+  assert.ok((now().start_tap || 0) - before <= 20, 'at most 20 a minute from one address');
+});
+
+test('the first sentence typed for a newcomer names no place, date or airport', () => {
+  assert.equal(decodeURIComponent(startChatUrl().split('?q=')[1]), START_PROMPT);
+  assert.doesNotMatch(START_PROMPT, /\d|Frankfurt|March|Japan/);
+  assert.match(START_PROMPT, /Got a Plan/);
+});
+
+test('deleting a person\'s data clears what the connection was counted for', () => {
+  const who = store.makeIdentity('device-hash-for-delete-test');
+  assert.equal(store.markFirst(who.id, 'first_trip'), true);
+  store.deleteOwner(store.ownerOf(who));
+  const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
+  assert.equal(db.prepare('SELECT firsts FROM identities WHERE id = ?').get(who.id).firsts, '');
+  db.close();
+  assert.equal(store.markFirst(who.id, 'first_trip'), true, 'nothing is remembered, so it would count again');
+});
+
+test('a database from before these counts gets the column, and its connections keep working', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-old-'));
+  const old = new DatabaseSync(join(dir, 'pinroute.db'));
+  old.exec("CREATE TABLE identities (id TEXT PRIMARY KEY, account TEXT, device TEXT, created TEXT NOT NULL, seen TEXT NOT NULL); INSERT INTO identities VALUES ('anon_old', NULL, 'd', '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z');");
+  old.close();
+  const out = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e',
+    "import * as store from './src/store.mjs'; console.log(JSON.stringify([store.markFirst('anon_old', 'first_trip'), store.markFirst('anon_old', 'first_trip'), store.getIdentity('anon_old').id]));"],
+  { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, DATA_DIR: dir }, encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(out.stdout.trim().split('\n').at(-1)), [true, false, 'anon_old'], out.stderr);
+});
+
+test('the people block starts with the week the once-per-connection counts began', () => {
+  assert.match(statsPage(), /Counted since the week of \d{4}-\d{2}-\d{2}/);
+  const first = store.funnelFirstWeek(['planner_first', 'first_trip']);
+  assert.ok(first && (store.funnelTotals(first).connected || 0) <= (store.funnelTotals().connected || 0));
+  assert.equal(store.funnelFirstWeek(['no_such_step']), null);
 });

@@ -775,7 +775,7 @@ function flightWays(rows) {
     h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
       way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => (noteWay('later'), startWithout(only.d)) }),
-      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('kiwi'); render(); } })),
+      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
     N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line

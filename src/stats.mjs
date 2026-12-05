@@ -24,9 +24,11 @@ export const STEPS = {
   first_link: 'Opened a first booking link',
   way_tripcom: 'Flights: chose Trip.com',
   way_later: 'Flights: chose plan now, flights later',
-  way_kiwi: 'Flights: chose connect a flight site',
+  way_connect: 'Flights: chose connect a flight site',
 };
-const ORIGINAL = ['connected', 'trip_started', 'fares_shown', 'route_chosen', 'hotel_link', 'tour_link', 'flight_link', 'ground_link', 'esim_link'];
+// The steps counted once per connection (and the taps that began with them): their first week is where the people block starts
+const ONCE = ['add_tap', 'start_tap', 'planner_first', 'first_fares', 'first_trip', 'first_link'];
+export const ORIGINAL = ['connected', 'trip_started', 'fares_shown', 'route_chosen', 'hotel_link', 'tour_link', 'flight_link', 'ground_link', 'esim_link'];
 export const GOALS = { 30: 50, 60: 250, 90: 600 };   // people connected by day 30, 60 and 90 (business plan)
 
 // The Monday of the week a moment falls in, as YYYY-MM-DD
@@ -50,9 +52,11 @@ export function countOnce(identity, step) {
 // Whether a request to a tap address is a real person's tap and not a link checker, preview or crawler
 export function realTap(headers = {}) {
   if (headers['sec-fetch-user'] === '?1') return true;
-  if (headers['sec-fetch-mode']) return false;
   const ua = String(headers['user-agent'] || '').trim();
-  return !!ua && !/bot|crawl|spider|preview|fetch|curl|wget|monitor|uptime/i.test(ua);
+  if (!ua || /bot|crawl|spider|preview|fetch|curl|wget|monitor|uptime/i.test(ua)) return false;
+  // A browser that says how it asks: only a page opened by following a link counts (not every browser adds the "user" line)
+  if (headers['sec-fetch-mode']) return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document';
+  return true;
 }
 
 // Health counters (names outside STEPS, so the weekly table never shows them): same never-throw behaviour as count
@@ -113,7 +117,7 @@ export function healthRows(env = process.env, now = Date.now()) {
       for (const s of ['flight', 'tour', 'hotel', 'esim', 'ground']) {
         const o = thisWeek[`x_pl_ok_${s}`] || 0, m = thisWeek[`x_pl_miss_${s}`] || 0;
         if (o) made.push(`${s} ${o} made`);
-        if (m) { missed += m; stayed.push(`${s} ${m} of ${o + m} stayed plain`); }
+        if (m) { missed += m; stayed.push(`${s} ${m} of ${o + m} not converted`); }
       }
       if (!made.length && !stayed.length) return ok('none asked for this week');
       const t = [...stayed, ...made].join('; ');
@@ -134,7 +138,8 @@ export function healthRows(env = process.env, now = Date.now()) {
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// The one sentence naming where most people drop out, from all-time totals of connected, planner_first, first_trip, first_link
+// The one sentence naming where most people drop out, from the totals of connected, planner_first, first_trip, first_link
+// since the once-per-connection counts began (connections were counted long before; all-time totals would always blame the first step)
 const LOSS_PAIRS = [['connected', 'planner_first', 'who connected never saw the planner'], ['planner_first', 'first_trip', 'who saw the planner never started a trip'], ['first_trip', 'first_link', 'who started a trip never opened a booking link']];
 export function biggestLoss(t = {}) {
   const none = 'Not enough counted yet to name the weakest step.';
@@ -155,8 +160,9 @@ export function statsPage(weeks = 12, { env = process.env, now = Date.now() } = 
   const head = `<tr><th>Week of</th>${steps.map((k) => `<th>${esc(STEPS[k])}</th>`).join('')}</tr>`;
   const body = rows.map((r) => `<tr><td>${esc(r.week)}</td>${steps.map((k) => `<td>${r.counts[k] || 0}</td>`).join('')}</tr>`).join('');
   const people = ['add_tap', 'connected', 'planner_first', 'first_fares', 'first_trip', 'first_link'];
-  const pct = (k) => (k === 'add_tap' || k === 'connected' || !total.connected ? '' : `${Math.round(((total[k] || 0) / total.connected) * 100)}%`);
-  const peopleRows = people.map((k) => `<tr><td>${esc(STEPS[k])}</td><td>${total[k] || 0}</td><td>${week[k] || 0}</td><td>${pct(k)}</td></tr>`).join('');
+  const since = store.funnelFirstWeek(ONCE), ppl = since ? store.funnelTotals(since) : {};
+  const pct = (k) => (k === 'add_tap' || k === 'connected' || !ppl.connected ? '' : `${Math.round(((ppl[k] || 0) / ppl.connected) * 100)}%`);
+  const peopleRows = people.map((k) => `<tr><td>${esc(STEPS[k])}</td><td>${ppl[k] || 0}</td><td>${week[k] || 0}</td><td>${pct(k)}</td></tr>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Got a Plan counts</title>
 <style>:root{color-scheme:light dark}body{font:15px/1.5 system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:.4rem .6rem;border-bottom:1px solid #8884}th:first-child,td:first-child{text-align:left}dl.h{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem}dl.h dt{font-weight:600}dl.h dd{margin:0}th{font-weight:600;font-size:13px}.m{opacity:.7}</style></head><body>
 <h1>Got a Plan counts</h1>
@@ -164,9 +170,10 @@ export function statsPage(weeks = 12, { env = process.env, now = Date.now() } = 
 <dl class="h">${healthRows(env, now).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
 <p class="m">Read when this page is opened. It cannot tell you about an outage while nobody is looking.</p>
 <h2>People, each counted once</h2>
-<table><tr><th>Step</th><th>All time</th><th>This week</th><th>of connected</th></tr>${peopleRows}</table>
-<p>${esc(biggestLoss(total))}</p>
-<p class="m">Tapped Start your first trip: ${total.start_tap || 0}<br>Flights ways chosen: Trip.com ${total.way_tripcom || 0} · plan now, flights later ${total.way_later || 0} · connect a flight site ${total.way_kiwi || 0}</p>
+<p class="m">${since ? `Counted since the week of ${esc(since)}, when these counts began.` : 'These counts begin with the first one.'} A person is a connection: someone who connects from two devices counts twice.</p>
+<table><tr><th>Step</th><th>Since then</th><th>This week</th><th>of connected</th></tr>${peopleRows}</table>
+<p>${esc(biggestLoss(ppl))}</p>
+<p class="m">Tapped Start your first trip: ${total.start_tap || 0}<br>Flights ways chosen: Trip.com ${total.way_tripcom || 0} · plan now, flights later ${total.way_later || 0} · connect a flight site ${total.way_connect || 0}</p>
 <h2>Calls</h2>
 <p class="m">Counts per week, from the day counting began. No account, trip or place is behind a number.</p>
 <p><b>${total.connected || 0}</b> connections counted in all, <b>${kept}</b> still kept (connections never saved to an account are deleted after a while). Goals: ${Object.entries(GOALS).map(([d, n]) => `${n} people by day ${d}`).join(', ')}.</p>

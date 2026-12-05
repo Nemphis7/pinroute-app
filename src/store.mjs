@@ -217,8 +217,12 @@ export function funnelWeeks(limit = 12) {
   const get = open().prepare('SELECT step, n FROM funnel WHERE week = ?');
   return weeks.map((week) => ({ week, counts: Object.fromEntries(get.all(week).map((r) => [r.step, r.n])) }));
 }
-export function funnelTotals() {
-  return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel GROUP BY step').all().map((r) => [r.step, r.n]));
+export function funnelTotals(since = '') {
+  return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel WHERE week >= ? GROUP BY step').all(since).map((r) => [r.step, r.n]));
+}
+// The first week any of these steps was counted, or null
+export function funnelFirstWeek(steps) {
+  return open().prepare(`SELECT MIN(week) AS w FROM funnel WHERE step IN (${steps.map(() => '?').join(',')})`).get(...steps)?.w || null;
 }
 
 // ---- small facts about the server itself (last backup outcome): a key and a text, never about a person
@@ -248,6 +252,7 @@ export function deleteOwner(owner) {
     drafts: d.prepare('DELETE FROM drafts WHERE owner = ?').run(owner).changes,
     usage: d.prepare('DELETE FROM usage WHERE owner = ?').run(owner).changes,
     answers: d.prepare('DELETE FROM answers WHERE owner = ?').run(owner).changes,
+    firsts: d.prepare("UPDATE identities SET firsts = '' WHERE (id = ? OR account = ?) AND firsts <> ''").run(owner, owner).changes,   // which once-per-person steps were counted goes too
   }));
 }
 

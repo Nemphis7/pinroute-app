@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { startServer } from './helpers.mjs';
 import * as store from '../src/store.mjs';
-import { weekOf, countHealth, statsPage, STEPS } from '../src/stats.mjs';
+import { weekOf, countHealth, statsPage, STEPS, ORIGINAL } from '../src/stats.mjs';
 import { lastBackup } from '../src/backup.mjs';
 import { makeProvider } from '../src/oauth.mjs';
 
@@ -50,7 +50,7 @@ test('x_ counters are never columns or in the Totals line', async () => {
   assert.ok(!/x_error|x_turned_away/.test(html));
   const totals = html.slice(html.indexOf('Totals:'));
   // The weekly table keeps only the nine original steps; the once-per-person steps have their own block
-  const original = Object.keys(STEPS).slice(0, 9);
+  const original = ORIGINAL;
   assert.ok(original.every((k) => totals.includes(STEPS[k])));
   const weekly = html.slice(html.indexOf('<tr><th>Week of</th>'), html.indexOf('</tr>', html.indexOf('<tr><th>Week of</th>')));
   assert.equal((weekly.match(/<th>/g) || []).length, original.length + 1);

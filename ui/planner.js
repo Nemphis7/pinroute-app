@@ -826,11 +826,14 @@ function loadTourLinks(x) {
   const k = tourKey(x);
   if (!V.activities?.on || V.activities.search || tours[k]?.state) return;
   tours[k] = { ...(tours[k] || {}), state: 'links' };
-  app.callServerTool({ name: 'find_activities', arguments: { trip_id: V.trip.id, stop: x.index, limit: 1 } }).then((r) => {
-    if (r.isError) { tours[k] = { ...tours[k], state: 'none' }; return; }
-    tours[k] = { ...tours[k], state: 'done', list: [], more: r.structuredContent?.more || [] };
-    if (tours[k].more.length) render();
-  }).catch(() => { tours[k] = { ...tours[k], state: 'none' }; });
+  const none = () => { tours[k] = { ...tours[k], state: 'none' }; };
+  try {                                                         // this runs while a stop is drawn: it must never stop the drawing
+    Promise.resolve(app.callServerTool({ name: 'find_activities', arguments: { trip_id: V.trip.id, stop: x.index, limit: 1 } })).then((r) => {
+      if (r.isError) return none();
+      tours[k] = { ...tours[k], state: 'done', list: [], more: r.structuredContent?.more || [] };
+      if (tours[k].more.length) render();
+    }).catch(none);
+  } catch { none(); }
 }
 
 async function findTours(x) {

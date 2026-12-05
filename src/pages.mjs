@@ -140,8 +140,10 @@ export function addToClaudeUrl(env = process.env) {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('Got a Plan Trip Planner')}&connectorUrl=${encodeURIComponent(`${publicUrl(env)}/mcp`)}`;
 }
 
-// Where "Start your first trip" leads: a new Claude chat with a general example already typed
-export const startChatUrl = () => `https://claude.ai/new?q=${encodeURIComponent(EXAMPLE_PROMPTS[0])}`;
+// Where "Start your first trip" leads: a new Claude chat with a first sentence already typed. It names no place, date
+// or airport, so it fits any traveller; Claude asks for those.
+export const START_PROMPT = 'Plan a new trip with Got a Plan. Ask me when I am free and where I would like to go.';
+export const startChatUrl = () => `https://claude.ai/new?q=${encodeURIComponent(START_PROMPT)}`;
 
 export function welcomePage(env = process.env) {
   const base = publicUrl(env);
@@ -149,7 +151,7 @@ export function welcomePage(env = process.env) {
   return page('Plan your trip inside Claude', `
 <p>Tell Claude where or when you want to travel. Got a Plan opens a planner right in the conversation, with the map, your route, flights, hotels and days.</p>
 <div class="actions"><a class="cta" href="${esc(cta)}"${addToClaudeUrl(env) ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
-<p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with an example already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
+<p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
 <h2>What you get</h2>
 <ul>
@@ -178,7 +180,7 @@ ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="
 <li>${anonOf(env) ? 'Choose <b>Connect</b>. There is no sign-up: the window closes by itself.' : auth ? 'Sign in when Claude asks.' : 'Choose Connect.'} Then write what you have in mind, for example <i>I want to go on a trip to Japan in April</i>.</li>
 </ol>
 <p class="muted">It works in Claude on the web, in the desktop app and in the iOS and Android apps. Add it once on claude.ai and it shows up in the apps too.</p>
-<p class="muted">Added it? <a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a> opens a new Claude chat with an example already typed.</p>
+<p class="muted">Added it? <a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a> opens a new Claude chat with the first sentence already typed.</p>
 <h2>What to know</h2>
 <ul>
 <li><b>It never books or takes payment.</b> It links to the airline's or booking site, where you book. ${partners(env).length ? " Some of those links carry Got a Plan's partner ID, and are marked as such." : ''}</li>
@@ -250,7 +252,7 @@ export function privacyPage(env = process.env) {
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
 <li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
-<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one. Taps on “Add to Claude” and “Start your first trip” on these pages are counted the same way. To count each connection only once, the connection remembers which of these steps it was already counted for, and nothing else.</li>
+<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, the planner being shown, which way forward was chosen on Flights, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one. Taps on “Add to Claude” and “Start your first trip” on these pages are counted the same way. To count each connection only once, the connection remembers which of these steps it was already counted for, and nothing else.</li>
 </ul>
 <p>Got a Plan uses this data only to provide the planner you asked for. It shows no advertising apart from the links marked Ad, which are partner links to booking sites (see below); it does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
 <p><b>Legal basis</b> (for people in the EU and UK): keeping your trips, draft and picks is needed to provide the planner you asked for (Art. 6(1)(b) GDPR). The anonymous totals, the daily search limits, backups and technical logs rest on our legitimate interest in a safe, working service (Art. 6(1)(f) GDPR).</p>

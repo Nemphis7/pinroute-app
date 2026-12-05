@@ -157,8 +157,9 @@ export function createApp(env = process.env) {
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
   app.get('/add', (req, res) => res.type('html').send(addPage(env)));
   // Tap addresses: count a real tap (not a link checker or crawler), then go on to Claude. No cookie, nothing kept but the count.
+  const perTapAddress = makeLimiter({ limit: 20 });   // a flood from one address stops counting; it is still sent on
   const tap = (step, to) => (req, res) => {
-    if (realTap(req.headers)) count(step);
+    if (realTap(req.headers) && !perTapAddress(req.ip || 'unknown')) count(step);
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).redirect(302, to(req));
   };
   app.get('/go/add', tap('add_tap', () => addToClaudeUrl(env) || `${publicUrl(env)}/add`));
