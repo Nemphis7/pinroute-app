@@ -361,7 +361,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '4 December 2026';
+  const updated = env.PRIVACY_UPDATED || '5 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside Claude. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -387,6 +387,7 @@ export function privacyPage(env = process.env) {
 <li><b>Anthropic</b> runs Claude, through which you use Got a Plan. Your conversations are covered by Anthropic's privacy policy.</li>
 ${anonOf(env) ? '<li><b>WorkOS</b> runs accounts. When you save to an account, it receives your email address, sends you the one-time code and keeps the address with your account under its own privacy policy; of what it sends back, Got a Plan uses only your account id.</li>' : auth ? '<li><b>WorkOS</b> runs sign-in. It handles your login details under its own privacy policy; of what it sends, Got a Plan uses only your account id.</li>' : ''}
 <li><b>OpenFreeMap</b> serves the map's tiles, fonts and symbols straight to your browser (tiles.openfreemap.org), so it sees your IP address and which map areas you look at, but no account id and nothing else from Got a Plan. Its own privacy policy applies to that.</li>
+<li><b>Wikipedia and Wikimedia Commons</b> are where the Got a Plan server looks up a photo for a place on your trip (the place's name and rough position, nothing about you). The photos reach you through the Got a Plan server, so Wikimedia does not see your IP address.</li>
 <li><b>Railway</b> hosts the Got a Plan server and its database in ${esc(region)}.</li>
 ${amadeusOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
 ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, a hotel search's place, dates and guests, a tour's name and place, the page of a tour or hotel saved to your trip from one of those sites, or a country for an eSIM), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}

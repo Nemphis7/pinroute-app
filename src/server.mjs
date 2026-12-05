@@ -8,6 +8,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { statsPage, countHealth, count, realTap, notePartnerLinks } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
+import { photosFor } from './photos.mjs';
 import { loadDotEnv } from './env.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
@@ -188,8 +189,15 @@ export function createApp(env = process.env) {
   app.get('/icon.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_SVG));
   app.get('/icon-dark.svg', (req, res) => res.type('image/svg+xml').set(cache).send(ICON_DARK_SVG));
   // Photos of the places on the map, openly licensed (credits are in the places' data and shown on the card)
-  app.get('/places/:file', (req, res) => {
+  app.get('/places/:file', async (req, res) => {
     if (!/^[a-z]{2}-[a-z0-9-]+\.jpg$/.test(req.params.file)) return res.status(404).end();
+    // A photo found for a place on demand (src/photos.mjs) is passed on from Wikimedia; only ones already found
+    if (req.params.file.startsWith('wk-')) {
+      const found = await photosFor(env, `${publicUrl(env)}/help`).image(req.params.file).catch(() => null);
+      if (found === 'busy') return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end();
+      if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
+      return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
+    }
     let img; try { img = readFileSync(new URL(`./data/photos/${req.params.file}`, import.meta.url)); } catch { return res.status(404).end(); }
     res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(img);
   });

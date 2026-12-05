@@ -242,3 +242,16 @@ export function curatedPlaces(cc) {
   for (const b of base) if (!out.some((q) => pickKey(q.name) === pickKey(b.name) || (km(q, b) ?? 1e9) < 15)) out.push(b);
   return out;
 }
+
+// The photo Got a Plan already has for a place, by its name and where it is: for a stop or a suggested place that is
+// one of the places it knows, so no lookup is needed. With no position, only a name no other known place shares.
+let byName = null;
+export function curatedPhoto({ name, lat, lon }) {
+  if (!byName) {
+    byName = new Map();
+    for (const cc of Object.keys(PICKS)) for (const p of curatedPlaces(cc)) if (p.photo) { const k = pickKey(p.name); byName.set(k, [...(byName.get(k) || []), p]); }
+  }
+  const same = byName.get(pickKey(name)) || [], here = { lat, lon };
+  const p = Number.isFinite(lat) && Number.isFinite(lon) ? same.find((q) => (km(q, here) ?? 1e9) < 30) : same.length === 1 ? same[0] : null;
+  return p ? { photo: p.photo, thumb: p.thumb || p.photo, credit: p.credit } : null;
+}

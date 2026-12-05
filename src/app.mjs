@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km } from './geo.mjs';
+import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km, curatedPhoto } from './geo.mjs';
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
@@ -17,6 +17,7 @@ import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces } from './places.mjs';
+import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
 import * as tp from './providers/travelpayouts.mjs';
@@ -44,6 +45,8 @@ const keyOf = (secret) => createHash('sha256').update(String(secret || '')).dige
 
 export const VERSION = '0.8.1';
 export const PLANNER_URI = 'ui://pinroute/planner';
+// Photo lookups of everyone together are counted under this name, which is nobody's
+const PHOTOS_ALL = 'all:photos';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -235,6 +238,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
     trips: Number(env.TRIP_LIMIT) || 200,
     picksPerPlace: 60,
+    photosPerDay: Number(env.PHOTO_LIMIT_PER_DAY) || 600,
+    photosAllPerDay: Number(env.PHOTO_LIMIT_ALL_PER_DAY) || 20000,
     activitiesPerDay: Number(env.ACTIVITY_LIMIT_PER_DAY) || 100,
     activitiesAllPerDay: Number(env.ACTIVITY_LIMIT_ALL_PER_DAY) || 1000,
   };
@@ -568,6 +573,39 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       _meta: { map: pickMap([...places, ...t.stops]) } };
   }));
 
+  // ---- real photos of places: the planner asks for the ones it is about to show
+  server.registerTool('place_photos', {
+    title: 'Photos of places',
+    description: 'For the planner itself: a real, openly licensed photo with its credit for each place it is about to show (a stop, a place on the map, a thing to do), where one exists.',
+    inputSchema: { places: z.array(z.object({
+      name: z.string().min(1).max(80).describe('The place\'s name'),
+      lat: z.number().min(-90).max(90).optional().describe('Its latitude, or that of the stop it is at'),
+      lon: z.number().min(-180).max(180).optional().describe('Its longitude, or that of the stop it is at'),
+      wiki: z.string().min(1).max(120).optional().describe('Title of its Wikipedia article, when one was saved with it'),
+      hint: z.string().max(80).optional().describe('The town or stop it is in, to tell it from places of the same name'),
+    })).min(1).max(12).describe('The places to find photos for') },
+    annotations: { title: 'Photos of places', readOnlyHint: true, openWorldHint: true },
+    _meta: { ui: { visibility: ['app'] } },
+  }, mine(async ({ places }) => {
+    // Served by this server (/places/<file>), over https only, like the photos of the places it knows itself.
+    // A planner asks a few times per screen; far beyond that in a day is not a planner, and gets no more lookups.
+    const base = publicUrl(env);
+    if (!base.startsWith('https://')) return { content: [text('No photos here.')], structuredContent: { photos: places.map(() => null) } };
+    // A place Got a Plan has its own photo of needs no lookup
+    const own = places.map((q) => curatedPhoto(q));
+    const rest = places.filter((q, i) => !own[i]);
+    const ph = photosFor(env, `${base}/help`);
+    // What is kept already is answered at once and counts for nothing; only a lookup that really starts counts, for
+    // the person and for everyone together. At either limit, nothing new is looked up today.
+    const over = store.usage(owner, 'photos') >= limits.photosPerDay || store.usage(PHOTOS_ALL, 'photos') >= limits.photosAllPerDay;
+    const looked = over ? rest.map((q) => ph.peek(q) ?? null) : await ph.findAll(rest, 12000, () => { store.bumpUsage(owner, 'photos'); store.bumpUsage(PHOTOS_ALL, 'photos'); });
+    const found = places.map((q, i) => own[i] || looked[rest.indexOf(q)]);
+    const photos = found.map((f) => (f ? { photo: `${base}/places/${f.photo}`, thumb: `${base}/places/${f.thumb}`, credit: f.credit } : null));
+    // later: the places not settled yet (still being looked up, or Wikimedia is busy), worth asking for again
+    const later = found.map((f, i) => (f === undefined ? i : -1)).filter((i) => i >= 0);
+    return { content: [text(`${photos.filter(Boolean).length} of ${places.length} places have a photo.`)], structuredContent: { photos, later } };
+  }));
+
   server.registerTool('save_route_ideas', {
     title: 'Suggest places for a trip\'s map',
     description: 'Saves places worth visiting on a trip, shown as pins the traveller can tap to add to the route on the planner\'s map. Each place needs its coordinates; give its nearest airport with scheduled flights, island true for islands, and a short why. A place saved again under the same name is updated; at most 40 are kept per trip.',
@@ -580,6 +618,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         airport: IATA.optional().describe('Nearest airport with scheduled flights; the one nearest the coordinates is used when left out'),
         island: z.boolean().optional().describe('True for an island reached by boat; false if left out'),
         why: z.string().max(200).optional().describe('One line on what the place is good for'),
+        wiki: z.string().min(1).max(120).optional().describe('Title of the English Wikipedia article about this very place, when it has one ("Hoi An", "Wat Pho"): the planner shows that article\'s photo. Leave it out when unsure; never the article of the town or country it is in'),
       })).min(1).max(30).describe('Places worth visiting on the trip, shown as pins on the planner\'s map'),
       replace: z.boolean().optional().describe('True to drop the ideas saved before'),
     },
@@ -587,7 +626,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id, places, replace }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const fresh = places.map((p) => ({ place: p.place.trim(), lat: p.lat, lon: p.lon, iata: (p.airport || resolvePlace(p.place, null, p).iata || '').toUpperCase() || null, island: !!p.island, why: p.why?.trim() || null }));
+    const fresh = places.map((p) => ({ place: p.place.trim(), lat: p.lat, lon: p.lon, iata: (p.airport || resolvePlace(p.place, null, p).iata || '').toUpperCase() || null, island: !!p.island, why: p.why?.trim() || null, ...(p.wiki ? { wiki: p.wiki.trim() } : {}) }));
     const names = new Set(fresh.map((p) => p.place.toLowerCase()));
     const ideas = [...fresh, ...(replace ? [] : (t.ideas || []).filter((p) => !names.has(p.place.toLowerCase())))].slice(0, 40);
     store.putTrip(owner, { ...t, ideas });
@@ -1961,6 +2000,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     time: z.string().max(20).optional().describe('Its start time as HH:MM local, or "HH:MM–HH:MM"'),
     lat: z.number().min(-90).max(90).optional().describe('Where it is, when known, so the planner can show it on the map and fly there when the traveller taps it in their day plan'),
     lon: z.number().min(-180).max(180).optional().describe('Give both lat and lon, or neither'),
+    wiki: z.string().min(1).max(120).optional().describe('Title of the English Wikipedia article about this very place, when it has one ("Hoi An", "Wat Pho"): the planner shows that article\'s photo. Leave it out when unsure; never the article of the town or country it is in'),
     day_trip: z.boolean().optional().describe('True when it is a whole-day outing away from the stop (Sintra, a boat trip), so the day plan gives it a whole day'),
     status: z.enum(['keep', 'skip']).optional().describe('Only when the traveller already said: "keep" for one they want to do, "skip" for one they don\'t'),
   }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
