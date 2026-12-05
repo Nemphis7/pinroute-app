@@ -8,7 +8,8 @@ import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Searc
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
-import { scene, kindOf } from './scene.js';
+import { kindOf } from './scene.js';
+import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
 import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 
@@ -58,6 +59,10 @@ async function loadPlaces(quiet) {
   try {
     const r = await call('route_map', { trip_id: B.trip.id });
     B.places = r.structuredContent?.places || [];
+    // A place that came without a photo (one Claude suggested, a city from the airport list, a place Got a Plan has
+    // no picture of) gets its real one looked up; the pins and an open card take it when it arrives
+    const mine = B.places;
+    for (const p of mine) if (!p.photo && has(p)) wantPhoto(p, (ph) => { if (!ph || B.places !== mine) return; Object.assign(p, ph); photoSoon(); });
     B.countries = r.structuredContent?.countries || [];
     const m = r._meta?.map;
     // The map stays put once it's up; it changes only when Claude's places reach beyond it
@@ -66,6 +71,22 @@ async function loadPlaces(quiet) {
   } catch (e) { B.err = e.message || String(e); }
   B.loading = false; render();
   return B.places.length;
+}
+let photoTimer = null;
+function photoSoon() {
+  clearTimeout(photoTimer);
+  // only the pins are drawn again (the map, its zoom and an open card stay as they are), and the credits below the list
+  photoTimer = setTimeout(() => {
+    if (!B.gCands?.isConnected) return;
+    layers();
+    for (const el of document.querySelectorAll('.bl-credits')) el.replaceWith(pinCredits(el.querySelector('details')?.open));
+  }, 120);
+}
+// "Photo credits" for the round photos on the pins and the stops: who took each and under what licence
+function pinCredits(open) {
+  const box = h('div', { class: 'pic-credits-box bl-credits' }, creditsFor([...B.places.filter((p) => p.thumb), ...B.stops.map((x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }))]));
+  if (open && box.firstChild) box.firstChild.open = true;
+  return box;
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
@@ -222,6 +243,7 @@ export function builderList() {
     wishBox(),
     searchBox(),
     B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+    pinCredits(),
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
     B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
     backWarning(),
@@ -470,7 +492,7 @@ function layers() {
       img.addEventListener('error', () => { img.remove(); ring.replaceWith(plus()); });
       inner.append(img, ring);
     } else inner.append(plus());
-    inner.append(s('text', { class: 'label', x: r + 4, y: 4 }, p.name), s('title', {}, p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`));
+    inner.append(s('text', { class: 'label', x: r + 4, y: 4 }, p.name), s('title', {}, `${p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`}${p.thumb && p.credit ? `\n${creditText(p.credit)}` : ''}`));
     g.append(inner);
     const pick = (viaKey) => { if (p.why) { B.peek = p; cardFrom = g; card(viaKey); } else addPlace(p); };
     g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); pick(false); });
@@ -524,20 +546,7 @@ function labels() {
 }
 
 // A place's card: a picture, why it is worth the trip, what to do there, and the button that puts it on the route.
-// The picture is a postcard drawn from the name; a photo takes its place when the place has one.
-// The photo, or the postcard where it does not load
-function photoEl(p, kind) {
-  const img = h('img', { src: p.photo, alt: '', decoding: 'async' });
-  img.addEventListener('error', () => img.replaceWith(scene(p.name, kind, { w: 480, h: 220 })), { once: true });
-  return img;
-}
-// Who took the photo and under what licence; the line opens the photo's page on Commons
-function creditEl(c) {
-  const txt = `Photo: ${c.by} · ${c.lic} · Wikimedia Commons`;
-  return /^https:\/\/commons\.wikimedia\.org\//.test(c.src || '')
-    ? h('button', { class: 'pc-credit link', title: 'Open the photo\'s page', onclick: () => app.openLink({ url: c.src }) }, txt)
-    : h('p', { class: 'pc-credit' }, txt);
-}
+// The picture is the place's real photo (ui/photo.js); a place with none has a plain tile.
 let shownCard = null, cardFrom = null;
 function card(focus) {
   if (!B.card) return;
@@ -555,14 +564,14 @@ function card(focus) {
   }
   B.card.classList.remove('out');
   B.card.hidden = false;
-  const kind = kindOf({ place: p.name, region: p.region, island: p.island });
   const shut = (back) => { B.peek = null; card(back); };
   const add = () => { B.peek = null; addPlace(p); };
   const addBtn = h('button', { class: 'pc-add', onclick: add }, icon(Plus), `Add ${p.name} to my route`);
+  const had = !!p.photo;                            // a photo that arrives while the card is open brings its credit
   B.card.setAttribute('aria-label', p.name);
   B.card.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(true); } };
   B.card.replaceChildren(
-    h('div', { class: 'pc-art' }, p.photo ? photoEl(p, kind) : scene(p.name, kind, { w: 480, h: 220 }),
+    h('div', { class: 'pc-art' }, picture(p, { onPhoto: (ph) => { if (!had && ph.credit && B.card.querySelector('.pc-body') && shownCard === p && !B.card.querySelector('.pc-credit')) B.card.querySelector('.pc-body').append(creditEl(ph.credit)); } }),
       h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => shut(true) }, icon(X))),
     h('div', { class: 'pc-body' },
       h('div', { class: 'pc-name' }, p.name, p.region ? h('span', {}, p.region) : null),

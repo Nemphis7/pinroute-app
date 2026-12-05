@@ -3,7 +3,7 @@
 // and licence kept in src/data/photos.json so the card can credit them. Slow on purpose and resumable: every answer is
 // cached in .cache/places/, so a rerun only asks for what is missing. Run: node scripts/build-places.mjs [JP IT ...]
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
-import { cleanCredit } from './credit.mjs';
+import { cleanCredit } from '../src/credit.mjs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
