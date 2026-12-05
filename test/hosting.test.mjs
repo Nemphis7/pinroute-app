@@ -3,8 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { request } from 'node:http';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, existsSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createApp, defaultHost } from '../src/server.mjs';
@@ -81,6 +81,53 @@ test('status page shows the build, and marks a test copy', async () => {
     assert.match(home.text, /is running\. Build abc1234\./);
     assert.match(home.text, /Environment: staging \(test copy, not live\)/);
   } finally { srv.close(); }
+});
+
+// The check reads its own words out of the workflow file, so the two cannot drift apart: on 4 Dec 2026 the build line
+// moved from "/" to "/status", the check kept looking at "/" and went red on every good deploy.
+test('the post-deploy check looks where the server shows the build, and at pages that exist', async () => {
+  const yml = readFileSync(new URL('../.github/workflows/deploy-check.yml', import.meta.url), 'utf8');
+  const want = yml.match(/want="([^"]*)\$\{SHA:0:7\}"/)?.[1];
+  const waits = [...yml.matchAll(/body=\$\(curl [^\n]*"\$BASE(\/[^"]*)"/g)].map((m) => m[1]);
+  const pages = yml.match(/for p in ([^;]+); do/)?.[1].trim().split(/\s+/);
+  assert.ok(want, 'the check names the words it waits for');
+  assert.equal(waits.length, 1, 'the check waits on one page');
+  assert.ok(pages?.length >= 3, 'the check lists public pages');
+  assert.match(yml, /^on:\n  deployment_status:\n  workflow_dispatch:\n/m, 'starts on Railway\'s report, never on the push (Wait for CI would wait for it)');
+  const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' };
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    const port = srv.address().port, host = env.RAILWAY_PUBLIC_DOMAIN;
+    const live = await call(port, waits[0], host);
+    assert.equal(live.status, 200);
+    assert.ok(live.text.includes(`${want}abc1234`), `${waits[0]} shows "${want}abc1234"`);
+    for (const p of pages) assert.equal((await call(port, p, host)).status, 200, p);
+  } finally { srv.close(); }
+});
+
+// Railway posts "failure" on every build a newer deploy replaces. Runs the check's own first step with a stand-in
+// for the GitHub CLI that answers with the reports posted so far.
+test('the post-deploy check tells a replaced build from a failed deploy', () => {
+  const yml = readFileSync(new URL('../.github/workflows/deploy-check.yml', import.meta.url), 'utf8');
+  const script = yml.match(/id: report\n {8}run: \|\n((?: {10}.*\n)+)/)?.[1].replace(/^ {10}/gm, '');
+  assert.ok(script, 'the first step has a script');
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-check-'));
+  writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "$FAKE_REPORTS"\n'); chmodSync(join(dir, 'gh'), 0o755);
+  const run = (STATE, FAKE_REPORTS = '', DEPLOY_ENV = 'some-project / production') => {
+    const out = join(dir, `out-${Math.random()}`); writeFileSync(out, '');
+    const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, STATE, FAKE_REPORTS, DEPLOY_ENV, SHA: 'abc1234def5678', DEPLOYMENT_ID: '1', GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out } });
+    return { code: r.status, live: /live=yes/.test(readFileSync(out, 'utf8')), text: r.stdout };
+  };
+  assert.deepEqual([run('success').code, run('success').live], [0, true], 'a finished deploy is checked');
+  assert.deepEqual([run('in_progress').code, run('in_progress').live], [0, false], 'an unfinished one ends green, unchecked');
+  const replaced = run('failure', 'failure success in_progress');
+  assert.deepEqual([replaced.code, replaced.live], [0, false], 'a build that was live and got replaced is not a failure');
+  const failed = run('failure', 'failure in_progress');
+  assert.equal(failed.code, 1, 'a deploy that never went live is');
+  assert.match(failed.text, /::error::.*abc1234 failed/);
+  assert.equal(run('error', 'error in_progress').code, 1);
+  assert.deepEqual([run('success', '', 'some-project / restore-drill').code, run('success', '', 'some-project / restore-drill').live], [0, false], 'a test copy is not checked against the live address');
 });
 
 test('trips go to the attached volume', () => {
