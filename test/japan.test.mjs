@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
-import { findDest, fareNotes, catchesWish, dealScore, valuePP } from '../src/discover.mjs';
+import { findDest, fareNotes, catchesWish, dealScore, valuePP, tripEvents, EVENTS, destById } from '../src/discover.mjs';
 import { hopMode, railArea } from '../src/hop.mjs';
 import { legs } from '../src/trips.mjs';
 import { km, cityAirports } from '../src/geo.mjs';
@@ -104,4 +104,49 @@ test('a trip from a fare home from another city spends the last night there, and
   const names = map.structuredContent.places.map((p) => p.name);
   for (const n of ['Kyoto', 'Nara', 'Hakone', 'Takayama', 'Hiroshima']) assert.ok(names.includes(n), `${n} is on the map`);
   assert.equal(String(jp), String(t.trip.countryId));
+});
+
+test('seasons and busy holidays beyond Japan, and ones that run over New Year', () => {
+  const fare = (depart, ret) => ({ from: 'FRA', to: 'XXX', price: 900, adults: 2, currency: 'EUR', depart, return: ret });
+  const names = (c, a, b) => tripEvents(findDest(c), a, b).map((e) => e.name);
+  // a season over New Year is met from either side of it, in any year, and not in summer
+  const is = findDest('Iceland'), lights = 'Iceland to see the northern lights';
+  for (const [a, b] of [['2027-12-27', '2028-01-03'], ['2028-02-10', '2028-02-17'], ['2027-10-01', '2027-10-08'], ['2027-09-10', '2027-09-16'], ['2028-03-30', '2028-04-06']]) {
+    assert.deepEqual(names('Iceland', a, b), ['Northern lights'], `${a} to ${b}`);
+    assert.equal(catchesWish(is, fare(a, b), lights), true);
+  }
+  assert.deepEqual(names('Iceland', '2027-06-10', '2027-06-20'), []);
+  assert.deepEqual(names('Iceland', '2027-04-01', '2027-09-14'), [], 'the whole gap between two winters');
+  assert.deepEqual(fareNotes(is, fare('2027-06-10', '2027-06-20'), lights), [['warn', 'Misses the northern lights (about 15 Sep – 31 Mar)']]);
+  // Australia (id 036) and Austria (040) are found by their number, and the summer holidays count against a fare
+  const au = findDest('Australia');
+  assert.deepEqual(names('Australia', '2027-12-22', '2028-01-10'), ['Summer school holidays']);
+  assert.deepEqual(names('Australia', '2028-01-20', '2028-02-05'), ['Summer school holidays']);
+  assert.deepEqual(names('Australia', '2028-02-01', '2028-02-20'), []);
+  assert.match(fareNotes(au, fare('2028-01-02', '2028-01-20'), '')[0][1], /^Summer school holidays: flights/);
+  assert.ok(dealScore(au, fare('2028-01-02', '2028-01-20')) > dealScore(au, fare('2028-02-02', '2028-02-20')));
+  assert.deepEqual(names('Austria', '2027-12-03', '2027-12-06'), ['Christmas markets']);
+  assert.deepEqual(names('Japan', '2027-12-30', '2028-01-08'), ['New Year']);
+  // a holiday that is busy and also wished for says both; one city's festival is a wish only
+  const th = findDest('Thailand');
+  assert.deepEqual(fareNotes(th, fare('2027-04-10', '2027-04-24'), 'Thailand for Songkran').map(([k]) => k), ['ok', 'warn']);
+  assert.deepEqual(fareNotes(th, fare('2027-02-10', '2027-02-24'), 'Thailand for Songkran'), [['warn', 'Misses Songkran (about 12 Apr – 16 Apr)']]);
+  const de = findDest('Germany'), fest = fare('2027-09-24', '2027-09-27');
+  assert.deepEqual(fareNotes(de, fest, 'a weekend at the Oktoberfest'), [['ok', 'Oktoberfest time']]);
+  assert.deepEqual(fareNotes(de, fest, ''), [], 'no warning on every fare to Germany');
+  assert.deepEqual(fareNotes(findDest('Peru'), fare('2027-07-01', '2027-07-14'), 'Cusco for Inti Raymi'), [['warn', 'Misses Inti Raymi (24 Jun)']]);
+  assert.deepEqual(fareNotes(findDest('United States'), fare('2027-11-24', '2027-11-29'), '').map(([, t]) => t.split(':')[0]), ['Thanksgiving week']);
+});
+
+test('every season belongs to a country Got a Plan knows, with real days and words that match as typed', () => {
+  const md = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  for (const [id, list] of Object.entries(EVENTS)) {
+    const d = destById(String(id).padStart(3, '0'));
+    assert.ok(d, `country ${id}`);
+    for (const e of list) {
+      assert.ok(md.test(e.from) && md.test(e.to) && e.name, `${d.name}: ${e.name}`);
+      assert.ok(e.words?.length || e.busy, `${d.name}: ${e.name} is wished for or busy`);
+      for (const w of e.words || []) assert.ok(tripEvents(d, '2027-01-01', '2027-12-31').includes(e) && catchesWish(d, { depart: '2027-01-01', return: '2027-12-31' }, `we want ${w}!`), `${d.name}: "${w}"`);
+    }
+  }
 });

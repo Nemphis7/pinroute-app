@@ -209,28 +209,66 @@ export function cheaperNearby(trip, end, list, today, { days = 3, least = 0.05 }
 
 // ---- times of year that change a trip: a sight worth going for (cherry blossom) or a holiday that fills trains, planes
 // and hotels (Golden Week). Days are month-day, about the same each year; words are what a traveller says wanting it.
+const LIGHTS = { from: '09-15', to: '03-31', name: 'Northern lights', words: ['northern lights', 'aurora', 'polar lights', 'nordlicht', 'polarlicht'] };
+const FOLIAGE = { from: '09-25', to: '10-25', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage', 'indian summer'] };
+const XMAS = { from: '11-25', to: '12-23', name: 'Christmas markets', words: ['christmas market', 'weihnachtsmarkt', 'christkindl', 'advent market'] };
+// A season that runs over New Year has `from` after `to` (northern lights, the southern summer holidays). Only holidays
+// that fill the whole country are `busy`; one city's festival (Oktoberfest, San Fermín) is something to wish for, not a
+// mark against every fare to the country. `as` is how a missed one reads when its name is not a plain noun.
 export const EVENTS = {
   392: [
     { from: '03-22', to: '04-10', name: 'Cherry blossom', words: ['cherry', 'blossom', 'sakura', 'hanami'] },
     { from: '04-29', to: '05-05', name: 'Golden Week', busy: 'Japan’s busiest holiday: trains, hotels and sights are full and dearer' },
+    { from: '08-11', to: '08-16', name: 'Obon', busy: 'Japan’s summer holiday: trains and hotels are full and dearer' },
     { from: '11-10', to: '12-05', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage', 'koyo', 'maple'] },
+    { from: '12-28', to: '01-04', name: 'New Year', busy: 'many sights, shops and restaurants in Japan close and trains are full' },
   ],
   410: [
     { from: '03-28', to: '04-12', name: 'Cherry blossom', words: ['cherry', 'blossom', 'beotkkot'] },
     { from: '10-20', to: '11-10', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage'] },
   ],
   156: [{ from: '10-01', to: '10-07', name: 'Golden Week', busy: 'China’s national holiday: trains, hotels and sights are full and dearer' }],
+  764: [{ from: '04-12', to: '04-16', name: 'Songkran', as: 'Songkran', words: ['songkran', 'water festival', 'thai new year'], busy: 'Thai New Year: trains, buses and flights inside Thailand sell out' }],
+  380: [{ from: '08-10', to: '08-20', name: 'Ferragosto', busy: 'Italy’s own summer holiday: beaches and hotels are full and dearer, and many city shops and restaurants close' }],
+  840: [
+    { from: '11-21', to: '11-30', name: 'Thanksgiving week', busy: 'the busiest days to fly inside the US, and fares are dearer' },
+    FOLIAGE,
+  ],
+  124: [FOLIAGE],
+  36: [{ from: '12-20', to: '01-26', name: 'Summer school holidays', busy: 'flights, coast hotels and campervans in Australia are full and dearer' }],
+  554: [{ from: '12-20', to: '01-31', name: 'Summer school holidays', busy: 'flights, holiday parks and campervans in New Zealand are full and dearer' }],
+  352: [LIGHTS],
+  578: [LIGHTS, { from: '05-20', to: '07-22', name: 'Midnight sun', words: ['midnight sun', 'mitternachtssonne'] }],
+  752: [LIGHTS],
+  246: [LIGHTS],
+  528: [{ from: '04-05', to: '05-05', name: 'Tulip season', words: ['tulip', 'tulp', 'keukenhof', 'bulb field', 'flower field'] }],
+  276: [{ from: '09-19', to: '10-04', name: 'Oktoberfest', as: 'Oktoberfest', words: ['oktoberfest', 'wiesn'] }, XMAS],
+  40: [XMAS],
+  250: [{ from: '06-20', to: '07-20', name: 'Lavender season', words: ['lavender', 'lavande', 'lavendel'] }],
+  724: [
+    { from: '03-15', to: '03-19', name: 'Las Fallas', as: 'Las Fallas', words: ['fallas'] },
+    { from: '07-06', to: '07-14', name: 'San Fermín', as: 'San Fermín', words: ['san fermin', 'running of the bulls'] },
+  ],
+  372: [{ from: '03-15', to: '03-18', name: 'St Patrick’s Festival', as: 'St Patrick’s Festival', words: ['st patrick', 'saint patrick', 'st. patrick', 'paddy’s day', 'paddys day'] }],
+  826: [{ from: '08-01', to: '08-25', name: 'Edinburgh festivals', as: 'the Edinburgh festivals', words: ['edinburgh festival', 'fringe', 'military tattoo'] }],
+  484: [{ from: '10-31', to: '11-02', name: 'Day of the Dead', as: 'the Day of the Dead', words: ['day of the dead', 'dia de muertos', 'dia de los muertos'] }],
+  604: [{ from: '06-24', to: '06-24', name: 'Inti Raymi', as: 'Inti Raymi', words: ['inti raymi'] }],
+  404: [{ from: '07-15', to: '09-30', name: 'Great Migration', as: 'the Great Migration', words: ['wildebeest', 'migration'] }],
 };
-// The days of an event in the year of `iso`, as ISO dates
-const eventDays = (e, iso) => { const y = iso.slice(0, 4); return [`${y}-${e.from}`, `${y}-${e.to}`]; };
+// The days of an event around the year of `iso`, as pairs of ISO dates; one that runs over New Year has two: the one
+// ending in that year and the one starting in it
+const eventDays = (e, iso) => {
+  const y = +iso.slice(0, 4);
+  return e.from <= e.to ? [[`${y}-${e.from}`, `${y}-${e.to}`]] : [[`${y - 1}-${e.from}`, `${y}-${e.to}`], [`${y}-${e.from}`, `${y + 1}-${e.to}`]];
+};
 // Events a trip from `depart` to `ret` spends at least a day in
 export function tripEvents(d, depart, ret) {
-  return (EVENTS[d?.id] || []).filter((e) => [depart, ret].some((iso) => { const [a, b] = eventDays(e, iso); return depart <= b && ret >= a; }));
+  return (EVENTS[+d?.id] || []).filter((e) => [depart, ret].some((iso) => eventDays(e, iso).some(([a, b]) => depart <= b && ret >= a)));
 }
 // Events the traveller's own words ask for ("cherry blossoms" → Cherry blossom)
 export function wishedEvents(d, wishes) {
   const w = norm(wishes);
-  return w ? (EVENTS[d?.id] || []).filter((e) => e.words?.some((x) => w.includes(norm(x)))) : [];
+  return w ? (EVENTS[+d?.id] || []).filter((e) => e.words?.some((x) => w.includes(norm(x)))) : [];
 }
 // Whether a fare's dates catch what the traveller asked for; null when they asked for nothing it can catch
 export function catchesWish(d, x, wishes) {
@@ -244,7 +282,8 @@ const dayMonth = (md) => `${+md.slice(3)} ${MON[+md.slice(0, 2) - 1]}`;
 export function fareNotes(d, x, wishes) {
   const notes = [], on = tripEvents(d, x.depart, x.return);
   for (const e of wishedEvents(d, wishes)) {
-    notes.push(on.includes(e) ? ['ok', `${e.name} time`] : ['warn', `Misses the ${e.name.toLowerCase()} (about ${dayMonth(e.from)} – ${dayMonth(e.to)})`]);
+    const when = e.from === e.to ? dayMonth(e.from) : `about ${dayMonth(e.from)} – ${dayMonth(e.to)}`;
+    notes.push(on.includes(e) ? ['ok', `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
   }
   for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
   if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
