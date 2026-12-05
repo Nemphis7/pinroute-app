@@ -19,7 +19,7 @@ export function registerEsimTool(server, { env, owner, store, mine, noTrip }) {
       + 'Give trip_id (the home country comes from the trip\'s home airport), or country with home_country. Returns nothing when no stop is outside the roaming area, or when no eSIM partner is set up. '
       + `The links carry Got a Plan's partner ID, so Got a Plan may earn a commission on a purchase; the price is the same either way.`,
     inputSchema: {
-      trip_id: z.string().max(40).optional(),
+      trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; leave it out and give country instead'),
       country: z.string().min(2).max(60).optional().describe('A country name, e.g. "Japan", when no trip is given'),
       home_country: z.string().min(2).max(60).optional().describe('Where the traveller\'s own SIM is at home; a trip uses its home airport'),
     },

@@ -104,17 +104,17 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     description: 'Saves a tour, ticket or activity the traveller plans or booked at one stop of a trip, with its day, time, total price and booking link, and whether it is booked with its confirmation number. '
       + 'It counts in the trip\'s cost and shows in the planner\'s budget and bookings; a dated one goes in the trip\'s calendar. The same place and name updates the one saved before. Booking itself happens on the activity\'s own site.',
     inputSchema: {
-      trip_id: z.string().max(40),
+      trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       place: z.string().min(1).max(80).describe('The stop\'s place, as the trip names it'),
-      name: z.string().min(1).max(120),
+      name: z.string().min(1).max(120).describe('Name of the tour, ticket or activity; the same place and name updates the one saved before'),
       date: DATE.optional().describe('The day, during the stay at that place'),
-      time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional(),
+      time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional().describe('Start time as HH:MM, local time'),
       price: z.number().nonnegative().max(1e6).optional().describe('Total for all travellers'),
-      currency: CURRENCY.optional(),
-      link: webLink().optional(),
-      booked: z.boolean().optional(),
+      currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
+      link: webLink().optional().describe('Web address of the page where it is booked'),
+      booked: z.boolean().optional().describe('True once it is booked; left out, it keeps what was saved, or not booked'),
       confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
-      note: z.string().max(120).optional(),
+      note: z.string().max(120).optional().describe('A short note, e.g. meeting point or what to bring'),
     },
     annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
@@ -139,7 +139,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
   server.registerTool('clear_activity', {
     title: 'Remove an activity from a trip',
     description: 'Removes an activity saved on a trip with save_activity, by its place and name. It does not cancel any booking.',
-    inputSchema: { trip_id: z.string().max(40), place: z.string().min(1).max(80), name: z.string().min(1).max(120) },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), place: z.string().min(1).max(80).describe('The stop\'s place the activity was saved under'), name: z.string().min(1).max(120).describe('Name of the activity, as saved with save_activity') },
     annotations: { title: 'Remove an activity from a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, place, name }) => {
     const t = store.getTrip(owner, trip_id);

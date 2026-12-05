@@ -3,8 +3,12 @@
   "name": "io.github.Nemphis7/got-a-plan",
   "title": "Got a Plan Trip Planner",
   "description": "Trip planner for Claude: where to go for your free days, flight deals, routes and local favourites.",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "websiteUrl": "https://gotaplan.app/add",
+  "icons": [
+    { "src": "https://gotaplan.app/icon.png", "mimeType": "image/png", "sizes": ["512x512"] },
+    { "src": "https://gotaplan.app/icon.svg", "mimeType": "image/svg+xml", "sizes": ["any"] }
+  ],
   "repository": { "url": "https://github.com/Nemphis7/pinroute-app", "source": "github" },
   "remotes": [{ "type": "streamable-http", "url": "https://gotaplan.app/mcp" }]
 }
