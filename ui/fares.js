@@ -129,8 +129,15 @@ export function dateStrip(st, date, move = null) {
   const here = cal.find((c) => c.date === date);
   const best = cal.reduce((a, b) => (val(b) < val(a) ? b : a));
   const save = here && best.date !== date ? val(here) - val(best) : 0;
-  // The one-tap move is for a saving worth changing the plan for: 5% or more, as for a cheaper fare on nearby dates
-  const swap = move && save > 0 && save >= val(here) * 0.05 ? move(best.date) : null;
+  // The one-tap move is for a saving worth changing the plan for: 5% or more, as for a cheaper fare on nearby dates.
+  // The cheapest such day the two stops have the nights for is offered, which is not always the lowest day of all.
+  let swap = null;
+  if (move && here) {
+    for (const c of cal.filter((x) => x.date !== date && val(here) - val(x) >= val(here) * 0.05).sort((x, y) => val(x) - val(y))) {
+      const m = move(c.date);
+      if (m) { swap = { ...m, date: c.date, saves: val(here) - val(c), currency: c.currency }; break; }
+    }
+  }
   return h('section', { class: 'dstrip', 'aria-label': 'Cheapest fare by day' },
     h('p', { class: 'eyebrow', text: 'Cheapest by day' }),
     h('div', { class: 'dbars' }, ...(st.calendar || []).map((c) => {
@@ -143,8 +150,8 @@ export function dateStrip(st, date, move = null) {
         h('span', { class: 'dprice', text: v == null ? '–' : money(v, c.currency) }),
         c.date === date ? h('span', { class: 'dtag', text: 'Your day' }) : c === best ? h('span', { class: 'dtag', text: 'Lowest' }) : null);
     })),
-    save > 0 && swap
-      ? h('p', { class: 'dnote move' }, icon(TrendingDown), h('span', { text: `Flying ${day(best.date)} costs ${money(save, best.currency)} less.` }),
+    swap
+      ? h('p', { class: 'dnote move' }, icon(TrendingDown), h('span', { text: `Flying ${day(swap.date)} costs ${money(swap.saves, swap.currency)} less.` }),
         h('button', { class: 'link', disabled: swap.busy, onclick: swap.go }, icon(ArrowLeftRight), `Move ${swap.nights === 1 ? 'a night' : `${swap.nights} nights`} from ${swap.from} to ${swap.to}`))
       : save > 0
       ? h('p', { class: 'dnote' }, icon(TrendingDown), ` Flying ${day(best.date)} costs ${money(save, best.currency)} less. Change the nights at the stops to move the date.`)

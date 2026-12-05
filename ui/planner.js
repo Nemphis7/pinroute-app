@@ -1367,10 +1367,12 @@ async function save(name, args, told) {
 const setNights = (x, n) => save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`);
 // A flight between two stops that is cheaper a day or two away: one tap moves the nights between its two stops, so the
 // flight falls on that day and every later date stays. Not offered when a stop would be left without a night, for the
-// flights out and home (their day is the trip's), or while the leg is booked (the server refuses that too).
+// flights out and home (their day is the trip's), while the leg is booked (the server refuses that too), or while a
+// hotel at either stop is marked booked.
 function nightMove(l, to) {
   const a = l.after >= 0 ? V.stops[l.after] : null, b = a ? V.stops[l.after + 1] : null, shift = days(l.date, to);
   if (!a || !b || !shift || l.booked || a.nights + shift < 1 || b.nights - shift < 1) return null;
+  if (stayOf(a)?.chosen?.booked || stayOf(b)?.chosen?.booked) return null;      // a booked hotel at either stop would be left on the old dates
   const [from, into] = shift < 0 ? [a, b] : [b, a], n = Math.abs(shift);
   return { nights: n, from: from.place, to: into.place, busy: ui.busy, go: async () => {
     const r = await save('set_nights', { trip_id: V.trip.id, stop: a.index, nights: a.nights + shift, swap_with_next: true },
