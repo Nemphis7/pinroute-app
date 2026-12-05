@@ -6,7 +6,7 @@ import { linkKind } from './linkkind.js';
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
 // full screen is the side panel beside the chat when the panel can open; pip is a small window that stays on screen)
-export const app = new App({ name: 'Got a Plan planner', version: '0.8.0' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
+export const app = new App({ name: 'Got a Plan planner', version: '0.8.1' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);

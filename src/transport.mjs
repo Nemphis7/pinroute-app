@@ -140,13 +140,13 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     title: 'Find ferries, buses and trains',
     description: `Finds where to book a ferry, bus, minivan or train between two places on a day: a 12Go search in Asia, an Omio search in Europe, Busbud in Latin America, PeruRail and Inca Rail for Peru's trains, and the Rome2Rio route, each for the leg's own route and date, with the ride options saved for the leg. Give trip_id and leg_key for a ground leg of a saved trip, or from, to and date. Got a Plan has no timetable feed: times and prices are on the booking sites, and options worked out for a leg are saved with save_transport_options.${commission}`,
     inputSchema: {
-      trip_id: z.string().max(40).optional(),
-      leg_key: z.string().max(80).optional(),
+      trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; give it with leg_key, or leave it out and give from, to and date'),
+      leg_key: z.string().max(80).optional().describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; needed with trip_id'),
       from: z.string().min(1).max(80).optional().describe('Town, island or pier, e.g. "Krabi"'),
-      to: z.string().min(1).max(80).optional(),
-      date: DATE.optional(),
+      to: z.string().min(1).max(80).optional().describe('Town, island or pier to go to, e.g. "Koh Lanta"; needed with from and date'),
+      date: DATE.optional().describe('Day of travel, YYYY-MM-DD; needed with from and to'),
       country: z.string().max(60).optional().describe('Country of the two places, e.g. "Thailand"'),
-      adults: z.number().int().min(1).max(9).optional(),
+      adults: z.number().int().min(1).max(9).optional().describe('Number of adult travellers; a saved trip uses its own, otherwise 1'),
     },
     annotations: { title: 'Find ferries, buses and trains', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ trip_id, leg_key, from, to, date, country, adults }) => {
@@ -172,23 +172,23 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   }));
 
   const optionIn = z.object({
-    mode: z.enum(MODES),
+    mode: z.enum(MODES).describe('How the leg is made, e.g. ferry, bus, train; drive and walk have nothing to book'),
     operator: z.string().max(60).optional().describe('e.g. "Opal Marine", "Lomprayah", "Green Bus"'),
     depart: TIME.optional().describe('Usual departure, local time'),
     arrive: TIME.optional().describe('Usual arrival, local time'),
     minutes: z.number().int().min(5).max(4320).optional().describe('Journey length'),
-    price: z.number().nonnegative().max(1e5).optional(),
-    currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional(),
+    price: z.number().nonnegative().max(1e5).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
+    currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
     per_person: z.boolean().optional().describe('True when the price is per person, false for the whole group or vehicle'),
     from_point: z.string().max(80).optional().describe('Pier, station or pick-up, e.g. "Nopparat Thara pier"'),
-    to_point: z.string().max(80).optional(),
+    to_point: z.string().max(80).optional().describe('Pier, station or drop-off where it arrives, e.g. "Saladan pier"'),
     note: z.string().max(160).optional().describe('e.g. "hotel pick-up included", "only Nov to Apr", "change at Krabi"'),
   });
 
   server.registerTool('save_transport_options', {
     title: 'Save ferry, bus or train options',
     description: 'Saves the ways to make one ferry or road leg of a trip, identified by leg_key from the trip\'s legs, so the planner shows them with a booking search for the leg\'s day: each with its mode (ferry, speedboat, bus, minivan, train, taxi, flight for a small plane such as a safari fly-in, combined; drive for the traveller\'s own car and walk for going on foot, which have nothing to book: no booking site is attached, and the price of a drive is the fuel and tolls, per vehicle), operator, usual departure and arrival times, journey length, usual price and where it leaves from. They replace the options saved for the leg before. Times and prices are shown as usual ones, to check on the booking site (a drive or walk has no booking).',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), options: z.array(optionIn).min(1).max(8).optional(),
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"'), options: z.array(optionIn).min(1).max(8).optional().describe('One to eight ways to make the leg; they replace the options saved before. Needed unless only overland is set'),
       overland: z.boolean().optional().describe('True for a leg Got a Plan worked out as a flight that the traveller will make overland (train, bus, boat or drive) instead: it becomes a ground leg that options can be saved for; false puts it back as a flight') },
     annotations: { title: 'Save ferry, bus or train options', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, options, overland }) => {
@@ -228,7 +228,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   server.registerTool('choose_transport', {
     title: 'Choose a ferry, bus or train for a leg',
     description: 'Saves the ride the traveller picked for one ferry or road leg of a trip: option is its position in the options saved for the leg, counted from 0. After the trip\'s dates moved, same_ride keeps the ride chosen for the old date on the leg\'s new date instead (not booked; its times are the usual ones, to check on the booking site). Booking itself happens on the booking site; mark_leg marks it booked. clear_flight removes the choice again.',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), option: z.number().int().min(0).max(7).optional(),
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"'), option: z.number().int().min(0).max(7).optional().describe('Position of the ride in the options saved for the leg, counted from 0; needed unless same_ride is true'),
       same_ride: z.boolean().optional().describe('True to keep the ride chosen for this hop before its date moved, on the new date') },
     annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, option, same_ride }) => {

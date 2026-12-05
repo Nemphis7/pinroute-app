@@ -42,7 +42,7 @@ const LIVE_TTL = 20 * 60_000, RECENT_TTL = 3 * 3600_000;   // live fares move; A
 export const _clearFareCache = () => { liveCache.clear(); recentCache.clear(); };
 const keyOf = (secret) => createHash('sha256').update(String(secret || '')).digest('hex').slice(0, 12);   // which account, never the key
 
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const PLANNER_URI = 'ui://pinroute/planner';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
@@ -382,10 +382,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- trips
   const stopSchema = z.object({
     place: z.string().min(1).max(80).describe('Place name as the traveller says it, e.g. "Koh Lanta" or "Hoi An"'),
-    nights: z.number().int().min(0).max(60),
+    nights: z.number().int().min(0).max(60).describe('Nights spent at this stop; 0 for a start or end point with no stay'),
     airport: IATA.optional().describe('Nearest airport with scheduled flights, for places outside Got a Plan\'s Thailand list'),
     lat: z.number().min(-90).max(90).optional().describe('The place\'s own latitude, for places outside Got a Plan\'s Thailand list'),
-    lon: z.number().min(-180).max(180).optional(),
+    lon: z.number().min(-180).max(180).optional().describe('The place\'s own longitude, for places outside Got a Plan\'s Thailand list'),
     island: z.boolean().optional().describe('True for an island reached by boat, so the trip there is shown as a ferry. Stops on the same big island (Crete, Sri Lanka, Bali, Iceland) are driven between, so a ferry is never shown between them'),
   });
   const resolveStops = (stops) => stops.map((s) => ({ ...resolvePlace(s.place, s.airport, s), nights: s.nights }));
@@ -394,12 +394,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Create a trip route',
     description: 'Use when the traveller already knows the places they want to visit and for how many nights. Saves a new multi-stop trip to the traveller\'s Got a Plan account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
     inputSchema: {
-      name: z.string().min(1).max(80),
+      name: z.string().min(1).max(80).describe('Name for the trip, as the traveller wants to see it'),
       start: DATE.describe('Date of the first night'),
-      adults: z.number().int().min(1).max(9),
+      adults: z.number().int().min(1).max(9).describe('Number of adults travelling; children go in children by age'),
       children: AGES.optional().describe('The ages of the children travelling, one each (they are not counted in adults)'),
       home_airport: IATA.optional().describe('Where the traveller flies from and back to. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights'),
-      stops: z.array(stopSchema).min(1).max(20),
+      stops: z.array(stopSchema).min(1).max(20).describe('The places in travel order, with the nights at each; a last stop with 0 nights is where the trip ends'),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
     },
@@ -421,13 +421,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Change a trip',
     description: 'Changes a saved trip. Fields left out stay as they are; "stops", when given, replaces the whole route. Flights chosen for legs that no longer exist stay saved but are not shown; a hotel chosen for a stop whose dates moved shows as needing a new choice. A change that would move a flight the traveller marked booked is refused (mark_leg with booked false first, once the booking is changed); booked hotels and tours that leave the route are named in the reply.',
     inputSchema: {
-      trip_id: z.string().max(40),
-      name: z.string().min(1).max(80).optional(),
-      start: DATE.optional(),
-      adults: z.number().int().min(1).max(9).optional(),
+      trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
+      name: z.string().min(1).max(80).optional().describe('New name for the trip; unchanged if left out'),
+      start: DATE.optional().describe('New date of the first night; unchanged if left out'),
+      adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; unchanged if left out'),
       children: AGES.optional().describe('The ages of the children travelling, one each; an empty list for none'),
-      home_airport: IATA.optional(),
-      stops: z.array(stopSchema).min(1).max(20).optional(),
+      home_airport: IATA.optional().describe('Airport the traveller flies from and back to; unchanged if left out'),
+      stops: z.array(stopSchema).min(1).max(20).optional().describe('The whole new route in travel order, replacing the current one; the current stops stay if left out'),
       route_done: z.boolean().optional().describe('The route is settled as it is, for example one city for a weekend: the planner stops asking for route options'),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
@@ -478,12 +478,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Suggest route options',
     description: 'Saves one to three different routes for a trip that travels around (two or three when the traveller wants to compare), for the traveller to compare: each with a short name, a line on why, and its stops in travel order with the nights at each (as in update_trip). The planner shows them side by side on the map; the trip\'s route stays as it is until one is chosen with choose_route. For a trip started from a flight, every option keeps the trip\'s nights, starts where the flight lands and ends where the flight home leaves: with the last night there, or there with 0 nights only when the last stay is within about an hour of it, so the trip to the airport is not on the morning of the flight. Between places on a fast rail network (Japan, Korea, Taiwan, Western Europe) the legs are trains. New options replace the ones saved before.',
     inputSchema: {
-      trip_id: z.string().max(40),
+      trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       options: z.array(z.object({
         name: z.string().min(1).max(60).describe('A short name, e.g. "Islands first" or "The classic loop"'),
         why: z.string().max(400).optional().describe('What makes this route different, in a line or two'),
-        stops: z.array(stopSchema).min(1).max(20),
-      })).min(1).max(3),
+        stops: z.array(stopSchema).min(1).max(20).describe('This route\'s stops in travel order, with the nights at each'),
+      })).min(1).max(3).describe('One to three routes to compare, each a different way to travel the trip'),
     },
     annotations: { title: 'Suggest route options', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, options }) => {
@@ -500,7 +500,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('choose_route', {
     title: 'Choose a route option',
     description: 'Makes one of the route options saved with suggest_routes the trip\'s route. The other options stay saved, so the traveller can switch back. Flights chosen for legs that no longer exist stay saved but are not shown. Refused while it would move a flight marked booked; booked hotels and tours that leave the route are named in the reply.',
-    inputSchema: { trip_id: z.string().max(40), option: z.string().min(1).max(4).describe('The option\'s letter: A, B or C') },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), option: z.string().min(1).max(4).describe('The option\'s letter: A, B or C') },
     annotations: { title: 'Choose a route option', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, option }) => {
     const t = store.getTrip(owner, trip_id);
@@ -519,7 +519,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('set_nights', {
     title: 'Change nights at a stop',
     description: 'Changes how many nights the traveller spends at one stop of a saved trip. The stop is counted from 0 in travel order; the dates of every later stop move with it. With swap_with_next the next stop gives or takes the difference instead, so only the day of travel between the two moves and the trip keeps its length: the way to travel a day earlier or later, for a cheaper flight for example.',
-    inputSchema: { trip_id: z.string().max(40), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60),
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60).describe('New number of nights at that stop'),
       swap_with_next: z.boolean().optional().describe('true: nights added here come from the next stop, nights taken away go to it, and every later date stays') },
     annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stop, nights, swap_with_next }) => {
@@ -540,7 +540,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('note_link_opened', {
     title: 'Count a link opened',
     description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened or a planner step was shown. Nothing else is sent or kept.',
-    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking', 'planner', 'way_tripcom', 'way_later', 'way_connect']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking', 'planner', 'way_tripcom', 'way_later', 'way_connect']).describe('Which kind of link was opened or planner step shown; nothing else is sent') },   // 'booking' is what a planner loaded before the split still sends; it is not counted
     annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ kind }) => {
@@ -553,7 +553,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('route_map', {
     title: 'Places to pick on the map',
     description: 'For the planner itself: the places to tap when building a trip\'s route on the map, and the map around them.',
-    inputSchema: { trip_id: z.string().max(40) },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips') },
     annotations: { title: 'Places to pick on the map', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ trip_id }) => {
@@ -572,15 +572,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Suggest places for a trip\'s map',
     description: 'Saves places worth visiting on a trip, shown as pins the traveller can tap to add to the route on the planner\'s map. Each place needs its coordinates; give its nearest airport with scheduled flights, island true for islands, and a short why. A place saved again under the same name is updated; at most 40 are kept per trip.',
     inputSchema: {
-      trip_id: z.string().max(40),
+      trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       places: z.array(z.object({
-        place: z.string().min(1).max(80),
-        lat: z.number().min(-90).max(90),
-        lon: z.number().min(-180).max(180),
-        airport: IATA.optional(),
-        island: z.boolean().optional(),
+        place: z.string().min(1).max(80).describe('Place name as the traveller would say it, e.g. "Hoi An" or "Porto"'),
+        lat: z.number().min(-90).max(90).describe('The place\'s own latitude'),
+        lon: z.number().min(-180).max(180).describe('The place\'s own longitude'),
+        airport: IATA.optional().describe('Nearest airport with scheduled flights; looked up from the name when left out'),
+        island: z.boolean().optional().describe('True for an island reached by boat; false if left out'),
         why: z.string().max(200).optional().describe('One line on what the place is good for'),
-      })).min(1).max(30),
+      })).min(1).max(30).describe('Places worth visiting on the trip, shown as pins on the planner\'s map'),
       replace: z.boolean().optional().describe('True to drop the ideas saved before'),
     },
     annotations: { title: 'Suggest places for a trip\'s map', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -597,7 +597,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('delete_trip', {
     title: 'Delete a trip',
     description: 'Deletes one saved trip, with the flights and hotels chosen for it, from the traveller\'s Got a Plan account. This cannot be undone.',
-    inputSchema: { trip_id: z.string().max(40) },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips') },
     annotations: { title: 'Delete a trip', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
@@ -620,12 +620,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Choose a flight for a leg',
     description: 'Saves the flight the traveller picked for one leg of a trip, identified by leg_key from the trip\'s legs, with its summary, price and booking link, such as a fare from a flight search or one saved in the new-trip draft. Booking itself happens on the airline\'s or booking site.',
     inputSchema: {
-      trip_id: z.string().max(40),
-      leg_key: z.string().max(80),
+      trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
+      leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'),
       summary: z.string().min(1).max(200).describe('One line: airline, flight numbers, times'),
       price: z.number().nonnegative().max(1e6).describe('Total for all travellers'),
-      currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code'),
-      link: webLink().optional(),
+      currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').describe('Currency of price, a 3-letter code such as USD or EUR'),
+      link: webLink().optional().describe('Booking link for this flight, when there is one'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
     },
     annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -644,7 +644,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('clear_flight', {
     title: 'Remove a chosen flight',
     description: 'Removes the flight, or the ferry, bus or train, saved for one leg of a trip, so the leg shows as not chosen again. It does not cancel any booking.',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80) },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|') },
     annotations: { title: 'Remove a chosen flight', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key }) => {
     const t = store.getTrip(owner, trip_id);
@@ -657,8 +657,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('mark_leg', {
     title: 'Mark a leg booked',
     description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
-    inputSchema: { trip_id: z.string().max(40), leg_key: z.string().max(80), booked: z.boolean(), note: z.string().max(120).optional(),
-      price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional() },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'), booked: z.boolean().describe('True when the leg is booked, false to mark it not booked yet'), note: z.string().max(120).optional().describe('Short note such as a departure time or booking reference; the earlier note stays if left out'),
+      price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
     annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
@@ -677,12 +677,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Find airports',
     description: 'Finds airports matching a city, an airport name or an IATA code, busiest first. With near_lat and near_lon instead of a query, it lists the airports with scheduled flights within a distance of that point, busiest first, with how far each is. Works without signing in.',
     inputSchema: {
-      query: z.string().min(2).max(80).optional(),
-      near_lat: z.number().min(-90).max(90).optional(),
-      near_lon: z.number().min(-180).max(180).optional(),
+      query: z.string().min(2).max(80).optional().describe('City, airport name or IATA code to look for; give this, or near_lat and near_lon'),
+      near_lat: z.number().min(-90).max(90).optional().describe('Latitude of the point to list airports around; give it with near_lon'),
+      near_lon: z.number().min(-180).max(180).optional().describe('Longitude of the point to list airports around; give it with near_lat'),
       within_km: z.number().int().min(25).max(900).optional().describe('Distance from the point, 250 km if left out'),
       international: z.boolean().optional().describe('Only airports with flights abroad; true if left out'),
-      limit: z.number().int().min(1).max(30).optional(),
+      limit: z.number().int().min(1).max(30).optional().describe('Most airports to return; 20 around a point and 8 for a query if left out'),
     },
     annotations: { title: 'Find airports', readOnlyHint: true, openWorldHint: false },
   }, async ({ query, near_lat, near_lon, within_km, international, limit }) => {
@@ -790,12 +790,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       + 'With flex_days it also searches that many days before and after (a return keeps the same number of nights) and returns the cheapest price for each date, to find the cheapest day to fly; each date searched counts as one search. '
       + 'Prices are for all travellers together. Each person has a daily search limit.',
     inputSchema: {
-      origin: IATA, destination: IATA, date: DATE,
-      return_date: DATE.optional(),
-      adults: z.number().int().min(1).max(9).default(1),
+      origin: IATA.describe('Departure airport or city code'), destination: IATA.describe('Arrival airport or city code'), date: DATE.describe('Day the outbound flight leaves'),
+      return_date: DATE.optional().describe('Day the flight home leaves; a one-way search if left out'),
+      adults: z.number().int().min(1).max(9).default(1).describe('Number of adults travelling'),
       children: z.number().int().min(0).max(8).optional().describe('Ages 2 to 11, each with a seat'),
       infants: z.number().int().min(0).max(4).optional().describe('Under 2, on a lap; at most one per adult'),
-      cabin: z.enum(['economy', 'premium', 'business', 'first']).optional(),
+      cabin: z.enum(['economy', 'premium', 'business', 'first']).optional().describe('Cabin class to search; economy if left out'),
       nonstop: z.boolean().optional().describe('Same as max_stops 0'),
       ...filterSchema,
       flex_days: z.number().int().min(0).max(3).optional().describe('Also search this many days before and after the date, to find the cheapest day'),
@@ -1057,22 +1057,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     step: z.enum(['prompt', 'when', 'where', 'flights', 'country', 'season']).optional().describe('Screen to show: prompt; when, where, flights; or country, season for the "where" way'),
     free_from: DATE.optional().describe('First day the traveller could leave'),
     free_until: DATE.optional().describe('Last day they could be back'),
-    min_nights: z.number().int().min(1).max(60).optional(),
-    max_nights: z.number().int().min(1).max(60).optional(),
-    adults: z.number().int().min(1).max(9).optional(),
+    min_nights: z.number().int().min(1).max(60).optional().describe('Shortest trip the traveller wants, in nights'),
+    max_nights: z.number().int().min(1).max(60).optional().describe('Longest trip the traveller wants, in nights'),
+    adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; children go in children by age'),
     children: AGES.optional().describe('The ages of the children travelling, one each'),
     budget: z.number().min(0).max(1e9).optional().describe('Budget for the whole trip, all travellers, flights included, in budget_currency; 0 for none'),
     budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
     home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. Left out when they didn\'t say, the planner asks them'),
-    regions: z.array(z.enum(REGIONS)).max(12).optional(),
-    interests: z.array(z.enum(INTERESTS)).max(6).optional(),
+    regions: z.array(z.enum(REGIONS)).max(12).optional().describe('Parts of the world the traveller is drawn to, from the fixed list'),
+    interests: z.array(z.enum(INTERESTS)).max(6).optional().describe('What the traveller wants from the trip, from the fixed list'),
     compare: z.array(z.string().min(2).max(60)).max(8).optional().describe('Countries to compare flights for'),
     country: z.string().min(2).max(60).optional().describe('The country, when the traveller knows where to go'),
     reset: z.boolean().optional().describe('Start a new draft: nothing of the old one is kept but the flight sites picked; the departure airports and travellers are asked again unless given in the same call'),
     fresh: z.boolean().optional().describe('Start a new draft only when the current one has already become a trip (the planner\'s New trip button); otherwise carry on with it'),
     wishes: z.string().max(500).optional().describe('What the traveller has in mind, in their own words; empty to clear'),
     focus: z.array(z.object({
-      country: z.string().min(2).max(60),
+      country: z.string().min(2).max(60).describe('The country the area is in'),
       area: z.string().max(60).describe('The part of the country, e.g. "Sulawesi"; empty to clear the focus'),
       airports: z.array(IATA).max(8).describe('Every airport in that area with scheduled passenger flights, busiest first, small ones too: low-cost airlines often fly cheapest to them (Sicily: CTA, PMO, TPS, CIY). Fares are searched to all of these'),
     })).max(8).optional().describe('A part of a country to travel in, with all of its airports'),
@@ -1357,7 +1357,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Scan for flight deals',
     description: `Looks up return fares to a country and saves the cheapest to the new-trip draft. By default it goes from the traveller's main departure airport to the country's main airport across the draft's window; with origins, destinations and exact dates it compares those airports for those dates instead. ${tp.configured(env) ? 'Recent prices come from Aviasales (what travellers found in the last days, low-cost airlines included, to be checked before booking); live fares ' : 'Live fares '}${provider.name === 'Demo data' ? 'are sample data, not real prices' : `come from ${provider.name}, mostly full-service airlines`}, and each route and date searched live counts as one search toward the daily limit.`,
     inputSchema: {
-      country: z.string().min(2).max(60),
+      country: z.string().min(2).max(60).describe('The country to look up fares to, by name'),
       origin: IATA.optional().describe('Departure airport; the draft\'s main one if left out'),
       origins: z.array(IATA).min(1).max(8).optional().describe('Several departure airports to compare, instead of origin'),
       destinations: z.array(IATA).min(1).max(8).optional().describe('Arrival airports to compare; the country\'s main one if left out. Any number of airports works in one call: with more routes than one scan takes, it picks a spread that covers every airport and says which routes it left out'),
@@ -1467,13 +1467,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   const dealIn = z.object({
-    from: IATA, to: IATA,
+    from: IATA.describe('Airport the outbound flight leaves from'), to: IATA.describe('Airport the outbound flight lands at'),
     back_from: IATA.optional().describe('Where the flight home leaves from, when that isn\'t the arrival airport'),
-    depart: DATE, return: DATE,
+    depart: DATE.describe('Day the outbound flight leaves'), return: DATE.describe('Day the flight home leaves'),
     arrive: DATE.optional().describe('Day the outbound flight lands, when that is a day or more after departure'),
     price: z.number().positive().max(1e6).describe('Total for all travellers, both ways'),
-    currency: CURRENCY,
-    adults: z.number().int().min(1).max(9).optional(),
+    currency: CURRENCY.describe('Currency of price, a 3-letter code such as USD or EUR'),
+    adults: z.number().int().min(1).max(9).optional().describe('Adults the price covers; the draft\'s number of adults if left out'),
     children: z.number().int().min(0).max(8).optional().describe('Children the price covers, besides the adults'),
     airline: z.string().min(1).max(80).describe('The airline\'s name; a 2-letter IATA code is turned into the name'),
     out: z.string().max(160).optional().describe('Outbound flight: numbers and times, e.g. "QR 70, 21:10 FRA → 13:40 SGN"'),
@@ -1494,7 +1494,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('save_flight_deals', {
     title: 'Save flight deals',
     description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
-    inputSchema: { country: z.string().min(2).max(60), deals: z.array(dealIn).max(40).optional(), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional() },
+    inputSchema: { country: z.string().min(2).max(60).describe('The country the fares fly to, by name'), deals: z.array(dealIn).max(40).optional().describe('Return fares to save to the draft'), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional().describe('How the search on each flight site the traveller picked went') },
     annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
     const d = findDest(country);
@@ -1586,7 +1586,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   registerAppTool(server, 'start_trip_from_flight', {
     title: 'Start a trip from a flight',
     description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. The route between can be planned with update_trip; the planner\'s map shows the country\'s must-see places for the traveller to tap. Shows the trip in the planner.',
-    inputSchema: { deal_id: z.string().max(40).describe('Deal id from the draft'), name: z.string().min(1).max(80).optional() },
+    inputSchema: { deal_id: z.string().max(40).describe('Deal id from the draft'), name: z.string().min(1).max(80).optional().describe('Name for the trip; made from the area or country and the month if left out') },
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
@@ -1608,7 +1608,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   registerAppTool(server, 'start_trip_without_flights', {
     title: 'Start a trip without a flight',
     description: 'Creates a trip from the new-trip draft for a traveller who needs no flight (they drive or take the train from home, or arrange the way there themselves): no departure airport and no fare are needed. It starts on the draft\'s first free day with one stop in the country\'s main city (the focus area\'s when the draft has one), for the draft\'s trip length, with the traveller\'s wishes and budget. The route is then planned with update_trip or on the planner\'s map. When the traveller starts from home, add their home town as a 0-night first and last stop with update_trip so the drives to and from home show. Shows the trip in the planner.',
-    inputSchema: { country: z.string().min(2).max(60).optional().describe('The country; the draft\'s chosen country when left out'), name: z.string().min(1).max(80).optional(), centre: z.boolean().optional().describe('The free window is a whole month or season, not days the traveller named: the trip starts in the middle of it, not on its first day') },
+    inputSchema: { country: z.string().min(2).max(60).optional().describe('The country; the draft\'s chosen country when left out'), name: z.string().min(1).max(80).optional().describe('Name for the trip; made from the area or country and the month if left out'), centre: z.boolean().optional().describe('The free window is a whole month or season, not days the traveller named: the trip starts in the middle of it, not on its first day') },
     annotations: { title: 'Start a trip without a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ country, name, centre }) => {
@@ -1635,7 +1635,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('set_trip_fare', {
     title: 'Change a trip\'s flights',
     description: 'Moves a trip to another return fare saved in the new-trip draft: the trip then starts the day that flight lands and ends the day the flight home leaves. Nights are added to the longest stay, or taken from the longest stays; an arrival or departure airport that isn\'t on the route joins it as a stop with no nights. The fare replaces the trip\'s outbound and home flights.',
-    inputSchema: { trip_id: z.string().max(40), deal_id: z.string().max(40).describe('Deal id from the draft') },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), deal_id: z.string().max(40).describe('Deal id from the draft') },
     annotations: { title: 'Change a trip\'s flights', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, deal_id }) => {
     const t = store.getTrip(owner, trip_id);
@@ -1654,13 +1654,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- flights the traveller already booked themselves: no search, the leg is booked, the trip fits their times
   const HHMM = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, 'a time as HH:MM, local at the airport');
   const ownIn = z.object({
-    from: IATA, to: IATA,
+    from: IATA.describe('Airport the flight leaves from'), to: IATA.describe('Airport the flight lands at'),
     date: DATE.describe('Day the flight leaves, local'),
     departs: HHMM.optional().describe('Departure time, local at the departure airport'),
     arrives: HHMM.optional().describe('Arrival time, local at the arrival airport'),
     arrive_date: DATE.optional().describe('Day it lands, when that is after the day it leaves'),
     number: z.string().max(40).optional().describe('Flight number or numbers, e.g. "LH 772" or "QR 70, QR 970"'),
-    airline: z.string().max(80).optional(),
+    airline: z.string().max(80).optional().describe('The airline\'s name or 2-letter IATA code'),
   });
   const pad = (t) => (t ? t.padStart(5, '0') : t);
   // "Lufthansa LH 772, 21:10 FRA → 13:40 SGN (+1)": the line the planner's ticket and the calendar read times from
@@ -1734,17 +1734,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       + 'With trip_id and leg_key it saves one flight for that leg of the route, booked; for a leg between stops the flight has to leave on the leg\'s day. '
       + 'Times are local at each airport and go in the trip\'s calendar. Shows the trip in the planner.',
     inputSchema: {
-      trip_id: z.string().max(40).optional(),
+      trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; left out, a new trip is started from these flights'),
       leg_key: z.string().max(80).optional().describe('With trip_id: the leg this one flight is for (give it as out)'),
       out: ownIn.optional().describe('The flight out, or with leg_key the flight for that leg'),
       back: ownIn.optional().describe('The flight home'),
       nights: z.number().int().min(1).max(120).optional().describe('For a new trip with no flight home yet: nights after landing'),
       booking_ref: z.string().max(40).optional().describe('Booking reference (PNR), kept as the legs\' note'),
       price: z.number().nonnegative().max(1e6).optional().describe('What the traveller paid, all travellers, both ways'),
-      currency: CURRENCY.optional(),
-      adults: z.number().int().min(1).max(9).optional(),
+      currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; the trip\'s fare currency, or EUR, if left out'),
+      adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; the trip\'s or the draft\'s if left out'),
       country: z.string().min(2).max(60).optional().describe('For a new trip: the country it is in, when not the arrival airport\'s'),
-      name: z.string().min(1).max(80).optional(),
+      name: z.string().min(1).max(80).optional().describe('Name for a new trip; made from the area or country and the month if left out'),
       replace: z.boolean().optional().describe('True when a flight already booked on this trip was changed and this one replaces it; without it a different flight on the same side is refused'),
     },
     annotations: { title: 'Add a flight already booked', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
@@ -1806,7 +1806,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('flight_link', {
     title: 'Flight link on Trip.com',
     description: `Makes a link to a Trip.com search for a route and dates, where the traveller can compare live prices from airlines and agencies and book.${tp.linksOn(env) ? ' The link carries Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way.' : ''}`,
-    inputSchema: { from: IATA, to: IATA, depart: DATE, return: DATE.optional(), adults: z.number().int().min(1).max(9).optional(),
+    inputSchema: { from: IATA.describe('Departure airport or city code'), to: IATA.describe('Arrival airport or city code'), depart: DATE.describe('Day the outbound flight leaves'), return: DATE.optional().describe('Day the flight home leaves; a one-way search if left out'), adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; 1 if left out'),
       children: z.number().int().min(0).max(8).optional().describe('Children aged 2 to 17 travelling besides the adults'), infants: z.number().int().min(0).max(8).optional().describe('Children under 2, flying on a lap') },
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ from, to, depart, return: back, adults, children, infants }) => {
@@ -1837,17 +1837,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
           + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.'
           : `The links open each site's own search${tp.linksOn(env) ? ', and carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}.`),
       inputSchema: {
-        trip_id: z.string().max(40).optional(),
+        trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; with stop, the search is for that stop of the trip'),
         stop: z.number().int().min(0).max(19).optional().describe('The stop\'s number in the trip, from 0'),
         place: z.string().min(1).max(80).optional().describe('English city or area name, e.g. "Chiang Mai"; not needed with trip_id and stop'),
-        lat: z.number().min(-90).max(90).optional(),
-        lon: z.number().min(-180).max(180).optional(),
+        lat: z.number().min(-90).max(90).optional().describe('Latitude of the place, for a small town; give it with lon'),
+        lon: z.number().min(-180).max(180).optional().describe('Longitude of the place, for a small town; give it with lat'),
         radius_km: z.number().min(1).max(100).optional().describe('How far around the place to look; default 15 km around coordinates'),
         interests: z.array(z.string().min(1).max(60)).max(6).optional().describe('In the traveller\'s words, e.g. "street food", "snorkelling", "temples"'),
         max_price: z.number().positive().max(10000).optional().describe('Highest price per person, in EUR'),
-        traveller_type: z.enum(['solo', 'couple', 'family', 'group']).optional(),
+        traveller_type: z.enum(['solo', 'couple', 'family', 'group']).optional().describe('The kind of group travelling; with a trip stop, solo for one adult and couple for two if left out'),
         date: DATE.optional().describe('The day of the activity, which changes the ranking; with a trip stop, its arrival day is used'),
-        limit: z.number().int().min(1).max(20).default(8),
+        limit: z.number().int().min(1).max(20).default(8).describe('Most results to return; 8 if left out'),
       },
       annotations: { title: 'Find tours and activities', readOnlyHint: true, openWorldHint: true },
     }, mine(async ({ trip_id, stop, place, lat, lon, radius_km, interests = [], max_price, traveller_type, date, limit }) => {
@@ -1922,7 +1922,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Add a trip to my calendar',
     description: 'Gives a link that adds a saved trip to the traveller\'s own calendar app (Apple Calendar, Google Calendar on Android or the web, Outlook and others): an all-day event for each stop with its hotel and local picks, an event for each flight, ferry and drive at its times when known, and each saved tour or activity that has a date. '
       + 'The calendar is a subscription, so later changes to the trip show up by themselves. action "new" makes a new link and stops the old one; "stop" switches the link off.',
-    inputSchema: { trip_id: z.string().max(40), action: z.enum(['get', 'new', 'stop']).optional().describe('"get" (default) gives the link, making one the first time') },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), action: z.enum(['get', 'new', 'stop']).optional().describe('"get" (default) gives the link, making one the first time') },
     annotations: { title: 'Add a trip to my calendar', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ trip_id, action = 'get' }) => {
     const t = store.getTrip(owner, trip_id);
@@ -1949,14 +1949,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // ---- local picks: Claude researches on the traveller's own plan, this server keeps the result
   const pick = z.object({
-    name: z.string().min(1).max(80),
-    kind: z.enum(['food', 'drink', 'beach', 'view', 'activity', 'stay', 'shop', 'other']),
+    name: z.string().min(1).max(80).describe('Name of the place or experience'),
+    kind: z.enum(['food', 'drink', 'beach', 'view', 'activity', 'stay', 'shop', 'other']).describe('What kind of pick it is'),
     why: z.string().min(1).max(300).describe('What locals or recent visitors say, in one or two sentences'),
-    area: z.string().max(80).optional(),
+    area: z.string().max(80).optional().describe('The neighbourhood or area of the place it is in'),
     source_url: webLink().describe('The post, thread or article the pick comes from'),
     book_url: webLink().optional().describe('For a tour or ticket: where to book it, e.g. its GetYourGuide or Klook link from find_activities'),
-    price_from: z.number().nonnegative().max(100000).optional(),
-    currency: CURRENCY.optional(),
+    price_from: z.number().nonnegative().max(100000).optional().describe('Lowest price to expect, in currency'),
+    currency: CURRENCY.optional().describe('Currency of price_from, a 3-letter code'),
     date: DATE.optional().describe('For a tour or ticket the traveller plans on a set day: that day, so it shows in their calendar'),
     time: z.string().max(20).optional().describe('Its start time as HH:MM local, or "HH:MM–HH:MM"'),
     lat: z.number().min(-90).max(90).optional().describe('Where it is, when known, so the planner can show it on the map and fly there when the traveller taps it in their day plan'),
@@ -1969,7 +1969,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('save_local_picks', {
     title: 'Save local picks',
     description: 'Saves local favourites for a place (sights, viewpoints, beaches, activities, and places to eat and drink once the days are known) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
-    inputSchema: { place: z.string().min(1).max(80), picks: z.array(pick).min(1).max(15) },
+    inputSchema: { place: z.string().min(1).max(80).describe('The place the picks are for, such as a city or town name'), picks: z.array(pick).min(1).max(15).describe('The picks to save for this place') },
     annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ place, picks }) => {
     const have = store.getPicks(owner, place);
@@ -1987,13 +1987,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Records the traveller\'s choices on local picks already saved for a place, by name: keep or skip each one, and for a kept one the day and part of the day (morning, afternoon or evening) it is planned for. '
       + 'The planner arranges kept picks into a day-by-day plan for the stay by itself; a day and part of the day set here pin a pick there. null puts a choice back: undecided, or back to the planner\'s own arrangement.',
     inputSchema: {
-      place: z.string().min(1).max(80),
+      place: z.string().min(1).max(80).describe('The place the picks were saved for'),
       choices: z.array(z.object({
         name: z.string().min(1).max(80).describe('The pick\'s name as saved'),
-        status: z.enum(['keep', 'skip']).nullable().optional(),
+        status: z.enum(['keep', 'skip']).nullable().optional().describe('keep or skip; null puts it back to undecided'),
         date: DATE.nullable().optional().describe('The day it is planned for, during the stay'),
-        slot: SLOT.nullable().optional(),
-      })).min(1).max(60),
+        slot: SLOT.nullable().optional().describe('The part of that day it is planned for; null puts it back to the planner\'s own arrangement'),
+      })).min(1).max(60).describe('The picks to keep, skip or schedule, each by its saved name'),
     },
     annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ place, choices }) => {
@@ -2006,7 +2006,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('get_local_picks', {
     title: 'Get local picks',
     description: 'Returns the local picks saved in the traveller\'s Got a Plan account for a place.',
-    inputSchema: { place: z.string().min(1).max(80) },
+    inputSchema: { place: z.string().min(1).max(80).describe('The place to read the saved picks of') },
     annotations: { title: 'Get local picks', readOnlyHint: true, openWorldHint: false },
   }, mine(async ({ place }) => {
     const picks = store.getPicks(owner, place);
@@ -2018,7 +2018,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Weather by month',
     description: 'A country\'s weather in each month of the year: average day and night temperatures, rain (mm and rainy days), hours of sunshine a day and, for countries with beaches, the sea temperature. Ten-year averages from Open-Meteo, near the country\'s main airport or near the airport given. Use it to say when a country is warm, dry or sunny; the planner\'s Best time step shows it as a chart.',
     inputSchema: {
-      country: z.string().min(2).max(60),
+      country: z.string().min(2).max(60).describe('The country, by name, e.g. "Portugal"'),
       airport: IATA.optional().describe('A part of the country, by its airport (Sapporo is CTS); the main airport if left out'),
     },
     annotations: { title: 'Weather by month', readOnlyHint: true, openWorldHint: true },
@@ -2044,8 +2044,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Shows Claude\'s answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use in its closing note, [Got a Plan planner · answer key "K"]: pass K exactly as written inside the quotes, not when the note has no key; do not open another planner, and say one short line in the chat. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
     inputSchema: {
       key: ANSWER_KEY.describe('The key in quotes in the planner\'s closing note, exactly as written'),
-      answer: z.string().min(1).max(6000),
-      links: z.array(z.object({ title: z.string().min(1).max(120), url: webLink(500) })).max(12).optional()
+      answer: z.string().min(1).max(6000).describe('The answer as plain text, for the traveller to read in the planner'),
+      links: z.array(z.object({ title: z.string().min(1).max(120).describe('Link text the traveller sees'), url: webLink(500).describe('Address of the page') })).max(12).optional()
         .describe('Booking pages, timetables or sources the answer mentions'),
     },
     annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -2056,7 +2056,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('planner_answers', {
     title: 'Read answers for the planner',
     description: 'For the planner itself: the answers saved with show_answer whose key starts with the prefix.',
-    inputSchema: { prefix: z.string().min(1).max(160) },
+    inputSchema: { prefix: z.string().min(1).max(160).describe('Start of the answer keys to read') },
     annotations: { title: 'Read answers for the planner', readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
   }, mine(async ({ prefix }) => {
