@@ -7,19 +7,13 @@ import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
 import { h, icon, day, money } from './dom.js';
-import { scene } from './scene.js';
+import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, planDays, timesOf } from './days.js';
 import { eatBlock } from './taste.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
 export const KIND_ICON = { food: Utensils, drink: Wine, beach: Umbrella, view: Mountain, activity: Compass, stay: BedDouble, shop: ShoppingBag, other: Sparkles, ticket: Ticket };
-const SCENE = { food: 'city', drink: 'city', shop: 'city', stay: 'city', beach: 'beach', view: 'nature', activity: 'nature', other: 'nature' };
-// An outing's picture from its own words: islands for the sea, streets for markets and tours of a town, hills otherwise,
-// so Rainbow Mountain gets mountains and not a palm tree
-const wordScene = (t) => (/island|snorkel|div(e|ing)|boat|kayak|beach|lagoon|reef|sail|ferry|isla/i.test(t) ? 'island'
-  : /market|city|town|old quarter|museum|food|cook|street|tasting|cathedral|plaza/i.test(t) ? 'city' : null);
-const SKY = { food: 'golden', drink: 'dusk', shop: 'morning', stay: 'golden', beach: 'tropic', view: 'dusk', activity: 'morning', other: 'morning' };
 
 const SLOT = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening' };
 const SLOT_ICON = { morning: Sunrise, afternoon: Sun, evening: Moon };
@@ -129,15 +123,16 @@ function deckBlock(x, queue, total) {
     C.view().activities?.search && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
 }
 
-function poster(it, w = 480, ht = 200) {
+// The picture on a card: a tour's own photo from its supplier, else a real photo of the place or thing (ui/photo.js),
+// found by its own position when it has one, else near the stop it is at. With none, a plain tile.
+function poster(x, it) {
+  // name: the pick's own; near the stop when the pick has no position of its own
+  const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place };
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
-      onerror: (e) => e.currentTarget.replaceWith(scene(it.name, wordScene(it.name) || 'nature', { w, h: ht, sky: 'morning' })) }));
+      onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: true })) }));
   }
-  const kind = it.type === 'tour' ? 'activity' : it.p.kind;
-  const words = `${it.name} ${it.p?.why || it.p?.note || ''}`;
-  const sc = kind === 'activity' || kind === 'other' ? wordScene(words) || SCENE[kind] : SCENE[kind] || 'nature';
-  return h('div', { class: 'poster' }, scene(it.name, sc, { w, h: ht, sky: sc === 'island' ? 'tropic' : SKY[kind] }));
+  return h('div', { class: 'poster' }, picture(q, { credit: true }));
 }
 
 function card(x, it, depth) {
@@ -148,7 +143,7 @@ function card(x, it, depth) {
   const el = h('article', { class: `dcard k-${kind}${depth ? ' behind' : ' front'}${seen.has(`${x.place}|${it.name}`) ? ' settled' : ''}`, style: `--d:${depth}`, 'aria-hidden': depth ? 'true' : null, tabindex: depth ? null : '0',
     'aria-label': depth ? null : `${it.name}. Right arrow keeps it, left arrow skips it.`,
     onkeydown: depth ? null : (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); fly(x, it, 'keep'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); fly(x, it, 'skip'); } } },
-    poster(it),
+    poster(x, it),
     h('span', { class: 'stamp keep', text: 'Keep' }), h('span', { class: 'stamp skip', text: 'Skip' }),
     h('div', { class: 'dbody' },
       h('div', { class: 'dtags' },

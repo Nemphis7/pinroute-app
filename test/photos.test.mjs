@@ -1,0 +1,167 @@
+// Real photos for any place (src/photos.mjs): found at a stand-in for Wikipedia, Commons and Wikidata, only when openly
+// licensed and only for the right place; remembered; and the picture is passed on only for places already found.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { makePhotos, namesPlace, photoKey } from '../src/photos.mjs';
+
+const IMG = 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/';
+const page = (title, index, { file, lat, lon, item = 'Q1', disambiguation } = {}) => ({ pageid: index + 1, title, index, ...(file ? { pageimage: file } : {}),
+  ...(lat != null ? { coordinates: [{ lat, lon }] } : {}), pageprops: { wikibase_item: item, ...(disambiguation ? { disambiguation: '' } : {}) } });
+const FILES = {
+  'Wat_Pho.jpg': { lic: 'CC BY-SA 4.0', by: '<a href="//x">Mali</a>' },
+  'Krabi_beach.jpg': { lic: 'CC BY 2.0', by: 'Tom' },
+  'Paid.jpg': { lic: 'CC BY-NC 2.0', by: 'Nina' },
+  'Bangkok_skyline.jpg': { lic: 'CC0', by: 'Lek' },
+};
+// What the stand-in knows: Wikipedia's search and titles, Commons' file details, Wikidata's picture
+function world({ busy = () => false } = {}) {
+  const calls = [];
+  const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', ...headers } });
+  const fetchImpl = async (url) => {
+    const u = new URL(url), q = Object.fromEntries(u.searchParams);
+    calls.push(url);
+    if (busy()) return new Response('too many', { status: 429, headers: { 'retry-after': '120' } });
+    if (u.hostname === 'upload.wikimedia.org' || u.hostname === 'thumb.wikimedia.org') return new Response(Buffer.alloc(900, 7), { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    if (u.hostname === 'www.wikidata.org') return json({ claims: q.entity === 'Q-bkk' || q.entity === 'Q7' ? {} : {}, ...(q.entity === 'Q1861' ? { claims: { P18: [{ mainsnak: { datavalue: { value: 'Bangkok skyline.jpg' } } }] } } : {}) });
+    if (u.hostname === 'commons.wikimedia.org') {
+      const file = q.titles.replace(/^File:/, '').replace(/ /g, '_'), f = FILES[file];
+      return json({ query: { pages: [f ? { title: q.titles, imageinfo: [{ thumburl: `${IMG}${file}/500px-${file}`, url: `${IMG}${file}`, extmetadata: { LicenseShortName: { value: f.lic }, Artist: { value: f.by } } }] } : { title: q.titles, missing: true }] } });
+    }
+    if (q.titles) {
+      const known = { 'Wat Pho': page('Wat Pho', 0, { file: 'Wat_Pho.jpg', lat: 13.746, lon: 100.493 }), 'Railay Beach': page('Railay Beach', 0, { file: 'Krabi_beach.jpg', lat: 8.01, lon: 98.84 }) };
+      return json({ query: { pages: [known[q.titles] || { title: q.titles, missing: true }] } });
+    }
+    const found = {
+      'Wat Pho': [page('Traditional Thai massage', 1, { file: 'Krabi_beach.jpg' }), page('Wat Pho', 2, { file: 'Wat_Pho.jpg', lat: 13.746, lon: 100.493 }), page('Wat Arun', 3, { file: 'Krabi_beach.jpg', lat: 13.744, lon: 100.489 })],
+      Bangkok: [page('Bangkok', 1, { file: 'Bangkok_montage.jpg', lat: 13.75, lon: 100.5, item: 'Q1861' }), page('Suvarnabhumi Airport', 2, { file: 'Krabi_beach.jpg', lat: 13.69, lon: 100.75 })],
+      Springfield: [page('Springfield', 1, { file: 'Krabi_beach.jpg', lat: 39.8, lon: -89.6 })],
+      'Secret Bar Bangkok': [page('Secret Bar', 1, { file: 'Paid.jpg', lat: 13.75, lon: 100.5 })],
+      Mercury: [page('Mercury', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5, disambiguation: true })],
+    };
+    return json({ query: { pages: found[q.gsrsearch] || [] } });
+  };
+  const kept = new Map();
+  const store = { getShared: (k) => kept.get(k) || null, putShared: (k, data) => kept.set(k, { data, updated: new Date().toISOString() }) };
+  return { calls, kept, photos: makePhotos({ store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl }), fetchImpl, store };
+}
+
+test('a title names a place only when it is that place', () => {
+  assert.ok(namesPlace('Wat Pho', 'Wat Pho temple'));
+  assert.ok(namesPlace('Sensō-ji', 'Senso-ji'));
+  assert.ok(namesPlace('Old Town Square', 'Old Town'));
+  assert.ok(!namesPlace('Suvarnabhumi Airport', 'Bangkok'));
+  assert.ok(!namesPlace('Wat Arun', 'Wat Pho'));
+});
+
+test('a place is found by name where it lies, with the photographer and the licence', async () => {
+  const w = world();
+  const ph = await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 });
+  assert.match(ph.photo, /^wk-[0-9a-f]{16}\.jpg$/);
+  assert.equal(ph.thumb, ph.photo.replace('.jpg', '-s.jpg'));
+  assert.deepEqual(ph.credit, { by: 'Mali', lic: 'CC BY-SA 4.0', src: 'https://commons.wikimedia.org/wiki/File:Wat_Pho.jpg' });
+  const asked = w.calls.length;
+  assert.deepEqual(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), ph, 'the same place again');
+  assert.equal(w.calls.length, asked, 'is answered from what was kept');
+});
+
+test('the same name somewhere else, a page that only lists meanings, and a place with no position get no photo', async () => {
+  const w = world();
+  assert.equal(await w.photos.find({ name: 'Springfield', lat: 44.05, lon: -123.02 }), null);
+  assert.equal(await w.photos.find({ name: 'Mercury', lat: 13.75, lon: 100.5 }), null);
+  const before = w.calls.length;
+  assert.equal(await w.photos.find({ name: 'Wat Pho' }), null);
+  assert.equal(w.calls.length, before, 'nothing is looked up without a position or an article');
+});
+
+test('a photo that may not be reused is not shown', async () => {
+  const w = world();
+  assert.equal(await w.photos.find({ name: 'Secret Bar', lat: 13.75, lon: 100.5, hint: 'Bangkok' }), null);
+});
+
+test('a collage as the lead picture gives way to the place\'s picture at Wikidata', async () => {
+  const w = world();
+  const ph = await w.photos.find({ name: 'Bangkok', lat: 13.75, lon: 100.5 });
+  assert.equal(ph.credit.src, 'https://commons.wikimedia.org/wiki/File:Bangkok_skyline.jpg');
+  assert.equal(ph.credit.lic, 'CC0');
+});
+
+test('the article the AI named is used when it exists and lies there; an invented or far one is not', async () => {
+  const w = world();
+  const ok = await w.photos.find({ name: 'Sunset at the beach', lat: 8.0, lon: 98.8, wiki: 'Railay Beach' });
+  assert.equal(ok.credit.by, 'Tom');
+  assert.equal(await w.photos.find({ name: 'A beach bar', lat: 8.0, lon: 98.8, wiki: 'No Such Article 123' }), null, 'an invented article shows nothing');
+  assert.equal(await w.photos.find({ name: 'A beach bar', lat: 52.5, lon: 13.4, wiki: 'Railay Beach' }), null, 'an article about a place 9,000 km away is not this place');
+  assert.equal((await w.photos.find({ name: 'Reclining Buddha', wiki: 'Wat Pho' })).credit.by, 'Mali', 'with no position the named article is taken');
+});
+
+test('"too many requests" is not remembered as "no photo", and lookups pause', async () => {
+  let busy = true;
+  const w = world({ busy: () => busy });
+  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null);
+  assert.equal(w.kept.size, 0);
+  busy = false;
+  const calls = w.calls.length;
+  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null, 'still quiet');
+  assert.equal(w.calls.length, calls);
+  const later = makePhotos({ store: w.store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: w.fetchImpl });
+  assert.ok(await later.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), 'found once Wikimedia answers again');
+});
+
+test('the picture is passed on only for a place already found, and only from Wikimedia', async () => {
+  const w = world();
+  const ph = await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 });
+  const big = await w.photos.image(ph.photo), small = await w.photos.image(ph.thumb);
+  assert.equal(big.length, 900); assert.equal(small.length, 900);
+  assert.ok(w.calls.some((u) => u.includes('/120px-Wat_Pho.jpg')), 'the small copy for a pin');
+  assert.equal(await w.photos.image('wk-0123456789abcdef.jpg'), null);
+  assert.equal(await w.photos.image('../secret.jpg'), null);
+  // a kept address that is not Wikimedia's is never fetched
+  const key = photoKey({ name: 'Evil', lat: 1, lon: 1 });
+  w.store.putShared(`photo|${key}`, { u: 'https://evil.example/x.jpg', s: 'https://evil.example/x.jpg', by: 'x', lic: 'CC0', src: 'x' });
+  const n = w.calls.length;
+  assert.equal(await w.photos.image(`wk-${key}.jpg`), null);
+  assert.equal(w.calls.length, n);
+});
+
+test('PLACE_PHOTOS=off looks nothing up', async () => {
+  const w = world();
+  const off = makePhotos({ store: w.store, env: { PLACE_PHOTOS: 'off' }, fetchImpl: w.fetchImpl });
+  assert.equal(await off.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null);
+  assert.equal(w.calls.length, 0);
+});
+
+test('the planner gets photo addresses on this server, and the server passes the pictures on', async () => {
+  // Wikipedia, Commons and the image host as one small stand-in server
+  const fake = createServer((req, res) => {
+    const u = new URL(req.url, 'http://x'), q = Object.fromEntries(u.searchParams);
+    if (u.pathname.startsWith('/img/')) { res.writeHead(200, { 'Content-Type': 'image/jpeg', Connection: 'close' }); return res.end(Buffer.alloc(1200, 9)); }
+    res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' });
+    const self = `http://127.0.0.1:${fake.address().port}`;
+    if (q.prop === 'imageinfo') return res.end(JSON.stringify({ query: { pages: [{ imageinfo: [{ thumburl: `${self}/img/500px-Hoi_An.jpg`, extmetadata: { LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: 'Linh' } } }] }] } }));
+    return res.end(JSON.stringify({ query: { pages: q.gsrsearch === 'Hoi An' ? [page('Hoi An', 1, { file: 'Hoi_An.jpg', lat: 15.88, lon: 108.33 })] : [] } }));
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const api = `http://127.0.0.1:${fake.address().port}`;
+  const { startServer, connect } = await import('./helpers.mjs');
+  const srv = await startServer(null, { PUBLIC_URL: 'https://plan.example', PLACE_PHOTOS: 'on', PLACE_PHOTOS_GAP_MS: '0', WIKIPEDIA_API_URL: `${api}/w`, COMMONS_API_URL: `${api}/c`, WIKIDATA_API_URL: `${api}/d`, WIKIMEDIA_IMAGE_URLS: `${api}/img/` });
+  try {
+    const client = await connect(srv.url);
+    const r = await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Hoi An', lat: 15.88, lon: 108.34 }, { name: 'Nowhere at all', lat: 0, lon: 0 }] } });
+    const [hoian, none] = r.structuredContent.photos;
+    assert.equal(none, null);
+    assert.match(hoian.photo, /^https:\/\/plan\.example\/places\/wk-[0-9a-f]{16}\.jpg$/);
+    assert.deepEqual(hoian.credit, { by: 'Linh', lic: 'CC BY 4.0', src: 'https://commons.wikimedia.org/wiki/File:Hoi_An.jpg' });
+    const img = await fetch(`${srv.base}${new URL(hoian.photo).pathname}`);
+    assert.equal(img.status, 200);
+    assert.equal(img.headers.get('content-type'), 'image/jpeg');
+    assert.equal((await img.arrayBuffer()).byteLength, 1200);
+    assert.equal((await fetch(`${srv.base}/places/wk-0123456789abcdef.jpg`)).status, 404);
+    // a place Got a Plan has its own photo of is answered from that, where it lies, without a lookup
+    const own = (await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Tokyo', lat: 35.68, lon: 139.77 }, { name: 'Tokyo', lat: 48.1, lon: 11.6 }] } })).structuredContent.photos;
+    assert.equal(own[0].photo, 'https://plan.example/places/jp-tokyo.jpg');
+    assert.ok(own[0].credit.by);
+    assert.equal(own[1], null, 'not for the same name somewhere else');
+    await client.close();
+  } finally { srv.server.close(); fake.close(); }
+});

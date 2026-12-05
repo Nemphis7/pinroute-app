@@ -2013,3 +2013,25 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .first-steps .small { color: var(--ink-2); overflow-wrap: anywhere; }
 .first > .small { color: var(--ink-3); margin: 0; }
 @container (max-width: 560px) { .first-steps { grid-template-columns: 1fr; } }
+
+/* ---- real photos of places (ui/photo.js): the picture fills its box; a place with no photo is a plain tile */
+.pic { position: relative; display: block; width: 100%; height: 100%; overflow: hidden; background: var(--paper-2); }
+.pic > img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 240ms ease-out; }
+.pic.in > img { opacity: 1; }
+.pic-none { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-3); background: linear-gradient(160deg, color-mix(in srgb, var(--ink-3) 14%, var(--paper-2)), var(--paper-2)); }
+.pic-none .i { width: 28px; height: 28px; opacity: .55; }
+.pic-s .pic-none .i { width: 16px; height: 16px; }
+.pic-credit { position: absolute; left: 6px; bottom: 6px; z-index: 1; max-width: calc(100% - 12px); margin: 0; padding: 2px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 10px; line-height: 14px; color: #fff; background: rgb(0 0 0 / .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.pic-credit.link { cursor: pointer; }
+.pic-credit.link:hover, .pic-credit.link:focus-visible { background: rgb(0 0 0 / .7); }
+.pic-credits-box:empty, .sh-credit:empty { display: none; }
+.pic-credits { color: var(--ink-3); padding: var(--s-1) var(--s-2); }
+.pic-credits summary { cursor: pointer; width: fit-content; }
+.pic-credits ul { margin: var(--s-1) 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.pic-by { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; display: inline; text-align: left; }
+.pic-by.link { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.sh-credit { padding: 2px var(--s-2) 0; }
+.sh-art .pic { position: absolute; inset: 0; }
+.poster > .pic { position: absolute; inset: 0; }
+.poster > .pic .pic-credit { pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .pic > img { opacity: 1; } }

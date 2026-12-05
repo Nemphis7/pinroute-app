@@ -81,7 +81,7 @@ export function routePlaces(trip, { limit = 28 } = {}) {
   const out = [];
   const near = (p, within) => out.find((q) => q.name.toLowerCase() === p.name.toLowerCase() || (km(q, p) ?? 1e9) < within);
   const add = (p, within) => { if (Number.isFinite(p.lat) && Number.isFinite(p.lon) && !near(p, within)) out.push(p); };
-  for (const i of trip.ideas || []) add({ id: `idea-${slug(i.place)}`, name: i.place, lat: i.lat, lon: i.lon, iata: i.iata || null, island: !!i.island, region: i.region || null, why: i.why || null, from: 'claude' }, 2);
+  for (const i of trip.ideas || []) add({ id: `idea-${slug(i.place)}`, name: i.place, lat: i.lat, lon: i.lon, iata: i.iata || null, island: !!i.island, region: i.region || null, why: i.why || null, ...(i.wiki ? { wiki: i.wiki } : {}), from: 'claude' }, 2);
   for (const cc of ccs) for (const p of curatedPlaces(cc)) add({ ...p, from: 'pinroute' }, 4);
   const per = Math.max(8, Math.round(limit / Math.max(1, ccs.length)));
   for (const cc of ccs) for (const c of countryCities(cc, per)) if (out.length < limit) add({ id: `air-${c.iata.toLowerCase()}`, name: c.name, lat: c.lat, lon: c.lon, iata: c.iata, island: false, region: c.region, from: 'airport' }, 25);

@@ -6,7 +6,7 @@
 import { Plane, Ship, Car, Footprints, Bus, TrainFront, CarTaxiFront, Play, Pause, Expand, Maximize2, Minimize2, EyeOff, Map as MapIcon } from 'lucide';
 import { lay, render } from './core.js';
 import { h, s, icon, span, nightsTxt, day } from './dom.js';
-import { scene, kindOf } from './scene.js';
+import { picture } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
 
@@ -412,7 +412,7 @@ function arrival(leg) {
 function caption(x, leg) {
   const n = S.V.stops.length, by = arrival(leg);
   S.cap.hidden = false;
-  S.cap.replaceChildren(h('span', { class: 'cap-art' }, scene(x.place, kindOf(x, x.index, n), { w: 120, h: 120 })),
+  S.cap.replaceChildren(h('span', { class: 'cap-art' }, picture({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }, { small: true })),
     h('span', { class: 'cap-t' }, h('span', { class: 'small', text: `Stop ${x.index + 1} of ${n}` }), h('b', { text: x.place }),
       h('span', { class: 'small', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : day(x.arrive) }),
       by ? h('span', { class: 'small cap-by', text: by }) : null));

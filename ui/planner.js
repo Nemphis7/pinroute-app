@@ -21,6 +21,7 @@ import { applyInsets } from './keyboard.js';
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
+import { picture, creditsFor, creditEl } from './photo.js';
 import { stageEl, updateStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
@@ -464,6 +465,7 @@ function listView() {
   }
   return [changesBlock(), cheaperBlock(), tasteCard(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
+    stopCredits(),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
 }
 
@@ -734,9 +736,17 @@ function startOver() {
   });
 }
 
-// Each stop's postcard: the same place always gets the same picture
-const stopArt = (x, w = 400, hgt = 200) => scene(x.place, kindOf(x, x.index, V.stops.length), { w, h: hgt });
-const thumb = (x) => stopArt(x, 120, 120);
+// Each stop's picture: a real photo of the place, small (ui/photo.js). A photo that arrives later adds its credit below.
+const stopQ = (x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined });
+const stopArt = (x) => picture(stopQ(x), { small: true, onPhoto: creditsSoon });
+const thumb = (x) => stopArt(x);
+// "Photo credits" under the route: who took the stops' photos and under what licence
+const stopCredits = () => h('div', { class: 'pic-credits-box' }, creditsFor(V.stops.map(stopQ)));
+let creditsTimer = null;
+function creditsSoon() {
+  clearTimeout(creditsTimer);
+  creditsTimer = setTimeout(() => { for (const el of document.querySelectorAll('.pic-credits-box')) { const open = el.querySelector('details')?.open; el.replaceWith(stopCredits()); if (open) for (const d of document.querySelectorAll('.pic-credits-box details')) d.open = true; } }, 80);
+}
 
 function stopRow(x) {
   const picks = V.picks[x.place] || [];
@@ -798,7 +808,7 @@ function stopDetail(x) {
   const eyebrow = nights || V.stops.length < 2 ? `Stop ${nights ? number : x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` : first ? 'Arrival' : last ? 'Day you leave' : 'Passing through';
   return [
     h('div', { class: 'dhead stop-hero' },
-      h('div', { class: 'sh-art' }, stopArt(x, 640, 240)), h('div', { class: 'hero-shade' }),
+      h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) queueMicrotask(() => document.querySelector('.stop-hero')?.after(h('div', { class: 'sh-credit' }, creditEl(ph.credit)))); } })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
         h('span', { class: 'eyebrow', text: eyebrow }),
         h('h2', { text: x.place }),
@@ -1109,9 +1119,9 @@ function legDetail(l) {
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
     h('div', { class: 'lh-ends' },
-      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, a ? stopArt(a, 160, 160) : scene(l.fromName, 'city', { w: 160, h: 160 })), h('b', { text: l.mode === 'flight' ? l.from : '' }), h('span', { class: 'small', text: l.fromName })),
+      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, a ? stopArt(a) : picture({ name: l.fromName }, { small: true })), h('b', { text: l.mode === 'flight' ? l.from : '' }), h('span', { class: 'small', text: l.fromName })),
       h('span', { class: 'lh-path' }, h('i'), h('span', { class: 'lh-ic' }, icon(legIcon(l))), h('i')),
-      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b, 160, 160) : scene(l.toName, 'city', { w: 160, h: 160 })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
+      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName }, { small: true })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
     h('div', { class: 'lh-text' },
       h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),

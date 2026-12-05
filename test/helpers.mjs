@@ -5,6 +5,8 @@ import { join } from 'node:path';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'pinroute-'));
 process.env.FLIGHT_PROVIDER ||= 'demo';
+// Place photos are never looked up at the real Wikipedia: off unless a test brings its own stand-in
+process.env.PLACE_PHOTOS ||= 'off';
 
 // Weather by month comes from a stand-in for Open-Meteo, never the real one
 const { fakeOpenMeteo } = await import('./fake-openmeteo.mjs');
