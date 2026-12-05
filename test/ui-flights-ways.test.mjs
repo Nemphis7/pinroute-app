@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import * as store from '../src/store.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -100,8 +101,10 @@ test('"Plan the trip now, add flights later" starts the trip with no flight legs
   // fares gone again (a fresh draft): start without flights
   await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
   const q = await openHost();
+  const waysBefore = store.funnelTotals().way_later || 0;
   await frame(q).locator('.fway', { hasText: 'Plan the trip now, add flights later' }).click();
   await frame(q).locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
+  assert.equal((store.funnelTotals().way_later || 0) - waysBefore, 1, 'the way tapped is counted, by its name alone');
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   assert.equal(trips.length, 1);
   const view = (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips[0].id } })).structuredContent;

@@ -79,7 +79,8 @@ export function picksSection(x) {
       h('div', { class: 'block-head' }, h('h3', { text: `Things to do in ${x.place}` })),
       h('div', { class: 'empty-state' }, h('span', { class: 'kind-ic' }, icon(Sparkles)),
         h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.search ? ', and Got a Plan can find tours' : ', and Got a Plan links to tour searches'}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
-      h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null)) : null,
+      h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null, ...(V.activities?.search ? [] : tourBtns(t)))) : null,
+    !V.activities?.search && (picks.length || queue.length || researching) ? tourLinks(x, t) : null,   // without the tour search the links are the tours: beside "Ask Claude" while the stop is empty, a row of their own after
     researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,
     t.state === 'error' ? h('p', { class: 'note warn', text: t.error }) : null,
@@ -88,16 +89,25 @@ export function picksSection(x) {
     plan,
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
-    t.more?.length ? h('p', { class: 'small' }, `${V.activities?.search ? 'More tours' : 'Search tours'} in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'tour', url: l.url }) })])) : null,
+    V.activities?.search ? tourLinks(x, t) : null,
     (t.state === 'done' && V.activities?.partnerLinks) || picks.some((p) => p.partner && p.book_url) ? adNote('Tour booking') : null,
   ];
 }
 
+// Where to search tours for the stop, one per site: full buttons when they are all the tours there are (the tour search
+// is off), a quiet line under a tour list
+const tourBtns = (t) => (t.more || []).map((l) => h('button', { class: 'tour-site', onclick: () => app.openLink({ kind: 'tour', url: l.url }) }, icon(Ticket), `Tours on ${l.site}`));
+const tourLinks = (x, t) => {
+  if (!t.more?.length) return null;
+  if (!C.view().activities?.search) return h('div', { class: 'acts tour-links', role: 'group', 'aria-label': `Search tours in ${x.place}` }, tourBtns(t));
+  return h('p', { class: 'small' }, `More tours in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'tour', url: l.url }) })]));
+};
+
 const askBtn = (x, picks, primary) => h('button', { class: primary ? 'primary' : '', onclick: () => C.askPicks(x) }, icon(MessageSquare), picks.length ? 'Ask Claude for more' : 'Ask Claude for local picks');
 const toursBtn = (x, t) => {
   const search = C.view().activities?.search;
-  if (t.state === 'loading' || (!search && t.state === 'done')) return null;   // without the tour search, the links are all there is
-  return h('button', { class: '', onclick: () => C.findTours(x) }, icon(Ticket), search ? (t.list ? 'More tours' : `Find tours in ${x.place}`) : `Tour links for ${x.place}`);
+  if (!search || t.state === 'loading') return null;   // without the tour search, the links load by themselves (loadTourLinks)
+  return h('button', { class: '', onclick: () => C.findTours(x) }, icon(Ticket), t.list ? 'More tours' : `Find tours in ${x.place}`);
 };
 
 // ---- the deck: the next card on top, two peeking behind
@@ -116,7 +126,7 @@ function deckBlock(x, queue, total) {
       d.last ? h('button', { class: 'round undo', 'aria-label': `Undo: ${d.last.name}`, title: 'Undo', onclick: () => undo(x) }, icon(Undo2)) : h('span', { class: 'round-gap' }),
       h('button', { class: 'round yes', 'aria-label': `Keep ${top.name}`, title: 'Keep (→)', disabled: saving.has(x.place), onclick: () => fly(x, top, 'keep') }, icon(Check))),
     h('p', { class: 'small deck-hint', text: 'Swipe right to keep, left to skip' }),
-    C.view().activities?.on && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
+    C.view().activities?.search && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
 }
 
 function poster(it, w = 480, ht = 200) {

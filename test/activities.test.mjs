@@ -127,6 +127,13 @@ test('with Amadeus off the daily limit still covers the search links', async () 
   await c3.callTool({ name: 'find_activities', arguments: { place: 'Hoi An' } });
   await c3.callTool({ name: 'find_activities', arguments: { place: 'Hue' } });
   assert.equal((await c3.callTool({ name: 'find_activities', arguments: { place: 'Hanoi' } })).isError, true);
+  // a stop of the traveller's own trip is not counted: the planner asks each time a stop opens, so the links never run out
+  const id = (await c3.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip.id;
+  for (let i = 0; i < 4; i++) {
+    const r = await c3.callTool({ name: 'find_activities', arguments: { trip_id: id, stop: i % 2, limit: 1 } });
+    assert.equal(r.isError, undefined);
+    assert.deepEqual(r.structuredContent.more.map((l) => l.site), ['GetYourGuide', 'Klook']);
+  }
   await c3.close(); s3.server.close();
 });
 

@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { startServer } from './helpers.mjs';
 import * as store from '../src/store.mjs';
-import { weekOf, countHealth, statsPage, STEPS } from '../src/stats.mjs';
+import { weekOf, countHealth, statsPage, STEPS, ORIGINAL } from '../src/stats.mjs';
 import { lastBackup } from '../src/backup.mjs';
 import { makeProvider } from '../src/oauth.mjs';
 
@@ -49,8 +49,11 @@ test('x_ counters are never columns or in the Totals line', async () => {
   const html = statsPage();
   assert.ok(!/x_error|x_turned_away/.test(html));
   const totals = html.slice(html.indexOf('Totals:'));
-  assert.ok(Object.values(STEPS).every((t) => totals.includes(t)));
-  assert.equal((html.match(/<th>/g) || []).length, Object.keys(STEPS).length + 1);
+  // The weekly table keeps only the nine original steps; the once-per-person steps have their own block
+  const original = ORIGINAL;
+  assert.ok(original.every((k) => totals.includes(STEPS[k])));
+  const weekly = html.slice(html.indexOf('<tr><th>Week of</th>'), html.indexOf('</tr>', html.indexOf('<tr><th>Week of</th>')));
+  assert.equal((weekly.match(/<th>/g) || []).length, original.length + 1);
 });
 
 test('no backup folder renders "no backup yet" and does not throw', () => {

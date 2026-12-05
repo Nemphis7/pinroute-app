@@ -5,20 +5,20 @@ import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
-import { statsPage, countHealth } from './stats.mjs';
+import { statsPage, countHealth, count, realTap, notePartnerLinks } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
 import { loadDotEnv } from './env.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
-import { authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
+import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { welcomePage, addPage, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, addToClaudeUrl, startChatUrl, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
-import { configured as recentOn } from './providers/travelpayouts.mjs';
+import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
 import { scheduleBackups } from './backup.mjs';
 import { restoreAtStart } from './restore.mjs';
 import { makeLimiter, limits as rateLimits } from './ratelimit.mjs';
@@ -156,6 +156,14 @@ export function createApp(env = process.env) {
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
   app.get('/add', (req, res) => res.type('html').send(addPage(env)));
+  // Tap addresses: count a real tap (not a link checker or crawler), then go on to Claude. No cookie, nothing kept but the count.
+  const perTapAddress = makeLimiter({ limit: 20 });   // a flood from one address stops counting; it is still sent on
+  const tap = (step, to) => (req, res) => {
+    if (realTap(req.headers) && !perTapAddress(req.ip || 'unknown')) count(step);
+    res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).redirect(302, to(req));
+  };
+  app.get('/go/add', tap('add_tap', () => addToClaudeUrl(env) || `${publicUrl(env)}/add`));
+  app.get('/go/start', tap('start_tap', () => startChatUrl()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>
   if (env.STATS_TOKEN && String(env.STATS_TOKEN).length >= 16) {
@@ -247,6 +255,7 @@ export function onShutdown(server, { log = console, exit = process.exit, signals
 }
 
 export function start({ port = Number(process.env.PORT ?? 3000), host = defaultHost(process.env) } = {}) {
+  setLinkReporter(notePartnerLinks);   // partner-link results feed the Health line on the stats page
   const { app, path, auth, anon } = createApp({ ...process.env, HOST: host });
   scheduleSweep(anon);
   return new Promise((resolve, reject) => {

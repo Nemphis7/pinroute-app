@@ -31,12 +31,14 @@ function open() {
     CREATE TABLE IF NOT EXISTS drafts (owner TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS answers (owner TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, key));
     CREATE TABLE IF NOT EXISTS shared (key TEXT PRIMARY KEY, data TEXT NOT NULL, updated TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, account TEXT, device TEXT, created TEXT NOT NULL, seen TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS identities (id TEXT PRIMARY KEY, account TEXT, device TEXT, created TEXT NOT NULL, seen TEXT NOT NULL, firsts TEXT NOT NULL DEFAULT '');
     CREATE INDEX IF NOT EXISTS identities_by_device ON identities (device);
     CREATE TABLE IF NOT EXISTS oauth_clients (id TEXT PRIMARY KEY, data TEXT NOT NULL, created TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS oauth_grants (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, client TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS grants_by_identity ON oauth_grants (identity);
   `);
+  // Databases made before the once-per-person counts have no firsts column yet
+  if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
   importJson(dir);
   return db;
 }
@@ -195,16 +197,32 @@ export function putShared(key, data) {
 }
 
 // ---- anonymous weekly counters of the journey's steps (see stats.mjs): a week and a step name, never an owner
-export function bumpFunnel(week, step) {
-  open().prepare('INSERT INTO funnel (week, step, n) VALUES (?, ?, 1) ON CONFLICT (week, step) DO UPDATE SET n = n + 1').run(week, step);
+export function bumpFunnel(week, step, n = 1) {
+  open().prepare('INSERT INTO funnel (week, step, n) VALUES (?, ?, ?) ON CONFLICT (week, step) DO UPDATE SET n = n + excluded.n').run(week, step, n);
+}
+// The connection only remembers which of the once-per-person steps were already counted, so that the weekly count itself
+// stays a week and a name. True the first time a name is marked, false after that (and for an unknown connection).
+export function markFirst(id, name) {
+  return tx((d) => {
+    const r = d.prepare('SELECT firsts FROM identities WHERE id = ?').get(String(id));
+    if (!r) return false;
+    const have = r.firsts ? r.firsts.split(',') : [];
+    if (have.includes(name)) return false;
+    d.prepare('UPDATE identities SET firsts = ? WHERE id = ?').run([...have, name].join(','), String(id));
+    return true;
+  });
 }
 export function funnelWeeks(limit = 12) {
   const weeks = open().prepare('SELECT DISTINCT week FROM funnel ORDER BY week DESC LIMIT ?').all(limit).map((r) => r.week);
   const get = open().prepare('SELECT step, n FROM funnel WHERE week = ?');
   return weeks.map((week) => ({ week, counts: Object.fromEntries(get.all(week).map((r) => [r.step, r.n])) }));
 }
-export function funnelTotals() {
-  return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel GROUP BY step').all().map((r) => [r.step, r.n]));
+export function funnelTotals(since = '') {
+  return Object.fromEntries(open().prepare('SELECT step, SUM(n) AS n FROM funnel WHERE week >= ? GROUP BY step').all(since).map((r) => [r.step, r.n]));
+}
+// The first week any of these steps was counted, or null
+export function funnelFirstWeek(steps) {
+  return open().prepare(`SELECT MIN(week) AS w FROM funnel WHERE step IN (${steps.map(() => '?').join(',')})`).get(...steps)?.w || null;
 }
 
 // ---- small facts about the server itself (last backup outcome): a key and a text, never about a person
@@ -234,6 +252,7 @@ export function deleteOwner(owner) {
     drafts: d.prepare('DELETE FROM drafts WHERE owner = ?').run(owner).changes,
     usage: d.prepare('DELETE FROM usage WHERE owner = ?').run(owner).changes,
     answers: d.prepare('DELETE FROM answers WHERE owner = ?').run(owner).changes,
+    firsts: d.prepare("UPDATE identities SET firsts = '' WHERE (id = ? OR account = ?) AND firsts <> ''").run(owner, owner).changes,   // which once-per-person steps were counted goes too
   }));
 }
 

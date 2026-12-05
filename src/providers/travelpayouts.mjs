@@ -122,7 +122,10 @@ function warnFallback(reason, count, log, how = 'marker=') {
 // Partner links for any number of brand links (Aviasales, GetYourGuide, Klook...), ten to a request, in the same order.
 // A link that can't be converted gets marker= (how Aviasales counts it), or stays as it is with fallback 'plain', for
 // brands where a marker= would not count.
-export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch, timeoutMs = 4000, log = console.warn, fallback = 'marker', step = null } = {}) {
+// Who hears how many links of a step were made: set once at start-up (server.mjs), so this file imports nothing of the counters
+let reporter = null;
+export function setLinkReporter(fn) { reporter = typeof fn === 'function' ? fn : null; }
+export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch, timeoutMs = 4000, log = console.warn, fallback = 'marker', step = null, onResult = reporter } = {}) {
   if (!linksOn(env)) return urls.slice();
   const label = LINK_STEPS.includes(step) ? step : 'pinroute', key = (u) => `${label} ${u}`;
   const todo = [...new Set(urls.filter((u) => u && !made.has(key(u))))];
@@ -153,6 +156,7 @@ export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch,
     }
     while (made.size > 2000) made.delete(made.keys().next().value);
   }
+  if (todo.length && onResult) { try { const ok = todo.filter((u) => made.has(key(u))).length; onResult(label, ok, todo.length - ok); } catch { /* reporting never breaks a link */ } }
   return urls.map((u) => (u ? made.get(key(u)) || (fallback === 'plain' ? u : withMarker(u, env)) : u));
 }
 export const _forget = () => { made.clear(); warned.clear(); };      // for tests

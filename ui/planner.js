@@ -811,7 +811,7 @@ function stopDetail(x) {
     where ? h('p', { class: 'small where', text: where }) : null,
     hotelBlock(x),
     esimBlock(x),
-    ...picksSection(x),
+    ...(loadTourLinks(x), picksSection(x)),
   ];
 }
 
@@ -819,6 +819,22 @@ function stopDetail(x) {
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+
+// With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
+// stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
+function loadTourLinks(x) {
+  const k = tourKey(x);
+  if (!V.activities?.on || V.activities.search || tours[k]?.state) return;
+  tours[k] = { ...(tours[k] || {}), state: 'links' };
+  const none = () => { tours[k] = { ...tours[k], state: 'none' }; };
+  try {                                                         // this runs while a stop is drawn: it must never stop the drawing
+    Promise.resolve(app.callServerTool({ name: 'find_activities', arguments: { trip_id: V.trip.id, stop: x.index, limit: 1 } })).then((r) => {
+      if (r.isError) return none();
+      tours[k] = { ...tours[k], state: 'done', list: [], more: r.structuredContent?.more || [] };
+      if (tours[k].more.length) render();
+    }).catch(none);
+  } catch { none(); }
+}
 
 async function findTours(x) {
   const k = tourKey(x);
@@ -1526,7 +1542,16 @@ async function tripMadeFrom(r) {
     return t.structuredContent?.trip ? t : r;
   } catch { return r; }
 }
+// The first screen shown is counted, anonymously and once per connection (the server keeps to once): only the word
+// "planner" goes there, and a failed count is never seen
+let shownNoted = false;
+function noteShown() {
+  if (shownNoted) return;
+  shownNoted = true;
+  try { Promise.resolve(app.callServerTool({ name: 'note_link_opened', arguments: { kind: 'planner' } })).catch(() => {}); } catch { /* never in the way */ }
+}
 app.ontoolresult = async (r) => {
+  noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(textOf(r)); return; }
   showError(''); showResult(await tripMadeFrom(r));
 };
