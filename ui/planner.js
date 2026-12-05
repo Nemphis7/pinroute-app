@@ -741,7 +741,8 @@ const stopQ = (x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region ||
 const stopArt = (x) => picture(stopQ(x), { small: true, onPhoto: creditsSoon });
 const thumb = (x) => stopArt(x);
 // "Photo credits" under the route: who took the stops' photos and under what licence
-const stopCredits = () => h('div', { class: 'pic-credits-box' }, creditsFor(V.stops.map(stopQ)));
+// (and of a leg's end that is no stop, such as the city the trip flies home to)
+const stopCredits = () => h('div', { class: 'pic-credits-box' }, creditsFor([...V.stops.map(stopQ), ...V.legs.flatMap((l) => [l.fromName, l.toName]).filter((n) => n && !V.stops.some((x) => x.place === n)).map((name) => ({ name }))]));
 let creditsTimer = null;
 function creditsSoon() {
   clearTimeout(creditsTimer);
@@ -806,9 +807,11 @@ function stopDetail(x) {
   // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
   const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, number = V.stops.filter((s) => s.nights > 0 && s.index <= x.index).length;
   const eyebrow = nights || V.stops.length < 2 ? `Stop ${nights ? number : x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` : first ? 'Arrival' : last ? 'Day you leave' : 'Passing through';
+  // The photographer's line under the picture: filled when this stop's photo is here
+  const heroCredit = h('div', { class: 'sh-credit' });
   return [
     h('div', { class: 'dhead stop-hero' },
-      h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) queueMicrotask(() => document.querySelector('.stop-hero')?.after(h('div', { class: 'sh-credit' }, creditEl(ph.credit)))); } })), h('div', { class: 'hero-shade' }),
+      h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) heroCredit.replaceChildren(creditEl(ph.credit)); } })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
         h('span', { class: 'eyebrow', text: eyebrow }),
         h('h2', { text: x.place }),
@@ -817,6 +820,7 @@ function stopDetail(x) {
         h('button', { class: 'icon', 'aria-label': 'One night fewer', disabled: ui.busy || x.nights === 0, onclick: () => setNights(x, x.nights - 1) }, icon(Minus)),
         h('span', { class: 'val', text: nightsTxt(x.nights) }),
         h('button', { class: 'icon', 'aria-label': 'One night more', disabled: ui.busy || x.nights >= 60, onclick: () => setNights(x, x.nights + 1) }, icon(Plus)))),
+    heroCredit,
     nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `animation-delay:${i * 40}ms` }))) : null,
     where ? h('p', { class: 'small where', text: where }) : null,
     hotelBlock(x),
@@ -1119,9 +1123,9 @@ function legDetail(l) {
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
     h('div', { class: 'lh-ends' },
-      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, a ? stopArt(a) : picture({ name: l.fromName }, { small: true })), h('b', { text: l.mode === 'flight' ? l.from : '' }), h('span', { class: 'small', text: l.fromName })),
+      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, a ? stopArt(a) : picture({ name: l.fromName }, { small: true, onPhoto: creditsSoon })), h('b', { text: l.mode === 'flight' ? l.from : '' }), h('span', { class: 'small', text: l.fromName })),
       h('span', { class: 'lh-path' }, h('i'), h('span', { class: 'lh-ic' }, icon(legIcon(l))), h('i')),
-      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName }, { small: true })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
+      h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName }, { small: true, onPhoto: creditsSoon })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
     h('div', { class: 'lh-text' },
       h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),

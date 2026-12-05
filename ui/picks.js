@@ -125,14 +125,15 @@ function deckBlock(x, queue, total) {
 
 // The picture on a card: a tour's own photo from its supplier, else a real photo of the place or thing (ui/photo.js),
 // found by its own position when it has one, else near the stop it is at. With none, a plain tile.
-function poster(x, it) {
+function poster(x, it, front = true) {
   // name: the pick's own; near the stop when the pick has no position of its own
   const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place };
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
-      onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: true })) }));
+      onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: front })) }));
   }
-  return h('div', { class: 'poster' }, picture(q, { credit: true }));
+  // the photographer's line is a button only on the card in front: the ones behind are out of reach
+  return h('div', { class: 'poster' }, picture(q, { credit: front }));
 }
 
 function card(x, it, depth) {
@@ -143,7 +144,7 @@ function card(x, it, depth) {
   const el = h('article', { class: `dcard k-${kind}${depth ? ' behind' : ' front'}${seen.has(`${x.place}|${it.name}`) ? ' settled' : ''}`, style: `--d:${depth}`, 'aria-hidden': depth ? 'true' : null, tabindex: depth ? null : '0',
     'aria-label': depth ? null : `${it.name}. Right arrow keeps it, left arrow skips it.`,
     onkeydown: depth ? null : (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); fly(x, it, 'keep'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); fly(x, it, 'skip'); } } },
-    poster(x, it),
+    poster(x, it, !depth),
     h('span', { class: 'stamp keep', text: 'Keep' }), h('span', { class: 'stamp skip', text: 'Skip' }),
     h('div', { class: 'dbody' },
       h('div', { class: 'dtags' },

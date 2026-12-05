@@ -34,8 +34,8 @@ export function photoKey({ name, lat, lon, wiki }) {
 export function namesPlace(title, name) {
   const a = words(title), b = words(name);
   if (!a.length || !b.length) return false;
-  const joined = (list, other) => list.every((w) => other.includes(w)) || other.join('').includes(list.join(''));
-  return joined(a, b) || joined(b, a);
+  const within = (list, other) => list.every((w) => other.includes(w));
+  return within(a, b) || within(b, a) || a.join('') === b.join('');
 }
 
 export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = () => Date.now(), contact = '' } = {}) {
@@ -45,9 +45,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
   const commons = env.COMMONS_API_URL || 'https://commons.wikimedia.org/w/api.php';
   const wikidata = env.WIKIDATA_API_URL || 'https://www.wikidata.org/w/api.php';
   // Where Wikimedia serves its pictures from; no other address is ever fetched
-  const hosts = (env.WIKIMEDIA_IMAGE_URLS || 'https://upload.wikimedia.org/,https://thumb.wikimedia.org/').split(',');
+  const hosts = (env.WIKIMEDIA_IMAGE_URLS || 'https://upload.wikimedia.org/,https://thumb.wikimedia.org/').split(',').map((h) => h.trim()).filter((h) => /^https?:\/\/[^/]+\//.test(h));
   const theirs = (u) => typeof u === 'string' && hosts.some((h) => u.startsWith(h));
   const on = env.PLACE_PHOTOS !== 'off';
+  const log = env.PLACE_PHOTOS_LOG === 'off' ? () => {} : (line) => console.log(line);
   const bytes = makeCache(240);                    // the pictures passed on lately, so a map of pins is not fetched twice
   const running = new Map();                       // one lookup per place at a time
   const gap = Number(env.PLACE_PHOTOS_GAP_MS ?? 400);   // between two calls to Wikimedia
@@ -60,7 +61,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
   // One question to a Wikimedia API. null: no answer there. Throws 'busy' when asked to slow down or it cannot be reached
   async function ask(base, params) {
     if (now() < quietUntil) throw new Error('busy');
-    const url = `${base}?${new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params })}`;
+    const url = `${base}?${new URLSearchParams({ format: 'json', formatversion: '2', ...params })}`;
     const call = async () => {
       // never in a burst: Wikimedia answers "too many requests" to calls that come too close together
       const wait = Math.max(0, lastCall + gap - now()); lastCall = now() + wait;
@@ -71,8 +72,12 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     const again = Number(res.headers.get('retry-after')) || 0;
     if (res.status === 429 && again <= 10) { await new Promise((r) => { setTimeout(r, Math.max(1, again) * 1000 * (gap ? 1 : 0)); }); res = await call(); }
     if (res.status === 429 || res.status >= 500) { quietUntil = now() + Math.min(600, Math.max(60, Number(res.headers.get('retry-after')) || 0)) * 1000; throw new Error('busy'); }
-    if (!res.ok) return null;
-    try { return await res.json(); } catch { throw new Error('busy'); }
+    // Any refusal (a blocked address, a policy page) is "not now", never "this place has no photo"; so is an error in the answer
+    if (!res.ok) { quietUntil = now() + 60000; throw new Error('busy'); }
+    let d;
+    try { d = await res.json(); } catch { throw new Error('busy'); }
+    if (d?.error) throw new Error('busy');
+    return d;
   }
 
   // The file's licence, author and a 500 px copy; null when it may not be shown or is no photo
@@ -114,7 +119,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     // By name: only with a position to check the article against, so a name shared with another place is not shown
     if (!located(at)) return null;
     const d = await ask(wiki, { action: 'query', generator: 'search', gsrsearch: hint && !plain(name).includes(plain(hint)) ? `${name} ${hint}` : name, gsrlimit: '6', gsrnamespace: '0', ...pageProps });
-    const pages = (d?.query?.pages || []).filter((p) => usable(p) && far(p, at, 80) === false && namesPlace(p.title, name)).sort((a, b) => a.index - b.index);
+    // Not the article of the town it is in ("Bangkok" for "Bangkok Kitchen"); the article with the very name first
+    const town = (p) => hint && plain(p.title) !== plain(name) && words(p.title).every((w) => words(hint).includes(w));
+    const exact = (p) => (plain(p.title) === plain(name) ? 0 : 1);
+    const pages = (d?.query?.pages || []).filter((p) => usable(p) && far(p, at, 80) === false && namesPlace(p.title, name) && !town(p)).sort((a, b) => exact(a) - exact(b) || a.index - b.index);
     for (const p of pages.slice(0, 2)) { const ph = await photoOfPage(p); if (ph) return ph; }
     return null;
   }
@@ -128,54 +136,85 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     return r.data;
   };
 
-  // The photo for a place: { photo, thumb, credit } with file names for /places/, or null when there is none (or none yet)
-  async function find(q) {
+  // What is kept for a place, without looking anything up: the photo, null (it has none), or undefined (not known yet)
+  function peek(q) {
     if (!on || !q?.name) return null;
     const key = photoKey(q), have = kept(key);
-    if (have !== undefined) return have ? shown(key, have) : null;
+    return have === undefined ? undefined : have ? shown(key, have) : null;
+  }
+  // The photo for a place: { photo, thumb, credit } with file names for /places/; null when it has none; undefined when
+  // that is not known yet (Wikimedia is busy, or too many lookups are waiting): worth asking again later
+  let tidied = 0;
+  async function find(q) {
+    const have = peek(q);
+    if (have !== undefined) return have;
+    const key = photoKey(q);
     if (!running.has(key)) {
+      if (running.size >= 40 || now() < quietUntil) return undefined;
+      // "no photo" answers older than a month are dropped now and then, so the table does not only grow
+      if (now() - tidied > DAY) { tidied = now(); try { store.dropShared?.('photo|', new Date(now() - 30 * DAY).toISOString(), '{"none":1}'); } catch { /* next time */ } }
       running.set(key, (async () => {
         await slot();
-        try { const e = await lookup(q); store.putShared(`photo|${key}`, e || { none: 1 }); return e; }
-        catch { return null; }                       // busy: not remembered, asked again another time
+        // One line per lookup in the server's log (no place, no person), so how often a photo is found can be read there
+        try { const e = await lookup(q); store.putShared(`photo|${key}`, e || { none: 1 }); log(`place photo: ${e ? 'found' : 'none'}`); return e; }
+        catch { log('place photo: busy'); return undefined; }   // busy: not remembered, asked again another time
         finally { done(); running.delete(key); }
       })());
     }
     const e = await running.get(key);
-    return e ? shown(key, e) : null;
+    return e === undefined ? undefined : e ? shown(key, e) : null;
   }
 
-  // Several places at once, in their order; what is not found within the time allowed is null now and kept for next time
+  // Several places at once, in their order; what is not settled within the time allowed is undefined now and, once
+  // found, kept for the next time it is asked
   async function findAll(list, ms = 12000) {
-    const late = new Promise((r) => { setTimeout(r, ms, null).unref?.(); });
-    return Promise.all(list.map((q) => Promise.race([find(q), late])));
+    let timer;
+    const late = new Promise((r) => { timer = setTimeout(r, ms, undefined); });
+    try { return await Promise.all(list.map((q) => Promise.race([find(q), late]))); } finally { clearTimeout(timer); }
   }
 
-  // The picture for a file name find() gave out; null for any other name
+  // The picture for a file name find() gave out; null for any other name, 'busy' when Wikimedia does not hand it out now.
+  // One fetch per picture however many ask at once, and a few at a time.
+  const fetching = new Map();
+  let imgActive = 0; const imgWaiting = [];
   async function image(file) {
     const m = /^wk-([0-9a-f]{16})(-s)?\.jpg$/.exec(file || '');
     const e = m && on ? kept(m[1]) : null;
     if (!e) return null;
     const hit = bytes.get(file);
     if (hit) return hit;
+    if (!fetching.has(file)) {
+      if (fetching.size >= 60) return 'busy';
+      fetching.set(file, (async () => {
+        if (imgActive >= 4) await new Promise((r) => imgWaiting.push(r));
+        imgActive += 1;
+        try { return await fetchImage(file, e, !!m[2]); } finally { imgActive -= 1; imgWaiting.shift()?.(); fetching.delete(file); }
+      })());
+    }
+    return fetching.get(file);
+  }
+  async function fetchImage(file, e, small) {
     // The small copy first for a pin, then the card's; each from the address given, then from Wikimedia's other image host
     const other = (u) => (u.includes('//thumb.wikimedia.org/') ? u.replace('//thumb.wikimedia.org/', '//upload.wikimedia.org/') : u.replace('//upload.wikimedia.org/', '//thumb.wikimedia.org/'));
-    const from = (m[2] && e.s !== e.u ? [e.s, e.u] : [e.u]).flatMap((u) => [u, other(u)]).filter((u, i, a) => a.indexOf(u) === i);
+    const from = (small && e.s !== e.u ? [e.s, e.u] : [e.u]).flatMap((u) => [u, other(u)]).filter((u, i, a) => a.indexOf(u) === i);
+    let asked = false;
     for (const u of from) {
       if (!theirs(u)) continue;
+      asked = true;
       try {
         const res = await fetchImpl(u, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
+        if (res.url && !theirs(res.url)) continue;                          // never led away from Wikimedia
         if (!res.ok || !/^image\/jpeg/.test(res.headers.get('content-type') || '')) continue;
         const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.length < 500 || buf.length > 3e6) continue;
+        if (buf.length < 500 || buf.length > 6e5) continue;                // a card-sized picture, never an original
         bytes.set(file, buf, DAY);
         return buf;
       } catch { /* the next address, or none */ }
     }
-    return null;
+    return asked ? 'busy' : null;
   }
 
-  return { find, findAll, image, on };
+  return { find, findAll, peek, image, on };
 }
 
 // One lookup per running server (and so one pace towards Wikimedia), whoever asks

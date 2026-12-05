@@ -45,6 +45,8 @@ const keyOf = (secret) => createHash('sha256').update(String(secret || '')).dige
 
 export const VERSION = '0.8.1';
 export const PLANNER_URI = 'ui://pinroute/planner';
+// Photo lookups of everyone together are counted under this name, which is nobody's
+const PHOTOS_ALL = 'all:photos';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -236,7 +238,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
     trips: Number(env.TRIP_LIMIT) || 200,
     picksPerPlace: 60,
-    photoAsksPerDay: Number(env.PHOTO_LIMIT_PER_DAY) || 400,
+    photosPerDay: Number(env.PHOTO_LIMIT_PER_DAY) || 600,
+    photosAllPerDay: Number(env.PHOTO_LIMIT_ALL_PER_DAY) || 20000,
     activitiesPerDay: Number(env.ACTIVITY_LIMIT_PER_DAY) || 100,
     activitiesAllPerDay: Number(env.ACTIVITY_LIMIT_ALL_PER_DAY) || 1000,
   };
@@ -591,11 +594,19 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // A place Got a Plan has its own photo of needs no lookup
     const own = places.map((q) => curatedPhoto(q));
     const rest = places.filter((q, i) => !own[i]);
-    const over = rest.length && store.bumpUsage(owner, 'photos') > limits.photoAsksPerDay;
-    const looked = over ? [] : await photosFor(env, `${base}/help`).findAll(rest);
-    const found = places.map((q, i) => own[i] || looked[rest.indexOf(q)] || null);
+    const ph = photosFor(env, `${base}/help`);
+    // What is kept already is answered at once and counts for nothing; only a place still to look up counts, for the
+    // person and for everyone together. Over either limit, nothing new is looked up today.
+    const kept = rest.map((q) => ph.peek(q)), fresh = rest.filter((q, i) => kept[i] === undefined);
+    let n = 0, all = 0;
+    for (let i = 0; i < fresh.length; i++) { n = store.bumpUsage(owner, 'photos'); all = store.bumpUsage(PHOTOS_ALL, 'photos'); }
+    const over = n > limits.photosPerDay || all > limits.photosAllPerDay;
+    const looked = over ? kept.map((k) => k ?? null) : await ph.findAll(rest);
+    const found = places.map((q, i) => own[i] || looked[rest.indexOf(q)]);
     const photos = found.map((f) => (f ? { photo: `${base}/places/${f.photo}`, thumb: `${base}/places/${f.thumb}`, credit: f.credit } : null));
-    return { content: [text(`${photos.filter(Boolean).length} of ${places.length} places have a photo.`)], structuredContent: { photos } };
+    // later: the places not settled yet (still being looked up, or Wikimedia is busy), worth asking for again
+    const later = found.map((f, i) => (f === undefined ? i : -1)).filter((i) => i >= 0);
+    return { content: [text(`${photos.filter(Boolean).length} of ${places.length} places have a photo.`)], structuredContent: { photos, later } };
   }));
 
   server.registerTool('save_route_ideas', {

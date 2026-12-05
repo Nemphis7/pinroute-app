@@ -37,6 +37,8 @@ function world({ busy = () => false } = {}) {
       Bangkok: [page('Bangkok', 1, { file: 'Bangkok_montage.jpg', lat: 13.75, lon: 100.5, item: 'Q1861' }), page('Suvarnabhumi Airport', 2, { file: 'Krabi_beach.jpg', lat: 13.69, lon: 100.75 })],
       Springfield: [page('Springfield', 1, { file: 'Krabi_beach.jpg', lat: 39.8, lon: -89.6 })],
       'Secret Bar Bangkok': [page('Secret Bar', 1, { file: 'Paid.jpg', lat: 13.75, lon: 100.5 })],
+      'Bangkok Kitchen': [page('Bangkok', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5 })],
+      'Ubud Monkey Forest': [page('Ubud', 1, { file: 'Krabi_beach.jpg', lat: -8.5, lon: 115.26 }), page('Ubud Monkey Forest', 2, { file: 'Wat_Pho.jpg', lat: -8.52, lon: 115.26 })],
       Mercury: [page('Mercury', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5, disambiguation: true })],
     };
     return json({ query: { pages: found[q.gsrsearch] || [] } });
@@ -52,6 +54,8 @@ test('a title names a place only when it is that place', () => {
   assert.ok(namesPlace('Old Town Square', 'Old Town'));
   assert.ok(!namesPlace('Suvarnabhumi Airport', 'Bangkok'));
   assert.ok(!namesPlace('Wat Arun', 'Wat Pho'));
+  assert.ok(!namesPlace('Nan', 'Banana Beach'), 'not letters inside other words');
+  assert.ok(namesPlace('Sensoji', 'Senso-ji'));
 });
 
 test('a place is found by name where it lies, with the photographer and the licence', async () => {
@@ -72,6 +76,47 @@ test('the same name somewhere else, a page that only lists meanings, and a place
   const before = w.calls.length;
   assert.equal(await w.photos.find({ name: 'Wat Pho' }), null);
   assert.equal(w.calls.length, before, 'nothing is looked up without a position or an article');
+});
+
+test('a thing in a town does not get the town\'s photo, and the article with its very name comes first', async () => {
+  const w = world();
+  assert.equal(await w.photos.find({ name: 'Bangkok Kitchen', lat: 13.75, lon: 100.5, hint: 'Bangkok' }), null);
+  assert.equal((await w.photos.find({ name: 'Ubud Monkey Forest', lat: -8.52, lon: 115.26, hint: 'Ubud' })).credit.by, 'Mali');
+});
+
+test('a refusal or an error from Wikimedia is never kept as "no photo"', async () => {
+  for (const answer of [() => new Response('Forbidden', { status: 403 }), () => new Response(JSON.stringify({ error: { code: 'ratelimited' } }), { status: 200, headers: { 'content-type': 'application/json' } })]) {
+    const kept = new Map();
+    const store = { getShared: (k) => kept.get(k) || null, putShared: (k, data) => kept.set(k, { data, updated: new Date().toISOString() }) };
+    const photos = makePhotos({ store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: async () => answer() });
+    assert.equal(await photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), undefined, 'not settled');
+    assert.equal(kept.size, 0);
+  }
+});
+
+test('"no photo" is looked for again after a month, and a slow lookup is "later", then kept', async () => {
+  const w = world();
+  const q = { name: 'Springfield', lat: 44.05, lon: -123.02 };
+  assert.equal(await w.photos.find(q), null);
+  const row = [...w.kept.values()][0]; row.updated = new Date(Date.now() - 31 * 864e5).toISOString();
+  const n = w.calls.length;
+  await w.photos.find(q);
+  assert.ok(w.calls.length > n, 'asked again');
+  // slow: the answer is not there within the time allowed, but is kept once it comes
+  let release; const gate = new Promise((r) => { release = r; });
+  const slow = makePhotos({ store: w.store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: async (u, o) => { await gate; return w.fetchImpl(u, o); } });
+  const wat = { name: 'Wat Pho', lat: 13.75, lon: 100.49 };
+  assert.deepEqual(await slow.findAll([wat], 20), [undefined]);
+  release();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.ok(slow.peek(wat)?.photo, 'kept for the next time');
+});
+
+test('a short "too many requests" is tried once more', async () => {
+  let first = true;
+  const w = world();
+  const photos = makePhotos({ store: w.store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: async (u, o) => { if (first) { first = false; return new Response('', { status: 429, headers: { 'retry-after': '1' } }); } return w.fetchImpl(u, o); } });
+  assert.ok((await photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 })).photo);
 });
 
 test('a photo that may not be reused is not shown', async () => {
@@ -98,11 +143,11 @@ test('the article the AI named is used when it exists and lies there; an invente
 test('"too many requests" is not remembered as "no photo", and lookups pause', async () => {
   let busy = true;
   const w = world({ busy: () => busy });
-  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null);
+  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), undefined);
   assert.equal(w.kept.size, 0);
   busy = false;
   const calls = w.calls.length;
-  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null, 'still quiet');
+  assert.equal(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), undefined, 'still quiet');
   assert.equal(w.calls.length, calls);
   const later = makePhotos({ store: w.store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: w.fetchImpl });
   assert.ok(await later.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), 'found once Wikimedia answers again');
@@ -150,6 +195,7 @@ test('the planner gets photo addresses on this server, and the server passes the
     const r = await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Hoi An', lat: 15.88, lon: 108.34 }, { name: 'Nowhere at all', lat: 0, lon: 0 }] } });
     const [hoian, none] = r.structuredContent.photos;
     assert.equal(none, null);
+    assert.deepEqual(r.structuredContent.later, []);
     assert.match(hoian.photo, /^https:\/\/plan\.example\/places\/wk-[0-9a-f]{16}\.jpg$/);
     assert.deepEqual(hoian.credit, { by: 'Linh', lic: 'CC BY 4.0', src: 'https://commons.wikimedia.org/wiki/File:Hoi_An.jpg' });
     const img = await fetch(`${srv.base}${new URL(hoian.photo).pathname}`);
@@ -162,6 +208,34 @@ test('the planner gets photo addresses on this server, and the server passes the
     assert.equal(own[0].photo, 'https://plan.example/places/jp-tokyo.jpg');
     assert.ok(own[0].credit.by);
     assert.equal(own[1], null, 'not for the same name somewhere else');
+    // the article named with a place stays with it, for the map and for the picks
+    const trip = (await client.callTool({ name: 'create_trip', arguments: { name: 'Vietnam', start: '2030-03-01', adults: 2, stops: [{ place: 'Da Nang', nights: 2 }] } })).structuredContent.trip;
+    await client.callTool({ name: 'save_route_ideas', arguments: { trip_id: trip.id, places: [{ place: 'Hoi An', lat: 15.88, lon: 108.33, wiki: 'Hội An' }] } });
+    const pins = (await client.callTool({ name: 'route_map', arguments: { trip_id: trip.id } })).structuredContent.places;
+    assert.equal(pins.find((p) => p.name === 'Hoi An').wiki, 'Hội An');
+    await client.callTool({ name: 'save_local_picks', arguments: { place: 'Da Nang', picks: [{ name: 'Marble Mountains', kind: 'view', why: 'Caves and pagodas.', source_url: 'https://example.org/a', wiki: 'Marble Mountains (Vietnam)' }] } });
+    assert.equal((await client.callTool({ name: 'get_local_picks', arguments: { place: 'Da Nang' } })).structuredContent.picks[0].wiki, 'Marble Mountains (Vietnam)');
+    await client.close();
+  } finally { srv.server.close(); fake.close(); }
+});
+
+test('over the day\'s limit nothing new is looked up, but what is kept still shows', async () => {
+  const { startServer, connect } = await import('./helpers.mjs');
+  let asked = 0;
+  const fake = createServer((req, res) => { asked += 1; res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' }); res.end(JSON.stringify({ query: { pages: [] } })); });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const api = `http://127.0.0.1:${fake.address().port}`;
+  const srv = await startServer(null, { PUBLIC_URL: 'https://plan.example', PLACE_PHOTOS: 'on', PLACE_PHOTOS_GAP_MS: '0', PHOTO_LIMIT_PER_DAY: '2', WIKIPEDIA_API_URL: `${api}/w`, COMMONS_API_URL: `${api}/c`, WIKIDATA_API_URL: `${api}/d`, WIKIMEDIA_IMAGE_URLS: `${api}/img/` });
+  try {
+    const client = await connect(srv.url);
+    const ask = async (names) => (await client.callTool({ name: 'place_photos', arguments: { places: names.map((name) => ({ name, lat: 1, lon: 1 })) } })).structuredContent;
+    await ask(['Limit place one', 'Limit place two']);
+    const before = asked;
+    const r = await ask(['Limit place three', 'Tokyo']);
+    assert.deepEqual(r.photos, [null, null]);
+    assert.equal(asked, before, 'nothing more is looked up');
+    const own = (await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Tokyo', lat: 35.68, lon: 139.77 }] } })).structuredContent.photos;
+    assert.ok(own[0].photo, 'Got a Plan\'s own photos still show');
     await client.close();
   } finally { srv.server.close(); fake.close(); }
 });

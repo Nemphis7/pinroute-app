@@ -188,6 +188,7 @@ export function createApp(env = process.env) {
     // A photo found for a place on demand (src/photos.mjs) is passed on from Wikimedia; only ones already found
     if (req.params.file.startsWith('wk-')) {
       const found = await photosFor(env, `${publicUrl(env)}/help`).image(req.params.file).catch(() => null);
+      if (found === 'busy') return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end();
       if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
       return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
     }

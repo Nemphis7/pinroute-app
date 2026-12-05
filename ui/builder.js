@@ -9,7 +9,7 @@ import { app, call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
 import { kindOf } from './scene.js';
-import { picture, wantPhoto, creditEl, creditText } from './photo.js';
+import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
 import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 
@@ -75,7 +75,18 @@ async function loadPlaces(quiet) {
 let photoTimer = null;
 function photoSoon() {
   clearTimeout(photoTimer);
-  photoTimer = setTimeout(() => { if (!B.gCands?.isConnected) return; B.mapKey = ''; updateBuilderMap(); if (shownCard && B.peek === shownCard) { shownCard = null; card(false); } }, 60);
+  // only the pins are drawn again (the map, its zoom and an open card stay as they are), and the credits below the list
+  photoTimer = setTimeout(() => {
+    if (!B.gCands?.isConnected) return;
+    layers();
+    for (const el of document.querySelectorAll('.bl-credits')) el.replaceWith(pinCredits(el.querySelector('details')?.open));
+  }, 120);
+}
+// "Photo credits" for the round photos on the pins and the stops: who took each and under what licence
+function pinCredits(open) {
+  const box = h('div', { class: 'pic-credits-box bl-credits' }, creditsFor([...B.places.filter((p) => p.thumb), ...B.stops.map((x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }))]));
+  if (open && box.firstChild) box.firstChild.open = true;
+  return box;
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
@@ -232,6 +243,7 @@ export function builderList() {
     wishBox(),
     searchBox(),
     B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+    pinCredits(),
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
     B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
     backWarning(),
@@ -555,10 +567,11 @@ function card(focus) {
   const shut = (back) => { B.peek = null; card(back); };
   const add = () => { B.peek = null; addPlace(p); };
   const addBtn = h('button', { class: 'pc-add', onclick: add }, icon(Plus), `Add ${p.name} to my route`);
+  const had = !!p.photo;                            // a photo that arrives while the card is open brings its credit
   B.card.setAttribute('aria-label', p.name);
   B.card.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(true); } };
   B.card.replaceChildren(
-    h('div', { class: 'pc-art' }, picture(p),
+    h('div', { class: 'pc-art' }, picture(p, { onPhoto: (ph) => { if (!had && ph.credit && B.card.querySelector('.pc-body') && shownCard === p && !B.card.querySelector('.pc-credit')) B.card.querySelector('.pc-body').append(creditEl(ph.credit)); } }),
       h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => shut(true) }, icon(X))),
     h('div', { class: 'pc-body' },
       h('div', { class: 'pc-name' }, p.name, p.region ? h('span', {}, p.region) : null),

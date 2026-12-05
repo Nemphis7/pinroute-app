@@ -191,6 +191,10 @@ export function getShared(key) {
   const r = open().prepare('SELECT data, updated FROM shared WHERE key = ?').get(key);
   return r ? { data: JSON.parse(r.data), updated: r.updated } : null;
 }
+// Drops the kept rows under a prefix that are older than a time and hold exactly this data (an old "nothing found")
+export function dropShared(prefix, before, data) {
+  return open().prepare('DELETE FROM shared WHERE substr(key, 1, length(?)) = ? AND updated < ? AND data = ?').run(prefix, prefix, before, data).changes;
+}
 export function putShared(key, data) {
   open().prepare('INSERT INTO shared (key, data, updated) VALUES (?, ?, ?) ON CONFLICT (key) DO UPDATE SET data = excluded.data, updated = excluded.updated')
     .run(key, JSON.stringify(data), new Date().toISOString());

@@ -2022,7 +2022,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pic-none .i { width: 28px; height: 28px; opacity: .55; }
 .pic-s .pic-none .i { width: 16px; height: 16px; }
 .pic-credit { position: absolute; left: 6px; bottom: 6px; z-index: 1; max-width: calc(100% - 12px); margin: 0; padding: 2px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 10px; line-height: 14px; color: #fff; background: rgb(0 0 0 / .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.pic-credit.link { cursor: pointer; }
+.pic-credit.link { cursor: pointer; overflow: visible; }
+.pic-credit.link::before { content: ""; position: absolute; inset: -14px -8px -8px; }   /* a finger-sized target */
 .pic-credit.link:hover, .pic-credit.link:focus-visible { background: rgb(0 0 0 / .7); }
 .pic-credits-box:empty, .sh-credit:empty { display: none; }
 .pic-credits { color: var(--ink-3); padding: var(--s-1) var(--s-2); }
@@ -2033,5 +2034,5 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .sh-credit { padding: 2px var(--s-2) 0; }
 .sh-art .pic { position: absolute; inset: 0; }
 .poster > .pic { position: absolute; inset: 0; }
-.poster > .pic .pic-credit { pointer-events: auto; }
+.dcard.front .poster > .pic .pic-credit { pointer-events: auto; }
 @media (prefers-reduced-motion: reduce) { .pic > img { opacity: 1; } }
