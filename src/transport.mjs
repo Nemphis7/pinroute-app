@@ -146,7 +146,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       to: z.string().min(1).max(80).optional().describe('Town, island or pier to go to, e.g. "Koh Lanta"; needed with from and date'),
       date: DATE.optional().describe('Day of travel, YYYY-MM-DD; needed with from and to'),
       country: z.string().max(60).optional().describe('Country of the two places, e.g. "Thailand"'),
-      adults: z.number().int().min(1).max(9).optional().describe('Number of adult travellers; a saved trip uses its own, otherwise 1'),
+      adults: z.number().int().min(1).max(9).optional().describe('Number of adult travellers; left out, a saved trip\'s own number is used, otherwise 1'),
     },
     annotations: { title: 'Find ferries, buses and trains', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ trip_id, leg_key, from, to, date, country, adults }) => {

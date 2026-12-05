@@ -8,10 +8,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { buildServer, VERSION } from '../src/app.mjs';
 
-// Every tool the server can offer: with and without its own fare search, signed in and not
+// Every tool the server can offer: with and without its own fare search, with partner links on (the eSIM tool), signed in
+// and not
 async function allTools() {
   const seen = new Map();
-  for (const env of [{}, { FLIGHT_PROVIDER: 'demo' }]) for (const account of [null, { identity: 'user_docs', name: 'Docs' }]) {
+  for (const env of [{}, { FLIGHT_PROVIDER: 'demo' }, { TRAVELPAYOUTS_MARKER: '123', PARTNER_LINKS: 'airalo,saily,viator,expedia,12go' }]) for (const account of [null, { identity: 'user_docs', name: 'Docs' }]) {
     const server = buildServer({ env, account });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await server.connect(a);
@@ -37,6 +38,7 @@ function args(schema, path = '', named = false, out = []) {
 test('every argument of every tool has a description', async () => {
   const tools = await allTools();
   assert.ok(tools.length >= 40, `expected the full tool list, got ${tools.length}`);
+  assert.ok(tools.some((t) => t.name === 'find_esim'), 'the tools that only show with partner links on are checked too');
   const bare = tools.flatMap((t) => args(t.inputSchema).filter((a) => !a.description || a.description.trim().length < 8).map((a) => `${t.name}: ${a.path}`));
   assert.deepEqual(bare, [], 'arguments without a description');
 });

@@ -172,9 +172,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       place: z.string().min(1).max(120).optional().describe('Town or area and country, e.g. "Hoi An, Vietnam"'),
       checkin: DATE.optional().describe('Check-in date, YYYY-MM-DD; needed with place, ignored when trip_id is given'),
       checkout: DATE.optional().describe('Check-out date, YYYY-MM-DD, after the check-in; needed with place, ignored when trip_id is given'),
-      adults: z.number().int().min(1).max(30).optional().describe('Number of adult travellers; a saved trip uses its own, a search by place defaults to 2'),
+      adults: z.number().int().min(1).max(30).optional().describe('Number of adult travellers; left out, a saved trip\'s own number is used and a search by place uses 2'),
       children: z.array(z.number().int().min(0).max(17)).max(10).optional().describe('The ages of the children, one each; a trip uses its own'),
-      rooms: z.number().int().min(1).max(30).optional().describe('Number of rooms; a saved trip uses its own, a search by place defaults to 1'),
+      rooms: z.number().int().min(1).max(30).optional().describe('Number of rooms; 1 if left out'),
       price: PRICE.optional().describe('Price level for a search by place; a trip uses its saved hotel preferences'),
       wants: WANTS.optional().describe('What matters for a search by place; a trip uses its saved hotel preferences'),
     },
@@ -243,7 +243,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     description: 'Saves the hotel or other place to stay the traveller picked for one stop of a trip, identified by stay_key from the trip\'s stays, with its name, price and booking link, such as a place the traveller found through the stop\'s Booking.com search from hotel_link. Booking itself happens on Booking.com or the hotel\'s own site; set booked when the traveller says it is booked.',
     inputSchema: {
       trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
-      stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto, Portugal|2027-05-10|2027-05-13"'),
+      stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"'),
       name: z.string().min(1).max(120).describe('Name of the hotel or other place to stay'),
       price: z.number().nonnegative().max(1e6).optional().describe('Total for all nights and rooms'),
       currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
@@ -279,7 +279,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     description: 'Saves one to five hotels or other places to stay for one stop of a trip, identified by stay_key from the trip\'s stays, so the traveller can compare them in the planner as cards and pick one there: each with its name, a Booking.com link to that place, and what is known of its stars, review score, price for the stay and meals. Use it after searching a hotel connector for the stop\'s dates, best fit first. New options replace the ones saved before for that stop. It does not choose one; the traveller does, or choose_stay saves the one they name.'+commission,
     inputSchema: {
       trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
-      stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto, Portugal|2027-05-10|2027-05-13"'),
+      stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"'),
       options: z.array(z.object({
         name: z.string().min(1).max(120).describe('Name of the hotel or other place to stay'),
         link: webLink().refine((l) => { try { return /(^|\.)booking\.com$/i.test(new URL(l).hostname); } catch { return false; } }, 'A page on booking.com').optional().describe('The place\'s own page on Booking.com; other sites are not accepted'),
@@ -310,7 +310,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
   server.registerTool('clear_stay', {
     title: 'Remove a chosen hotel',
     description: 'Removes the hotel saved for one stop of a trip, so the stop shows as not chosen again. It does not cancel any booking.',
-    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), stay_key: z.string().max(160).describe('Key of the stay to remove, from the trip\'s stays, such as "stay|Porto, Portugal|2027-05-10|2027-05-13"') },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), stay_key: z.string().max(160).describe('Key of the stay to remove, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"') },
     annotations: { title: 'Remove a chosen hotel', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stay_key }) => {
     const t = store.getTrip(owner, trip_id);
