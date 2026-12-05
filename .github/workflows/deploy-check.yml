@@ -2,9 +2,15 @@
 # MCP endpoint. Railway reports every deploy to GitHub as a deployment status, and that report starts this check.
 # It must not start on the push itself: with Railway's "Wait for CI" on, Railway waits for every workflow on the
 # commit before it deploys, and a check that waits for the deploy would then block it for good.
-# A report that is not final (queued, in progress, replaced by a newer deploy) ends green at once with nothing checked.
-# A red run emails the repository owner. Runs once per deploy (no polling afterwards). The address is a repository
-# variable (Settings > Variables > Actions): PROD_URL; without it https://gotaplan.app is used.
+# A report that is not final (queued, in progress) ends green at once with nothing checked. Railway also posts
+# "failure" on the build a newer deploy replaces (in_progress, success, failure, inactive is its usual sequence), so
+# a failure counts only when that deploy never reported success.
+# A red run opens an issue assigned to the repository owner, or adds to the open one: these runs are started by
+# Railway's bot, so GitHub's own failure mail may not reach a person.
+# Not covered: a build that never reports a result (Railway has posted in_progress, then inactive) starts nothing
+# here. Railway's own notice has to cover that; the Tests run on main still shows whether the code was sound.
+# Runs once per deploy (no polling afterwards). The address is a repository variable (Settings > Variables >
+# Actions): PROD_URL; without it https://gotaplan.app is used.
 # test/hosting.test.mjs reads this file: the page and the words waited for here must be what the server sends.
 name: Deploy check
 run-name: "Deploy check: ${{ github.event.deployment_status.state || 'by hand' }} ${{ github.event.deployment.sha || github.sha }}"
@@ -13,6 +19,12 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  deployments: read
+  issues: write
+# Railway now and then posts the same report twice within seconds
+concurrency:
+  group: deploy-check-${{ github.event.deployment.sha || github.sha }}-${{ github.event.deployment_status.state || 'by-hand' }}
+  cancel-in-progress: false
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -22,6 +34,8 @@ jobs:
       SHA: ${{ github.event.deployment.sha || github.sha }}
       STATE: ${{ github.event.deployment_status.state || 'success' }}
       DEPLOY_ENV: ${{ github.event.deployment.environment || 'production' }}
+      DEPLOYMENT_ID: ${{ github.event.deployment.id }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: What Railway reported
         id: report
@@ -30,7 +44,12 @@ jobs:
           case "$DEPLOY_ENV" in *production) ;; *) echo "Not the live site; nothing to check."; exit 0;; esac
           case "$STATE" in
             success) echo "live=yes" >> "$GITHUB_OUTPUT";;
-            failure|error) echo "::error::Railway reports that the deploy of ${SHA:0:7} failed. The build before it keeps running."; exit 1;;
+            failure|error)
+              before=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$DEPLOYMENT_ID/statuses?per_page=100" --jq '[.[].state] | join(" ")')
+              case " $before " in
+                *" success "*) echo "This build was live and a newer deploy has replaced it; nothing to check.";;
+                *) echo "::error::Railway reports that the deploy of ${SHA:0:7} failed before it ever went live. The build before it keeps running."; exit 1;;
+              esac;;
             *) echo "Not finished yet; the check runs when Railway reports the result.";;
           esac
       - name: Address is set
@@ -67,3 +86,11 @@ jobs:
           tools=$(curl -fsS --max-time 20 "${H[@]}" "$BASE/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
           n=$(echo "$tools" | sed -n 's/^data: //p;/^{/p' | jq -s '[.[].result.tools // [] | length] | add // 0'); echo "tools: $n"
           [ "$n" -ge 10 ] || { echo "::error::only $n tools listed"; exit 1; }
+      - name: Tell the owner
+        if: failure()
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          text="The Deploy check failed for build ${SHA:0:7} (Railway reported: $STATE). What failed: $run"
+          open=$(gh api "repos/$GITHUB_REPOSITORY/issues?state=open&creator=github-actions%5Bbot%5D&per_page=50" --jq '[.[] | select(.title == "Deploy check failed") | .number][0] // empty' || true)
+          if [ -n "$open" ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$open/comments" -f body="$text" --jq .html_url || true
+          else gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f title="Deploy check failed" -f body="$text Close this once it is sorted; the next failure opens a new one." -f "assignees[]=$GITHUB_REPOSITORY_OWNER" --jq .html_url || true; fi
