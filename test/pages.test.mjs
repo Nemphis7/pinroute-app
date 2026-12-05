@@ -218,6 +218,7 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     const robots = await (await fetch(`${s.base}/robots.txt`)).text();
     assert.match(robots, /^User-agent: \*$/m);
     assert.match(robots, /^Disallow: \/stats\/$/m);
+    assert.doesNotMatch(robots, /Disallow: \/(status|go)/, 'these answer noindex themselves, which a crawler must be able to read');
     assert.match(robots, new RegExp(`^Sitemap: ${PUB}/sitemap\\.xml$`, 'm'));
     const map = await fetch(`${s.base}/sitemap.xml`);
     assert.match(map.headers.get('content-type'), /xml/);
@@ -237,5 +238,7 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     const planner = await (await fetch(`${s.base}/ai-trip-planner`)).text();
     assert.match(planner, /AI trip planner/);
     assert.match(planner, /never books/);
+    // "no sign-up" is only said where planning starts without one (here: no sign-in service set, so it is not said)
+    assert.doesNotMatch(await (await fetch(`${s.base}/add`)).text(), /<meta name="description" content="[^"]*no sign-up/);
   } finally { s.server.close(); }
 });
