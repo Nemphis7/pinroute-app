@@ -2,7 +2,7 @@
 // searches; then the two quotes (Amadeus and Aviasales) as a price duel, the cheapest day around the date as a row of
 // calendar days, a filter bar, and every fare as a boarding pass with a tear-off price stub.
 // Filters run here on the offers already found, with the same rules as the server, so a tap costs no search.
-import { ExternalLink, Plane, TrendingDown, Sunrise, Sun, Sunset, Moon, Luggage, Zap, Award, Sparkles, X } from 'lucide';
+import { ExternalLink, Plane, TrendingDown, ArrowLeftRight, Sunrise, Sun, Sunset, Moon, Luggage, Zap, Award, Sparkles, X } from 'lucide';
 import { h, s, icon, day, money, hm, clock, days, plural } from './dom.js';
 import { applyFilters, sortFares, carriersOf } from '../src/flightfilter.mjs';
 
@@ -120,7 +120,8 @@ export function quotes(st, openLink, openAviasales) {
 
 // ---------------------------------------------------------------- the days around
 // The cheapest price each day around the leg's date, as calendar days tinted by price; the leg's own day is raised
-export function dateStrip(st, date) {
+// move(best date) → { nights, from, to, go } when the trip can fly that day by moving nights between the leg's two stops
+export function dateStrip(st, date, move = null) {
   const cal = (st.calendar || []).filter((c) => c.lowest != null || c.best != null);
   if (cal.length < 2) return null;
   const val = (c) => c.lowest ?? c.best;
@@ -128,6 +129,8 @@ export function dateStrip(st, date) {
   const here = cal.find((c) => c.date === date);
   const best = cal.reduce((a, b) => (val(b) < val(a) ? b : a));
   const save = here && best.date !== date ? val(here) - val(best) : 0;
+  // The one-tap move is for a saving worth changing the plan for: 5% or more, as for a cheaper fare on nearby dates
+  const swap = move && save > 0 && save >= val(here) * 0.05 ? move(best.date) : null;
   return h('section', { class: 'dstrip', 'aria-label': 'Cheapest fare by day' },
     h('p', { class: 'eyebrow', text: 'Cheapest by day' }),
     h('div', { class: 'dbars' }, ...(st.calendar || []).map((c) => {
@@ -140,7 +143,10 @@ export function dateStrip(st, date) {
         h('span', { class: 'dprice', text: v == null ? '–' : money(v, c.currency) }),
         c.date === date ? h('span', { class: 'dtag', text: 'Your day' }) : c === best ? h('span', { class: 'dtag', text: 'Lowest' }) : null);
     })),
-    save > 0
+    save > 0 && swap
+      ? h('p', { class: 'dnote move' }, icon(TrendingDown), h('span', { text: `Flying ${day(best.date)} costs ${money(save, best.currency)} less.` }),
+        h('button', { class: 'link', disabled: swap.busy, onclick: swap.go }, icon(ArrowLeftRight), `Move ${swap.nights === 1 ? 'a night' : `${swap.nights} nights`} from ${swap.from} to ${swap.to}`))
+      : save > 0
       ? h('p', { class: 'dnote' }, icon(TrendingDown), ` Flying ${day(best.date)} costs ${money(save, best.currency)} less. Change the nights at the stops to move the date.`)
       : h('p', { class: 'dnote good' }, icon(Sparkles), ` ${day(date)} is the cheapest day around it.`));
 }

@@ -44,7 +44,7 @@ const TOOLS = [
   ['show_answer', 'Shows Claude\'s answer inside the planner, next to the question you asked there', 'Writes'],
   ['delete_trip', 'Deletes one trip', 'Deletes'],
   ['list_trips', 'Lists your saved trips', 'Reads'],
-  ['set_nights', 'Changes the nights at one stop; later dates move with it', 'Writes'],
+  ['set_nights', 'Changes the nights at one stop; later dates move with it, or the next stop gives or takes the nights', 'Writes'],
   ['choose_flight', 'Saves the flight you picked for a leg, from any flight search', 'Writes'],
   ['clear_flight', 'Removes the flight saved for a leg', 'Deletes'],
   ['find_transport', 'Finds where to book a ferry, bus or train between two stops on the leg\'s day: 12Go in Asia, Omio in Europe, Ferryhopper for Mediterranean ferries and Rome2Rio (with Got a Plan\'s partner ID when set up)', 'Reads'],
