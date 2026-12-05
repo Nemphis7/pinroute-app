@@ -115,7 +115,8 @@ test('the welcome page at / has the one-tap Add to Claude link and no placeholde
     const r = await fetch(`${s.base}/`);
     assert.match(r.headers.get('content-type'), /text\/html/);
     const t = await r.text();
-    assert.match(t, /Plan your trip inside Claude/);
+    assert.match(t, /Plan your trip inside your AI chat/);
+    assert.match(t, /It works in Claude today/);
     // The button goes through /go/add, which counts the tap and redirects to the claude.ai install link
     assert.match(t, new RegExp(`<a class="cta" href="${PUB}/go/add" rel="nofollow">Add to Claude</a>`));
     const go = await fetch(`${s.base}/go/add`, { redirect: 'manual' });
@@ -209,4 +210,35 @@ test('/status is kept out of search indexes', async () => {
 
 test('with MCP_SECRET set and no sign-in, the welcome page does not claim Claude opens with the details filled in', async () => {
   assert.doesNotMatch((await get('/')).text, /Opens Claude with the name and address filled in/);
+});
+
+test('answer pages, robots.txt and the sitemap are served, and the sitemap lists only pages that exist', async () => {
+  const s = await open();
+  try {
+    const robots = await (await fetch(`${s.base}/robots.txt`)).text();
+    assert.match(robots, /^User-agent: \*$/m);
+    assert.match(robots, /^Disallow: \/stats\/$/m);
+    assert.doesNotMatch(robots, /Disallow: \/(status|go)/, 'these answer noindex themselves, which a crawler must be able to read');
+    assert.match(robots, new RegExp(`^Sitemap: ${PUB}/sitemap\\.xml$`, 'm'));
+    const map = await fetch(`${s.base}/sitemap.xml`);
+    assert.match(map.headers.get('content-type'), /xml/);
+    const locs = [...(await map.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert.ok(locs.includes(`${PUB}/ai-trip-planner`) && locs.includes(`${PUB}/multi-stop-trip`) && locs.includes(`${PUB}/travel-connectors`));
+    assert.ok(!locs.includes(`${PUB}/impressum`), 'no Impressum in the sitemap until an address is set');
+    for (const loc of locs) {
+      const path = new URL(loc).pathname;
+      const r = await fetch(`${s.base}${path}`);
+      assert.equal(r.status, 200, path);
+      const t = await r.text();
+      assert.ok(t.includes(`<link rel="canonical" href="${loc}">`), `${path} names its own address`);
+      assert.match(t, /<meta name="description" content="[^"]{50,}/, `${path} has a description`);
+      assert.match(t, /<meta property="og:image"/);
+      if (/trip|connectors|^\/$/.test(path)) assert.doesNotMatch(t, /\[operator name\]|\[support email\]|undefined/, path);
+    }
+    const planner = await (await fetch(`${s.base}/ai-trip-planner`)).text();
+    assert.match(planner, /AI trip planner/);
+    assert.match(planner, /never books/);
+    // "no sign-up" is only said where planning starts without one (here: no sign-in service set, so it is not said)
+    assert.doesNotMatch(await (await fetch(`${s.base}/add`)).text(), /<meta name="description" content="[^"]*no sign-up/);
+  } finally { s.server.close(); }
 });

@@ -71,7 +71,7 @@ const CSS = `
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:46rem;margin:0 auto;padding:2.5rem max(16px,env(safe-area-inset-right)) 4rem max(16px,env(safe-area-inset-left))}
 header{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem}header img{width:56px;height:56px}
-h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand a{color:inherit;text-decoration:none}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}
+h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand a{color:inherit;text-decoration:none}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}h3{font-size:1rem;margin:1.4rem 0 .2rem}h3+p{margin-top:0}
 p,li{max-width:65ch}.muted{color:var(--muted)}a{color:var(--accent)}
 code,.url{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.1em .4em;overflow-wrap:anywhere}
 .prompts li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0;list-style:none}.prompts{padding:0}
@@ -83,13 +83,16 @@ th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
 .duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}`;
 
-function page(title, body, env, { description } = {}) {
+// path: the page's own address on the site. With it the page says which address is the real one (canonical) and gives
+// a title, text and picture for the preview shown when someone shares the link.
+function page(title, body, env, { description, path } = {}) {
   const base = publicUrl(env);
+  const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(title)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
+<title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
 <header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand"><a href="${esc(base)}/">got <b>a</b> plan</a></div><h1>${esc(title)}</h1></div></header>
 ${body}
-<footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
+<footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
 }
 
@@ -131,7 +134,7 @@ export function impressumPage(env = process.env) {
 <h2>Kontakt</h2>
 <p>E-Mail: ${contact(env)}</p>
 <h2>Legal notice</h2>
-<p>Got a Plan is run by ${operator(env)}, reachable ${env.OPERATOR_ADDRESS ? 'by post at the address above and ' : ''}by email at ${contact(env)}.</p>`, env);
+<p>Got a Plan is run by ${operator(env)}, reachable ${env.OPERATOR_ADDRESS ? 'by post at the address above and ' : ''}by email at ${contact(env)}.</p>`, env, { path: '/impressum', description: 'Impressum: who runs Got a Plan and how to reach them.' });
 }
 
 // Anthropic's custom connector install link; null when the address would hold a secret
@@ -148,8 +151,8 @@ export const startChatUrl = () => `https://claude.ai/new?q=${encodeURIComponent(
 export function welcomePage(env = process.env) {
   const base = publicUrl(env);
   const cta = addToClaudeUrl(env) ? `${base}/go/add` : `${base}/add`;   // /go/add counts the tap, then goes on to Claude
-  return page('Plan your trip inside Claude', `
-<p>Tell Claude where or when you want to travel. Got a Plan opens a planner right in the conversation, with the map, your route, flights, hotels and days.</p>
+  return page('Plan your trip inside your AI chat', `
+<p>Got a Plan is an AI trip planner. Tell your AI assistant where or when you want to travel, and a planner opens right in the conversation, with the map, your route, flights, hotels and days. Planning inside your chat, all in one place. It works in Claude today.</p>
 <div class="actions"><a class="cta" href="${esc(cta)}"${addToClaudeUrl(env) ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
 <p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
@@ -161,7 +164,7 @@ export function welcomePage(env = process.env) {
 </ul>
 <h2>Try saying</h2>
 <ul class="prompts">${[0, 4, 2].map((i) => `<li>${esc(EXAMPLE_PROMPTS[i])}</li>`).join('')}</ul>
-${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { description: 'Got a Plan is a trip planner that works inside Claude: map, route, flights, hotels and days in one place.' });
+${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { path: '/', description: 'Got a Plan is an AI trip planner that works inside your chat: map, route, flights, hotels and days in one place. Available in Claude today.' });
 }
 
 export function addPage(env = process.env) {
@@ -170,7 +173,7 @@ export function addPage(env = process.env) {
   const address = auth || !env.MCP_SECRET ? `${base}/mcp` : `${base}/mcp/<the secret you were given>`;
   const oneTap = addToClaudeUrl(env);
   return page('Add Got a Plan to Claude', `
-<p>Got a Plan is a trip planner that works inside Claude: tell Claude where or when you want to travel, and it opens a planner with the map, route, flights, hotels and days. It takes about a minute to add, and you need a Claude account.</p>
+<p>Got a Plan is an AI trip planner that works inside Claude: tell Claude where or when you want to travel, and it opens a planner with the map, route, flights, hotels and days. It takes about a minute to add, and you need a Claude account.</p>
 ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="nofollow">Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a></div>
 <p class="muted">One tap: Claude opens with the name and address filled in, and you confirm. If that window does not open, for example in a phone app, follow the three steps.</p>` : ''}
 <h2>${oneTap ? 'Or in three steps' : 'In three steps'}</h2>
@@ -189,8 +192,126 @@ ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="
 </ul>
 <h2>Other assistants</h2>
 <p>Got a Plan is built for and tested in Claude. Assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
-<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env);
+<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute: three short steps${anonOf(env) ? ', free, no sign-up' : ''}.` });
 }
+
+// Plain pages that answer what people ask an assistant or a search engine. Each says only what the planner does today.
+const READ_ON = (base, skip) => `<h2>Read on</h2><ul>${[['/ai-trip-planner', 'What an AI trip planner inside your chat does'], ['/multi-stop-trip', 'How to plan a multi-stop trip with AI'], ['/travel-connectors', 'Travel connectors for Claude: what each one does'], ['/add', 'Add Got a Plan to Claude']].filter(([p]) => p !== skip).map(([p, t]) => `<li><a href="${esc(base)}${esc(p)}">${esc(t)}</a></li>`).join('')}</ul>`;
+
+export function aiPlannerPage(env = process.env) {
+  const base = publicUrl(env);
+  return page('An AI trip planner inside your chat', `
+<p>Got a Plan is an AI trip planner that works inside the chat with your AI assistant. You say what you have in mind, the assistant does the thinking, and a planner opens in the conversation to hold the trip: a real map, the route with the nights at each stop, the flights, the ways between stops, hotels and the days. It works in Claude today.</p>
+<h2>What is different from asking an AI for an itinerary</h2>
+<p>An AI assistant can write a good itinerary, but the answer is a wall of text that scrolls away, and changing one thing means asking again. With Got a Plan the trip is kept as a plan you can see and change:</p>
+<ul>
+<li><b>It is on a map.</b> Must-see places and your stops show on a real map, so you see how far apart things are before you decide.</li>
+<li><b>The numbers add up.</b> Nights per stop fit between your flights. Move a night or a date and the rest follows.</li>
+<li><b>It stays.</b> The trip is saved, so you can come back tomorrow, on your phone or computer, and carry on.</li>
+<li><b>You stay in the chat.</b> Ask a question next to the plan and the answer lands in the planner.</li>
+</ul>
+<h2>How planning goes</h2>
+<ol>
+<li><b>Your own words, dates and country.</b> Say what you have in mind; what you said in the chat is filled in. Start from the days you are free or from where you want to go. If you only know when, Got a Plan ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and your budget.</li>
+<li><b>Flights.</b> Fares from the flight search sites you have connected to your assistant, side by side.</li>
+<li><b>Must-sees on the map.</b> Tap the places you want to keep, and say whether you would rather stay in one place or travel around.</li>
+<li><b>Route and nights.</b> The route is built from what you kept, with two or three options to compare when the trip travels around.</li>
+<li><b>Between stops.</b> The flight, ferry, train, bus or drive for each leg, and where to book it.</li>
+<li><b>Hotels.</b> A hotel search for each stop with its dates and your wishes.</li>
+<li><b>The days, then food.</b> Local favourites arranged day by day, and places to eat last.</li>
+</ol>
+<h2>Common questions</h2>
+<h3>Is it free?</h3>
+<p>Yes. Got a Plan is free${anonOf(env) ? ' and needs no sign-up' : ''}. The thinking is done by your own AI assistant, on your own plan with it.</p>
+<h3>Does it book anything?</h3>
+<p>No. Got a Plan never books or takes payment. It links to the airline's or booking site, where you book yourself.${partners(env).length ? ' Some of those links carry Got a Plan\'s partner ID and are marked as such; the price you pay is the same.' : ''}</p>
+<h3>Which AI assistants does it work with?</h3>
+<p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<h3>Which countries does it cover?</h3>
+<p>Plans cover ${COUNTRY_COUNT} countries, with must-see places, the best months to go and the usual ways between stops.</p>
+<h3>What does it keep about me?</h3>
+<p>What you plan: your trips, your new-trip draft and your picks. What exactly, why and how to delete it is in the <a href="${esc(base)}/privacy">privacy policy</a>. Ask Claude to <i>delete my Got a Plan data</i> at any time.</p>
+<div class="actions"><a class="cta" href="${esc(base)}/add">Add to Claude</a></div>
+${READ_ON(base, '/ai-trip-planner')}`, env, { path: '/ai-trip-planner', description: 'What an AI trip planner inside your chat does: a map, route, flights, hotels and days kept as one plan while your AI assistant does the thinking.' });
+}
+
+export function multiStopPage(env = process.env) {
+  const base = publicUrl(env);
+  return page('How to plan a multi-stop trip with AI', `
+<p>A trip with several stops is mostly a puzzle of order and nights: which places, in which order, how long at each, and how to get from one to the next without losing a day. An AI assistant is good at this puzzle if you give it the fixed points first. This is the order that works, with or without Got a Plan.</p>
+<h2>1. Fix what cannot move</h2>
+<p>Tell the assistant your dates, where you land and where you fly home from. If the flights are not booked yet, say which days you are free and how many nights you want. Everything else is fitted between these.</p>
+<h2>2. Pick the places before the route</h2>
+<p>Ask for the must-see places in the country and look at them on a map. Keep the ones you care about. A route built from places you chose is better than a standard loop, and the map shows at once which ones are too far off to be worth it.</p>
+<h2>3. Let the order follow the map</h2>
+<p>Ask for two or three different routes through the places you kept, each with the nights at every stop. The shortest order is usually the best one. Check that the last stop is close to the airport you fly home from, so the long journey is not on the morning of the flight.</p>
+<h2>4. Give each stop enough nights</h2>
+<p>One night is a stopover, not a stay: you arrive in the afternoon and leave in the morning. As a rule, two nights is the least for a place you want to see, and a travel day costs half a day. Fewer stops with more nights nearly always makes the better trip.</p>
+<h2>5. Check every leg between stops</h2>
+<p>For each leg ask how you get there: flight, ferry, train, bus or drive, how long it takes and how often it runs. Ferries and small flights do not run every day, which can change the order of the route. Between places on a fast rail network, take the train.</p>
+<h2>6. Hotels and days come last</h2>
+<p>Book hotels once the nights are settled, one search per stop with its exact dates. Then plan the days at each stop, and food after that.</p>
+<h2>Doing it in Got a Plan</h2>
+<p>Got a Plan is an AI trip planner that keeps these steps in one plan inside your chat: the must-sees on a real map, route options side by side, nights that add up between your flights, the way between each pair of stops with where to book it, and a hotel search per stop. Say, for example:</p>
+<ul class="prompts"><li>${esc(EXAMPLE_PROMPTS[4])}</li><li>I land in Athens on 10 May and fly home on 20 May. Plan an island route in Got a Plan with the nights at each stop.</li></ul>
+<div class="actions"><a class="cta" href="${esc(base)}/add">Add to Claude</a></div>
+${READ_ON(base, '/multi-stop-trip')}`, env, { path: '/multi-stop-trip', description: 'How to plan a multi-stop trip with an AI assistant: fix the dates, pick places on a map, compare routes, set the nights, check each leg, then hotels and days.' });
+}
+
+// Other travel connectors, each shortened from its own listing in Claude's directory (claude.com/marketplace, Travel),
+// as read on CONNECTORS_CHECKED. Nothing here ranks them; update the date when the list is checked again.
+const CONNECTORS_CHECKED = '5 December 2026';
+const CONNECTORS = [
+  ['Flights and hotels', [
+    ['Expedia', 'Search flights and hotels with real-time prices and maps'],
+    ['eDreams', 'Find flights and hotels'],
+    ['Trivago', 'Find a hotel and compare prices from multiple providers'],
+    ['DirectBooker', 'Find hotels, then book direct'],
+    ['Super.com', 'Compare hotels and find the lowest rate'],
+    ['ALL Accor', 'Search and book Accor hotels'],
+    ['Novasol', 'Search holiday homes across Europe'],
+  ]],
+  ['Getting around', [
+    ['Rome2Rio', 'Discover how to get anywhere'],
+    ['Hertz Car Rental', 'Book Hertz rental cars'],
+    ['Turo', 'Search Turo car rentals'],
+  ]],
+  ['Things to do', [
+    ['Civitatis', 'Search, plan and book tours and activities worldwide'],
+    ['komoot', 'Discover outdoor routes and highlights'],
+  ]],
+  ['Itineraries and keeping a trip', [
+    ['TravExp', 'Create rich, interactive travel itineraries'],
+    ['Tineo', 'Review trips, flights, hotels and activities, and add or update itinerary details'],
+  ]],
+  ['On the way', [
+    ['Saily', 'Browse and buy eSIM data plans'],
+    ['AccuWeather', 'Local forecasts and alerts'],
+  ]],
+];
+
+export function connectorsPage(env = process.env) {
+  const base = publicUrl(env);
+  return page('Travel connectors for Claude: what each one does', `
+<p>A connector lets Claude use an outside service for you. For travel there are connectors for single jobs, such as searching flights, hotels or tours, and a few that keep a whole trip. This page says in one line what some of them do, shortened from each one's own listing in Claude's connector directory. It is not a ranking and not the full list. Checked ${CONNECTORS_CHECKED}; the directory changes, so look there for the current list.</p>
+${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><table><tr><th>Connector</th><th>What it does</th></tr>${rows.map(([n, d]) => `<tr><td>${esc(n)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}
+<h2>Where Got a Plan fits</h2>
+<p>Got a Plan is an AI trip planner for the whole trip, from the idea to the days: where to go for the days you are free, flight deals side by side, must-see places on a real map, a route with the nights at each stop, the ferry, train or flight between stops, a hotel search per stop and the days. It never books; you book on the airline's or booking site.</p>
+<p>It works together with the search connectors above. If you have a flight search connector in Claude, such as Expedia or eDreams, Claude searches it for your dates and the fares show side by side in the planner. A hotel or tour found with another connector can be saved to its stop.</p>
+<p>Got a Plan is added to Claude by its address as a custom connector: <a href="${esc(base)}/add">how to add it</a>.</p>
+<h2>Which one do I need?</h2>
+<ul>
+<li><b>One search</b>, such as a flight for fixed dates or a hotel in one city: a search connector is enough.</li>
+<li><b>Getting from A to B</b>: a route connector such as Rome2Rio.</li>
+<li><b>A trip with several stops, or you do not know yet where to go</b>: a planner such as Got a Plan, with the search connectors next to it.</li>
+</ul>
+${READ_ON(base, '/travel-connectors')}`, env, { path: '/travel-connectors', description: `Travel connectors for Claude in one line each: flights, hotels, getting around, things to do and trip planners, and where the Got a Plan AI trip planner fits. Checked ${CONNECTORS_CHECKED}.` });
+}
+
+// What search engines and AI crawlers may read, and the list of pages worth reading
+export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
+export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /authorize\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {
   const auth = authConfig(env);
@@ -234,7 +355,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 <h2>Your data</h2>
 <p>Got a Plan keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask Claude to <i>delete my Got a Plan data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
 <h2>Support</h2>
-<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env);
+<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', description: 'How the Got a Plan AI trip planner works inside Claude: setup, example prompts, flights, hotels and every tool it has.' });
 }
 
 export function privacyPage(env = process.env) {
@@ -279,7 +400,7 @@ ${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUT
 <h2>Your rights</h2>
 <p>You can see your data in the planner, change it through Claude, delete it at any time as described above, and ask us for a copy or with any other request at ${contact(env)}. If you are in the EU or UK, you also have the right to complain to your data protection authority.</p>
 <h2>Changes</h2>
-<p>When this policy changes, the new version is posted here with a new date.</p>`, env);
+<p>When this policy changes, the new version is posted here with a new date.</p>`, env, { path: '/privacy', description: 'What Got a Plan keeps about you, why, who else is involved and how to delete it.' });
 }
 
 export function termsPage(env = process.env) {
@@ -309,7 +430,7 @@ export function termsPage(env = process.env) {
 <h2>Liability</h2>
 <p>To the extent the law allows, Got a Plan is not liable for bookings you make, prices or availability on other sites, missed connections, changes to your travel, or decisions you make based on its information. Nothing in these terms limits liability that cannot be limited by law, such as for intent or gross negligence, or your rights as a consumer.</p>
 <h2>Changes</h2>
-<p>When these terms change, the new version is posted here with a new date. Questions: ${contact(env)}.</p>`, env);
+<p>When these terms change, the new version is posted here with a new date. Questions: ${contact(env)}.</p>`, env, { path: '/terms', description: 'The terms for using Got a Plan, the AI trip planner that runs inside your chat.' });
 }
 
 // The brand icon: a G drawn as one route line that ends on a gold stop. The off-white tile is the default (favicon,

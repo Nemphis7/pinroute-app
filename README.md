@@ -230,6 +230,8 @@ Copies older than the retention are deleted from the bucket whenever the app run
 | `/` | The welcome page: what Got a Plan does, the "Add to Claude" install link, example prompts |
 | `/status` | The plain-text status note: version, fares, sign-in, the address for Claude |
 | `/help` | Setup, example prompts, tools, support contact: the directory's documentation URL |
+| `/ai-trip-planner`, `/multi-stop-trip`, `/travel-connectors` | Plain answer pages for people and AI search: what the planner does, how to plan a multi-stop trip, and what each travel connector for Claude does (re-check the list and its date in `src/pages.mjs` now and then) |
+| `/robots.txt`, `/sitemap.xml` | What crawlers may read, and the list of public pages |
 | `/privacy` | Privacy policy: the directory's privacy policy URL |
 | `/stats/<STATS_TOKEN>` | Private: anonymous weekly counts of the journey's steps (only with `STATS_TOKEN` set) |
 | `/go/add`, `/go/start` | Count a tap on "Add to Claude" or "Start your first trip" (a number, nothing else), then send the visitor on to Claude |
