@@ -211,7 +211,7 @@ export function cheaperNearby(trip, end, list, today, { days = 3, least = 0.05 }
 // and hotels (Golden Week). Days are month-day, about the same each year; words are what a traveller says wanting it.
 const LIGHTS = { from: '09-15', to: '03-31', name: 'Northern lights', words: ['northern lights', 'aurora', 'polar lights', 'nordlicht', 'polarlicht'] };
 const FOLIAGE = { from: '09-25', to: '10-25', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage', 'indian summer'] };
-const XMAS = { from: '11-25', to: '12-23', name: 'Christmas markets', words: ['christmas market', 'weihnachtsmarkt', 'christkindl', 'advent market'] };
+const XMAS = { from: '11-25', to: '12-23', name: 'Christmas markets', as: 'the Christmas markets', words: ['christmas market', 'weihnachtsmarkt', 'christkindl', 'advent market'] };
 // A season that runs over New Year has `from` after `to` (northern lights, the southern summer holidays). Only holidays
 // that fill the whole country are `busy`; one city's festival (Oktoberfest, San Fermín) is something to wish for, not a
 // mark against every fare to the country. `as` is how a missed one reads when its name is not a plain noun.
@@ -228,7 +228,7 @@ export const EVENTS = {
     { from: '10-20', to: '11-10', name: 'Autumn colours', words: ['autumn colour', 'autumn color', 'fall colour', 'fall color', 'foliage'] },
   ],
   156: [{ from: '10-01', to: '10-07', name: 'Golden Week', busy: 'China’s national holiday: trains, hotels and sights are full and dearer' }],
-  764: [{ from: '04-12', to: '04-16', name: 'Songkran', as: 'Songkran', words: ['songkran', 'water festival', 'thai new year'], busy: 'Thai New Year: trains, buses and flights inside Thailand sell out' }],
+  764: [{ from: '04-12', to: '04-16', name: 'Songkran', as: 'Songkran', words: ['songkran', 'water festival', 'thai new year'], busy: 'trains, buses and flights inside Thailand sell out over Thai New Year' }],
   380: [{ from: '08-10', to: '08-20', name: 'Ferragosto', busy: 'Italy’s own summer holiday: beaches and hotels are full and dearer, and many city shops and restaurants close' }],
   840: [
     { from: '11-21', to: '11-30', name: 'Thanksgiving week', busy: 'the busiest days to fly inside the US, and fares are dearer' },
@@ -247,10 +247,10 @@ export const EVENTS = {
   250: [{ from: '06-20', to: '07-20', name: 'Lavender season', words: ['lavender', 'lavande', 'lavendel'] }],
   724: [
     { from: '03-15', to: '03-19', name: 'Las Fallas', as: 'Las Fallas', words: ['fallas'] },
-    { from: '07-06', to: '07-14', name: 'San Fermín', as: 'San Fermín', words: ['san fermin', 'running of the bulls'] },
+    { from: '07-06', to: '07-14', name: 'San Fermín', as: 'San Fermín', words: ['san fermin', 'sanfermin', 'pamplona', 'running of the bulls'] },
   ],
   372: [{ from: '03-15', to: '03-18', name: 'St Patrick’s Festival', as: 'St Patrick’s Festival', words: ['st patrick', 'saint patrick', 'st. patrick', 'paddy’s day', 'paddys day'] }],
-  826: [{ from: '08-01', to: '08-25', name: 'Edinburgh festivals', as: 'the Edinburgh festivals', words: ['edinburgh festival', 'fringe', 'military tattoo'] }],
+  826: [{ from: '08-06', to: '08-29', name: 'Edinburgh festivals', as: 'the Edinburgh festivals', words: ['edinburgh festival', 'fringe', 'military tattoo'] }],
   484: [{ from: '10-31', to: '11-02', name: 'Day of the Dead', as: 'the Day of the Dead', words: ['day of the dead', 'dia de muertos', 'dia de los muertos'] }],
   604: [{ from: '06-24', to: '06-24', name: 'Inti Raymi', as: 'Inti Raymi', words: ['inti raymi'] }],
   404: [{ from: '07-15', to: '09-30', name: 'Great Migration', as: 'the Great Migration', words: ['wildebeest', 'migration'] }],
@@ -268,7 +268,7 @@ export function tripEvents(d, depart, ret) {
 // Events the traveller's own words ask for ("cherry blossoms" → Cherry blossom)
 export function wishedEvents(d, wishes) {
   const w = norm(wishes);
-  return w ? (EVENTS[+d?.id] || []).filter((e) => e.words?.some((x) => w.includes(norm(x)))) : [];
+  return w ? (EVENTS[+d?.id] || []).filter((e) => e.words?.some((x) => ` ${w}`.includes(` ${norm(x)}`))) : [];   // from the start of a word: "immigration" is not the migration
 }
 // Whether a fare's dates catch what the traveller asked for; null when they asked for nothing it can catch
 export function catchesWish(d, x, wishes) {
@@ -283,7 +283,7 @@ export function fareNotes(d, x, wishes) {
   const notes = [], on = tripEvents(d, x.depart, x.return);
   for (const e of wishedEvents(d, wishes)) {
     const when = e.from === e.to ? dayMonth(e.from) : `about ${dayMonth(e.from)} – ${dayMonth(e.to)}`;
-    notes.push(on.includes(e) ? ['ok', `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
+    notes.push(on.includes(e) ? ['ok', /season$/.test(e.name) ? e.name : `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
   }
   for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
   if (x.bags === 0) notes.push(['warn', 'No checked bag included']);

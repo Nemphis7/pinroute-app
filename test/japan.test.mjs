@@ -127,6 +127,13 @@ test('seasons and busy holidays beyond Japan, and ones that run over New Year', 
   assert.ok(dealScore(au, fare('2028-01-02', '2028-01-20')) > dealScore(au, fare('2028-02-02', '2028-02-20')));
   assert.deepEqual(names('Austria', '2027-12-03', '2027-12-06'), ['Christmas markets']);
   assert.deepEqual(names('Japan', '2027-12-30', '2028-01-08'), ['New Year']);
+  assert.deepEqual(fareNotes(findDest('Austria'), fare('2027-06-03', '2027-06-06'), 'Vienna for the Christmas markets'), [['warn', 'Misses the Christmas markets (about 25 Nov – 23 Dec)']]);
+  assert.deepEqual(fareNotes(findDest('Netherlands'), fare('2027-04-16', '2027-04-19'), 'tulips!'), [['ok', 'Tulip season']]);
+  // a word is matched from its start, so other words that contain it don't count
+  assert.equal(catchesWish(findDest('Kenya'), fare('2027-08-01', '2027-08-10'), 'a safari with quick immigration'), null);
+  assert.equal(catchesWish(findDest('United Kingdom'), fare('2027-08-10', '2027-08-14'), 'nothing that would infringe on our budget'), null);
+  assert.equal(catchesWish(findDest('Canada'), fare('2027-10-01', '2027-10-10'), 'waterfall colours'), null);
+  assert.equal(catchesWish(findDest('Germany'), fare('2027-12-03', '2027-12-06'), 'Weihnachtsmärkte in Nürnberg'), true);
   // a holiday that is busy and also wished for says both; one city's festival is a wish only
   const th = findDest('Thailand');
   assert.deepEqual(fareNotes(th, fare('2027-04-10', '2027-04-24'), 'Thailand for Songkran').map(([k]) => k), ['ok', 'warn']);
@@ -146,7 +153,7 @@ test('every season belongs to a country Got a Plan knows, with real days and wor
     for (const e of list) {
       assert.ok(md.test(e.from) && md.test(e.to) && e.name, `${d.name}: ${e.name}`);
       assert.ok(e.words?.length || e.busy, `${d.name}: ${e.name} is wished for or busy`);
-      for (const w of e.words || []) assert.ok(tripEvents(d, '2027-01-01', '2027-12-31').includes(e) && catchesWish(d, { depart: '2027-01-01', return: '2027-12-31' }, `we want ${w}!`), `${d.name}: "${w}"`);
+      for (const w of e.words || []) assert.ok(catchesWish(d, { depart: '2027-01-01', return: '2027-12-31' }, `we want ${w}!`), `${d.name}: "${w}"`);
     }
   }
 });
