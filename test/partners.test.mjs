@@ -41,6 +41,22 @@ test('hotel_link adds at most two "also" links per stop, as partner links, in li
   assert.ok(sent.some((u) => u.startsWith('https://www.hotels.com/Hotel-Search?') && u.includes(`d1=${stayCheckin}`) && u.includes(`d2=${stayCheckout}`) && u.includes('adults=2')));
 });
 
+test('Expedia and Hotels.com get the party room by room, with each child\'s age', async () => {
+  assert.deepEqual(partners.roomParty({ adults: 2 }), { rooms: 1, adults: '2' });
+  assert.deepEqual(partners.roomParty({ adults: 2, children: [5, 8] }), { rooms: 1, adults: '2', children: '1_5,1_8' });
+  assert.deepEqual(partners.roomParty({ adults: 3, children: [0, 12, 17], rooms: 2 }), { rooms: 2, adults: '2,1', children: '1_0,2_12,1_17' }, 'a baby is age 0; children go round the rooms');
+  assert.deepEqual(partners.roomParty({ adults: 1, children: [4], rooms: 3 }), { rooms: 1, adults: '1', children: '1_4' }, 'never a room without an adult');
+  assert.deepEqual(partners.roomParty({ adults: 2, children: [44, -3] }).children, '1_17,1_0', 'ages stay within 0 to 17');
+  const env = { ...BASE(fake.url), PARTNER_LINKS: 'expedia,hotelscom' };
+  await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 4, children: [5, 8], rooms: 2 }, env);
+  const sent = fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links.map((l) => new URL(l.url));
+  assert.deepEqual(sent.map((u) => u.hostname), ['www.expedia.com', 'www.hotels.com']);
+  for (const u of sent) assert.deepEqual([u.searchParams.get('adults'), u.searchParams.get('children'), u.searchParams.get('rooms')], ['2,2', '1_5,2_8', '2'], u.hostname);
+  await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, env);
+  const plain = new URL(fake.calls.filter((c) => c.path === '/links/v1/create').at(-1).body.links[0].url);
+  assert.equal(plain.searchParams.has('children'), false, 'no children, no parameter');
+});
+
 test('with only the built-in programmes, hotel stops get no extra links until one is named; with no partner ID, nothing', async () => {
   const [a] = await partners.hotelAlternatives([{ place: 'Hoi An, Vietnam', checkin: '2027-03-01', checkout: '2027-03-03' }], { adults: 2 }, { ...BASE(fake.url) });
   assert.deepEqual(a, []);

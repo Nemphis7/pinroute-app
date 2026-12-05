@@ -518,17 +518,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('set_nights', {
     title: 'Change nights at a stop',
-    description: 'Changes how many nights the traveller spends at one stop of a saved trip. The stop is counted from 0 in travel order; the dates of every later stop move with it.',
-    inputSchema: { trip_id: z.string().max(40), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60) },
+    description: 'Changes how many nights the traveller spends at one stop of a saved trip. The stop is counted from 0 in travel order; the dates of every later stop move with it. With swap_with_next the next stop gives or takes the difference instead, so only the day of travel between the two moves and the trip keeps its length: the way to travel a day earlier or later, for a cheaper flight for example.',
+    inputSchema: { trip_id: z.string().max(40), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60),
+      swap_with_next: z.boolean().optional().describe('true: nights added here come from the next stop, nights taken away go to it, and every later date stays') },
     annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, mine(async ({ trip_id, stop, nights }) => {
+  }, mine(async ({ trip_id, stop, nights, swap_with_next }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     if (!t.stops[stop]) return fail(`Trip ${trip_id} has ${plural(t.stops.length, 'stop')}, numbered 0 to ${t.stops.length - 1}.`);
-    const stops = t.stops.map((s, i) => (i === stop ? { ...s, nights } : s));
+    // A night moved between two stops: both keep at least one, so neither turns into a stop that is only passed through
+    const next = swap_with_next ? t.stops[stop + 1] : null, rest = next ? next.nights - (nights - t.stops[stop].nights) : null;
+    if (swap_with_next && !next) return fail(`${t.stops[stop].place} is the last stop, so there is no next stop to swap nights with.`);
+    if (next && nights !== t.stops[stop].nights && (nights < 1 || rest < 1 || rest > 60)) return fail(`${nights < 1 ? t.stops[stop].place : next.place} would be left with${nights < 1 || rest < 1 ? 'out a night' : ' more than 60 nights'} (${t.stops[stop].place} has ${t.stops[stop].nights}, ${next.place} has ${next.nights}). Move fewer nights, or set the nights without swap_with_next.`);
+    const stops = t.stops.map((s, i) => (i === stop ? { ...s, nights } : next && i === stop + 1 ? { ...s, nights: rest } : s));
     const gone = bookedFallout(t, { ...t, stops });
     if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
-    return viewResult(store.putTrip(owner, { ...t, stops }), `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}`);
+    return viewResult(store.putTrip(owner, { ...t, stops }), `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}`);
   }));
 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place

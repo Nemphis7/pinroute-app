@@ -1317,7 +1317,7 @@ function askRides(l) {
 
 function faresBlock(l, st) {
   const open = (url) => app.openLink({ kind: 'flight', url });
-  const top = [quotes(st, open, open), dateStrip(st, l.date)].filter(Boolean);
+  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to))].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,
       h('p', { class: 'note', text: `No offers from ${st.live ? 'the airlines Amadeus covers' : 'this source'} on this day. Check the days around it above, or Trip.com.` }));
@@ -1365,6 +1365,22 @@ async function save(name, args, told) {
 }
 
 const setNights = (x, n) => save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`);
+// A flight between two stops that is cheaper a day or two away: one tap moves the nights between its two stops, so the
+// flight falls on that day and every later date stays. Not offered when a stop would be left without a night, for the
+// flights out and home (their day is the trip's), while the leg is booked (the server refuses that too), or while a
+// hotel at either stop is marked booked.
+function nightMove(l, to) {
+  const a = l.after >= 0 ? V.stops[l.after] : null, b = a ? V.stops[l.after + 1] : null, shift = days(l.date, to);
+  if (!a || !b || !shift || l.booked || a.nights + shift < 1 || b.nights - shift < 1) return null;
+  if (stayOf(a)?.chosen?.booked || stayOf(b)?.chosen?.booked) return null;      // a booked hotel at either stop would be left on the old dates
+  const [from, into] = shift < 0 ? [a, b] : [b, a], n = Math.abs(shift);
+  return { nights: n, from: from.place, to: into.place, busy: ui.busy, go: async () => {
+    const r = await save('set_nights', { trip_id: V.trip.id, stop: a.index, nights: a.nights + shift, swap_with_next: true },
+      `the traveller moved ${nightsTxt(n)} from ${from.place} to ${into.place}, so ${l.fromName} → ${l.toName} is on ${longDay(to)}, where the flight was cheaper; every later date stayed.`);
+    const now = r && V.legs.find((x) => x.after === l.after && x.mode === 'flight' && x.date === to);
+    if (now && V.flights.own !== false) findFlights(now);      // the fares for the new day, so one can be chosen
+  } };
+}
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }

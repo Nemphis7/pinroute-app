@@ -38,16 +38,27 @@ export const withKind = (kind, env = process.env) => Object.keys(PROGRAMMES).fil
 // At most MAX_ALSO are shown for a stop, so many partners never mean many buttons.
 export const MAX_ALSO = 2;
 const q = (o) => new URLSearchParams(o).toString();
+// Expedia and Hotels.com (one platform) read the party room by room: adults as one number per room ("2,2") and each child
+// as room_age ("1_5,2_8", a baby is age 0). The rooms number alone is ignored, so 4 adults with rooms=2 was one room
+// for four. Checked in a browser on 5 Dec 2026: both sites searched with the rooms, children and ages given this way.
+// Adults are spread evenly, every room has one, and the children go round the rooms in turn.
+export function roomParty({ adults = 2, children = [], rooms = 1 } = {}) {
+  const grown = Math.max(1, Math.min(30, Math.trunc(adults) || 2)), n = Math.max(1, Math.min(Math.trunc(rooms) || 1, grown, 8));
+  const kids = (children || []).slice(0, 10).map((a) => Math.max(0, Math.min(17, Math.trunc(a) || 0)));
+  return { rooms: n, adults: Array.from({ length: n }, (_, i) => Math.floor(grown / n) + (i < grown % n ? 1 : 0)).join(','),
+    ...(kids.length && { children: kids.map((age, i) => `${(i % n) + 1}_${age}`).join(',') }) };
+}
 const HOTEL_SEARCH = {
-  expedia: ({ place, checkin, checkout, adults, rooms }) => `https://www.expedia.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, adults, rooms })}`,   // checked on a phone, 4 Dec 2026: Lisbon, dates and guests carried
-  // startDate/endDate lost the dates on Hotels.com (checked 4 Dec 2026); d1/d2 are its own date parameters, to be checked
-  hotelscom: ({ place, checkin, checkout, adults, rooms }) => `https://www.hotels.com/Hotel-Search?${q({ destination: place, d1: checkin, d2: checkout, startDate: checkin, endDate: checkout, adults, rooms })}`,
+  expedia: ({ place, checkin, checkout, party }) => `https://www.expedia.com/Hotel-Search?${q({ destination: place, startDate: checkin, endDate: checkout, ...party })}`,   // checked on a phone, 4 Dec 2026: Lisbon, dates and guests carried
+  // startDate/endDate lost the dates on Hotels.com on a phone (4 Dec 2026), so its older d1/d2 go along; with both, the dates carried
+  hotelscom: ({ place, checkin, checkout, party }) => `https://www.hotels.com/Hotel-Search?${q({ destination: place, d1: checkin, d2: checkout, startDate: checkin, endDate: checkout, ...party })}`,
 };
 // stays: [{ place, checkin, checkout }], party: { adults, children (ages), rooms } → one list per stay of { site, url }
 export async function hotelAlternatives(stays, party, env = process.env, ctx = {}) {
   const sites = withKind('hotel', env).filter((id) => HOTEL_SEARCH[id]).slice(0, MAX_ALSO);
   if (!sites.length || !stays.length) return stays.map(() => []);
-  const args = (s) => ({ place: s.place, checkin: s.checkin, checkout: s.checkout, adults: Math.max(1, party.adults || 2), children: (party.children || []).length, rooms: party.rooms || 1 });
+  const who = roomParty({ adults: party.adults || 2, children: party.children, rooms: party.rooms || 1 });
+  const args = (s) => ({ place: s.place, checkin: s.checkin, checkout: s.checkout, party: who });
   const urls = stays.flatMap((s) => sites.map((id) => HOTEL_SEARCH[id](args(s))));
   const made = await tp.partnerLinks(urls, { ...ctx, env, fallback: 'plain', step: 'hotel' });
   return stays.map((_, i) => sites.flatMap((id, j) => (made[i * sites.length + j] !== urls[i * sites.length + j] ? [{ site: PROGRAMMES[id].name, url: made[i * sites.length + j] }] : [])));
