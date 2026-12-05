@@ -34,7 +34,7 @@ import { sendCode, checkCode } from './oauth.mjs';
 import { publicUrl } from './auth.mjs';
 import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
 import { needsEsim } from './partners.mjs';
-import { count } from './stats.mjs';
+import { count, countOnce } from './stats.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -229,7 +229,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Anonymous weekly counts of the journey's steps (stats.mjs): a tool that worked counts once, and nothing about who or what
   const STEP_OF = { create_trip: 'trip_started', start_trip_from_flight: 'trip_started', start_trip_without_flights: 'trip_started', choose_route: 'route_chosen', search_flights: 'fares_shown', save_flight_deals: 'fares_shown' };
   const register = server.registerTool.bind(server);
-  server.registerTool = (name, config, handler) => register(name, config, STEP_OF[name] ? async (...a) => { const r = await handler(...a); if (!r?.isError) count(STEP_OF[name]); return r; } : handler);
+  server.registerTool = (name, config, handler) => register(name, config, STEP_OF[name] ? async (...a) => { const r = await handler(...a); if (!r?.isError) { count(STEP_OF[name]); if (STEP_OF[name] === 'trip_started') countOnce(account?.identity, 'first_trip'); if (STEP_OF[name] === 'fares_shown') countOnce(account?.identity, 'first_fares'); } return r; } : handler);
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
@@ -534,11 +534,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
   server.registerTool('note_link_opened', {
     title: 'Count a link opened',
-    description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened. Nothing else is sent or kept.',
-    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
+    description: 'For the planner itself: counts, anonymously, that a hotel, tour, flight, ferry or train, or eSIM link was opened or a planner step was shown. Nothing else is sent or kept.',
+    inputSchema: { kind: z.enum(['hotel', 'tour', 'flight', 'ground', 'esim', 'booking', 'planner', 'way_tripcom', 'way_later', 'way_kiwi']) },   // 'booking' is what a planner loaded before the split still sends; it is not counted
     annotations: { title: 'Count a link opened', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     _meta: { ui: { visibility: ['app'] } },
-  }, mine(async ({ kind }) => { count(`${kind}_link`); return { content: [text('Counted.')] }; }));
+  }, mine(async ({ kind }) => {
+    if (kind === 'planner') countOnce(account?.identity, 'planner_first');
+    else if (kind.startsWith('way_')) count(kind);
+    else if (kind !== 'booking') { count(`${kind}_link`); countOnce(account?.identity, 'first_link'); }
+    return { content: [text('Counted.')] }; }));
 
   // ---- building the route on the map: the places to tap, and the ones Claude suggests for the trip
   server.registerTool('route_map', {

@@ -116,7 +116,11 @@ test('the welcome page at / has the one-tap Add to Claude link and no placeholde
     assert.match(r.headers.get('content-type'), /text\/html/);
     const t = await r.text();
     assert.match(t, /Plan your trip inside Claude/);
-    const href = t.match(/<a class="cta" href="([^"]+)">Add to Claude<\/a>/)[1].replaceAll('&amp;', '&');
+    // The button goes through /go/add, which counts the tap and redirects to the claude.ai install link
+    assert.match(t, new RegExp(`<a class="cta" href="${PUB}/go/add" rel="nofollow">Add to Claude</a>`));
+    const go = await fetch(`${s.base}/go/add`, { redirect: 'manual' });
+    assert.equal(go.status, 302);
+    const href = go.headers.get('location');
     const u = new URL(href);
     assert.equal(`${u.origin}${u.pathname}`, 'https://claude.ai/customize/connectors');
     assert.equal(u.searchParams.get('modal'), 'add-custom-connector');

@@ -1,4 +1,4 @@
-// Tours at a stop with Amadeus switched off: one button gives GetYourGuide and Klook search links, nothing else.
+// Tours at a stop with Amadeus switched off: an open stop shows GetYourGuide and Klook search links by itself, nothing else.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -34,10 +34,13 @@ const frame = () => page.frameLocator('#planner');
 test('with Amadeus off the stop offers tour search links, not a tour list', { skip }, async () => {
   await frame().getByRole('button', { name: 'Open planner' }).click();
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
-  await frame().getByRole('button', { name: 'Tour links for Koh Lanta' }).click();
-  await frame().getByText('Search tours in Koh Lanta:').waitFor();
-  assert.match(await frame().locator('p.small', { hasText: 'Search tours in Koh Lanta' }).textContent(), /GetYourGuide.*Klook/);
+  await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).waitFor();
+  assert.equal(await frame().getByRole('button', { name: 'Tours on Klook' }).count(), 1);
+  assert.ok((await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).boundingBox()).height >= 32, 'a full button like the others, not a text link');
   assert.equal(await frame().getByText('No tours found').count(), 0);
-  assert.equal(await frame().getByRole('button', { name: 'Tour links for Koh Lanta' }).count(), 0, 'the button goes once the links are shown');
+  assert.equal(await frame().getByRole('button', { name: 'Tour links for Koh Lanta' }).count(), 0, 'no button to tap first: the links load when the stop opens');
+  // another stop gets its own links the same way
+  await frame().locator('.row.stop', { hasText: 'Ao Nang' }).click();
+  await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).waitFor();
   assert.equal(am.calls.length, 0, 'nothing reached Amadeus');
 });

@@ -758,6 +758,8 @@ const kidsFor = (ages = [], adults = 1) => { const infants = Math.min(adults, ag
 
 // Three ways forward while there are no fares, so nobody is stuck: Trip.com, the trip without flights, or connecting a
 // flight site in Claude. Equal weight; it goes once fares are in.
+// Which way was tapped is counted, anonymously: only the way's name goes to the server, and a failed count is never seen
+const noteWay = (w) => { try { Promise.resolve(app.callServerTool({ name: 'note_link_opened', arguments: { kind: `way_${w}` } })).catch(() => {}); } catch { /* never in the way */ } };
 function flightWays(rows) {
   const status = N.d.siteStatus || {};
   const missing = pickedSites(N.d).find((id) => status[id]?.status === 'not_connected');
@@ -771,9 +773,9 @@ function flightWays(rows) {
   return h('section', { class: 'fways', 'aria-label': 'Ways forward' },
     h('p', { class: 'fways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
     h('div', { class: 'fways-grid' },
-      way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) }) }),
-      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => startWithout(only.d) }),
-      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; render(); } })),
+      way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
+      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => (noteWay('later'), startWithout(only.d)) }),
+      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('kiwi'); render(); } })),
     N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line

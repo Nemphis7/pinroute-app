@@ -49,8 +49,11 @@ test('x_ counters are never columns or in the Totals line', async () => {
   const html = statsPage();
   assert.ok(!/x_error|x_turned_away/.test(html));
   const totals = html.slice(html.indexOf('Totals:'));
-  assert.ok(Object.values(STEPS).every((t) => totals.includes(t)));
-  assert.equal((html.match(/<th>/g) || []).length, Object.keys(STEPS).length + 1);
+  // The weekly table keeps only the nine original steps; the once-per-person steps have their own block
+  const original = Object.keys(STEPS).slice(0, 9);
+  assert.ok(original.every((k) => totals.includes(STEPS[k])));
+  const weekly = html.slice(html.indexOf('<tr><th>Week of</th>'), html.indexOf('</tr>', html.indexOf('<tr><th>Week of</th>')));
+  assert.equal((weekly.match(/<th>/g) || []).length, original.length + 1);
 });
 
 test('no backup folder renders "no backup yet" and does not throw', () => {
