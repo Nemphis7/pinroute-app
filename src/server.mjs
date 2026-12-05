@@ -14,7 +14,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { welcomePage, addPage, addToClaudeUrl, startChatUrl, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -165,6 +165,12 @@ export function createApp(env = process.env) {
   app.get('/go/add', tap('add_tap', () => addToClaudeUrl(env) || `${publicUrl(env)}/add`));
   app.get('/go/start', tap('start_tap', () => startChatUrl()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
+  // Plain answer pages, and what crawlers may read
+  app.get('/ai-trip-planner', (req, res) => res.type('html').send(aiPlannerPage(env)));
+  app.get('/multi-stop-trip', (req, res) => res.type('html').send(multiStopPage(env)));
+  app.get('/travel-connectors', (req, res) => res.type('html').send(connectorsPage(env)));
+  app.get('/robots.txt', (req, res) => res.type('text').send(robotsTxt(env)));
+  app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(env)));
   // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>
   if (env.STATS_TOKEN && String(env.STATS_TOKEN).length >= 16) {
     const want = Buffer.from(String(env.STATS_TOKEN));
