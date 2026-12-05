@@ -85,6 +85,12 @@ test('a thing in a town does not get the town\'s photo, and the article with its
 });
 
 test('a refusal or an error from Wikimedia is never kept as "no photo"', async () => {
+  // an error about the question itself (a bad title) is an answer: no photo, and nobody else is held up
+  const bad = new Map();
+  const one = makePhotos({ store: { getShared: (k) => bad.get(k) || null, putShared: (k, data) => bad.set(k, { data, updated: new Date().toISOString() }) }, env: { PLACE_PHOTOS_GAP_MS: '0' },
+    fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'invalidtitle' } }), { status: 200, headers: { 'content-type': 'application/json' } }) });
+  assert.equal(await one.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null);
+  assert.equal(bad.size, 1);
   for (const answer of [() => new Response('Forbidden', { status: 403 }), () => new Response(JSON.stringify({ error: { code: 'ratelimited' } }), { status: 200, headers: { 'content-type': 'application/json' } })]) {
     const kept = new Map();
     const store = { getShared: (k) => kept.get(k) || null, putShared: (k, data) => kept.set(k, { data, updated: new Date().toISOString() }) };
@@ -169,6 +175,28 @@ test('the picture is passed on only for a place already found, and only from Wik
   assert.equal(w.calls.length, n);
 });
 
+test('old "no photo" rows are dropped; photos and fresh rows stay', async () => {
+  await import('./helpers.mjs');
+  const db = await import('../src/store.mjs');
+  db.putShared('photo|old-none', { none: 1 }); db.putShared('photo|new-none', { none: 1 }); db.putShared('photo|found', { u: 'x' }); db.putShared('climate|x', { none: 1 });
+  const later = new Date(Date.now() + 1000).toISOString();
+  assert.equal(db.dropShared('photo|', '2000-01-01T00:00:00.000Z', '{"none":1}'), 0, 'nothing that old');
+  assert.equal(db.dropShared('photo|', later, '{"none":1}'), 2);
+  assert.ok(db.getShared('photo|found') && db.getShared('climate|x'));
+});
+
+test('a picture Wikimedia does not hand out now is "busy", asked for once however many want it', async () => {
+  const w = world();
+  const ph = await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 });
+  let n = 0;
+  const busy = makePhotos({ store: w.store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: async () => { n += 1; await new Promise((r) => setTimeout(r, 5)); return new Response('', { status: 429 }); } });
+  assert.deepEqual(await Promise.all([busy.image(ph.photo), busy.image(ph.photo), busy.image(ph.photo)]), ['busy', 'busy', 'busy']);
+  assert.equal(n, 2, 'both of Wikimedia\'s image hosts once, not three times');
+  // a picture far larger than a card's is not passed on
+  const big = makePhotos({ store: w.store, env: {}, fetchImpl: async () => new Response(Buffer.alloc(7e5, 1), { status: 200, headers: { 'content-type': 'image/jpeg' } }) });
+  assert.equal(await big.image(ph.photo), 'busy');
+});
+
 test('PLACE_PHOTOS=off looks nothing up', async () => {
   const w = world();
   const off = makePhotos({ store: w.store, env: { PLACE_PHOTOS: 'off' }, fetchImpl: w.fetchImpl });
@@ -234,6 +262,7 @@ test('over the day\'s limit nothing new is looked up, but what is kept still sho
     const r = await ask(['Limit place three', 'Tokyo']);
     assert.deepEqual(r.photos, [null, null]);
     assert.equal(asked, before, 'nothing more is looked up');
+    assert.deepEqual((await ask(['Limit place one'])).later, [], 'what was looked up before is still answered');
     const own = (await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Tokyo', lat: 35.68, lon: 139.77 }] } })).structuredContent.photos;
     assert.ok(own[0].photo, 'Got a Plan\'s own photos still show');
     await client.close();

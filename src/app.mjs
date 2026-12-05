@@ -595,13 +595,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const own = places.map((q) => curatedPhoto(q));
     const rest = places.filter((q, i) => !own[i]);
     const ph = photosFor(env, `${base}/help`);
-    // What is kept already is answered at once and counts for nothing; only a place still to look up counts, for the
-    // person and for everyone together. Over either limit, nothing new is looked up today.
-    const kept = rest.map((q) => ph.peek(q)), fresh = rest.filter((q, i) => kept[i] === undefined);
-    let n = 0, all = 0;
-    for (let i = 0; i < fresh.length; i++) { n = store.bumpUsage(owner, 'photos'); all = store.bumpUsage(PHOTOS_ALL, 'photos'); }
-    const over = n > limits.photosPerDay || all > limits.photosAllPerDay;
-    const looked = over ? kept.map((k) => k ?? null) : await ph.findAll(rest);
+    // What is kept already is answered at once and counts for nothing; only a lookup that really starts counts, for
+    // the person and for everyone together. At either limit, nothing new is looked up today.
+    const over = store.usage(owner, 'photos') >= limits.photosPerDay || store.usage(PHOTOS_ALL, 'photos') >= limits.photosAllPerDay;
+    const looked = over ? rest.map((q) => ph.peek(q) ?? null) : await ph.findAll(rest, 12000, () => { store.bumpUsage(owner, 'photos'); store.bumpUsage(PHOTOS_ALL, 'photos'); });
     const found = places.map((q, i) => own[i] || looked[rest.indexOf(q)]);
     const photos = found.map((f) => (f ? { photo: `${base}/places/${f.photo}`, thumb: `${base}/places/${f.thumb}`, credit: f.credit } : null));
     // later: the places not settled yet (still being looked up, or Wikimedia is busy), worth asking for again

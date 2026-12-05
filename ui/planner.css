@@ -2022,8 +2022,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pic-none .i { width: 28px; height: 28px; opacity: .55; }
 .pic-s .pic-none .i { width: 16px; height: 16px; }
 .pic-credit { position: absolute; left: 6px; bottom: 6px; z-index: 1; max-width: calc(100% - 12px); margin: 0; padding: 2px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 10px; line-height: 14px; color: #fff; background: rgb(0 0 0 / .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.pic-credit.link { cursor: pointer; overflow: visible; }
-.pic-credit.link::before { content: ""; position: absolute; inset: -14px -8px -8px; }   /* a finger-sized target */
+/* a finger-sized target around the small line: a clear border, with the dark pill only behind the words */
+.pic-credit.link { cursor: pointer; left: -4px; bottom: -4px; max-width: 100%; border: 10px solid transparent; border-top-width: 16px; background-clip: padding-box; border-radius: 16px; }
 .pic-credit.link:hover, .pic-credit.link:focus-visible { background: rgb(0 0 0 / .7); }
 .pic-credits-box:empty, .sh-credit:empty { display: none; }
 .pic-credits { color: var(--ink-3); padding: var(--s-1) var(--s-2); }

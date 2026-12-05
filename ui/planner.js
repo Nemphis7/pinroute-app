@@ -746,7 +746,7 @@ const stopCredits = () => h('div', { class: 'pic-credits-box' }, creditsFor([...
 let creditsTimer = null;
 function creditsSoon() {
   clearTimeout(creditsTimer);
-  creditsTimer = setTimeout(() => { for (const el of document.querySelectorAll('.pic-credits-box')) { const open = el.querySelector('details')?.open; el.replaceWith(stopCredits()); if (open) for (const d of document.querySelectorAll('.pic-credits-box details')) d.open = true; } }, 80);
+  creditsTimer = setTimeout(() => { for (const el of document.querySelectorAll('.pic-credits-box:not(.bl-credits)')) { const open = el.querySelector('details')?.open; el.replaceWith(stopCredits()); if (open) for (const d of document.querySelectorAll('.pic-credits-box:not(.bl-credits) details')) d.open = true; } }, 80);
 }
 
 function stopRow(x) {

@@ -71,12 +71,13 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     let res = await call();
     const again = Number(res.headers.get('retry-after')) || 0;
     if (res.status === 429 && again <= 10) { await new Promise((r) => { setTimeout(r, Math.max(1, again) * 1000 * (gap ? 1 : 0)); }); res = await call(); }
-    if (res.status === 429 || res.status >= 500) { quietUntil = now() + Math.min(600, Math.max(60, Number(res.headers.get('retry-after')) || 0)) * 1000; throw new Error('busy'); }
-    // Any refusal (a blocked address, a policy page) is "not now", never "this place has no photo"; so is an error in the answer
-    if (!res.ok) { quietUntil = now() + 60000; throw new Error('busy'); }
+    if (res.status === 429 || res.status === 403 || res.status >= 500) { quietUntil = now() + Math.min(600, Math.max(60, Number(res.headers.get('retry-after')) || 0)) * 1000; throw new Error('busy'); }
+    // A refusal (403: a blocked address, a policy page) is "not now" above, never "this place has no photo"; so is an
+    // answer that says the API is busy. Any other error is about this one question only: no answer to it.
+    if (!res.ok) return null;
     let d;
     try { d = await res.json(); } catch { throw new Error('busy'); }
-    if (d?.error) throw new Error('busy');
+    if (d?.error) { if (/^(ratelimited|maxlag|readonly|internal_api_error)/.test(d.error.code || '')) throw new Error('busy'); return null; }
     return d;
   }
 
@@ -145,7 +146,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
   // The photo for a place: { photo, thumb, credit } with file names for /places/; null when it has none; undefined when
   // that is not known yet (Wikimedia is busy, or too many lookups are waiting): worth asking again later
   let tidied = 0;
-  async function find(q) {
+  async function find(q, started) {
     const have = peek(q);
     if (have !== undefined) return have;
     const key = photoKey(q);
@@ -153,6 +154,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
       if (running.size >= 40 || now() < quietUntil) return undefined;
       // "no photo" answers older than a month are dropped now and then, so the table does not only grow
       if (now() - tidied > DAY) { tidied = now(); try { store.dropShared?.('photo|', new Date(now() - 30 * DAY).toISOString(), '{"none":1}'); } catch { /* next time */ } }
+      started?.();                                   // counted by whoever asked: a lookup really begins
       running.set(key, (async () => {
         await slot();
         // One line per lookup in the server's log (no place, no person), so how often a photo is found can be read there
@@ -167,10 +169,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
 
   // Several places at once, in their order; what is not settled within the time allowed is undefined now and, once
   // found, kept for the next time it is asked
-  async function findAll(list, ms = 12000) {
+  async function findAll(list, ms = 12000, started) {
     let timer;
     const late = new Promise((r) => { timer = setTimeout(r, ms, undefined); });
-    try { return await Promise.all(list.map((q) => Promise.race([find(q), late]))); } finally { clearTimeout(timer); }
+    try { return await Promise.all(list.map((q) => Promise.race([find(q, started), late]))); } finally { clearTimeout(timer); }
   }
 
   // The picture for a file name find() gave out; null for any other name, 'busy' when Wikimedia does not hand it out now.
