@@ -19,6 +19,9 @@ test('needsAuthor and creditOk', () => {
   assert.equal(creditOk({ by: 'Mali', lic: 'CC BY 2.0' }), true);
   assert.equal(creditOk({ by: 'Wikimedia Commons', lic: 'Public domain' }), true);
   assert.equal(creditOk({ by: '', lic: 'CC0' }), true);
+  for (const by of ['Own work', 'self-made', 'Unknown', 'Unknown photographer', 'Anonymous', 'Self-photographed', 'Flickr', 'Wikipedia', 'n/a', '?']) assert.equal(creditOk({ by, lic: 'CC BY-SA 4.0' }), false, `${by} names nobody`);
+  for (const by of ['松岡明芳', 'Марсело Кампи', 'זאב שטיין']) assert.equal(creditOk({ by, lic: 'CC BY-SA 4.0' }), true, 'a name in any script is a name');
+  assert.equal(creditOk({ by: 'Unknown Mortal', lic: 'CC BY-SA 4.0' }), false, 'reads as a placeholder; better left out than wrong');
 });
 
 test('no curated photo credits Wikimedia Commons under a licence that needs an author', () => {
@@ -57,7 +60,7 @@ test('a CC BY-SA file with boilerplate or unknown author gives no photo; public 
   assert.equal((await world('Mali', 'CC BY-SA 4.0').photos.find(Q)).credit.by, 'Mali');
 });
 
-test('a look-up kept before the credit rule that fails it counts as no photo', async () => {
+test('a look-up kept before the credit rule that fails it is looked up afresh', async () => {
   const w = world('Mali', 'CC BY 2.0');
   w.store.putShared(`photo|${photoKey(Q)}`, { u: `${IMG}X.jpg`, s: `${IMG}X.jpg`, by: 'Wikimedia Commons', lic: 'CC BY-SA 4.0', src: 'x' });
   assert.equal(await w.photos.find(Q), null);

@@ -137,7 +137,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     const r = store.getShared(`photo|${key}`);
     if (!r) return undefined;
     if (r.data.none) return now() - Date.parse(r.updated) < 30 * DAY ? null : undefined;   // looked for again after a month
-    return creditOk(r.data) ? r.data : null;       // an entry stored before the credit rule that fails it counts as no photo
+    return creditOk(r.data) ? r.data : undefined;  // an entry stored before the credit rule that fails it is looked up afresh
   };
 
   // What is kept for a place, without looking anything up: the photo, null (it has none), or undefined (not known yet)

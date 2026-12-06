@@ -228,6 +228,9 @@ const sightId = (cc, name) => `${cc.toLowerCase()}-${name.toLowerCase().replace(
 const PICKS = load('places.json');
 // A stored photo whose licence needs an author but has none is left out (the place falls back to the live look-up)
 const PHOTOS = (() => { try { return Object.fromEntries(Object.entries(load('photos.json')).filter(([, p]) => creditOk(p))); } catch { return {}; } })();
+// The picture files Got a Plan hands out itself: a stored photo left out above is not served either
+const PHOTO_FILES = new Set(Object.values(PHOTOS).flatMap((p) => [p.f, p.s]).filter(Boolean));
+export const hasCuratedPhoto = (file) => PHOTO_FILES.has(file);
 const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
 const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });

@@ -91,9 +91,10 @@ export function picture(q, { small = false, credit = false, onPhoto = null } = {
 
 // "Photo credits" for the small pictures of a list of places: who took each and under what licence
 // open: whether it starts open; undefined = where there is no hover (a phone) it does, as nobody can hover to see a credit
+let chosen;                             // the traveller opened or closed a credits list: that wins from then on
 export function creditsFor(list, open) {
   const rows = list.map((q) => [q, photoOf(q)]).filter(([, ph], i, a) => ph?.credit && a.findIndex(([, o]) => o?.photo === ph.photo) === i);
   if (!rows.length) return null;
-  return h('details', { class: 'pic-credits small', open: open ?? (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches) }, h('summary', {}, 'Photo credits'),
+  return h('details', { class: 'pic-credits small', open: open ?? chosen ?? (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches), ontoggle: (e) => { if (e.currentTarget.isConnected) chosen = e.currentTarget.open; } }, h('summary', {}, 'Photo credits'),
     h('ul', {}, rows.map(([q, ph]) => h('li', {}, `${q.name}: `, creditEl(ph.credit, 'pic-by')))));
 }

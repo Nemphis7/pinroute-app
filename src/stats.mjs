@@ -58,6 +58,7 @@ const BOT = /bot|crawl|spider|preview|fetch|curl|wget|monitor|uptime|headless|py
 export function realTap(headers = {}) {
   const ua = String(headers['user-agent'] || '').trim();
   if (!ua || BOT.test(ua)) return false;
+  if (/prefetch|prerender/i.test(`${headers['sec-purpose'] || ''} ${headers.purpose || ''}`)) return false;   // a browser loading the link ahead of any tap
   if (headers['sec-fetch-user'] === '?1') return true;
   const site = headers['sec-fetch-site'];
   return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document' && !!site && site !== 'none';
