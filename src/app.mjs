@@ -511,7 +511,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         stops: z.array(stopSchema).min(1).max(20).describe('This route\'s stops in travel order, with the nights at each'),
       })).min(1).max(3).describe('One to three routes to compare, each a different way to travel the trip'),
     },
-    annotations: { title: 'Suggest route options', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Suggest route options', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, options }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -645,7 +645,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       })).min(1).max(30).describe('Places worth visiting on the trip, shown as pins on the planner\'s map'),
       replace: z.boolean().optional().describe('True to drop the ideas saved before'),
     },
-    annotations: { title: 'Suggest places for a trip\'s map', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Suggest places for a trip\'s map', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, places, replace }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -1145,7 +1145,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Plan a trip (where and when to go)',
     description: `Use when someone wants to plan a trip, is deciding where or when to travel, or wants ideas for the days they are free. For a new trip described in a message ("I want to go on a trip to …"), reset starts a fresh draft, wishes keeps the traveller's words, and the fields hold what the words say (a month or season as its first and last day); the planner then opens at the next step still open: the country's best months, the countries that suit those dates, or the flight deals once country and dates are known, and the words stay on the first screen with a manual "I know when" / "I know where" set-up when they don't say enough. Shows Got a Plan's new-trip planner and saves what the traveller said to their draft: when they are free, how many nights, how many travel, a budget, the airports they can fly from, regions, interests, countries to compare, their wishes in their own words, and a focus on part of a country with that area's airports. The planner ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and the budget, and shows the flight deals saved for each; with a focus, fares are looked up to that area's airports. With country set it shows that country's best months and the fares found in each. Fields left out stay as they were.`,
     inputSchema: draftSchema,
-    annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Plan a trip (where and when to go)', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine((a) => saveDraft(a)));
 
@@ -1154,7 +1154,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save the new-trip draft',
     description: 'Saves the same fields as plan_new_trip to the traveller\'s new-trip draft without showing the planner, for when a planner is already open in the conversation, which refreshes itself. Fields left out stay as they were. For a message from the planner that starts "New trip in Got a Plan:" or "Set up my new trip in Got a Plan from these words", read the traveller\'s words and set every field they give: the country (or countries to compare), free dates (a month or season counts as its first and last day), nights, travellers, budget, airports, regions, interests; for a named part of a country add a focus with its name and every airport in it with scheduled passenger flights (IATA, busiest first, small ones too: Sicily is CTA, PMO, TPS, CIY). Leave way and step out so the planner moves on by itself, leave their wishes as they are, and say in two or three lines what you set. If the words are thin, save what they say first, then ask one short question.',
     inputSchema: draftSchema,
-    annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Save the new-trip draft', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async (a) => {
     const r = await saveDraft(a);
     return r.isError ? r : { content: r.content, structuredContent: r.structuredContent };
@@ -1559,7 +1559,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save flight deals',
     description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
     inputSchema: { country: z.string().min(2).max(60).describe('The country the fares fly to, by name'), deals: z.array(dealIn).max(40).optional().describe('Return fares to save to the draft'), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional().describe('How the search on each flight site the traveller picked went') },
-    annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
     const d = findDest(country);
     if (!d) return fail(destIds([country]).error);
@@ -1861,7 +1861,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       name: z.string().min(1).max(80).optional().describe('Name for a new trip; made from the area or country and the month if left out'),
       replace: z.boolean().optional().describe('True when a flight already booked on this trip was changed and this one replaces it; without it a different flight on the same side is refused'),
     },
-    annotations: { title: 'Add a flight already booked', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Add a flight already booked', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ trip_id, leg_key, out, back, nights, booking_ref, price, currency, adults, country, name, replace }) => {
     if (!out && !back) return fail('Give the flight out (out), the flight home (back), or both.');
@@ -2040,7 +2040,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Gives a link that adds a saved trip to the traveller\'s own calendar app (Apple Calendar, Google Calendar on Android or the web, Outlook and others): an all-day event for each stop with its hotel and local picks, an event for each flight, ferry and drive at its times when known, and each saved tour or activity that has a date. '
       + 'The calendar is a subscription, so later changes to the trip show up by themselves. action "new" makes a new link and stops the old one; "stop" switches the link off.',
     inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), action: z.enum(['get', 'new', 'stop']).optional().describe('"get" (default) gives the link, making one the first time') },
-    annotations: { title: 'Add a trip to my calendar', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Add a trip to my calendar', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, action = 'get' }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -2167,7 +2167,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       links: z.array(z.object({ title: z.string().min(1).max(120).describe('Link text the traveller sees'), url: webLink(500).describe('Address of the page') })).max(12).optional()
         .describe('Booking pages, timetables or sources the answer mentions'),
     },
-    annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Show an answer in the planner', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ key, answer, links }) => {
     const saved = store.putAnswer(owner, key, { answer: answer.trim(), links: links || [] });
     return { content: [text('Shown in the Got a Plan planner, where the traveller asked. The open planner picks it up by itself, so a one-line reply in the chat that points there is enough.')], structuredContent: { answer: saved } };
