@@ -62,7 +62,7 @@ async function loadPlaces(quiet) {
     // A place that came without a photo (one Claude suggested, a city from the airport list, a place Got a Plan has
     // no picture of) gets its real one looked up; the pins and an open card take it when it arrives
     const mine = B.places;
-    for (const p of mine) if (!p.photo && has(p)) wantPhoto(p, (ph) => { if (!ph || B.places !== mine) return; Object.assign(p, ph); photoSoon(); });
+    for (const p of mine) if (!p.photo && has(p)) wantPhoto({ name: p.name, lat: p.lat, lon: p.lon, wiki: p.wiki, hint: p.hint, kind: 'place' }, (ph) => { if (!ph || B.places !== mine) return; Object.assign(p, ph); photoSoon(); });
     B.countries = r.structuredContent?.countries || [];
     const m = r._meta?.map;
     // The map stays put once it's up; it changes only when Claude's places reach beyond it
@@ -84,9 +84,8 @@ function photoSoon() {
 }
 // "Photo credits" for the round photos on the pins and the stops: who took each and under what licence
 function pinCredits(open) {
-  const box = h('div', { class: 'pic-credits-box bl-credits' }, creditsFor([...B.places.filter((p) => p.thumb), ...B.stops.map((x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }))]));
-  if (open && box.firstChild) box.firstChild.open = true;
-  return box;
+  // open: how the list stood before it was drawn again (a list the traveller closed stays closed); undefined the first time
+  return h('div', { class: 'pic-credits-box bl-credits' }, creditsFor([...B.places.filter((p) => p.thumb), ...B.stops.map((x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }))], open));
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
@@ -571,7 +570,7 @@ function card(focus) {
   B.card.setAttribute('aria-label', p.name);
   B.card.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(true); } };
   B.card.replaceChildren(
-    h('div', { class: 'pc-art' }, picture(p, { onPhoto: (ph) => { if (!had && ph.credit && B.card.querySelector('.pc-body') && shownCard === p && !B.card.querySelector('.pc-credit')) B.card.querySelector('.pc-body').append(creditEl(ph.credit)); } }),
+    h('div', { class: 'pc-art' }, picture({ ...p, kind: 'place' }, { onPhoto: (ph) => { if (!had && ph.credit && B.card.querySelector('.pc-body') && shownCard === p && !B.card.querySelector('.pc-credit')) B.card.querySelector('.pc-body').append(creditEl(ph.credit)); } }),
       h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => shut(true) }, icon(X))),
     h('div', { class: 'pc-body' },
       h('div', { class: 'pc-name' }, p.name, p.region ? h('span', {}, p.region) : null),

@@ -56,6 +56,59 @@ test('the card shows the photo, the photographer and a link to the photo\'s page
   await card.locator('.pc-art img').waitFor();
   const credit = card.locator('.pc-credit');
   assert.match(await credit.textContent(), /^Photo: .+ · CC .+ · Wikimedia Commons$/);
-  assert.equal(await credit.evaluate((e) => e.tagName), 'BUTTON');
+  assert.equal(await credit.evaluate((e) => e.tagName), 'SPAN', 'a line of text holding buttons, never a button in a button');
+  assert.equal(await credit.locator('button').count(), 3, 'photographer, licence, Commons');
+  assert.equal(await credit.locator('button').nth(1).textContent().then((t) => /^CC /.test(t)), true);
   await card.press('Escape');
+});
+
+test('the licence name opens the licence text and the rest of the line opens the photo\'s page', { skip }, async () => {
+  await frame().locator('.bm .cand[aria-label^="Koh Samui"]').press('Enter');
+  const card = frame().locator('.bm-card');
+  const buttons = card.locator('.pc-credit button');
+  await buttons.nth(2).waitFor();
+  const before = await page.evaluate(() => window.__links.length);
+  await buttons.nth(1).click();
+  await buttons.nth(2).click();
+  await buttons.nth(0).click();
+  const opened = (await page.evaluate(() => window.__links)).slice(before);
+  assert.match(opened[0], /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, 'the licence');
+  assert.match(opened[1], /^https:\/\/commons\.wikimedia\.org\//, '"Wikimedia Commons" opens the photo\'s page');
+  assert.equal(opened[2], opened[1], 'so does the photographer');
+  await card.press('Escape');
+});
+
+// photo.js on its own, with a stand-in for the server: the licence table, and what is sent for a place
+const photoModule = async (calls) => {
+  const stub = { name: 'stub', setup(b) {
+    b.onResolve({ filter: /^lucide$/ }, () => ({ path: 'lucide', namespace: 'stub' }));
+    b.onResolve({ filter: /core\.js$/ }, () => ({ path: 'core', namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: a.path === 'lucide' ? 'export const MapPin = {};' : 'export const app = new Proxy({}, { get: (_, k) => globalThis.__app[k] });', loader: 'js' }));
+  } };
+  const out = (await build({ entryPoints: [new URL('../ui/photo.js', import.meta.url).pathname], bundle: true, format: 'esm', platform: 'neutral', write: false, plugins: [stub] })).outputFiles[0].text;
+  globalThis.__app = { callServerTool: async ({ arguments: a }) => { calls.push(a.places); return { structuredContent: { photos: a.places.map(() => null) } }; }, openLink() {} };
+  return import(`data:text/javascript;base64,${Buffer.from(out).toString('base64')}`);
+};
+
+test('licenceUrl: the short name to the Creative Commons page, nothing else', async () => {
+  const { licenceUrl } = await photoModule([]);
+  const table = { 'CC BY-SA 3.0': 'https://creativecommons.org/licenses/by-sa/3.0/', 'CC BY 2.0 at': 'https://creativecommons.org/licenses/by/2.0/at/',
+    'CC BY-SA 3.0 igo': 'https://creativecommons.org/licenses/by-sa/3.0/igo/', 'CC BY 2.1 jp': 'https://creativecommons.org/licenses/by/2.1/jp/', 'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
+    CC0: 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC0 1.0': 'https://creativecommons.org/publicdomain/zero/1.0/', 'CC-0': 'https://creativecommons.org/publicdomain/zero/1.0/',
+    'Public domain': null, 'GFDL': null, '': null, 'CC BY 2.0 ../evil': null, 'CC BY-SA 3.0 https://evil.test': null };
+  for (const [lic, url] of Object.entries(table)) assert.equal(licenceUrl(lic), url, lic);
+  assert.equal(licenceUrl(undefined), null);
+});
+
+test('the kind of place is sent, and two askers of one place with different kinds make one request', async () => {
+  const calls = [], { wantPhoto } = await photoModule(calls);
+  const got = [];
+  wantPhoto({ name: 'Kind Town', lat: 1, lon: 2, kind: 'stop' }, (p) => got.push(p));
+  wantPhoto({ name: 'Kind Town', lat: 1, lon: 2, kind: 'todo' }, (p) => got.push(p));
+  wantPhoto({ name: 'Other Town', lat: 3, lon: 4, kind: 'bogus' }, (p) => got.push(p));
+  wantPhoto({ name: 'Third Town', kind: 'place' }, (p) => got.push(p));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(calls.length, 1, 'one call');
+  assert.deepEqual(calls[0].map((q) => [q.name, q.kind]), [['Kind Town', 'stop'], ['Other Town', undefined], ['Third Town', 'place']]);
+  assert.equal(got.length, 4, 'every asker is answered');
 });

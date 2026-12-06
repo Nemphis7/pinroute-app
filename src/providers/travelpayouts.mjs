@@ -105,6 +105,12 @@ export async function flightLink(args, ctx = {}) {
   return url;
 }
 
+// Which brand a link is for, from its host (for the per-brand count on the stats page); anything else is 'other'
+const BRANDS = [['trip.com', 'Trip.com'], ['getyourguide', 'GetYourGuide'], ['klook', 'Klook'], ['airalo', 'Airalo'], ['saily', 'Saily'], ['viator', 'Viator'], ['agoda', 'Agoda'], ['expedia', 'Expedia'], ['hotels.com', 'Hotels.com'], ['tripadvisor', 'Tripadvisor'], ['kiwi.com', 'Kiwi.com'], ['12go', '12Go'], ['booking.com', 'Booking.com']];
+export function brandOf(url) {
+  let h = ''; try { h = new URL(url).hostname.toLowerCase(); } catch { /* not a link */ }
+  return BRANDS.find(([k]) => h.includes(k))?.[1] || 'other';
+}
 const made = new Map();                        // step and brand link → partner link, the last 2000
 // The step of the journey a link belongs to rides along as its label (sub_id), so Travelpayouts' reports show which
 // step earns. It says what kind of link it is and nothing about the traveller.
@@ -156,7 +162,7 @@ export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch,
     }
     while (made.size > 2000) made.delete(made.keys().next().value);
   }
-  if (todo.length && onResult) { try { const ok = todo.filter((u) => made.has(key(u))).length; onResult(label, ok, todo.length - ok); } catch { /* reporting never breaks a link */ } }
+  if (todo.length && onResult) { try { const ok = todo.filter((u) => made.has(key(u))).length; const brands = {}; for (const u of todo) { const b = (brands[brandOf(u)] ||= { ok: 0, missed: 0 }); b[made.has(key(u)) ? 'ok' : 'missed'] += 1; } onResult(label, ok, todo.length - ok, brands); } catch { /* reporting never breaks a link */ } }
   return urls.map((u) => (u ? made.get(key(u)) || (fallback === 'plain' ? u : withMarker(u, env)) : u));
 }
 export const _forget = () => { made.clear(); warned.clear(); };      // for tests

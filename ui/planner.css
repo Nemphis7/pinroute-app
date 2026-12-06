@@ -946,6 +946,8 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 @keyframes cap-rise { from { opacity: 0; transform: translateY(12px) scale(0.96); } }
 .cap-art { flex: none; width: 52px; height: 52px; border-radius: var(--r-2); overflow: hidden; }
 .cap-t { display: grid; min-width: 0; }
+.cap-credit:empty { display: none; }
+.cap-credit .pc-credit { display: block; }
 .cap-t b { font-size: 16px; line-height: 22px; font-weight: var(--semibold); }
 /* The compass sits with the map buttons, top right, so it never covers the first stop */
 .stage-rose { width: 36px; height: 36px; align-self: center; opacity: 0.85; pointer-events: none; }
@@ -1264,7 +1266,8 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm .cand:hover .ring, .bm .cand:focus-visible .ring { stroke: var(--sun); }
 .bm .cand .ph { pointer-events: none; }
 .pc-credit { margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; line-height: 15px; color: var(--ink-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.pc-credit.link { cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink-3) 40%, transparent); text-underline-offset: 2px; }
+.pc-credit .link { font: inherit; color: inherit; cursor: pointer; text-decoration-color: color-mix(in srgb, var(--ink-3) 40%, transparent); }
+.pc-credit .link:active, .pic-by .link:active, .pic-credit .link:active { opacity: .6; }
 .bm .cand .plus { stroke: var(--sun-edge); stroke-width: 1.6; stroke-linecap: round; }
 .bm .cand.from-claude .plus { stroke: #8a5cf5; }
 .bm .cand:hover .dot, .bm .cand:focus-visible .dot { r: 9; fill: var(--sun); }
@@ -2023,14 +2026,15 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pic-s .pic-none .i { width: 16px; height: 16px; }
 .pic-credit { position: absolute; left: 6px; bottom: 6px; z-index: 1; max-width: calc(100% - 12px); margin: 0; padding: 2px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 10px; line-height: 14px; color: #fff; background: rgb(0 0 0 / .5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 /* a finger-sized target around the small line: a clear border, with the dark pill only behind the words */
-.pic-credit.link { cursor: pointer; left: -4px; bottom: -4px; max-width: 100%; border: 10px solid transparent; border-top-width: 16px; background-clip: padding-box; border-radius: 16px; }
-.pic-credit.link:hover, .pic-credit.link:focus-visible { background: rgb(0 0 0 / .7); }
+.pic-credit .link { font: inherit; color: inherit; cursor: pointer; }
+.pic-credit.tap { cursor: pointer; left: -4px; bottom: -4px; max-width: 100%; border: 10px solid transparent; border-top-width: 16px; background-clip: padding-box; border-radius: 16px; }
+.pic-credit:hover, .pic-credit:focus-within { background: rgb(0 0 0 / .7); }
 .pic-credits-box:empty, .sh-credit:empty { display: none; }
 .pic-credits { color: var(--ink-3); padding: var(--s-1) var(--s-2); }
 .pic-credits summary { cursor: pointer; width: fit-content; }
 .pic-credits ul { margin: var(--s-1) 0 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .pic-by { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; display: inline; text-align: left; }
-.pic-by.link { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.pic-by .link { font: inherit; color: inherit; cursor: pointer; }
 .sh-credit { padding: 2px var(--s-2) 0; }
 .sh-art .pic { position: absolute; inset: 0; }
 .poster > .pic { position: absolute; inset: 0; }

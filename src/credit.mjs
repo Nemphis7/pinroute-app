@@ -20,3 +20,7 @@ export function cleanCredit(raw) {
   if (lead && !BOILER.test(lead[1])) return name(lead[1].trim());
   return 'Wikimedia Commons';
 }
+
+// CC BY and CC BY-SA need the author named; public domain and CC0 do not. A photo whose author is unclear is never shown.
+export const needsAuthor = (lic) => !/^(cc0|public domain|pd[- ])/i.test(String(lic || '').trim());
+export const creditOk = ({ by, lic } = {}) => !(needsAuthor(lic) && (!String(by || '').trim() || by === 'Wikimedia Commons'));
