@@ -217,7 +217,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       place: z.string().min(1).max(80).optional().describe('A stop\'s place, as the trip names it, for choices that apply there only'),
       same_as_trip: z.boolean().optional().describe('With place: drop that place\'s own choices'),
     },
-    annotations: { title: 'Set what matters in a hotel', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Set what matters in a hotel', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, price, wants, place, same_as_trip }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -277,7 +277,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
 
   server.registerTool('save_stay_options', {
     title: 'Save hotel options for a stop',
-    description: 'Saves one to five hotels or other places to stay for one stop of a trip, identified by stay_key from the trip\'s stays, so the traveller can compare them in the planner as cards and pick one there: each with its name, a Booking.com link to that place, and what is known of its stars, review score, price for the stay and meals. Use it after searching a hotel connector for the stop\'s dates, best fit first. New options replace the ones saved before for that stop. It does not choose one; the traveller does, or choose_stay saves the one they name.'+commission,
+    description: 'Saves one to five hotels or other places to stay for one stop of a trip, identified by stay_key from the trip\'s stays, so the traveller can compare them in the planner as cards and pick one there: each with its name, a Booking.com link to that place, and what is known of its stars, review score, price for the stay and meals. Use it once hotels for the stop\'s dates have been found, listed best fit first. New options replace the ones saved before for that stop. It does not choose one; the traveller does, or choose_stay saves the one they name.'+commission,
     inputSchema: {
       trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"'),
@@ -293,7 +293,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         note: z.string().max(160).optional().describe('Why it fits: area, pool, free cancellation'),
       })).min(1).max(5).describe('One to five places to stay, best fit first; they replace the options saved before for this stop'),
     },
-    annotations: { title: 'Save hotel options for a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Save hotel options for a stop', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stay_key, options }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
