@@ -8,7 +8,12 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "client": { "mode": "dcr" }
+            "client": {
+              "mode": "dcr"
+            },
+            "authorizationUrl": "https://gotaplan.app/authorize",
+            "tokenUrl": "https://gotaplan.app/token",
+            "registrationUrl": "https://gotaplan.app/register"
           }
         }
       }

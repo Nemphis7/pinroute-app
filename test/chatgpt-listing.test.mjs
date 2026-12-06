@@ -33,5 +33,5 @@ test('its test cases name tools the server really has, and it points at the one 
   assert.equal(servers.length, 1);
   assert.deepEqual([servers[0].type, servers[0].url], ['streamable-http', 'https://gotaplan.app/mcp']);
   // OpenAI's upload refuses a package that does not say how the server signs people in: ours registers clients by itself (DCR)
-  assert.deepEqual(servers[0].extensions['com.openai'].auth, { type: 'oauth', client: { mode: 'dcr' } });
+  assert.deepEqual(servers[0].extensions['com.openai'].auth, { type: 'oauth', client: { mode: 'dcr' }, authorizationUrl: 'https://gotaplan.app/authorize', tokenUrl: 'https://gotaplan.app/token', registrationUrl: 'https://gotaplan.app/register' });
 });
