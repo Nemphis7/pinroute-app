@@ -109,3 +109,68 @@ test('choose_route drops a pick that lands on another pair too', async () => {
   assert.ok(!r.isError, text(r));
   assert.ok(!r.structuredContent.legs.find((l) => l.fromName === 'Pollença').chosen);
 });
+
+// A tour saved for a day of its stay keeps that day of the stay when the dates move
+const outing = (v, name) => v.outings.find((a) => a.name === name);
+test('a tour keeps its day of the stay when the whole trip moves: the 1st day stays the 1st, the 3rd the 3rd', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 4 }]);
+  const arrive = addDays(START, 2);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Night market', date: arrive });
+  await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Cooking class', date: addDays(arrive, 2), time: '10:00' });
+  const r = await call('update_trip', { trip_id: t.trip.id, start: addDays(START, 10) });
+  const v = r.structuredContent, now = addDays(arrive, 10);
+  assert.deepEqual(outing(v, 'Night market').moved, { arrive: now, depart: addDays(now, 4), to: now });
+  assert.equal(outing(v, 'Cooking class').moved.to, addDays(now, 2));
+  assert.match(text(r), new RegExp(`Cooking class in Chiang Mai \\(saved for ${addDays(arrive, 2)}; the stay is now ${now} to ${addDays(now, 4)}, and ${addDays(now, 2)} is the same day of the stay: save_activity`));
+  const moved = (await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Cooking class', date: addDays(now, 2) })).structuredContent;
+  assert.equal(outing(moved, 'Cooking class').moved, null);
+  assert.equal(outing(moved, 'Cooking class').time, '10:00', 'its time stays');
+});
+
+test('a stay cut too short for the tour\'s day offers its last whole day, and says it is the nearest', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 4 }]);
+  const arrive = addDays(START, 2);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Doi Suthep', date: addDays(arrive, 3) });
+  const r = await call('set_nights', { trip_id: t.trip.id, stop: 1, nights: 2 });
+  assert.equal(outing(r.structuredContent, 'Doi Suthep').moved.to, addDays(arrive, 1));
+  assert.match(text(r), new RegExp(`${addDays(arrive, 1)} is the nearest day in it`));
+});
+
+test('at a place visited twice, a moved tour follows the visit it was saved for', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }, { place: 'Bangkok', nights: 2 }]);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Bangkok', name: 'River dinner', date: addDays(START, 5) });
+  const v = (await call('update_trip', { trip_id: t.trip.id, start: addDays(START, 7) })).structuredContent;
+  assert.deepEqual(outing(v, 'River dinner').moved, { arrive: addDays(START, 11), depart: addDays(START, 13), to: addDays(START, 12) });
+});
+
+test('a tour saved before days of the stay were kept moves to the nearest whole day, as before', async () => {
+  const { newDay } = await import('../src/budget.mjs');
+  assert.equal(newDay({ date: '2027-03-01' }, { arrive: '2027-03-10', depart: '2027-03-13' }), '2027-03-11');
+  assert.equal(newDay({ date: '2027-03-20' }, { arrive: '2027-03-10', depart: '2027-03-13' }), '2027-03-12');
+  assert.equal(newDay({ date: '2027-03-01' }, { arrive: '2027-03-10', depart: '2027-03-11' }), '2027-03-10');
+});
+
+test('marking a tour booked without a day keeps its day of the stay, also after the dates moved it out', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 4 }]);
+  const id = t.trip.id, arrive = addDays(START, 2);
+  await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Elephant park' });                       // no day yet
+  await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Elephant park', date: addDays(arrive, 3) });
+  await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Elephant park', booked: true });
+  await call('update_trip', { trip_id: id, start: addDays(START, 10) });
+  const v = (await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Elephant park', note: 'Pick-up at the hotel' })).structuredContent;
+  assert.equal(outing(v, 'Elephant park').moved.to, addDays(arrive, 13), 'still the 4th day');
+});
+
+test('a visit that left the route: the tour goes to the stay nearest its old day', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 2 }, { place: 'Bangkok', nights: 2 }]);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Bangkok', name: 'River dinner', date: addDays(START, 5) });
+  const v = (await call('update_trip', { trip_id: t.trip.id, start: addDays(START, 10), stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Chiang Mai', nights: 3 }] })).structuredContent;
+  assert.deepEqual(outing(v, 'River dinner').moved, { arrive: addDays(START, 10), depart: addDays(START, 13), to: addDays(START, 11) });
+});
+
+test('a day at a stop with no nights is saved without a day of the stay', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 0 }, { place: 'Phuket', nights: 2 }]);
+  const v = (await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Old town walk', date: addDays(START, 2) })).structuredContent;
+  assert.equal(outing(v, 'Old town walk').nth, undefined);
+  assert.equal(outing(v, 'Old town walk').moved, null);
+});

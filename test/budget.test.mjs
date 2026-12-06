@@ -88,8 +88,8 @@ test('an activity left on a day outside its stay after the dates move asks for a
   await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day', date: day, booked: true });
   let r = await call('set_nights', { trip_id: id, stop: 0, nights: 3 });   // two more nights in Bangkok: Khao Lak from START+4
   let a = r.structuredContent.outings.find((x) => x.name === 'Similan Islands snorkel day');
-  assert.deepEqual(a.moved, { arrive: addDays(START, 4), depart: addDays(START, 6) });
-  assert.match(r.content[0].text, new RegExp(`Similan Islands snorkel day in Khao Lak \\(saved for ${day}, marked booked; the stay is now ${addDays(START, 4)} to ${addDays(START, 6)}\\)`));
+  assert.deepEqual(a.moved, { arrive: addDays(START, 4), depart: addDays(START, 6), to: addDays(START, 5) });   // the 2nd day of the stay, as before
+  assert.match(r.content[0].text, new RegExp(`Similan Islands snorkel day in Khao Lak \\(saved for ${day}, marked booked; the stay is now ${addDays(START, 4)} to ${addDays(START, 6)}, and ${addDays(START, 5)} is the same day of the stay: save_activity with that date moves it\\)`));
   assert.match(r.content[0].text, /airline, hotel or activity provider/);
   assert.ok(!tripEvents({ ...THAILAND_TRIP, id: 'trp_y', stops: THAILAND_TRIP.stops.map((x, i) => (i ? x : { ...x, nights: 3 })), activities: { k: { place: 'Khao Lak', name: 'Similan Islands snorkel day', date: day } } })
     .events.some((e) => e.summary.includes('Similan')), 'the calendar leaves out a day outside the stay');

@@ -16,7 +16,24 @@ export const activityKey = (place, name) => `${place}|${String(name).trim().toLo
 
 // The activities saved for the stops on the route now (one for a place no longer on it stays saved, out of sight).
 // One dated for a day that is no longer during its stay, because the trip's dates or nights moved, carries `moved`:
-// the stay's new dates, so the planner and Claude can ask for a new day (the calendar leaves it out until then).
+// the stay's new dates and `to`, the day to move it to, so the planner and Claude can offer it in one tap (the
+// calendar leaves it out until then). A place visited twice: the visit it was saved for, else the one nearest the old day.
+const dayNo = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 864e5);
+const plusDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+// Which day of its stay an activity is on, counted from the day of arriving (0), and which visit of the place (0 the
+// first); kept with the activity, so both are still known after the dates moved. `at`: the place's stays, in route order
+export function dayOfStay(at, date) {
+  const visit = at.findIndex((r) => r.arrive <= date && date <= r.depart);
+  return visit < 0 ? null : { nth: dayNo(date) - dayNo(at[visit].arrive), visit };
+}
+// The day to move it to: the same day of the stay as before (the 3rd day stays the 3rd day). Without one saved, or in
+// a stay now too short for it: the nearest whole day (not the day of arriving or leaving when the stay has two nights or more)
+export function newDay(a, stay) {
+  const { arrive, depart } = stay, n = dayNo(depart) - dayNo(arrive);
+  if (Number.isInteger(a.nth) && a.nth >= 0 && a.nth <= n) return plusDays(arrive, a.nth);
+  const lo = n >= 2 ? plusDays(arrive, 1) : arrive, hi = n >= 2 ? plusDays(depart, -1) : depart;
+  return Number.isInteger(a.nth) ? hi : a.date < lo ? lo : a.date > hi ? hi : a.date;
+}
 export function outings(trip) {
   const rows = schedule(trip);
   const places = new Set(rows.map((s) => s.place));
@@ -24,7 +41,9 @@ export function outings(trip) {
     if (!a.date) return null;
     const at = rows.filter((s) => s.place === a.place && s.nights > 0);
     if (!at.length || at.some((s) => s.arrive <= a.date && a.date <= s.depart)) return null;
-    return { arrive: at[0].arrive, depart: at[0].depart };
+    const far = (s) => (a.date < s.arrive ? dayNo(s.arrive) - dayNo(a.date) : dayNo(a.date) - dayNo(s.depart));
+    const stay = (Number.isInteger(a.visit) && at[a.visit]) || at.reduce((best, s) => (far(s) < far(best) ? s : best));
+    return { arrive: stay.arrive, depart: stay.depart, to: newDay(a, stay) };
   };
   return Object.entries(trip.activities || {})
     .filter(([, a]) => places.has(a.place))
@@ -132,6 +151,10 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       price: price ?? was.price ?? null, currency: currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
       booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
+    // the day of the stay it is on, counted from its day while that is in a stay (so a tour saved before days of the
+    // stay were kept gets one on its next save); once the dates moved it out, what was saved with it
+    const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
+    if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
     return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
   }));

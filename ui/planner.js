@@ -503,14 +503,8 @@ function changes() {
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
-// A tour's new day: the same date when it falls in the stay, else the nearest whole day there (not the day of
-// arriving or leaving when the stay has two nights or more)
-function newDayFor(a) {
-  const { arrive, depart } = a.moved, n = days(arrive, depart);
-  const lo = n >= 2 ? addDay(arrive, 1) : arrive, hi = n >= 2 ? addDay(depart, -1) : depart;
-  return a.date < lo ? lo : a.date > hi ? hi : a.date;
-}
-const addDay = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+// A tour's new day comes with it (`moved.to`): the same day of its stay as before, else the nearest whole day there
+const newDayFor = (a) => a.moved.to;
 // The same hotel on the new dates: not booked, and without the old price (the nights changed)
 const keepStay = (st) => {
   const o = st.stale;
