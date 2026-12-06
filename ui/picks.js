@@ -58,13 +58,16 @@ export function picksSection(x) {
   const inLeg = V.legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = V.legs.find((l) => l.after === x.index);
   const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
   const und = !!V.trip.undated;
-  const days = kept.length || fixed.length ? planDays(x, picks, { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
-    arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
-  const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
-  const plan = days ? daysBlock(x, days, kept) : kept.length && !x.nights ? keptList(x, kept) : null;
-  // Places to eat are offered once the things to do are decided (or kept), so the food fits the days
+  // What is not decided yet sits in the days as a suggestion, so a stop has a plan from the first answer; keeping or
+  // skipping (on the cards above, or here) settles it. Only kept ones go to the calendar and to Claude as the plan.
+  // Places to eat join once the things to do are decided (or kept), so the food still fits the days, as on the cards.
   const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
   const eatReady = !!picks.length && (kept.some(things) || !queue.some((it) => it.type === 'tour' || things(it.p)));
+  const open = picks.filter((p) => !p.status && p.kind !== 'stay' && (things(p) || eatReady));
+  const days = kept.length || fixed.length || open.length ? planDays(x, picks.map((p) => (open.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
+    arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
+  const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
+  const plan = days ? daysBlock(x, days, kept, open) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
   return [
     undated.length ? ticketsBlock(x, undated) : null,
@@ -325,11 +328,15 @@ function doneBlock(x, kept, skipped) {
 }
 
 // ---- the plan: one card per day, the parts of the day down it
-function daysBlock(x, days, kept) {
-  const placed = days.reduce((a, d) => a + SLOTS.reduce((b, s) => b + d.slots[s].length, 0), 0);
+function daysBlock(x, days, kept, open = []) {
+  const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
+  const placed = items.filter((p) => !p.suggested).length;
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
-      h('span', { class: 'small', text: `${days.length} days · ${placed} plan${placed === 1 ? '' : 's'} · tap one to move it` })),
+      h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')} · tap one to move it` })),
+    open.length ? h('div', { class: 'acts suggest-acts' },
+      h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
+      h('span', { class: 'small', text: 'A first plan from what was found. Keep or skip each one on the cards, or tap one here.' })) : null,
     h('ol', { class: 'days' }, days.map((d, i) => h('li', { class: 'pday', style: `animation-delay:${i * 60}ms` },
       dayNo(d.date) ? h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: 'Day' }), h('b', { text: String(dayNo(d.date)) }))
         : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
@@ -362,27 +369,29 @@ function planItem(x, p, days, at) {
   const kind = KIND[p.kind] ? p.kind : 'other';
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
-  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}` },
+  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}` },
     h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(p, x.place); C.render(); } },
       h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind])),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [KIND[kind], p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'kind', text: [KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') })),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
       at ? h('div', { class: 'chips' }, days.map((d, i) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
-        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot) }, dayNo(d.date) ? day(d.date) : `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
+        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
-        onclick: () => move(x, p, at, s) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
+        onclick: () => move(x, p, at, s, p.suggested) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },
+        p.suggested ? h('button', { onclick: () => { editing = null; choose(x, [{ name: p.name, status: 'keep' }], `the traveller kept ${p.name} in ${x.place}.`); } }, icon(Check), 'Keep') : null,
         p.book_url || p.source_url ? h('button', { class: 'ghost', onclick: () => app.openLink({ kind: 'tour', url: p.book_url || p.source_url }) }, icon(ExternalLink), p.book_url ? 'Book' : 'Source') : null,
         p.pinned ? h('button', { class: 'ghost', onclick: () => { editing = null; choose(x, [{ name: p.name, date: null, slot: null }]); } }, icon(CalendarDays), 'Let Got a Plan place it') : null,
         h('button', { class: 'ghost danger', onclick: () => { editing = null; choose(x, [{ name: p.name, status: 'skip' }], `the traveller took ${p.name} out of their plan for ${x.place}.`); } }, icon(Trash2), 'Remove'))) : null);
 }
 
-function move(x, p, date, slot) {
+// Putting a suggestion on a day keeps it
+function move(x, p, date, slot, keep = false) {
   editing = null;
-  choose(x, [{ name: p.name, date, slot }], `the traveller planned ${p.name} for ${day(date)}, ${SLOT[slot].toLowerCase()}, in ${x.place}.`);
+  choose(x, [{ name: p.name, ...(keep && { status: 'keep' }), date, slot }], `the traveller planned ${p.name} for ${day(date)}, ${SLOT[slot].toLowerCase()}, in ${x.place}.`);
 }
 
 // A stop with no nights: what was kept, as a list

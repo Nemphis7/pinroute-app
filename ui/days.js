@@ -71,7 +71,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     if (!d) continue;
     const slot = slotAt(a.time) || d.open.find((s) => s !== 'evening') || d.open[0] || 'morning';
     // A kept day trip that is this booked outing is one plan, the ticket's: the day is its day
-    const same = kept.filter((p) => !p.date && isDayTrip(p) && sameOuting(p, a, stop.place));
+    const same = kept.filter((p) => !p.date && !p.suggested && isDayTrip(p) && sameOuting(p, a, stop.place));
     same.forEach((p) => covered.add(p.name));
     d.slots[slot].push({ ...a, kind: 'ticket', fixed: true, pinned: true, slot, ...(same.length ? { covers: same.map((p) => p.name) } : {}) });
     if (same.length) d.open = d.open.filter((s) => s === slot || (s === 'evening'));

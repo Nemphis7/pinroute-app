@@ -1603,6 +1603,10 @@ button.round.undo svg.i { width: 18px; height: 18px; stroke-width: 2; }
 .slot-items { display: grid; gap: var(--s-2); min-width: 0; }
 .plan-item { border-radius: 12px; background: color-mix(in srgb, var(--k) 7%, var(--paper)); border: 1px solid color-mix(in srgb, var(--k) 22%, var(--line)); min-width: 0; }
 .plan-item.open { box-shadow: var(--sh-2); }
+/* not decided yet: a suggestion in the days, lighter and dashed until it is kept */
+.plan-item.suggested { border-style: dashed; background: color-mix(in srgb, var(--k) 3%, var(--paper)); }
+.plan-item.suggested .pname { color: var(--ink-2, var(--ink)); }
+.suggest-acts { margin: 0 0 var(--s-3); align-items: center; }
 .pi-main { width: 100%; display: flex; align-items: center; gap: var(--s-2); text-align: left; border: 0; background: transparent; padding: 6px 10px 6px 6px; min-height: 44px; border-radius: inherit; }
 .pi-main:hover { background: color-mix(in srgb, var(--k) 8%, transparent); }
 .pi-main .kind-ic { width: 30px; height: 30px; border-radius: 9px; }

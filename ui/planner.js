@@ -87,7 +87,7 @@ function focusPick(p, place) {
 function stagePlaces() {
   const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
   if (!x) { focused = null; return {}; }
-  const places = (V.picks?.[x.place] || []).filter((p) => p.status === 'keep' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, lonlat: [p.lon, p.lat] }));
+  const places = (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, lonlat: [p.lon, p.lat] }));
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused };
 }

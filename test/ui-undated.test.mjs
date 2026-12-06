@@ -90,3 +90,36 @@ test('a place and no dates: days first, numbered days, then Add dates', { skip }
   assert.equal(v.trip.start, addDays(START, 60));
   await p.close();
 });
+
+test('sights fill the days as suggestions before anything is kept, and one tap keeps them', { skip }, async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, min_nights: 2, max_nights: 2, focus: [{ country: 'Portugal', area: 'Lisbon', airports: ['LIS'] }] });
+  const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
+  const names = ['Belém Tower', 'Alfama', 'Miradouro da Graça', 'Time Out Market'];
+  await call('save_local_picks', { place: 'Lisbon', picks: names.map((name, i) => ({ name, kind: ['activity', 'activity', 'view', 'food'][i], why: 'Well known', source_url: 'https://en.wikipedia.org/wiki/Lisbon' })) });
+  for (const phone of [false, true]) {
+    const p = await openHost('open_planner', { trip_id: id }, { phone }), g = p.frameLocator('#planner');
+    await g.getByRole('button', { name: 'Open planner' }).click();
+    if (phone) await g.locator('.row.stop', { hasText: 'Lisbon' }).click();
+    await g.locator('.plan .pday').first().waitFor();
+    assert.equal(await g.locator('.plan .pday').count(), 3);
+    assert.equal(await g.locator('.plan .plan-item.suggested').count(), 3, 'every sight is in a day at once; the place to eat waits for them');
+    assert.match(await g.locator('.plan .block-head').innerText(), /3 suggested/);
+    if (SHOTS) await g.locator('.block.plan').screenshot({ path: `${SHOTS}/${phone ? 'phone' : 'desk'}-suggested.png` });
+    if (phone) {
+      await g.locator('#keep-all').click();
+      await g.locator('.plan .plan-item').first().waitFor();
+      await p.waitForFunction(() => /kept all 3 suggestions/.test(JSON.stringify(window.__context.at(-1) || '')));
+      // with the sights kept, the place to eat joins the days as a suggestion; putting it on a day keeps it
+      await g.locator('.plan .plan-item.suggested', { hasText: 'Time Out Market' }).waitFor();
+      assert.equal(await g.locator('.plan .plan-item.suggested').count(), 1);
+      assert.equal(await g.locator('.plan .plan-item').count(), 4);
+      await g.locator('.plan .plan-item.suggested .pi-main').click();
+      await g.locator('.plan .pi-edit .chip', { hasText: 'Day 2' }).click();
+      await g.locator('.plan .plan-item .pin-dot').waitFor();
+      assert.equal(await g.locator('.plan .plan-item.suggested').count(), 0);
+    }
+    await p.close();
+  }
+  const picks = (await call('get_local_picks', { place: 'Lisbon' })).structuredContent.picks;
+  assert.ok(picks.every((x) => x.status === 'keep'));
+});
