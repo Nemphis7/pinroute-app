@@ -93,6 +93,41 @@ test('points Claude to Got a Plan\'s own sign-in service, which registers client
   assert.equal(r.status, 401);
 });
 
+test('Grok only starts a sign-in when the first answer is 401, so it gets one before any tool call', async () => {
+  const ask = (ua, method, params, token) => fetch(srv.url, { method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'User-Agent': ua, ...(token && { Authorization: `Bearer ${token}` }) },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const GROK = 'grok-connectors-manager/0.1.0';
+  const hello = { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'grok', version: '1' } };
+  const open = { name: 'find_airports', arguments: { query: 'Lisbon' } };
+  const first = await ask(GROK, 'initialize', hello);
+  assert.equal(first.status, 401);
+  assert.match(first.headers.get('www-authenticate'), /resource_metadata=/);
+  assert.equal((await ask(GROK, 'tools/list', {})).status, 401);
+  assert.equal((await ask(GROK, 'tools/call', open)).status, 401);
+  // Once it has signed in, nothing is refused, so its sign-in can't loop
+  const access_token = await jwt('user_ana');
+  assert.equal((await ask(GROK, 'initialize', hello, access_token)).status, 200);
+  assert.equal((await ask(GROK, 'tools/list', {}, access_token)).status, 200);
+  // Everyone else still lists the tools and uses the open ones without a token
+  for (const ua of ['Claude-User', 'openai-mcp/1.0.0']) {
+    assert.equal((await ask(ua, 'initialize', hello)).status, 200);
+    assert.equal((await ask(ua, 'tools/list', {})).status, 200);
+    assert.equal((await ask(ua, 'tools/call', open)).status, 200);
+  }
+});
+
+test('a refused return address is logged as host and path only', async () => {
+  const lines = [], warn = console.warn;
+  console.warn = (...a) => lines.push(a.join(' '));
+  try {
+    const r = await fetch(`${srv.base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_name: 'App', redirect_uris: ['https://u:pw@evil.example/cb?code=secret#x', 'app.x:/cb'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code'], response_types: ['code'] }) });
+    assert.equal(r.status, 400);
+  } finally { console.warn = warn; }
+  assert.deepEqual(lines, ['Sign-in refused for return address: https://evil.example/cb, app.x:/cb']);
+});
+
 test('connecting needs no sign-in screen: /authorize goes straight back to Claude with a code', async () => {
   const client = await register();
   const a = await authorize(client);

@@ -14,7 +14,7 @@ import { loadDotEnv } from './env.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
-import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, SCOPES } from './auth.mjs';
+import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
@@ -95,7 +95,7 @@ export function createApp(env = process.env) {
             return res.status(503).json(rpcError('Got a Plan cannot check sign-ins right now. Try again in a minute.'));
           }
         }
-        if (!owner && needsSignIn(req.body)) return unauthorized(res);
+        if (!owner && (needsSignIn(req.body) || signInFirst(req))) return unauthorized(res);
         const wait = owner ? perAccount(owner) : 0;
         if (wait) return tooMany(res, wait);
       }
