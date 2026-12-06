@@ -123,3 +123,33 @@ test('sights fill the days as suggestions before anything is kept, and one tap k
   const picks = (await call('get_local_picks', { place: 'Lisbon' })).structuredContent.picks;
   assert.ok(picks.every((x) => x.status === 'keep'));
 });
+
+test('a country without dates opens on its must-sees and says how many nights they need', { skip }, async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2 });
+  const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
+  for (const phone of [false, true]) {
+    const p = await openHost('open_planner', { trip_id: id }, { phone, theme: phone ? 'dark' : 'light' }), g = p.frameLocator('#planner');
+    await g.getByRole('button', { name: 'Open planner' }).click();
+    await g.locator('.bl-musts').waitFor();
+    assert.equal(await g.locator('#musts-need').isHidden(), true, 'nothing kept, nothing claimed');
+    await g.locator('#stay-put').waitFor();   // the way out for a traveller who wants just the one place
+    await g.locator('.bl-musts .chip', { hasText: /^Porto$/ }).click();
+    await g.locator('.bl-musts .chip', { hasText: /^Coimbra$/ }).click();
+    assert.match(await g.locator('#musts-need').innerText(), /2 places need about 4 nights as stops\. With 3 nights in Lisbon, that is a trip of about 8 days\./);
+    await shot(p, `${phone ? 'phone-dark' : 'desk-light'}-musts`);
+    if (phone) {
+      await g.locator('#musts-build').click();
+      // the builder saves a moment after the change: wait for it before the page goes
+      for (let i = 0; i < 60; i++) { if ((await call('open_planner', { trip_id: id })).structuredContent.stops.length === 3) break; await new Promise((r) => setTimeout(r, 250)); }
+      // a place kept after the route exists: the nights are the route's, not the first stop's
+      await g.locator('.bl-musts .chip', { hasText: /^Tomar$/ }).click();
+      assert.match(await g.locator('#musts-need').innerText(), /1 place needs about 2 nights as a stop\. With the 7 nights on your route, that is a trip of about 10 days\./);
+    }
+    await p.close();
+  }
+  // the route was saved with the nights the places need, on top of the first stay: the length followed the places
+  const v = (await call('open_planner', { trip_id: id })).structuredContent;
+  assert.deepEqual(v.stops.map((x) => x.place).sort(), ['Coimbra', 'Lisbon', 'Porto']);
+  assert.equal(v.stops.reduce((n, x) => n + x.nights, 0), 7);
+  assert.equal(v.trip.undated, true);
+});

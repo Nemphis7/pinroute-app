@@ -277,14 +277,23 @@ function mustBox() {
     h('p', { class: 'small', text: B.trip.interests?.length ? 'Places that fit what you want come first. Keep the ones you want, then build the route from them.' : 'Keep the places you want, then build the route from them.' }),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Must-sees' },
       shown.map((p) => h('button', { class: 'chip', id: `must-${p.id}`, 'aria-pressed': String(B.musts.has(p.id)), title: p.why, onclick: () => toggleMust(p) }, p.name))),
+    h('p', { class: 'small', id: 'musts-need', 'aria-live': 'polite', hidden: !kept.length, text: kept.length ? needText(kept) : '' }),
     h('div', { class: 'acts' }, h('button', { class: 'primary', id: 'musts-build', disabled: !kept.length, onclick: () => buildFromMusts(kept) },
       icon(MapPinPlus), !kept.length ? 'Keep a place to build from' : B.stops.length - (B.stops.length > 1 && B.stops.at(-1).nights === 0 ? 1 : 0) > 1 ? `Add ${plural(kept.length, 'place')} to my route` : `Build my route from ${plural(kept.length, 'place')}`)));   // a route that has stops keeps them
+}
+// How long the kept places take: said before any route, so the length of the trip follows from what is in it
+function needText(kept) {
+  const need = kept.reduce((n, p) => n + nightsFor(p), 0), have = nightsIn(B.stops), stays = B.stops.filter((x) => x.nights > 0);
+  const said = `${plural(kept.length, 'place')} ${kept.length === 1 ? 'needs' : 'need'} about ${nightsTxt(need)} as ${kept.length === 1 ? 'a stop' : 'stops'}`;
+  if (B.trip.lengthOpen && B.total == null) return `${said}. With ${stays.length === 1 ? `${nightsTxt(have)} in ${stays[0].place}` : `the ${nightsTxt(have)} on your route`}, that is a trip of about ${have + need + 1} days.`;
+  return `${said}. Your trip has ${nightsTxt(have)}, and the stays are fitted into them.`;
 }
 function buildFromMusts(kept) {
   // The trip keeps its length, with flights or without: every stop needs a night of the nights there are, and the places
   // that fit the wishes best come first. A trip with no nights yet has no length to keep.
   const flights = B.total != null, have = nightsIn(B.stops);
-  const hold = flights || have >= (B.stops.length ? 1 : 0) + 1;
+  // A trip started without dates or a length (lengthOpen) has none to keep either: its nights follow from the places kept.
+  const hold = flights || (!B.trip.lengthOpen && have >= (B.stops.length ? 1 : 0) + 1);
   const total = flights ? B.total : hold ? have : null;
   const room = total != null ? mustRoom(B.stops, total) : kept.length;
   const use = [...kept].sort((a, b) => richness(b) - richness(a)).slice(0, room);

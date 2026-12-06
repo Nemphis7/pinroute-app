@@ -9,6 +9,7 @@ function km(a, b) {
   return 2 * 6371 * Math.asin(Math.sqrt(x));
 }
 export const richness = (p) => (p.fit?.length || 0) * 2 + (p.do?.length || 0);
+// The nights a place is worth as a stop: two, three when it fits two or more of the traveller's wishes
 export const nightsFor = (p) => (p.fit?.length >= 2 ? 3 : 2);
 const sum = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
 
