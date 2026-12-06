@@ -65,6 +65,29 @@ test('serves the brand icons: forest-and-gold SVGs and PNG copies', async () => 
   }
 });
 
+test('serves the walkthrough video for the ChatGPT review, kept out of search', async () => {
+  const res = await fetch(`${srv.base}/media/chatgpt-walkthrough.mp4`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'video/mp4');
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+  const bytes = Buffer.from(await res.arrayBuffer());
+  assert.equal(bytes.subarray(4, 8).toString(), 'ftyp');
+  assert.ok(bytes.length > 500_000 && bytes.length < 5_000_000, 'a real video, small enough to load quickly');
+  // Opened by itself it must play: the browser's own player page needs media allowed, and Safari asks in byte ranges
+  assert.match(res.headers.get('content-security-policy'), /media-src 'self'/);
+  assert.doesNotMatch((await fetch(`${srv.base}/help`)).headers.get('content-security-policy'), /media-src/);
+  const url = `${srv.base}/media/chatgpt-walkthrough.mp4`;
+  const part = await fetch(url, { headers: { Range: 'bytes=0-1' } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), `bytes 0-1/${bytes.length}`);
+  assert.equal((await part.arrayBuffer()).byteLength, 2);
+  const tail = await fetch(url, { headers: { Range: 'bytes=-4' } });
+  assert.deepEqual([tail.status, (await tail.arrayBuffer()).byteLength], [206, 4]);
+  const open = await fetch(url, { headers: { Range: 'bytes=100-' } });
+  assert.deepEqual([open.status, (await open.arrayBuffer()).byteLength], [206, bytes.length - 100]);
+  assert.equal((await fetch(url, { headers: { Range: `bytes=${bytes.length}-` } })).status, 416);
+});
+
 test('the pages carry the wordmark and the brand palette', async () => {
   const { text } = await get('/help');
   assert.match(text, /got <b>a<\/b> plan/);

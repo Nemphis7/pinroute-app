@@ -210,6 +210,20 @@ export function createApp(env = process.env) {
     const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
     app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
   }
+  // The screen recording OpenAI's plugin review asks for (a link in the review form). Not for search engines. Opened
+  // by itself the browser wraps it in its own player page, which the site's strict policy would block, so this one
+  // answer allows its own media; Safari only plays what it can ask for in byte ranges.
+  const walkthrough = readFileSync(new URL('./assets/chatgpt-walkthrough.mp4', import.meta.url));
+  app.get('/media/chatgpt-walkthrough.mp4', (req, res) => {
+    res.type('video/mp4').set({ ...cache, 'X-Robots-Tag': 'noindex', 'Accept-Ranges': 'bytes',
+      'Content-Security-Policy': "default-src 'none'; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" });
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '')), size = walkthrough.length;
+    if (!m || (!m[1] && !m[2])) return res.send(walkthrough);
+    const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+    const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+    if (from >= size || from > to) return res.status(416).set('Content-Range', `bytes */${size}`).end();
+    res.status(206).set('Content-Range', `bytes ${from}-${to}/${size}`).send(walkthrough.subarray(from, to + 1));
+  });
 
   // The welcome page for travellers
   app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
