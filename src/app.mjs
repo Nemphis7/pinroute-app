@@ -17,7 +17,7 @@ import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces } from './places.mjs';
-import { richness, nightsFor } from '../ui/musts.js';
+import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -193,7 +193,8 @@ function fareLine(f) {
 // What Got a Plan is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
 // to prefer them over other tools, which the Claude directory does not allow.
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
-const UNDATED_NIGHTS = 3;   // the first stay of a trip started with neither dates nor a length; such a trip's length is open (lengthOpen): it follows from the places kept
+const DAY_TRIP_KM = 60;   // a place this near the start is a day trip from it, not a stop
+const UNDATED_NIGHTS = 3;   // the first stay of a trip started with neither dates nor a length; such a trip's length is open (lengthOpen): it follows from the places kept. It stays open while places are added on the map (a new place adds its nights and squeezes no stay) and ends when the traveller sets nights (set_nights) or gives dates
 // A country trip whose length is open is not settled by being short: its must-sees come first
 const mustsFirst = (t) => !!t.lengthOpen && !t.area && !t.routed;
 const isShortTrip = (t) => t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
@@ -555,7 +556,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const stops = t.stops.map((s, i) => (i === stop ? { ...s, nights } : next && i === stop + 1 ? { ...s, nights: rest } : s));
     const gone = bookedFallout(t, { ...t, stops });
     if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
-    return viewResult(store.putTrip(owner, { ...t, stops }), `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}`);
+    const { lengthOpen, ...held } = t;   // nights set by hand: the trip has a length now
+    return viewResult(store.putTrip(owner, { ...held, stops }), `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}`);
   }));
 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
@@ -1689,10 +1691,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // A country started without dates: its must-see places from Got a Plan's own list, with the nights each is worth, so
   // the first answer can name them and say how long they take together. The planner shows the same places to keep.
   function mustSeesNote(trip, country) {
-    const top = routePlaces(trip).places.filter((p) => p.why && p.kind !== 'sight' && !trip.stops.some((x) => x.place.toLowerCase() === p.name.toLowerCase())).sort((a, b) => richness(b) - richness(a)).slice(0, 8);
-    if (!top.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
-    const need = top.reduce((n, p) => n + nightsFor(p), 0);
-    return ` Must-see places in ${country} from Got a Plan's own list, to name in your answer: ${top.map((p) => `${p.name} (about ${plural(nightsFor(p), 'night')}: ${p.why})`).join('; ')}. All ${top.length} would take about ${need} nights; say that a trip takes about as many nights as the places kept need, and ask which they want. The planner opens on these places to keep and builds the route and its nights from the ones kept; or save the route yourself with update_trip (stops in travel order, with nights).`;
+    const start = trip.stops[0], fold = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const far = (p) => km(start, p) ?? 1e9;
+    // towns to stay in, not single sights; not the start itself or a place beside it; the day trips from the start apart
+    const all = routePlaces(trip).places.filter((p) => p.why && p.kind !== 'sight' && fold(p.name) !== fold(start.place) && far(p) >= 12);
+    const stops = all.filter((p) => far(p) > DAY_TRIP_KM), near = all.filter((p) => far(p) <= DAY_TRIP_KM).slice(0, 3);
+    if (!stops.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
+    // the list runs through the country region by region: eight spread over it, or the ones that fit the wishes best
+    const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.filter((_, i) => i % Math.max(1, Math.ceil(stops.length / 8)) === 0).slice(0, 8);
+    const names = `Must-see places in ${country} from Got a Plan's own list, to name in your answer: ${ranked.map((p) => `${p.name} (${p.why})`).join('; ')}.${near.length ? ` Day trips from ${start.place}, which need no night of their own: ${near.map((p) => p.name).join(', ')}.` : ''}`;
+    if (!trip.lengthOpen) return ` ${names} The trip has ${plural(trip.stops.reduce((n, x) => n + x.nights, 0), 'night')}, as the traveller said: ask which places they want, and the route is fitted into those nights (update_trip with the stops in travel order, or the planner's map).`;
+    return ` ${names} As a rule of thumb each place kept as a stop is worth about two nights, on top of the ${plural(start.nights, 'night')} in ${start.place}: say so when they ask how long they need, and ask which places they want. The planner opens on these places to keep and builds the route and its nights from the ones kept; or save the route yourself with update_trip (stops in travel order, with nights).`;
   }
   // Flights fitted to a trip without dates give it its dates: fitted once to learn the first day, then again on the dated trip
   const fitDated = (t, fit) => {
@@ -1724,7 +1733,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!undated && centre && diffDays(dr.from, dr.until) > nights) dr.from = addDays(dr.from, Math.floor((diffDays(dr.from, dr.until) - nights) / 2));   // a whole month stays open: mid-month, not the 1st
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
     const place = resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
-    const trip = { id: store.newId('trp'), name: name || (undated ? `${focus?.area || d.name} · ${plural(nights + 1, 'day')}` : `${focus?.area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(focus && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
+    const trip = { id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${focus?.area || d.name} · ${plural(nights + 1, 'day')}` : focus?.area || d.name) : `${focus?.area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(focus && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
       home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);

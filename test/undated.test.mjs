@@ -162,9 +162,12 @@ test('a country with no dates and no length: must-sees with their nights in the 
   assert.equal(v.trip.lengthOpen, true);
   assert.equal(v.trip.routed, false, 'short, but not settled: the must-sees come first');
   assert.match(r.content[0].text, /Must-see places in Portugal/);
-  assert.match(r.content[0].text, /Porto \(about \d nights/);
-  assert.match(r.content[0].text, /would take about \d+ nights/);
-  assert.doesNotMatch(r.content[0].text, new RegExp(`${v.stops[0].place} \\(about`), 'the place the trip starts in is not offered again');
+  assert.match(r.content[0].text, /about two nights/);
+  assert.match(r.content[0].text, /Day trips from Lisbon[^.]*Sintra/);
+  assert.equal(v.trip.name, 'Portugal', 'no day count in the name while the length is open');
+  // setting nights by hand gives the trip a length
+  const n = await call('set_nights', { trip_id: v.trip.id, stop: 0, nights: 9 });
+  assert.ok(!n.structuredContent.trip.lengthOpen);
   // with dates the length is the traveller's own again
   const d = await call('update_trip', { trip_id: v.trip.id, start: addDays(START, 40) });
   assert.ok(!d.structuredContent.trip.lengthOpen);
@@ -172,7 +175,17 @@ test('a country with no dates and no length: must-sees with their nights in the 
 
 test('a length the traveller gave is kept: the trip is not open-ended', async () => {
   await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, min_nights: 9, max_nights: 9 });
-  const v = (await call('start_trip_without_flights', {})).structuredContent;
-  assert.ok(!v.trip.lengthOpen);
-  assert.equal(v.stops[0].nights, 9);
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.structuredContent.trip.lengthOpen);
+  assert.equal(r.structuredContent.stops[0].nights, 9);
+  assert.match(r.content[0].text, /The trip has 9 nights, as the traveller said/);
+  assert.doesNotMatch(r.content[0].text, /about two nights/);
+});
+
+test('the place the trip starts in is never offered again, whatever its spelling', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Iceland', adults: 2 });
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.isError, r.content[0].text);
+  const list = r.content[0].text.split('to name in your answer:')[1] || '';
+  assert.doesNotMatch(list.split('Day trips')[0], /Reykjav[ií]k \(/);
 });

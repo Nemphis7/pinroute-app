@@ -131,15 +131,19 @@ test('a country without dates opens on its must-sees and says how many nights th
     const p = await openHost('open_planner', { trip_id: id }, { phone, theme: phone ? 'dark' : 'light' }), g = p.frameLocator('#planner');
     await g.getByRole('button', { name: 'Open planner' }).click();
     await g.locator('.bl-musts').waitFor();
-    assert.equal(await g.locator('#musts-need').count(), 0, 'nothing kept, nothing claimed');
+    assert.equal(await g.locator('#musts-need').isHidden(), true, 'nothing kept, nothing claimed');
+    await g.locator('#stay-put').waitFor();   // the way out for a traveller who wants just the one place
     await g.locator('.bl-musts .chip', { hasText: /^Porto$/ }).click();
     await g.locator('.bl-musts .chip', { hasText: /^Coimbra$/ }).click();
-    assert.match(await g.locator('#musts-need').innerText(), /2 places need about 4 nights\. With 3 nights in Lisbon, that is a trip of about 8 days\./);
+    assert.match(await g.locator('#musts-need').innerText(), /2 places need about 4 nights as stops\. With 3 nights in Lisbon, that is a trip of about 8 days\./);
     await shot(p, `${phone ? 'phone-dark' : 'desk-light'}-musts`);
     if (phone) {
       await g.locator('#musts-build').click();
       // the builder saves a moment after the change: wait for it before the page goes
       for (let i = 0; i < 60; i++) { if ((await call('open_planner', { trip_id: id })).structuredContent.stops.length === 3) break; await new Promise((r) => setTimeout(r, 250)); }
+      // a place kept after the route exists: the nights are the route's, not the first stop's
+      await g.locator('.bl-musts .chip', { hasText: /^Tomar$/ }).click();
+      assert.match(await g.locator('#musts-need').innerText(), /1 place needs about 2 nights as a stop\. With the 7 nights on your route, that is a trip of about 10 days\./);
     }
     await p.close();
   }
