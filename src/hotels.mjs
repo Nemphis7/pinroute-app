@@ -254,7 +254,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
       note: z.string().max(160).optional().describe('e.g. a booking reference, free cancellation until, what the stay includes'),
     },
-    annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, meals, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);

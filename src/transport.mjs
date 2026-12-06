@@ -233,7 +233,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     description: 'Saves the ride the traveller picked for one ferry or road leg of a trip: option is its position in the options saved for the leg, counted from 0. After the trip\'s dates moved, same_ride keeps the ride chosen for the old date on the leg\'s new date instead (not booked; its times are the usual ones, to check on the booking site). Booking itself happens on the booking site; mark_leg marks it booked. clear_flight removes the choice again.',
     inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"'), option: z.number().int().min(0).max(7).optional().describe('Position of the ride in the options saved for the leg, counted from 0; needed unless same_ride is true'),
       same_ride: z.boolean().optional().describe('True to keep the ride chosen for this hop before its date moved, on the new date') },
-    annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Choose a ferry, bus or train for a leg', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, option, same_ride }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);

@@ -148,7 +148,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
       note: z.string().max(120).optional().describe('A short note, e.g. meeting point or what to bring'),
     },
-    annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);

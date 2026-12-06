@@ -547,7 +547,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Changes how many nights the traveller spends at one stop of a saved trip. The stop is counted from 0 in travel order; the dates of every later stop move with it. With swap_with_next the next stop gives or takes the difference instead, so only the day of travel between the two moves and the trip keeps its length: the way to travel a day earlier or later, for a cheaper flight for example.',
     inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), stop: z.number().int().min(0).max(19).describe('Position of the stop, 0 for the first'), nights: z.number().int().min(0).max(60).describe('New number of nights at that stop'),
       swap_with_next: z.boolean().optional().describe('true: nights added here come from the next stop, nights taken away go to it, and every later date stays') },
-    annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Change nights at a stop', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, stop, nights, swap_with_next }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -690,7 +690,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       link: webLink().optional().describe('Booking link for this flight, when there is one'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
     },
-    annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Choose a flight for a leg', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, summary: line, price, currency, link, source }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -721,7 +721,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
     inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'), booked: z.boolean().describe('True when the leg is booked, false to mark it not booked yet'), note: z.string().max(120).optional().describe('Short note such as a departure time or booking reference; the earlier note stays if left out'),
       price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
-    annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -1434,7 +1434,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       source: z.enum(['recent', 'live']).optional().describe('"recent": prices Aviasales travellers found in the last days, low-cost airlines included (only when the server has Aviasales prices on); "live": airline fares now. Recent for a window, live for exact dates, if left out'),
       by_month: z.boolean().optional().describe('With recent prices: the cheapest fare for each month of the coming year, instead of the window'),
     },
-    annotations: { title: 'Scan for flight deals', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: { title: 'Scan for flight deals', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async ({ country, origin, origins, destinations, depart, return: ret, earliest: e, latest, dates, source, by_month, max_stops }) => {
     const d = findDest(country);
     if (!d) return fail(destIds([country]).error);
@@ -2089,7 +2089,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Save local picks',
     description: 'Saves local favourites for a place (sights, viewpoints, beaches, activities, and places to eat and drink once the days are known) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
     inputSchema: { place: z.string().min(1).max(80).describe('The place the picks are for, such as a city or town name'), picks: z.array(pick).min(1).max(15).describe('The picks to save for this place') },
-    annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ place, picks }) => {
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
@@ -2114,7 +2114,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         slot: SLOT.nullable().optional().describe('The part of that day it is planned for; null puts it back to the planner\'s own arrangement'),
       })).min(1).max(60).describe('The picks to keep, skip or schedule, each by its saved name'),
     },
-    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ place, choices }) => {
     const { picks, missing } = store.choosePicks(owner, place, choices);
     if (missing.length === choices.length) return fail(`No saved pick${missing.length === 1 ? '' : 's'} named ${missing.map((n) => `"${n}"`).join(', ')} for ${place}. ${picks.length ? `Saved: ${picks.map((p) => p.name).join(', ')}.` : 'save_local_picks saves some first.'}`);
@@ -2193,7 +2193,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       email: z.string().trim().toLowerCase().max(254).regex(EMAIL, 'An email address, such as ana@example.com').describe('The traveller\'s email address'),
       code: z.string().trim().regex(/^\d{6}$/, 'The six digits from the email').optional().describe('The six-digit code from the email, once it arrived'),
     },
-    annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async ({ email, code }) => {
     const who = account.identity;
     if (!who) return { content: [text('Your trips are already saved to your Got a Plan account.')], structuredContent: { saved: true, already: true } };
