@@ -69,7 +69,7 @@ test('the licence name opens the licence text and the rest of the line opens the
   await buttons.nth(2).waitFor();
   const before = await page.evaluate(() => window.__links.length);
   await buttons.nth(1).click();
-  await buttons.nth(2).click();
+  await buttons.nth(2).dispatchEvent('click');   // the end of a long line may be cut off by the ellipsis; a tap there lands on the line, which opens the same page
   await buttons.nth(0).click();
   await page.waitForFunction((n) => window.__links.length >= n + 3, before);   // the host hears of each link a moment after the tap
   const opened = (await page.evaluate(() => window.__links)).slice(before);
