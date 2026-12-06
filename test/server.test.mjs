@@ -21,7 +21,7 @@ test('lists every tool, each with a title and the right read or write annotation
     const read = t.annotations.readOnlyHint === true;
     assert.ok(read || 'destructiveHint' in t.annotations, `${t.name} declares read-only or destructive`);
     if (/^(delete|update|clear)_/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} is destructive`);
-    // These replace what was saved before (options, a draft, wishes, a shown answer), which ChatGPT's scan reads as destructive
+    // These replace what was saved before (options, a draft, wishes, a booked flight, a calendar link, a shown answer), which ChatGPT's scan reads as destructive
     if (/^(suggest_routes|save_route_ideas|plan_new_trip|save_new_trip_draft|save_flight_deals|add_booked_flight|set_hotel_prefs|save_stay_options|save_transport_options|calendar_link|show_answer)$/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} can replace what was saved`);
     if (/^(set_nights|mark_leg)$/.test(t.name)) assert.deepEqual([t.annotations.readOnlyHint, t.annotations.destructiveHint], [false, false], `${t.name} writes but takes nothing away`);
     if (/^(get|list|find|open|search)_/.test(t.name)) assert.equal(read, true, `${t.name} is read-only`);
