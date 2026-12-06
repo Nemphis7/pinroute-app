@@ -21,12 +21,13 @@ test('help explains setup, gives at least three example prompts and a support co
   assert.doesNotMatch(text, /s3cret-path/, 'the secret never appears on a public page');
 });
 
-test('help mentions other assistants, and ChatGPT\'s ownership check is served when set', async () => {
+test('help mentions other assistants, and ChatGPT\'s and Google\'s ownership checks are served when set', async () => {
   assert.match((await get('/help')).text, /Other assistants/);
   assert.equal((await get('/.well-known/openai-apps-challenge')).text, 'challenge-token-1');
   assert.equal((await get('/.well-known/google-connected-apps')).text, 'google-token-1');
   const plain = await startServer(null, {});
   assert.equal((await fetch(`${plain.base}/.well-known/openai-apps-challenge`)).status, 404);
+  assert.equal((await fetch(`${plain.base}/.well-known/google-connected-apps`)).status, 404);
   plain.server.close();
 });
 

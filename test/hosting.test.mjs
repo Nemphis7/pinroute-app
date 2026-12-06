@@ -49,7 +49,7 @@ test('on Railway: all interfaces, its own domain only, secret kept off the statu
 });
 
 test('with PUBLIC_URL: pages on the Railway address and www. redirect, /mcp is still answered there', async () => {
-  const env = { ...RAILWAY, MCP_SECRET: '', PUBLIC_URL: 'https://gotaplan.example' };
+  const env = { ...RAILWAY, MCP_SECRET: '', GOOGLE_CONNECTED_APPS_TOKEN: 'g-token', PUBLIC_URL: 'https://gotaplan.example' };
   const { app } = createApp(env);
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const port = srv.address().port;
@@ -62,6 +62,12 @@ test('with PUBLIC_URL: pages on the Railway address and www. redirect, /mcp is s
       assert.equal(r.status, 308);
       assert.equal(r.location, 'https://gotaplan.example/help?x=1');
     }
+    // Ownership checks must answer on every host with no redirect: Google and OpenAI refuse a redirected file
+    const own = await new Promise((resolve, reject) => {
+      const q = request({ host: '127.0.0.1', port, path: '/.well-known/google-connected-apps', method: 'GET', headers: { Host: 'www.gotaplan.example' } }, (res) => { res.resume(); resolve({ status: res.statusCode, location: res.headers.location }); });
+      q.on('error', reject); q.end();
+    });
+    assert.deepEqual(own, { status: 200, location: undefined });
     const list = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
     assert.equal((await call(port, '/mcp', RAILWAY.RAILWAY_PUBLIC_DOMAIN, list)).status, 200, 'an old connector address keeps answering');
     assert.equal((await call(port, '/', 'gotaplan.example')).status, 200);

@@ -19,7 +19,7 @@ test('the ChatGPT plugin package stays within OpenAI\'s submission limits', () =
   assert.equal(o.review.test_cases.positive.length, 5);
   assert.equal(o.review.test_cases.negative.length, 3);
   for (const c of o.review.test_cases.positive) assert.ok(c.description && c.prompt && c.tools_triggered && c.expected_behavior);
-  assert.doesNotMatch(JSON.stringify(p), /claude/i, 'this listing is for another assistant: it says AI, not Claude');
+  assert.doesNotMatch(JSON.stringify(p) + JSON.stringify(read('mcp.json')), /claude/i, 'this listing is for another assistant: it says AI, not Claude');
 });
 
 test('its test cases name tools the server really has, and it points at the one public server', async () => {
