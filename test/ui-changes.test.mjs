@@ -71,7 +71,7 @@ test('the list at the top of the trip settles each change in one tap', { skip },
   const stay = (await server()).stays.find((x) => x.key === lanta.key);
   assert.deepEqual([stay.chosen.name, stay.chosen.booked, stay.chosen.price], ['Pimalai Resort', false, null]);
 
-  const day = addDays(lanta.checkin, 1);                                 // not the day of arriving
+  const day = lanta.checkin;                                             // saved for the day of arriving, so it stays on it
   await box.locator('.ch-row', { hasText: 'Four islands' }).getByRole('button', { name: `Move to ${shortDay(day)}` }).click();
   await box.locator('.ch-row', { hasText: 'Four islands' }).waitFor({ state: 'detached' });
   assert.equal((await server()).outings[0].date, day);

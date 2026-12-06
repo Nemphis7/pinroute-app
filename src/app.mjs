@@ -159,7 +159,7 @@ export function movedNote(v) {
         : `the ${transport.modeWord(l.stale.ride || (l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'bus')).toLowerCase()} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => ({ booked: s.stale.booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, s.stale.booked)})` })),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
-      text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart})` })),
+      text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),
   ];
   if (!items.length) return '';
   const with_ = `${['airline', 'hotel', items.some((x) => x.booked && x.ride) ? 'transport company' : null, items.some((x) => x.booked && x.activity) ? 'activity provider' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
