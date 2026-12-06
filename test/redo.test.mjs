@@ -174,3 +174,30 @@ test('a day at a stop with no nights is saved without a day of the stay', async 
   assert.equal(outing(v, 'Old town walk').nth, undefined);
   assert.equal(outing(v, 'Old town walk').moved, null);
 });
+
+// A night added earlier on the route: a tour still in its stay, but on another day of it
+test('a night added earlier leaves a tour on another day of its stay: it is offered its day back, or kept on its day', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 4 }]);
+  const id = t.trip.id, day = addDays(START, 4);                          // day 3 of Chiang Mai (START+2 to START+6)
+  await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Cooking class', date: day });
+  await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Zip line', date: day, booked: true });
+  const r = await call('set_nights', { trip_id: id, stop: 0, nights: 3 });   // Chiang Mai now START+3 to START+7
+  const v = r.structuredContent;
+  assert.deepEqual(outing(v, 'Cooking class').shifted, { arrive: addDays(START, 3), depart: addDays(START, 7), was: 3, now: 2, to: addDays(START, 5) });
+  assert.equal(outing(v, 'Cooking class').moved, null);
+  assert.equal(outing(v, 'Zip line').shifted, null, 'a booked tour keeps its day');
+  assert.match(text(r), new RegExp(`The stay moved under this tour: Cooking class in Chiang Mai \\(planned for the 3rd day of the stay; ${day} is now the 2nd, and ${addDays(START, 5)} the 3rd\\)`));
+  const kept = (await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Cooking class', date: day })).structuredContent;
+  assert.equal(outing(kept, 'Cooking class').shifted, null, 'saved again on its day: settled');
+  const again = (await call('set_nights', { trip_id: id, stop: 0, nights: 4 })).structuredContent;   // Chiang Mai from START+4: day 1 now
+  assert.equal(outing(again, 'Cooking class').shifted.to, addDays(START, 5));
+  const back = (await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Cooking class', date: addDays(START, 5) })).structuredContent;
+  assert.equal(outing(back, 'Cooking class').shifted, null);
+});
+
+test('changing the nights of the stay itself shifts nothing', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 4 }]);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Chiang Mai', name: 'Cooking class', date: addDays(START, 4) });
+  const v = (await call('set_nights', { trip_id: t.trip.id, stop: 1, nights: 3 })).structuredContent;
+  assert.equal(outing(v, 'Cooking class').shifted, null);
+});

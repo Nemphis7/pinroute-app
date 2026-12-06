@@ -105,3 +105,65 @@ test('a weekend flight search is one line once fares are in, and Edit search ope
   await frame().getByRole('button', { name: 'Edit search' }).click();
   await frame().locator('.fs-go').waitFor();
 });
+
+test('a short trip to one place has no "Redo route planning" entry, from a fare or made in the chat; a week keeps it', { skip }, async () => {
+  await open(await fromFare(3));
+  await frame().locator('#build-open').waitFor();
+  assert.equal(await frame().locator('#redo-open').count(), 0, 'from a fare');
+  const chat = await call('create_trip', { name: 'Lisbon weekend', start: addDays(START, 20), adults: 2, stops: [{ ...LIS, nights: 3 }] });
+  await open(chat.trip.id);
+  await frame().locator('#build-open').waitFor();
+  assert.equal(await frame().locator('#redo-open').count(), 0, 'made in the chat');
+  const week = await call('create_trip', { name: 'Lisbon week', start: addDays(START, 20), adults: 2, stops: [{ ...LIS, nights: 7 }] });
+  await open(week.trip.id);
+  await frame().locator('#redo-open').waitFor();
+});
+
+test('a flight picked days ago says how old its price is, and one button asks Claude to check it', { skip }, async () => {
+  const id = await fromFare(3);
+  await open(id);
+  const leg = (await call('open_planner', { trip_id: id })).legs.find((l) => l.kind === 'out');
+  await frame().locator(`.row[data-leg="${leg.key}"]`).click();
+  await frame().locator('.ticket').first().waitFor();
+  assert.equal(await frame().locator('.fare-age').count(), 0, 'found today: nothing to say');
+  // the same trip six days later
+  const first = page;
+  page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  try {
+    await page.addInitScript(() => { const now = Date.now; Date.now = () => now() + 6 * 864e5; });
+    await page.goto(`${srv.base}/__host`);
+    await open(id);
+    await frame().locator(`.row[data-leg="${leg.key}"]`).click();
+    const note = frame().locator('.fare-age');
+    await note.waitFor();
+    assert.match(await note.textContent(), /This price is from 6 days ago, on Kiwi\.com\. Fares change, so check it before you book\./);
+    await note.getByRole('button', { name: 'Check the price again' }).click();
+    await frame().getByRole('button', { name: 'Claude is checking…' }).waitFor();
+    const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
+    assert.match(msg, /Check the price of the return flights .* MUC → LIS on .* I saved it 6 days ago at €580 for everyone on Kiwi\.com/);
+    assert.match(msg, /save_flight_deals, then set_trip_fare/);
+    // booked: the price is settled, so the note goes
+    await call('mark_leg', { trip_id: id, leg_key: leg.key, booked: true });
+    await note.waitFor({ state: 'detached', timeout: 40000 });
+  } finally { await page.close(); page = first; }
+});
+
+test('a tour left on another day of its stay: the changes list moves it back in one tap, and its card can keep the day', { skip }, async () => {
+  const PORTO = { place: 'Porto', airport: 'OPO', lat: 41.1496, lon: -8.6109 };
+  const t = await call('create_trip', { name: 'Lisbon and Porto', start: addDays(START, 20), adults: 2, stops: [{ ...LIS, nights: 2 }, { ...PORTO, nights: 4 }] });
+  const id = t.trip.id, day3 = addDays(START, 24);
+  const shortDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
+  await call('save_activity', { trip_id: id, place: 'Porto', name: 'Douro boat', date: day3 });
+  await call('save_activity', { trip_id: id, place: 'Porto', name: 'Port cellar', date: day3 });
+  await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
+  await open(id);
+  const box = frame().locator('.changes');
+  assert.match(await box.locator('.ch-row', { hasText: 'Douro boat' }).textContent(), /Was day 3 of the stay · now day 2/);
+  await box.locator('.ch-row', { hasText: 'Douro boat' }).getByRole('button', { name: `Move to ${shortDay(addDays(day3, 1))}` }).click();
+  await box.locator('.ch-row', { hasText: 'Douro boat' }).waitFor({ state: 'detached' });
+  await box.locator('.ch-row', { hasText: 'Port cellar' }).locator('.ch-open').click();
+  await frame().locator('.pick.k-activity', { hasText: 'Port cellar' }).getByRole('button', { name: `Keep ${shortDay(day3)}` }).click();
+  await box.waitFor({ state: 'detached' });
+  const v = await call('open_planner', { trip_id: id });
+  assert.deepEqual(v.outings.map((a) => [a.name, a.date, a.shifted]), [['Port cellar', day3, null], ['Douro boat', addDays(day3, 1), null]]);
+});
