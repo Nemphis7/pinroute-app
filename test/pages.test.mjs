@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer } from './helpers.mjs';
 
 let srv;
-before(async () => { srv = await startServer(null, { OPENAI_APPS_CHALLENGE: 'challenge-token-1', MCP_SECRET: 's3cret-path', SUPPORT_EMAIL: 'help@pinroute.example', OPERATOR_NAME: 'Got a Plan Test Ltd', OPERATOR_ADDRESS: 'c/o Test Mailbox | Example Street 1 | 10115 Berlin' }); });
+before(async () => { srv = await startServer(null, { OPENAI_APPS_CHALLENGE: 'challenge-token-1', GOOGLE_CONNECTED_APPS_TOKEN: 'google-token-1', MCP_SECRET: 's3cret-path', SUPPORT_EMAIL: 'help@pinroute.example', OPERATOR_NAME: 'Got a Plan Test Ltd', OPERATOR_ADDRESS: 'c/o Test Mailbox | Example Street 1 | 10115 Berlin' }); });
 after(() => srv.server.close());
 
 const get = async (p) => { const r = await fetch(`${srv.base}${p}`); return { type: r.headers.get('content-type'), text: await r.text() }; };
@@ -24,6 +24,7 @@ test('help explains setup, gives at least three example prompts and a support co
 test('help mentions other assistants, and ChatGPT\'s ownership check is served when set', async () => {
   assert.match((await get('/help')).text, /Other assistants/);
   assert.equal((await get('/.well-known/openai-apps-challenge')).text, 'challenge-token-1');
+  assert.equal((await get('/.well-known/google-connected-apps')).text, 'google-token-1');
   const plain = await startServer(null, {});
   assert.equal((await fetch(`${plain.base}/.well-known/openai-apps-challenge`)).status, 404);
   plain.server.close();

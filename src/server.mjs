@@ -157,6 +157,8 @@ export function createApp(env = process.env) {
   // Public pages for people and for the directory listing
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
+  // Google checks the same for Gemini's Connected Apps with its own token file (GOOGLE_CONNECTED_APPS_TOKEN: the file's content)
+  if (env.GOOGLE_CONNECTED_APPS_TOKEN) app.get('/.well-known/google-connected-apps', (req, res) => res.type('text').send(env.GOOGLE_CONNECTED_APPS_TOKEN.trim()));
   app.get('/add', (req, res) => res.type('html').send(addPage(env)));
   // Tap addresses: count a real tap (not a link checker or crawler), then go on to Claude. No cookie, nothing kept but the count.
   const perTapAddress = makeLimiter({ limit: 20 });   // a flood from one address stops counting; it is still sent on
