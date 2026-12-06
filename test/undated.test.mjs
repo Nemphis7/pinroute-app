@@ -152,3 +152,27 @@ test('one traveller adding dates never moves another traveller\'s picks', async 
   assert.equal(r.structuredContent.picks.Rome.find((p) => p.name === pick.name).date, addDays(START, 151));
   assert.equal(store.getPicks('someone-else', 'Rome').find((p) => p.name === pick.name).date, day2);
 });
+
+test('a country with no dates and no length: must-sees with their nights in the first answer, and the length stays open', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, wishes: 'Must-see places in Portugal, how many days do I need?' });
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.isError, r.content[0].text);
+  const v = r.structuredContent;
+  assert.equal(v.trip.undated, true);
+  assert.equal(v.trip.lengthOpen, true);
+  assert.equal(v.trip.routed, false, 'short, but not settled: the must-sees come first');
+  assert.match(r.content[0].text, /Must-see places in Portugal/);
+  assert.match(r.content[0].text, /Porto \(about \d nights/);
+  assert.match(r.content[0].text, /would take about \d+ nights/);
+  assert.doesNotMatch(r.content[0].text, new RegExp(`${v.stops[0].place} \\(about`), 'the place the trip starts in is not offered again');
+  // with dates the length is the traveller's own again
+  const d = await call('update_trip', { trip_id: v.trip.id, start: addDays(START, 40) });
+  assert.ok(!d.structuredContent.trip.lengthOpen);
+});
+
+test('a length the traveller gave is kept: the trip is not open-ended', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, min_nights: 9, max_nights: 9 });
+  const v = (await call('start_trip_without_flights', {})).structuredContent;
+  assert.ok(!v.trip.lengthOpen);
+  assert.equal(v.stops[0].nights, 9);
+});

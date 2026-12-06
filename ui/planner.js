@@ -195,7 +195,7 @@ export function pinButton() {
 const autoBuilt = new Set();
 function renderTrip(L) {
   // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
-  if (L !== 'card' && !builderOn() && V && unplanned() && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
+  if (L !== 'card' && !builderOn() && V && (unplanned() || mustsFirst()) && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
   // Route options saved while the map was open untouched: the comparison is what to look at now
   if (L !== 'card' && builderIdle() && V?.options?.length && unplanned()) { closeBuilder(); return; }
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
@@ -256,6 +256,9 @@ function renderTrip(L) {
 // A trip started from a flight is one stop (or two) until its route is planned; a short trip, or one the traveller
 // settled as "just this place", is routed from the start
 const unplanned = () => !!V.trip.ticket && !V.trip.routed && V.stops.filter((x) => x.nights > 0).length <= 1;
+
+// A country started without dates and not routed yet: its must-see places come first, on the map
+const mustsFirst = () => !!V.trip.undated && !V.trip.area && !V.trip.routed && V.stops.filter((x) => x.nights > 0).length <= 1;
 
 // Where the planner opens: the stop the traveller is at today, else the first stop
 function startingPoint() {
