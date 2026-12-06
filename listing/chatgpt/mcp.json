@@ -3,7 +3,15 @@
   "mcpServers": {
     "got-a-plan": {
       "type": "streamable-http",
-      "url": "https://gotaplan.app/mcp"
+      "url": "https://gotaplan.app/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": { "mode": "dcr" }
+          }
+        }
+      }
     }
   }
 }
