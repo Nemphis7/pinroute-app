@@ -3,7 +3,7 @@
 // WorkOS Magic Auth) saves what was planned to the account of that email, the same account a WorkOS token names.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { startServer, connect, rpc, THAILAND_TRIP } from './helpers.mjs';
@@ -109,6 +109,13 @@ test('Grok only starts a sign-in when the first answer is 401, so it gets one be
   const access_token = await jwt('user_ana');
   assert.equal((await ask(GROK, 'initialize', hello, access_token)).status, 200);
   assert.equal((await ask(GROK, 'tools/list', {}, access_token)).status, 200);
+  // Grok's second try names no User-Agent; an answer there would make it skip the sign-in
+  const bare = await new Promise((done, fail) => {
+    const u = new URL(srv.url), body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: hello });
+    const q = httpRequest({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'Content-Length': Buffer.byteLength(body) } }, (res) => { res.resume(); done(res); });
+    q.on('error', fail); q.end(body);
+  });
+  assert.equal(bare.statusCode, 401);
   // Everyone else still lists the tools and uses the open ones without a token
   for (const ua of ['Claude-User', 'openai-mcp/1.0.0']) {
     assert.equal((await ask(ua, 'initialize', hello)).status, 200);

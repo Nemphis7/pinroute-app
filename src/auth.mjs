@@ -99,6 +99,8 @@ export function needsSignIn(body) {
 
 // Some AI apps decide while a connector is being added whether it has a sign-in: they only start one when the very
 // first answer is 401, and never after a tool call was refused. Grok is one (it then lists the tools and every tool
-// call fails), so for these apps every request without a token is answered with 401.
-const SIGN_IN_FIRST = [/^grok-connectors-manager\b/i];
+// call fails), so for these apps every request without a token is answered with 401. After that 401 Grok asks once
+// more from a client that names no User-Agent at all, and an answer there counts as "no sign-in needed", so a request
+// that names none is treated the same. Claude, ChatGPT and the directories' checkers all name one.
+const SIGN_IN_FIRST = [/^grok-connectors-manager\b/i, /^\s*$/];
 export const signInFirst = (req) => SIGN_IN_FIRST.some((re) => re.test(String(req.headers['user-agent'] || '')));
