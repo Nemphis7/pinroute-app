@@ -63,7 +63,9 @@ test('a CC BY-SA file with boilerplate or unknown author gives no photo; public 
 test('a look-up kept before the credit rule that fails it is looked up afresh', async () => {
   const w = world('Mali', 'CC BY 2.0');
   w.store.putShared(`photo|${photoKey(Q)}`, { u: `${IMG}X.jpg`, s: `${IMG}X.jpg`, by: 'Wikimedia Commons', lic: 'CC BY-SA 4.0', src: 'x' });
-  assert.equal(await w.photos.find(Q), null);
+  const again = await w.photos.find(Q);
+  assert.equal(again?.credit.by, 'Mali', 'the old entry is not shown; the place is looked up again');
+  assert.equal(w.store.getShared(`photo|${photoKey(Q)}`).data.by, 'Mali', 'and the stored entry is replaced');
 });
 
 test('onLookup gets the result and the kind; the kind is not part of the key', async () => {
