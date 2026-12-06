@@ -1,6 +1,6 @@
 // The Got a Plan planner, shown inside Claude. Three screens share one view:
 //   the start screen (home.js): a new trip from the traveller's words (or set up by hand) and the traveller's trips;
-//   the new-trip planner (newtrip.js): When → Where → Flights, or Country → Best time → Flights;
+//   the new-trip planner (newtrip.js): When → Where → Flights, or Country → Best time and flights;
 //   a trip (this file): in the chat a compact card with the nights strip, how much is settled, a small map and one
 //   action; full screen the route on the left and the selected stop or leg on the right (one pane on phones).
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
@@ -1574,6 +1574,19 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 onShow(showResult);
 
 // ---------------------------------------------------------------- host context: theme, fonts, display mode
+// Claude sends its own neutrals and the planner wears them. Another host may send none, or only a few: then a page
+// in the host's black with the planner's green panels on it is neither look. So the host's colours are used only when
+// the whole set of neutrals is there; otherwise every colour is the planner's own, paper included.
+const NEUTRALS = ['background-primary', 'background-secondary', 'background-tertiary', 'text-primary', 'text-secondary', 'text-tertiary'].map((k) => `--color-${k}`);
+// A context change may carry only the variables that changed: they are laid over the ones already known
+let hostVars = {};
+function applyColours(sent = {}) {
+  const vars = hostVars = { ...hostVars, ...sent };
+  const root = document.documentElement, whole = NEUTRALS.every((k) => vars[k]);
+  applyHostStyleVariables(whole ? vars : Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith('--color-'))));
+  if (!whole) [...root.style].filter((k) => k.startsWith('--color-')).forEach((k) => root.style.removeProperty(k));
+  root.toggleAttribute('data-own-colours', !whole);
+}
 function applyContext(next) {
   if (!next) return;
   // What a draw reads. A new size or safe area (the keyboard coming up) is only CSS, and drawing then would rebuild
@@ -1581,8 +1594,8 @@ function applyContext(next) {
   const drawn = (c) => JSON.stringify([c.theme, c.displayMode, c.availableDisplayModes, c.platform, c.deviceCapabilities]);
   const before = drawn(ui.ctx);
   ui.ctx = { ...ui.ctx, ...next };
-  if (ui.ctx.theme) applyDocumentTheme(ui.ctx.theme);
-  if (ui.ctx.styles?.variables) applyHostStyleVariables(ui.ctx.styles.variables);
+  applyDocumentTheme(ui.ctx.theme || (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  applyColours(ui.ctx.styles?.variables);
   if (ui.ctx.styles?.css?.fonts) applyHostFonts(ui.ctx.styles.css.fonts);
   applyInsets(ui.ctx.safeAreaInsets);
   if (drawn(ui.ctx) !== before) render();
@@ -1617,6 +1630,8 @@ app.ontoolresult = async (r) => {
   showError(''); showResult(await tripMadeFrom(r));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
+// A host that names no theme follows the device: light by day, dark at dusk
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (!ui.ctx.theme) applyContext({}); });
 // A phone's keyboard changes the frame's height, never its width. Drawing again then rebuilds the open sheet, which
 // takes the field being typed in away and puts it back, and iOS closes the keyboard on that: it slides out, the frame
 // grows, this fires again, and the keyboard cannot stay. Only a new width needs a new layout.
