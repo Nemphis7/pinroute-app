@@ -17,6 +17,7 @@ test('lists every tool, each with a title and the right read or write annotation
     assert.ok(t.title && t.annotations?.title, `${t.name} has a title`);
     assert.ok(t.name.length <= 64);
     assert.equal(typeof t.annotations.openWorldHint, 'boolean', `${t.name} declares openWorldHint`);
+    for (const k of ['readOnlyHint', 'destructiveHint', 'openWorldHint']) assert.equal(typeof t.annotations[k], 'boolean', `${t.name} declares ${k} as a boolean (ChatGPT's scan asks for all three)`);
     const read = t.annotations.readOnlyHint === true;
     assert.ok(read || 'destructiveHint' in t.annotations, `${t.name} declares read-only or destructive`);
     if (/^(delete|update|clear)_/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} is destructive`);

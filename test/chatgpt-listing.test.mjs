@@ -30,5 +30,8 @@ test('its test cases name tools the server really has, and it points at the one 
     for (const c of read('plugin.json').extensions['com.openai'].review.test_cases.positive) for (const t of c.tools_triggered.split(/,\s*/)) assert.ok(names.has(t), `${t} exists`);
   } finally { await client.close(); srv.server.close(); }
   const servers = Object.values(read('mcp.json').mcpServers);
-  assert.deepEqual(servers, [{ type: 'streamable-http', url: 'https://gotaplan.app/mcp' }]);
+  assert.equal(servers.length, 1);
+  assert.deepEqual([servers[0].type, servers[0].url], ['streamable-http', 'https://gotaplan.app/mcp']);
+  // OpenAI's upload refuses a package that does not say how the server signs people in: ours registers clients by itself (DCR)
+  assert.deepEqual(servers[0].extensions['com.openai'].auth, { type: 'oauth', client: { mode: 'dcr' }, authorizationUrl: 'https://gotaplan.app/authorize', tokenUrl: 'https://gotaplan.app/token', registrationUrl: 'https://gotaplan.app/register' });
 });

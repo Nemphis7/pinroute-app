@@ -244,7 +244,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Anonymous weekly counts of the journey's steps (stats.mjs): a tool that worked counts once, and nothing about who or what
   const STEP_OF = { create_trip: 'trip_started', start_trip_from_flight: 'trip_started', start_trip_without_flights: 'trip_started', choose_route: 'route_chosen', search_flights: 'fares_shown', save_flight_deals: 'fares_shown' };
   const register = server.registerTool.bind(server);
-  server.registerTool = (name, config, handler) => register(name, config, STEP_OF[name] ? async (...a) => { const r = await handler(...a); if (!r?.isError) { count(STEP_OF[name]); if (STEP_OF[name] === 'trip_started') countOnce(account?.identity, 'first_trip'); if (STEP_OF[name] === 'fares_shown') countOnce(account?.identity, 'first_fares'); } return r; } : handler);
+  // ChatGPT's scan wants all three hints as explicit booleans on every tool: a read-only tool also says that it destroys nothing
+  const hints = (config) => (config.annotations ? { ...config, annotations: { readOnlyHint: false, ...(config.annotations.readOnlyHint ? { destructiveHint: false } : {}), ...config.annotations } } : config);
+  server.registerTool = (name, config, handler) => register(name, hints(config), STEP_OF[name] ? async (...a) => { const r = await handler(...a); if (!r?.isError) { count(STEP_OF[name]); if (STEP_OF[name] === 'trip_started') countOnce(account?.identity, 'first_trip'); if (STEP_OF[name] === 'fares_shown') countOnce(account?.identity, 'first_fares'); } return r; } : handler);
   const limits = {
     searchesPerDay: Number(env.SEARCH_LIMIT_PER_DAY) || 150,
     recentPerDay: Number(env.RECENT_LIMIT_PER_DAY) || 200,
