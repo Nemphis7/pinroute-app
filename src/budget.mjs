@@ -151,8 +151,9 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       price: price ?? was.price ?? null, currency: currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
       booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
-    // the day of the stay it is on: with a new day, counted again; without one, what was saved with the old day
-    const on = date ? dayOfStay(at.filter((s) => s.nights > 0), date) : Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null;
+    // the day of the stay it is on, counted from its day while that is in a stay (so a tour saved before days of the
+    // stay were kept gets one on its next save); once the dates moved it out, what was saved with it
+    const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
     if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
     return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
