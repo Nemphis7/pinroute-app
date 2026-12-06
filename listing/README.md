@@ -98,3 +98,7 @@ Done on 1 Dec 2026: `OPERATOR_NAME=Got a Plan` and `SUPPORT_EMAIL=hello@gotaplan
 3. Submit at claude.ai/directory/manage on a paid Claude plan, pasting from sections 1 to 8 above and ticking the seven acknowledgements.
 4. Optional: remove the unused `MCP_SECRET` variable.
 5. After approval, change /help to point at the directory.
+
+## ChatGPT
+
+`listing/chatgpt/` is the package OpenAI's plugin dashboard takes as a ZIP (`plugin.json`, `mcp.json`, `assets/`): listing text, links, five positive and three negative review cases. `test/chatgpt-listing.test.mjs` keeps it inside OpenAI's limits. Build the ZIP with `cd listing/chatgpt && zip -r ../../got-a-plan-chatgpt.zip .`. The video walkthrough link (`review.demo_recording_url`) is added once the recording exists; the category must be one the dashboard offers.

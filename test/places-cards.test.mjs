@@ -97,6 +97,7 @@ test('the planner may load photos from the app\'s own https address and the map 
     try {
       const res = await client.readResource({ uri: 'ui://pinroute/planner' });
       assert.deepEqual(res.contents[0]._meta?.ui?.csp?.resourceDomains ?? [], [...want, 'https://tiles.openfreemap.org']);   // the real map's tiles come after the photos
+      assert.equal(res.contents[0]._meta['openai/widgetDomain'], want[0], 'ChatGPT is told the app\'s own site, and only when there is a public https one');
     } finally { await client.close(); srv.server.close(); }
   }
 });

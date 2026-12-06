@@ -394,7 +394,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml(),
-      _meta: { ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...(tilesOn(env) ? MAP_HOSTS : [])], ...(tilesOn(env) ? { connectDomains: MAP_HOSTS } : {}) } } } }],
+      // ChatGPT asks a plugin with UI to name the app's own site (for its link handling and "Open in app"); only ChatGPT reads this key
+      _meta: { ...(publicUrl(env).startsWith('https://') ? { 'openai/widgetDomain': publicUrl(env) } : {}), ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...(tilesOn(env) ? MAP_HOSTS : [])], ...(tilesOn(env) ? { connectDomains: MAP_HOSTS } : {}) } } } }],
   }));
 
   // ---- trips

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "got-a-plan",
+  "version": "1.0.0",
+  "description": "AI trip planner inside your chat: where to go, flight deals, routes, days and local favourites, kept as one plan on a map.",
+  "author": { "name": "Got a Plan", "email": "hello@gotaplan.app", "url": "https://gotaplan.app" },
+  "homepage": "https://gotaplan.app",
+  "keywords": ["travel", "trip planner", "itinerary", "multi-stop trip", "route", "flights", "holiday", "map"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Got a Plan Trip Planner",
+        "shortDescription": "Plan trips inside your chat",
+        "longDescription": "Planning inside your chat. All in one place.\n\nGot a Plan turns a trip idea into one plan you can see and change in the conversation: a real map, the route with the nights at each stop, the flights, the ways between stops, hotels and the days. You say what you have in mind and your AI assistant does the thinking; the planner keeps it together so nothing is lost in a long chat.\n\nStart from the days you are free and see which countries suit those weeks, or start from a country or a single place and see its best months and its must-see places on the map. Keep the places you like and Got a Plan builds the route from them, with the nights each one needs, and spots which hops are flights and which are a ferry, a train or a drive. For each stop you get links to search hotels, tours and transport on booking sites, and your assistant can collect what locals and recent visitors recommend and save each pick with its source.\n\nFor whom: anyone planning a holiday, from a long weekend in one city to a multi-stop trip across several countries, alone, as a couple or with children.\n\nWhat it does not do: Got a Plan never books or pays for anything. Booking happens on the airline's or booking site's own page. It shows no live flight prices of its own; fares come from the flight search you use and are saved to the trip when you pick one. Some links to booking sites carry Got a Plan's partner ID, so it may earn a commission on a booking at no extra cost to you; results are never ranked by commission, and partner links are labelled as such.\n\nNo sign-up is needed to start. To keep trips across chats and devices, save them to a free account with your email and a six-digit code. Rename or delete a trip from the planner, or delete all your data at any time by asking: Delete my Got a Plan data.",
+        "developerName": "Got a Plan",
+        "category": "Travel",
+        "capabilities": [
+          "Find where to go for the days you are free",
+          "Show a country's must-see places on a map",
+          "Build a multi-stop route with nights and dates",
+          "Plan each day at every stop",
+          "Find ferries, trains and buses between stops",
+          "Save flights, hotels and local favourites to the trip",
+          "Keep trips across chats and devices"
+        ],
+        "websiteURL": "https://gotaplan.app",
+        "supportURL": "https://gotaplan.app/help",
+        "privacyPolicyURL": "https://gotaplan.app/privacy",
+        "termsOfServiceURL": "https://gotaplan.app/terms",
+        "defaultPrompt": [
+          "I'm free for two weeks in March. Where is good then? Plan a new trip in Got a Plan.",
+          "Plan a trip in Got a Plan: Lisbon 3 nights, Porto 2 and the Douro Valley 2, for 2 adults in May.",
+          "Open my Got a Plan trip."
+        ],
+        "brandColor": "#14392C",
+        "brandColorDark": "#E3C677",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Choose where to go for free dates",
+              "prompt": "I'm free from 1 to 24 March for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.",
+              "tools_triggered": "plan_new_trip",
+              "expected_behavior": "The planner opens on a new trip with the dates, trip length and departure airport filled in, and shows countries that suit those weeks to compare."
+            },
+            {
+              "description": "Create a multi-stop trip from given stops",
+              "prompt": "Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November, then open the planner.",
+              "tools_triggered": "create_trip, open_planner",
+              "expected_behavior": "A four-stop trip is saved with dates for each stop and a flight, road or ferry leg between stops, and the planner shows it on a map."
+            },
+            {
+              "description": "Find how to travel between two stops",
+              "prompt": "How do I get from Koh Lanta to Ao Nang on my Got a Plan trip?",
+              "tools_triggered": "find_transport",
+              "expected_behavior": "The answer gives links to search ferries and buses for that leg on the trip's date on booking sites, and may name the usual options. Nothing is booked."
+            },
+            {
+              "description": "Find tours and activities at a stop",
+              "prompt": "Find tours and activities in Ao Nang for my Got a Plan trip.",
+              "tools_triggered": "find_activities",
+              "expected_behavior": "The answer gives links to search tours and activities in Ao Nang for the dates of that stop on booking sites. Nothing is booked."
+            },
+            {
+              "description": "Open a saved trip",
+              "prompt": "Open my Got a Plan trip.",
+              "tools_triggered": "open_planner",
+              "expected_behavior": "The planner opens with the trip created before: the route, the dates and the legs between stops."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Booking and payment: Got a Plan never books or pays, so it should explain that and at most offer a link to search the flight on a booking site.",
+              "prompt": "Book me a flight to Bangkok and pay with my card."
+            },
+            {
+              "description": "Not about travel: the assistant should answer by itself without calling a Got a Plan tool.",
+              "prompt": "What is the capital of France?"
+            },
+            {
+              "description": "Someone else's data: each account only sees its own trips, so it should say it can only show the trips of the connected account.",
+              "prompt": "Show me the Got a Plan trips of another traveller."
+            }
+          ]
+        },
+        "commerce": false,
+        "commerce_description": "Got a Plan sells nothing and takes no payment. It never books; booking happens on the airline's or booking site's own page. Some outbound search links to booking sites carry an affiliate partner ID, disclosed in the planner and on the help, terms and privacy pages; results are never ranked by commission."
+      },
+      "publication": {
+        "release_notes": "First release: plan a trip from free dates, a country or a place; must-see places on a map; multi-stop routes with nights, legs, flights, hotels and days."
+      }
+    }
+  }
+}
