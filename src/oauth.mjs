@@ -94,6 +94,11 @@ export function makeProvider(cfg) {
       getClient: (id) => { const c = store.getClient(id); const ok = (c?.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow)); return ok.length ? { ...c, redirect_uris: ok } : undefined; },
       registerClient: (client) => {
         const ok = (client.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow));
+        if (!ok.length) {
+          // Host and path only, so a new AI app's return address can be read from the log and added to OAUTH_REDIRECT_ALLOW
+          const asked = (client.redirect_uris || []).slice(0, 3).map((u) => { try { const x = new URL(String(u)); return `${x.protocol}//${x.host}${x.pathname}`.slice(0, 200); } catch { return 'not an address'; } });
+          console.warn('Sign-in refused for return address:', asked.join(', ') || 'none given');
+        }
         if (!ok.length) throw new InvalidClientMetadataError('This return address is not one Got a Plan sends sign-in codes to. Write to the support address on /help to have your AI app added.');
         return store.putClient({ ...client, redirect_uris: ok });
       },
