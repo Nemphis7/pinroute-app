@@ -141,9 +141,9 @@ test('a flight picked days ago says how old its price is, and one button asks Cl
     await frame().getByRole('button', { name: 'Claude is checking…' }).waitFor();
     const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
     assert.match(msg, /Check the price of the return flights .* MUC → LIS on .* I saved it 6 days ago at €580 for everyone on Kiwi\.com/);
-    assert.match(msg, /save_flight_deals, then set_trip_fare/);
-    // booked: the price is settled, so the note goes
-    await call('mark_leg', { trip_id: id, leg_key: leg.key, booked: true });
+    assert.match(msg, /save_flight_deals \(country "Portugal"\), then set_trip_fare/);
+    // a night more: the fare's dates are no longer the trip's, so there is nothing to check on them
+    await call('set_nights', { trip_id: id, stop: 0, nights: 4 });
     await note.waitFor({ state: 'detached', timeout: 40000 });
   } finally { await page.close(); page = first; }
 });
@@ -158,6 +158,8 @@ test('a tour left on another day of its stay: the changes list moves it back in 
   await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
   await open(id);
   const box = frame().locator('.changes');
+  assert.match(await box.locator('.ch-t').textContent(), /2 changes to sort.*these are on another day of the stay/);
+  assert.equal(await box.locator('.ch-all').count(), 0, 'no "Keep all": moving a tour is not keeping it');
   assert.match(await box.locator('.ch-row', { hasText: 'Douro boat' }).textContent(), /Was day 3 of the stay · now day 2/);
   await box.locator('.ch-row', { hasText: 'Douro boat' }).getByRole('button', { name: `Move to ${shortDay(addDays(day3, 1))}` }).click();
   await box.locator('.ch-row', { hasText: 'Douro boat' }).waitFor({ state: 'detached' });

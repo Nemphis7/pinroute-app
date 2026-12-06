@@ -506,7 +506,7 @@ function changes() {
     if (!a.shifted) continue;
     const to = a.shifted.to;
     out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: false, title: `${a.name}, ${a.place}`,
-      sub: `Was day ${a.shifted.was} of the stay · now day ${a.shifted.now}`, fix: `Move to ${day(to)}`, keep: true, open: { kind: 'budget' },
+      sub: `Was day ${a.shifted.was} of the stay · now day ${a.shifted.now}`, fix: `Move to ${day(to)}`, shifted: true, open: { kind: 'budget' },
       run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, so it is on day ${a.shifted.was} of the stay again after the dates changed.`) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
@@ -550,7 +550,7 @@ function changesBlock() {
   return h('section', { class: 'changes', 'aria-labelledby': 'changes-t' },
     h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
       h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
-        h('span', { class: 'small', text: `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
+        h('span', { class: 'small', text: `${list.every((c) => c.shifted) ? `Your dates moved, so ${list.length === 1 ? 'this is' : 'these are'} on another day of the stay.` : `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.`}${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
     list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep all ${list.filter((c) => c.keep).length} on the new dates`) : null,
     h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
       h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
@@ -1232,6 +1232,10 @@ const fareAge = (c) => { const t = Date.parse(c.found || c.at || ''); return Num
 function fareAgeNote(l) {
   const c = l.chosen, n = fareAge(c);
   if (l.booked || c.own || c.part === 'return' || c.price == null || n == null || n < FARE_AGE_DAYS) return null;
+  // A return fare is checked as a whole, on its own dates. Once the trip's dates left them, the flight home is in the
+  // changes to sort, and a check on the old dates would only pull the trip back to them: no note
+  const t = V.trip.ticket;
+  if (c.part === 'out' && !(t && (t.arrive || t.depart) === V.trip.start && t.return === V.trip.end)) return null;
   const asking = !!waiting[`fly|${l.key}`];
   return h('div', { class: 'note fare-age' },
     h('span', { text: `This price is from ${n} days ago${c.source ? `, on ${c.source}` : ''}. Fares change, so check it before you book.` }),
@@ -1242,7 +1246,7 @@ function checkFare(l, n) {
   if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight ${n} days ago: ${c.summary}, ${money(c.price, c.currency)}${c.source ? ` on ${c.source}` : ''}. Check whether that price still holds, and tell me first what it costs today. `);
   const before = JSON.stringify(c);
   return ask(`fly|${l.key}`,
-    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with the flight-search connectors I have in Claude (${legSites()})${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals, then set_trip_fare with its id, so the planner shows today's price. If I have none of these connectors, say so and give me Got a Plan's flight_link for a Trip.com search.`,
+    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with the flight-search connectors I have in Claude (${legSites()})${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. If I have none of these connectors, say so and give me Got a Plan's flight_link for a Trip.com search.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {

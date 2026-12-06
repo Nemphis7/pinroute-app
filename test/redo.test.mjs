@@ -201,3 +201,22 @@ test('changing the nights of the stay itself shifts nothing', async () => {
   const v = (await call('set_nights', { trip_id: t.trip.id, stop: 1, nights: 3 })).structuredContent;
   assert.equal(outing(v, 'Cooking class').shifted, null);
 });
+
+test('at a place visited twice, a day that slid into the other visit is not offered a move there', async () => {
+  const t = await trip([{ place: 'Bangkok', nights: 2 }, { place: 'Chiang Mai', nights: 1 }, { place: 'Bangkok', nights: 3 }]);
+  await call('save_activity', { trip_id: t.trip.id, place: 'Bangkok', name: 'River dinner', date: addDays(START, 4) });   // day 2 of the second visit
+  const v = (await call('set_nights', { trip_id: t.trip.id, stop: 0, nights: 5 })).structuredContent;                   // START+4 is now in the first
+  assert.equal(outing(v, 'River dinner').shifted, null);
+  assert.equal(outing(v, 'River dinner').moved, null);
+});
+
+test('a trip\'s flights from a saved fare keep when the fare was found', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, home_airports: ['MUC'] });
+  const d = (await call('save_flight_deals', { country: 'Portugal', deals: [{ from: 'MUC', to: 'LIS', depart: addDays(START, 30), return: addDays(START, 33), price: 580, currency: 'EUR', adults: 2, airline: 'TAP Portugal', source: 'Kiwi.com', stops: 0 }] })).structuredContent.deals[0];
+  assert.ok(d.at, 'a saved fare has the time it was found');
+  await new Promise((r) => setTimeout(r, 15));
+  const v = (await call('start_trip_from_flight', { deal_id: d.id })).structuredContent;
+  const out = v.legs.find((l) => l.kind === 'out').chosen;
+  assert.equal(out.found, d.at);
+  assert.ok(out.at > out.found, 'picked after it was found');
+});

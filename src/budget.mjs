@@ -53,6 +53,9 @@ export function outings(trip) {
     const stay = rows.find((s) => s.place === a.place && s.nights > 0 && s.arrive <= a.date && a.date <= s.depart);
     const now = stay ? dayNo(a.date) - dayNo(stay.arrive) : null;
     if (now == null || now === a.nth || a.nth > stay.nights) return null;
+    // At a place visited twice, a day that slid into the other visit is left alone: the day it was saved for is not in this stay
+    const visits = rows.filter((s) => s.place === a.place && s.nights > 0);
+    if (Number.isInteger(a.visit) && visits[a.visit] && visits[a.visit] !== stay) return null;
     return { arrive: stay.arrive, depart: stay.depart, was: a.nth + 1, now: now + 1, to: plusDays(stay.arrive, a.nth) };
   };
   return Object.entries(trip.activities || {})
