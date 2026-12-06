@@ -528,6 +528,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 #app[data-narrow="true"] .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .months.chosen .mcell { grid-template-rows: 32px auto auto 14px; }
 .months.chosen .mbar { height: 32px; }
+/* above the flights the months are drawn again with every sort, filter and day tapped: the bars grow once, on the Best time view */
+.months.chosen .mbar span { animation: none; }
 
 /* ---- weather by month (climate.js): temperature capsules, rain bars, sun and sea, one column per month */
 .clim { --rain: #4f8fd6; --sea: #2aa3b8; display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-1); border: 1px solid var(--line);

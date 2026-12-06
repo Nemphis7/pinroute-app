@@ -102,7 +102,7 @@ export function newCard() {
   else status = d.way === 'where' ? 'Next: choose the country' : 'Next: where is good then';
   return {
     title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
-    eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time' : 'New trip',
+    eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time and flights' : 'New trip',
     art: target ? { seed: target.name, kind: kindOfTags(target.tags), sky: 'golden' } : { seed: 'New trip', kind: 'beach', sky: 'tropic' },
     side: worldSvg(target ? { mode: 'pick', target: target.id, mini: true } : { months: months(), compare: d.compare, regions: d.regions, mini: true }),
   };
@@ -249,12 +249,14 @@ function briefLine() {
 
 function mapPane() {
   const d = N.d, pick = d.step === 'country' || d.step === 'season';
+  // the days off are being set, or the one country is chosen (its months are above the flights): nothing to compare here
+  const fixed = d.step === 'when' || (d.way === 'where' && d.step === 'flights');
   const svg = pick
     ? worldSvg({ mode: 'pick', target: d.country, onPick: (id) => pickCountry(id) })
-    : worldSvg({ months: months(), compare: d.compare, regions: d.regions, onPick: d.step === 'when' ? null : toggleCompare });
+    : worldSvg({ months: months(), compare: d.compare, regions: d.regions, onPick: fixed ? null : toggleCompare });
   return h('aside', { class: 'nt-map' }, svg,
     pick ? h('p', { class: 'small', text: 'Tap a country to choose it.' })
-      : [legend(), h('p', { class: 'small', text: `Weather in ${monthNames()}.${d.step === 'when' ? '' : ' Tap a country to compare it.'}` })]);
+      : [legend(), h('p', { class: 'small', text: `Weather in ${monthNames()}.${fixed ? '' : ' Tap a country to compare it.'}` })]);
 }
 
 const head = (title, lead) => h('header', { class: 'nt-head' }, h('h2', { text: title }), lead ? h('p', { class: 'meta lead', text: lead }) : null);
@@ -467,7 +469,7 @@ function flightsStep() {
   return [
     c ? head(`Best time and flights for ${d.focus?.[c.id]?.area || c.name}`, `Pick the month, then the flights: return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}.`)
       : head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
-    c ? monthGrid(c, { chosen: true }) : null,
+    c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
     searchCard(rows, scanning),
     flightWays(rows) || noFlightLine(rows),
     top ? bestBanner(top) : null,
@@ -877,7 +879,7 @@ function monthGrid(d, { chosen = false } = {}) {
   return h('section', { class: `months${chosen ? ' chosen' : ''}`, 'aria-label': 'Weather and fares by month' },
     h('div', { class: 'mgrid' }, ms.map((mo) => {
       const c = d.months[mo.m], x = cheapest(mo), dl = x && dealLabel(dealRatio(x)), st = N.scan[`m|${mo.ym}`];
-      return h('button', { class: `mcell${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, 'aria-pressed': chosen ? String(on(mo)) : null, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
+      return h('button', { id: `m-${mo.ym}`, class: `mcell${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, 'aria-pressed': chosen ? String(on(mo)) : null, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
         h('span', { class: `mbar w${c}` }, h('span', { style: `height:${W[c][0]}%` })),
         h('span', { class: 'mlbl', text: MON[mo.m] }),
         h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? money(dealPP(x), x.currency) : '' }),
@@ -944,7 +946,12 @@ function askMonths(d, list) {
     `Keep it to one or two searches per month. Save the cheapest fare of each month with save_flight_deals (country "${d.id}"). Then say in one line which month is cheapest. This is one search now, not something to repeat or watch.`,
   ].join(' '), { own: false, answer: false, poll: refresh, every: 8000, tries: 30, done: () => list.every((mo) => N.monthly[d.id]?.[mo.ym]) });
 }
-const pickMonth = (d, mo) => save({ from: mo.from, until: addDays(mo.to, N.d.maxNights), compare: [d.id], step: 'flights' });
+// Another month is a fresh calendar: days picked in the month before would leave the list empty (save() sets the new
+// dates before the server answers, so takeNew cannot see the change)
+function pickMonth(d, mo) {
+  if (mo.from !== N.d.from) { N.dates = {}; N.searchOpen = false; }
+  return save({ from: mo.from, until: addDays(mo.to, N.d.maxNights), compare: [d.id], step: 'flights' });
+}
 
 async function quickMonths(d, check) {
   check.forEach((mo) => { N.scan[`m|${mo.ym}`] = 'loading'; });

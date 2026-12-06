@@ -301,8 +301,13 @@ test('I know where: a country, its best months with fares, then the flights of o
   // the month marked is the one the draft's dates start in (the banner's month can change while fares still come in)
   const set = new Date((await draft()).draft.from).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
   await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${set}"]`).waitFor();
+  // a day picked on the price calendar belongs to its month: with another month the calendar starts fresh and the fares still list
+  await frame().locator('.pcal [data-day]:not([disabled])').first().click();
+  await frame().locator('.pcal [data-day][aria-pressed="true"]').waitFor();
   const other = frame().locator('.months.chosen .mcell[aria-pressed="false"]').first(), name = (await other.getAttribute('aria-label')).split(':')[0];
   await other.click();
+  await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${name}"]`).waitFor();
+  assert.equal(await frame().locator('.pcal [data-day][aria-pressed="true"]').count(), 0, 'no day left picked from the month before');
   await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${name}"]`).waitFor();
   assert.equal(await frame().locator('.months.chosen .mcell[aria-pressed="true"]').count(), 1);
   assert.equal((await draft()).draft.step, 'flights');
@@ -314,6 +319,7 @@ test('I know where: a country, its best months with fares, then the flights of o
   await frame().locator('#c-q').waitFor();
   await frame().locator('.steps .step', { hasText: 'Best time and flights' }).click();
   await frame().locator('.months.chosen').waitFor();
+  assert.doesNotMatch(await frame().locator('.nt-map').textContent(), /Tap a country to compare/, 'one country chosen: the map does not offer to compare');
   assert.equal((await draft()).draft.compare.length, 1, 'still only Japan to compare');
   assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
 });
@@ -526,5 +532,28 @@ test('first use: a fresh account sees the welcome and how it works, and it goes 
   await f.getByRole('heading', { name: 'Your trips' }).waitFor();
   assert.equal(await f.locator('.first').count(), 0);
   assert.notEqual(await f.locator('.home-hero .eyebrow').textContent(), 'Welcome to Got a Plan');
+  await p.close();
+});
+
+test('the Best time and flights step without a country asks for one, and without dates shows the months with "Plan the days first"', { skip }, async () => {
+  await client.callTool({ name: 'plan_new_trip', arguments: { reset: true, way: 'where', step: 'country' } });
+  const p = await openHost('plan_new_trip', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#c-q').waitFor();
+  await f.locator('.steps .step', { hasText: 'Best time and flights' }).click();
+  await f.locator('.empty', { hasText: 'Pick a country first.' }).waitFor();
+  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Best time and flights');
+  await f.getByRole('button', { name: 'Choose a country' }).click();
+  await f.locator('#c-q').fill('portu');
+  await f.getByRole('button', { name: /^Portugal/ }).click();
+  await f.locator('#days-first').waitFor();
+  // no dates yet: the step's tab stays on the months, never on a flight search for dates nobody gave
+  await f.locator('.steps .step', { hasText: 'Country' }).click();
+  await f.locator('#c-q').waitFor();
+  await f.locator('.steps .step', { hasText: 'Best time and flights' }).click();
+  await f.locator('#days-first').waitFor();
+  assert.equal(await f.locator('.months.chosen').count(), 0);
+  assert.equal((await draft()).draft.step, 'season');
   await p.close();
 });

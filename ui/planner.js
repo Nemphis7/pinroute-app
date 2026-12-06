@@ -1578,7 +1578,10 @@ onShow(showResult);
 // in the host's black with the planner's green panels on it is neither look. So the host's colours are used only when
 // the whole set of neutrals is there; otherwise every colour is the planner's own, paper included.
 const NEUTRALS = ['background-primary', 'background-secondary', 'background-tertiary', 'text-primary', 'text-secondary', 'text-tertiary'].map((k) => `--color-${k}`);
-function applyColours(vars = {}) {
+// A context change may carry only the variables that changed: they are laid over the ones already known
+let hostVars = {};
+function applyColours(sent = {}) {
+  const vars = hostVars = { ...hostVars, ...sent };
   const root = document.documentElement, whole = NEUTRALS.every((k) => vars[k]);
   applyHostStyleVariables(whole ? vars : Object.fromEntries(Object.entries(vars).filter(([k]) => !k.startsWith('--color-'))));
   if (!whole) [...root.style].filter((k) => k.startsWith('--color-')).forEach((k) => root.style.removeProperty(k));
@@ -1627,6 +1630,8 @@ app.ontoolresult = async (r) => {
   showError(''); showResult(await tripMadeFrom(r));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
+// A host that names no theme follows the device: light by day, dark at dusk
+window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (!ui.ctx.theme) applyContext({}); });
 // A phone's keyboard changes the frame's height, never its width. Drawing again then rebuilds the open sheet, which
 // takes the field being typed in away and puts it back, and iOS closes the keyboard on that: it slides out, the frame
 // grows, this fires again, and the keyboard cannot stay. Only a new width needs a new layout.
