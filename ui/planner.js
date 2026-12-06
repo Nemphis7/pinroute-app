@@ -467,7 +467,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), cheaperBlock(), tasteCard(), unplanned() ? planCallout() : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  return [changesBlock(), cheaperBlock(), tasteCard(), unplanned() ? planCallout() : settledShort() ? null : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     stopCredits(),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
@@ -504,6 +504,14 @@ function changes() {
     out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: a.booked, title: `${a.name}, ${a.place}`,
       sub: `${was(day(a.date), a.booked)} · stay now ${span(a.moved.arrive, a.moved.depart)}`, fix: a.booked ? `I rebooked it for ${day(to)}` : `Move to ${day(to)}`, keep: !a.booked, open: { kind: 'budget' },
       run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, after the trip's dates changed.`) });
+  }
+  // A tour still in its stay, but on another day of it since the stay starts on another day: one tap puts it back
+  for (const a of V.outings || []) {
+    if (!a.shifted) continue;
+    const to = a.shifted.to;
+    out.push({ id: `act|${a.key}`, date: to, ic: Ticket, booked: false, title: `${a.name}, ${a.place}`,
+      sub: `Was day ${a.shifted.was} of the stay · now day ${a.shifted.now}`, fix: `Move to ${day(to)}`, shifted: true, open: { kind: 'budget' },
+      run: () => save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: to }, `the traveller moved ${a.name} in ${a.place} to ${to}, so it is on day ${a.shifted.was} of the stay again after the dates changed.`) });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
@@ -546,7 +554,7 @@ function changesBlock() {
   return h('section', { class: 'changes', 'aria-labelledby': 'changes-t' },
     h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
       h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
-        h('span', { class: 'small', text: `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
+        h('span', { class: 'small', text: `${list.every((c) => c.shifted) ? `Your dates moved, so ${list.length === 1 ? 'this is' : 'these are'} on another day of the stay.` : `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.`}${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
     list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep all ${list.filter((c) => c.keep).length} on the new dates`) : null,
     h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
       h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
@@ -606,6 +614,9 @@ function previewRoute(id) {
   pane = 'detail';
   render();
 }
+// A short trip to one place has no route to plan again: the big entry stays away (the trip menu keeps "Redo route
+// planning…", and "Change the route on the map" adds a stop)
+const settledShort = () => !V.options?.length && !waiting.routes && V.stops.filter((x) => x.nights > 0).length === 1 && days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS;
 // The way back into planning on a planned trip: route options, fresh ideas from Claude, or a fresh start on the map
 function redoEntry() {
   const n = V.options?.length || 0;
@@ -1181,6 +1192,7 @@ const overlandButton = (l) => (l.kind === 'flight' ? h('div', { class: 'acts' },
 function flightBlock(l) {
   if (l.chosen) {
     return [ticket(l.chosen),
+      fareAgeNote(l),
       l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
       legBooking(l),
       h('div', { class: 'acts' },
@@ -1220,10 +1232,34 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
   return names.length ? names.join(', ') : none;
 };
 // Claude searches the flight-search sites the traveller has in Claude for this leg, and saves the one they pick
-function askLegFlights(l) {
+function askLegFlights(l, note = '') {
   const before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
   return ask(`fly|${l.key}`,
-    `Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    `${note}Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
+}
+// A flight picked but not booked keeps the price of the day it was found. From the second day on its ticket says how
+// old that price is, with one button that asks Claude to check it. Nothing is checked in the background.
+const FARE_AGE_DAYS = 2;
+const fareAge = (c) => { const t = Date.parse(c.found || c.at || ''); return Number.isFinite(t) ? Math.floor((Date.now() - t) / 864e5) : null; };
+function fareAgeNote(l) {
+  const c = l.chosen, n = fareAge(c);
+  if (l.booked || c.own || c.part === 'return' || c.price == null || n == null || n < FARE_AGE_DAYS) return null;
+  // A return fare is checked as a whole, on its own dates. Once the trip's dates left them, the flight home is in the
+  // changes to sort, and a check on the old dates would only pull the trip back to them: no note
+  const t = V.trip.ticket;
+  if (c.part === 'out' && !(t && (t.arrive || t.depart) === V.trip.start && t.return === V.trip.end)) return null;
+  const asking = !!waiting[`fly|${l.key}`];
+  return h('div', { class: 'note fare-age' },
+    h('span', { text: `This price is from ${n} days ago${c.source ? `, on ${c.source}` : ''}. Fares change, so check it before you book.` }),
+    h('button', { class: 'link', disabled: asking, onclick: () => checkFare(l, n) }, icon(RotateCcw), asking ? 'Claude is checking…' : 'Check the price again'));
+}
+function checkFare(l, n) {
+  const c = l.chosen, t = V.trip.ticket;
+  if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight ${n} days ago: ${c.summary}, ${money(c.price, c.currency)}${c.source ? ` on ${c.source}` : ''}. Check whether that price still holds, and tell me first what it costs today. `);
+  const before = JSON.stringify(c);
+  return ask(`fly|${l.key}`,
+    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with the flight-search connectors I have in Claude (${legSites()})${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. If I have none of these connectors, say so and give me Got a Plan's flight_link for a Trip.com search.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
