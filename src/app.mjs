@@ -587,6 +587,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       lon: z.number().min(-180).max(180).optional().describe('Its longitude, or that of the stop it is at'),
       wiki: z.string().min(1).max(120).optional().describe('Title of its Wikipedia article, when one was saved with it'),
       hint: z.string().max(80).optional().describe('The town or stop it is in, to tell it from places of the same name'),
+      kind: z.enum(['stop', 'place', 'todo']).optional().describe('What it is in the planner: a stop, a place on the map or a thing to do'),
     })).min(1).max(12).describe('The places to find photos for') },
     annotations: { title: 'Photos of places', readOnlyHint: true, openWorldHint: true },
     _meta: { ui: { visibility: ['app'] } },

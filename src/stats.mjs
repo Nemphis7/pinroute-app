@@ -49,14 +49,19 @@ export function countOnce(identity, step) {
   try { if (store.markFirst(identity.id, step)) count(step); } catch (e) { console.error('Counter failed:', e.message); }
 }
 
-// Whether a request to a tap address is a real person's tap and not a link checker, preview or crawler
+// Whether a request to a tap address is a real person's tap and not a link checker, preview or crawler.
+// A known bot name (or none) never counts, whatever else it sends. Then a browser must show it: the "user" line (a tap
+// or key press), or a page opened by following a link from another page (site is not "none", which is an address typed
+// or fetched directly). A visitor that sends no sec-fetch lines is no current browser (crawlers with years-old browser
+// names came in this way) and does not count.
+const BOT = /bot|crawl|spider|preview|fetch|curl|wget|monitor|uptime|headless|python|http|scrapy|lighthouse|slurp|facebookexternalhit|meta-external|ahrefs|semrush|mj12|bytespider|claude-user|claude-web|perplexity/i;
 export function realTap(headers = {}) {
-  if (headers['sec-fetch-user'] === '?1') return true;
   const ua = String(headers['user-agent'] || '').trim();
-  if (!ua || /bot|crawl|spider|preview|fetch|curl|wget|monitor|uptime/i.test(ua)) return false;
-  // A browser that says how it asks: only a page opened by following a link counts (not every browser adds the "user" line)
-  if (headers['sec-fetch-mode']) return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document';
-  return true;
+  if (!ua || BOT.test(ua)) return false;
+  if (/prefetch|prerender/i.test(`${headers['sec-purpose'] || ''} ${headers.purpose || ''}`)) return false;   // a browser loading the link ahead of any tap
+  if (headers['sec-fetch-user'] === '?1') return true;
+  const site = headers['sec-fetch-site'];
+  return headers['sec-fetch-mode'] === 'navigate' && headers['sec-fetch-dest'] === 'document' && !!site && site !== 'none';
 }
 
 // Health counters (names outside STEPS, so the weekly table never shows them): same never-throw behaviour as count
@@ -64,12 +69,23 @@ export function countHealth(name) {
   try { store.bumpFunnel(weekOf(), name); } catch (e) { console.error('Counter failed:', e.message); }
 }
 
-// A partner-link check reported by travelpayouts.mjs: how many links of a step were made and how many stayed plain
-export function notePartnerLinks(step, ok, missed) {
+// A partner-link check reported by travelpayouts.mjs: how many links of a step were made and how many stayed plain;
+// brands (optional) is { Brand: { ok, missed } } for the same links
+export function notePartnerLinks(step, ok, missed, brands) {
   try {
     if (ok > 0) store.bumpFunnel(weekOf(), `x_pl_ok_${step}`, ok);
     if (missed > 0) store.bumpFunnel(weekOf(), `x_pl_miss_${step}`, missed);
+    for (const [b, c] of Object.entries(brands || {})) {
+      if (c?.ok > 0) store.bumpFunnel(weekOf(), `x_plb_ok_${step}|${b}`, c.ok);
+      if (c?.missed > 0) store.bumpFunnel(weekOf(), `x_plb_miss_${step}|${b}`, c.missed);
+    }
   } catch (e) { console.error('Counter failed:', e.message); }
+}
+
+// A place-photo look-up reported by photos.mjs: result 'found' | 'none' | 'busy', kind 'stop' | 'place' | 'todo' | 'other'
+export function notePhoto(result, kind) {
+  if (!['found', 'none', 'busy'].includes(result)) return;
+  countHealth(`x_ph_${result}_${['stop', 'place', 'todo'].includes(kind) ? kind : 'other'}`);
 }
 
 const STARTED = Date.now();
@@ -117,11 +133,26 @@ export function healthRows(env = process.env, now = Date.now()) {
       for (const s of ['flight', 'tour', 'hotel', 'esim', 'ground']) {
         const o = thisWeek[`x_pl_ok_${s}`] || 0, m = thisWeek[`x_pl_miss_${s}`] || 0;
         if (o) made.push(`${s} ${o} made`);
-        if (m) { missed += m; stayed.push(`${s} ${m} of ${o + m} not converted`); }
+        if (m) {
+          missed += m;
+          // the brands that missed, from the per-brand counters (older counts have none)
+          const miss = Object.keys(thisWeek).filter((k) => k.startsWith(`x_plb_miss_${s}|`)).map((k) => { const b = k.slice(k.indexOf('|') + 1); return `${b} ${thisWeek[k]} of ${thisWeek[k] + (thisWeek[`x_plb_ok_${s}|${b}`] || 0)}`; });
+          stayed.push(`${s} ${m} of ${o + m} not converted${miss.length ? ` (${miss.join(', ')})` : ''}`);
+        }
       }
       if (!made.length && !stayed.length) return ok('none asked for this week');
       const t = [...stayed, ...made].join('; ');
       return missed ? bad(t) : ok(t);
+    }),
+    item('Place photos this week', () => {
+      if (!thisWeek) throw new Error('unread');
+      const n = (r, k) => thisWeek[`x_ph_${r}_${k}`] || 0, kinds = [['stop', 'stops'], ['place', 'map places'], ['todo', 'things to do'], ['other', 'other']];
+      const sum = (r) => kinds.reduce((a, [k]) => a + n(r, k), 0);
+      const found = sum('found'), none = sum('none'), busy = sum('busy');
+      if (!found && !none && !busy) return 'none looked up this week';
+      const per = kinds.map(([k, l]) => [l, n('found', k), n('found', k) + n('none', k)]).filter(([, , t]) => t).map(([l, f, t]) => `${l} ${f} of ${t}`);
+      const t = `${found} of ${found + none} look-ups found a photo${per.length ? ` (${per.join(', ')})` : ''}; ${busy} answered busy`;
+      return busy > found + none && busy >= 5 ? bad(t) : ok(t);
     }),
     item('New connections today', () => {
       if (!thisWeek) throw new Error('unread');

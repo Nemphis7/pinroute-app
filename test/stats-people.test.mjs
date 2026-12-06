@@ -23,15 +23,21 @@ const now = () => store.funnelTotals();
 const delta = async (step, fn) => { const b = now()[step] || 0; await fn(); return (now()[step] || 0) - b; };
 
 test('realTap tells a person from a checker', () => {
-  assert.equal(realTap({ 'sec-fetch-user': '?1' }), true);
-  assert.equal(realTap({ 'user-agent': 'Googlebot/2.1' }), false);
+  const MOZ = 'Mozilla/5.0 (iPhone) Safari/605';
+  assert.equal(realTap({ 'sec-fetch-user': '?1' }), false, 'no user-agent: never a person, whatever else is sent');
+  assert.equal(realTap({ 'user-agent': MOZ, 'sec-fetch-user': '?1' }), true);
+  assert.equal(realTap({ 'user-agent': 'Googlebot/2.1', 'sec-fetch-user': '?1' }), false);
   assert.equal(realTap({ 'user-agent': 'UptimeRobot/2.0' }), false);
   assert.equal(realTap({ 'user-agent': '' }), false);
   assert.equal(realTap({}), false);
-  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0 (iPhone) Safari/605' }), true);
-  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }), true, 'a browser that leaves the "user" line out still counts when it followed a link to a page');
-  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image' }), false, 'a page pulling the address in as a picture is no tap');
-  assert.equal(realTap({ 'user-agent': 'Googlebot/2.1', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }), false);
+  assert.equal(realTap({ 'user-agent': MOZ }), false, 'no browser signal at all (no sec-fetch lines) is no current browser');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }), false, 'without sec-fetch-site it cannot be told from a direct fetch');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }), true, 'a link followed from a page');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'none' }), false, 'an address fetched directly');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image', 'sec-fetch-site': 'cross-site' }), false, 'a page pulling the address in as a picture is no tap');
+  assert.equal(realTap({ 'user-agent': 'Googlebot/2.1', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', 'sec-fetch-site': 'same-origin' }), false);
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0 (compatible; SomeCrawler/1.0; +http://example.com/about)', 'sec-fetch-user': '?1' }), false, 'a bot giving its +http:// address');
+  assert.equal(realTap({ 'user-agent': 'Mozilla/5.0 (Windows NT 10.0) Chrome/60.0.3112.113 Safari/537.36' }), false, 'an old Chrome name with no sec-fetch lines');
 });
 
 test('/go/add and /go/start redirect, and count only a real tap', async () => {
@@ -150,11 +156,11 @@ test('partnerLinks reports made and missed, and the Health line shows them', asy
   const fetchImpl = async () => ({ ok: true, json: async () => ({ result: { links: [{ code: 'success', url: urls[0], partner_url: 'https://tp.example/a' }, { code: 'error', url: urls[1] }] } }) });
   const seen = [];
   await partnerLinks(urls, { env, fetchImpl, log: () => {}, step: 'tour', onResult: (...a) => seen.push(a) });
-  assert.deepEqual(seen, [['tour', 1, 1]]);
+  assert.deepEqual(seen, [['tour', 1, 1, { other: { ok: 1, missed: 1 } }]]);
   await partnerLinks(urls.slice(0, 1), { env, fetchImpl, log: () => {}, step: 'tour', onResult: (...a) => seen.push(a) });
   assert.equal(seen.length, 1, 'nothing to convert, nothing reported');
   await partnerLinks(['https://example.com/c'], { env: { ...env, TRAVELPAYOUTS_TRS: '' }, log: () => {}, step: 'flight', onResult: (...a) => seen.push(a) });
-  assert.deepEqual(seen[1], ['flight', 0, 1]);
+  assert.deepEqual(seen[1], ['flight', 0, 1, { other: { ok: 0, missed: 1 } }]);
   await partnerLinks(['https://example.com/d'], { env, fetchImpl, log: () => {}, step: 'tour', onResult: () => { throw new Error('boom'); } });
   _forget();
   const row = () => healthRows().find(([k]) => k === 'Partner links this week')[1];
@@ -207,4 +213,42 @@ test('the people block starts with the week the once-per-connection counts began
   const first = store.funnelFirstWeek(['planner_first', 'first_trip']);
   assert.ok(first && (store.funnelTotals(first).connected || 0) <= (store.funnelTotals().connected || 0));
   assert.equal(store.funnelFirstWeek(['no_such_step']), null);
+});
+
+test('brandOf names the brand from a link\'s host', async () => {
+  const { brandOf } = await import('../src/providers/travelpayouts.mjs');
+  assert.equal(brandOf('https://www.klook.com/en-US/search?q=x'), 'Klook');
+  assert.equal(brandOf('https://www.getyourguide.com/s/?q=x'), 'GetYourGuide');
+  assert.equal(brandOf('https://www.trip.com/flights/x'), 'Trip.com');
+  assert.equal(brandOf('https://example.com/'), 'other');
+  assert.equal(brandOf('not a link'), 'other');
+});
+
+test('the Health line names the brands that missed; old three-argument reports still work; brand counters stay off the weekly table', () => {
+  const row = () => healthRows().find(([k]) => k === 'Partner links this week')[1];
+  notePartnerLinks('hotel', 2, 3, { Expedia: { ok: 2, missed: 1 }, 'Hotels.com': { ok: 0, missed: 2 } });
+  assert.match(row(), /hotel 3 of 5 not converted \(Expedia 1 of 3, Hotels\.com 2 of 2\)/);
+  notePartnerLinks('esim', 4, 0, { Airalo: { ok: 4, missed: 0 } });
+  assert.match(row(), /esim 4 made/);
+  assert.doesNotMatch(row(), /esim \d+ of/);
+  notePartnerLinks('flight', 1, 1);
+  assert.match(row(), /flight 1 of 2 not converted(;|$)/);
+  assert.doesNotMatch(statsPage(), /x_plb|x_ph/);
+});
+
+test('the Health line for place photos', async () => {
+  const { notePhoto } = await import('../src/stats.mjs');
+  const row = () => healthRows().find(([k]) => k === 'Place photos this week')[1];
+  const before = row();
+  for (let i = 0; i < 3; i++) notePhoto('found', 'stop');
+  notePhoto('none', 'stop');
+  notePhoto('found', 'place'); notePhoto('none', 'place');
+  notePhoto('none', 'whatever');
+  notePhoto('busy', 'todo');
+  assert.ok(before === 'none looked up this week' || /^OK|^\u26A0/.test(before));
+  assert.match(row(), /look-ups found a photo \(stops 3 of 4, map places 1 of 2, other 0 of 1\); 1 answered busy/);
+  assert.doesNotMatch(row(), /things to do/);
+  for (let i = 0; i < 30; i++) notePhoto('busy', 'stop');
+  assert.match(row(), /^\u26A0 look at this: /);
+  assert.doesNotMatch(statsPage(), /x_ph_/);
 });

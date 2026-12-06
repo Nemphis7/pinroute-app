@@ -10,7 +10,8 @@ const waiting = new Map();              // key → the pictures to fill when the
 let queue = [], timer = null;
 const num = (n) => (Number.isFinite(n) ? n.toFixed(1) : '');
 const keyOf = (q) => `${String(q.name).toLowerCase()}|${num(q.lat)}|${num(q.lon)}|${q.wiki || ''}`;
-const clean = (q) => ({ name: String(q.name).slice(0, 80), ...(Number.isFinite(q.lat) && Number.isFinite(q.lon) ? { lat: q.lat, lon: q.lon } : {}), ...(q.wiki ? { wiki: String(q.wiki).slice(0, 120) } : {}), ...(q.hint ? { hint: String(q.hint).slice(0, 80) } : {}) });
+const KINDS = ['stop', 'place', 'todo'];   // what kind of place it is, for the server's count (not part of the key)
+const clean = (q) => ({ name: String(q.name).slice(0, 80), ...(Number.isFinite(q.lat) && Number.isFinite(q.lon) ? { lat: q.lat, lon: q.lon } : {}), ...(q.wiki ? { wiki: String(q.wiki).slice(0, 120) } : {}), ...(q.hint ? { hint: String(q.hint).slice(0, 80) } : {}), ...(KINDS.includes(q.kind) ? { kind: q.kind } : {}) });
 
 const tries = new Map();               // key → how often it was asked without a settled answer
 const AGAIN = [5000, 15000];           // a place still being looked up is asked for again, twice, further apart
@@ -48,12 +49,22 @@ export function wantPhoto(q, then) {
   waiting.get(k).push(then);
 }
 
+// The Creative Commons page for a licence's short name ('CC BY-SA 3.0', 'CC BY 2.0 at'); null for any other licence
+export function licenceUrl(lic) {
+  const t = String(lic || '').trim();
+  if (/^CC[ -]?0(\s|$)/i.test(t)) return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  const m = /^CC BY((?:-(?:SA|NC|ND))*) (\d\.\d)(?: ([a-z]{2,5}))?$/i.exec(t);
+  return m ? `https://creativecommons.org/licenses/by${m[1].toLowerCase()}/${m[2]}/${m[3] ? `${m[3].toLowerCase()}/` : ''}` : null;
+}
 export const creditText = (c) => `Photo: ${c.by} · ${c.lic} · Wikimedia Commons`;
-// Who took the photo and under what licence; the line opens the photo's page on Commons
+// Who took the photo and under what licence. One line: the photographer and "Wikimedia Commons" open the photo's page
+// on Commons, the licence name opens the licence (a button may not hold a button, so the line is a span of buttons)
 export function creditEl(c, cls = 'pc-credit') {
-  return /^https:\/\/commons\.wikimedia\.org\//.test(c.src || '')
-    ? h('button', { class: `${cls} link`, title: 'Open the photo\'s page', onclick: (e) => { e.stopPropagation(); app.openLink({ url: c.src }); } }, creditText(c))
-    : h('span', { class: cls }, creditText(c));
+  const go = (url) => (e) => { e.stopPropagation(); app.openLink({ url }); };
+  const part = (text, url, title) => (url ? h('button', { class: 'link', title, onclick: go(url) }, text) : text);
+  const src = /^https:\/\/commons\.wikimedia\.org\//.test(c.src || '') ? c.src : null, lic = licenceUrl(c.lic);
+  // A tap anywhere on the line (and the finger-sized edge around the one on a picture) opens the photo's page; only the licence name goes elsewhere
+  return h('span', { class: `${cls}${src ? ' tap' : ''}`, onclick: src ? go(src) : null }, part(`Photo: ${c.by}`, src, 'Open the photo\'s page'), ' · ', part(c.lic, lic, 'Read the licence'), ' · ', part('Wikimedia Commons', src, 'Open the photo\'s page'));
 }
 
 const loaded = new Set();               // pictures seen already: they fade in only the first time
@@ -79,9 +90,11 @@ export function picture(q, { small = false, credit = false, onPhoto = null } = {
 }
 
 // "Photo credits" for the small pictures of a list of places: who took each and under what licence
-export function creditsFor(list) {
+// open: whether it starts open; undefined = where there is no hover (a phone) it does, as nobody can hover to see a credit
+let chosen;                             // the traveller opened or closed a credits list: that wins from then on
+export function creditsFor(list, open) {
   const rows = list.map((q) => [q, photoOf(q)]).filter(([, ph], i, a) => ph?.credit && a.findIndex(([, o]) => o?.photo === ph.photo) === i);
   if (!rows.length) return null;
-  return h('details', { class: 'pic-credits small' }, h('summary', {}, 'Photo credits'),
+  return h('details', { class: 'pic-credits small', open: open ?? chosen ?? (typeof matchMedia === 'function' && matchMedia('(hover: none)').matches), ontoggle: (e) => { if (e.currentTarget.isConnected) chosen = e.currentTarget.open; } }, h('summary', {}, 'Photo credits'),
     h('ul', {}, rows.map(([q, ph]) => h('li', {}, `${q.name}: `, creditEl(ph.credit, 'pic-by')))));
 }

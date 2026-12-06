@@ -61,6 +61,7 @@ test('the photos are served from the app, and only those', async () => {
     assert.equal(ok.status, 200);
     assert.equal(ok.headers.get('content-type'), 'image/jpeg');
     assert.match(ok.headers.get('cache-control'), /max-age/);
+    assert.equal((await fetch(`${srv.base}/places/jp-yakushima.jpg`)).status, 404, 'a stored photo left out for its unclear credit is not served');
     for (const bad of ['..%2Fpackage.json', 'jp-tokyo.png', 'nothing.jpg', 'JP-TOKYO.jpg']) assert.equal((await fetch(`${srv.base}/places/${bad}`)).status, 404, bad);
   } finally { srv.server.close(); }
 });

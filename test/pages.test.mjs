@@ -218,7 +218,8 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     const robots = await (await fetch(`${s.base}/robots.txt`)).text();
     assert.match(robots, /^User-agent: \*$/m);
     assert.match(robots, /^Disallow: \/stats\/$/m);
-    assert.doesNotMatch(robots, /Disallow: \/(status|go)/, 'these answer noindex themselves, which a crawler must be able to read');
+    assert.match(robots, /^Disallow: \/go\/$/m, 'crawlers are kept out of the tap addresses so they do not count');
+    assert.doesNotMatch(robots, /Disallow: \/status/, 'this answers noindex itself, which a crawler must be able to read');
     assert.match(robots, new RegExp(`^Sitemap: ${PUB}/sitemap\\.xml$`, 'm'));
     const map = await fetch(`${s.base}/sitemap.xml`);
     assert.match(map.headers.get('content-type'), /xml/);
@@ -232,6 +233,10 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
       const t = await r.text();
       assert.ok(t.includes(`<link rel="canonical" href="${loc}">`), `${path} names its own address`);
       assert.match(t, /<meta name="description" content="[^"]{50,}/, `${path} has a description`);
+      if (path === '/travel-connectors') {
+        for (const n of ['Booking.com', 'Kiwi.com', 'Tripadvisor', 'Viator', 'AllTrails']) assert.ok(t.includes(`<td>${n}</td>`), `${n} is on the connectors page`);
+        assert.ok(t.includes('Got a Plan is not connected with these companies'), 'says it is not connected with the companies named');
+      }
       assert.match(t, /<meta property="og:image"/);
       if (/trip|connectors|^\/$/.test(path)) assert.doesNotMatch(t, /\[operator name\]|\[support email\]|undefined/, path);
     }

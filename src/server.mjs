@@ -5,6 +5,7 @@ import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { hasCuratedPhoto } from './geo.mjs';
 import { statsPage, countHealth, count, realTap, notePartnerLinks } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
@@ -198,6 +199,7 @@ export function createApp(env = process.env) {
       if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
       return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
     }
+    if (!hasCuratedPhoto(req.params.file)) return res.status(404).end();   // only photos with a credit that may be shown
     let img; try { img = readFileSync(new URL(`./data/photos/${req.params.file}`, import.meta.url)); } catch { return res.status(404).end(); }
     res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(img);
   });

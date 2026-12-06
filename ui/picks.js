@@ -127,7 +127,7 @@ function deckBlock(x, queue, total) {
 // found by its own position when it has one, else near the stop it is at. With none, a plain tile.
 function poster(x, it, front = true) {
   // name: the pick's own; near the stop when the pick has no position of its own
-  const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place };
+  const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place, kind: 'todo' };
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
       onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: front })) }));

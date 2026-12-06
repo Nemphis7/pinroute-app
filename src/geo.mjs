@@ -3,6 +3,7 @@
 // (OurAirports, public domain; the route counts say how busy an airport is)
 // places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
+import { creditOk } from './credit.mjs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
 const AIR = load('airports.json');
@@ -225,7 +226,11 @@ const sightId = (cc, name) => `${cc.toLowerCase()}-${name.toLowerCase().replace(
 
 // Got a Plan's curated places for a country, when it has them (Thailand's full list, Japan's sights)
 const PICKS = load('places.json');
-const PHOTOS = (() => { try { return load('photos.json'); } catch { return {}; } })();
+// A stored photo whose licence needs an author but has none is left out (the place falls back to the live look-up)
+const PHOTOS = (() => { try { return Object.fromEntries(Object.entries(load('photos.json')).filter(([, p]) => creditOk(p))); } catch { return {}; } })();
+// The picture files Got a Plan hands out itself: a stored photo left out above is not served either
+const PHOTO_FILES = new Set(Object.values(PHOTOS).flatMap((p) => [p.f, p.s]).filter(Boolean));
+export const hasCuratedPhoto = (file) => PHOTO_FILES.has(file);
 const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
 const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });

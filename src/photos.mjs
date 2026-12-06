@@ -4,9 +4,10 @@
 // this server's own address, so the planner needs no other image host. The place is found by the article the AI named
 // when it has one (checked: the article must exist and lie where the place is), else by name and position.
 import { createHash } from 'node:crypto';
-import { cleanCredit } from './credit.mjs';
+import { cleanCredit, creditOk } from './credit.mjs';
 import { makeCache } from './cache.mjs';
 import * as db from './store.mjs';
+import { notePhoto } from './stats.mjs';
 
 const FREE = /^(cc[- ]by(-sa)?[- ]\d|cc0|public domain|pd[- ]|cc[- ]by(-sa)?$)/i;
 // A lead picture that is a map, a flag, a coat of arms or several pictures in one is no photo of the place
@@ -38,7 +39,7 @@ export function namesPlace(title, name) {
   return within(a, b) || within(b, a) || a.join('') === b.join('');
 }
 
-export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = () => Date.now(), contact = '' } = {}) {
+export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = () => Date.now(), contact = '', onLookup = null } = {}) {
   // Wikimedia asks every app to say who it is and where it can be reached: the app's own public address
   const UA = `GotAPlanPhotos/1.0 (${contact || 'open-licence place photos for a travel planner'})`;
   const wiki = env.WIKIPEDIA_API_URL || 'https://en.wikipedia.org/w/api.php';
@@ -90,7 +91,9 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     if (!em || !FREE.test(lic) || /nc|nd/i.test(lic.replace(/^cc[- ]by(-sa)?/i, '')) || em.NonFree?.value === 'true') return null;
     const u = ii.thumburl || ii.url;
     if (!theirs(u)) return null;
-    return { u, s: u.includes('/500px-') ? u.replace('/500px-', '/120px-') : u, by: cleanCredit(strip(em.Artist?.value) || strip(em.Credit?.value)), lic,
+    const by = cleanCredit(strip(em.Artist?.value) || strip(em.Credit?.value));
+    if (!creditOk({ by, lic })) return null;       // a licence that needs the author's name is not shown without one
+    return { u, s: u.includes('/500px-') ? u.replace('/500px-', '/120px-') : u, by, lic,
       src: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replace(/ /g, '_'))}` };
   }
 
@@ -134,7 +137,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     const r = store.getShared(`photo|${key}`);
     if (!r) return undefined;
     if (r.data.none) return now() - Date.parse(r.updated) < 30 * DAY ? null : undefined;   // looked for again after a month
-    return r.data;
+    return creditOk(r.data) ? r.data : undefined;  // an entry stored before the credit rule that fails it is looked up afresh
   };
 
   // What is kept for a place, without looking anything up: the photo, null (it has none), or undefined (not known yet)
@@ -158,8 +161,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
       running.set(key, (async () => {
         await slot();
         // One line per lookup in the server's log (no place, no person), so how often a photo is found can be read there
-        try { const e = await lookup(q); store.putShared(`photo|${key}`, e || { none: 1 }); log(`place photo: ${e ? 'found' : 'none'}`); return e; }
-        catch { log('place photo: busy'); return undefined; }   // busy: not remembered, asked again another time
+        const kind = ['stop', 'place', 'todo'].includes(q.kind) ? q.kind : 'other';
+        const said = (r) => { log(`place photo: ${r} (${kind})`); try { onLookup?.(r, kind); } catch { /* counting never breaks a look-up */ } };
+        try { const e = await lookup(q); store.putShared(`photo|${key}`, e || { none: 1 }); said(e ? 'found' : 'none'); return e; }
+        catch { said('busy'); return undefined; }   // busy: not remembered, asked again another time
         finally { done(); running.delete(key); }
       })());
     }
@@ -222,6 +227,6 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
 // One lookup per running server (and so one pace towards Wikimedia), whoever asks
 const made = new WeakMap();
 export function photosFor(env, contact = '') {
-  if (!made.has(env)) made.set(env, makePhotos({ store: db, env, contact }));
+  if (!made.has(env)) made.set(env, makePhotos({ store: db, env, contact, onLookup: notePhoto }));
   return made.get(env);
 }

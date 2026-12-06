@@ -260,11 +260,15 @@ ${READ_ON(base, '/multi-stop-trip')}`, env, { path: '/multi-stop-trip', descript
 
 // Other travel connectors, each shortened from its own listing in Claude's directory (claude.com/marketplace, Travel),
 // as read on CONNECTORS_CHECKED. Nothing here ranks them; update the date when the list is checked again.
-const CONNECTORS_CHECKED = '5 December 2026';
+const CONNECTORS_CHECKED = '6 December 2026';
 const CONNECTORS = [
   ['Flights and hotels', [
     ['Expedia', 'Search flights and hotels with real-time prices and maps'],
     ['eDreams', 'Find flights and hotels'],
+    ['Booking.com', 'Find hotels, homes and more'],
+    ['Kiwi.com', 'Search flights in Claude'],
+    ['lastminute.com', 'Search, compare and book flights, flight and hotel packages, and hotels'],
+    ['Tripadvisor', 'Find your perfect hotel based on Tripadvisor reviews'],
     ['Trivago', 'Find a hotel and compare prices from multiple providers'],
     ['DirectBooker', 'Find hotels, then book direct'],
     ['Super.com', 'Compare hotels and find the lowest rate'],
@@ -278,11 +282,15 @@ const CONNECTORS = [
   ]],
   ['Things to do', [
     ['Civitatis', 'Search, plan and book tours and activities worldwide'],
+    ['Viator', 'Book travel experiences around the world'],
+    ['GetYourGuide', 'Book tours and activities'],
+    ['AllTrails', 'Find your next hike'],
     ['komoot', 'Discover outdoor routes and highlights'],
   ]],
   ['Itineraries and keeping a trip', [
     ['TravExp', 'Create rich, interactive travel itineraries'],
     ['Tineo', 'Review trips, flights, hotels and activities, and add or update itinerary details'],
+    ['Otto Travel', 'Plan, book and manage business travel'],
   ]],
   ['On the way', [
     ['Saily', 'Browse and buy eSIM data plans'],
@@ -293,7 +301,7 @@ const CONNECTORS = [
 export function connectorsPage(env = process.env) {
   const base = publicUrl(env);
   return page('Travel connectors for Claude: what each one does', `
-<p>A connector lets Claude use an outside service for you. For travel there are connectors for single jobs, such as searching flights, hotels or tours, and a few that keep a whole trip. This page says in one line what some of them do, shortened from each one's own listing in Claude's connector directory. It is not a ranking and not the full list. Checked ${CONNECTORS_CHECKED}; the directory changes, so look there for the current list.</p>
+<p>A connector lets Claude use an outside service for you. For travel there are connectors for single jobs, such as searching flights, hotels or tours, and a few that keep a whole trip. This page says in one line what some of them do, shortened from each one's own listing in Claude's connector directory. It is not a ranking and not the full list. Checked ${CONNECTORS_CHECKED}; the directory changes, so look there for the current list. Names belong to their owners. Got a Plan is not connected with these companies, except the partner links described in <a href="${esc(base)}/help">Help</a>.</p>
 ${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><table><tr><th>Connector</th><th>What it does</th></tr>${rows.map(([n, d]) => `<tr><td>${esc(n)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}
 <h2>Where Got a Plan fits</h2>
 <p>Got a Plan is an AI trip planner for the whole trip, from the idea to the days: where to go for the days you are free, flight deals side by side, must-see places on a real map, a route with the nights at each stop, the ferry, train or flight between stops, a hotel search per stop and the days. It never books; you book on the airline's or booking site.</p>
@@ -310,7 +318,7 @@ ${READ_ON(base, '/travel-connectors')}`, env, { path: '/travel-connectors', desc
 
 // What search engines and AI crawlers may read, and the list of pages worth reading
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /authorize\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {
@@ -361,7 +369,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '5 December 2026';
+  const updated = env.PRIVACY_UPDATED || '6 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside Claude. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -372,8 +380,8 @@ export function privacyPage(env = process.env) {
 <li><b>Your new-trip draft:</b> the days you are free, the trip length, the number of travellers, a budget if you gave one, your departure airports, the regions, interests and countries you chose, what you wrote you have in mind and the part of a country you chose, and the return fares saved for them (airports, dates, price, airline, booking link and where it was found).</li>
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
 <li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking Claude, and the old address stops working.</li>
-<li><b>A count of your flight and activity searches per day</b>, kept for seven days, to apply the daily limit.</li>
-<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, the planner being shown, which way forward was chosen on Flights, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one. Taps on “Add to Claude” and “Start your first trip” on these pages are counted the same way. To count each connection only once, the connection remembers which of these steps it was already counted for, and nothing else.</li>
+<li><b>A count of your flight and activity searches and of the photo look-ups for your planner per day</b>, kept for seven days, to apply the daily limit.</li>
+<li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, the planner being shown, which way forward was chosen on Flights, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one. Taps on “Add to Claude” and “Start your first trip” on these pages are counted the same way. To stop floods, the address a tap comes from is held briefly in the server's memory and never stored. To count each connection only once, the connection remembers which of these steps it was already counted for, and nothing else.</li>
 </ul>
 <p>Got a Plan uses this data only to provide the planner you asked for. It shows no advertising apart from the links marked Ad, which are partner links to booking sites (see below); it does not sell or share your data for marketing, does not track you across sites and ${anonOf(env) ? 'sets one cookie only: when you connect Got a Plan in Claude, a random key on Got a Plan\'s own sign-in address, so connecting again from the same browser brings back what you planned before saving it to an account.' : 'sets no cookies.'}${partners(env).length ? ` Links to ${listOf(partners(env))} carry Got a Plan's partner ID, so a booking made through one can earn Got a Plan a commission. The price you pay is the same, results are never ranked by commission, and the partner ID identifies Got a Plan, not you.` : ''}</p>
 <p><b>Legal basis</b> (for people in the EU and UK): keeping your trips, draft and picks is needed to provide the planner you asked for (Art. 6(1)(b) GDPR). The anonymous totals, the daily search limits, backups and technical logs rest on our legitimate interest in a safe, working service (Art. 6(1)(f) GDPR).</p>

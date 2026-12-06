@@ -6,7 +6,7 @@
 import { Plane, Ship, Car, Footprints, Bus, TrainFront, CarTaxiFront, Play, Pause, Expand, Maximize2, Minimize2, EyeOff, Map as MapIcon } from 'lucide';
 import { lay, render } from './core.js';
 import { h, s, icon, span, nightsTxt, day } from './dom.js';
-import { picture } from './photo.js';
+import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
 
@@ -410,11 +410,13 @@ function arrival(leg) {
   return `By ${RIDE_WORD[leg.chosen.ride] || 'road'}${t ? ` · ${t[1]}–${t[2]}` : ''}${leg.booked ? ' · booked' : ''}`;
 }
 function caption(x, leg) {
-  const n = S.V.stops.length, by = arrival(leg);
+  const n = S.V.stops.length, ride = arrival(leg);
   S.cap.hidden = false;
-  S.cap.replaceChildren(h('span', { class: 'cap-art' }, picture({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined }, { small: true })),
+  // The caption's picture is credited on the caption itself: the route's "Photo credits" list may be out of sight while it plays
+  const by = h('span', { class: 'cap-credit' });
+  S.cap.replaceChildren(h('span', { class: 'cap-art' }, picture({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined, kind: 'stop' }, { small: true, onPhoto: (ph) => { if (ph.credit) by.replaceChildren(creditEl(ph.credit)); } })),
     h('span', { class: 'cap-t' }, h('span', { class: 'small', text: `Stop ${x.index + 1} of ${n}` }), h('b', { text: x.place }),
       h('span', { class: 'small', text: x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : day(x.arrive) }),
-      by ? h('span', { class: 'small cap-by', text: by }) : null));
+      ride ? h('span', { class: 'small cap-by', text: ride }) : null, by));
   S.cap.classList.remove('in'); void S.cap.offsetWidth; S.cap.classList.add('in');
 }
