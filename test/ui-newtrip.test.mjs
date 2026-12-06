@@ -1,6 +1,6 @@
 // The new-trip planner in a stand-in host, both ways a traveller uses it: from the start screen, "I know when"
-// (When → Where → Flights → a trip from a fare, then Claude plans the route) and "I know where" (Country → Best time →
-// Flights). Fares are demo data; what Claude would save is saved by the test. Skipped where Playwright is missing.
+// (When → Where → Flights → a trip from a fare, then Claude plans the route) and "I know where" (Country → Best time
+// and flights, one step). Fares are demo data; what Claude would save is saved by the test. Skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -292,7 +292,44 @@ test('I know where: a country, its best months with fares, then the flights of o
   assert.equal(await frame().locator('.cfilter').count(), 0, 'one country, no country filter');
   assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
   assert.ok(await frame().locator('.results .fare-card').count() >= 1, `fares for ${month}`);
-  assert.equal(await frame().locator('.step[aria-current="step"]').textContent(), '3Flights');
+  // best time and flights are one step: the months stay above the flights, the chosen one marked, and another is one tap
+  assert.deepEqual(await frame().locator('.steps .step').allTextContents(), ['1Country', '2Best time and flights']);
+  assert.equal(await frame().locator('.step[aria-current="step"]').textContent(), '2Best time and flights');
+  assert.equal(await frame().locator('.months.chosen .mcell').count(), 12);
+  const chosen = frame().locator('.months.chosen .mcell[aria-pressed="true"]');
+  assert.equal(await chosen.count(), 1);
+  // the month marked is the one the draft's dates start in (the banner's month can change while fares still come in)
+  const set = new Date((await draft()).draft.from).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+  await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${set}"]`).waitFor();
+  const other = frame().locator('.months.chosen .mcell[aria-pressed="false"]').first(), name = (await other.getAttribute('aria-label')).split(':')[0];
+  await other.click();
+  await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${name}"]`).waitFor();
+  assert.equal(await frame().locator('.months.chosen .mcell[aria-pressed="true"]').count(), 1);
+  assert.equal((await draft()).draft.step, 'flights');
+  await frame().locator(`.months.chosen .mcell[aria-label^="${set}"]`).click();   // and back, for the tests after this one
+  await frame().locator(`.months.chosen .mcell[aria-pressed="true"][aria-label^="${set}"]`).waitFor();
+  await frame().locator('.results .fare-card').first().waitFor();
+  // every step in the bar is a button: back to the country and on again, without Back
+  await frame().locator('.steps .step', { hasText: 'Country' }).click();
+  await frame().locator('#c-q').waitFor();
+  await frame().locator('.steps .step', { hasText: 'Best time and flights' }).click();
+  await frame().locator('.months.chosen').waitFor();
+  assert.equal((await draft()).draft.compare.length, 1, 'still only Japan to compare');
+  assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
+});
+
+test('colours: a host that sends its whole set of neutrals is worn; one that sends none or a few gets the planner\'s own paper', { skip }, async () => {
+  const vars = (list) => Object.fromEntries(list.map((k, i) => [`--color-${k}`, `#1${i}1${i}1${i}`]));
+  const whole = ['background-primary', 'background-secondary', 'background-tertiary', 'text-primary', 'text-secondary', 'text-tertiary'];
+  const look = async (variables) => {
+    const p = await openHost('open_planner', {}, { context: variables ? { styles: { variables } } : {} });
+    const r = await p.frameLocator('#planner').locator('html').evaluate((el) => ({ own: el.hasAttribute('data-own-colours'), bg: getComputedStyle(el).backgroundColor, set: el.style.getPropertyValue('--color-background-primary') }));
+    await p.close();
+    return r;
+  };
+  assert.deepEqual(await look(vars(whole)), { own: false, bg: 'rgba(0, 0, 0, 0)', set: '#101010' });
+  assert.deepEqual(await look(null), { own: true, bg: 'rgb(251, 248, 240)', set: '' });
+  assert.deepEqual(await look(vars(whole.slice(0, 2))), { own: true, bg: 'rgb(251, 248, 240)', set: '' }, 'a few host colours are not mixed with the planner\'s own');
 });
 
 test('the draft in the chat: a card with where it stands and Open planner', { skip }, async () => {
@@ -314,7 +351,7 @@ test('words with dates and a country move on at once, with no wait for Claude', 
   assert.equal(await f.locator('.way').count(), 2, 'setting it up by hand stays, as two small buttons');
   await f.getByRole('button', { name: 'Plan it with Claude' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
-  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '3Flights', 'straight to the flights for Japan');
+  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Best time and flights', 'straight to the flights for Japan');
   assert.match(await f.locator('.brief').textContent(), /Japan.*April.*13–16 nights/s, 'the planner shows what it understood');
   assert.equal(await p.evaluate(() => (window.__messages || []).length), 0, 'no message went to Claude');
   assert.equal((await draft()).draft.country, '392');
@@ -391,7 +428,7 @@ test('words that give nothing to go on are asked of Claude, and the planner foll
   assert.equal((await draft()).draft.step, 'prompt');
   await client.callTool({ name: 'save_new_trip_draft', arguments: { country: 'Japan', free_from: addDays(FROM, 30), free_until: addDays(FROM, 50), min_nights: 13, max_nights: 15 } });
   await f.locator('.fsearch .fs-text', { hasText: 'Japan' }).waitFor({ timeout: 30000 });
-  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '3Flights', 'straight to the flights for Japan');
+  assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Best time and flights', 'straight to the flights for Japan');
   await p.close();
 });
 

@@ -80,6 +80,9 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; background: transparent; }
+/* A host that sends no neutrals of its own (or only some): the planner's own paper under everything, so its green
+   panels never sit on the host's grey or black */
+:root[data-own-colours] { background: var(--paper); }
 body { color: var(--ink); font: var(--regular) 14px/20px var(--font); -webkit-font-smoothing: antialiased; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: 17px; line-height: 24px; font-weight: var(--medium); text-wrap: balance; }
@@ -523,6 +526,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .off-ic { display: inline-grid; place-items: center; color: var(--good, #23824a); }
 .offseason .link { margin-left: auto; }
 #app[data-narrow="true"] .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.months.chosen .mcell { grid-template-rows: 32px auto auto 14px; }
+.months.chosen .mbar { height: 32px; }
 
 /* ---- weather by month (climate.js): temperature capsules, rain bars, sun and sea, one column per month */
 .clim { --rain: #4f8fd6; --sea: #2aa3b8; display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-1); border: 1px solid var(--line);

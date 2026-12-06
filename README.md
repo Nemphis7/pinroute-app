@@ -1,6 +1,6 @@
 # Got a Plan app
 
-Got a Plan as an **MCP App**: a trip planner that runs inside Claude. A trip usually starts from the traveller's own words ("I want to go on a trip to Japan in April"): Claude fills the draft from them and the planner opens at the first step still open. Set up by hand, it starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time → Flights). It ends with a trip planned around the fare they picked, where Claude suggests two or three routes to compare on the map. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 121 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
+Got a Plan as an **MCP App**: a trip planner that runs inside Claude. A trip usually starts from the traveller's own words ("I want to go on a trip to Japan in April"): Claude fills the draft from them and the planner opens at the first step still open. Set up by hand, it starts from the days the traveller is free (**I know when**: When → Where → Flights) or from a country (**I know where**: Country → Best time and flights). It ends with a trip planned around the fare they picked, where Claude suggests two or three routes to compare on the map. Each traveller uses their own Claude plan for the AI work; this server keeps each person's trips and new-trip draft, ranks 121 countries by season, finds airports, searches airline fares, keeps the flight deals found and stores the local picks Claude researched.
 
 Why inside Claude: Anthropic does not allow other apps to offer a Claude login or to run on people's Claude plans ([policy](https://code.claude.com/docs/en/legal-and-compliance)). An app that runs inside Claude, as a connector with its own screen, is the supported way.
 
@@ -12,7 +12,7 @@ Claude (the traveller's own plan)
  ├─ calls this server's tools ──── token from the sign-in service ────► Got a Plan server (this repo)
  └─ shows the planner (ui/, one HTML; Back, Home, New trip, Trips)       ├─ checks the token (src/auth.mjs)
       ├─ start screen: your words, I know when / where, the trips         ├─ trips, draft, fares, picks per person (SQLite on the volume)
-      ├─ new trip: When → Where → Flights, Country → Best time → Flights  ├─ 121 countries by season and price level (src/discover.mjs)
+      ├─ new trip: When → Where → Flights, Country → Best time and flights  ├─ 121 countries by season and price level (src/discover.mjs)
       ├─ a trip: route (or build it on the map), flights, ferries, local picks                     ├─ airports and Thailand places (src/data)
       └─ "Ask Claude": Claude searches with the traveller's tools ──────► └─ fares: demo data
 ```

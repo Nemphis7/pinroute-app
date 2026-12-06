@@ -63,7 +63,7 @@ export function homeScreen() {
         h('button', { id: 'start-go', class: 'primary', disabled: !H.words.trim(), onclick: go }, icon(Sparkles), 'Plan it with Claude'),
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
           way('when', CalendarDays, 'I know when', 'When → Where → Flights'),
-          way('where', Globe, 'I know where', 'Country → Best time → Flights')))),
+          way('where', Globe, 'I know where', 'Country → Best time and flights')))),
     saveRow(v.account),
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),
