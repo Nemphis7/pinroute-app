@@ -2,7 +2,7 @@
 // day staying there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planDays } from '../ui/days.js';
+import { planDays, SLOTS } from '../ui/days.js';
 
 const stop = { arrive: '2027-06-19', depart: '2027-06-22', nights: 3 };
 const pick = (name, kind, extra = {}) => ({ name, kind, why: 'x', source_url: 'https://example.com', status: 'keep', ...extra });
@@ -86,4 +86,13 @@ test('timesOf reads flight pairs and a lone clock time, not durations or prices'
   assert.deepEqual(timesOf('TAP TP 555, 17:30 MUC → 20:15 LIS'), { dep: '17:30', arr: '20:15' });
   assert.deepEqual(timesOf('Train departs 09:05'), { dep: '09:05', arr: null });
   assert.equal(timesOf('Ferry, about 2:30 h, from EUR 19.50'), null);
+});
+
+test('a suggestion is never folded into a booked ticket: only a kept day trip is the ticket\'s outing', () => {
+  const stop = { place: 'Lisbon', nights: 3, arrive: '2027-05-01', depart: '2027-05-04' };
+  const fixed = [{ name: 'Sintra and Pena Palace tour', place: 'Lisbon', date: '2027-05-02', time: '09:00' }];
+  const days = planDays(stop, [{ name: 'Sintra day trip', kind: 'activity', status: 'keep', suggested: true }], { fixed });
+  const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
+  assert.equal(items.filter((p) => p.suggested).length, 1);
+  assert.ok(!items.find((p) => p.fixed).covers);
 });

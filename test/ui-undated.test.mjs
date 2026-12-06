@@ -102,15 +102,21 @@ test('sights fill the days as suggestions before anything is kept, and one tap k
     if (phone) await g.locator('.row.stop', { hasText: 'Lisbon' }).click();
     await g.locator('.plan .pday').first().waitFor();
     assert.equal(await g.locator('.plan .pday').count(), 3);
-    assert.equal(await g.locator('.plan .plan-item.suggested').count(), 4, 'every sight is in a day at once');
-    assert.match(await g.locator('.plan .block-head').innerText(), /4 suggested/);
+    assert.equal(await g.locator('.plan .plan-item.suggested').count(), 3, 'every sight is in a day at once; the place to eat waits for them');
+    assert.match(await g.locator('.plan .block-head').innerText(), /3 suggested/);
     if (SHOTS) await g.locator('.block.plan').screenshot({ path: `${SHOTS}/${phone ? 'phone' : 'desk'}-suggested.png` });
     if (phone) {
       await g.locator('#keep-all').click();
       await g.locator('.plan .plan-item').first().waitFor();
-      await p.waitForFunction(() => /kept all 4 suggestions/.test(JSON.stringify(window.__context.at(-1) || '')));
-      assert.equal(await g.locator('.plan .plan-item.suggested').count(), 0);
+      await p.waitForFunction(() => /kept all 3 suggestions/.test(JSON.stringify(window.__context.at(-1) || '')));
+      // with the sights kept, the place to eat joins the days as a suggestion; putting it on a day keeps it
+      await g.locator('.plan .plan-item.suggested', { hasText: 'Time Out Market' }).waitFor();
+      assert.equal(await g.locator('.plan .plan-item.suggested').count(), 1);
       assert.equal(await g.locator('.plan .plan-item').count(), 4);
+      await g.locator('.plan .plan-item.suggested .pi-main').click();
+      await g.locator('.plan .pi-edit .chip', { hasText: 'Day 2' }).click();
+      await g.locator('.plan .plan-item .pin-dot').waitFor();
+      assert.equal(await g.locator('.plan .plan-item.suggested').count(), 0);
     }
     await p.close();
   }
