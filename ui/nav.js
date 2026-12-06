@@ -4,11 +4,11 @@
 // at the bottom, in thumb reach. Trips opens a list of the traveller's trips, the one under way first.
 import { House, Plus, Luggage, ChevronLeft, ChevronDown, Minimize2, Pin } from 'lucide';
 import { nav, go, goBack, setMode, canPip, call, render } from './core.js';
-import { h, icon, span, today } from './dom.js';
+import { h, icon, dateSpan, today, days, plural } from './dom.js';
 
 const M = { open: false, trips: null, error: '' };
 
-const stateOf = (t, now = today()) => (t.start <= now && now < t.end ? 'now' : t.start > now ? 'ahead' : 'done');
+const stateOf = (t, now = today()) => (t.undated ? 'ahead' : t.start <= now && now < t.end ? 'now' : t.start > now ? 'ahead' : 'done');
 const ORDER = { now: 0, ahead: 1, done: 2 };
 const STATE = { now: 'Under way', ahead: 'Coming up', done: 'Done' };
 function ordered(trips) {
@@ -41,7 +41,7 @@ function tripsMenu(tripId) {
     : M.trips.length
       ? M.trips.map((t) => h('button', { role: 'menuitem', class: 'mi', 'aria-current': t.id === tripId ? 'true' : null, onclick: () => goPlace('open_planner', { trip_id: t.id }) },
         h('span', { class: 'mi-t', text: t.name }),
-        h('span', { class: 'small', text: `${span(t.start, t.end)} · ${STATE[t.state]}` })))
+        h('span', { class: 'small', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · No dates yet` : `${dateSpan(t.start, t.end)} · ${STATE[t.state]}` })))
       : [h('p', { class: 'meta', text: 'No trips yet. Plan one from New trip.' })];
   return h('div', { class: `menu${M.fresh ? ' opening' : ''}`, id: 'trips-menu', role: 'menu', 'aria-label': 'Your trips',
     onkeydown: (e) => {

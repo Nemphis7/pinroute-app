@@ -1,0 +1,92 @@
+// Place first in the planner: a place and no dates. "Plan the days first" starts the trip, its days are numbered,
+// the hotel search and the calendar wait, and Add dates turns it into an ordinary trip. Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { mkdirSync } from 'node:fs';
+import { build } from 'esbuild';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+const SHOTS = process.env.SHOTS || null;   // a folder: the screens are saved there, to look at
+
+let srv, client, browser;
+const call = async (name, args = {}) => client.callTool({ name, arguments: args });
+async function openHost(tool, args, { theme = 'light', phone = false } = {}) {
+  const size = phone ? [390, 844] : [1280, 900];
+  const p = await browser.newPage({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 });
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, a, t, o]) => window.startHost(u, a, t, o), [srv.url, args, theme, { inline: phone ? [390, 520] : [760, 420], full: size, tool }]);
+  await p.frameLocator('#planner').locator('#app[data-screen]').waitFor();
+  return p;
+}
+const shot = async (p, name) => { if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: `${SHOTS}/${name}.png` }); } };
+const SIGHTS = [['Colosseum', 'activity', 'The arena of the emperors; book a timed ticket'], ['Pantheon', 'activity', 'The best kept Roman temple, free in the morning'], ['Trevi Fountain', 'view', 'Go at sunrise, before the crowds'],
+  ['Vatican Museums', 'activity', 'The Sistine Chapel; go early'], ['Trastevere', 'food', 'Dinner in the lanes across the river'], ['Roman Forum', 'activity', 'The heart of ancient Rome'], ['Villa Borghese', 'view', 'A park above the city, best at sunset']];
+
+before(async () => {
+  if (!chromium) return;
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('a place and no dates: days first, numbered days, then Add dates', { skip }, async () => {
+  await call('plan_new_trip', { reset: true, country: 'Italy', adults: 2, min_nights: 4, max_nights: 4, focus: [{ country: 'Italy', area: 'Rome', airports: ['FCO', 'CIA'] }] });
+  const page = await openHost('plan_new_trip', {});
+  const f = page.frameLocator('#planner');
+  await f.getByRole('button', { name: /Open planner|Continue/ }).first().click().catch(() => {});
+  await f.locator('#days-first').waitFor();
+  await shot(page, 'desk-light-best-time');
+  await f.locator('#days-first').click();
+  await f.locator('#eyebrow', { hasText: 'No dates yet' }).waitFor();
+  assert.match(await f.locator('#sub').innerText(), /5 days/);
+  assert.equal(await f.locator('#trip-cal').count(), 0, 'no calendar without dates');
+  await page.waitForFunction(() => /without dates/.test(JSON.stringify(window.__context.at(-1) || '')));
+  const id = (await call('open_planner', {})).structuredContent.trips[0].id;
+  await call('save_local_picks', { place: 'Rome', picks: SIGHTS.map(([name, kind, why]) => ({ name, kind, why, source_url: `https://en.wikipedia.org/wiki/${name.replace(/ /g, '_')}`, status: 'keep' })) });
+  await page.close();
+
+  for (const [theme, phone] of [['light', false], ['dark', false], ['light', true], ['dark', true]]) {
+    const p = await openHost('open_planner', { trip_id: id }, { theme, phone }), g = p.frameLocator('#planner');
+    await g.getByRole('button', { name: 'Open planner' }).click();
+    if (phone) await g.locator('.row.stop', { hasText: 'Rome' }).click();
+    await g.locator('.plan .pday').first().waitFor();
+    assert.equal(await g.locator('.plan .pday').count(), 5);
+    assert.deepEqual(await g.locator('.plan .pday-date').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ' ').trim().toUpperCase())), ['DAY 1', 'DAY 2', 'DAY 3', 'DAY 4', 'DAY 5']);
+    assert.equal(await g.locator('.plan .daytag').count(), 0, 'no arrival or leaving day yet');
+    const stay = g.locator('.block.stay');
+    await stay.getByRole('button', { name: 'Add dates' }).waitFor();
+    assert.equal(await stay.getByRole('button', { name: /Booking\.com/ }).count(), 0);
+    await shot(p, `${phone ? 'phone' : 'desk'}-${theme}-days`);
+    if (SHOTS) await g.locator('.block.plan').screenshot({ path: `${SHOTS}/${phone ? 'phone' : 'desk'}-${theme}-plan.png` });
+    if (theme === 'light' && !phone) {
+      await stay.getByRole('button', { name: 'Add dates' }).click();
+      await g.locator('#ed-start').waitFor();
+      await shot(p, 'desk-light-add-dates');
+      await g.getByRole('button', { name: 'Cancel' }).click();
+    }
+    await p.close();
+  }
+
+  const p = await openHost('open_planner', { trip_id: id }), g = p.frameLocator('#planner');
+  await g.getByRole('button', { name: 'Open planner' }).click();
+  await g.locator('#trip-dates').click();
+  await g.locator('#ed-start').fill(addDays(START, 60));
+  await g.getByRole('button', { name: 'Save' }).click();
+  await g.locator('#trip-cal').waitFor();
+  await g.locator('.block.stay').getByRole('button', { name: /Booking\.com/ }).waitFor();
+  assert.equal(await g.locator('.plan .daytag').count(), 2, 'with dates the stay has its arrival and leaving day');
+  const v = (await call('open_planner', { trip_id: id })).structuredContent;
+  assert.ok(!v.trip.undated);
+  assert.equal(v.trip.start, addDays(START, 60));
+  await p.close();
+});

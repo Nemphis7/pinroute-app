@@ -47,17 +47,19 @@ const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${
 // fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Got a Plan.
 // arriveAt / leaveAt: when the way in lands and the way out leaves ("20:15"), with arriveBy / leaveBy 'flight' or
 // 'ground': the arrival day and the leaving day have as much of them as is left (a 20:15 landing has no afternoon).
-export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight' } = {}) {
+// wholeFirst / wholeLast: a trip without dates has no way in or out yet, so its first and last day are whole days.
+export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', wholeFirst = false, wholeLast = false } = {}) {
   if (!stop?.nights || !stop.arrive) return null;
   const n = stop.nights;
   const days = Array.from({ length: n + 1 }, (_, i) => {
     const date = addDays(stop.arrive, i);
-    let open = i === 0 ? ['afternoon', 'evening'] : i === n ? ['morning'] : SLOTS;
+    const whole = (i === 0 && wholeFirst) || (i === n && wholeLast);
+    let open = whole ? SLOTS : i === 0 ? ['afternoon', 'evening'] : i === n ? ['morning'] : SLOTS;
     const lands = i === 0 ? mins(arriveAt) : null, leaves = i === n ? mins(leaveAt) : null;
     if (lands != null) { const ready = lands + (arriveBy === 'flight' ? FLIGHT_IN : GROUND_IN); open = SLOTS.filter((s) => ready <= START_BY[s]); }
     if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = SLOTS.filter((s) => by >= END_AT[s]); }
     const at = i === 0 ? hhmm(arriveAt) : i === n ? hhmm(leaveAt) : null;
-    const tag = i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : 'Arrive')
+    const tag = whole && !at ? null : i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : 'Arrive')
       : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : ''}` : null;
     return { date, i, open, tag, slots: { morning: [], afternoon: [], evening: [] } };
   });

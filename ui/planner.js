@@ -6,16 +6,16 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Map as MapIcon, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
+import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
 import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today, plural, travellers } from './dom.js';
+import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
-import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm } from './tripmenu.js';
+import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit } from './tripmenu.js';
 import { applyInsets } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
@@ -100,8 +100,11 @@ function art(key, make) {
   if (el && el.dataset.key !== key) { el.dataset.key = key; el.replaceChildren(make()); }
 }
 
+// A trip without dates is never under way or done: for it, today is before every day
+const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 function render() {
   if (!screen) return;
+  if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
   const L = layout();
   const root = $('app');
@@ -204,7 +207,7 @@ function renderTrip(L) {
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
   $('eyebrow').textContent = tripWhen();
-  $('sub').replaceChildren(...[span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i, all) => [i ? ' ' : '', h('span', { class: 'nw', text: i < all.length - 1 ? `${x} ·` : x })]));   // each part stays on one line, and a line never starts with the dot
+  $('sub').replaceChildren(...[V.trip.undated ? plural(total + 1, 'day') : span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i, all) => [i ? ' ' : '', h('span', { class: 'nw', text: i < all.length - 1 ? `${x} ·` : x })]));   // each part stays on one line, and a line never starts with the dot
   const st = $('status');
   // The card keeps to a few facts: the name, the dates, where the traveller is today, the next step and the nights
   st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
@@ -300,6 +303,7 @@ function tripKind() {
   return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'island';
 }
 function tripWhen() {
+  if (V.trip.undated) return 'No dates yet';
   const t = today();
   if (t >= V.trip.end) return 'Trip done';
   if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
@@ -365,7 +369,7 @@ function strip() {
   const at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
   return h('div', { class: 'strip' },
     h('div', { class: 'segs' }, segs, at != null ? h('span', { class: 'today', style: `left:${at}%` }) : null),
-    h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), h('span', { text: day(V.trip.end) }),
+    h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), h('span', { text: V.trip.undated ? `Day ${total + 1}` : day(V.trip.end) }),
       at != null && at > 12 && at < 88 ? h('span', { class: 'today-label', style: `left:${at}%`, text: 'Today' }) : null));
 }
 
@@ -969,6 +973,11 @@ function loadAlso(st) {
 function hotelBlock(x) {
   const st = stayOf(x);
   if (!st) return null;
+  // No dates yet: there is nothing to search a hotel for, so the block says what opens it
+  if (V.trip.undated) return h('section', { class: 'block stay' },
+    h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }), h('span', { class: 'small', text: nightsTxt(st.nights) })),
+    h('p', { class: 'meta', text: `Hotels are searched for exact nights. Add your dates when you know them, and ${x.place} gets its hotel search.` }),
+    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')));
   const also = loadAlso(st);
   const state = stayState(st), c = st.chosen, key = `stay|${st.key}`;
   return h('section', { class: 'block stay' },
@@ -1136,7 +1145,11 @@ function legDetail(l) {
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
-  ...(l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
+  // No dates yet: a flight, ferry or train is searched for a day, so the leg says what opens the search
+  ...(V.trip.undated ? [h('section', { class: 'block' },
+    h('p', { class: 'meta', text: `${l.mode === 'flight' ? 'Flights' : 'Ferries, buses and trains'} are searched for a day. Add your dates when you know them, and this leg gets its search.` }),
+    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')))]
+    : l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
   l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
 // A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.

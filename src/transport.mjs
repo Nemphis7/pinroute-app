@@ -125,6 +125,8 @@ export function optionText(o, i) {
     o.from_point ? `from ${o.from_point}` : null].filter(Boolean).join(', ')}`;
 }
 
+// A day of a trip as it is said: its date, or "Day 4" while the trip has no dates yet
+export const dayText = (trip, iso) => (trip.undated ? `Day ${Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${trip.start}T00:00:00Z`)) / 864e5) + 1}` : iso);
 export function registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const partner = () => linksOn(env);
   const named = [...trackedSites(env)].map((k) => ({ '12go': '12Go', omio: 'Omio' })[k] || k);
@@ -158,6 +160,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (!leg_key) return fail(ground.length ? `Give leg_key, one of: ${ground.map((x) => x.key).join(', ')}.` : `"${t.name}" has no ferry or road legs.`);
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
+      if (t.undated) return fail(`This trip has no dates yet, and ferries, buses and trains are searched for a day: ask the traveller when they travel and set the first day with update_trip (start). Until then, say how ${l.fromName} → ${l.toName} is usually travelled, without a date.`);
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
       rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
     } else {
@@ -248,7 +251,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
     const marks = NO_BOOKING.has(o.mode) && t.marks?.[leg_key]?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
-    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${l.date}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the

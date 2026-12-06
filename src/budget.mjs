@@ -156,7 +156,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     const at = rows.filter((s) => s.place.toLowerCase() === place.trim().toLowerCase());
     if (!at.length) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(rows.map((s) => s.place))].join(', ')}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
-    if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(`${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
+    if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(t.undated ? `This trip has no dates yet, so ${at[0].place} has no day ${date}: leave date out, or set the trip's first day with update_trip (start) first.` : `${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
     const key = activityKey(at[0].place, name);
     const was = t.activities?.[key] || {};
     const a = {
@@ -169,7 +169,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
     if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
-    return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
+    return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${t.undated ? `Day ${dayNo(a.date) - dayNo(t.start) + 1}` : a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
   }));
 
   server.registerTool('clear_activity', {

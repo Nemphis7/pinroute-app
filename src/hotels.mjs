@@ -184,6 +184,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (trip_id) {
       const t = store.getTrip(owner, trip_id);
       if (!t) return noTrip(trip_id);
+      if (t.undated) return fail('This trip has no dates yet, and a hotel search needs them: ask the traveller when they travel and set the first day with update_trip (start).');
       let list = stays({ ...t, ...(adults && { adults }), ...(children && { children }), ...(rooms && { rooms }) }, env);
       if (stop != null) {
         if (!t.stops[stop]) return fail(`Trip ${trip_id} has ${t.stops.length} stop${t.stops.length === 1 ? "" : "s"}, numbered 0 to ${t.stops.length - 1}.`);

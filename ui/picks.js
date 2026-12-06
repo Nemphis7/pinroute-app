@@ -6,7 +6,7 @@ import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkl
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
-import { h, icon, day, money } from './dom.js';
+import { h, icon, day, dayNo, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, planDays, timesOf } from './days.js';
@@ -57,7 +57,8 @@ export function picksSection(x) {
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
   const inLeg = V.legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = V.legs.find((l) => l.after === x.index);
   const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
-  const days = kept.length || fixed.length ? planDays(x, picks, { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves,
+  const und = !!V.trip.undated;
+  const days = kept.length || fixed.length ? planDays(x, picks, { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
   const plan = days ? daysBlock(x, days, kept) : kept.length && !x.nights ? keptList(x, kept) : null;
@@ -330,9 +331,10 @@ function daysBlock(x, days, kept) {
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
       h('span', { class: 'small', text: `${days.length} days · ${placed} plan${placed === 1 ? '' : 's'} · tap one to move it` })),
     h('ol', { class: 'days' }, days.map((d, i) => h('li', { class: 'pday', style: `animation-delay:${i * 60}ms` },
-      h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
+      dayNo(d.date) ? h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: 'Day' }), h('b', { text: String(dayNo(d.date)) }))
+        : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
       h('div', { class: 'pday-body' },
-        h('div', { class: 'pday-head' }, h('b', { text: `Day ${i + 1}` }),
+        dayNo(d.date) && !d.tag ? null : h('div', { class: 'pday-head' }, dayNo(d.date) ? null : h('b', { text: `Day ${i + 1}` }),
           d.tag ? h('span', { class: `daytag${i ? ' out' : ''}` }, icon(i ? Luggage : PlaneLanding), d.tag) : null),
         SLOTS.filter((s) => d.open.includes(s) || d.slots[s].length).map((s) => h('div', { class: `slot s-${s}${d.slots[s].length ? '' : ' empty'}` },
           h('span', { class: 'slot-l' }, icon(SLOT_ICON[s]), SLOT[s]),
@@ -369,7 +371,7 @@ function planItem(x, p, days, at) {
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
       at ? h('div', { class: 'chips' }, days.map((d, i) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
-        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot) }, `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
+        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot) }, dayNo(d.date) ? day(d.date) : `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },

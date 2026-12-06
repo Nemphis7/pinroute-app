@@ -831,6 +831,18 @@ function countryGroups() {
 const pickCountry = (id) => save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
 
 // ---------------------------------------------------------------- Best time (I know where)
+// Place first: with a place and no dates, the days can be planned before the month is chosen. The trip starts without
+// dates (Day 1, Day 2 and so on); hotel searches, flights and the calendar wait until the traveller adds them.
+function daysFirst(d) {
+  const where = N.d.focus?.[d.id]?.area || d.name;
+  return h('div', { class: 'acts days-first' },
+    h('button', { id: 'days-first', disabled: ui.busy, onclick: () => startUndated(d, where) }, icon(ArrowRight), 'Plan the days first'),
+    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${N.d.maxNights + 1} days` : ''}. Dates and flights come later.` }));
+}
+async function startUndated(d, where) {
+  const r = await go('start_trip_without_flights', { country: d.id });
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
+}
 const W = { G: [100, 'Good'], o: [55, 'Mixed'], x: [22, 'Poor'] };
 function seasonStep() {
   const d = destById(N.d.country);
@@ -848,6 +860,7 @@ function seasonStep() {
   const unpriced = ms.filter((mo) => !cheapest(mo));
   return [
     head(`When is best for ${N.d.focus?.[d.id] ? `${N.d.focus[d.id].area}, ${d.name}` : d.name}?`, `${d.why} Weather by month for the next year, and the cheapest fare found from ${N.homes.map((a) => a.code).join(' or ') || 'your airport'}${N.d.focus?.[d.id] ? ` to ${N.d.focus[d.id].airports[0]}` : ''} in each month.`),
+    N.d.datesSet === false ? daysFirst(d) : null,
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     h('section', { class: 'months', 'aria-label': 'Weather and fares by month' },
       h('div', { class: 'mgrid' }, ms.map((mo) => {

@@ -16,6 +16,7 @@ export const homeState = H;
 const when = (t) => {
   if (t.state === 'now') return t.here ? `Under way · today in ${t.here}` : 'Under way';
   if (t.state === 'done') return 'Done';
+  if (t.undated) return 'No dates yet';
   const n = days(today(), t.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 };
@@ -75,7 +76,7 @@ export function homeScreen() {
         h('span', { class: 'tile-art' }, scene(t.name, 'island', { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
         h('span', { class: `state ${t.state === 'now' ? 'done' : 'todo'}`, text: when(t) }),
         h('span', { class: 'main' }, h('span', { class: 'place', text: t.name }),
-          h('span', { class: 'sub', text: `${span(t.start, t.end)} · ${nightsTxt(days(t.start, t.end))}` }),
+          h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${span(t.start, t.end)} · ${nightsTxt(days(t.start, t.end))}` }),
           h('span', { class: 'sub places', text: `${t.places.join(', ')}${t.stops > t.places.length ? '…' : ''}` }))),
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),
