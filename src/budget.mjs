@@ -45,9 +45,22 @@ export function outings(trip) {
     const stay = (Number.isInteger(a.visit) && at[a.visit]) || at.reduce((best, s) => (far(s) < far(best) ? s : best));
     return { arrive: stay.arrive, depart: stay.depart, to: newDay(a, stay) };
   };
+  // Still during its stay, but the stay now starts on another day (a night added or taken out earlier on the route),
+  // so it sits on another day of the stay than it was saved for: `shifted` carries the day that puts it back, for one
+  // tap. Not for one marked booked (its day is the provider's), and saving it again on its day settles it.
+  const shiftedFor = (a) => {
+    if (!a.date || a.booked || !Number.isInteger(a.nth)) return null;
+    const stay = rows.find((s) => s.place === a.place && s.nights > 0 && s.arrive <= a.date && a.date <= s.depart);
+    const now = stay ? dayNo(a.date) - dayNo(stay.arrive) : null;
+    if (now == null || now === a.nth || a.nth > stay.nights) return null;
+    // At a place visited twice, a day that slid into the other visit is left alone: the day it was saved for is not in this stay
+    const visits = rows.filter((s) => s.place === a.place && s.nights > 0);
+    if (Number.isInteger(a.visit) && visits[a.visit] && visits[a.visit] !== stay) return null;
+    return { arrive: stay.arrive, depart: stay.depart, was: a.nth + 1, now: now + 1, to: plusDays(stay.arrive, a.nth) };
+  };
   return Object.entries(trip.activities || {})
     .filter(([, a]) => places.has(a.place))
-    .map(([key, a]) => ({ key, ...a, moved: movedFor(a) }))
+    .map(([key, a]) => { const moved = movedFor(a); return { key, ...a, moved, shifted: moved ? null : shiftedFor(a) }; })
     .sort((a, b) => String(a.date || '9999').localeCompare(String(b.date || '9999')) || a.name.localeCompare(b.name));
 }
 

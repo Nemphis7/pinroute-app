@@ -161,10 +161,14 @@ export function movedNote(v) {
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),
   ];
-  if (!items.length) return '';
+  // Tours still inside their stay, but on another day of it than they were planned for
+  const nthWord = (n) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+  const off = (v.outings || []).filter((a) => a.shifted).map((a) => `${a.name} in ${a.place} (planned for the ${nthWord(a.shifted.was)} day of the stay; ${a.date} is now the ${nthWord(a.shifted.now)}, and ${a.shifted.to} the ${nthWord(a.shifted.was)})`);
+  const shifted = off.length ? ` The stay moved under ${off.length === 1 ? 'this tour' : 'these tours'}: ${off.join('; ')}. Ask whether to move ${off.length === 1 ? 'it' : 'each'} with the stay (save_activity with the new date) or keep the day (save_activity with the same date).` : '';
+  if (!items.length) return shifted;
   const with_ = `${['airline', 'hotel', items.some((x) => x.booked && x.ride) ? 'transport company' : null, items.some((x) => x.booked && x.activity) ? 'activity provider' : null].filter(Boolean).join(', ').replace(/, ([^,]*)$/, ' or $1')}`;
   const booked = items.some((x) => x.booked) ? ` Bookings made for the old dates have to be changed or cancelled with the ${with_}; Got a Plan does not do that.` : '';
-  return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}`;
+  return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}${shifted}`;
 }
 
 const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;
@@ -1616,7 +1620,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     };
     const ls = legs(next);
     const out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home');
-    const base = { currency: x.currency, link: x.link || null, source: x.source, at: new Date().toISOString() };
+    // `found`: when the fare itself was found, which can be days before it became the trip's flights (the planner says how old the price is)
+    const base = { currency: x.currency, link: x.link || null, source: x.source, at: new Date().toISOString(), ...(x.at && { found: x.at }) };
     if (out) next.choices[out.key] = { ...base, summary: x.out || `${x.airline}, ${x.from} → ${x.to}`, price: x.price, part: 'out' };
     if (home) next.choices[home.key] = { ...base, summary: x.back || `${x.airline}, ${x.back_from || x.to} → ${x.from}`, price: 0, part: 'return' };
     return { trip: next, total };

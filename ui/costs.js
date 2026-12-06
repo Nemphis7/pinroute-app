@@ -161,7 +161,7 @@ function activityCard(V, ctx, a) {
         h('span', { class: 'kind', text: [a.place, a.date ? `${day(a.date)}${a.time ? ` ${a.time}` : ''}` : 'no day yet', a.price === 0 ? 'Included' : a.price != null ? money(a.price, a.currency) : null].filter(Boolean).join(' · ') })),
       a.moved ? h('span', { class: 'pill warn' }, 'Day moved')
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
-    a.moved ? movedDay(V, ctx, a) : null,
+    a.moved ? movedDay(V, ctx, a) : a.shifted ? shiftedDay(V, ctx, a) : null,
     a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency }) =>
       ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}) }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
     h('div', { class: 'acts tour-acts' },
@@ -188,6 +188,17 @@ function movedDay(V, ctx, a) {
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: f.date }, `the traveller moved ${a.name} in ${a.place} to ${f.date}, after the trip's dates changed.`);
         if (r) { closeForm(key); render(); }
       } }, icon(Check), 'Move it')));
+}
+
+// An activity still during its stay, but on another day of it since the stay starts on another day: move it with the
+// stay, or keep the day (saving it again on its day settles it)
+function shiftedDay(V, ctx, a) {
+  const x = a.shifted, to = (d, why) => ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, date: d }, why);
+  return h('div', { class: 'note warn moved-day' },
+    h('span', { text: `Planned for day ${x.was} of your stay in ${a.place}. The stay now starts ${day(x.arrive)}, so ${day(a.date)} is day ${x.now}.` }),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', disabled: ui.busy, onclick: () => to(x.to, `the traveller moved ${a.name} in ${a.place} to ${x.to}, so it is on day ${x.was} of the stay again after the dates changed.`) }, icon(Check), `Move to ${day(x.to)}`),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => to(a.date, `the traveller keeps ${a.name} in ${a.place} on ${a.date}, now day ${x.now} of the stay.`) }, `Keep ${day(a.date)}`)));
 }
 
 function newActivityForm(V, ctx) {

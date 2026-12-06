@@ -113,6 +113,8 @@ svg.i { width: 16px; height: 16px; flex: none; }
 .note.warn { background: var(--warn-soft); color: var(--warn); }
 .moved-day { display: flex; flex-direction: column; gap: var(--s-2); margin-top: var(--s-2); }
 .moved-day input[type="date"] { min-height: 32px; }
+.fare-age .link { min-height: 44px; text-align: left; }
+.fare-age { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); color: var(--ink-2); }
 kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); min-width: 16px; text-align: center; display: inline-block; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: var(--r-3); color: var(--ink-2); }
 
 /* ---- header */
