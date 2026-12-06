@@ -22,7 +22,7 @@ test('lists every tool, each with a title and the right read or write annotation
     assert.ok(read || 'destructiveHint' in t.annotations, `${t.name} declares read-only or destructive`);
     if (/^(delete|update|clear)_/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} is destructive`);
     // These replace what was saved before (options, a draft, wishes, a booked flight, a calendar link, a shown answer, nights, a booked mark, a choice), which ChatGPT's scan reads as destructive
-    if (/^(suggest_routes|save_route_ideas|plan_new_trip|save_new_trip_draft|save_flight_deals|add_booked_flight|set_hotel_prefs|save_stay_options|save_transport_options|calendar_link|show_answer|set_nights|mark_leg|save_activity|save_local_picks|choose_flight|choose_stay|choose_transport)$/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} can replace what was saved`);
+    if (/^(suggest_routes|save_route_ideas|plan_new_trip|save_new_trip_draft|save_flight_deals|add_booked_flight|set_hotel_prefs|save_stay_options|save_transport_options|calendar_link|show_answer|set_nights|mark_leg|save_activity|save_local_picks|choose_flight|choose_stay|choose_transport|plan_local_picks|scan_flight_deals|save_to_account)$/.test(t.name)) assert.equal(t.annotations.destructiveHint, true, `${t.name} can replace what was saved`);
     if (/^(get|list|find|open|search)_/.test(t.name)) assert.equal(read, true, `${t.name} is read-only`);
   }
   for (const name of ['open_planner', 'plan_new_trip', 'start_trip_from_flight', 'add_booked_flight']) assert.equal(tools.find((t) => t.name === name)._meta.ui.resourceUri, 'ui://pinroute/planner', `${name} shows the planner`);

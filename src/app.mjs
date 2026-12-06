@@ -1434,7 +1434,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       source: z.enum(['recent', 'live']).optional().describe('"recent": prices Aviasales travellers found in the last days, low-cost airlines included (only when the server has Aviasales prices on); "live": airline fares now. Recent for a window, live for exact dates, if left out'),
       by_month: z.boolean().optional().describe('With recent prices: the cheapest fare for each month of the coming year, instead of the window'),
     },
-    annotations: { title: 'Scan for flight deals', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: { title: 'Scan for flight deals', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async ({ country, origin, origins, destinations, depart, return: ret, earliest: e, latest, dates, source, by_month, max_stops }) => {
     const d = findDest(country);
     if (!d) return fail(destIds([country]).error);
@@ -2114,7 +2114,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         slot: SLOT.nullable().optional().describe('The part of that day it is planned for; null puts it back to the planner\'s own arrangement'),
       })).min(1).max(60).describe('The picks to keep, skip or schedule, each by its saved name'),
     },
-    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ place, choices }) => {
     const { picks, missing } = store.choosePicks(owner, place, choices);
     if (missing.length === choices.length) return fail(`No saved pick${missing.length === 1 ? '' : 's'} named ${missing.map((n) => `"${n}"`).join(', ')} for ${place}. ${picks.length ? `Saved: ${picks.map((p) => p.name).join(', ')}.` : 'save_local_picks saves some first.'}`);
@@ -2193,7 +2193,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       email: z.string().trim().toLowerCase().max(254).regex(EMAIL, 'An email address, such as ana@example.com').describe('The traveller\'s email address'),
       code: z.string().trim().regex(/^\d{6}$/, 'The six digits from the email').optional().describe('The six-digit code from the email, once it arrived'),
     },
-    annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async ({ email, code }) => {
     const who = account.identity;
     if (!who) return { content: [text('Your trips are already saved to your Got a Plan account.')], structuredContent: { saved: true, already: true } };

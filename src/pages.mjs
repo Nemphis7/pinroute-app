@@ -55,7 +55,7 @@ const TOOLS = [
   ['hotel_link', 'Makes a Booking.com search for each stop\'s place and dates, to compare and book hotels (with Got a Plan\'s partner ID when set up)', 'Reads'],
   ['set_hotel_prefs', 'Saves what matters in a hotel for a trip (price level, cleanliness, location, breakfast, pool and more), which filters each stop\'s Booking.com search', 'Writes / replaces'],
   ['save_stay_options', 'Saves a few hotels found for a stop, shown in the planner as cards to compare and choose from', 'Writes / replaces'],
-  ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / deletes'],
+  ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / replaces / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
   ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside the traveller\'s own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
   ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
