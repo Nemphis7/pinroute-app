@@ -31,11 +31,12 @@ test('without a country it says what to do', async () => {
   assert.match(r.content[0].text, /country/);
 });
 
-test('it refuses dates the traveller never gave', async () => {
+test('without dates it starts a trip with numbered days, never made-up dates', async () => {
   await call('plan_new_trip', { reset: true, country: 'Austria', adults: 1 });
   const r = await call('start_trip_without_flights', {});
-  assert.equal(r.isError, true);
-  assert.match(r.content[0].text, /No dates yet/);
+  assert.ok(!r.isError, r.content[0].text);
+  assert.equal(r.structuredContent.trip.undated, true);
+  assert.match(r.content[0].text, /no dates yet/);
 });
 
 test('a short trip is routed at once, the country can be given by name, and the draft is marked made', async () => {

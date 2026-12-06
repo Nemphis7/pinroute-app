@@ -3,7 +3,7 @@
 // header full screen; the start screen's trip rows have Rename and Delete.
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download } from 'lucide';
 import { app, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
-import { h, icon, day, money, nightsTxt, days, plural, travellers } from './dom.js';
+import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares' or 'calendar'
@@ -16,12 +16,13 @@ const busy = (on) => { D.busy = on; render(); };
 export function tripMenu(trip, more = []) {
   const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; fn(); } }, icon(ic), label);
   return h('div', { class: 'trips-wrap trip-menu' },
-    h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
+    trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip) }, icon(CalendarPlus), 'Add dates')
+      : h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
     h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: () => { M.open = !M.open; M.fresh = M.open; render(); M.fresh = false; } }, icon(MoreHorizontal), 'Trip'),
     M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip' },
       ...more.map((x) => item(x.icon, x.label, x.run)),
       item(Pencil, 'Rename and details…', () => openEdit(trip)),
-      item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
+      trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
       trip.ticket && !trip.ticket.own && trip.countryId ? item(Plane, 'Change flights…', () => openFares(trip)) : null,
       item(Trash2, 'Delete trip…', () => openDelete(trip))) : null);
 }
@@ -31,7 +32,7 @@ document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.tr
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
 export function openEdit(trip, onDone) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', f: { name: trip.name, start: trip.start, adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', f: { name: trip.name, start: trip.undated ? '' : trip.start, adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
   render();
 }
 function editDialog() {
@@ -40,7 +41,10 @@ function editDialog() {
   const save = async () => {
     const args = { trip_id: t.id };
     if (f.name.trim() && f.name.trim() !== t.name) args.name = f.name.trim();
-    if (detail && f.start && f.start !== t.start) args.start = f.start;
+    if (detail && f.start && (t.undated || f.start !== t.start)) {
+      if (t.undated && f.start < today()) { D.err = 'The first day has to be today or later.'; render(); return; }
+      args.start = f.start;
+    }
     if (detail && Number(f.adults) !== t.adults) args.adults = Number(f.adults);
     if (detail) {
       const typed = String(f.kids).split(/[,\s]+/).filter(Boolean);
@@ -64,10 +68,11 @@ function editDialog() {
   return box('Rename and details', [
     field('Name', h('input', { id: 'ed-name', type: 'text', maxlength: 80, value: f.name, oninput: set('name') }), 'ed-name'),
     detail ? h('div', { class: 'grid2' },
-      field('First night', h('input', { id: 'ed-start', type: 'date', value: f.start, oninput: set('start') }), 'ed-start'),
+      field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
     detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
     detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', oninput: set('home') }), 'ed-home') : null,
+    t.undated ? h('p', { class: 'small', text: 'With a first day, Day 1 and the days after become real dates, and hotel searches and your calendar open up. Leave it empty to keep planning without dates.' }) : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
   ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save }, D.busy ? 'Saving…' : 'Save')]);
 }
