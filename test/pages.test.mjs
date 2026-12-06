@@ -65,6 +65,16 @@ test('serves the brand icons: forest-and-gold SVGs and PNG copies', async () => 
   }
 });
 
+test('serves the walkthrough video for the ChatGPT review, kept out of search', async () => {
+  const res = await fetch(`${srv.base}/media/chatgpt-walkthrough.mp4`);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'video/mp4');
+  assert.equal(res.headers.get('x-robots-tag'), 'noindex');
+  const bytes = Buffer.from(await res.arrayBuffer());
+  assert.equal(bytes.subarray(4, 8).toString(), 'ftyp');
+  assert.ok(bytes.length > 500_000 && bytes.length < 5_000_000, 'a real video, small enough to load quickly');
+});
+
 test('the pages carry the wordmark and the brand palette', async () => {
   const { text } = await get('/help');
   assert.match(text, /got <b>a<\/b> plan/);

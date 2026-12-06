@@ -210,6 +210,9 @@ export function createApp(env = process.env) {
     const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
     app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
   }
+  // The screen recording OpenAI's plugin review asks for (a link in the review form). Not for search engines.
+  const walkthrough = readFileSync(new URL('./assets/chatgpt-walkthrough.mp4', import.meta.url));
+  app.get('/media/chatgpt-walkthrough.mp4', (req, res) => res.type('video/mp4').set({ ...cache, 'X-Robots-Tag': 'noindex' }).send(walkthrough));
 
   // The welcome page for travellers
   app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
