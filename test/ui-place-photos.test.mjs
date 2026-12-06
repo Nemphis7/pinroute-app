@@ -71,6 +71,7 @@ test('the licence name opens the licence text and the rest of the line opens the
   await buttons.nth(1).click();
   await buttons.nth(2).click();
   await buttons.nth(0).click();
+  await page.waitForFunction((n) => window.__links.length >= n + 3, before);   // the host hears of each link a moment after the tap
   const opened = (await page.evaluate(() => window.__links)).slice(before);
   assert.match(opened[0], /^https:\/\/creativecommons\.org\/(licenses|publicdomain)\//, 'the licence');
   assert.match(opened[1], /^https:\/\/commons\.wikimedia\.org\//, '"Wikimedia Commons" opens the photo\'s page');
