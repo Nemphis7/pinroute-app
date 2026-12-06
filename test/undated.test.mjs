@@ -3,6 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import * as store from '../src/store.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -86,4 +87,68 @@ test('a sight put on Day 3 stays on the third day when the dates come', async ()
   const r = await call('update_trip', { trip_id: id, start });
   const pick = r.structuredContent.picks.Rome.find((x) => x.name === 'Pantheon');
   assert.equal(pick.date, addDays(start, 2));
+});
+
+test('a booked flight gives the trip its dates, and Day 3 stays the third day', async () => {
+  await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
+  const made = (await call('start_trip_without_flights', {})).structuredContent;
+  const id = made.trip.id;
+  await call('save_local_picks', { place: 'Rome', picks: [{ name: 'Roman Forum', kind: 'activity', why: 'The heart of ancient Rome', source_url: 'https://en.wikipedia.org/wiki/Roman_Forum', status: 'keep' }] });
+  await call('plan_local_picks', { place: 'Rome', choices: [{ name: 'Roman Forum', date: addDays(made.trip.start, 2), slot: 'morning' }] });
+  const out = addDays(START, 90), back = addDays(out, 4);
+  const r = await call('add_booked_flight', { trip_id: id, out: { from: 'MUC', to: 'FCO', date: out, departs: '08:00', arrives: '09:30' }, back: { from: 'FCO', to: 'MUC', date: back, departs: '18:00', arrives: '19:30' } });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.ok(!r.structuredContent.trip.undated, 'flights are dates');
+  assert.equal(r.structuredContent.trip.start, out);
+  assert.doesNotMatch(r.content[0].text, /no dates yet/);
+  assert.equal(r.structuredContent.picks.Rome.find((x) => x.name === 'Roman Forum').date, addDays(out, 2));
+});
+
+test('several stops without dates: nothing is searched or said for the stand-in day', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Italy', adults: 2, min_nights: 6, max_nights: 6 });
+  const made = (await call('start_trip_without_flights', {})).structuredContent;
+  const id = made.trip.id;
+  const r = await call('update_trip', { trip_id: id, stops: [{ place: 'Rome', nights: 3 }, { place: 'Naples', nights: 3 }] });
+  assert.ok(!r.isError, r.content[0].text);
+  assert.equal(r.structuredContent.trip.undated, true, 'changing the stops gives no dates');
+  assert.doesNotMatch(r.content[0].text, /\d{4}-\d{2}-\d{2} to \d{4}/);
+  const leg = r.structuredContent.legs.find((l) => l.mode !== 'flight');
+  assert.ok(leg, 'Rome to Naples goes overland');
+  const ft = await call('find_transport', { trip_id: id, leg_key: leg.key });
+  assert.equal(ft.isError, true);
+  assert.match(ft.content[0].text, /no dates yet/);
+  // a ride chosen for a numbered day is not "from before the dates moved" once the dates come
+  await call('save_transport_options', { trip_id: id, leg_key: leg.key, options: [{ mode: 'train', operator: 'Frecciarossa', depart: '09:00', arrive: '10:10' }] });
+  const ch = await call('choose_transport', { trip_id: id, leg_key: leg.key, option: 0 });
+  assert.ok(!ch.isError, ch.content[0].text);
+  assert.doesNotMatch(ch.content[0].text, /\d{4}-\d{2}-\d{2}/);
+  const start = addDays(START, 120);
+  const d = await call('update_trip', { trip_id: id, start });
+  assert.ok(!d.isError, d.content[0].text);
+  const now = d.structuredContent.legs.find((l) => l.mode !== 'flight');
+  assert.equal(now.date, addDays(start, 3));
+  assert.ok(now.chosen, 'the ride moved with the days');
+  assert.equal(now.stale, null);
+  assert.doesNotMatch(d.content[0].text, /dates moved|saved for/i);
+});
+
+test('a first day in the past is refused', async () => {
+  await call('plan_new_trip', { ...rome, min_nights: 2, max_nights: 2 });
+  const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
+  const r = await call('update_trip', { trip_id: id, start: '2020-01-01' });
+  assert.equal(r.isError, true);
+  assert.match(r.content[0].text, /passed/);
+});
+
+test('one traveller adding dates never moves another traveller\'s picks', async () => {
+  await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
+  const made = (await call('start_trip_without_flights', {})).structuredContent;
+  const day2 = addDays(made.trip.start, 1);
+  const pick = { name: 'Capitoline Museums', kind: 'activity', why: 'The oldest public museum', source_url: 'https://en.wikipedia.org/wiki/Capitoline_Museums', status: 'keep' };
+  await call('save_local_picks', { place: 'Rome', picks: [pick] });
+  await call('plan_local_picks', { place: 'Rome', choices: [{ name: pick.name, date: day2, slot: 'morning' }] });
+  store.mergePicks('someone-else', 'Rome', [{ ...pick, date: day2, slot: 'morning' }]);
+  const r = await call('update_trip', { trip_id: made.trip.id, start: addDays(START, 150) });
+  assert.equal(r.structuredContent.picks.Rome.find((p) => p.name === pick.name).date, addDays(START, 151));
+  assert.equal(store.getPicks('someone-else', 'Rome').find((p) => p.name === pick.name).date, day2);
 });

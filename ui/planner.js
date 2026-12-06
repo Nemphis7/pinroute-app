@@ -104,7 +104,7 @@ function art(key, make) {
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 function render() {
   if (!screen) return;
-  setDayOne(screen === 'trip' && V?.trip.undated ? V.trip.start : null);
+  if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
   const L = layout();
   const root = $('app');
@@ -1134,7 +1134,11 @@ function legDetail(l) {
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
-  ...(l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
+  // No dates yet: a flight, ferry or train is searched for a day, so the leg says what opens the search
+  ...(V.trip.undated ? [h('section', { class: 'block' },
+    h('p', { class: 'meta', text: `${l.mode === 'flight' ? 'Flights' : 'Ferries, buses and trains'} are searched for a day. Add your dates when you know them, and this leg gets its search.` }),
+    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')))]
+    : l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
   l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
 // A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.

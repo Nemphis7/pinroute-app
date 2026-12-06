@@ -35,16 +35,18 @@ const LONG = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric',
 export const date = (iso) => new Date(`${iso}T00:00:00Z`);
 // A trip without dates yet (trip.undated) counts its days: while its first day is set here, every day of it reads
 // "Day 3" wherever a date would be printed, on the screen and in what is asked of Claude. Null for every other screen.
-let dayOne = null;
-export const setDayOne = (iso) => { dayOne = iso || null; };
-export const dayNo = (iso) => (dayOne && iso >= dayOne ? Math.round((date(iso) - date(dayOne)) / 864e5) + 1 : null);
+// Only the trip's own days are numbered (first to last): any other date on the screen stays a date.
+let dayOne = null, dayLast = null;
+export const setDayOne = (first, last) => { dayOne = first || null; dayLast = last || null; };
+export const dayNo = (iso) => (dayOne && iso >= dayOne && iso <= dayLast ? Math.round((date(iso) - date(dayOne)) / 864e5) + 1 : null);
 const numbered = (iso) => { const n = dayNo(iso); return n ? `Day ${n}` : null; };
 export const day = (iso) => numbered(iso) || DAY.format(date(iso));
 export const dm = (iso) => numbered(iso) || DM.format(date(iso));
 export const dmy = (iso) => numbered(iso) || DMY.format(date(iso));
 export const longDay = (iso) => numbered(iso) || LONG.format(date(iso));
-export const span = (a, b) => {
-  if (dayNo(a)) return a === b ? `Day ${dayNo(a)}` : `Day ${dayNo(a)}–${dayNo(b)}`;
+export const span = (a, b) => (dayNo(a) && dayNo(b) ? (a === b ? `Day ${dayNo(a)}` : `Day ${dayNo(a)}–${dayNo(b)}`) : dateSpan(a, b));
+// The dates themselves, also on the screen of a trip that numbers its days (the list of the traveller's other trips)
+export const dateSpan = (a, b) => {
   const A = date(a), B = date(b);
   if (a === b) return DM.format(A);
   return A.getUTCMonth() === B.getUTCMonth() && A.getUTCFullYear() === B.getUTCFullYear() ? `${A.getUTCDate()}–${DM.format(B)}` : `${DM.format(A)} – ${DM.format(B)}`;
