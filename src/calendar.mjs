@@ -51,9 +51,10 @@ const stamp = (when) => new Date(when || Date.now()).toISOString().replace(/[-:]
 const uid = (tripId, what) => `${createHash('sha1').update(`${tripId}|${what}`).digest('hex').slice(0, 20)}@pinroute`;
 
 // "21:10 FRA → 13:40 SGN", "dep 09:30 arr 11:05", "09:30–11:05": the first time is when it leaves, a second one when it arrives
+// "(+1)" after the arrival time or its airport says it lands the next day
 export function timesIn(s) {
   const t = String(s || '');
-  const pair = /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to|arr(?:ives?)?\.?)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.h]([0-5]\d)\b(\s*\(?\+\s*(\d)\)?)?/.exec(t);
+  const pair = /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to|arr(?:ives?)?\.?)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3}\b)?(\s*\(?\+\s*(\d)\)?)?/.exec(t);
   if (pair) return { dep: [Number(pair[1]), Number(pair[2])], arr: [Number(pair[3]), Number(pair[4])], plus: pair[6] ? Number(pair[6]) : null };
   const one = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);
   return one ? { dep: [Number(one[1]), Number(one[2])], arr: null, plus: null } : null;
