@@ -44,11 +44,20 @@ test('on a computer: from the new-trip steps, Planner opens the only trip\'s pla
   await f.locator('.nt').waitFor();
   await places.getByRole('button', { name: 'Planner' }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();
-  assert.equal(await f.locator('#trips-tab').textContent(), 'Planner · Only one');
+  assert.equal(await f.locator('#trips-tab').getAttribute('aria-label'), 'Planner · Only one');
   assert.equal(await f.locator('#trips-menu').count(), 0, 'no list left open');
   await f.locator('#trips-tab').click();
   await f.getByRole('menuitem', { name: /^Only one/ }).waitFor();
   assert.equal(await f.locator('#app').getAttribute('data-screen'), 'trip', 'already on the only trip: the list, not a reload');
+  // known to be the only trip: from elsewhere the tab is a plain way there, it promises no list and shows none
+  await page.keyboard.press('Escape');
+  await places.getByRole('button', { name: 'Home', exact: true }).click();
+  await f.locator('.home').waitFor();
+  assert.equal(await f.locator('#trips-tab').getAttribute('aria-haspopup'), null);
+  await f.locator('#app').evaluate((el) => new MutationObserver(() => { if (document.getElementById('trips-menu')) window.__listed = true; }).observe(el, { childList: true, subtree: true }));
+  await f.locator('#trips-tab').click();
+  await f.locator('#app[data-screen="trip"]').waitFor();
+  assert.equal(await f.locator('#app').evaluate(() => !!window.__listed), false, 'no list flashed on the way');
   await page.close();
 });
 

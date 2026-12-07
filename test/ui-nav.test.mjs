@@ -70,7 +70,7 @@ test('on a computer: Home, Planner and New trip along the top, and Back retraces
   await f.getByRole('menuitem', { name: /^Soon/ }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();
   assert.equal(await f.locator('#trips-tab').getAttribute('aria-current'), 'page');
-  assert.match(await f.locator('#trips-tab').textContent(), /^Planner · Soon$/, 'on a trip, the tab says Planner and which trip');
+  assert.equal(await f.locator('#trips-tab').getAttribute('aria-label'), 'Planner · Soon', 'on a trip, the tab says Planner and which trip');
 
   await f.getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('.nt').waitFor();
@@ -138,7 +138,7 @@ test('in the chat: a trip card keeps to Open planner, and Home there leads to al
 let longTrip;                                       // made by the first of these, after the list of trips was checked
 for (const width of [360, 420, 600]) {
   test(`in place, ${width} px wide: the trip's name fits the bar and its list of trips opens inside`, { skip }, async () => {
-    longTrip ??= (await client.callTool({ name: 'create_trip', arguments: { name: 'Thailand island hop with the family', start: START, adults: 2, stops: [{ place: 'Bangkok', nights: 4 }] } })).structuredContent.trip.id;
+    longTrip ??= (await client.callTool({ name: 'create_trip', arguments: { name: 'Thailand island hop with the family, grandparents and both cousins', start: START, adults: 2, stops: [{ place: 'Bangkok', nights: 4 }] } })).structuredContent.trip.id;
     const { page, f } = await openHost({ trip_id: longTrip }, undefined, { inline: [width, 1200], modes: ['inline'] });
     await f.locator('#app[data-layout="stacked"][data-screen="trip"]').waitFor();
     const W = await f.locator('html').evaluate((el) => el.clientWidth);
@@ -148,13 +148,21 @@ for (const width of [360, 420, 600]) {
     for (const name of ['Home', 'New trip']) assert.ok(await places.getByRole('button', { name, exact: true }).isVisible(), `${name} is there`);
     const tab = f.locator('#trips-tab');
     assert.ok(await right(tab) <= W - 16, 'the trip\'s tab ends inside the gutter');
-    assert.equal(await tab.getAttribute('aria-label'), 'Planner · Thailand island hop with the family');
+    assert.equal(await tab.getAttribute('aria-label'), 'Planner · Thailand island hop with the family, grandparents and both cousins');
     assert.ok(await right(places.getByRole('button', { name: 'New trip', exact: true })) <= W - 16, 'New trip, last in the row, ends inside the gutter too');
     await tab.click();
     const menu = f.locator('#trips-menu');
     await menu.waitFor();
     const box = await menu.boundingBox();
     assert.ok(box.x >= 0 && box.x + box.width <= W, 'the list of trips opens inside the planner');
+    // from Home too, where the Planner tab is short and sits in the middle of the row
+    await page.keyboard.press('Escape');
+    await f.locator('.bar .places').getByRole('button', { name: 'Home', exact: true }).click();
+    await f.locator('.home').waitFor();
+    await f.locator('#trips-tab').click();
+    await f.locator('#trips-menu .mi').first().waitFor();
+    const home = await f.locator('#trips-menu').boundingBox();
+    assert.ok(home.x >= 0 && home.x + home.width <= W, 'from Home the list of trips opens inside the planner too');
     await page.close();
   });
 }

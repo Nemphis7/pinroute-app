@@ -214,7 +214,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-layout="app"] > #screen { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: var(--s-4) var(--s-4) 0; }
 #app[data-layout="app"] > #error { margin: var(--s-3) var(--s-4) 0; }
 
-/* ---- navigation: Back, Home, New trip, Trips and the way out along the top; on a phone the three places are
+/* ---- navigation: Back, Home, Planner, New trip and the way out along the top; on a phone the three places are
    tabs at the bottom. The current place is marked with the paper tint and a green icon. */
 .bar { display: grid; gap: var(--s-2); }
 .bar-row { display: flex; align-items: center; gap: var(--s-1); min-height: 40px; min-width: 0; }
@@ -232,12 +232,20 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .tab[aria-current="page"] { color: var(--ink); background: var(--paper-2); }
 .tab[aria-current="page"] > svg.i:first-child { color: var(--accent); }
 .tab .tab-l { overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+/* The places keep their names; on a trip only its name gives way, after "Planner" */
+.places > .tab, .places .tab .tab-l { flex: none; }
+.tab .tab-sub { overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 220px; color: var(--ink-2); }
+.tab .tab-sub::before { content: "· "; }
+.tab[aria-busy="true"] { cursor: progress; }
 .trips-wrap { position: relative; display: flex; min-width: 0; }   /* flex, so the trip's tab can shrink to its name's ellipsis */
 /* In place on a narrow host: Home and New trip are icons (their names stay as labels), the trip's name gets the rest */
 @media (max-width: 599px) {
   #app[data-layout="stacked"] .places > .tab { flex: none; width: 32px; padding: 6px; justify-content: center; }
   #app[data-layout="stacked"] .places > .tab .tab-l { display: none; }
-  #app[data-layout="stacked"] .places .menu { left: auto; right: 0; }   /* opens toward the room on the left */
+  /* the list of trips spans the bar, as on a phone's tabs: hung from the tab it would stick out on one side or the other */
+  #app[data-layout="stacked"] .bar-row { position: relative; }
+  #app[data-layout="stacked"] .places .trips-wrap { position: static; }
+  #app[data-layout="stacked"] .places .menu { left: 0; right: 0; width: auto; min-width: 0; max-width: none; }
 }
 .menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 260px; max-width: min(380px, calc(100vw - 32px)); max-height: 60vh; overflow-y: auto;
   display: grid; gap: 2px; padding: var(--s-1); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); box-shadow: 0 8px 24px rgb(0 0 0 / 0.14); }
@@ -1804,7 +1812,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .menu.opening { animation: menu-in 150ms var(--ease) both; transform-origin: top left; }
 .menu.right.opening { transform-origin: top right; }
 .tabs .menu.opening { transform-origin: bottom center; }
-@media (max-width: 599px) { #app[data-layout="stacked"] .places .menu.opening { transform-origin: top right; } }
+@media (max-width: 599px) { #app[data-layout="stacked"] .places .menu.opening { transform-origin: top center; } }
 @keyframes menu-in { from { opacity: 0; transform: scale(0.96); } }
 
 @media (prefers-reduced-motion: reduce) {
