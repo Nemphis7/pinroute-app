@@ -141,3 +141,22 @@ test('no tool lets one person read or change another person\'s trip', async () =
   assert.equal(JSON.stringify(after_), before, 'the trip is unchanged');
   await ana.close(); await ben.close();
 });
+
+test('a pinned sight is read back against the caller\'s own trips only', async () => {
+  const ana = await connect(srv.url, await token('user_ana_picks'));
+  const ben = await connect(srv.url, await token('user_ben_picks'));
+  const tool = (c, name, args = {}) => c.callTool({ name, arguments: args });
+  await tool(ben, 'plan_new_trip', { reset: true, country: 'Italy', adults: 2, min_nights: 4, max_nights: 4, focus: [{ country: 'Italy', area: 'Rome', airports: ['FCO', 'CIA'] }] });
+  const made = (await tool(ben, 'start_trip_without_flights')).structuredContent;
+  assert.equal(made.trip.undated, true);
+  const day = made.stops[0].arrive, pick = { name: 'Pantheon', kind: 'activity', why: 'The best kept Roman temple', source_url: 'https://en.wikipedia.org/wiki/Pantheon,_Rome', status: 'keep' };
+  for (const c of [ana, ben]) {
+    await tool(c, 'save_local_picks', { place: 'Rome', picks: [pick] });
+    await tool(c, 'plan_local_picks', { place: 'Rome', choices: [{ name: 'Pantheon', date: day, slot: 'morning' }] });
+  }
+  assert.match((await tool(ben, 'get_local_picks', { place: 'Rome' })).content[0].text, /kept, Day 1 morning/);
+  const hers = (await tool(ana, 'get_local_picks', { place: 'Rome' })).content[0].text;
+  assert.match(hers, new RegExp(`kept, ${day} morning`), 'Ben\'s trip without dates does not number Ana\'s days');
+  assert.doesNotMatch(hers, /Day \d/);
+  await ana.close(); await ben.close();
+});

@@ -85,14 +85,14 @@ export function tightNote(v) {
   const l = v.legs.find((x) => x.tight);
   if (!l) return '';
   const prev = v.stops[l.after];
-  return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${l.date}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
+  return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${transport.dayText(v.trip, l.date)}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
 }
 
 // Flights of about an hour between two stops: with the rides to and from the airports, the ground way is often as quick
 export function shortNote(v) {
   const l = v.legs.filter((x) => x.shortFlight && x.kind === 'flight' && !x.booked && !x.chosen);
   if (!l.length) return '';
-  return ` Short flight${l.length > 1 ? 's' : ''}: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km, on ${x.date})`).join('; ')}. With the ride to and from each airport the train, bus or drive is often as quick: mention it, and if the traveller prefers it, set overland: true on that leg with save_transport_options.`;
+  return ` Short flight${l.length > 1 ? 's' : ''}: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. With the ride to and from each airport the train, bus or drive is often as quick: mention it, and if the traveller prefers it, set overland: true on that leg with save_transport_options.`;
 }
 
 // Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
@@ -2129,7 +2129,24 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Get local picks', readOnlyHint: true, openWorldHint: false },
   }, mine(async ({ place }) => {
     const picks = store.getPicks(owner, place);
-    return { content: [text(picks.length ? picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? `, ${p.date}${p.slot ? ` ${p.slot}` : ''}` : ''}): ${p.why}`).join('\n') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
+    // A pick pinned to a day of a trip without dates is said as that trip's "Day N": the stored date is only a stand-in
+    // the traveller never gave. A trip with real dates that covers the same day wins, and the date is said as it is.
+    // Picks are kept per place, not per trip: of two trips without dates on the same day, the one changed last counts.
+    // A pinned day that no stay covers any more (nights were cut) is left out while a trip without dates stops there.
+    const key = store.placeKey(place), stays = (t) => schedule(t).filter((r) => store.placeKey(r.place) === key);
+    const covers = (t, date) => stays(t).some((r) => r.arrive <= date && date <= r.depart);
+    const trips = picks.some((p) => p.date) ? store.listTrips(owner) : [];
+    const open = trips.filter((t) => t.undated && stays(t).length);
+    let numbered = false;
+    const when = (p) => {
+      if (trips.some((t) => !t.undated && covers(t, p.date))) return `, ${p.date}${p.slot ? ` ${p.slot}` : ''}`;
+      const t = open.find((x) => covers(x, p.date));
+      if (!t && open.length) return '';
+      if (t) numbered = true;
+      return `, ${t ? transport.dayText(t, p.date) : p.date}${p.slot ? ` ${p.slot}` : ''}`;
+    };
+    const lines = picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? when(p) : ''}): ${p.why}`);
+    return { content: [text(picks.length ? lines.join('\n') + (numbered ? '\nDays said as "Day N" belong to a trip with no dates yet and are counted from its first day; don\'t name a calendar date for them.' : '') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
   }));
 
   // ---- a country's weather by month, for the Best time step and for Claude
