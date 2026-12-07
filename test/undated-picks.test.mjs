@@ -34,6 +34,7 @@ test('a sight pinned on a trip without dates is read back as its day number, and
 test('a trip with real dates on the same day wins: the date is said as it is', async () => {
   await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
   const made = (await call('start_trip_without_flights', {})).structuredContent;
+  assert.equal(made.trip.undated, true);
   const day = addDays(made.trip.start, 1);
   const dated = await call('create_trip', { name: 'Rome for real', start: made.trip.start, adults: 2, stops: [{ place: 'Rome', nights: 3 }] });
   assert.ok(!dated.isError, dated.content[0].text);
@@ -41,6 +42,22 @@ test('a trip with real dates on the same day wins: the date is said as it is', a
   await call('plan_local_picks', { place: 'Rome', choices: [{ name: 'Colosseum', date: day, slot: 'afternoon' }] });
   const g = await call('get_local_picks', { place: 'Rome' });
   assert.match(g.content[0].text, new RegExp(`Colosseum \\(activity, kept, ${day} afternoon\\)`));
+  assert.doesNotMatch(g.content[0].text.split('\n').find((l) => l.startsWith('Colosseum')), /Day \d/);
+});
+
+test('a pinned day the stay no longer covers is left out, not said as a date', async () => {
+  for (const t of (await call('list_trips', {})).structuredContent.trips) await call('delete_trip', { trip_id: t.id });
+  await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
+  const made = (await call('start_trip_without_flights', {})).structuredContent;
+  await call('save_local_picks', { place: 'Rome', picks: [{ ...pantheon, name: 'Villa Borghese', why: 'Book the gallery ahead' }] });
+  await call('plan_local_picks', { place: 'Rome', choices: [{ name: 'Villa Borghese', date: addDays(made.trip.start, 4), slot: 'morning' }, { name: 'Pantheon', date: made.trip.start, slot: null }] });
+  assert.match((await call('get_local_picks', { place: 'Rome' })).content[0].text, /Villa Borghese \(activity, kept, Day 5 morning\)/, 'the day of leaving counts');
+  const cut = await call('set_nights', { trip_id: made.trip.id, stop: 0, nights: 2 });
+  assert.ok(!cut.isError, cut.content[0].text);
+  const g = await call('get_local_picks', { place: 'Rome' });
+  assert.match(g.content[0].text, /Villa Borghese \(activity, kept\)/);
+  assert.match(g.content[0].text, /Pantheon \(activity, kept, Day 1\)/, 'the first day counts');
+  assert.doesNotMatch(g.content[0].text, ISO);
 });
 
 test('picks without a day read as before', async () => {

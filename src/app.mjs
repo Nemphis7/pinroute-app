@@ -2131,13 +2131,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const picks = store.getPicks(owner, place);
     // A pick pinned to a day of a trip without dates is said as that trip's "Day N": the stored date is only a stand-in
     // the traveller never gave. A trip with real dates that covers the same day wins, and the date is said as it is.
-    const key = store.placeKey(place), covers = (t, date) => schedule(t).some((r) => store.placeKey(r.place) === key && r.arrive <= date && date <= r.depart);
+    // Picks are kept per place, not per trip: of two trips without dates on the same day, the one changed last counts.
+    // A pinned day that no stay covers any more (nights were cut) is left out while a trip without dates stops there.
+    const key = store.placeKey(place), stays = (t) => schedule(t).filter((r) => store.placeKey(r.place) === key);
+    const covers = (t, date) => stays(t).some((r) => r.arrive <= date && date <= r.depart);
     const trips = picks.some((p) => p.date) ? store.listTrips(owner) : [];
-    const numbered = (date) => (trips.some((t) => !t.undated && covers(t, date)) ? null : trips.find((t) => t.undated && covers(t, date)) || null);
-    let anyNumbered = false;
-    const when = (p) => { const t = numbered(p.date); if (t) anyNumbered = true; return t ? transport.dayText(t, p.date) : p.date; };
-    const lines = picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? `, ${when(p)}${p.slot ? ` ${p.slot}` : ''}` : ''}): ${p.why}`);
-    return { content: [text(picks.length ? lines.join('\n') + (anyNumbered ? '\nThe trip has no dates yet, so its days are numbered from its first day; don\'t name a calendar date for them.' : '') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
+    const open = trips.filter((t) => t.undated && stays(t).length);
+    let numbered = false;
+    const when = (p) => {
+      if (trips.some((t) => !t.undated && covers(t, p.date))) return `, ${p.date}${p.slot ? ` ${p.slot}` : ''}`;
+      const t = open.find((x) => covers(x, p.date));
+      if (!t && open.length) return '';
+      if (t) numbered = true;
+      return `, ${t ? transport.dayText(t, p.date) : p.date}${p.slot ? ` ${p.slot}` : ''}`;
+    };
+    const lines = picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? when(p) : ''}): ${p.why}`);
+    return { content: [text(picks.length ? lines.join('\n') + (numbered ? '\nDays said as "Day N" belong to a trip with no dates yet and are counted from its first day; don\'t name a calendar date for them.' : '') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
   }));
 
   // ---- a country's weather by month, for the Best time step and for Claude
