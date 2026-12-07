@@ -77,6 +77,50 @@ test('with PUBLIC_URL: pages on the Railway address and www. redirect, /mcp is s
   } finally { srv.close(); }
 });
 
+// Seen in production in December 2026: with a custom domain attached, RAILWAY_PUBLIC_DOMAIN stopped naming the generated
+// address, so that address was in no list and every page on it answered 403 instead of moving on.
+test('with a custom domain as RAILWAY_PUBLIC_DOMAIN: pages on the generated Railway address still redirect, nothing else is answered there', async () => {
+  const env = { ...RAILWAY, MCP_SECRET: '', RAILWAY_ENVIRONMENT_NAME: 'production', RAILWAY_PUBLIC_DOMAIN: 'gotaplan.example', PUBLIC_URL: 'https://gotaplan.example' };
+  const old = 'pinroute-test.up.railway.app';
+  const get = (port, path, host, method = 'GET') => new Promise((resolve, reject) => {
+    const q = request({ host: '127.0.0.1', port, path, method, headers: { Host: host } }, (res) => { res.resume(); resolve({ status: res.statusCode, location: res.headers.location }); });
+    q.on('error', reject); q.end();
+  });
+  const { app } = createApp(env);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const port = srv.address().port;
+  try {
+    for (const [path, host] of [['/', old], ['/help', old], ['/privacy?x=1', old], ['/help', 'Pinroute-Test.up.railway.app'], ['/help', `${old}:443`]]) {
+      assert.deepEqual(await get(port, path, host), { status: 308, location: `https://gotaplan.example${path}` }, `${host}${path}`);
+    }
+    assert.equal((await get(port, '/help', old, 'HEAD')).status, 308);
+    // The redirect is all the generated address gets: no tools, no sign-in files, no pages
+    const list = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
+    assert.equal((await call(port, '/mcp', old, list)).status, 403, 'the connector is not answered on an unlisted address');
+    assert.equal((await get(port, '/.well-known/oauth-protected-resource/mcp', old)).status, 403);
+    assert.equal((await get(port, '/mcp', old)).status, 308, 'opening the connector address in a browser moves on like any page');
+    // Hosts that are not Railway's generated kind stay refused, and the public address is served as before
+    for (const host of ['evil.example', 'up.railway.app.evil.example', 'gotaplan.example.evil.example']) assert.equal((await get(port, '/help', host)).status, 403, host);
+    assert.equal((await get(port, '/help', 'gotaplan.example')).status, 200);
+    assert.equal((await call(port, '/mcp', 'gotaplan.example', list)).status, 200);
+  } finally { srv.close(); }
+  // A test copy forked from production, and a server that is not on Railway, do not redirect such hosts
+  for (const other of [{ ...env, RAILWAY_ENVIRONMENT_NAME: 'staging' }, { PUBLIC_URL: 'https://gotaplan.example', HOST: '0.0.0.0', ALLOWED_HOSTS: 'gotaplan.example', FLIGHT_PROVIDER: 'demo' }]) {
+    const { app: a2 } = createApp(other);
+    const s2 = await new Promise((r) => { const s = a2.listen(0, '127.0.0.1', () => r(s)); });
+    try { assert.equal((await get(s2.address().port, '/help', old)).status, 403); } finally { s2.close(); }
+  }
+});
+
+test('listening on the IPv6 loopback keeps the local host check', async () => {
+  const { app } = createApp({ HOST: '::1', FLIGHT_PROVIDER: 'demo' });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    assert.equal((await call(srv.address().port, '/help', 'evil.example')).status, 403);
+    assert.equal((await call(srv.address().port, '/help', 'localhost')).status, 200);
+  } finally { srv.close(); }
+});
+
 // The post-deploy check (.github/workflows/deploy-check.yml) greps the status page for "Build <first 7 of the commit>".
 test('status page shows the build, and marks a test copy', async () => {
   const env = { ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678', RAILWAY_ENVIRONMENT_NAME: 'staging' };
