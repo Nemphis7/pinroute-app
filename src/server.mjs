@@ -1,7 +1,8 @@
 // HTTP entry point: Streamable HTTP, stateless (every POST gets a fresh server), as in Claude's MCP Apps quickstart.
 // With AUTH_ISSUER set, people sign in (OAuth) and each one gets their own trips; tool calls that need an account are
 // answered with 401 before the MCP SDK runs, which makes Claude show its Connect card and retry after sign-in.
-import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
+import express from 'express';
+import { hostHeaderValidation, localhostHostValidation } from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
@@ -43,11 +44,25 @@ export function createApp(env = process.env) {
   const prod = !env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT_NAME === 'production';
   const doorways = env.PUBLIC_URL && prod ? [env.RAILWAY_PUBLIC_DOMAIN, `www.${named[0]}`].map((h) => (h || '').trim().toLowerCase()).filter(Boolean).filter((h) => h !== named[0].toLowerCase()) : [];
   const allowed = [...new Set([...(env.ALLOWED_HOSTS || env.RAILWAY_PUBLIC_DOMAIN || '').split(','), ...named, ...doorways].map((s) => s.trim()).filter(Boolean))];
-  const app = createMcpExpressApp(local ? { host } : { host, ...(allowed.length ? { allowedHosts: allowed } : {}) });
+  // Railway keeps answering on the address it generated (<name>.up.railway.app) after a custom domain is attached, but
+  // RAILWAY_PUBLIC_DOMAIN then no longer names it (it names the custom domain), so it is in no list. Its edge only passes on
+  // hosts attached to this service, so in production any such host is this service's old address: a doorway for pages.
+  const generated = (h) => !!env.PUBLIC_URL && prod && onRailway(env) && h.endsWith('.up.railway.app') && h !== named[0].toLowerCase();
+  const hostOf = (req) => { try { return new URL(`http://${req.headers.host}`).hostname.toLowerCase(); } catch { return ''; } };
+  const app = express();
   app.disable('x-powered-by');
-  // Pages opened on the old address move to the new one. Everything else (/mcp, sign-in) is still answered there, since
-  // clients drop their token on a cross-origin redirect; its sign-in challenge points at PUBLIC_URL, so they move on.
-  if (doorways.length) app.use((req, res, next) => (req.method === 'GET' || req.method === 'HEAD') && doorways.includes(req.hostname.toLowerCase()) && !req.path.startsWith('/.well-known/') ? res.redirect(308, `${env.PUBLIC_URL.replace(/\/+$/, '')}${req.originalUrl}`) : next());
+  // Pages opened on an old address move to the new one, before the host check: a redirect to PUBLIC_URL gives nothing
+  // away. Everything else is left to the host check below. On the listed doorways /mcp and sign-in are still answered,
+  // since clients drop their token on a cross-origin redirect; the sign-in challenge points at PUBLIC_URL, so they move on.
+  if (env.PUBLIC_URL && prod) app.use((req, res, next) => {
+    const h = hostOf(req);
+    return (req.method === 'GET' || req.method === 'HEAD') && (doorways.includes(h) || generated(h)) && !req.path.startsWith('/.well-known/')
+      ? res.redirect(308, `${env.PUBLIC_URL.replace(/\/+$/, '')}${req.originalUrl}`) : next();
+  });
+  // The same order as the MCP library's own app: the host check first, so a refused request's body is never read
+  if (local) app.use(localhostHostValidation());
+  else if (allowed.length) app.use(hostHeaderValidation(allowed));
+  app.use(express.json());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);
   // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,
