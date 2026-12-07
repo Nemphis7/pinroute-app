@@ -161,6 +161,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translateX(-1.5%); } }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(12 18 28 / 0.62), rgb(12 18 28 / 0.18) 55%, rgb(12 18 28 / 0) 85%); }
 .hero .titles { gap: 2px; align-self: end; }
+.hero h1 { overflow-wrap: anywhere; }   /* a long name without spaces wraps inside the header, which no longer clips */
 .hero .meta { text-wrap: balance; }
 .nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
 .hero h1 { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.35); }

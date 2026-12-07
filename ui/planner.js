@@ -1279,8 +1279,8 @@ function results(l) {
 // A chosen flight as a stub: codes and times when the summary carries them ("11:40 KBV → 12:55 DMK"), and "+1" when
 // it lands the next day ("21:10 FRA → 13:40 SGN (+1)")
 function ticket(c) {
-  const m = /(\d{1,2}:\d{2})\s*([A-Z]{3})\s*→\s*(\d{1,2}:\d{2})\s*([A-Z]{3})(?:\s*\(\+\s*(\d)\))?/.exec(c.summary || '');
-  const later = m && Number(m[5]) > 0 ? h('sup', { class: 'plus', title: m[5] === '1' ? 'Lands the next day' : `Lands ${m[5]} days later`, text: `+${m[5]}` }) : null;
+  const m = /(\d{1,2}:\d{2})\s*([A-Z]{3})\s*→\s*(\d{1,2}:\d{2})\s*([A-Z]{3})(?:\s*\(?\+\s*(\d)\)?)?/.exec(c.summary || '');
+  const later = m && Number(m[5]) > 0 ? h('sup', { class: 'plus', title: m[5] === '1' ? 'Lands the next day' : `Lands ${m[5]} days later`, 'aria-label': m[5] === '1' ? ', the next day' : `, ${m[5]} days later`, text: `+${m[5]}` }) : null;
   const airline = (c.summary || '').split(',')[0].trim().replace(/\b([A-Z0-9]{2}) (\d)/g, '$1\u00a0$2');   // "Thai AirAsia FD 3104": the flight number never breaks
   return h('div', { class: `ticket${c.own ? ' own-ticket' : ''}` },
     h('div', { class: 'tmain' },

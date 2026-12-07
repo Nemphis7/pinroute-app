@@ -63,6 +63,21 @@ for (const [where, full, more] of [
   });
 }
 
+test('a long trip name without spaces wraps inside the header, on a phone card too', { skip }, async () => {
+  const long = (await client.callTool({ name: 'create_trip', arguments: { name: 'thailand_vietnam_cambodia_laos_2027_with_everyone', start: THAILAND_TRIP.start, adults: 2, stops: [{ place: 'Bangkok', nights: 3 }] } })).structuredContent.trip;
+  const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, { trip_id: long.id }, { inline: [390, 420], full: [740, 720] }]);
+  const f = page.frameLocator('#planner');
+  await f.locator('#app[data-screen]').waitFor();
+  const fits = () => f.locator('body').evaluate(() => { const hero = document.querySelector('.hero').getBoundingClientRect(), h1 = document.querySelector('.hero h1').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && h1.right <= hero.right; });
+  assert.equal(await fits(), true, 'the card in the chat');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"][data-screen="trip"]').waitFor();
+  assert.equal(await fits(), true, 'full screen');
+  await page.close();
+});
+
 test('a chosen flight that lands the next day says so on its ticket and in what is saved', { skip }, async () => {
   const { page, f } = await openTrip([1100, 720]);
   await f.locator('.row.leg').first().click();                       // the long flight out, FRA → BKK

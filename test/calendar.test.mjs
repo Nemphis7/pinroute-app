@@ -37,6 +37,9 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 test('times are read from flight lines and notes', () => {
   assert.deepEqual(timesIn('Qatar Airways QR 70, 21:10 FRA → 13:40 SGN'), { dep: [21, 10], arr: [13, 40], plus: null });
   assert.deepEqual(timesIn('09:30-11:05 (+1)'), { dep: [9, 30], arr: [11, 5], plus: 1 });
+  // the line a chosen or added flight is saved with: the +1 follows the arrival airport
+  assert.deepEqual(timesIn('Lufthansa LH 772, 06:45 FRA → 14:00 BKK (+1)'), { dep: [6, 45], arr: [14, 0], plus: 1 });
+  assert.deepEqual(timesIn('Qantas QF 2, 21:10 FRA → 06:05 SYD (+2)'), { dep: [21, 10], arr: [6, 5], plus: 2 });
   assert.deepEqual(timesIn('ferry leaves 08.30'), { dep: [8, 30], arr: null, plus: null });
   assert.equal(timesIn('Thai Airways, FRA → BKK'), null);
 });
