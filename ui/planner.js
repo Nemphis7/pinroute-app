@@ -1276,16 +1276,18 @@ function results(l) {
   ];
 }
 
-// A chosen flight as a stub: codes and times when the summary carries them ("11:40 KBV → 12:55 DMK")
+// A chosen flight as a stub: codes and times when the summary carries them ("11:40 KBV → 12:55 DMK"), and "+1" when
+// it lands the next day ("21:10 FRA → 13:40 SGN (+1)")
 function ticket(c) {
-  const m = /(\d{1,2}:\d{2})\s*([A-Z]{3})\s*→\s*(\d{1,2}:\d{2})\s*([A-Z]{3})/.exec(c.summary || '');
+  const m = /(\d{1,2}:\d{2})\s*([A-Z]{3})\s*→\s*(\d{1,2}:\d{2})\s*([A-Z]{3})(?:\s*\(\+\s*(\d)\))?/.exec(c.summary || '');
+  const later = m && Number(m[5]) > 0 ? h('sup', { class: 'plus', title: m[5] === '1' ? 'Lands the next day' : `Lands ${m[5]} days later`, text: `+${m[5]}` }) : null;
   const airline = (c.summary || '').split(',')[0].trim().replace(/\b([A-Z0-9]{2}) (\d)/g, '$1\u00a0$2');   // "Thai AirAsia FD 3104": the flight number never breaks
   return h('div', { class: `ticket${c.own ? ' own-ticket' : ''}` },
     h('div', { class: 'tmain' },
       m ? h('div', { class: 'troute' },
         h('span', { class: 'code' }, h('b', { text: m[2] }), h('span', { class: 'time', text: m[1] })),
         h('span', { class: 'line' }, icon(Plane)),
-        h('span', { class: 'code' }, h('b', { text: m[4] }), h('span', { class: 'time', text: m[3] }))) : h('p', { class: 'tsum', text: c.summary }),
+        h('span', { class: 'code' }, h('b', { text: m[4] }), h('span', { class: 'time' }, m[3], later))) : h('p', { class: 'tsum', text: c.summary }),
       h('p', { class: 'small', text: [m ? airline : null, c.source && !c.own ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
     c.own
       ? h('div', { class: 'tside' }, h('span', { class: 'small', text: 'Your booking' }), c.price ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null)
@@ -1402,7 +1404,9 @@ function faresBlock(l, st) {
   const list = filtered(st), tags = standouts(st.fares);
   const line = (f) => {
     const b = f.bounds[0], nos = b.flights.map((x) => x.number).filter((n) => !/^XX/.test(n)).join(', ');
-    return `${f.airline}${nos ? ` ${nos}` : ''}, ${clock(b.departs)} ${b.from} → ${clock(b.arrives)} ${b.to}`;
+    // "(+1)" when it lands the next day, as on a flight the traveller adds: the ticket and the calendar read it
+    const plus = days(String(b.departs).slice(0, 10), String(b.arrives).slice(0, 10));
+    return `${f.airline}${nos ? ` ${nos}` : ''}, ${clock(b.departs)} ${b.from} → ${clock(b.arrives)} ${b.to}${plus > 0 ? ` (+${plus})` : ''}`;
   };
   return h('div', { class: 'block fresults' },
     ...top,
