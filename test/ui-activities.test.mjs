@@ -57,7 +57,7 @@ test('finds tours at a stop, shows them as cards to keep or skip, and keeps one 
   await frame().locator('.pickdeck .dcard.front', { hasText: next }).waitFor();
 });
 
-test('a kept pick saved from a partner page carries the Ad note under the stop\'s picks', { skip }, async () => {
+test('a kept pick saved from a partner page carries the affiliate note under the stop\'s picks', { skip }, async () => {
   // Its own server with Travelpayouts set up (against the stand-in), so the server itself makes the partner link and sets the flag
   const fake = await fakeTravelpayouts();
   const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
@@ -79,7 +79,7 @@ test('a kept pick saved from a partner page carries the Ad note under the stop\'
     await f.getByRole('button', { name: 'Open planner' }).click();
     await f.locator('.row.stop', { hasText: 'Koh Lanta' }).click();
     await f.locator('.plan .plan-item', { hasText: 'Four island snorkel' }).waitFor();
-    await f.locator('.foot', { hasText: 'Ad · Anzeige' }).first().waitFor();
-    assert.ok((await f.locator('.foot', { hasText: 'Ad · Anzeige' }).count()) >= 1);
+    await f.locator('.foot', { hasText: 'Affiliate links · Anzeige' }).first().waitFor();
+    assert.ok((await f.locator('.foot', { hasText: 'Affiliate links · Anzeige' }).count()) >= 1);
   } finally { await p2.close(); await c2.close(); s2.server.close(); fake.close(); }
 });

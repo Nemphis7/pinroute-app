@@ -272,3 +272,18 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     assert.doesNotMatch(await (await fetch(`${s.base}/add`)).text(), /<meta name="description" content="[^"]*no sign-up/);
   } finally { s.server.close(); }
 });
+
+test('privacy and terms fit any AI assistant, and partner links are affiliate links, not advertising', async () => {
+  const privacy = (await get('/privacy')).text, terms = (await get('/terms')).text;
+  for (const [name, text] of [['privacy', privacy], ['terms', terms]]) {
+    assert.match(text, /runs inside your AI assistant, such as Claude, ChatGPT or Grok/, name);
+    assert.doesNotMatch(text, /runs inside Claude|asking Claude|Ask Claude|through Claude|Anthropic's privacy policy/, name);
+  }
+  assert.match(privacy, /Anthropic for Claude, OpenAI for ChatGPT, xAI for Grok/);
+  assert.match(privacy, /Links marked “Affiliate links · Anzeige” are partner links/);
+  assert.doesNotMatch(privacy, /marked Ad\b|shows no advertising apart/);
+  const bare = await startServer(null, {});
+  const plain = await (await fetch(`${bare.base}/privacy`)).text();
+  bare.server.close();
+  assert.match(plain + privacy, /Railway(?: and WorkOS)?, like Anthropic, OpenAI and xAI, (?:is a company|are companies) in the United States/);
+});
