@@ -38,7 +38,7 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 test('deals from recent prices first, live airline fares second, and the commission said plainly', { skip }, async () => {
   const bar = f().locator('.fsearch');
   assert.equal((await bar.locator('.fs-go').textContent()).trim(), 'Find flights on Got a Plan');   // the button names the site it searches
-  assert.match(await f().locator('.foot').last().textContent(), /Ad · Anzeige Trip\.com links carry Got a Plan's partner ID: Got a Plan may earn a commission on a booking\. The price you pay is the same\./);
+  assert.match(await f().locator('.foot').last().textContent(), /Affiliate links · Anzeige Trip\.com links carry Got a Plan's partner ID: Got a Plan may earn a commission on a booking\. The price you pay is the same\./);
   await bar.getByRole('button', { name: 'Find flights' }).click();
   await f().locator('.results .fare-card').nth(1).waitFor({ timeout: 30000 });
   await bar.getByRole('button', { name: 'Find flights' }).waitFor();  // both look-ups done: recent prices, then airline fares

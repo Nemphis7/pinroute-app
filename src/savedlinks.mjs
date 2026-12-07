@@ -1,7 +1,7 @@
 // A tour or hotel page that Claude found itself (a web search, or the traveller's own GetYourGuide or Expedia connector)
 // and saved to a trip becomes Got a Plan's partner link when its site is a programme that is switched on
 // (src/partners.mjs), the same way the links Got a Plan makes itself are. A page on any other site, and a link
-// Travelpayouts can't convert, stays exactly as it was saved. Whoever shows the link then shows the Ad note with it.
+// Travelpayouts can't convert, stays exactly as it was saved. Whoever shows the link then shows the affiliate note with it.
 import * as tp from './providers/travelpayouts.mjs';
 import { PROGRAMMES, active } from './partners.mjs';
 

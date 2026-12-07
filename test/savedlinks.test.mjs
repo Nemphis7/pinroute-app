@@ -121,7 +121,7 @@ test('with no partner ID nothing is converted and no request is made; when the L
 });
 
 // ---- through the tools
-test('save_local_picks stores a partner link for a partner tour page and leaves a blog link alone; the calendar says Ad', async () => {
+test('save_local_picks stores a partner link for a partner tour page and leaves a blog link alone; the calendar says affiliate link', async () => {
   const srv = await startServer(null, { ...BASE(fake.url), PUBLIC_URL: 'https://pinroute.example' });
   const client = await connect(srv.url);
   const call = (name, args = {}) => client.callTool({ name, arguments: args });
@@ -144,7 +144,7 @@ test('save_local_picks stores a partner link for a partner tour page and leaves 
     assert.equal(got.find((p) => p.name === 'Four island snorkel').partner, 'GetYourGuide');
     const { links } = (await call('calendar_link', { trip_id: trip.id })).structuredContent;
     const ics = (await (await fetch(links.ics.replace('https://pinroute.example', srv.base))).text()).replace(/\r\n /g, '');
-    assert.ok(ics.includes(`Book (Ad · Anzeige: partner link): ${a.book_url}`), 'the calendar text carries the Ad note');
+    assert.ok(ics.includes(`Book (affiliate link · Anzeige): ${a.book_url}`), 'the calendar text carries the affiliate note');
   } finally { await client.close(); srv.server.close(); }
 });
 

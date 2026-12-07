@@ -2094,7 +2094,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const have = store.getPicks(owner, place);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
     if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
-    // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the Ad note;
+    // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the affiliate note;
     // the page as it was saved is kept beside it (book_raw), so it can be put back
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
     const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
