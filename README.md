@@ -10,7 +10,7 @@ Why inside Claude: Anthropic does not allow other apps to offer a Claude login o
 Claude (the traveller's own plan)
  ├─ talks with the traveller; researches flights, routes and local picks with its own tools
  ├─ calls this server's tools ──── token from the sign-in service ────► Got a Plan server (this repo)
- └─ shows the planner (ui/, one HTML; Back, Home, New trip, Trips)       ├─ checks the token (src/auth.mjs)
+ └─ shows the planner (ui/, one HTML; Back, Home, Planner, New trip)       ├─ checks the token (src/auth.mjs)
       ├─ start screen: your words, I know when / where, the trips         ├─ trips, draft, fares, picks per person (SQLite on the volume)
       ├─ new trip: When → Where → Flights, Country → Best time and flights  ├─ 121 countries by season and price level (src/discover.mjs)
       ├─ a trip: route (or build it on the map), flights, ferries, local picks                     ├─ airports and Thailand places (src/data)

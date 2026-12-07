@@ -150,8 +150,8 @@ function render() {
 }
 onRender(render);
 
-// Full screen and in hosts without it: Back, Home, New trip, Trips and the way back to the chat (nav.js). On a phone
-// full screen, Home, New trip and Trips are tabs along the bottom.
+// Full screen and in hosts without it: Back, Home, Planner, New trip and the way back to the chat (nav.js). On a phone
+// full screen, Home, Planner and New trip are tabs along the bottom.
 function bar(L) {
   const el = $('bar'), tabs = $('tabs');
   el.hidden = L === 'card';
