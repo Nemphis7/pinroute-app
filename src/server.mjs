@@ -56,12 +56,13 @@ export function createApp(env = process.env) {
   // since clients drop their token on a cross-origin redirect; the sign-in challenge points at PUBLIC_URL, so they move on.
   if (env.PUBLIC_URL && prod) app.use((req, res, next) => {
     const h = hostOf(req);
-    return (req.method === 'GET' || req.method === 'HEAD') && (doorways.includes(h) || generated(h)) && !req.path.startsWith('/.well-known/')
+    return (req.method === 'GET' || req.method === 'HEAD') && (doorways.includes(h) || generated(h)) && req.originalUrl.startsWith('/') && !req.path.startsWith('/.well-known/')
       ? res.redirect(308, `${env.PUBLIC_URL.replace(/\/+$/, '')}${req.originalUrl}`) : next();
   });
   // The same order as the MCP library's own app: the host check first, so a refused request's body is never read
-  if (local) app.use(localhostHostValidation());
+  if (local || host === '::1') app.use(localhostHostValidation());
   else if (allowed.length) app.use(hostHeaderValidation(allowed));
+  else console.warn(`Warning: listening on ${host} with no allowed host names. Set PUBLIC_URL or ALLOWED_HOSTS so only requests addressed to this server are answered.`);
   app.use(express.json());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);

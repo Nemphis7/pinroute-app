@@ -98,6 +98,7 @@ test('with a custom domain as RAILWAY_PUBLIC_DOMAIN: pages on the generated Rail
     const list = { jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} };
     assert.equal((await call(port, '/mcp', old, list)).status, 403, 'the connector is not answered on an unlisted address');
     assert.equal((await get(port, '/.well-known/oauth-protected-resource/mcp', old)).status, 403);
+    assert.equal((await get(port, '/mcp', old)).status, 308, 'opening the connector address in a browser moves on like any page');
     // Hosts that are not Railway's generated kind stay refused, and the public address is served as before
     for (const host of ['evil.example', 'up.railway.app.evil.example', 'gotaplan.example.evil.example']) assert.equal((await get(port, '/help', host)).status, 403, host);
     assert.equal((await get(port, '/help', 'gotaplan.example')).status, 200);
@@ -109,6 +110,15 @@ test('with a custom domain as RAILWAY_PUBLIC_DOMAIN: pages on the generated Rail
     const s2 = await new Promise((r) => { const s = a2.listen(0, '127.0.0.1', () => r(s)); });
     try { assert.equal((await get(s2.address().port, '/help', old)).status, 403); } finally { s2.close(); }
   }
+});
+
+test('listening on the IPv6 loopback keeps the local host check', async () => {
+  const { app } = createApp({ HOST: '::1', FLIGHT_PROVIDER: 'demo' });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  try {
+    assert.equal((await call(srv.address().port, '/help', 'evil.example')).status, 403);
+    assert.equal((await call(srv.address().port, '/help', 'localhost')).status, 200);
+  } finally { srv.close(); }
 });
 
 // The post-deploy check (.github/workflows/deploy-check.yml) greps the status page for "Build <first 7 of the commit>".
