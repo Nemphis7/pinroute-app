@@ -1,4 +1,4 @@
-// Getting around the planner full screen: Back, Home, New trip and Trips along the top on a computer, as tabs at the
+// Getting around the planner full screen: Back, Home, Planner and New trip along the top on a computer, as tabs at the
 // bottom on a phone, and the list of trips. Runs in the stand-in host; skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -40,12 +40,12 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-test('on a computer: Home, New trip and Trips along the top, and Back retraces the way', { skip }, async () => {
+test('on a computer: Home, Planner and New trip along the top, and Back retraces the way', { skip }, async () => {
   const { page, f } = await openHost({}, [1100, 800]);
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
   const places = f.getByRole('navigation', { name: 'Got a Plan' });
-  assert.deepEqual(await places.getByRole('button').allTextContents(), ['Home', 'New trip', 'Trips']);
+  assert.deepEqual(await places.getByRole('button').allTextContents(), ['Home', 'Planner', 'New trip']);
   assert.equal(await places.locator('[aria-current="page"]').textContent(), 'Home');
   assert.equal(await f.getByRole('button', { name: 'Back', exact: true }).isDisabled(), true, 'nowhere to go back to yet');
   assert.equal(await f.locator('#tabs').isHidden(), true, 'no bottom tabs on a computer');
@@ -70,7 +70,7 @@ test('on a computer: Home, New trip and Trips along the top, and Back retraces t
   await f.getByRole('menuitem', { name: /^Soon/ }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();
   assert.equal(await f.locator('#trips-tab').getAttribute('aria-current'), 'page');
-  assert.match(await f.locator('#trips-tab').textContent(), /^Soon$/, 'on a trip, the tab carries its name');
+  assert.match(await f.locator('#trips-tab').textContent(), /^Planner · Soon$/, 'on a trip, the tab says Planner and which trip');
 
   await f.getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('.nt').waitFor();
@@ -80,7 +80,7 @@ test('on a computer: Home, New trip and Trips along the top, and Back retraces t
   await page.close();
 });
 
-test('on a phone: Back, the title and the way out on top; Home, New trip and Trips as tabs at the bottom', { skip }, async () => {
+test('on a phone: Back, the title and the way out on top; Home, Planner and New trip as tabs at the bottom', { skip }, async () => {
   const { page, f } = await openHost({}, [390, 760]);
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
@@ -90,7 +90,7 @@ test('on a phone: Back, the title and the way out on top; Home, New trip and Tri
   const box = await f.locator('#tabs').boundingBox();
   assert.ok(box.y + box.height >= 755, 'the tabs sit at the bottom of the screen');
 
-  await f.locator('#tabs').getByRole('button', { name: 'Trips' }).click();
+  await f.locator('#tabs').getByRole('button', { name: 'Planner' }).click();
   await f.getByRole('menuitem', { name: /^On the road/ }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();
   assert.equal(await f.locator('.bar-title').textContent(), 'On the road');
@@ -148,7 +148,8 @@ for (const width of [360, 420, 600]) {
     for (const name of ['Home', 'New trip']) assert.ok(await places.getByRole('button', { name, exact: true }).isVisible(), `${name} is there`);
     const tab = f.locator('#trips-tab');
     assert.ok(await right(tab) <= W - 16, 'the trip\'s tab ends inside the gutter');
-    assert.equal(await tab.getAttribute('aria-label'), 'Thailand island hop with the family');
+    assert.equal(await tab.getAttribute('aria-label'), 'Planner · Thailand island hop with the family');
+    assert.ok(await right(places.getByRole('button', { name: 'New trip', exact: true })) <= W - 16, 'New trip, last in the row, ends inside the gutter too');
     await tab.click();
     const menu = f.locator('#trips-menu');
     await menu.waitFor();

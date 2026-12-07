@@ -1,8 +1,9 @@
 // Getting around Got a Plan when it is open full screen, the way an app does: Back to the screen before, three places
-// that are always one tap away (Home, New trip, Trips) and the way back to the chat. On a computer they sit in a bar
+// that are always one tap away (Home, Planner, New trip) and the way back to the chat. On a computer they sit in a bar
 // along the top; on a phone the bar on top keeps Back, the title and the way out, and the three places move to tabs
-// at the bottom, in thumb reach. Trips opens a list of the traveller's trips, the one under way first.
-import { House, Plus, Luggage, ChevronLeft, ChevronDown, Minimize2, Pin } from 'lucide';
+// at the bottom, in thumb reach. Planner opens the plan of a trip: the only one at once, otherwise from a list, the one
+// under way first.
+import { House, Plus, Map as MapIcon, ChevronLeft, ChevronDown, Minimize2, Pin } from 'lucide';
 import { nav, go, goBack, setMode, canPip, call, render } from './core.js';
 import { h, icon, dateSpan, today, days, plural } from './dom.js';
 
@@ -16,7 +17,7 @@ function ordered(trips) {
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
 }
 
-async function toggleTrips() {
+async function toggleTrips(onTrip) {
   M.open = !M.open;
   M.fresh = M.open;
   render();
@@ -24,6 +25,9 @@ async function toggleTrips() {
   if (!M.open) return;
   try { M.trips = ordered((await call('list_trips')).structuredContent?.trips || []); M.error = ''; }
   catch (e) { M.error = e.message || String(e); }
+  if (!M.open) return;                              // closed again while the trips loaded
+  // the only trip there is: its plan, with no list to pick from
+  if (!M.error && M.trips.length === 1 && M.trips[0].id !== onTrip) return goPlace('open_planner', { trip_id: M.trips[0].id });
   render();
   document.querySelector('#trips-menu [role="menuitem"]')?.focus();
 }
@@ -51,18 +55,20 @@ function tripsMenu(tripId) {
   M.error ? h('p', { class: 'note warn', text: M.error }) : null, ...items);
 }
 
-// The three places. `where` is 'home', 'new' or 'trip'; on a trip the Trips tab carries the trip's name.
+// The three places. `where` is 'home', 'new' or 'trip'; on a trip the Planner tab carries the trip's name.
 function places(where, tripName, tripId, phone) {
   const tab = (id, ic, label, onclick, extra = {}) => h('button', { class: `tab${phone ? ' bottom' : ''}`, 'aria-label': label, title: label, 'aria-current': where === id ? 'page' : null, onclick, ...extra },
     icon(ic), h('span', { class: 'tab-l', text: label }), extra['aria-haspopup'] && !phone ? icon(ChevronDown) : null);
   return [
     tab('home', House, 'Home', () => goPlace('open_planner', {})),
+    // Planner: the way to a trip's plan from anywhere. One trip opens at once; with several, the list to choose from.
+    // On a trip, on a computer, the tab says which one.
+    h('div', { class: 'trips-wrap' },
+      tab('trip', MapIcon, where === 'trip' && tripName && !phone ? `Planner · ${tripName}` : 'Planner', () => toggleTrips(where === 'trip' ? tripId : null),
+        { id: 'trips-tab', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), 'aria-controls': 'trips-menu', title: where === 'trip' ? tripName : 'The plans of your trips' }),
+      M.open ? tripsMenu(tripId) : null),
     // A draft that already became a trip starts over (fresh), so New trip never reopens the last trip's fares
     tab('new', Plus, 'New trip', () => goPlace('plan_new_trip', { fresh: true })),
-    h('div', { class: 'trips-wrap' },
-      tab('trip', Luggage, where === 'trip' && tripName && !phone ? tripName : 'Trips', toggleTrips,
-        { id: 'trips-tab', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), 'aria-controls': 'trips-menu', title: where === 'trip' ? tripName : 'Your trips' }),
-      M.open ? tripsMenu(tripId) : null),
   ];
 }
 
