@@ -885,8 +885,8 @@ function monthGrid(d, { chosen = false } = {}) {
         h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? money(dealPP(x), x.currency) : '' }),
         dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : h('span', { class: 'mdeal' }));
     })),
-    h('p', { class: 'small', text: chosen ? 'Bars show the weather, taller is better; under each month, the cheapest return per person found so far. Tap another month to see its flights.'
-      : `Bars show the weather, taller is better; under each month, the cheapest return per person found so far, for ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
+    h('p', { class: 'small', text: chosen ? 'Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month. Tap another month to see its flights.'
+      : `Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month, of ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
     off && !chosen ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
       h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),
         h('span', { class: 'small', text: ` · from ${money(dealPP(off.x), off.x.currency)}, ${W[d.months[off.mo.m]][1].toLowerCase()} weather, against ${money(dealPP(cheapest(best)), off.x.currency)} in ${MONTHS[best.m]}` })),

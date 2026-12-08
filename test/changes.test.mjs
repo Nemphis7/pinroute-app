@@ -3,6 +3,7 @@
 // the cheapest fare found in each month (for the Best time step) without searching anything.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mostlyInMonth } from '../src/discover.mjs';
 import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
 import { movedKeys, withoutLeg } from '../src/trips.mjs';
 import { movedNote } from '../src/app.mjs';
@@ -89,6 +90,8 @@ test('a month is priced by a trip spent in it, not by a cheaper one that only le
     f(lastOf(3), 14, 800),                 // the only fare leaving in this month: still shown, better than no price
     f(addDays(first(4), 9), 14, 1500),
     f(addDays(first(4), 24), 5, 300),      // in the month but not the trip length: the length still counts first
+    f(lastOf(6), 14, 1300),                // the trip length, but leaving on the last day
+    f(addDays(first(6), 4), 5, 200),       // in the month, but not the trip length
     f(addDays(first(5), 21), 14, 1000),    // half its nights or more in the month counts as that month's trip
     f(addDays(first(5), 4), 14, 1100),
   ] });
@@ -96,5 +99,13 @@ test('a month is priced by a trip spent in it, not by a cheaper one that only le
   assert.equal(months[first(2).slice(0, 7)].price, 1200, 'the trip in the month, though the last-day fare is cheaper');
   assert.equal(months[first(3).slice(0, 7)].price, 800, 'a last-day fare prices the month when nothing else leaves in it');
   assert.equal(months[first(4).slice(0, 7)].price, 1500, 'the trip length comes before the month');
+  assert.equal(months[first(6).slice(0, 7)].price, 1300, 'the trip length outranks being in the month');
   assert.equal(months[first(5).slice(0, 7)].price, 1000, 'leaving late in the month is fine while half the nights are in it');
+});
+
+test('a fare with a date that is no date never breaks the month prices', () => {
+  for (const depart of ['garbage', '31.05.2027', '2027-13-01', '', undefined]) assert.equal(mostlyInMonth({ depart, return: '2027-06-14' }), false);
+  assert.equal(mostlyInMonth({ depart: '2027-05-20' }), false);
+  assert.equal(mostlyInMonth({ depart: '2027-12-25', return: '2028-01-08' }), true, 'over the new year: seven of fourteen nights');
+  assert.equal(mostlyInMonth({ depart: '2027-05-31', return: '2027-06-14' }), false);
 });

@@ -1040,9 +1040,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const [id, l] of Object.entries(dr.deals || {})) {
       const by = {};
       for (const x of l) {
-        const ym = String(x.depart || '').slice(0, 7), cur = by[ym], fits = ym ? dealFits(x, dr) * 2 + mostlyInMonth(x) : 0;
-        if (!ym || (cur && (cur.fits > fits || (cur.fits === fits && dealPP(cur.x) <= dealPP(x))))) continue;
-        by[ym] = { x, fits };
+        const ym = String(x.depart || '').slice(0, 7), cur = by[ym], rank = (dealFits(x, dr) ? 2 : 0) + (mostlyInMonth(x) ? 1 : 0);
+        if (!ym || (cur && (cur.rank > rank || (cur.rank === rank && dealPP(cur.x) <= dealPP(x))))) continue;
+        by[ym] = { x, rank };
       }
       if (Object.keys(by).length) out[id] = Object.fromEntries(Object.entries(by).map(([ym, v]) => [ym, namedFare(v.x)]));
     }
