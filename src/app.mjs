@@ -127,11 +127,15 @@ export const landsLater = (c) => { const m = /\(\+\s*(\d)\)/.exec(c?.summary || 
 export function carryNightFlight(t, next) {
   const was = legs(t).find((l) => l.kind === 'out'), now = legs(next).find((l) => l.kind === 'out');
   const c = was && t.choices?.[was.key];
-  if (!c || !now || was.key === now.key || legRoute(was.key) !== legRoute(now.key) || next.choices?.[now.key]) return next;
+  // Not for a flight the traveller added as booked or one from a return fare: their leg is already on the landing day
+  if (!c || c.part || c.own || t.ticket || !now || was.key === now.key || legRoute(was.key) !== legRoute(now.key) || next.choices?.[now.key]) return next;
   const leaves = c.leaves || was.date, n = landsLater(c);
-  if (!n || addDays(leaves, n) !== now.date) return next;
+  // Forward to the day it lands, or back again to the day it leaves (the tap undone)
+  const back = !!c.leaves && now.date === c.leaves;
+  if (!n || (!back && addDays(leaves, n) !== now.date)) return next;
+  const { leaves: _l, ...plain } = c;
   const { [was.key]: _c, ...choices } = next.choices || {}, { [was.key]: mark, ...marks } = next.marks || {};
-  return { ...next, choices: { ...choices, [now.key]: { ...c, leaves } }, ...((mark || next.marks) && { marks: { ...marks, ...(mark && { [now.key]: mark }) } }) };
+  return { ...next, choices: { ...choices, [now.key]: back ? plain : { ...c, leaves } }, ...((mark || next.marks) && { marks: { ...marks, ...(mark && { [now.key]: mark }) } }) };
 }
 // What a change of route or dates does to what the traveller booked. `moves`: booked flights that stay on the route
 // but whose day would change (the airline has to change them first). `dropped`: booked flights, hotels and tours whose
@@ -741,7 +745,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, at: new Date().toISOString() };
     // A flight out that lands a day later: the first stop's first night is spent in the air, and the planner says so there
     const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key]) : 0, first = schedule(t)[0];
-    const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed.` : '';
+    const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed. (This reads the flight as leaving on ${leg.date}, the trip's first day; if it leaves the day before and lands on ${leg.date}, tell the traveller no night is lost.)` : '';
     return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${leg_key}: ${choices[leg_key].summary} (${cur} ${price}).${lost}`);
   }));
 
@@ -1259,7 +1263,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       }
       // "I know when" after "I know where": the one country stays in, and the best matches for the dates join it again
       // once the countries are shown (they can each be taken out, as always)
-      if (a.way === 'when' && cur.way === 'where' && !restart && !target && !cmp.ids && d.country && d.compare.every((id) => id === d.country)) { d.widen = d.country; d.compare = []; }
+      if (a.way === 'when' && cur.way === 'where' && !restart && !target && !cmp.ids && d.country && d.compare.every((id) => id === d.country)) { d.widen = d.country; d.compare = [d.country]; }
       if (cmp.ids || target || (a.way && a.way !== 'when')) delete d.widen;
       if (target) { d.country = target.id; d.way = 'where'; }
       if (a.way) { d.way = a.way; if (!a.step && !target) d.step = { where: 'country', prompt: 'prompt' }[a.way] || 'when'; }
@@ -1275,7 +1279,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // A draft that became a trip and is then changed is being used again: a card showing it is no longer a stale one
       if (!restart && d.made && !d.made.edited) d.made = { ...d.made, edited: true };
       // Comparing starts with the four best matches, so the flights step always has countries to price
-      if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && !d.compare.length) { const top = rankDests(d, homesOf(d)[0]).map((r) => r.d.id); d.compare = (d.widen && destById(d.widen) ? [d.widen, ...top.filter((id) => id !== d.widen)] : top).slice(0, 4); delete d.widen; }
+      if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && (!d.compare.length || (d.widen && d.way === 'when' && d.compare.every((id) => id === d.widen)))) { const top = rankDests(d, homesOf(d)[0]).map((r) => r.d.id); d.compare = (d.widen && destById(d.widen) ? [d.widen, ...top.filter((id) => id !== d.widen)] : top).slice(0, 4); delete d.widen; }
       return d;
     }, freshDraft);
     if (bad) return fail(bad);

@@ -58,10 +58,37 @@ test('starting the stop on the landing day keeps the flight, its booked mark and
   assert.equal(now.chosen?.summary, NIGHT.summary, 'still the chosen flight, not one left on an old date');
   assert.deepEqual([now.stale, now.booked, now.leaves, now.lands], [null, true, START, undefined]);
   assert.equal(v.legs.find((l) => l.kind === 'home').booked, true);
+  // The calendar has the flight leave on the day it leaves
+  const { tripEvents } = await import('../src/calendar.mjs');
+  const { events: ev } = tripEvents({ id, name: 'Carried', start: v.trip.start, adults: 2, home: 'FRA', stops: v.stops.map((s) => ({ place: s.place, nights: s.nights, iata: s.iata, lat: s.lat, lon: s.lon })), choices: { [now.key]: now.chosen } });
+  const flight = ev.find((e) => /FRA → BKK/.test(e.summary));
+  assert.ok(String(flight.sort).startsWith(START), `it leaves the evening before the first day (${flight.sort})`);
   // Moving the first day anywhere else is an ordinary change of dates: a booked flight out refuses it
   const far = await tool('update_trip', { trip_id: id, start: addDays(START, 5) });
   assert.ok(far.isError);
   assert.match(far.content[0].text, /booked/);
+});
+
+test('the tap undone: back on the day the flight leaves, it is still the chosen flight, booked or not', async () => {
+  const t = await call('create_trip', { ...TRIP, name: 'There and back' });
+  const id = t.trip.id, out = t.legs.find((l) => l.kind === 'out');
+  await call('choose_flight', { trip_id: id, leg_key: out.key, ...NIGHT });
+  await call('mark_leg', { trip_id: id, leg_key: out.key, booked: true });
+  const stops = (n) => t.stops.map((s, i) => ({ place: s.place, nights: i === 0 ? n : s.nights }));
+  await call('update_trip', { trip_id: id, start: addDays(START, 1), stops: stops(2) });
+  const v = await call('update_trip', { trip_id: id, start: START, stops: stops(3) });
+  const now = v.legs.find((l) => l.kind === 'out');
+  assert.deepEqual([now.date, now.chosen?.summary, now.booked, now.leaves, now.lands, now.stale], [START, NIGHT.summary, true, undefined, addDays(START, 1), null]);
+  assert.equal(v.trip.end, t.trip.end);
+});
+
+test('a flight the traveller added as booked is not carried: moving its day is still refused', async () => {
+  const t = await call('create_trip', { name: 'Own flight', start: addDays(START, 1), adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 9 }] });
+  await call('add_booked_flight', { trip_id: t.trip.id, out: { from: 'FRA', to: 'BKK', date: START, departs: '21:10', arrives: '13:40', arrive_date: addDays(START, 1), number: 'LH 772' } });
+  const v = await call('open_planner', { trip_id: t.trip.id });
+  assert.equal(v.legs.find((l) => l.kind === 'out').lands, undefined, 'no lost night: the trip already starts the day it lands');
+  const r = await tool('update_trip', { trip_id: t.trip.id, start: addDays(START, 2), stops: [{ place: 'Bangkok', nights: 8 }] });
+  assert.ok(r.isError, 'the airline has to change a booked flight first');
 });
 
 test('a start moved to a day the flight does not land on leaves the flight on its old date', async () => {
@@ -81,6 +108,10 @@ test('"I know when" after "I know where" compares that country and the best matc
   assert.equal(d.way, 'where');
   assert.equal(d.compare.length, 1);
   const only = d.compare[0];
+  // Back to "I know where" before the countries were shown: their country is still the only one compared
+  await call('save_new_trip_draft', { way: 'when', step: 'when' });
+  d = (await call('save_new_trip_draft', { way: 'where', step: 'flights' })).draft;
+  assert.deepEqual(d.compare, [only]);
   d = (await call('save_new_trip_draft', { way: 'when', step: 'when' })).draft;
   d = (await call('save_new_trip_draft', { step: 'where' })).draft;
   assert.equal(d.compare.length, 4, 'four to compare again');

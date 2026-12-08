@@ -849,7 +849,7 @@ function stopDetail(x) {
 // days come from a return fare. Anything else (keep the nights, move the whole trip) is said in the chat or set with the stepper.
 function lostNight(x) {
   const out = x.index === 0 ? V.legs.find((l) => l.kind === 'out') : null;
-  if (!out?.lands || !x.nights || out.lands <= x.arrive) return null;
+  if (!out?.lands || !x.nights || out.lands <= x.arrive || out.lands < today()) return null;      // not once it has landed
   const n = days(x.arrive, out.lands), left = x.nights - n;
   const can = left >= 1 && !V.trip.ticket && !V.trip.undated && !stayOf(x)?.chosen?.booked;
   const go = () => save('update_trip', { trip_id: V.trip.id, start: out.lands, stops: V.stops.map((st) => ({ place: st.place, nights: st.index === 0 ? left : st.nights, ...(st.iata && { airport: st.iata }), ...(st.lat != null && st.lon != null && { lat: st.lat, lon: st.lon }), ...(st.island && { island: true }) })) },
@@ -1642,7 +1642,13 @@ async function tripMadeFrom(r) {
 async function soleTripFrom(r) {
   const sc = r.structuredContent || {};
   if (sc.screen !== 'home' || !sc.sole) return r;
-  try { const t = await call('open_planner', { trip_id: sc.sole }); return t.structuredContent?.trip ? t : r; } catch { return r; }
+  try {
+    // A chat opened again replays the card's old answer: only a trip that is still the one and only is opened
+    const now = await call('open_planner', {});
+    if (now.structuredContent?.sole !== sc.sole) return now.structuredContent?.screen === 'home' ? now : r;
+    const t = await call('open_planner', { trip_id: sc.sole });
+    return t.structuredContent?.trip ? t : r;
+  } catch { return r; }
 }
 // The first screen shown is counted, anonymously and once per connection (the server keeps to once): only the word
 // "planner" goes there, and a failed count is never seen
