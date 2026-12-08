@@ -22,7 +22,7 @@ window.startHost = async (mcpUrl, args, theme = 'light', opts = {}) => {
 
   let hostContext = { theme, displayMode: 'inline', availableDisplayModes: opts.modes || ['inline', 'fullscreen'], locale: 'en-GB', ...opts.context };
   // The starting context goes in at construction: setHostContext() before connecting would notify a view that isn't there yet
-  const bridge = new AppBridge(client, { name: 'TestHost', version: '1.0.0' },
+  const bridge = new AppBridge(client, { name: opts.host || 'Claude', version: '1.0.0' },
     { openLinks: {}, serverTools: {}, logging: {}, updateModelContext: { text: {} }, message: { text: {} } },
     { hostContext });
   bridge.onmessage = async (p) => { window.__messages.push(p); if (window.__failMessages) throw new Error('The message was not sent'); if (window.__refuseMessages) return { isError: true }; return {}; };

@@ -337,7 +337,7 @@ export function setDevice(id, device) { open().prepare('UPDATE identities SET de
 // Saves the identity to an account: what it planned joins the account, and from now on it stands for the account
 export function linkIdentity(id, account) {
   const who = getIdentity(id);
-  if (!who) throw new Error('This Got a Plan connection is no longer known. Connect Got a Plan in Claude again.');
+  if (!who) throw new Error('This Got a Plan connection is no longer known. Connect Got a Plan again.');
   const moved = who.account ? { trips: 0 } : claimOwner(who.id, account);
   open().prepare('UPDATE identities SET account = ? WHERE id = ?').run(account, id);
   return { ...moved, was: who.account };

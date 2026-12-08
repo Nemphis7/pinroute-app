@@ -55,7 +55,7 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 - **Steps:**
   1. Add the connector (from the directory once listed, else as a custom connector with the URL above).
   2. Ask: *Open my Got a Plan trip.* and choose **Connect**; the window closes by itself.
-  3. Run these three prompts, in order: *I'm free from 1 to 24 March for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.* then *Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November, then open the planner.* then *Find local favourites for Koh Lanta from recent posts and save them to my Got a Plan trip.*
+  3. Run these three prompts, in order: *I'm free from 1 to 24 March for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.* then *Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November 2027, then open the planner.* then *Find local favourites for Koh Lanta from recent posts and save them to my Got a Plan trip.*
   4. Try *Delete my Got a Plan data.* last: it removes everything the reviewer created.
 - Confirm you've called every tool yourself as a custom connector in Claude.
 

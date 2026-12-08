@@ -12,7 +12,7 @@ const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric',
 const short = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
 
 // fares: [{ depart, return, pp, currency }]; sel: { out, back }; win: { from, until, minN, maxN }
-export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy }) {
+export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy, where = 'on every site' }) {
   const out = sel.out || null, back = sel.back || null;
   const cur = fares[0]?.currency || 'EUR';
   // the price under each day: leaving that day, or, with the day out picked, coming back that day
@@ -73,5 +73,5 @@ export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy
     top ? h('button', { class: 'pc-cheap ghost', onclick: () => onPick(top[0]) }, `${out ? 'Cheapest day back' : 'Cheapest day to leave'}: ${day(top[0])}`, h('b', { text: ` ${money(top[1], cur)}` })) : h('div', { class: 'pc-cheap-gap', 'aria-hidden': 'true' }),
     h('div', { class: 'pc-week', 'aria-hidden': 'true' }, WEEK.map((w) => h('span', { text: w }))),
     h('div', { class: 'pc-months' }, months.map(month)),
-    out && back ? h('button', { class: 'pc-go', disabled: busy, onclick: onSearch }, icon(Search), `Search ${day(out)} – ${day(back)} on every site`) : null);
+    out && back ? h('button', { class: 'pc-go', disabled: busy, onclick: onSearch }, icon(Search), `Search ${day(out)} – ${day(back)} ${where}`) : null);
 }

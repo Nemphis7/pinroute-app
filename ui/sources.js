@@ -5,7 +5,7 @@
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
 import { dealPP, dealPPeur, toEur, addDays, diffDays } from '../src/discover.mjs';
-import { app } from './core.js';
+import { app, inClaude } from './core.js';
 import { h, icon, money, day, plural } from './dom.js';
 
 // Where the traveller adds a connector in Claude
@@ -24,14 +24,19 @@ const mark = (id, name) => {
 let ownOn = true;
 export const setOwnSearch = (on) => { ownOn = on !== false; };
 export const ownSearch = () => ownOn;
-export const shownSites = () => SITES.filter((x) => ownOn || !x.own);
+// Outside Claude (ChatGPT, Grok, any other app) the planner names no other company's connector: only Got a Plan's own
+// search is a site there, and without it the traveller's assistant searches with whatever it has (assistantMessage).
+export const shownSites = () => SITES.filter((x) => (x.own ? ownOn : inClaude()));
+export const viaAssistant = () => !inClaude() && !ownOn;
 export const defaultSites = () => (ownOn ? ['pinroute'] : ['kiwi']);
 
 // The sites picked, never none: Got a Plan's own search (or Kiwi.com without it) when nothing else is
-export const pickedSites = (d) => {
+const savedSites = (d) => {
   const l = (d.sites || []).filter((id) => ownOn || !siteById(id)?.own);
   return l.length ? l : defaultSites();
 };
+// sites picked in Claude stay saved, and are not used in another app
+export const pickedSites = (d) => (inClaude() ? savedSites(d) : ownOn ? ['pinroute'] : []);
 export const connectorsPicked = (d) => pickedSites(d).filter((id) => !siteById(id)?.own);
 
 // ---------------------------------------------------------------- the chips
@@ -148,7 +153,7 @@ function dateChunks(from, last) {
 const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
-  const ids = connectorsPicked(dr), names = ids.map((id) => siteById(id).name);
+  const ids = savedSites(dr).filter((id) => !siteById(id)?.own), names = ids.map((id) => siteById(id).name);   // the message for Claude, whoever asks for it
   const lastOut = addDays(dr.until, -dr.minNights);
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
   const nights = `${dr.minNights}–${dr.maxNights} nights`;
@@ -194,5 +199,25 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   );
   return lines.filter(Boolean).join('\n');
 }
+// Outside Claude: the same search asked of the assistant in its own way, naming no site and no connector
+export function assistantMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
+  const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
+  const nights = `${dr.minNights}–${dr.maxNights} nights`;
+  return [
+    'Find flight deals for my new trip in Got a Plan with whatever flight search you have, and save the best fares with Got a Plan\'s save_flight_deals.',
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where you can choose.`,
+    `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights). Keep only fares whose dates give ${nights}.`,
+    `From: ${homes.join(', ')}.`,
+    nearby.length ? `Also nearby, often cheaper on a long flight: ${nearby.join(', ')}.` : null,
+    ...countries.map((c) => `To ${c.name} (country "${c.id}"): ${c.airports.join(', ')}.`),
+    exact ? `Search exactly these dates: out ${exact[0][0]}, back ${exact[0][1]} (${diffDays(exact[0][0], exact[0][1])} nights), the traveller picked them on the planner's price calendar.`
+      : 'Spread the searches over the days I could leave, so the planner\'s price calendar has a price under several of them, then look closer at the cheapest dates.',
+    `Save each country's fares (up to 15, the cheapest for each leaving day) with save_flight_deals: source the name of the site or airline the fare is from, price the total for all travellers both ways with adults ${dr.adults}${(dr.children || []).filter((a) => a >= 2).length ? ` and children ${dr.children.filter((a) => a >= 2).length}` : ''}, the fare's currency, the airline, out and back with flight numbers and times, stops, and link the booking link when you have one. Leave sites out.`,
+    'If you have no way to search flights, say so in one line: the planner has a Trip.com search and can plan the trip without flights.',
+    'The planner shows the fares as cards, cheapest first, and refreshes itself. Don\'t list the fares in the chat: one short line on the best deal is enough.',
+  ].filter(Boolean).join('\n');
+}
+// How a message to the chat names the search: in Claude the traveller's flight-search connectors, elsewhere no one's
+export const searchWith = (sites) => (inClaude() ? `the flight-search connectors I have in Claude (${sites})` : 'whatever flight search you have');
 export const pairsFor = datePairs;
 export { dateChunks };

@@ -103,7 +103,7 @@ test('a place found by name joins the route', { skip }, async () => {
 });
 
 test('Claude adds places to tap; the map picks them up', { skip }, async () => {
-  await frame().getByRole('button', { name: 'Ask Claude for places' }).click();
+  await frame().getByRole('button', { name: 'Ask your assistant for places' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
   assert.match(msg, new RegExp(`save_route_ideas.*${tripId}|${tripId}.*save_route_ideas`));

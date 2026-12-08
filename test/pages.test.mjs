@@ -23,6 +23,11 @@ test('help explains setup, gives at least three example prompts and a support co
 
 test('help mentions other assistants, and ChatGPT\'s and Google\'s ownership checks are served when set', async () => {
   assert.match((await get('/help')).text, /Other assistants/);
+  const help = (await get('/help')).text;
+  assert.match(help, /In ChatGPT/);
+  assert.match(help, /Add custom MCP server/);
+  assert.match(help, /Add a custom connector/);
+  assert.doesNotMatch(help, /Plan trips inside Claude/);
   assert.equal((await get('/.well-known/openai-apps-challenge')).text, 'challenge-token-1');
   assert.equal((await get('/.well-known/google-connected-apps')).text, 'google-token-1');
   const plain = await startServer(null, {});

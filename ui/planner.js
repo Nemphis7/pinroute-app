@@ -7,7 +7,8 @@
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
-import { app, ui, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
+import { searchWith } from './sources.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -569,10 +570,10 @@ function changesBlock() {
 function planCallout() {
   const t = V.trip.ticket;
   return h('div', { class: 'callout' },
-    h('p', { class: 'meta', text: `You land in ${V.stops[0].place} and fly home from ${V.stops.at(-1).place}. Claude suggests two or three routes in between, and you pick one on the map.` }),
-    waiting.plan ? skeleton('Claude is planning; the route options appear here once saved.', 2) : null,
+    h('p', { class: 'meta', text: `You land in ${V.stops[0].place} and fly home from ${V.stops.at(-1).place}. Your assistant suggests two or three routes in between, and you pick one on the map.` }),
+    waiting.plan ? skeleton('Your assistant is planning; the route options appear here once saved.', 2) : null,
     answerBlock('plan', { poll: refresh }),
-    h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: !t, onclick: () => askPlan() }, icon(Route), 'Ask Claude for route options'),
+    h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: !t, onclick: () => askPlan() }, icon(Route), 'Ask your assistant for route options'),
       h('button', { id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), 'Pick stops on the map'),
       V.stops.filter((x) => x.nights > 0).length === 1 ? h('button', { id: 'stay-put', onclick: stayHere }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`) : null));
 }
@@ -588,7 +589,7 @@ async function stayHere() {
 function startBuilder() {
   pane = 'list';
   openBuilder(V, { extra: () => (mustsFirst() ? [h('button', { id: 'stay-put', onclick: () => { closeBuilder(); stayHere(); } }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`)] : unplanned() ? [
-      h('button', { id: 'ask-routes', onclick: () => askPlan() }, icon(Route), 'Ask Claude for route options'),
+      h('button', { id: 'ask-routes', onclick: () => askPlan() }, icon(Route), 'Ask your assistant for route options'),
       V.stops.filter((x) => x.nights > 0).length === 1 ? h('button', { id: 'stay-put', onclick: () => { closeBuilder(); stayHere(); } }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`) : null] : []),
     onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
 }
@@ -627,7 +628,7 @@ function redoEntry() {
   return h('div', { class: 'redo-wrap' },
     h('button', { class: 'build-entry redo-entry', id: 'redo-open', onclick: openRedo }, icon(RotateCcw), h('span', { class: 'main' },
       h('b', { text: 'Redo route planning' }),
-      h('span', { class: 'small', text: waiting.routes ? 'Claude is suggesting routes; they appear here once saved.' : n ? `Pick another of your ${n} routes, ask Claude for new ones, or start over` : 'Ask Claude for new routes, or start over on the map' }))),
+      h('span', { class: 'small', text: waiting.routes ? 'Your assistant is suggesting routes; they appear here once saved.' : n ? `Pick another of your ${n} routes, ask your assistant for new ones, or start over` : 'Ask your assistant for new routes, or start over on the map' }))),
     answerBlock('routes', { poll: refresh }));
 }
 function askRoutes(note = '') {
@@ -647,7 +648,7 @@ function routesList(shown) {
         h('span', { class: 'opt-t' }, h('b', { text: o.name }), o.current ? h('span', { class: 'tag', text: 'Your route now' }) : null,
           h('span', { class: 'small chain', text: chain(o) }),
           h('span', { class: 'small', text: [plural(o.stops.filter((x) => x.nights > 0).length, 'stop'), legCount(o)].filter(Boolean).join(' · ') })))))),
-    waiting.routes || waiting.plan ? skeleton('Claude is suggesting routes; they appear here once saved.', 1) : null,
+    waiting.routes || waiting.plan ? skeleton('Your assistant is suggesting routes; they appear here once saved.', 1) : null,
     h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: !!waiting.routes, onclick: askRoutes }, icon(Shuffle), 'Other ideas'),
       unplanned() ? null : h('button', { class: 'ghost', onclick: () => { comparing = false; pane = 'list'; render(); } }, 'Back to my route')),
@@ -717,9 +718,9 @@ function openRedo() {
         h('p', { class: 'meta', text: `Your ${V.trip.ticket ? 'flights, ' : ''}dates (${span(V.trip.start, V.trip.end)}) and ${travellers(V.trip.adults, V.trip.children)} stay as they are. Only the stops change.` }),
         h('div', { class: 'cal-opts' },
           n ? opt('redo-options', Shuffle, `Pick from your ${n} route options`, current ? `Route ${current.id} is your route now. Compare them on the map.` : 'Compare them side by side on the map.', () => { closeDialog(); comparing = true; previewId = null; pane = 'list'; render(); }) : null,
-          opt('redo-ask', MessageSquare, 'Ask Claude for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); }),
+          opt('redo-ask', MessageSquare, 'Ask your assistant for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); }),
           opt('redo-map', MapPinPlus, 'Start over on the map', 'Clear the stops in between and tap places to build it again.', startOver)),
-        h('label', { class: 'field', for: 'redo-note' }, h('span', { text: 'Anything different this time? (optional, for Claude)' }),
+        h('label', { class: 'field', for: 'redo-note' }, h('span', { text: 'Anything different this time? (optional, for your assistant)' }),
           h('textarea', { id: 'redo-note', rows: 2, maxlength: 300, placeholder: 'e.g. more beach days, fewer drives, an island or two', value: redo.note, oninput: (e) => { redo.note = e.target.value; } })),
       ];
     },
@@ -1017,12 +1018,12 @@ function hotelBlock(x) {
       `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
     hotelPrefsEl(st),
     !c && st.options?.length ? stayOptions(st) : null,
-    waiting[key] ? skeleton(`Claude is suggesting where to stay in ${x.place}`, 2) : null,
+    waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     h('div', { class: 'acts' },
       h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
-      h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask Claude where to stay'),
+      h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
     V.hotels?.partnerLinks || c?.partner || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
@@ -1091,8 +1092,8 @@ function hotelPrefsEl(st) {
   const own = !!st?.ownPrefs, p = hotelPrefs(st);
   const n = (p.price ? 1 : 0) + p.wants.length;
   const askOnly = p.wants.filter((k) => NO_FILTER.has(k)).map((k) => WANT_CHIPS.find((c) => c[0] === k)[1].toLowerCase());
-  const filtered = `Booking.com opens filtered to match${askOnly.length ? `; Claude also looks for ${askOnly.join(' and ')}` : ''}.`;
-  const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : 'Tap what matters. Booking.com opens filtered to match, and Claude looks for it too.')
+  const filtered = `Booking.com opens filtered to match${askOnly.length ? `; your assistant also looks for ${askOnly.join(' and ')}` : ''}.`;
+  const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : 'Tap what matters. Booking.com opens filtered to match, and your assistant looks for it too.')
     : own ? `${filtered} Only for ${st.place}.` : `${filtered}${V.stops.filter((x) => x.nights > 0).length > 1 ? ' Same for every stop.' : ''}`;
   const change = (next) => setHotelPrefs(next, { place: own ? st.place : null });
   return h('div', { class: 'hprefs' },
@@ -1139,7 +1140,7 @@ function askStay(x, st) {
   const trip = V.trip.wishes ? ` What I have in mind for the whole trip, in my words: "${V.trip.wishes}".` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
 }
 
@@ -1238,9 +1239,9 @@ function flightBlock(l) {
 const findButton = (l, cls) => {
   const own = V.flights.own !== false, asking = !!waiting[`fly|${l.key}`], loading = fares[l.key]?.state === 'loading';
   return [h('button', { class: cls || null, disabled: asking || loading, onclick: () => findLeg(l) }, icon(Plane),
-    loading ? 'Searching…' : asking && !own ? 'Claude is searching…' : 'Find flights'),
+    loading ? 'Searching…' : asking && !own ? 'Your assistant is searching…' : 'Find flights'),
   own ? null : h('button', { class: 'ghost', onclick: () => openFlightLink({ from: l.from, to: l.to, depart: l.date, adults: V.trip.adults, ...kidsArgs(V.trip.children, V.trip.adults) }) }, icon(ExternalLink), 'Compare on Trip.com'),
-  own && asking ? h('p', { class: 'meta busy leg-sites', text: `Claude is also searching ${legSites('your flight sites')} for this leg. Pick one in the chat and it is saved here.` }) : null];
+  own && asking ? h('p', { class: 'meta busy leg-sites', text: `Your assistant is also searching ${inClaude() ? legSites('your flight sites') : 'for flights'} for this leg. Pick one in the chat and it is saved here.` }) : null];
 };
 function findLeg(l) {
   if (V.flights.own !== false) findFlights(l);
@@ -1255,7 +1256,7 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
 function askLegFlights(l, note = '') {
   const before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
   return ask(`fly|${l.key}`,
-    `${note}Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with the flight-search connectors I have in Claude (${legSites()})${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). If I have none of these connectors, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    `${note}Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with ${searchWith(legSites())}${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so${own ? '' : ' and give me the Trip.com link'}.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 // A flight picked but not booked keeps the price of the day it was found. From the second day on its ticket says how
@@ -1272,14 +1273,14 @@ function fareAgeNote(l) {
   const asking = !!waiting[`fly|${l.key}`];
   return h('div', { class: 'note fare-age' },
     h('span', { text: `This price is from ${n} days ago${c.source ? `, on ${c.source}` : ''}. Fares change, so check it before you book.` }),
-    h('button', { class: 'link', disabled: asking, onclick: () => checkFare(l, n) }, icon(RotateCcw), asking ? 'Claude is checking…' : 'Check the price again'));
+    h('button', { class: 'link', disabled: asking, onclick: () => checkFare(l, n) }, icon(RotateCcw), asking ? 'Your assistant is checking…' : 'Check the price again'));
 }
 function checkFare(l, n) {
   const c = l.chosen, t = V.trip.ticket;
   if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight ${n} days ago: ${c.summary}, ${money(c.price, c.currency)}${c.source ? ` on ${c.source}` : ''}. Check whether that price still holds, and tell me first what it costs today. `);
   const before = JSON.stringify(c);
   return ask(`fly|${l.key}`,
-    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with the flight-search connectors I have in Claude (${legSites()})${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. If I have none of these connectors, say so and give me Got a Plan's flight_link for a Trip.com search.`,
+    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with ${searchWith(legSites())}${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so and give me Got a Plan's flight_link for a Trip.com search.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
@@ -1337,7 +1338,7 @@ function transferBlock(l) {
     list.length ? h('section', { class: 'block rides' },
       h('div', { class: 'block-head' }, h('h3', { text: `Ways to get there (${list.length})` }), h('span', { class: 'small', text: `Usual times and prices; ${list.some((o) => o.book) ? `check them on ${list.find((o) => o.book).book.site} for ${day(l.date)}` : 'nothing to book'}` })),
       h('ul', { class: 'picks' }, list.map((o, i) => rideCard(l, o, i)))) : null,
-    waiting[key] ? skeleton(`Claude is working out the ferries, buses and trains from ${l.fromName} to ${l.toName}`, 2) : null,
+    waiting[key] ? skeleton(`Your assistant is working out the ferries, buses and trains from ${l.fromName} to ${l.toName}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
@@ -1345,7 +1346,7 @@ function transferBlock(l) {
     c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
     c || waiting[key] ? null : h('div', { class: 'acts' },
-      h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask Claude again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
+      h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
       c ? null : bookedButton(l)),
     shop?.partner ? adNote(shop.site) : null,
   ].filter(Boolean);
@@ -1678,7 +1679,7 @@ window.addEventListener('resize', () => {
 
 app.connect()
   .then(() => { app.setupSizeChangedNotifications(); applyContext(app.getHostContext()); })
-  .catch((e) => showError(`Could not connect to Claude: ${e.message || e}`));
+  .catch((e) => showError(`Could not connect to the chat: ${e.message || e}`));
 
 // For tests: let a harness look at the state
 window.__pinroute = { get screen() { return screen; }, get view() { return V; }, get map() { return MAP; }, get selection() { return sel; }, fares, rides };

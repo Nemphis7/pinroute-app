@@ -126,7 +126,7 @@ test('a flight leg has one Find flights button: Got a Plan searches and Claude s
   await leg(OUT).click();
   const acts = await frame().locator('.detail .acts').first().locator('button').allTextContents();
   assert.deepEqual(acts.map((t) => t.trim()), ['Find flights']);
-  assert.equal(await frame().getByRole('button', { name: /Ask Claude to find flights|Compare on Trip\.com|Compare on Aviasales/ }).count(), 0);
+  assert.equal(await frame().getByRole('button', { name: /Ask (Claude|your assistant) to find flights|Compare on Trip\.com|Compare on Aviasales/ }).count(), 0);
   const before = await page.evaluate(() => window.__messages.length);
   await frame().getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.fare').first().waitFor();
@@ -135,13 +135,13 @@ test('a flight leg has one Find flights button: Got a Plan searches and Claude s
   assert.match(msg, /^Find flights from Frankfurt.*\(FRA\) to .*\(BKK\)/);
   assert.match(msg, /flight-search connectors I have in Claude \(Kiwi\.com, Expedia, eDreams or lastminute\.com, whichever are connected\); Got a Plan's own airline search already runs/);
   assert.match(msg, new RegExp(`choose_flight \\(trip_id "${tripId}", leg_key "${OUT.replaceAll('|', '\\|')}"`));
-  assert.match(await frame().locator('.leg-sites').textContent(), /Claude is also searching your flight sites/);
+  assert.match(await frame().locator('.leg-sites').textContent(), /Your assistant is also searching your flight sites/);
 });
 
 test('asks Claude for local picks and shows them once saved', { skip }, async () => {
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const before = await page.evaluate(() => window.__messages.length);   // the flight ask before it is already there
-  await frame().getByRole('button', { name: 'Ask Claude for local picks' }).click();
+  await frame().getByRole('button', { name: 'Ask your assistant for local picks' }).click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
   assert.match(await lastMessage(), /save_local_picks \(place: "Koh Lanta"\)/);
   await client.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [{ name: 'Time for Lime', kind: 'food', why: 'Cooking class and dinner on Klong Dao beach.', source_url: 'https://www.reddit.com/r/Thailand/' }] } });
@@ -181,7 +181,7 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   const link = new URL(await page.evaluate(() => window.__links.at(-1)));
   assert.equal(link.searchParams.get('ss'), 'Koh Lanta, Thailand');
   assert.equal(link.searchParams.get('group_adults'), '2');
-  await stay.getByRole('button', { name: 'Ask Claude where to stay' }).click();
+  await stay.getByRole('button', { name: 'Ask your assistant where to stay' }).click();
   await page.waitForFunction(() => window.__messages.length > 1);
   const key = (await server()).stays.find((x) => x.place === 'Koh Lanta').key;
   assert.ok((await lastMessage()).includes(`choose_stay (trip_id "${tripId}", stay_key "${key}")`));
@@ -232,11 +232,11 @@ test('a stop\'s hotel: chips for what matters filter the Booking.com search and 
   for (let i = 0; i < 40 && JSON.stringify((await server()).hotels.prefs) !== want; i++) await page.waitForTimeout(100);
   assert.equal(JSON.stringify((await server()).hotels.prefs), want, 'every tap is saved');
   assert.equal(await prefs.getByRole('button', { name: 'Breakfast' }).getAttribute('aria-pressed'), 'true');
-  assert.match(await prefs.textContent(), /Claude also looks for quiet/);
+  assert.match(await prefs.textContent(), /your assistant also looks for quiet/);
   await stay.getByRole('button', { name: 'Find hotels on Booking.com' }).click();
   await page.waitForFunction(() => /nflt=/.test(window.__links.at(-1)));
   assert.equal(new URL(await page.evaluate(() => window.__links.at(-1))).searchParams.get('nflt'), 'class=3;class=4;mealplan=1');
-  await stay.getByRole('button', { name: 'Ask Claude where to stay' }).click();
+  await stay.getByRole('button', { name: 'Ask your assistant where to stay' }).click();
   await page.waitForFunction(() => /What matters to me/.test(window.__messages.at(-1).content[0].text));
   assert.match(await lastMessage(), /What matters to me: a mid-range price \(3 to 4 stars\); breakfast included; a quiet place/);
   await prefs.getByRole('button', { name: 'Clear' }).click();
@@ -274,7 +274,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   const msg = await lastMessage();
   assert.ok(msg.includes(`save_transport_options (trip_id "${tripId}", leg_key "${ferry.key}")`) && msg.includes('find_transport'));
   assert.match(msg, /From what you know.*use only Got a Plan's own tools/si, 'getting around is answered without other travel tools');
-  await frame().getByText(/Claude is working out the ferries/).waitFor();
+  await frame().getByText(/Your assistant is working out the ferries/).waitFor();
   // Claude saves two ways; the open planner shows them as they land
   await client.callTool({ name: 'save_transport_options', arguments: { trip_id: tripId, leg_key: ferry.key, options: [
     { mode: 'ferry', operator: 'Phi Phi Cruiser', depart: '09:00', arrive: '10:30', minutes: 90, price: 500, currency: 'THB', per_person: true, from_point: 'Tonsai pier', to_point: 'Saladan pier' },

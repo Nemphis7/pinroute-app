@@ -47,7 +47,7 @@ test('the new-trip start: a quiet link opens the panel; Claude reads the pasted 
   await frame().locator('.own').waitFor();
   await frame().locator('.own textarea').fill(`Lufthansa LH 772 FRA-BKK ${OUT} 21:55, arr 14:30 next day. Return TG 920 BKK-FRA ${BACK} 23:45 arr 06:10. Ref XK7P2Q`);
   await shot('new-trip-booked-panel');
-  await frame().getByRole('button', { name: 'Read it with Claude' }).click();
+  await frame().getByRole('button', { name: 'Read it with AI' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   const msg = await lastMessage();
   assert.match(msg, /add_booked_flight, without trip_id/);
@@ -112,7 +112,7 @@ test('a leg of a trip: "I already have this flight", filled in, saves it booked'
   await frame().locator(`.row[data-leg="${leg.key}"]`).click();
   await frame().getByRole('button', { name: 'I already have this flight' }).click();
   await frame().locator('.own textarea').fill('FD 3433 10:40');
-  await frame().getByRole('button', { name: 'Read it with Claude' }).click();
+  await frame().getByRole('button', { name: 'Read it with AI' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   assert.match(await lastMessage(), new RegExp(`leg_key "${leg.key.replace(/\|/g, '\\|')}"`));
   await frame().getByText('Or fill it in yourself').click();

@@ -22,7 +22,7 @@ export const EXAMPLE_PROMPTS = [
   'In Got a Plan, find flight deals for Vietnam, Sri Lanka and Mexico for my new trip and save the best ones.',
   'When is the best time to go to Japan, and what do flights cost in those months? Use Got a Plan.',
   'Plan the route for my Got a Plan trip between the flights and save it.',
-  'Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November, then open the planner.',
+  'Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November 2027, then open the planner.',
   'Find flights for the Krabi to Bangkok leg of my Got a Plan trip and save the one I pick.',
   'Find local favourites for Koh Lanta from recent posts and save them to my Got a Plan trip.',
   'Delete my Got a Plan data.',
@@ -34,14 +34,14 @@ const TOOLS = [
   ['plan_new_trip', `Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks ${COUNTRY_COUNT} countries by the weather then`, 'Writes / replaces'],
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes / replaces'],
   ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
-  ['save_flight_deals', 'Keeps return fares Claude found with any flight search, for one country', 'Writes / replaces'],
+  ['save_flight_deals', 'Keeps return fares your assistant found with any flight search, for one country', 'Writes / replaces'],
   ['add_booked_flight', 'Saves flights the traveller booked themselves (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
   ['start_trip_from_flight', 'Creates a trip from a saved fare: from landing to the flight home, with the fare on both flights', 'Writes'],
   ['start_trip_without_flights', 'Creates a trip with no flight or airport for travellers who drive or arrange the way there themselves', 'Writes'],
   ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays', 'Changes'],
   ['create_trip', 'Saves a new multi-stop trip; dates and legs are worked out', 'Writes'],
   ['update_trip', 'Changes a trip: name, start, travellers, home airport or route', 'Changes'],
-  ['show_answer', 'Shows Claude\'s answer inside the planner, next to the question you asked there', 'Writes / replaces'],
+  ['show_answer', 'Shows your assistant\'s answer inside the planner, next to the question you asked there', 'Writes / replaces'],
   ['delete_trip', 'Deletes one trip', 'Deletes'],
   ['list_trips', 'Lists your saved trips', 'Reads'],
   ['set_nights', 'Changes the nights at one stop; later dates move with it, or the next stop gives or takes the nights', 'Writes / replaces'],
@@ -97,8 +97,8 @@ ${body}
 }
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
-const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} an airline-fare service, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Claude can also search with other flight tools you have connected in Claude, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
-const SITES_FLIGHTS = '<p>Flight prices come from the flight-search sites you have connected in Claude, such as Kiwi.com, Expedia, eDreams and lastminute.com: on the Flights step, tap the sites to search, Claude searches them for your dates and airports, and the planner shows each site\'s best fare side by side. Claude can also search them for one leg of a trip and save the flight you pick. Booking always happens on the airline\'s or booking site.</p>';
+const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} an airline-fare service, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Your assistant can also search with other flight tools you have connected, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
+const SITES_FLIGHTS = '<p>Flight prices come from your assistant\'s own flight search: on the Flights step you ask for fares, your assistant searches for your dates and airports, and the planner shows the fares it saves, cheapest first. It can also search for one leg of a trip and save the flight you pick. In Claude you can tap the flight-search sites you have connected there, and the planner shows each site\'s best fare side by side. If your assistant has no flight search, the Flights step opens a Trip.com search for your dates, or plans the trip without flights. Booking always happens on the airline\'s or booking site.</p>';
 
 // The sites whose links carry Got a Plan's partner ID, for the disclosures on /privacy and /terms
 function partners(env) {
@@ -191,7 +191,7 @@ ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="
 <li><b>Your data:</b> Got a Plan stores what you plan (trips, your new-trip draft and picks) under a random id, with no name or email. Ask Claude to <i>delete my Got a Plan data</i> at any time. See the <a href="${esc(base)}/privacy">privacy policy</a>.</li>
 </ul>
 <h2>Other assistants</h2>
-<p>Got a Plan is built for and tested in Claude. Assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
 <p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute: three short steps${anonOf(env) ? ', free, no sign-up' : ''}.` });
 }
 
@@ -226,7 +226,7 @@ export function aiPlannerPage(env = process.env) {
 <h3>Does it book anything?</h3>
 <p>No. Got a Plan never books or takes payment. It links to the airline's or booking site, where you book yourself.${partners(env).length ? ' Some of those links carry Got a Plan\'s partner ID and are marked as such; the price you pay is the same.' : ''}</p>
 <h3>Which AI assistants does it work with?</h3>
-<p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps, and tested in ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
 <h3>Which countries does it cover?</h3>
 <p>Plans cover ${COUNTRY_COUNT} countries, with must-see places, the best months to go and the usual ways between stops.</p>
 <h3>What does it keep about me?</h3>
@@ -327,43 +327,47 @@ export function helpPage(env = process.env) {
   const address = auth || !env.MCP_SECRET ? `${base}/mcp` : `${base}/mcp/<the secret you were given>`;
   const live = flightProvider(env).name !== 'Demo data';
   return page('Got a Plan Trip Planner', `
-<p>Plan trips inside Claude, starting from the days you are free or from where you want to go: see where the weather is good, compare flight deals, then plan the route and dates, the flight or ferry between stops, and local favourites for each place, together in one planner. Claude does the thinking on your own Claude plan; Got a Plan keeps your trips.</p>
+<p>Plan trips inside your AI assistant, such as Claude, ChatGPT or Grok, starting from the days you are free or from where you want to go: see where the weather is good, compare flight deals, then plan the route and dates, the flight or ferry between stops, and local favourites for each place, together in one planner. Your assistant does the thinking on your own plan with it; Got a Plan keeps your trips.</p>
 <h2>Two ways to start</h2>
 <ul>
 <li><b>I know when:</b> give your free days, how long to go and where you fly from (type an airport, or pick several on a map within the distance you would travel). Got a Plan ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and your budget; tick a few and compare flight deals; plan the trip from the fare you like.</li>
 <li><b>I know where:</b> pick a country and see its weather month by month for the next year, with the cheapest fares found for the good months; choose a month to see its flights.</li>
 </ul>
-<p>Already know what you want, such as <i>Indonesia, but only Sulawesi</i>? Write it under <b>What do you have in mind?</b> when you start, or just tell Claude. Claude sets up the planner from it: the country, the part of it you mean and that area's airports, so fares are looked up to Makassar or Manado instead of Jakarta, and the route stays in that area.</p>
+<p>Already know what you want, such as <i>Indonesia, but only Sulawesi</i>? Write it under <b>What do you have in mind?</b> when you start, or just tell your assistant. It sets up the planner from it: the country, the part of it you mean and that area's airports, so fares are looked up to Makassar or Manado instead of Jakarta, and the route stays in that area.</p>
 <p>For a fare you like, <b>Same dates, other airports</b> compares the same dates from each of your departure airports to each of the country's main airports, with the cheapest route marked.</p>
 <p>A deal is rated against a rough fare for the distance, about €120 plus 7 cents a km per person for a return economy ticket. It points out unusual prices; it is not a forecast.</p>
 <h2>Looking after your trips</h2>
-<p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one Claude finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
+<p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one your assistant finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
 <h2>Add Got a Plan to Claude</h2>
 <ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>.</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter <span class="url">${esc(address)}</span></li>
-<li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any Claude. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
+<li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any assistant you connect. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
+<h2>In ChatGPT</h2>
+<p>Until Got a Plan is listed there: open <b>Plugins</b>, choose <b>Add</b>, then <b>Add custom MCP server</b>, and enter the address <span class="url">${esc(address)}</span></p>
+<h2>In Grok</h2>
+<p>Open <b>Connect apps</b>, choose <b>Add a custom connector</b>, give it the name <b>Got a Plan</b> and enter the address <span class="url">${esc(address)}</span></p>
 <h2>Other assistants</h2>
-<p>Got a Plan is built for and tested in Claude. Other assistants that accept custom MCP connectors may be able to use the same address, <span class="url">${esc(address)}</span>, but we have not tested them yet: the planner may look different there, or not appear at all.</p>
+<p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that support MCP connectors with apps may work too.</p>
 <h2>Try these</h2>
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>
 ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
-<p><b>Tours and activities</b> at each stop: Got a Plan gives you search links to GetYourGuide and Klook for the place, and Claude can research local picks for it. You book on those sites, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>
+<p><b>Tours and activities</b> at each stop: Got a Plan gives you search links to GetYourGuide and Klook for the place, and your assistant can research local picks for it. You book on those sites, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
 <h2>Hotels</h2>
-<p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Claude can also search hotels with any hotel tools you have connected in Claude, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
+<p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Your assistant can also search hotels with any hotel tools you have connected, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
 <h2>What Got a Plan can do</h2>
 <div class="table"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
 ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
 </tbody></table></div>
 <h2>Your data</h2>
-<p>Got a Plan keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask Claude to <i>delete my Got a Plan data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
+<p>Got a Plan keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask your assistant to <i>delete my Got a Plan data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
 <h2>Support</h2>
-<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', description: 'How the Got a Plan AI trip planner works inside Claude: setup, example prompts, flights, hotels and every tool it has.' });
+<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', description: 'How the Got a Plan AI trip planner works inside your chat: setup, example prompts, flights, hotels and every tool it has.' });
 }
 
 export function privacyPage(env = process.env) {

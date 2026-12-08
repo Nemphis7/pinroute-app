@@ -48,7 +48,7 @@
             },
             {
               "description": "Create a multi-stop trip from given stops",
-              "prompt": "Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November, then open the planner.",
+              "prompt": "Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November 2027, then open the planner.",
               "tools_triggered": "create_trip, open_planner",
               "expected_behavior": "A four-stop trip is saved with dates for each stop and a flight, road or ferry leg between stops, and the planner shows it on a map."
             },
@@ -68,7 +68,7 @@
               "description": "Open a saved trip",
               "prompt": "Open my Got a Plan trip.",
               "tools_triggered": "open_planner",
-              "expected_behavior": "The planner opens with the trip created before: the route, the dates and the legs between stops."
+              "expected_behavior": "The planner opens with the traveller's saved trips: the trip created before is there, shown directly or one tap away in the list, with its route, dates and legs."
             }
           ],
           "negative": [
