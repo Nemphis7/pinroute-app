@@ -11,7 +11,7 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } fr
 import { hopMode } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -1032,13 +1032,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }
   // The cheapest fare saved for each month a flight leaves, per country, from every fare kept (not only the few the
   // planner lists), so the Best time step can price the off-season months too. A fare for the trip length wins over a
-  // cheaper one that doesn't fit it. Nothing is searched for this: it reads the fares already found.
+  // cheaper one that doesn't fit it, and among those a trip spent mostly in that month wins over one that only leaves
+  // on its last days (out on 31 May is a June trip, and May's weather bar would price the wrong month). Nothing is
+  // searched for this: it reads the fares already found.
   function monthlyFares(dr) {
     const out = {};
     for (const [id, l] of Object.entries(dr.deals || {})) {
       const by = {};
       for (const x of l) {
-        const ym = String(x.depart || '').slice(0, 7), cur = by[ym], fits = dealFits(x, dr);
+        const ym = String(x.depart || '').slice(0, 7), cur = by[ym], fits = ym ? dealFits(x, dr) * 2 + mostlyInMonth(x) : 0;
         if (!ym || (cur && (cur.fits > fits || (cur.fits === fits && dealPP(cur.x) <= dealPP(x))))) continue;
         by[ym] = { x, fits };
       }
