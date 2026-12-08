@@ -153,3 +153,34 @@ test('once fares exist a quiet line offers the trip without flights, and clickin
   assert.equal(view.legs.filter((l) => l.mode === 'flight').length, 0, 'no flight legs');
   await p.close();
 });
+
+// Outside Claude (ChatGPT, Grok, any other app) the planner names no other company's connector and never says Claude
+const OTHERS = /Claude|Kiwi|Expedia|eDreams|lastminute|connector/i;
+test('in another AI app: no site chips, three ways that work there, and a message that names no connector', { skip }, async () => {
+  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Vietnam'], flight_sites: ['kiwi', 'expedia'], step: 'flights' });
+  const p = await openHost({ host: 'ChatGPT' });
+  const f = frame(p);
+  await f.locator('.fways').waitFor();
+  assert.equal(await f.locator('.fways-head').textContent(), 'Three ways forward');
+  assert.deepEqual(await f.locator('.fway b').allTextContents(), ['See flights on Trip.com', 'Plan the trip now, add flights later', 'Ask your assistant for fares']);
+  assert.equal((await f.locator('.fs-go').textContent()).trim(), 'Ask your assistant for fares');
+  await f.locator('.refine-btn').click();
+  await f.locator('#refine').waitFor();
+  assert.equal(await f.locator('.site-chip').count(), 0, 'no chips for other companies\' sites');
+  assert.doesNotMatch(await f.locator('#app').innerText(), OTHERS);
+  await f.locator('.fs-go').click();
+  await p.waitForFunction(() => /^Find flight deals for my new trip in Got a Plan/.test(window.__messages.at(-1)?.content[0].text || ''));
+  const msg = await p.evaluate(() => window.__messages.at(-1).content[0].text);
+  assert.match(msg, /with whatever flight search you have, and save the best fares with Got a Plan's save_flight_deals/);
+  assert.match(msg, /From: FRA\./);
+  assert.match(msg, /To Vietnam \(country "\d+"\): [A-Z]{3}/);
+  assert.doesNotMatch(msg, OTHERS);
+  await f.locator('.res-head .busy', { hasText: 'Your assistant is searching for fares.' }).waitFor();
+  assert.doesNotMatch(await f.locator('#app').innerText(), OTHERS);
+  // the search is done once a fare is in: no site has to report
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Vietnam', deals: [{ from: 'FRA', to: 'SGN', depart: addDays(FROM, 2), return: addDays(FROM, 14), price: 700, currency: 'EUR', adults: 2, airline: 'Vietnam Airlines', source: 'Vietnam Airlines' }] } });
+  await f.locator('.fare-card').first().waitFor({ timeout: 20000 });
+  await f.locator('.fs-go:not([disabled])').waitFor({ timeout: 20000 });
+  assert.equal(await f.locator('.fways').count(), 0, 'gone once fares exist');
+  await p.close();
+});

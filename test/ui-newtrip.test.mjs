@@ -86,7 +86,7 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
   await frame().locator('.refine summary').click();      // narrowing it down sits under Refine, out of the way of the countries
   await frame().getByRole('button', { name: 'Beaches' }).click();
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
-  await frame().getByRole('button', { name: 'Ask Claude about these' }).click();
+  await frame().getByRole('button', { name: 'Ask your assistant about these' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   assert.match(await lastMessage(), /for 13–16 nights, 2 travellers flying from .*, and we like beaches\. Got a Plan ranks these countries by the weather then: /);
 });
@@ -171,7 +171,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   assert.match(msg, /From: (FRA, MUC|MUC, FRA)\.\nAlso nearby, often cheaper on a long flight: [A-Z]{3} \(/);
   assert.match(msg, /save_flight_deals: source exactly "Kiwi\.com" \/ "eDreams"/);
   assert.doesNotMatch(msg, /use only Got a Plan's own tools/i, 'this one message lets Claude use the traveller\'s connectors');
-  await frame().locator('.res-head .busy', { hasText: 'Claude is searching Kiwi.com, eDreams' }).waitFor();
+  await frame().locator('.res-head .busy', { hasText: 'Your assistant is searching Kiwi.com, eDreams' }).waitFor();
   assert.match(msg, /Search all 2 sites at the same time/);
   await frame().locator('.sprog', { hasText: '0 of 2 sites done' }).waitFor();
 
@@ -236,7 +236,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.equal(trip.ticket.source, 'LetsFG');
   await frame().locator('.row.leg').last().click();
   assert.match(await frame().locator('.ticket').textContent(), /In the return fare/);
-  await frame().getByRole('button', { name: 'Ask Claude for route options' }).click();
+  await frame().getByRole('button', { name: 'Ask your assistant for route options' }).click();
   await page.waitForFunction(() => /^Plan the route for my Got a Plan trip/.test(window.__messages.at(-1).content[0].text));
   assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*Suggest 2 or 3 routes.*suggest_routes.*keeps Bangkok first and ends in Bangkok, uses all 14 nights.*end with a stay of a night or more in Bangkok.*plan the train, not a flight`));
   assert.doesNotMatch(await lastMessage(), /\[object /, 'the click event never ends up in the message');
@@ -355,7 +355,7 @@ test('words with dates and a country move on at once, with no wait for Claude', 
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('I want to go on a trip to Japan in April for two weeks');
   assert.equal(await f.locator('.way').count(), 2, 'setting it up by hand stays, as two small buttons');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
   assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Best time and flights', 'straight to the flights for Japan');
   assert.match(await f.locator('.brief').textContent(), /Japan.*April.*13–16 nights/s, 'the planner shows what it understood');
@@ -369,7 +369,7 @@ test('words with dates but no country land on where is good then, at once', { sk
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Warm in February, 10 days, about €1,000');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
   assert.equal(await f.locator('.step[aria-current="step"]').textContent(), '2Where');
   const line = await f.locator('.brief').textContent();
@@ -384,7 +384,7 @@ test('on a computer the one-line summary spans the top and the map stays beside 
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Warm in the summer, 10 days');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
   await f.locator('.brief').waitFor();
   assert.match(await f.locator('.brief').textContent(), /June to August/, 'three months read as a span');
@@ -399,7 +399,7 @@ test('words with a country, dates and "by train" start the trip at once, mid-mon
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Italy in May, 1 week, by train from Cologne');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('#name', { hasText: /^Italy · May/ }).waitFor({ timeout: 30000 });
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   const t = trips.find((x) => /^Italy · May/.test(x.name));
@@ -414,7 +414,7 @@ test('ways, places and the start town from the words show in the summary line wh
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Island hopping near Sicily in June, 10 days from Cologne');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.brief').waitFor({ timeout: 30000 });
   const line = await f.locator('.brief').textContent();
   for (const x of ['June', 'Island hopping', 'Sicily', 'from Cologne']) assert.match(line, new RegExp(x), x);
@@ -426,7 +426,7 @@ test('words that give nothing to go on are asked of Claude, and the planner foll
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Somewhere quiet with good food');
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await p.waitForFunction(() => /^New trip in Got a Plan: "Somewhere quiet with good food"( Use only Got a Plan's own tools[^\[]*)? \[Got a Plan planner · answer key "new\|start"\]$/.test(window.__messages?.at(-1)?.content[0].text));
   assert.ok((await p.evaluate(() => window.__messages.at(-1).content[0].text)).length < 220, 'what the traveller sees in the chat box is short');
   await f.locator('#words').waitFor();
@@ -444,15 +444,15 @@ for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claud
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
   await f.locator('#start-words').fill('Somewhere quiet with good food');
   await p.evaluate((fl) => { window[fl] = true; }, flag);
-  await f.getByRole('button', { name: 'Plan it with Claude' }).click();
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('#words').waitFor();
   await p.waitForFunction(() => window.__messages.length > 0);
   const go = f.locator('#words-go');
   await go.waitFor();
   for (let i = 0; i < 100 && !(await go.isEnabled()); i++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(await go.isEnabled(), 'the button can be pressed again');
-  assert.match(await go.textContent(), /Plan it with Claude/);
-  assert.equal(await f.locator('.note.busy').count(), 0, 'no "Claude is on it" note stays');
+  assert.match(await go.textContent(), /Plan it with AI/);
+  assert.equal(await f.locator('.note.busy').count(), 0, 'no "Your assistant is on it" note stays');
   await p.close();
 });
 

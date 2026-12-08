@@ -76,10 +76,10 @@ export function picksSection(x) {
     !picks.length && !queue.length && !researching && t.state !== 'loading' ? h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h3', { text: `Things to do in ${x.place}` })),
       h('div', { class: 'empty-state' }, h('span', { class: 'kind-ic' }, icon(Sparkles)),
-        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Claude can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.search ? ', and Got a Plan can find tours' : ', and Got a Plan links to tour searches'}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
+        h('p', { class: 'meta', text: `${outings.length ? `Beyond your ${outings.length === 1 ? 'booking' : 'bookings'}, nothing here yet` : 'Nothing here yet'}. Your assistant can look through recent Reddit threads, Instagram posts and travel blogs for the places locals love${V.activities?.search ? ', and Got a Plan can find tours' : ', and Got a Plan links to tour searches'}. You then keep or skip each one, and the ones you keep become a plan for your days here.` })),
       h('div', { class: 'acts' }, askBtn(x, picks, true), V.activities?.on ? toursBtn(x, t) : null, ...(V.activities?.search ? [] : tourBtns(t)))) : null,
     !V.activities?.search && (picks.length || queue.length || researching) ? tourLinks(x, t) : null,   // without the tour search the links are the tours: beside "Ask Claude" while the stop is empty, a row of their own after
-    researching ? C.skeleton(`Claude is researching picks for ${x.place}`) : null,
+    researching ? C.skeleton(`Your assistant is researching picks for ${x.place}`) : null,
     t.state === 'loading' ? C.skeleton(`Finding tours in ${x.place}`, 2) : null,
     t.state === 'error' ? h('p', { class: 'note warn', text: t.error }) : null,
     t.state === 'done' && !t.list.length && V.activities?.search ? h('p', { class: 'meta', text: `No tours found around ${x.place}.` }) : null,
@@ -101,7 +101,7 @@ const tourLinks = (x, t) => {
   return h('p', { class: 'small' }, `More tours in ${x.place}: `, t.more.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'tour', url: l.url }) })]));
 };
 
-const askBtn = (x, picks, primary) => h('button', { class: primary ? 'primary' : '', onclick: () => C.askPicks(x) }, icon(MessageSquare), picks.length ? 'Ask Claude for more' : 'Ask Claude for local picks');
+const askBtn = (x, picks, primary) => h('button', { class: primary ? 'primary' : '', onclick: () => C.askPicks(x) }, icon(MessageSquare), picks.length ? 'Ask your assistant for more' : 'Ask your assistant for local picks');
 const toursBtn = (x, t) => {
   const search = C.view().activities?.search;
   if (!search || t.state === 'loading') return null;   // without the tour search, the links load by themselves (loadTourLinks)

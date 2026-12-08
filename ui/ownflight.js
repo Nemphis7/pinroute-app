@@ -67,7 +67,7 @@ export function ownPanel(key, { mode, leg, intro, ask: askClaude, save }) {
     if (bad) { st.err = bad.error; render(); return; }
     if (!out && !(mode === 'trip' && back)) { st.err = mode === 'trip' ? 'Fill in the flight out, or paste your booking above.' : 'Fill in the flight, or paste your booking above.'; render(); return; }
     if (mode === 'trip' && !out) { st.err = 'Fill in the flight out too.'; render(); return; }
-    if (mode === 'trip' && !back) { st.err = 'Fill in the flight home too. Only one way booked? Paste it above and tell Claude how long you stay.'; render(); return; }
+    if (mode === 'trip' && !back) { st.err = 'Fill in the flight home too. Only one way booked? Paste it above and tell your assistant how long you stay.'; render(); return; }
     const args = { ...(mode === 'trip' ? { out, back } : { out }), ...(st.ref.trim() ? { booking_ref: st.ref.trim() } : {}) };
     const r = await save(args);
     if (r) { F[key] = undefined; render(); }
@@ -82,15 +82,15 @@ export function ownPanel(key, { mode, leg, intro, ask: askClaude, save }) {
   return h('section', { class: 'own box', 'aria-label': 'Your booked flight' },
     h('div', { class: 'own-head' },
       h('div', {}, h('h3', { text: mode === 'trip' ? 'Start from the flights you booked' : 'Add the flight you booked' }),
-        h('p', { class: 'small', text: intro || 'Paste your booking confirmation, or just the flight numbers and dates. Claude reads it, Got a Plan skips the flight search, marks the flight booked and plans around its times.' })),
+        h('p', { class: 'small', text: intro || 'Paste your booking confirmation, or just the flight numbers and dates. Your assistant reads it, Got a Plan skips the flight search, marks the flight booked and plans around its times.' })),
       h('button', { class: 'ghost icon', 'aria-label': 'Close', title: 'Close', onclick: () => openOwn(key, false) }, icon(X))),
     h('label', { class: 'sr-only', for: `own-text-${key.replace(/[^\w]/g, '-')}`, text: 'Your booking' }),
     h('textarea', { id: `own-text-${key.replace(/[^\w]/g, '-')}`, rows: 3, maxlength: 4000, value: st.text,
       placeholder: mode === 'trip' ? 'e.g. LH 772 Frankfurt–Bangkok on 3 March, back TG 920 on 17 March, ref XK7P2Q' : `e.g. ${leg?.from || 'BKK'}–${leg?.to || 'HKT'} FD 3025 at 10:40${legDate ? ` on ${day(legDate)}` : ''}`,
       oninput: (e) => { st.text = e.target.value; } }),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary', disabled: busy || ui.busy, onclick: read }, icon(ClipboardPaste), busy ? 'Claude is reading it…' : 'Read it with Claude')),
-    busy ? h('p', { class: 'note busy', text: 'Claude is reading your booking; your flights show here once saved.' }) : null,
+      h('button', { class: 'primary', disabled: busy || ui.busy, onclick: read }, icon(ClipboardPaste), busy ? 'Your assistant is reading it…' : 'Read it with AI')),
+    busy ? h('p', { class: 'note busy', text: 'Your assistant is reading your booking; your flights show here once saved.' }) : null,
     h('details', { class: 'own-manual', open: st.manual || null, ontoggle: (e) => { st.manual = e.target.open; } },
       h('summary', { text: 'Or fill it in yourself' }),
       flightFields(key, 'out', mode === 'trip' ? 'Flight out' : 'Your flight', mode === 'leg' ? { fixed: { from: leg.from, to: leg.to }, date: legDate } : {}),

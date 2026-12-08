@@ -48,15 +48,15 @@ export function answerBlock(key, follow = {}) {
   };
   // Once on screen: text that fits in the folded height is shown whole, with no fade and no button
   if (folds && !open) requestAnimationFrame(() => { const t = document.getElementById(`${id}-t`); if (t && t.scrollHeight <= t.clientHeight + 2) { t.classList.remove('fold'); document.getElementById(`${id}-fold`)?.remove(); } });
-  return h('section', { class: 'answer', 'aria-label': 'Claude\'s answer' },
-    h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Claude' }), a.at ? ` · ${when(a.at)}` : ''),
+  return h('section', { class: 'answer', 'aria-label': 'Your assistant\'s answer' },
+    h('p', { class: 'answer-by small' }, h('span', { class: 'spark' }, icon(Sparkles)), h('b', { text: 'Assistant' }), a.at ? ` · ${when(a.at)}` : ''),
     h('div', { class: `answer-text${folds && !open ? ' fold' : ''}`, id: `${id}-t` }, prose(a.answer)),
     folds ? h('button', { class: 'ghost fold-btn', id: `${id}-fold`, 'aria-expanded': String(open), 'aria-controls': `${id}-t`, onclick: () => { if (open) opened.delete(key); else opened.add(key); render(); } },
       icon(ChevronDown), open ? 'Show less' : 'Show more') : null,
     a.links?.length ? h('div', { class: 'answer-links' }, a.links.map((l) => h('button', { class: 'ghost', onclick: () => app.openLink({ url: l.url }) }, icon(ExternalLink), l.title))) : null,
-    waiting[key] ? h('p', { class: 'small busy', text: 'Claude is answering; it shows here.' }) : null,
+    waiting[key] ? h('p', { class: 'small busy', text: 'Your assistant is answering; it shows here.' }) : null,
     h('div', { class: 'answer-reply' },
-      h('label', { class: 'sr-only', for: id, text: 'Ask Claude a follow-up' }),
+      h('label', { class: 'sr-only', for: id, text: 'Ask your assistant a follow-up' }),
       h('textarea', { id, rows: 1, maxlength: 600, value: drafts[key] || '', placeholder: 'Ask a follow-up…',
         oninput: (e) => { drafts[key] = e.target.value; },
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),

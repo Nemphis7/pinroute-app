@@ -138,7 +138,7 @@ test('a flight picked days ago says how old its price is, and one button asks Cl
     await note.waitFor();
     assert.match(await note.textContent(), /This price is from 6 days ago, on Kiwi\.com\. Fares change, so check it before you book\./);
     await note.getByRole('button', { name: 'Check the price again' }).click();
-    await frame().getByRole('button', { name: 'Claude is checking…' }).waitFor();
+    await frame().getByRole('button', { name: 'Your assistant is checking…' }).waitFor();
     const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
     assert.match(msg, /Check the price of the return flights .* MUC → LIS on .* I saved it 6 days ago at €580 for everyone on Kiwi\.com/);
     assert.match(msg, /save_flight_deals \(country "Portugal"\), then set_trip_fare/);

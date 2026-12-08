@@ -246,10 +246,10 @@ export function builderList() {
     B.err ? h('p', { class: 'note warn', text: B.err }) : null,
     B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
     backWarning(),
-    waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Claude is finding places; they appear on the map as pins.') : null,
+    waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is finding places; they appear on the map as pins.') : null,
     h('div', { class: 'acts bl-acts' },
       h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
-      h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask Claude for places'),
+      h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask your assistant for places'),
       ...(B.hooks.extra?.() || []),
       hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null,
       B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null),
@@ -351,7 +351,7 @@ function wishBox() {
   };
   return h('form', { class: 'bl-wish', onsubmit: send },
     h('label', { class: 'field-ic' }, icon(Sparkles),
-      h('input', { id: 'bl-wish', type: 'text', placeholder: 'Or tell Claude what you have in mind', autocomplete: 'off', enterkeyhint: 'send', maxlength: 400, value: B.wish || '', 'aria-label': 'Tell Claude what you have in mind',
+      h('input', { id: 'bl-wish', type: 'text', placeholder: 'Or tell your assistant what you have in mind', autocomplete: 'off', enterkeyhint: 'send', maxlength: 400, value: B.wish || '', 'aria-label': 'Tell your assistant what you have in mind',
         oninput: (e) => { B.wish = e.target.value; } })),
     h('button', { class: 'primary', type: 'submit', disabled: !!waiting.ideas }, 'Ask'));
 }
