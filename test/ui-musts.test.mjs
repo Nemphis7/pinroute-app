@@ -66,7 +66,7 @@ test('places that fit the wishes are ringed, listed first, and the route is buil
 });
 
 test('Claude is asked for places with the wishes', { skip }, async () => {
-  await frame().getByRole('button', { name: 'Ask Claude for places' }).click();
+  await frame().getByRole('button', { name: 'Ask your assistant for places' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   assert.match(await page.evaluate(() => window.__messages.at(-1).content[0].text), /What I want to do: Beaches, Hiking/);
 });

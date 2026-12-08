@@ -35,6 +35,23 @@ test('tool descriptions describe what a tool does, without steering Claude', asy
   }
 });
 
+test('no tool text, argument text or instruction names Claude: the server speaks to any assistant', async () => {
+  const { tools } = await client.listTools();
+  const walk = (n, path, out) => {
+    if (Array.isArray(n)) n.forEach((x, i) => walk(x, `${path}[${i}]`, out));
+    else if (n && typeof n === 'object') for (const [k, v] of Object.entries(n)) {
+      if (k === 'description' && typeof v === 'string') out.push([path, v]);
+      walk(v, `${path}.${k}`, out);
+    }
+    return out;
+  };
+  for (const t of tools) {
+    assert.doesNotMatch(t.description, /claude/i, `${t.name} description`);
+    for (const [p, d] of walk(t.inputSchema, `${t.name}.inputSchema`, [])) assert.doesNotMatch(d, /claude/i, p);
+  }
+  assert.doesNotMatch(client.getInstructions(), /claude/i, 'server instructions');
+});
+
 test('carries the brand icon in its server info', () => {
   const icons = client.getServerVersion().icons;
   assert.match(icons[0].src, /\/icon\.png$/);

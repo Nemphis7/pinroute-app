@@ -51,7 +51,7 @@ export function tasteCard() {
   return h('section', { class: 'taste', 'aria-labelledby': 'taste-t' },
     h('div', { class: 'taste-head' }, h('span', { class: 'taste-ic' }, icon(Compass)),
       h('div', { class: 'taste-t' }, h('b', { id: 'taste-t', text: 'What do you want from this trip?' }),
-        h('span', { class: 'small', text: 'Claude looks for things to do from this. Skip it if you would rather decide as you go.' }))),
+        h('span', { class: 'small', text: 'Your assistant looks for things to do from this. Skip it if you would rather decide as you go.' }))),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Where you will be' },
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
       chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
@@ -67,7 +67,7 @@ export function eatBlock(x, busy, researching) {
   const t = cur(C.view().trip, of());
   return h('section', { class: 'block eat' },
     h('div', { class: 'block-head' }, h('h3', { text: `Places to eat in ${x.place}` })),
-    h('p', { class: 'meta', text: 'Claude looks for places near what you are doing each day. How do you eat?' }),
+    h('p', { class: 'meta', text: 'Your assistant looks for places near what you are doing each day. How do you eat?' }),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'How you eat' },
       all(DIETS, t.diet).map((w) => chip(`diet-${slug(w)}`, w, has(t.diet, w), () => setTrip({ diet: toggle(t.diet, w) })))),
     h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: researching || busy || null, onclick: () => C.askEat(x) }, icon(Utensils), 'Find places to eat')));

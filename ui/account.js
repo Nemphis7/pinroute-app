@@ -72,7 +72,7 @@ function body() {
     return [
       h('div', { class: 'saved-mark', 'aria-hidden': 'true' }, icon(Check)),
       h('p', { class: 'lead-t', text: 'Saved to your account' }),
-      h('p', { class: 'meta', text: `${n != null ? `Your account has ${n} trip${n === 1 ? '' : 's'}. ` : ''}It's kept for good, and Got a Plan opens it in any Claude where you sign in with ${A.email}.` }),
+      h('p', { class: 'meta', text: `${n != null ? `Your account has ${n} trip${n === 1 ? '' : 's'}. ` : ''}It's kept for good, and Got a Plan opens it in any AI app where you use Got a Plan, signed in with ${A.email}.` }),
     ];
   }
   if (A.step === 'code') {
@@ -89,7 +89,7 @@ function body() {
   return [
     h('p', { class: 'meta', text: A.route
       ? 'Keep this route and everything else you planned. Enter your email and we\'ll send you a code; no password needed.'
-      : 'Keep your trips and open them in any Claude. Enter your email and we\'ll send you a code; no password needed.' }),
+      : 'Keep your trips and open them in any AI app where you use Got a Plan. Enter your email and we\'ll send you a code; no password needed.' }),
     h('label', { class: 'field', for: 'acc-email' }, h('span', { text: 'Email' }),
       h('input', { id: 'acc-email', type: 'email', inputmode: 'email', autocomplete: 'email', autocapitalize: 'off', spellcheck: 'false', maxlength: 254, value: A.email, disabled: A.busy, placeholder: 'you@example.com',
         oninput: (e) => { A.email = e.target.value; A.err = ''; },

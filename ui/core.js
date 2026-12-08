@@ -30,6 +30,7 @@ export const render = () => paint();
 export const onShow = (f) => { open = f; };
 export const show = (r) => open(r);
 
+export const inClaude = () => /claude|anthropic/i.test(`${app.getHostVersion()?.name || ''} ${ui.ctx?.userAgent || ''}`);
 export const canFull = () => (ui.ctx.availableDisplayModes || []).includes('fullscreen');
 export const isFull = () => ui.ctx.displayMode === 'fullscreen';
 export const canPip = () => (ui.ctx.availableDisplayModes || []).includes('pip');
@@ -92,7 +93,7 @@ export const tell = (line) => app.updateModelContext({ content: [{ type: 'text',
 // poll() fetches the latest state; done() says whether what was asked for has arrived. The grey "Claude is working" rows
 // go once the answer or what was asked for is in; polling goes on for done() so then() can follow.
 export const waiting = {};
-export const CHAT_NOTE = 'The chat may open over the planner while Claude works; close the chat to come back.';
+export const CHAT_NOTE = 'The chat may open over the planner while your assistant works; close the chat to come back.';
 export const answers = {};
 export const answerKey = (key) => `${ui.scope || ''}${key}`;
 export async function loadAnswers(prefix = ui.scope) {
@@ -119,7 +120,7 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   // (a host that declines answers with isError rather than failing the call)
   let sent = true;
   const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + noteFor(ak, { own, answer }) }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
-  if (sent && res?.isError) { sent = false; showError('Claude did not get that message. Try again.'); }
+  if (sent && res?.isError) { sent = false; showError('Your assistant did not get that message. Try again.'); }
   if (!sent) { delete waiting[key]; render(); return false; }
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
   let n = 0;

@@ -10,7 +10,7 @@ import {
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
+import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers } from './dom.js';
 import { worldSvg, legend } from './world.js';
@@ -20,7 +20,7 @@ import { scene, kindOfTags } from './scene.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
 import { priceCalendar } from './pricecal.js';
-import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
+import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, searchWith, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
 // A country's postcard, from what it is known for
@@ -98,7 +98,7 @@ export function newCard() {
     status = best ? `Best deal: ${best.d.name} from ${money(dealPP(best.best), best.best.currency)} per person` : `Comparing ${d.compare.map((id) => destById(id)?.name).join(', ')}`;
   } else if (target) status = `Best months for ${target.name}: ${bestMonthsText(target)}`;
   else if (d.step === 'where') status = `Best for ${monthNames()}: ${rankDests(d, home()).slice(0, 3).map((r) => r.d.name).join(', ')}`;
-  else if (d.step === 'prompt') status = d.wishes ? `“${d.wishes}”` : 'Next: tell Claude where you want to go';
+  else if (d.step === 'prompt') status = d.wishes ? `“${d.wishes}”` : 'Next: tell your assistant where you want to go';
   else status = d.way === 'where' ? 'Next: choose the country' : 'Next: where is good then';
   return {
     title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
@@ -134,14 +134,14 @@ function wishBox() {
   const text = N.wish ?? N.d.wishes ?? '';
   const focus = Object.entries(N.d.focus || {});
   return h('section', { class: 'wish' },
-    h('label', { class: 'wish-l', for: 'wish' }, h('b', { text: 'What do you have in mind?' }), h('span', { class: 'small', text: ' Optional. Claude sets up the planner from it.' })),
+    h('label', { class: 'wish-l', for: 'wish' }, h('b', { text: 'What do you have in mind?' }), h('span', { class: 'small', text: ' Optional. Your assistant sets up the planner from it.' })),
     h('textarea', { id: 'wish', rows: 2, maxlength: 500, value: text, placeholder: 'e.g. Indonesia, but only Sulawesi · diving and quiet beaches · no more than two flights inside the country',
       oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('wish-go'); if (b) b.disabled = !e.target.value.trim(); } }),
     focus.length ? h('div', { class: 'chips' }, focus.map(([id, f]) => h('span', { class: 'token' }, h('b', { text: `${destById(id)?.name}: ${f.area}` }), ` ${f.airports.join(', ')}`,
       h('button', { class: 'icon ghost', 'aria-label': `Remove the focus on ${f.area}`, onclick: () => save({ focus: [{ country: id, area: '', airports: [] }] }) }, icon(X))))) : null,
     h('div', { class: 'acts' },
-      h('button', { id: 'wish-go', disabled: !text.trim(), onclick: askWishes }, icon(MessageSquare), 'Ask Claude to set this up'),
-      waiting.wish ? h('span', { class: 'small busy', text: 'Claude is setting up your trip; the planner follows.' }) : null),
+      h('button', { id: 'wish-go', disabled: !text.trim(), onclick: askWishes }, icon(MessageSquare), 'Ask your assistant to set this up'),
+      waiting.wish ? h('span', { class: 'small busy', text: 'Your assistant is setting up your trip; the planner follows.' }) : null),
     answerBlock('wish', { poll: refresh }));
 }
 async function askWishes() {
@@ -162,16 +162,16 @@ function promptStep() {
   const text = N.wish ?? N.d.wishes ?? '';
   const send = () => { const t = (N.wish ?? N.d.wishes ?? '').trim(); if (t) startFromWords(t); };
   return [
-    head('Where do you want to go?', 'Say it the way you would tell a friend: where, when, for how long, who is coming. Claude fills in the trip and the planner takes you to the next step.'),
+    head('Where do you want to go?', 'Say it the way you would tell a friend: where, when, for how long, who is coming. Your assistant fills in the trip and the planner takes you to the next step.'),
     h('section', { class: 'prompt' },
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
         oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, onclick: send }, icon(Sparkles), waiting.start ? 'Claude is on it…' : 'Plan it with Claude'),
+        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
-    waiting.start ? h('p', { class: 'note busy', text: 'Claude is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
     ownLine(),
     ownPanel('new', ownTrip),
@@ -397,8 +397,8 @@ function whereStep() {
     ranked.length > 12 ? h('button', { class: 'ghost', onclick: () => { N.all = !N.all; render(); } }, N.all ? 'Show the top 12' : `Show all ${ranked.length}`) : null,
     N.mapLast || null,
     h('div', { class: 'acts' },
-      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask Claude about these'),
-      h('span', { class: 'small', text: waiting.take ? 'Claude is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
+      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask your assistant about these'),
+      h('span', { class: 'small', text: waiting.take ? 'Your assistant is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
     answerBlock('take'),
     stepNav(['When', () => goStep('when')], [`Next: compare flights (${d.compare.length})`, () => goStep('flights'), !d.compare.length],
       d.compare.length ? d.compare.map((id) => destById(id)?.name).filter(Boolean).join(', ') : null),
@@ -468,7 +468,7 @@ function flightsStep() {
   const c = d.way === 'where' ? destById(d.country) : null;
   return [
     c ? head(`Best time and flights for ${d.focus?.[c.id]?.area || c.name}`, `Pick the month, then the flights: return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}.`)
-      : head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
+      : head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. ${viaAssistant() ? 'Your assistant searches and the fares land here in one list.' : 'Every site you pick is searched at once and the fares land in one list.'}`),
     c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
     searchCard(rows, scanning),
     flightWays(rows) || noFlightLine(rows),
@@ -509,7 +509,7 @@ function searchCard(rows, scanning) {
       row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where')]),
       row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
-      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : `Find flights on ${n > 1 ? `${n} sites` : siteById(pickedSites(d)[0])?.name || 'one site'}`));
+      icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : viaAssistant() ? 'Ask your assistant for fares' : `Find flights on ${n > 1 ? `${n} sites` : siteById(pickedSites(d)[0])?.name || 'one site'}`));
 }
 
 // Refine opens the site chips, Stops, Sort and the site comparison; it grows from its button on the first draw only
@@ -551,11 +551,11 @@ function results(rows, scanning) {
     h('header', { class: 'res-head' },
       h('h3', { text: list.length ? `${plural(list.length, 'fare')}${sites.size ? ` from ${plural(sites.size, 'site')}` : ''}` : 'Fares' }),
       waiting.sites && N.sitesRun?.wanted.length > 1 ? siteProgress() : null,
-      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Claude is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ')}. ${CHAT_NOTE}` : 'Checking fares' }) : null,
+      searching ? h('span', { class: 'small busy', text: waiting.sites ? `Your assistant is searching ${connectorsPicked(N.d).map((id) => siteById(id).name).join(', ') || 'for fares'}. ${CHAT_NOTE}` : 'Checking fares' }) : null,
       h('button', { class: 'ghost refine-btn', type: 'button', 'aria-expanded': String(!!N.refine), 'aria-controls': 'refine', onclick: toggleRefine }, icon(SlidersHorizontal), refines ? `Refine · ${refines}` : 'Refine')),
     siteIssues(N.d),
     N.refine ? h('div', { class: `refine${N.refineFresh ? ' opening' : ''}`, id: 'refine' },
-      sitePicker(N.d, { toggle: toggleSite, busy: searching }),
+      shownSites().length > 1 ? sitePicker(N.d, { toggle: toggleSite, busy: searching }) : null,
       h('div', { class: 'res-tools' },
         h('div', { class: 'sorter', role: 'group', 'aria-label': 'Changes' }, h('span', { class: 'small', text: 'Stops' }),
           [[null, 'Any'], [1, 'Max 1'], [0, 'Direct']].map(([k, l]) => h('button', { 'aria-pressed': String(N.stops === k), onclick: () => { N.stops = k; N.pick = {}; render(); } }, l))),
@@ -565,10 +565,10 @@ function results(rows, scanning) {
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
-    priceCalendar({ fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
+    priceCalendar({ where: viaAssistant() ? 'with your assistant' : 'on every site', fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
       onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
-      : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? 'The fares appear here as each site answers.' : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? ': search them on every site above' : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : 'No fares yet. Find flights searches every site you picked at once.' }),
+      : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? (viaAssistant() ? 'The fares appear here as your assistant saves them.' : 'The fares appear here as each site answers.') : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? (viaAssistant() ? ': search them with the button under the calendar' : ': search them on every site above') : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : viaAssistant() ? 'No fares yet. Ask your assistant for fares above.' : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),
       h('div', { class: 'fare-cards' }, rest.slice(0, 24).map(({ x, r }) => fareCard(r.d, x, { cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))) : null,
     !only && empty.length && list.length ? h('p', { class: 'small', text: `No fares yet for ${listOf(empty)}.` }) : null,
@@ -585,7 +585,7 @@ function pickDay(d) {
 async function findDates(ids) {
   const { out, back } = N.dates;
   if (!out || !back || !N.homes.length) return;
-  if (connectorsPicked(N.d).length) askSites(ids, [[out, back]]);
+  if (connectorsPicked(N.d).length || viaAssistant()) askSites(ids, [[out, back]]);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) {
     ids.forEach((id) => { N.scan[id] = 'loading'; });
     render();
@@ -701,7 +701,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
 }
 // One Find flights button, as on a trip's flight legs: Got a Plan's own search, recent Aviasales prices from every home
 // airport first (when the server has them), then airline fares from the main one.
-const findTitle = () => (!ownSearch() ? 'Claude searches the flight sites you picked'
+const findTitle = () => (viaAssistant() ? 'Your assistant searches for fares and saves them here' : !ownSearch() ? 'Your assistant searches the flight sites you picked'
   : [N.flights.recent ? 'Recent Aviasales prices from each of your airports' : null, N.flights.live ? 'live airline fares' : 'demo fares'].filter(Boolean).join(', then '));
 // The note under every group of partner links. It opens with "Affiliate links · Anzeige" because EU and German rules want paid
 // links marked as advertising where they appear; the rest says what that means.
@@ -716,7 +716,7 @@ export async function openFlightLink(args) {
 // Find flights: Got a Plan's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
   N.searchOpen = false;
-  if (connectorsPicked(N.d).length) askSites(ids);
+  if (connectorsPicked(N.d).length || viaAssistant()) askSites(ids);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }
 function toggleSite(id) {
@@ -738,9 +738,11 @@ function askSites(ids, exact = null) {
   const wanted = connectorsPicked(N.d);
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
-  ask('sites', sitesMessage(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
-    own: false, answer: false, poll: refresh, every: 6000, tries: 150,
-    done: () => wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]),
+  const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
+  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
+    own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
+    // outside Claude no site reports: the search is done once new fares are in
+    done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
   });
 }
 
@@ -776,7 +778,7 @@ const kidsFor = (ages = [], adults = 1) => { const infants = Math.min(adults, ag
 const noteWay = (w) => { try { Promise.resolve(app.callServerTool({ name: 'note_link_opened', arguments: { kind: `way_${w}` } })).catch(() => {}); } catch { /* never in the way */ } };
 function flightWays(rows) {
   const status = N.d.siteStatus || {};
-  const missing = pickedSites(N.d).find((id) => status[id]?.status === 'not_connected');
+  const missing = inClaude() ? pickedSites(N.d).find((id) => status[id]?.status === 'not_connected') : null;
   if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
   const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
@@ -789,8 +791,9 @@ function flightWays(rows) {
     h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
       way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => (noteWay('later'), startWithout(only.d)) }),
-      way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
-    N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
+      !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
+      : way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
+    inClaude() && N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line
 function noFlightLine(rows) {
@@ -906,7 +909,7 @@ function seasonStep() {
     monthGrid(d),
     ownSearch() || !unpriced.length || !N.homes.length ? null : h('div', { class: 'acts' },
       h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: () => askMonths(d, unpriced) }, icon(Sparkles),
-        waiting[`months|${d.id}`] ? 'Claude is pricing the months…' : unpriced.length === 1 ? `Ask Claude to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask Claude to price the other ${unpriced.length} months` : 'Ask Claude for a fare in every month')),
+        waiting[`months|${d.id}`] ? 'Your assistant is pricing the months…' : unpriced.length === 1 ? `Ask your assistant to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask your assistant to price the other ${unpriced.length} months` : 'Ask your assistant for a fare in every month')),
     !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
@@ -941,8 +944,8 @@ function askMonths(d, list) {
   const names = connectorsPicked(N.d).map((id) => siteById(id)?.name).filter(Boolean);
   const tos = (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 4 : 3);
   ask(`months|${d.id}`, [
-    `For my new trip in Got a Plan: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}.`,
-    `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${travellers(N.d.adults, N.d.children)}, ${nightsRange()} nights, prices in EUR where the site lets me choose. With Kiwi.com, one search per month: departureDate the month's first day, departureDateTo its last day, sort price.`,
+    `For my new trip in Got a Plan: find the cheapest return flight in each of these months to ${d.name} (country "${d.id}"), ${list.map((mo) => `${MONTHS[mo.m]} ${mo.year}`).join(', ')}, with ${inClaude() ? `my flight-search connectors in Claude${names.length ? ` (${names.join(', ')})` : ''}` : 'whatever flight search you have'}.`,
+    `From ${N.homes.map((a) => a.code).slice(0, 2).join(' or ')} to ${tos.join(', ')}, ${travellers(N.d.adults, N.d.children)}, ${nightsRange()} nights, prices in EUR where the site lets me choose.${inClaude() ? ' With Kiwi.com, one search per month: departureDate the month\'s first day, departureDateTo its last day, sort price.' : ''}`,
     `Keep it to one or two searches per month. Save the cheapest fare of each month with save_flight_deals (country "${d.id}"). Then say in one line which month is cheapest. This is one search now, not something to repeat or watch.`,
   ].join(' '), { own: false, answer: false, poll: refresh, every: 8000, tries: 30, done: () => list.every((mo) => N.monthly[d.id]?.[mo.ym]) });
 }

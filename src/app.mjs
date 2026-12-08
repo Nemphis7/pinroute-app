@@ -1141,7 +1141,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       area: z.string().max(60).describe('The part of the country, e.g. "Sulawesi"; empty to clear the focus'),
       airports: z.array(IATA).max(8).describe('Every airport in that area with scheduled passenger flights, busiest first, small ones too: low-cost airlines often fly cheapest to them (Sicily: CTA, PMO, TPS, CIY). Fares are searched to all of these'),
     })).max(8).optional().describe('A part of a country to travel in, with all of its airports'),
-    flight_sites: z.array(z.enum(SITE_IDS)).max(SITE_IDS.length).optional().describe(`Where the Flights step looks for fares, as the traveller picked them on the planner: "pinroute" is Got a Plan's own airline search; ${CONNECTOR_IDS.join(', ')} are flight-search connectors the traveller can have in Claude. Empty for Got a Plan's own search only`),
+    flight_sites: z.array(z.enum(SITE_IDS)).max(SITE_IDS.length).optional().describe(`Where the Flights step looks for fares, as the traveller picked them on the planner: "pinroute" is Got a Plan's own airline search; ${CONNECTOR_IDS.join(', ')} are flight-search sites the traveller can pick on the planner. Empty for Got a Plan's own search only`),
   };
   registerAppTool(server, 'plan_new_trip', {
     title: 'Plan a trip (where and when to go)',
@@ -1553,13 +1553,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   const siteIn = z.object({
     site: z.enum(CONNECTOR_IDS).describe('The flight-search site: ' + CONNECTOR_IDS.map((id) => `${id} (${siteById(id).name})`).join(', ')),
-    status: z.enum(['searched', 'no_fares', 'not_connected', 'failed']).describe('searched: fares found and saved; no_fares: searched, nothing found; not_connected: the traveller has no such connector in Claude; failed: the search went wrong'),
+    status: z.enum(['searched', 'no_fares', 'not_connected', 'failed']).describe('searched: fares found and saved; no_fares: searched, nothing found; not_connected: the traveller has not connected that site; failed: the search went wrong'),
     note: z.string().max(200).optional().describe('One short line, e.g. what failed or how many searches ran'),
   });
 
   server.registerTool('save_flight_deals', {
     title: 'Save flight deals',
-    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected in Claude, so the planner can say so; a site that failed is left out of the results.',
+    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected, so the planner can say so; a site that failed is left out of the results.',
     inputSchema: { country: z.string().min(2).max(60).describe('The country the fares fly to, by name'), deals: z.array(dealIn).max(40).optional().describe('Return fares to save to the draft'), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional().describe('How the search on each flight site the traveller picked went') },
     annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
@@ -1589,7 +1589,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       return { ...cur, deals: all, siteStatus };
     }, freshDraft);
     const saved = (next.deals[d.id] || []).filter((x) => x.at === now);
-    const siteLines = sites.map((x) => `${siteById(x.site).name}: ${{ searched: 'searched', no_fares: 'no fares found', not_connected: 'not connected in Claude, the planner shows how to connect it', failed: 'the search failed, so the planner leaves it out of the results and says so in one line' }[x.status]}${x.note ? ` (${x.note})` : ''}.`);
+    const siteLines = sites.map((x) => `${siteById(x.site).name}: ${{ searched: 'searched', no_fares: 'no fares found', not_connected: 'not connected, the planner says so', failed: 'the search failed, so the planner leaves it out of the results and says so in one line' }[x.status]}${x.note ? ` (${x.note})` : ''}.`);
     const outside = saved.filter((x) => !dealFits(x, next));
     const lines = [saved.length ? `Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Got a Plan draft.` : `No fares saved for ${d.name}.`,
       ...saved.slice(0, 5).map(dealLine),
@@ -2179,7 +2179,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const ANSWER_KEY = z.string().min(3).max(160).regex(/^[\w|:.,@>+\- ]+$/u, 'The key as the planner gave it');
   server.registerTool('show_answer', {
     title: 'Show an answer in the planner',
-    description: 'Shows Claude\'s answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use in its closing note, [Got a Plan planner · answer key "K"]: pass K exactly as written inside the quotes, not when the note has no key; do not open another planner, and say one short line in the chat. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
+    description: 'Shows your answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use in its closing note, [Got a Plan planner · answer key "K"]: pass K exactly as written inside the quotes, not when the note has no key; do not open another planner, and say one short line in the chat. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
     inputSchema: {
       key: ANSWER_KEY.describe('The key in quotes in the planner\'s closing note, exactly as written'),
       answer: z.string().min(1).max(6000).describe('The answer as plain text, for the traveller to read in the planner'),
@@ -2207,7 +2207,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
   if (account) server.registerTool('save_to_account', {
     title: 'Save my trips to an account',
-    description: `Saves what the traveller planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any Claude; the same steps sign in to an account they already have. Without code, it sends a six-digit code to the email address (from Got a Plan's sign-in service, WorkOS); with the code from that email, everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Got a Plan does not keep the email address.`,
+    description: `Saves what the traveller planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any AI app it is connected to; the same steps sign in to an account they already have. Without code, it sends a six-digit code to the email address (from Got a Plan's sign-in service, WorkOS); with the code from that email, everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Got a Plan does not keep the email address.`,
     inputSchema: {
       email: z.string().trim().toLowerCase().max(254).regex(EMAIL, 'An email address, such as ana@example.com').describe('The traveller\'s email address'),
       code: z.string().trim().regex(/^\d{6}$/, 'The six digits from the email').optional().describe('The six-digit code from the email, once it arrived'),
@@ -2229,7 +2229,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const moved = store.linkIdentity(who.id, id);
       account.identity = { ...who, account: id };
       const n = store.countTrips(id);
-      return { content: [text(`Saved to the Got a Plan account for ${email}${moved.trips ? `: ${moved.trips} trip${moved.trips === 1 ? '' : 's'} moved in` : ''}. The account has ${n} trip${n === 1 ? '' : 's'}, kept for good and there in Got a Plan from any Claude.`)], structuredContent: { saved: true, moved: moved.trips, trips: n } };
+      return { content: [text(`Saved to the Got a Plan account for ${email}${moved.trips ? `: ${moved.trips} trip${moved.trips === 1 ? '' : 's'} moved in` : ''}. The account has ${n} trip${n === 1 ? '' : 's'}, kept for good and there in Got a Plan from any AI app it is connected to.`)], structuredContent: { saved: true, moved: moved.trips, trips: n } };
     } catch (e) {
       if (!e.user) console.error('Saving to an account failed:', e.message);
       return fail(e.message);

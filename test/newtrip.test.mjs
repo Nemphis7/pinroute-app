@@ -170,7 +170,7 @@ test('the sites the traveller picks to search, how each search went, and every s
   assert.ok(shown.slice(0, 12).every((x) => x.source === 'Kiwi.com'), 'the 12 cheapest come first');
   assert.ok(shown.slice(12).some((x) => x.source === 'eDreams'), 'and eDreams\'s best besides, though dearer');
   const kept = (await call('save_flight_deals', { country: 'Sri Lanka', sites: [{ site: 'expedia', status: 'not_connected' }] }));
-  assert.match(kept.content[0].text, /No fares saved for Sri Lanka\.\nExpedia: not connected in Claude, the planner shows how to connect it\./);
+  assert.match(kept.content[0].text, /No fares saved for Sri Lanka\.\nExpedia: not connected, the planner says so\./);
   const status = kept.structuredContent.sites;
   assert.deepEqual([status.kiwi.status, status.kiwi.note, status.edreams.status, status.expedia.status], ['searched', '8 searches', 'searched', 'not_connected']);
   assert.deepEqual((await call('plan_new_trip', {})).structuredContent.draft.siteStatus.expedia.status, 'not_connected');
