@@ -179,6 +179,8 @@ export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
 // whatever time the flights leave or land. The traveller counts so, and so does every screen and message.
 export const dealNights = (x) => diffDays(x.depart, x.return);
 export const dealFits = (x, draft) => dealNights(x) >= draft.minNights && dealNights(x) <= draft.maxNights;
+// Most of the trip's nights fall in the month the flight leaves: a fare out on the 31st is really next month's trip
+export const mostlyInMonth = (x) => [x.depart, x.return].every((s) => isDate(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))) && diffDays(x.depart, `${addDays(`${x.depart.slice(0, 7)}-28`, 7).slice(0, 7)}-01`) * 2 >= dealNights(x);
 export const dealRatio = (x) => (x.km && toEur(dealPP(x), x.currency) != null ? toEur(dealPP(x), x.currency) / typicalFare(x.km) : null);
 // The fares for a window, cheapest first; fares outside the trip length go last
 export function dealsFor(list, draft) {

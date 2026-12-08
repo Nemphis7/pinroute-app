@@ -3,6 +3,7 @@
 // the cheapest fare found in each month (for the Best time step) without searching anything.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mostlyInMonth } from '../src/discover.mjs';
 import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
 import { movedKeys, withoutLeg } from '../src/trips.mjs';
 import { movedNote } from '../src/app.mjs';
@@ -76,4 +77,35 @@ test('the draft carries the cheapest fare of every month, off season too, the tr
   assert.equal(months[m(1)].price, 1900, 'a fare for the trip length wins over a cheaper short one');
   assert.equal(months[m(8)].price, 1200);
   assert.ok(r);
+});
+
+test('a month is priced by a trip spent in it, not by a cheaper one that only leaves on its last day', async () => {
+  await call('plan_new_trip', { country: 'Thailand', min_nights: 13, max_nights: 16, home_airports: ['FRA'], adults: 2, step: 'season', way: 'where', reset: true });
+  const f = (depart, nights, price) => ({ from: 'FRA', to: 'BKK', depart, return: addDays(depart, nights), price, currency: 'EUR', adults: 2, airline: 'Thai Airways', stops: 0, source: 'Kiwi.com' });
+  const first = (n) => { const d = new Date(`${START.slice(0, 7)}-01T00:00:00Z`); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
+  const lastOf = (n) => addDays(first(n + 1), -1);
+  await call('save_flight_deals', { country: 'Thailand', deals: [
+    f(lastOf(2), 14, 900),                 // leaves on the month's last day: thirteen of its fourteen nights are next month
+    f(addDays(first(2), 9), 14, 1200),     // a trip in the month itself
+    f(lastOf(3), 14, 800),                 // the only fare leaving in this month: still shown, better than no price
+    f(addDays(first(4), 9), 14, 1500),
+    f(addDays(first(4), 24), 5, 300),      // in the month but not the trip length: the length still counts first
+    f(lastOf(6), 14, 1300),                // the trip length, but leaving on the last day
+    f(addDays(first(6), 4), 5, 200),       // in the month, but not the trip length
+    f(addDays(first(5), 21), 14, 1000),    // half its nights or more in the month counts as that month's trip
+    f(addDays(first(5), 4), 14, 1100),
+  ] });
+  const months = (await call('plan_new_trip', {})).structuredContent.monthly[findDest('Thailand').id];
+  assert.equal(months[first(2).slice(0, 7)].price, 1200, 'the trip in the month, though the last-day fare is cheaper');
+  assert.equal(months[first(3).slice(0, 7)].price, 800, 'a last-day fare prices the month when nothing else leaves in it');
+  assert.equal(months[first(4).slice(0, 7)].price, 1500, 'the trip length comes before the month');
+  assert.equal(months[first(6).slice(0, 7)].price, 1300, 'the trip length outranks being in the month');
+  assert.equal(months[first(5).slice(0, 7)].price, 1000, 'leaving late in the month is fine while half the nights are in it');
+});
+
+test('a fare with a date that is no date never breaks the month prices', () => {
+  for (const depart of ['garbage', '31.05.2027', '2027-13-01', '', undefined]) assert.equal(mostlyInMonth({ depart, return: '2027-06-14' }), false);
+  assert.equal(mostlyInMonth({ depart: '2027-05-20' }), false);
+  assert.equal(mostlyInMonth({ depart: '2027-12-25', return: '2028-01-08' }), true, 'over the new year: seven of fourteen nights');
+  assert.equal(mostlyInMonth({ depart: '2027-05-31', return: '2027-06-14' }), false);
 });
