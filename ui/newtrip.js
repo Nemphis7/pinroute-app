@@ -565,10 +565,10 @@ function results(rows, scanning) {
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
-    priceCalendar({ fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
+    priceCalendar({ where: viaAssistant() ? 'with your assistant' : 'on every site', fares: calFares, sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
       onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
-      : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? 'The fares appear here as each site answers.' : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? ': search them on every site above' : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : 'No fares yet. Find flights searches every site you picked at once.' }),
+      : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? (viaAssistant() ? 'The fares appear here as your assistant saves them.' : 'The fares appear here as each site answers.') : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? (viaAssistant() ? ': search them with the button under the calendar' : ': search them on every site above') : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : viaAssistant() ? 'No fares yet. Ask your assistant for fares above.' : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),
       h('div', { class: 'fare-cards' }, rest.slice(0, 24).map(({ x, r }) => fareCard(r.d, x, { cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))) : null,
     !only && empty.length && list.length ? h('p', { class: 'small', text: `No fares yet for ${listOf(empty)}.` }) : null,
@@ -738,9 +738,9 @@ function askSites(ids, exact = null) {
   const wanted = connectorsPicked(N.d);
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
-  const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}`).join()).join('|'), had = fares();
+  const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
   ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
-    own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 60 : 150,
+    own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
     // outside Claude no site reports: the search is done once new fares are in
     done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
   });

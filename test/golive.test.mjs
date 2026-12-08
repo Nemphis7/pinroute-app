@@ -45,7 +45,7 @@ test('hidden: Claude gets no Amadeus fare tools, the planner is told, and the pa
   const sc = (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent;
   assert.equal(sc.flights.own, false);
   const help = await (await fetch(`${off.base}/help`)).text();
-  assert.match(help, /flight-search sites you have connected to your assistant/);
+  assert.match(help, /your assistant's own flight search[^<]*In Claude you can tap the flight-search sites you have connected there/);
   assert.doesNotMatch(help, /<code>search_flights<\/code>/);
   const home = await (await fetch(`${off.base}/status`)).text();
   assert.match(home, /own fare search hidden/);

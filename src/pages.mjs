@@ -98,7 +98,7 @@ ${body}
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
 const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} an airline-fare service, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Your assistant can also search with other flight tools you have connected, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
-const SITES_FLIGHTS = '<p>Flight prices come from the flight-search sites you have connected to your assistant, such as Kiwi.com, Expedia, eDreams and lastminute.com: on the Flights step, tap the sites to search, your assistant searches them for your dates and airports, and the planner shows each site\'s best fare side by side. It can also search them for one leg of a trip and save the flight you pick. If your assistant has no flight-search site connected, ask it to search for you, or use Trip.com. Booking always happens on the airline\'s or booking site.</p>';
+const SITES_FLIGHTS = '<p>Flight prices come from your assistant\'s own flight search: on the Flights step you ask for fares, your assistant searches for your dates and airports, and the planner shows the fares it saves, cheapest first. It can also search for one leg of a trip and save the flight you pick. In Claude you can tap the flight-search sites you have connected there, and the planner shows each site\'s best fare side by side. If your assistant has no flight search, the Flights step opens a Trip.com search for your dates, or plans the trip without flights. Booking always happens on the airline\'s or booking site.</p>';
 
 // The sites whose links carry Got a Plan's partner ID, for the disclosures on /privacy and /terms
 function partners(env) {
@@ -191,7 +191,7 @@ ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="
 <li><b>Your data:</b> Got a Plan stores what you plan (trips, your new-trip draft and picks) under a random id, with no name or email. Ask Claude to <i>delete my Got a Plan data</i> at any time. See the <a href="${esc(base)}/privacy">privacy policy</a>.</li>
 </ul>
 <h2>Other assistants</h2>
-<p>Got a Plan is built for and tested in Claude. Assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
 <p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute: three short steps${anonOf(env) ? ', free, no sign-up' : ''}.` });
 }
 
@@ -226,7 +226,7 @@ export function aiPlannerPage(env = process.env) {
 <h3>Does it book anything?</h3>
 <p>No. Got a Plan never books or takes payment. It links to the airline's or booking site, where you book yourself.${partners(env).length ? ' Some of those links carry Got a Plan\'s partner ID and are marked as such; the price you pay is the same.' : ''}</p>
 <h3>Which AI assistants does it work with?</h3>
-<p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
+<p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps, and tested in ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
 <h3>Which countries does it cover?</h3>
 <p>Plans cover ${COUNTRY_COUNT} countries, with must-see places, the best months to go and the usual ways between stops.</p>
 <h3>What does it keep about me?</h3>
