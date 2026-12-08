@@ -470,9 +470,11 @@ function flightsStep() {
     c ? head(`Best time and flights for ${d.focus?.[c.id]?.area || c.name}`, `Pick the month, then the flights: return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}.`)
       : head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. Every site you pick is searched at once and the fares land in one list.`),
     c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
+    // Once fares are in, the best deal is what the traveller came for: it leads, above the search card, so it is in view
+    // at laptop height instead of under the step's footer
+    top ? bestBanner(top) : null,
     searchCard(rows, scanning),
     flightWays(rows) || noFlightLine(rows),
-    top ? bestBanner(top) : null,
     rows.length ? results(rows, scanning)
       : h('div', { class: 'empty' }, h('p', { text: 'No countries to compare yet.' }), h('button', { onclick: () => goStep(d.way === 'where' ? 'country' : 'where') }, 'Choose countries')),
     ownLine(),

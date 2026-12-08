@@ -35,6 +35,8 @@ before(async () => {
   });
   client = await connect(srv.url);
   await client.callTool({ name: 'create_trip', arguments: { name: 'Island hop', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Koh Lanta', nights: 3 }, { place: 'Ao Nang', nights: 2 }] } });
+  // A second, later trip: with one trip alone the planner opens that trip instead of the start screen (test/flexible.test.mjs)
+  await client.callTool({ name: 'create_trip', arguments: { name: 'Later on', start: addDays(START, 200), adults: 2, stops: [{ place: 'Krabi', nights: 2 }] } });
   browser = await chromium.launch();
   page = await openHost('open_planner', {});
 });
@@ -519,7 +521,13 @@ test('first use: a fresh account sees the welcome and how it works, and it goes 
   const open = async () => {
     const p = await openHost('open_planner', {});
     const f = p.frameLocator('#planner');
-    if (!(await f.locator('.home').count())) { await f.getByRole('button', { name: 'Open Got a Plan' }).click(); await f.locator('.home').waitFor(); }
+    // With its one trip the planner opens on that trip: the start screen is under Home
+    if (!(await f.locator('.home').count())) {
+      await f.getByRole('button', { name: /^Open (Got a Plan|planner)$/ }).click();
+      await f.locator('#app[data-layout="app"]').waitFor();
+      if (!(await f.locator('.home').count())) await f.getByRole('navigation', { name: 'Got a Plan' }).getByRole('button', { name: 'Home', exact: true }).click();
+      await f.locator('.home').waitFor();
+    }
     return { p, f };
   };
   let { p, f } = await open();

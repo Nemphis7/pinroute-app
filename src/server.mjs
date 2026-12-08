@@ -7,7 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { pathToFileURL } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
 import { hasCuratedPhoto } from './geo.mjs';
-import { statsPage, countHealth, count, realTap, notePartnerLinks } from './stats.mjs';
+import { statsPage, countHealth, count, realTap, notePartnerLinks, noteReturn } from './stats.mjs';
 import { readFileSync } from 'node:fs';
 import { buildServer, VERSION } from './app.mjs';
 import { photosFor } from './photos.mjs';
@@ -102,6 +102,7 @@ export function createApp(env = process.env) {
           const found = anon ? identityFor(token) : null;
           if (!found) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
           identity = found.identity;
+          if (Date.now() - Date.parse(identity.seen) >= 3600_000) noteReturn(identity);   // before touchIdentity moves "seen"; at most once an hour
           touchIdentity(identity);
           owner = ownerOf(identity);
         } else if (token) {

@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
 import * as store from '../src/store.mjs';
-import { realTap, biggestLoss, countOnce, notePartnerLinks, healthRows, statsPage, STEPS } from '../src/stats.mjs';
+import { realTap, biggestLoss, countOnce, noteReturn, notePartnerLinks, healthRows, statsPage, STEPS } from '../src/stats.mjs';
 import { privacyPage, addToClaudeUrl, startChatUrl, START_PROMPT, welcomePage, addPage } from '../src/pages.mjs';
 import { partnerLinks, _forget } from '../src/providers/travelpayouts.mjs';
 
@@ -251,4 +251,21 @@ test('the Health line for place photos', async () => {
   for (let i = 0; i < 30; i++) notePhoto('busy', 'stop');
   assert.match(row(), /^\u26A0 look at this: /);
   assert.doesNotMatch(statsPage(), /x_ph_/);
+});
+
+test('a connection that comes back in a later week is counted once as came back', () => {
+  const who = store.getIdentity(store.makeIdentity().id), b = now().came_back || 0;
+  noteReturn(who);
+  assert.equal(now().came_back || 0, b, 'same week: nothing counted');
+  noteReturn(null); noteReturn({ id: who.id });
+  assert.equal(now().came_back || 0, b, 'no created date: nothing counted');
+  const later = Date.parse(who.created) + 8 * 864e5;
+  noteReturn(who, later);
+  assert.equal(now().came_back || 0, b + 1);
+  noteReturn(who, later + 864e5);
+  assert.equal(now().came_back || 0, b + 1, 'only once per connection');
+});
+
+test('the stats page shows the came-back row', () => {
+  assert.match(statsPage(4, { env: { ...process.env } }), /<td>Came back in a later week<\/td>/);
 });

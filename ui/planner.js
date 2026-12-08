@@ -836,10 +836,26 @@ function stopDetail(x) {
     heroCredit,
     nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `animation-delay:${i * 40}ms` }))) : null,
     where ? h('p', { class: 'small where', text: where }) : null,
+    lostNight(x),
     hotelBlock(x),
     esimBlock(x),
     ...(loadTourLinks(x), picksSection(x)),
   ];
+}
+
+// The chosen flight out lands a day after the trip's first day: the first stop's first night is spent in the air. One
+// short line on that stop, and one tap that starts the stop on the landing day with that night fewer, so every later
+// date stays. Only the line when the stop would be left without a night, the hotel there is marked booked, or the trip's
+// days come from a return fare. Anything else (keep the nights, move the whole trip) is said in the chat or set with the stepper.
+function lostNight(x) {
+  const out = x.index === 0 ? V.legs.find((l) => l.kind === 'out') : null;
+  if (!out?.lands || !x.nights || out.lands <= x.arrive) return null;
+  const n = days(x.arrive, out.lands), left = x.nights - n;
+  const can = left >= 1 && !V.trip.ticket && !V.trip.undated && !stayOf(x)?.chosen?.booked;
+  const go = () => save('update_trip', { trip_id: V.trip.id, start: out.lands, stops: V.stops.map((st) => ({ place: st.place, nights: st.index === 0 ? left : st.nights, ...(st.iata && { airport: st.iata }), ...(st.lat != null && st.lon != null && { lat: st.lat, lon: st.lon }), ...(st.island && { island: true }) })) },
+    `the traveller's flight out lands on ${longDay(out.lands)}, so they moved the start of ${x.place} to that day (${nightsTxt(left)} there now); every later date stayed.`);
+  return h('p', { class: 'note lost-night' }, h('span', { text: `Your flight lands on ${day(out.lands)}, so the night of ${day(x.arrive)} is lost.` }),
+    can ? h('button', { class: 'link', disabled: ui.busy, onclick: go }, `Start on ${day(out.lands)}`) : null);
 }
 
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
@@ -1620,6 +1636,14 @@ async function tripMadeFrom(r) {
     return t.structuredContent?.trip ? t : r;
   } catch { return r; }
 }
+// "Open my trip" with one trip and no new one being set up: the server names it (sole), and the planner opens on that
+// trip instead of a start screen listing it alone. Only for the screen the assistant opened: Home in the top row still
+// shows the start screen.
+async function soleTripFrom(r) {
+  const sc = r.structuredContent || {};
+  if (sc.screen !== 'home' || !sc.sole) return r;
+  try { const t = await call('open_planner', { trip_id: sc.sole }); return t.structuredContent?.trip ? t : r; } catch { return r; }
+}
 // The first screen shown is counted, anonymously and once per connection (the server keeps to once): only the word
 // "planner" goes there, and a failed count is never seen
 let shownNoted = false;
@@ -1631,7 +1655,7 @@ function noteShown() {
 app.ontoolresult = async (r) => {
   noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(textOf(r)); return; }
-  showError(''); showResult(await tripMadeFrom(r));
+  showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A host that names no theme follows the device: light by day, dark at dusk
