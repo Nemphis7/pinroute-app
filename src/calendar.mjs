@@ -135,7 +135,7 @@ export function tripEvents(trip, picks = {}) {
   for (const l of legs(trip)) {
     const chosen = choices[l.key] || null, mark = marks[l.key] || {};
     // The flight out leaves on the fare's departure day; the trip itself starts the day it lands
-    const day = l.kind === 'out' && trip.ticket?.depart ? trip.ticket.depart : l.date;
+    const day = l.kind === 'out' && trip.ticket?.depart ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : l.date;
     const t = timesIn(chosen?.summary) || timesIn(mark.note);
     let start = day, fin = null;
     if (t) {

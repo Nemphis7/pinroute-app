@@ -19,7 +19,10 @@ async function openHost(full) {
   await page.evaluate(([u, o]) => window.startHost(u, {}, 'light', o), [srv.url, { inline: [760, 420], full }]);
   const f = page.frameLocator('#planner');
   await f.locator('#app[data-screen]').waitFor();
-  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  // The only trip opens directly; these tests start from the start screen, one tap away under Home
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"][data-screen="trip"]').waitFor();
+  await f.getByRole('button', { name: 'Home', exact: true }).first().click();
   await f.locator('#app[data-layout="app"] .home').waitFor();
   return { page, f };
 }

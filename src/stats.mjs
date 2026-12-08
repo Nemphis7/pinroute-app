@@ -22,12 +22,13 @@ export const STEPS = {
   first_fares: 'Saw flight fares',
   first_trip: 'Started a first trip',
   first_link: 'Opened a first booking link',
+  came_back: 'Came back in a later week',
   way_tripcom: 'Flights: chose Trip.com',
   way_later: 'Flights: chose plan now, flights later',
   way_connect: 'Flights: chose connect a flight site',
 };
 // The steps counted once per connection (and the taps that began with them): their first week is where the people block starts
-const ONCE = ['add_tap', 'start_tap', 'planner_first', 'first_fares', 'first_trip', 'first_link'];
+const ONCE = ['add_tap', 'start_tap', 'planner_first', 'first_fares', 'first_trip', 'first_link', 'came_back'];
 export const ORIGINAL = ['connected', 'trip_started', 'fares_shown', 'route_chosen', 'hotel_link', 'tour_link', 'flight_link', 'ground_link', 'esim_link'];
 export const GOALS = { 30: 50, 60: 250, 90: 600 };   // people connected by day 30, 60 and 90 (business plan)
 
@@ -47,6 +48,15 @@ export function count(step) {
 export function countOnce(identity, step) {
   if (!identity?.id || !STEPS[step]) return;
   try { if (store.markFirst(identity.id, step)) count(step); } catch (e) { console.error('Counter failed:', e.message); }
+}
+
+// A connection used again in a later calendar week than the one it was made in counts once as "came back". The caller
+// only asks about connections not seen for an hour, so this reads the database at most once an hour per connection.
+export function noteReturn(identity, now = Date.now()) {
+  try {
+    const made = Date.parse(identity?.created);
+    if (Number.isFinite(made) && weekOf(now) > weekOf(made)) countOnce(identity, 'came_back');
+  } catch (e) { console.error('Counter failed:', e.message); }
 }
 
 // Whether a request to a tap address is a real person's tap and not a link checker, preview or crawler.
@@ -190,7 +200,7 @@ export function statsPage(weeks = 12, { env = process.env, now = Date.now() } = 
   const steps = ORIGINAL;
   const head = `<tr><th>Week of</th>${steps.map((k) => `<th>${esc(STEPS[k])}</th>`).join('')}</tr>`;
   const body = rows.map((r) => `<tr><td>${esc(r.week)}</td>${steps.map((k) => `<td>${r.counts[k] || 0}</td>`).join('')}</tr>`).join('');
-  const people = ['add_tap', 'connected', 'planner_first', 'first_fares', 'first_trip', 'first_link'];
+  const people = ['add_tap', 'connected', 'planner_first', 'first_fares', 'first_trip', 'first_link', 'came_back'];
   const since = store.funnelFirstWeek(ONCE), ppl = since ? store.funnelTotals(since) : {};
   const pct = (k) => (k === 'add_tap' || k === 'connected' || !ppl.connected ? '' : `${Math.round(((ppl[k] || 0) / ppl.connected) * 100)}%`);
   const peopleRows = people.map((k) => `<tr><td>${esc(STEPS[k])}</td><td>${ppl[k] || 0}</td><td>${week[k] || 0}</td><td>${pct(k)}</td></tr>`).join('');
@@ -201,7 +211,7 @@ export function statsPage(weeks = 12, { env = process.env, now = Date.now() } = 
 <dl class="h">${healthRows(env, now).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
 <p class="m">Read when this page is opened. It cannot tell you about an outage while nobody is looking.</p>
 <h2>People, each counted once</h2>
-<p class="m">${since ? `Counted since the week of ${esc(since)}, when these counts began.` : 'These counts begin with the first one.'} A person is a connection: someone who connects from two devices counts twice.</p>
+<p class="m">${since ? `Counted since the week of ${esc(since)}, when these counts began.` : 'These counts begin with the first one.'} A person is a connection: someone who connects from two devices counts twice. Came back: used again in a later calendar week than the one it connected in.</p>
 <table><tr><th>Step</th><th>Since then</th><th>This week</th><th>of connected</th></tr>${peopleRows}</table>
 <p>${esc(biggestLoss(ppl))}</p>
 <p class="m">Tapped Start your first trip: ${total.start_tap || 0}<br>Flights ways chosen: Trip.com ${total.way_tripcom || 0} · plan now, flights later ${total.way_later || 0} · connect a flight site ${total.way_connect || 0}</p>

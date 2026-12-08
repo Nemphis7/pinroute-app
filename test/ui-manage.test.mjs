@@ -83,6 +83,8 @@ test('a new-trip card that comes back after its draft became a trip opens the tr
 
 test('a trip can be deleted from the start screen, after a question', { skip }, async () => {
   const { page, f } = await open('open_planner', {});
+  // The only trip opens directly: the start screen is one tap away under Home
+  await f.getByRole('button', { name: 'Home', exact: true }).first().click();
   await f.getByRole('button', { name: 'Delete Thailand with Ella' }).click();
   const dlg = f.getByRole('dialog', { name: 'Delete "Thailand with Ella"?' });
   await dlg.getByRole('button', { name: 'Keep' }).click();
