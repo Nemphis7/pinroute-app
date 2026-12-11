@@ -1,6 +1,6 @@
 // "Save to an account" in the planner, in the stand-in host, connected the way Claude connects with planning before
-// signing up on: the start screen and the trip offer it, the sheet sends the code and saves once six digits are in,
-// and the offer goes. Skipped where Playwright is missing.
+// signing up on: the start screen and the trip offer it, the sheet opens Got a Plan's own sign-in page (no email or
+// code is typed in the planner), and once the traveller has saved there the sheet says so and the offer goes. Skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -63,23 +63,33 @@ async function open(token, tool, args, viewport = { width: 1200, height: 1000 })
   return { page, f };
 }
 
-test('the start screen offers to keep the trips, and saving takes a code', { skip }, async () => {
+// What the traveller does on the sign-in page the planner opened: email, then the emailed code
+async function signIn(page, email = 'ben@example.com') {
+  await page.waitForFunction(() => window.__links.some((u) => /\/save\/prs_/.test(u)));
+  const link = await page.evaluate(() => window.__links.filter((u) => /\/save\/prs_/.test(u)).at(-1));
+  assert.ok(link.startsWith(`${PUBLIC}/save/`), 'the page is on Got a Plan\'s own address');
+  const at = srv.base + new URL(link).pathname;
+  const post = (o) => fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
+  assert.equal((await post({ email })).status, 200);
+  assert.equal(sent.at(-1).email, email);
+  assert.equal((await post({ email, code: '424242' })).status, 200);
+}
+
+test('the start screen offers to keep the trips, and saving happens on the sign-in page, not in the planner', { skip }, async () => {
   const token = await anonToken(srv.base);
   const { page, f } = await open(token, 'open_planner', {});
   const row = f.locator('.keep');
   assert.match(await row.textContent(), /plans you don't use for 60 days are deleted/);
   await row.getByRole('button', { name: 'Save to an account' }).click();
   const dlg = f.getByRole('dialog', { name: 'Save to an account' });
-  await dlg.locator('#acc-email').fill('nope');
-  await dlg.getByRole('button', { name: 'Send code' }).click();
-  await dlg.getByText(/Enter your email address/).waitFor();
-  await dlg.locator('#acc-email').fill('Ben@Example.com');
-  await dlg.locator('#acc-email').press('Enter');
-  await dlg.getByText('ben@example.com').waitFor();
-  assert.equal(sent.at(-1).email, 'ben@example.com');
-  await dlg.locator('#acc-code').fill('111111');
-  await dlg.getByText(/doesn't match/).waitFor();
-  await dlg.locator('#acc-code').fill('424242');          // six digits save by themselves
+  assert.equal(await dlg.locator('input, textarea').count(), 0, 'nothing to type: no email and no code in the planner');
+  await dlg.getByRole('button', { name: 'Continue in your browser' }).click();
+  await dlg.getByText(/Finish on the pinroute\.test page/).waitFor();
+  assert.equal(await dlg.locator('input, textarea').count(), 0);
+  await dlg.getByRole('button', { name: 'I\'ve saved it' }).click();
+  await dlg.getByText(/Not saved yet/).waitFor();
+  await signIn(page);
+  await dlg.getByRole('button', { name: 'I\'ve saved it' }).click();
   await dlg.getByText('Saved to your account').waitFor();
   await dlg.getByRole('button', { name: 'Done' }).click();
   await dlg.waitFor({ state: 'detached' });
@@ -87,11 +97,17 @@ test('the start screen offers to keep the trips, and saving takes a code', { ski
   await page.close();
 });
 
-test('the keyboard resizing the frame leaves the email field alone, so the keyboard stays up', { skip }, async () => {
+test('the keyboard resizing the frame leaves a field being typed in alone, so the keyboard stays up', { skip }, async () => {
+  // The save sheet has no field any more (signing in happens on Got a Plan's own page), so this watches a field in
+  // another sheet: the trip's name
   const token = await anonToken(srv.base);
-  const { page, f } = await open(token, 'open_planner', {});
-  await f.locator('.keep').getByRole('button', { name: 'Save to an account' }).click();
-  const email = f.getByRole('dialog', { name: 'Save to an account' }).locator('#acc-email');
+  const c = await connect(srv.url, token);
+  const trip = (await c.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
+  await c.close();
+  const { page, f } = await open(token, 'open_planner', { trip_id: trip.id });
+  await f.getByRole('button', { name: 'Trip', exact: true }).click();
+  await f.getByRole('menuitem', { name: 'Rename and details…' }).click();
+  const email = f.getByRole('dialog', { name: 'Rename and details' }).locator('#ed-name');
   await email.focus();
   await email.evaluate((el) => { el.dataset.same = 'yes'; });
   // The keyboard slides in and out: the frame gets shorter and taller again, as often as it likes
@@ -121,9 +137,10 @@ test('a trip has Save this route in its header until it is saved', { skip }, asy
   const { page, f } = await open(token, 'open_planner', { trip_id: trip.id });
   await f.getByRole('button', { name: 'Save this route' }).click();
   const dlg = f.getByRole('dialog', { name: 'Save this route' });
-  await dlg.locator('#acc-email').fill('ben@example.com');
-  await dlg.getByRole('button', { name: 'Send code' }).click();
-  await dlg.locator('#acc-code').fill('424242');
+  await dlg.getByRole('button', { name: 'Continue in your browser' }).click();
+  await signIn(page);
+  // No tap needed: the sheet looks by itself when the traveller is back in the chat
+  await page.evaluate(() => document.getElementById('planner').contentWindow.dispatchEvent(new Event('focus')));
   await dlg.getByText('Saved to your account').waitFor();
   await dlg.getByRole('button', { name: 'Done' }).click();
   await dlg.waitFor({ state: 'detached' });
