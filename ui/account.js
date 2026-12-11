@@ -11,7 +11,8 @@ const A = { step: 'start', url: '', busy: false, err: '', reopen: null, trips: n
 // Whether to offer saving: only where the server says the plans are not saved to an account yet
 export const unsaved = (account) => !!account && !account.saved;
 
-const keepLine = (account) => `Without an account, plans you don't use for ${account.keepDays} days are deleted.`;
+const span = (d) => (d % 365 ? `${d} days` : d === 365 ? 'a year' : `${d / 365} years`);   // how long unsaved plans are kept
+const keepLine = (account) => `Without an account, plans you don't use for ${span(account.keepDays)} are deleted.`;
 
 // A quiet row: what happens without an account, and the way to keep it. On the start screen, and at the top of a
 // trip's route on a phone, where the trip's header has no room for a button

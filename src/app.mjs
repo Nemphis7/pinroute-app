@@ -287,6 +287,8 @@ const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${ba
 
 // account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
 // person signed in with an account token from before
+export const keepSpan = (d) => (d % 365 ? `${d} days` : d === 365 ? 'a year' : `${d / 365} years`);   // how long unsaved plans are kept
+
 export function buildServer({ owner = store.LOCAL, env = process.env, account = null } = {}) {
   const server = new McpServer({ name: 'pinroute', title: 'Got a Plan Trip Planner', version: VERSION, icons: serverIcons(env) }, { instructions: instructions(env) });
   // Anonymous weekly counts of the journey's steps (stats.mjs): a tool that worked counts once, and nothing about who or what
@@ -426,7 +428,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const live = trips.filter((t) => t.state !== 'done'), begun = !!draft && (dr.step !== 'prompt' || dr.datesSet === true || !!dr.country || !!dr.compare?.length || !!(dr.wishes || '').trim() || draft.deals > 0), sole = trips.length === 1 && live.length === 1 && !begun ? store.getTrip(owner, live[0].id) : null;
     if (sole) lines.push(`With this one trip and no new trip being set up, the planner shows ${sole.name} directly (the start screen is one tap away under Home).${stillOpen(tripView(sole))}`);
     const acc = accountState();
-    if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${acc.keepDays} days are deleted. save_to_account gives the link to the page that keeps them.`);
+    if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${keepSpan(acc.keepDays)} are deleted. save_to_account gives the link to the page that keeps them.`);
     return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft, account: acc, site: publicUrl(env), ...(sole && { sole: sole.id }) } };
   }
 
@@ -2299,7 +2301,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // gives a link to Got a Plan's own sign-in page, where both are entered in the traveller's browser (src/oauth.mjs)
   if (account) server.registerTool('save_to_account', {
     title: 'Save my trips to an account',
-    description: `Gives the link to Got a Plan's own sign-in page, where the traveller saves what they planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any AI app it is connected to; the same page signs in to an account they already have. It takes no input: the traveller opens the link in their browser and signs in there with their email, never in the chat, so do not ask for an email address or a sign-in code. Everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${account.keepDays} days are deleted. Got a Plan does not keep the email address.`,
+    description: `Gives the link to Got a Plan's own sign-in page, where the traveller saves what they planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any AI app it is connected to; the same page signs in to an account they already have. It takes no input: the traveller opens the link in their browser and signs in there with their email, never in the chat, so do not ask for an email address or a sign-in code. Everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${keepSpan(account.keepDays)} are deleted. Got a Plan does not keep the email address.`,
     inputSchema: {},
     annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async () => {

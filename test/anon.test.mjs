@@ -42,6 +42,7 @@ before(async () => {
         return send(201, { object: 'magic_auth', email: b.email, user_id: users.get(b.email), code });
       }
       if (req.url === '/user_management/authenticate') {
+        if (b.grant_type === 'authorization_code') return b.client_id === 'client_test' && b.client_secret === 'sk_test_key' && b.code === 'google-ok' ? send(200, { user: { id: 'user_gina', email: 'gina@example.com' } }) : send(400, { message: 'Invalid code' });
         const ok = b.client_id === 'client_test' && b.client_secret === 'sk_test_key' && b.grant_type === 'urn:workos:oauth:grant-type:magic-auth:code' && sent.some((x) => x.email === b.email && x.code === b.code);
         return ok ? send(200, { user: { id: users.get(b.email), email: b.email } }) : send(400, { code: 'invalid_one_time_code', message: 'Invalid code' });
       }
@@ -49,7 +50,7 @@ before(async () => {
     });
   });
   await new Promise((r) => workos.listen(0, '127.0.0.1', r));
-  srv = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}` });
+  srv = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}`, SIGNIN_GOOGLE: 'on', ANONYMOUS_PER_ADDRESS_HOUR: '50' });
 });
 after(() => { srv?.server.close(); idp?.close(); workos?.close(); });
 
@@ -160,7 +161,7 @@ test('each connection plans on its own, and nothing is shared between them', asy
   assert.equal((await trips(a)).length, 1);
   assert.equal((await trips(b)).length, 0);
   const home = (await a.callTool({ name: 'open_planner', arguments: {} })).structuredContent;
-  assert.deepEqual(home.account, { saved: false, keepDays: 60 });
+  assert.deepEqual(home.account, { saved: false, keepDays: 365 });
   await a.close(); await b.close();
 });
 
@@ -279,6 +280,46 @@ test('a sign-in link ends after 15 minutes, and each ask gives a new one', async
   const real = Date.now;
   Date.now = () => real() + 16 * 60_000;
   try { assert.equal((await fetch(page)).status, 410); } finally { Date.now = real; }
+  await c.close();
+});
+
+test('Continue with Google on the save page: WorkOS and Google, back with the account, tied to this browser', async () => {
+  const t = await connectAnon(await register());
+  const c = await connect(srv.url, t.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Gina plans' } });
+  const url = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url;
+  const token = url.split('/').pop(), page = `${srv.base}/save/${token}`;
+  assert.match(await (await fetch(page)).text(), new RegExp(`href="/save/${token}/google">Continue with Google`));
+  const start = async () => {
+    const r = await fetch(`${page}/google`, { redirect: 'manual' });
+    assert.equal(r.status, 303);
+    const to = new URL(r.headers.get('location'));
+    assert.equal(to.pathname, '/user_management/authorize');
+    assert.equal(to.searchParams.get('provider'), 'GoogleOAuth');
+    assert.equal(to.searchParams.get('client_id'), 'client_test');
+    assert.equal(to.searchParams.get('redirect_uri'), `${PUBLIC}/save/google`);
+    assert.doesNotMatch(to.href, new RegExp(token), 'the save link never goes to WorkOS or Google');
+    const cookie = r.headers.get('set-cookie').split(';')[0];
+    return { state: to.searchParams.get('state'), cookie };
+  };
+  const back = (q, cookie) => fetch(`${srv.base}/save/google?${new URLSearchParams(q)}`, { headers: cookie ? { cookie } : {} });
+  // Another browser (no cookie) can't finish it, and the state still works afterwards in the right one
+  let a = await start();
+  assert.equal((await back({ code: 'google-ok', state: a.state })).status, 410);
+  // Cancelled at Google: back to the page, nothing saved
+  const no = await back({ error: 'access_denied', state: a.state }, a.cookie);
+  assert.equal(no.status, 400);
+  assert.match(await no.text(), /cancelled/);
+  assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false);
+  // A state works once
+  assert.equal((await back({ code: 'google-ok', state: a.state }, a.cookie)).status, 410);
+  a = await start();
+  const ok = await back({ code: 'google-ok', state: a.state }, a.cookie);
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /<b>Saved\.<\/b> Your account has 1 trip\. Your plans are kept for good, under your Google account/);
+  assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
+  assert.deepEqual((await trips(await connect(srv.url, await jwt('user_gina')))).map((x) => x.name), ['Gina plans']);
+  assert.equal((await fetch(page)).status, 410, 'the save link ended with it');
   await c.close();
 });
 

@@ -27,7 +27,8 @@ export function anonConfig(env = process.env, auth) {
     apiKey: env.WORKOS_API_KEY,
     clientId: env.WORKOS_CLIENT_ID,
     api: (env.WORKOS_API_URL || 'https://api.workos.com').replace(/\/+$/, ''),
-    keepDays: Number(env.ANONYMOUS_KEEP_DAYS) || 60,           // unsaved plans go after this many days unused
+    keepDays: Number(env.ANONYMOUS_KEEP_DAYS) || 365,          // unsaved plans go after this many days unused (a year)
+    google: /^(on|true|1)$/i.test(env.SIGNIN_GOOGLE || ''),     // "Continue with Google" on the save page (Google set up in WorkOS first)
     newPerAddressHour: Number(env.ANONYMOUS_PER_ADDRESS_HOUR) || 10,
     newPerDay: Number(env.ANONYMOUS_PER_DAY) || 2000,
     resource: auth.resource,
@@ -212,6 +213,28 @@ export async function sendCode(cfg, email) {
   if (r.status === 422 || r.status === 400) throw Object.assign(new Error('That email address doesn\'t look right. Check it and try again.'), { user: true });
   if (r.status === 429) throw Object.assign(new Error('Too many codes asked for. Wait a few minutes and try again.'), { user: true });
   throw new Error(`Got a Plan could not send the code right now (${r.status}). Try again in a minute.`);
+}
+// ---- Sign in with Google, through WorkOS (AuthKit's Google connection): the browser goes to WorkOS, which sends it
+// to Google and back to /save/google with a code; the code gives the WorkOS account, the same one an emailed code for
+// that Google address gives. Got a Plan uses only the account id.
+export const googleUrl = (cfg, state) => `${cfg.api}/user_management/authorize?${new URLSearchParams({ response_type: 'code', provider: 'GoogleOAuth', client_id: cfg.clientId, redirect_uri: `${cfg.base}/save/google`, state })}`;
+export function googleState(identity, link) {
+  const state = secret('prg_');
+  store.putGrant(hash(state), 'google', 'save', identity, { link }, Date.now() + 600_000);   // ten minutes at Google
+  return state;
+}
+export function takeGoogleState(state) {
+  if (!/^prg_[A-Za-z0-9_-]{40,}$/.test(String(state))) return null;
+  const g = store.takeGrant(hash(state), 'google');
+  return g && g.expires > Date.now() ? g : null;
+}
+export const linkHash = (token) => hash(token);
+export function linkAlive(h) { const g = store.getGrant(h, 'save'); return !!g && g.expires > Date.now(); }
+export async function checkGoogle(cfg, code) {
+  const r = await workos(cfg, '/user_management/authenticate', { client_id: cfg.clientId, client_secret: cfg.apiKey, grant_type: 'authorization_code', code });
+  if (r.ok && r.data?.user?.id) return String(r.data.user.id);
+  if (r.status >= 400 && r.status < 500) throw Object.assign(new Error('Google sign-in did not finish. Try again, or use your email.'), { user: true });
+  throw new Error(`Got a Plan could not finish the Google sign-in right now (${r.status}). Try again in a minute.`);
 }
 export async function checkCode(cfg, email, code) {
   const r = await workos(cfg, '/user_management/authenticate', { client_id: cfg.clientId, client_secret: cfg.apiKey, grant_type: 'urn:workos:oauth:grant-type:magic-auth:code', email, code });

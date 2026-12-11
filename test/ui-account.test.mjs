@@ -79,7 +79,7 @@ test('the start screen offers to keep the trips, and saving happens on the sign-
   const token = await anonToken(srv.base);
   const { page, f } = await open(token, 'open_planner', {});
   const row = f.locator('.keep');
-  assert.match(await row.textContent(), /plans you don't use for 60 days are deleted/);
+  assert.match(await row.textContent(), /plans you don't use for a year are deleted/);
   await row.getByRole('button', { name: 'Save to an account' }).click();
   const dlg = f.getByRole('dialog', { name: 'Save to an account' });
   assert.equal(await dlg.locator('input, textarea').count(), 0, 'nothing to type: no email and no code in the planner');
