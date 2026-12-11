@@ -193,7 +193,7 @@ test('a refresh token works once and gives new tokens; bad tokens get 401', asyn
   assert.equal((await swap()).status, 400);
 });
 
-test('saving to an account: a code by email, then the trips join that account', async () => {
+test('saving to an account: a link to the sign-in page, a code by email there, then the trips join that account', async () => {
   const client = await register();
   const t = await connectAnon(client);
   const c = await connect(srv.url, t.access_token);
@@ -202,24 +202,52 @@ test('saving to an account: a code by email, then the trips join that account', 
   // Ana already has an account, with a trip of her own
   const ana = await connect(srv.url, await jwt('user_ana'));
   await ana.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Ana before' } });
-  const ask = await c.callTool({ name: 'save_to_account', arguments: { email: ' Ana@Example.com ' } });
+  // The tool takes no email and no code: it gives the link to Got a Plan's own sign-in page
+  const tool = (await c.listTools()).tools.find((x) => x.name === 'save_to_account');
+  assert.deepEqual(Object.keys(tool.inputSchema.properties || {}), [], 'no inputs: nothing is typed into the AI app');
+  const ask = await c.callTool({ name: 'save_to_account', arguments: {} });
   assert.equal(ask.isError, undefined, ask.content?.[0]?.text);
-  assert.equal(ask.structuredContent.sent, true);
+  assert.match(ask.structuredContent.url, new RegExp(`^${PUBLIC}/save/prs_[A-Za-z0-9_-]{40,}$`));
+  assert.ok(ask.content[0].text.includes(ask.structuredContent.url), 'the assistant can pass the link on');
+  const page = srv.base + new URL(ask.structuredContent.url).pathname;
+  const post = (o, at = page) => fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
+  const first = await fetch(page);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('cache-control'), 'no-store');
+  assert.match(first.headers.get('x-robots-tag'), /noindex/);
+  assert.match(first.headers.get('content-security-policy'), /form-action 'self'/);
+  assert.match(await first.text(), /name="email"[\s\S]*1 trip so far|1 trip so far[\s\S]*name="email"/);
+  const bad = await post({ email: 'not-an-email' });
+  assert.equal(bad.status, 400);
+  assert.match(await bad.text(), /Enter your email address/);
+  const codePage = await post({ email: ' Ana@Example.com ' });
+  assert.equal(codePage.status, 200);
   assert.equal(sent.at(-1).email, 'ana@example.com');
-  assert.doesNotMatch(JSON.stringify(ask), new RegExp(sent.at(-1).code), 'the code never comes back');
-  const wrong = await c.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com', code: '999999' } });
-  assert.equal(wrong.isError, true);
-  assert.match(wrong.content[0].text, /doesn't match/);
-  const ok = await c.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com', code: sent.at(-1).code } });
-  assert.equal(ok.structuredContent.saved, true);
-  assert.equal(ok.structuredContent.moved, 1);
+  const codeHtml = await codePage.text();
+  assert.match(codeHtml, /autocomplete="one-time-code"/);
+  assert.doesNotMatch(codeHtml, new RegExp(sent.at(-1).code), 'the code never comes back');
+  const short = await post({ email: 'ana@example.com', code: '12ab' });
+  assert.equal(short.status, 400);
+  assert.match(await short.text(), /six digits/);
+  const wrong = await post({ email: 'ana@example.com', code: '999999' });
+  assert.equal(wrong.status, 400);
+  assert.match(await wrong.text(), /doesn&#39;t match/);
+  assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false);
+  const ok = await post({ email: 'ana@example.com', code: sent.at(-1).code });
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /<b>Saved\.<\/b> Your account has 2 trips/);
+  // The link worked once: it is gone now, and so is one that never existed
+  assert.equal((await fetch(page)).status, 410);
+  assert.equal((await post({ email: 'eve@example.com' })).status, 410);
+  assert.equal((await fetch(`${srv.base}/save/prs_${'x'.repeat(43)}`)).status, 410);
+  assert.equal((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.already, true);
   // Both see the same account now: this connection and Ana's WorkOS sign-in
   assert.deepEqual((await trips(c)).map((x) => x.name).sort(), ['Ana before', 'Planned first']);
   assert.deepEqual((await trips(ana)).map((x) => x.name).sort(), ['Ana before', 'Planned first']);
   assert.equal((await ana.callTool({ name: 'get_local_picks', arguments: { place: 'Koh Lanta' } })).structuredContent.picks.length, 1);
   assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
   // A WorkOS sign-in is saved already
-  assert.equal((await ana.callTool({ name: 'save_to_account', arguments: { email: 'ana@example.com' } })).structuredContent.already, true);
+  assert.equal((await ana.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.already, true);
   // The same browser connecting again starts afresh: an account always needs its code
   const again = await connectAnon(client, { cookie: t.cookie });
   const d = await connect(srv.url, again.access_token);
@@ -227,10 +255,16 @@ test('saving to an account: a code by email, then the trips join that account', 
   await c.close(); await ana.close(); await d.close();
 });
 
-test('rejects a malformed email and a code that is not six digits', async () => {
+test('a sign-in link ends after 15 minutes, and each ask gives a new one', async () => {
   const c = await connect(srv.url, (await connectAnon(await register())).access_token);
-  assert.equal((await c.callTool({ name: 'save_to_account', arguments: { email: 'not-an-email' } })).isError, true);
-  assert.equal((await c.callTool({ name: 'save_to_account', arguments: { email: 'a@example.com', code: '12ab' } })).isError, true);
+  const one = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url;
+  const two = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url;
+  assert.notEqual(one, two);
+  const page = srv.base + new URL(one).pathname;
+  assert.equal((await fetch(page)).status, 200);
+  const real = Date.now;
+  Date.now = () => real() + 16 * 60_000;
+  try { assert.equal((await fetch(page)).status, 410); } finally { Date.now = real; }
   await c.close();
 });
 

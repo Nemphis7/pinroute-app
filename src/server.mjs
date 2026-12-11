@@ -16,9 +16,9 @@ import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
-import { anonConfig, makeProvider, identityFor, isOwnToken } from './oauth.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities } from './store.mjs';
+import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLink, sendCode, checkCode, SAVE_TTL } from './oauth.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, bumpUsage } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -157,6 +157,49 @@ export function createApp(env = process.env) {
       revocationOptions: per(600, 900_000),
       authorizationOptions: per(60, 900_000),
     }));
+
+    // Got a Plan's own sign-in page, where "Save to an account" ends: the email and the emailed code are entered here,
+    // in the traveller's browser, never inside an AI app. The secret in the address stands for one unsaved identity
+    // (save_to_account makes it, src/oauth.mjs); it is never logged, cached or sent on as a referrer.
+    const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
+    const saveTries = makeLimiter({ limit: 30 });                // form posts a minute from one address
+    const sign = (res, status, state) => res.status(status).type('html').set({
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+    }).send(savePage(env, { minutes: SAVE_TTL / 60, ...state }));
+    const saving = (req) => { const g = saveGrant(req.params.token); const who = g && getIdentity(g.identity); return who || null; };
+    app.get('/save/:token', (req, res) => {
+      const who = saving(req);
+      if (!who) return sign(res, 410, { step: 'gone' });
+      if (who.account) return sign(res, 200, { step: 'done', trips: countTrips(who.account) });
+      sign(res, 200, { step: 'email', planned: countTrips(who.id) });
+    });
+    app.post('/save/:token', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
+      const who = saving(req);
+      if (!who) return sign(res, 410, { step: 'gone' });
+      if (who.account) return sign(res, 200, { step: 'done', trips: countTrips(who.account) });
+      const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254), code = String(req.body?.code || '').replace(/\D/g, '');
+      const planned = countTrips(who.id), key = `id:${who.id}`;
+      if (!EMAIL.test(email)) return sign(res, 400, { step: 'email', email, planned, err: 'Enter your email address, such as ana@example.com.' });
+      if (saveTries(req.ip || 'unknown')) return sign(res, 429, { step: req.body?.code == null ? 'email' : 'code', email, planned, err: 'Too many tries from this network. Wait a minute and try again.' });
+      try {
+        if (req.body?.code == null) {
+          if (bumpUsage(key, 'code-send') > 6) return sign(res, 429, { step: 'code', email, err: 'That is the most codes for today. Use the latest code you got, or try again tomorrow.' });
+          await sendCode(anon, email);
+          return sign(res, 200, { step: 'code', email });
+        }
+        if (code.length !== 6) return sign(res, 400, { step: 'code', email, err: 'Enter the six digits from the email.' });
+        if (bumpUsage(key, 'code-try') > 15) return sign(res, 429, { step: 'code', email, err: 'Too many codes tried today. Try again tomorrow.' });
+        const id = await checkCode(anon, email, code);
+        linkIdentity(who.id, id);
+        endSaveLink(req.params.token);
+        sign(res, 200, { step: 'done', email, trips: countTrips(id) });
+      } catch (e) {
+        if (!e.user) console.error('Saving to an account failed:', e.message);
+        sign(res, e.user ? 400 : 502, { step: req.body?.code == null ? 'email' : 'code', email, planned, err: e.message });
+      }
+    });
   }
 
   // A trip's calendar, for the calendar apps subscribed to it. The secret token in the address is the key, as with
@@ -255,7 +298,7 @@ export function createApp(env = process.env) {
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
       `Sign-in: ${auth ? `on, through ${auth.issuer}` : env.MCP_SECRET ? 'off; the address is protected by MCP_SECRET' : 'off'}.`,
-      ...(auth ? [`Planning before signing up: ${anon ? `on; Got a Plan connects people without a sign-in screen, saves to an account with an emailed code, and deletes unsaved plans after ${anon.keepDays} days unused` : 'off (WORKOS_API_KEY and WORKOS_CLIENT_ID are not both set, or ANONYMOUS_START is off): connecting needs a sign-in'}.`] : []),
+      ...(auth ? [`Planning before signing up: ${anon ? `on; Got a Plan connects people without a sign-in screen, saves to an account on its own sign-in page (/save/<token>, with an emailed code), and deletes unsaved plans after ${anon.keepDays} days unused` : 'off (WORKOS_API_KEY and WORKOS_CLIENT_ID are not both set, or ANONYMOUS_START is off): connecting needs a sign-in'}.`] : []),
       `Address for Claude: ${site}${auth || !env.MCP_SECRET ? '/mcp' : '/mcp/<your MCP_SECRET>'}`,
       `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
