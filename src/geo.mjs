@@ -103,13 +103,31 @@ function curatedFor(text) {
     || null;
 }
 
+// A place by its name within the given countries: one Got a Plan knows there, else the city of that name with an
+// airport there
+function placeIn(text, countries) {
+  const q = asked(text), bare = (n) => norm(String(n).replace(/\s*\(.*\)/, '')), key = bare(text);
+  if (!q) return null;
+  for (const cc of countries) {
+    if (cc === 'TH') continue;                                   // Thailand's own list is read below, with its looser names
+    const p = key && curatedPlaces(cc).find((x) => bare(x.name) === key);
+    if (p) return { place: String(text).trim(), placeId: null, region: COUNTRY[cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island };
+  }
+  const a = findAirports(text, 40, { byCode: false }).find((x) => countries.includes(countryOf(x.code)) && norm(x.city) === q);   // the city itself: "Porto" in Brazil is not Porto Alegre
+  return a && countryOf(a.code) !== 'TH' ? { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: false } : null;
+}
+
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
-export function resolvePlace(text, airportHint, { lat, lon, island } = {}) {
+// A name alone can be a town in several countries (Lagos in the Algarve and in Nigeria, Valencia, San José): with the
+// countries the trip is in (`countries`, their codes), the one there is meant before a busier namesake elsewhere.
+export function resolvePlace(text, airportHint, { lat, lon, island, countries } = {}) {
   const hint = airportHint ? airport(airportHint) : null;
   const at = Number.isFinite(lat) && Number.isFinite(lon);
   let p = curatedFor(text);
+  // On a trip that is in Thailand too, a Thai place Got a Plan knows stays that place ("Nan" is not Nanjing)
+  if (!hint && !at && countries?.length && !(p && countries.includes('TH'))) { const here = placeIn(text, countries); if (here) return { ...here, island: here.island || !!island }; }
   if (p && at && km(p, { lat, lon }) > 150) p = null;
   if (p && hint && countryOf(hint.code) !== 'TH') p = null;
   if (at && !p) {
