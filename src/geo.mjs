@@ -131,7 +131,7 @@ function knownPlace(text) {
   const list = known.get(norm(String(text).replace(/\s*\(.*\)/, ''))) || [];
   const p = list[0];
   if (!p || list.some((x) => x.cc !== p.cc)) return null;
-  return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island };
+  return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
 }
 
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
@@ -157,7 +157,9 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
   const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
   // A place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An"), unless an airport's own city is the name
-  if (!hint && !(found && norm(found.city) === q)) { const k = knownPlace(text); if (k) return { ...k, island: k.island || !!island }; }
+  // Only where no airport's city is or starts with the name ("Newcastle" stays Newcastle upon Tyne, not the one in Australia),
+  // and inside the trip's countries when those are known
+  if (!hint && !found) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
   const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };

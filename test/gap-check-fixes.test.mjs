@@ -64,3 +64,40 @@ test('costs in other currencies count toward the budget at approximate rates', (
   const same = tripBudget({ legs: [legs[0]], target: 5000, targetCurrency: 'EUR' });
   assert.equal(same.target.approx, undefined, 'one currency: an exact figure, no "about"');
 });
+
+test('a known place never takes over a city an airport is named for, nor leaves the trip\'s countries', async () => {
+  const { resolvePlace } = await import('../src/geo.mjs');
+  assert.equal(resolvePlace('Newcastle').iata, 'NCL', 'Newcastle upon Tyne, not Newcastle in Australia');
+  assert.equal(resolvePlace('Newcastle', null, { countries: ['GB'] }).iata, 'NCL');
+  assert.equal(resolvePlace('Kyoto').iata, 'KIX');
+  assert.equal(resolvePlace('Kyoto', null, { countries: ['IT'] }).iata, null, 'not pulled to Japan from an Italian trip');
+});
+
+test('only the first and last stop take a picked flight\'s airport, near the same place and in the same country', async () => {
+  // No fare and no flight picked: every stop keeps its own airport
+  const plain = (await call('create_trip', { name: 'Italy', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Milan', nights: 3 }, { place: 'Venice', nights: 3 }] })).structuredContent;
+  assert.equal(plain.stops[0].iata, 'MXP');
+  // A fare into Vienna: Bratislava, 50 km off but in another country, keeps its own airport
+  await call('plan_new_trip', { reset: true });
+  let r = await call('save_flight_deals', { country: 'Austria', deals: [{ from: 'FRA', to: 'VIE', depart: addDays(START, 40), return: addDays(START, 50), price: 300, currency: 'EUR', airline: 'Austrian', source: 'Kiwi.com' }] });
+  let id = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent.trip.id;
+  let v = (await call('update_trip', { trip_id: id, stops: [{ place: 'Bratislava', nights: 5 }, { place: 'Vienna', nights: 5 }] })).structuredContent;
+  assert.deepEqual(v.stops.map((s) => s.iata), ['BTS', 'VIE']);
+  // A fare into Bergamo: a middle stop near it is not pinned, and a stop far from it keeps its own
+  await call('plan_new_trip', { reset: true });
+  r = await call('save_flight_deals', { country: 'Italy', deals: [{ from: 'FRA', to: 'BGY', depart: addDays(START, 40), return: addDays(START, 50), price: 300, currency: 'EUR', airline: 'Ryanair', source: 'Kiwi.com' }] });
+  id = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent.trip.id;
+  v = (await call('update_trip', { trip_id: id, stops: [{ place: 'Venice', nights: 3 }, { place: 'Milan', nights: 3 }, { place: 'Florence', nights: 4 }] })).structuredContent;
+  assert.deepEqual(v.stops.map((s) => s.iata), ['VCE', 'MXP', 'FLR']);
+});
+
+test('a trip saved on the other airport before this fix is put right when its route is sent again', async () => {
+  await call('plan_new_trip', { reset: true });
+  const r = await call('save_flight_deals', { country: 'Italy', deals: [{ from: 'FRA', to: 'BGY', depart: addDays(START, 40), return: addDays(START, 50), price: 300, currency: 'EUR', airline: 'Ryanair', source: 'Kiwi.com' }] });
+  const id = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent.trip.id;
+  // As the old code saved it: Milan on Malpensa
+  await call('update_trip', { trip_id: id, stops: [{ place: 'Milan', nights: 10, airport: 'MXP', lat: 45.46, lon: 9.19 }] });
+  const v = (await call('update_trip', { trip_id: id, stops: [{ place: 'Milan', nights: 10 }] })).structuredContent;
+  assert.equal(v.stops[0].iata, 'BGY');
+  assert.ok(v.trip.choices[v.legs.find((l) => l.kind === 'out').key]);
+});

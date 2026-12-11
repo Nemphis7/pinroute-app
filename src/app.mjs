@@ -481,10 +481,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const pins = flightPins(trip);
     return stops.map((s, i) => {
       const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
-      if (was) return { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights };
-      const r = { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
+      const r = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
+        : { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
       // The first and last stop keep the airports of the flights picked for the trip when those serve the same place:
-      // a fare into Bergamo stays the trip's flight when the route says "Milan" (whose own airport is Malpensa)
+      // a fare into Bergamo stays the trip's flight when the route says "Milan" (whose own airport is Malpensa). Also
+      // for a stop kept from before, so a trip saved on the other airport is put right when its route is sent again.
       const pin = s.airport ? null : [i === 0 && pins.first, i === stops.length - 1 && pins.last].find((c) => c && c !== r.iata && servesPlace(c, r));
       return pin ? { ...r, iata: pin } : r;
     });
@@ -494,9 +495,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   function flightPins(trip) {
     if (!trip) return {};
     const ls = legs(trip), out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home'), c = trip.choices || {};
-    return { first: trip.ticket?.to || (out && c[out.key] ? out.to : null), last: trip.ticket?.back_from || trip.ticket?.to || (home && c[home.key] ? home.from : null) };
+    return { first: trip.ticket?.to || (out && c[out.key] ? out.to : null), last: trip.ticket?.back_from || (home && c[home.key] ? home.from : null) };
   }
-  const servesPlace = (code, r) => { const a = airport(code); return !!a && Number.isFinite(r.lat) && (!r.iata || countryOf(r.iata) === countryOf(code)) && (km(r, a) ?? 1e9) <= PIN_KM; };
+  const servesPlace = (code, r) => { const a = airport(code); return !!a && Number.isFinite(r.lat) && !!r.iata && countryOf(r.iata) === countryOf(code) && (km(r, a) ?? 1e9) <= PIN_KM; };
   // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked
   const namesakeNote = (stops, resolved) => {
     const read = [...new Set(stops.map((s, i) => {
