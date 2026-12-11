@@ -522,11 +522,13 @@ function changes() {
 }
 // A tour's new day comes with it (`moved.to`): the same day of its stay as before, else the nearest whole day there
 const newDayFor = (a) => a.moved.to;
-// The same hotel on the new dates: not booked, and without the old price (the nights changed)
+// The same hotel on the new dates: not booked, with the meals its rate includes. A stay as long as before keeps its
+// price, so the trip's total does not lose the hotel; with more or fewer nights the old total no longer fits and goes
 const keepStay = (st) => {
   const o = st.stale;
-  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.note && !o.booked ? { note: o.note } : {}) },
-    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}).`);
+  const same = o.price != null && !!o.currency && days(o.checkin, o.checkout) === st.nights;
+  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(o.note && !o.booked ? { note: o.note } : {}) },
+    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}). ${same ? `Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.` : o.price != null ? `Its price was for ${nightsTxt(days(o.checkin, o.checkout))} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : ''}`);
 };
 // One tap for everything that only needs to stay as it was on the new dates (rides, hotels, tours not marked booked);
 // flights need a new search and a booked tour needs the provider, so those stay in the list
