@@ -72,7 +72,7 @@ export function pastNote(trip, today = new Date().toISOString().slice(0, 10)) {
   const on = (year) => { const d = `${year}${md}`; return new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d ? d : `${year}-02-28`; };
   let year = Math.max(y + 1, Number(today.slice(0, 4)));
   if (on(year) < today) year += 1;
-  return ` These dates have already passed (the trip would end on ${end}). The traveller most likely means ${on(year)}: say so in one line and, unless they meant something else, set it with update_trip (start "${on(year)}").`;
+  return ` These dates have already passed (the trip would end on ${end}). Ask in one line whether the traveller means ${on(year)}, and set it with update_trip (start "${on(year)}") once they say yes.`;
 }
 
 // Children's ages → the seats and the lap infants (under 2) a flight search asks for

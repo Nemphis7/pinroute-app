@@ -13,13 +13,13 @@ const TODAY = new Date().toISOString().slice(0, 10);
 const stops = [{ place: 'Bangkok', nights: 3 }, { place: 'Ao Nang', nights: 4 }];
 
 test('the same day next time it comes round, for any traveller and any year', () => {
-  assert.match(pastNote({ start: '2026-11-14', stops }, '2026-12-11'), /already passed \(the trip would end on 2026-11-21\).*means 2027-11-14.*start "2027-11-14"/);
+  assert.match(pastNote({ start: '2026-11-14', stops }, '2026-12-11'), /already passed \(the trip would end on 2026-11-21\).*traveller means 2027-11-14.*start "2027-11-14"/);
   // A year long gone is brought forward to the next time the day comes, not just one year on
-  assert.match(pastNote({ start: '2024-03-02', stops }, '2026-12-11'), /means 2027-03-02/);
-  assert.match(pastNote({ start: '2024-12-20', stops }, '2026-12-11'), /means 2026-12-20/);
+  assert.match(pastNote({ start: '2024-03-02', stops }, '2026-12-11'), /traveller means 2027-03-02/);
+  assert.match(pastNote({ start: '2024-12-20', stops }, '2026-12-11'), /traveller means 2026-12-20/);
   // 29 February has no day in most years
-  assert.match(pastNote({ start: '2024-02-29', stops }, '2026-12-11'), /means 2027-02-28/);
-  assert.match(pastNote({ start: '2024-02-29', stops }, '2027-12-11'), /means 2028-02-29/);
+  assert.match(pastNote({ start: '2024-02-29', stops }, '2026-12-11'), /traveller means 2027-02-28/);
+  assert.match(pastNote({ start: '2024-02-29', stops }, '2027-12-11'), /traveller means 2028-02-29/);
 });
 
 test('a trip under way, one ahead and one without dates get no note', () => {
