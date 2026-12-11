@@ -71,6 +71,8 @@ test('the list at the top of the trip settles each change in one tap', { skip },
   const stay = (await server()).stays.find((x) => x.key === lanta.key);
   // as many nights as before: the price and the meals stay with it, so the trip's total keeps the hotel
   assert.deepEqual([stay.chosen.name, stay.chosen.booked, stay.chosen.price, stay.chosen.currency, stay.chosen.meals], ['Pimalai Resort', false, 780, 'EUR', 'breakfast']);
+  assert.match(stay.chosen.note, /Price from the earlier dates, check it/, 'the hotel says where its price is from');
+  assert.match(await page.evaluate(() => JSON.stringify([window.__messages, window.__context])), /Its price is kept as it was saved, EUR 780 for 3 nights; it is not checked for the new dates/);
 
   const day = lanta.checkin;                                             // saved for the day of arriving, so it stays on it
   await box.locator('.ch-row', { hasText: 'Four islands' }).getByRole('button', { name: `Move to ${shortDay(day)}` }).click();
@@ -136,4 +138,6 @@ test('a hotel kept for a longer stay keeps its meals but not its price, which wa
   const now = await at();
   assert.equal(now.nights, was.nights + 1);
   assert.deepEqual([now.chosen.name, now.chosen.price, now.chosen.meals], ['Pimalai Resort', null, 'breakfast']);
+  assert.doesNotMatch(now.chosen.note || '', /Price from the earlier dates/);
+  assert.match(await page.evaluate(() => JSON.stringify([window.__messages, window.__context])), /Its price was for 3 nights and the stay is 4 nights now, so it has no price until one is found/);
 });
