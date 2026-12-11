@@ -60,6 +60,20 @@ const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
 const earliest = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+// A trip saved with dates that are already over, most often a day and month heard without its year ("from 14 November")
+// and filled in with the wrong one: the reply says so and names the same day the next time it comes round. A trip
+// that is under way is left alone.
+export function pastNote(trip, today = new Date().toISOString().slice(0, 10)) {
+  if (trip.undated || !trip.start) return '';
+  const end = endDate(trip);
+  if (end >= addDays(today, -1)) return '';
+  const [y, md] = [Number(trip.start.slice(0, 4)), trip.start.slice(4)];
+  // 29 February only comes round in a leap year: the 28th stands in for it
+  const on = (year) => { const d = `${year}${md}`; return new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d ? d : `${year}-02-28`; };
+  let year = Math.max(y + 1, Number(today.slice(0, 4)));
+  if (on(year) < today) year += 1;
+  return ` These dates have already passed (the trip would end on ${end}). The traveller most likely means ${on(year)}: say so in one line and, unless they meant something else, set it with update_trip (start "${on(year)}").`;
+}
 
 // Children's ages → the seats and the lap infants (under 2) a flight search asks for
 const kidsOf = (ages = []) => { const infants = ages.filter((a) => a < 2).length; return { children: ages.length - infants, infants }; };
@@ -470,7 +484,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
-    const r = viewResult(trip);
+    const r = viewResult(trip, undefined, true, pastNote(trip));
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
     // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
     const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
@@ -531,7 +545,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     dated?.commit();
     const saved = store.putTrip(owner, next);
-    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined);
+    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, start ? pastNote(saved) : '');
   }));
 
   // ---- route options: two or three ways to travel around, compared on the map before one becomes the route
