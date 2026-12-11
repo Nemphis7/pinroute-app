@@ -81,6 +81,9 @@ th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut
 .cta{display:inline-block;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;padding:.8rem 1.4rem;border-radius:999px;min-height:44px}.cta:active{opacity:.85}
 .actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1.2rem 0 .4rem}
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
+.save label{display:block;font-weight:600;margin:1.2rem 0 .3rem}.save input{display:block;width:100%;max-width:24rem;min-height:48px;padding:.6rem .8rem;font:inherit;font-size:1.05rem;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px}
+.save input:focus-visible,.save button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.save input.code{max-width:12rem;font-size:1.5rem;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
+.save button{font:inherit;cursor:pointer;border:0}.save button.link:active{opacity:.7}.save button.link{background:none;color:var(--accent);text-decoration:underline;padding:.6rem 0;min-height:44px}.save .from{border-left:3px solid var(--gold);padding-left:.8rem;max-width:24rem;margin:1rem 0}.save .warn{margin:1rem 0;background:var(--card);border:1px solid var(--gold);border-radius:10px;padding:.6rem .9rem;max-width:24rem}
 .duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}`;
 
 // path: the page's own address on the site. With it the page says which address is the real one (canonical) and gives
@@ -94,6 +97,26 @@ function page(title, body, env, { description, path } = {}) {
 ${body}
 <footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
+}
+
+// Got a Plan's own sign-in page, opened from "Save to an account" in the planner or from the link save_to_account
+// gives (src/server.mjs, /save/<token>). The email and the emailed code are entered here, in the traveller's browser,
+// and nowhere inside an AI app. step: email, code, done or gone (a link that is used up, expired or unknown).
+export function savePage(env, { step, email = '', err = '', trips = null, planned = [], minutes = 15 } = {}) {
+  // Named, so a link from someone else shows trips the reader never planned; and said plainly on both steps
+  const from = `<p class="from">${planned.length ? `Saving from your chat: <b>${planned.map(esc).join(', ')}</b>. ` : ''}Only go on if you opened this page yourself from your own chat. Whoever made this link gets your account's trips in their chat.</p>`;
+  const warn = err ? `<p class="warn" role="alert">${esc(err)}</p>` : '';
+  const body = step === 'gone' ? `<p>This link has ended: it works once, for ${minutes} minutes. Go back to your chat and choose <b>Save to an account</b> in the Got a Plan planner again, or ask your assistant to save your Got a Plan trips.</p>`
+    : step === 'done' ? `<p><b>Saved.</b> ${trips != null ? `Your account has ${trips} trip${trips === 1 ? '' : 's'}. ` : ''}Your plans are kept for good${email ? `, under the account for ${esc(email)}` : ''}.</p><p>You can close this page and go back to your chat. The planner there shows your trips as saved, and they open in any AI app where you connect Got a Plan and sign in with the same email.</p>`
+      : step === 'code' ? `<form class="save" method="post" autocomplete="off"><p>We sent a six-digit code to <b>${esc(email)}</b>. It works for 10 minutes.</p>${warn}${from}
+<input type="hidden" name="email" value="${esc(email)}"><label for="code">Code</label><input class="code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
+<p class="actions"><button class="cta" type="submit">Save my trips</button></p></form>
+<form class="save" method="post"><input type="hidden" name="email" value="${esc(email)}"><button class="link" type="submit">Send a new code</button> · <a href="">Use another email</a></form>`
+        : `<form class="save" method="post"><p>Keep what you planned in your chat, and open it in any AI app where you use Got a Plan. Enter your email and we'll send you a code; no password needed.</p>${warn}${from}
+<label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" value="${esc(email)}" placeholder="you@example.com" required autofocus>
+<p class="actions"><button class="cta" type="submit">Send code</button></p>
+<p class="muted">Have an account already? The same email signs you in, and what you planned joins it. Got a Plan doesn't keep your email address: our sign-in service, WorkOS, does (<a href="/privacy">privacy</a>).</p></form>`;
+  return page(step === 'done' ? 'Saved to your account' : 'Save your trips', body, env);
 }
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
@@ -342,7 +365,7 @@ export function helpPage(env = process.env) {
 <ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>.</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter <span class="url">${esc(address)}</span></li>
-<li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip), enter your email and the six-digit code it gets. The same email signs you in to your account in any assistant you connect. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
+<li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip). It opens Got a Plan's own sign-in page in your browser, where you enter your email and the six-digit code it gets; nothing is typed into the chat. The same email signs you in to your account in any assistant you connect. Plans not saved to an account are deleted after ${anonOf(env).keepDays} days unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
 <h2>In ChatGPT</h2>
@@ -379,7 +402,7 @@ export function privacyPage(env = process.env) {
 <p>Got a Plan is a trip planner that runs inside your AI assistant, such as Claude, ChatGPT or Grok. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
 <h2>What Got a Plan keeps</h2>
 <ul>
-<li><b>An account id.</b> ${anonOf(env) ? `When you connect Got a Plan in your AI assistant, Got a Plan gives the connection a random id with no name or email, and what you plan is stored under it. If you save to an account, WorkOS emails you a one-time code, and your plans move to your account's random id; Got a Plan never sees a password and does not store your name or email address. Plans never saved to an account are deleted, with their id, ${anonOf(env).keepDays} days after you last used them.` : auth ? 'When you sign in, the sign-in service gives Got a Plan a random id for your account, and your data is stored under it. Got a Plan never sees your password and does not store your name or email address.' : 'This server has no sign-in; everything is stored under one shared account.'}</li>
+<li><b>An account id.</b> ${anonOf(env) ? `When you connect Got a Plan in your AI assistant, Got a Plan gives the connection a random id with no name or email, and what you plan is stored under it. If you save to an account, you sign in on Got a Plan's own page in your browser, never inside the AI assistant: WorkOS emails you a one-time code, you enter it on that page, and your plans move to your account's random id; Got a Plan never sees a password and does not store your name or email address. Plans never saved to an account are deleted, with their id, ${anonOf(env).keepDays} days after you last used them.` : auth ? 'When you sign in, the sign-in service gives Got a Plan a random id for your account, and your data is stored under it. Got a Plan never sees your password and does not store your name or email address.' : 'This server has no sign-in; everything is stored under one shared account.'}</li>
 <li><b>Your trips:</b> their names, dates, places and nights, the number of travellers, your home airport, the flights you chose (a one-line summary, price, booking link and where it was found), which legs you marked as booked, any short note you added to a leg, and the wishes and area you planned it from.</li>
 <li><b>Your new-trip draft:</b> the days you are free, the trip length, the number of travellers, a budget if you gave one, your departure airports, the regions, interests and countries you chose, what you wrote you have in mind and the part of a country you chose, and the return fares saved for them (airports, dates, price, airline, booking link and where it was found).</li>
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>

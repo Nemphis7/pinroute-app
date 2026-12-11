@@ -1887,7 +1887,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .saved-mark ~ .meta { text-align: center; }
 @media (prefers-reduced-motion: reduce) { .saved-mark { animation: fade 200ms var(--ease) both; } }
 @media (prefers-reduced-transparency: reduce) { .hero .side > button.primary { background: var(--accent); color: var(--on-accent); } }
-.dlg-body:has(#acc-email, .code-in, .saved-mark) { align-content: start; }
+.dlg-body:has(#acc-wait, .code-in, .saved-mark) { align-content: start; }
 
 /* ---- fingers: small controls get a 44 px touch area without looking bigger */
 @media (pointer: coarse) {

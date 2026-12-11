@@ -1,9 +1,11 @@
 // Planning before signing up. With this on, Got a Plan is its own sign-in service for Claude (an OAuth authorization
 // server, through the MCP SDK's auth router): when someone connects Got a Plan in Claude, the sign-in window closes again
 // at once with a new anonymous identity, and they can plan straight away. When they want to keep what they planned,
-// "Save to an account" in the planner (or the save_to_account tool) sends a six-digit code to their email through
-// WorkOS Magic Auth; with the code, the identity joins that WorkOS account, which is the same account as signing in
-// with WorkOS AuthKit, so existing accounts and their trips stay as they are.
+// "Save to an account" in the planner (or the save_to_account tool) gives a short-lived link to Got a Plan's own
+// sign-in page (/save/<token>, src/server.mjs). There, in the traveller's browser and never in the chat or the planner,
+// they enter their email and the six-digit code WorkOS Magic Auth sends to it; with the code, the identity joins that
+// WorkOS account, which is the same account as signing in with WorkOS AuthKit, so existing accounts and their trips
+// stay as they are.
 //
 // On only when the WorkOS keys are set (WORKOS_API_KEY and WORKOS_CLIENT_ID), alongside AUTH_ISSUER: without them
 // nothing could be saved to an account, so sign-in works as before. ANONYMOUS_START=off turns it off.
@@ -16,6 +18,7 @@ import * as store from './store.mjs';
 export const ACCESS_TTL = 3600;                   // an hour; Claude refreshes it by itself
 export const REFRESH_TTL = 180 * 86400;           // half a year; each refresh replaces it
 const CODE_TTL = 120;                             // the code Claude swaps for tokens, seconds after the window closes
+export const SAVE_TTL = 900;                      // the link to the sign-in page, seconds
 const DEVICE_COOKIE = 'pinroute_device';
 
 export function anonConfig(env = process.env, auth) {
@@ -28,6 +31,7 @@ export function anonConfig(env = process.env, auth) {
     newPerAddressHour: Number(env.ANONYMOUS_PER_ADDRESS_HOUR) || 10,
     newPerDay: Number(env.ANONYMOUS_PER_DAY) || 2000,
     resource: auth.resource,
+    base: auth.base.replace(/\/+$/, ''),
     secure: auth.base.startsWith('https:'),
     redirectAllow: String(env.OAUTH_REDIRECT_ALLOW || '').split(',').map((x) => x.trim()).filter(Boolean),
   };
@@ -176,6 +180,20 @@ export function identityFor(token) {
   const identity = store.getIdentity(g.identity);
   return identity ? { identity, client: g.client, scopes: g.data.scopes, expires: g.expires } : null;
 }
+
+// ---- The link to the sign-in page: a secret in the address that stands for one unsaved identity for 15 minutes. Kept
+// as a hash like every code and token; all of an identity's links end when it is saved.
+export function saveLink(cfg, identity) {
+  const token = secret('prs_');
+  store.putGrant(hash(token), 'save', 'save', identity, {}, Date.now() + SAVE_TTL * 1000);
+  return `${cfg.base}/save/${token}`;
+}
+export function saveGrant(token) {
+  if (!/^prs_[A-Za-z0-9_-]{40,}$/.test(String(token))) return null;
+  const g = store.getGrant(hash(token), 'save');
+  return g && g.expires > Date.now() ? g : null;
+}
+export const endSaveLinks = (identity) => store.dropGrants(identity, 'save');    // every link of the identity, not only the one used
 
 // ---- WorkOS Magic Auth: a six-digit code by email, then the account it belongs to (made if the email is new)
 async function workos(cfg, path, body) {

@@ -18,7 +18,7 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 
   For each flight, ask Claude to search with the flight tools you already have connected (Got a Plan asks Claude to use them only when you tap a site), then save the one you pick to your trip with its price and booking link. For each place, Claude can gather what locals and recent visitors recommend, from restaurants to beaches and viewpoints, and save each pick to the planner with its source.
 
-  Plan straight away with no sign-up. To keep your trips and open them in any chat and on any device, including the Claude mobile apps, save them to a free Got a Plan account with your email and a six-digit code; plans never saved are deleted after 60 days unused. Got a Plan never books or pays for anything: booking happens on the airline's or booking site. Rename a trip, move it to other flights or delete it from the planner's Trip menu, or delete all your data at any time by asking Claude.
+  Plan straight away with no sign-up. To keep your trips and open them in any chat and on any device, including the Claude mobile apps, save them to a free Got a Plan account on Got a Plan's own sign-in page, with your email and a six-digit code; plans never saved are deleted after 60 days unused. Got a Plan never books or pays for anything: booking happens on the airline's or booking site. Rename a trip, move it to other flights or delete it from the planner's Trip menu, or delete all your data at any time by asking Claude.
 
 - **Categories:** Travel; Productivity (pick what the portal offers closest to these)
 - **Documentation URL:** `https://gotaplan.app/help`
@@ -30,7 +30,7 @@ Everything the submission portal at [claude.ai/directory/manage](https://claude.
 ## 4. Use cases
 
 - **Primary use cases:** choosing where to go for the days you are free; finding the best time and flight deals for a country; planning multi-stop trips; finding and comparing flights for each leg; collecting local recommendations per place; keeping a trip plan across chats and devices.
-- **What users need first:** nothing. Connecting needs no sign-up; saving plans to an account (email and a six-digit code) is optional. No paid plan is needed.
+- **What users need first:** nothing. Connecting needs no sign-up; saving plans to an account (email and a six-digit code, entered on Got a Plan's own sign-in page in the browser) is optional. No paid plan is needed.
 - **Reads or writes:** both. It reads and writes the user's own trips, new-trip draft, saved fares and picks; airport lookup, weather and link tools only read.
 
 ## 5. Company
