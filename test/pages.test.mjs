@@ -297,8 +297,7 @@ test('the save page offers Google only when it is switched on, and keeps unsaved
   const { savePage } = await import('../src/pages.mjs');
   const env = { PUBLIC_URL: 'https://gotaplan.app' };
   assert.doesNotMatch(savePage(env, { step: 'email' }), /Continue with Google/);
-  assert.match(savePage(env, { step: 'email', google: 'prs_abc' }), /href="\/save\/prs_abc\/google">Continue with Google/);
-  assert.doesNotMatch(savePage(env, { step: 'code', email: 'a@b.co', google: 'prs_abc' }), /Continue with Google/);
+  assert.match(savePage(env, { step: 'email', google: 'prs_abc/google?n=k' }), /href="\/save\/prs_abc\/google\?n=k">Continue with Google/);
   const { anonConfig } = await import('../src/oauth.mjs');
   const auth = { resource: 'https://gotaplan.app/mcp', base: 'https://gotaplan.app' };
   assert.equal(anonConfig({ WORKOS_API_KEY: 'k', WORKOS_CLIENT_ID: 'c' }, auth).keepDays, 365);

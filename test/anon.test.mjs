@@ -289,9 +289,17 @@ test('Continue with Google on the save page: WorkOS and Google, back with the ac
   await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Gina plans' } });
   const url = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url;
   const token = url.split('/').pop(), page = `${srv.base}/save/${token}`;
-  assert.match(await (await fetch(page)).text(), new RegExp(`href="/save/${token}/google">Continue with Google`));
+  // A Google link without the save page in this browser goes to the page (with its warning), not to Google
+  const bare = await fetch(`${page}/google`, { redirect: 'manual' });
+  assert.equal(bare.status, 303);
+  assert.equal(bare.headers.get('location'), `/save/${token}`);
   const start = async () => {
-    const r = await fetch(`${page}/google`, { redirect: 'manual' });
+    const p = await fetch(page);
+    const pageCookie = p.headers.get('set-cookie').split(';')[0];
+    const href = (await p.text()).match(/href="(\/save\/[^"]+\/google\?n=[^"]+)">Continue with Google/)[1].replace(/&amp;/g, '&');
+    assert.equal((await fetch(srv.base + href, { redirect: 'manual' })).status, 303, 'the page key must come with its cookie');
+    assert.equal((await fetch(srv.base + href, { redirect: 'manual' })).headers.get('location'), `/save/${token}`);
+    const r = await fetch(srv.base + href, { redirect: 'manual', headers: { cookie: pageCookie } });
     assert.equal(r.status, 303);
     const to = new URL(r.headers.get('location'));
     assert.equal(to.pathname, '/user_management/authorize');
@@ -307,12 +315,23 @@ test('Continue with Google on the save page: WorkOS and Google, back with the ac
   let a = await start();
   assert.equal((await back({ code: 'google-ok', state: a.state })).status, 410);
   // Cancelled at Google: back to the page, nothing saved
-  const no = await back({ error: 'access_denied', state: a.state }, a.cookie);
-  assert.equal(no.status, 400);
-  assert.match(await no.text(), /cancelled/);
+  const no = await fetch(`${srv.base}/save/google?${new URLSearchParams({ error: 'access_denied', state: a.state })}`, { headers: { cookie: a.cookie }, redirect: 'manual' });
+  assert.equal(no.status, 303);
+  assert.equal(no.headers.get('location'), `/save/${token}?google=cancel`);
+  const again = await fetch(srv.base + no.headers.get('location'));
+  const againHtml = await again.text();
+  assert.match(againHtml, /Google sign-in was cancelled/);
+  assert.match(againHtml, /Continue with Google/);
+  // ... and the email form there still works
+  const mail = await fetch(srv.base + no.headers.get('location'), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'email=gina%40example.com' });
+  assert.equal(mail.status, 200);
+  assert.match(await mail.text(), /We sent a six-digit code/);
   assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false);
   // A state works once
   assert.equal((await back({ code: 'google-ok', state: a.state }, a.cookie)).status, 410);
+  a = await start();
+  const bad = await fetch(`${srv.base}/save/google?${new URLSearchParams({ code: 'nope', state: a.state })}`, { headers: { cookie: a.cookie }, redirect: 'manual' });
+  assert.equal(bad.headers.get('location'), `/save/${token}?google=failed`);
   a = await start();
   const ok = await back({ code: 'google-ok', state: a.state }, a.cookie);
   assert.equal(ok.status, 200);
@@ -321,6 +340,21 @@ test('Continue with Google on the save page: WorkOS and Google, back with the ac
   assert.deepEqual((await trips(await connect(srv.url, await jwt('user_gina')))).map((x) => x.name), ['Gina plans']);
   assert.equal((await fetch(page)).status, 410, 'the save link ended with it');
   await c.close();
+});
+
+test('an identity that never planned anything goes after 60 days, one with a trip keeps its year', async () => {
+  const empty = await connectAnon(await register());
+  const full = await connectAnon(await register());
+  const c = await connect(srv.url, full.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Kept a year' } });
+  await c.close();
+  const idOf = (t) => store.getGrant(createHash('sha256').update(t.access_token).digest('base64url'), 'access').identity;
+  const e = idOf(empty), f = idOf(full);
+  store.sweepIdentities(365, Date.now() + 61 * 864e5);
+  assert.equal(store.getIdentity(e), null, 'the empty one is gone');
+  assert.ok(store.getIdentity(f), 'the one with a trip stays');
+  store.sweepIdentities(365, Date.now() + 366 * 864e5);
+  assert.equal(store.getIdentity(f), null, 'until its year is up');
 });
 
 test('limits new anonymous connections per network address', async () => {

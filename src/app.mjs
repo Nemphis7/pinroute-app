@@ -2301,7 +2301,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // gives a link to Got a Plan's own sign-in page, where both are entered in the traveller's browser (src/oauth.mjs)
   if (account) server.registerTool('save_to_account', {
     title: 'Save my trips to an account',
-    description: `Gives the link to Got a Plan's own sign-in page, where the traveller saves what they planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any AI app it is connected to; the same page signs in to an account they already have. It takes no input: the traveller opens the link in their browser and signs in there with their email, never in the chat, so do not ask for an email address or a sign-in code. Everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${keepSpan(account.keepDays)} are deleted. Got a Plan does not keep the email address.`,
+    description: `Gives the link to Got a Plan's own sign-in page, where the traveller saves what they planned in Got a Plan (trips, the new-trip draft, local picks) to an account, so it is kept and opens in Got a Plan from any AI app it is connected to; the same page signs in to an account they already have. It takes no input: the traveller opens the link in their browser and signs in there with their email (or Google, where the page offers it), never in the chat, so do not ask for an email address or a sign-in code. Everything planned so far joins the account of that address, which is made if it is new. An account that already has trips keeps them and gains these. Until saved, plans not used for ${keepSpan(account.keepDays)} are deleted. Got a Plan does not keep the email address.`,
     inputSchema: {},
     annotations: { title: 'Save my trips to an account', readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, mine(async () => {
@@ -2309,7 +2309,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!who || who.account) return { content: [text('Your trips are already saved to your Got a Plan account.')], structuredContent: { saved: true, already: true, ...(who && { trips: store.countTrips(who.account) }) } };
     if (store.bumpUsage(`id:${who.id}`, 'save-link') > 30) return fail('That is the most sign-in links for today. Use the page that is already open, or try again tomorrow.');
     const url = saveLink(account.cfg, who.id);
-    return { content: [text(`The traveller saves their trips on Got a Plan's sign-in page: ${url}\nGive them this link as it is. It works for ${SAVE_TTL / 60} minutes and only for them; they sign in there with their email, in the browser, not in the chat. Once they have, their trips are kept and the planner shows it.`)], structuredContent: { saved: false, url, minutes: SAVE_TTL / 60 } };
+    return { content: [text(`The traveller saves their trips on Got a Plan's sign-in page: ${url}\nGive them this link as it is. It works for ${SAVE_TTL / 60} minutes and only for them; they sign in there with their email (or Google, where the page offers it), in the browser, not in the chat. Once they have, their trips are kept and the planner shows it.`)], structuredContent: { saved: false, url, minutes: SAVE_TTL / 60 } };
   }));
 
   server.registerTool('delete_my_data', {

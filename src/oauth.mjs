@@ -16,7 +16,7 @@ import { InvalidClientMetadataError, InvalidGrantError, InvalidRequestError, Inv
 import * as store from './store.mjs';
 
 export const ACCESS_TTL = 3600;                   // an hour; Claude refreshes it by itself
-export const REFRESH_TTL = 180 * 86400;           // half a year; each refresh replaces it
+export const REFRESH_TTL = 400 * 86400;           // longer than unsaved plans are kept (a year); each refresh replaces it
 const CODE_TTL = 120;                             // the code Claude swaps for tokens, seconds after the window closes
 export const SAVE_TTL = 900;                      // the link to the sign-in page, seconds
 const DEVICE_COOKIE = 'pinroute_device';

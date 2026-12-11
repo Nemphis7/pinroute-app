@@ -378,11 +378,13 @@ export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE
 
 // Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with
 // everything they planned (never one saved to an account); clients that registered over 30 days ago and hold no token.
-export function sweepIdentities(keepDays, now = Date.now()) {
-  const cutoff = new Date(now - keepDays * 864e5).toISOString();
+// An identity that never planned anything goes after emptyDays (60) already.
+export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min(60, keepDays)) {
+  const cutoff = new Date(now - keepDays * 864e5).toISOString(), early = new Date(now - emptyDays * 864e5).toISOString();
+  const planned = ['trips', 'picks', 'drafts', 'answers'].map((t) => `NOT EXISTS (SELECT 1 FROM ${t} WHERE owner = identities.id)`).join(' AND ');
   return tx((d) => {
     const grants = d.prepare('DELETE FROM oauth_grants WHERE expires < ?').run(now).changes;
-    const gone = d.prepare('SELECT id FROM identities WHERE account IS NULL AND seen < ?').all(cutoff).map((r) => r.id);
+    const gone = d.prepare(`SELECT id FROM identities WHERE account IS NULL AND (seen < ? OR (seen < ? AND ${planned}))`).all(cutoff, early).map((r) => r.id);
     for (const id of gone) {
       for (const t of ['trips', 'picks', 'drafts', 'usage', 'answers']) d.prepare(`DELETE FROM ${t} WHERE owner = ?`).run(id);
       d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
