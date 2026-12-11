@@ -83,7 +83,7 @@ th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mut
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
 .save label{display:block;font-weight:600;margin:1.2rem 0 .3rem}.save input{display:block;width:100%;max-width:24rem;min-height:48px;padding:.6rem .8rem;font:inherit;font-size:1.05rem;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px}
 .save input:focus-visible,.save button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.save input.code{max-width:12rem;font-size:1.5rem;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
-.save button{font:inherit;cursor:pointer;border:0}.save button.link{background:none;color:var(--accent);text-decoration:underline;padding:.6rem 0;min-height:44px}.save .warn{background:var(--card);border:1px solid var(--gold);border-radius:10px;padding:.6rem .9rem;max-width:24rem}
+.save button{font:inherit;cursor:pointer;border:0}.save button.link:active{opacity:.7}.save button.link{background:none;color:var(--accent);text-decoration:underline;padding:.6rem 0;min-height:44px}.save .from{border-left:3px solid var(--gold);padding-left:.8rem;max-width:24rem;margin:1rem 0}.save .warn{margin:1rem 0;background:var(--card);border:1px solid var(--gold);border-radius:10px;padding:.6rem .9rem;max-width:24rem}
 .duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}`;
 
 // path: the page's own address on the site. With it the page says which address is the real one (canonical) and gives
@@ -102,19 +102,20 @@ ${body}
 // Got a Plan's own sign-in page, opened from "Save to an account" in the planner or from the link save_to_account
 // gives (src/server.mjs, /save/<token>). The email and the emailed code are entered here, in the traveller's browser,
 // and nowhere inside an AI app. step: email, code, done or gone (a link that is used up, expired or unknown).
-export function savePage(env, { step, email = '', err = '', trips = null, planned = 0, minutes = 15 } = {}) {
+export function savePage(env, { step, email = '', err = '', trips = null, planned = [], minutes = 15 } = {}) {
+  // Named, so a link from someone else shows trips the reader never planned; and said plainly on both steps
+  const from = `<p class="from">${planned.length ? `Saving from your chat: <b>${planned.map(esc).join(', ')}</b>. ` : ''}Only go on if you opened this page yourself from your own chat. Whoever made this link gets your account's trips in their chat.</p>`;
   const warn = err ? `<p class="warn" role="alert">${esc(err)}</p>` : '';
   const body = step === 'gone' ? `<p>This link has ended: it works once, for ${minutes} minutes. Go back to your chat and choose <b>Save to an account</b> in the Got a Plan planner again, or ask your assistant to save your Got a Plan trips.</p>`
     : step === 'done' ? `<p><b>Saved.</b> ${trips != null ? `Your account has ${trips} trip${trips === 1 ? '' : 's'}. ` : ''}Your plans are kept for good${email ? `, under the account for ${esc(email)}` : ''}.</p><p>You can close this page and go back to your chat. The planner there shows your trips as saved, and they open in any AI app where you connect Got a Plan and sign in with the same email.</p>`
-      : step === 'code' ? `<form class="save" method="post" autocomplete="off"><p>We sent a six-digit code to <b>${esc(email)}</b>. It works for 10 minutes.</p>${warn}
+      : step === 'code' ? `<form class="save" method="post" autocomplete="off"><p>We sent a six-digit code to <b>${esc(email)}</b>. It works for 10 minutes.</p>${warn}${from}
 <input type="hidden" name="email" value="${esc(email)}"><label for="code">Code</label><input class="code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
 <p class="actions"><button class="cta" type="submit">Save my trips</button></p></form>
 <form class="save" method="post"><input type="hidden" name="email" value="${esc(email)}"><button class="link" type="submit">Send a new code</button> · <a href="">Use another email</a></form>`
-        : `<form class="save" method="post"><p>Keep what you planned in your chat${planned ? ` (${planned} trip${planned === 1 ? '' : 's'} so far)` : ''}, and open it in any AI app where you use Got a Plan. Enter your email and we'll send you a code; no password needed.</p>${warn}
+        : `<form class="save" method="post"><p>Keep what you planned in your chat, and open it in any AI app where you use Got a Plan. Enter your email and we'll send you a code; no password needed.</p>${warn}${from}
 <label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" value="${esc(email)}" placeholder="you@example.com" required autofocus>
 <p class="actions"><button class="cta" type="submit">Send code</button></p>
-<p class="muted">Have an account already? The same email signs you in, and what you planned joins it. Got a Plan doesn't keep your email address: our sign-in service, WorkOS, does (<a href="/privacy">privacy</a>).</p>
-<p class="muted">Only continue if you opened this page yourself from your own chat. A link someone sent you would add your account to their chat.</p></form>`;
+<p class="muted">Have an account already? The same email signs you in, and what you planned joins it. Got a Plan doesn't keep your email address: our sign-in service, WorkOS, does (<a href="/privacy">privacy</a>).</p></form>`;
   return page(step === 'done' ? 'Saved to your account' : 'Save your trips', body, env);
 }
 

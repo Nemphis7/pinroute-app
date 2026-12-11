@@ -54,6 +54,7 @@ Claude (the traveller's own plan)
 | `plan_local_picks` | The traveller's choices on saved picks: keep or skip each one, and the day and part of the day a kept one is planned for; the planner arranges the rest into the days of the stay | changes |
 | `calendar_link` | A trip in the traveller's own calendar (Apple, Google/Android, Outlook): a secret subscription address `/calendar/<token>.ics` with each stop and its hotel, each flight, ferry and drive at its times when known, and dated tours; calendars follow changes; `new` renews the link, `stop` switches it off. Needs `PUBLIC_URL` (or Railway's domain) | writes / replaces |
 | Trip budget | Every trip view carries `budget`: the flights, ferries and drives, hotels and activities picked or booked, added up per currency (nothing is converted) and per person, booked versus still to book, what has no price yet, and the trip's budget in euros (`budget` on `create_trip` / `update_trip`, carried over from the new-trip draft). The planner shows it under **Budget & bookings** | reads |
+| `save_to_account` | Gives the link to Got a Plan's own sign-in page, where what was planned is saved to an account (no input; only with planning before signing up on) | writes |
 | `delete_my_data` | Deletes everything the person saved | deletes |
 
 Every tool has a title and a read-only or destructive annotation, and its description says what it does without steering Claude, as the [directory review](https://claude.com/docs/connectors/building/review-criteria) asks.

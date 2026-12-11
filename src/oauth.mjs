@@ -182,7 +182,7 @@ export function identityFor(token) {
 }
 
 // ---- The link to the sign-in page: a secret in the address that stands for one unsaved identity for 15 minutes. Kept
-// as a hash like every code and token; it ends when the identity is saved.
+// as a hash like every code and token; all of an identity's links end when it is saved.
 export function saveLink(cfg, identity) {
   const token = secret('prs_');
   store.putGrant(hash(token), 'save', 'save', identity, {}, Date.now() + SAVE_TTL * 1000);
@@ -193,7 +193,7 @@ export function saveGrant(token) {
   const g = store.getGrant(hash(token), 'save');
   return g && g.expires > Date.now() ? g : null;
 }
-export const endSaveLink = (token) => store.dropGrant(hash(token));
+export const endSaveLinks = (identity) => store.dropGrants(identity, 'save');    // every link of the identity, not only the one used
 
 // ---- WorkOS Magic Auth: a six-digit code by email, then the account it belongs to (made if the email is new)
 async function workos(cfg, path, body) {

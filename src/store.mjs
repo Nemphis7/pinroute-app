@@ -338,9 +338,11 @@ export function setDevice(id, device) { open().prepare('UPDATE identities SET de
 export function linkIdentity(id, account) {
   const who = getIdentity(id);
   if (!who) throw new Error('This Got a Plan connection is no longer known. Connect Got a Plan again.');
-  const moved = who.account ? { trips: 0 } : claimOwner(who.id, account);
+  // An identity is saved once: a second save (two people holding one sign-in link) never moves it to another account
+  if (who.account) return { trips: 0, was: who.account };
+  const moved = claimOwner(who.id, account);
   open().prepare('UPDATE identities SET account = ? WHERE id = ?').run(account, id);
-  return { ...moved, was: who.account };
+  return { ...moved, was: null };
 }
 export function countIdentitiesSince(iso) {
   return open().prepare('SELECT COUNT(*) AS n FROM identities WHERE created >= ?').get(iso).n;
@@ -371,6 +373,7 @@ export function takeGrant(hash, kind) {
     return r ? { ...r, data: JSON.parse(r.data) } : null;
   });
 }
+export function dropGrants(identity, kind) { open().prepare('DELETE FROM oauth_grants WHERE identity = ? AND kind = ?').run(identity, kind); }
 export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash); }
 
 // Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with

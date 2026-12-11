@@ -216,7 +216,14 @@ test('saving to an account: a link to the sign-in page, a code by email there, t
   assert.equal(first.headers.get('cache-control'), 'no-store');
   assert.match(first.headers.get('x-robots-tag'), /noindex/);
   assert.match(first.headers.get('content-security-policy'), /form-action 'self'/);
-  assert.match(await first.text(), /name="email"[\s\S]*1 trip so far|1 trip so far[\s\S]*name="email"/);
+  const firstHtml = await first.text();
+  assert.match(firstHtml, /name="email"/);
+  assert.match(firstHtml, /Saving from your chat: <b>Planned first<\/b>\. Only go on if you opened this page yourself/, 'what is saved is named, with the warning');
+  // The link is no key to the tools
+  assert.equal((await rpc(srv.url, 'tools/list', {}, new URL(ask.structuredContent.url).pathname.split('/').pop())).status, 401);
+  // An address is shown back as text, never as markup
+  const odd = await post({ email: '"><img src=x>@a.co' });
+  assert.doesNotMatch(await odd.text(), /<img src=x>/);
   const bad = await post({ email: 'not-an-email' });
   assert.equal(bad.status, 400);
   assert.match(await bad.text(), /Enter your email address/);
@@ -225,6 +232,7 @@ test('saving to an account: a link to the sign-in page, a code by email there, t
   assert.equal(sent.at(-1).email, 'ana@example.com');
   const codeHtml = await codePage.text();
   assert.match(codeHtml, /autocomplete="one-time-code"/);
+  assert.match(codeHtml, /Only go on if you opened this page yourself/, 'the warning is on the code step too');
   assert.doesNotMatch(codeHtml, new RegExp(sent.at(-1).code), 'the code never comes back');
   const short = await post({ email: 'ana@example.com', code: '12ab' });
   assert.equal(short.status, 400);
@@ -233,9 +241,15 @@ test('saving to an account: a link to the sign-in page, a code by email there, t
   assert.equal(wrong.status, 400);
   assert.match(await wrong.text(), /doesn&#39;t match/);
   assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false);
+  const other = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url;   // a second link, still open
   const ok = await post({ email: 'ana@example.com', code: sent.at(-1).code });
   assert.equal(ok.status, 200);
   assert.match(await ok.text(), /<b>Saved\.<\/b> Your account has 2 trips/);
+  // Saved once: every link of this connection has ended, so a second person on one cannot move it to their account
+  assert.equal((await post({ email: 'eve@example.com' }, srv.base + new URL(other).pathname)).status, 410);
+  const me = store.getGrant(createHash('sha256').update(t.access_token).digest('base64url'), 'access').identity;
+  assert.equal(store.linkIdentity(me, 'user_eve').was, store.getIdentity(me).account, 'a second save is refused');
+  assert.notEqual(store.getIdentity(me).account, 'user_eve');
   // The link worked once: it is gone now, and so is one that never existed
   assert.equal((await fetch(page)).status, 410);
   assert.equal((await post({ email: 'eve@example.com' })).status, 410);

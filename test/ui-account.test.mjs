@@ -98,11 +98,16 @@ test('the start screen offers to keep the trips, and saving happens on the sign-
 });
 
 test('the keyboard resizing the frame leaves a field being typed in alone, so the keyboard stays up', { skip }, async () => {
+  // The save sheet has no field any more (signing in happens on Got a Plan's own page), so this watches a field in
+  // another sheet: the trip's name
   const token = await anonToken(srv.base);
-  const { page, f } = await open(token, 'open_planner', {});
-  // The save sheet has no field any more (signing in happens on Got a Plan's own page), so this watches the start
-  // screen's own field
-  const email = f.locator('#start-words');
+  const c = await connect(srv.url, token);
+  const trip = (await c.callTool({ name: 'create_trip', arguments: THAILAND_TRIP })).structuredContent.trip;
+  await c.close();
+  const { page, f } = await open(token, 'open_planner', { trip_id: trip.id });
+  await f.getByRole('button', { name: 'Trip', exact: true }).click();
+  await f.getByRole('menuitem', { name: 'Rename and details…' }).click();
+  const email = f.getByRole('dialog', { name: 'Rename and details' }).locator('#ed-name');
   await email.focus();
   await email.evaluate((el) => { el.dataset.same = 'yes'; });
   // The keyboard slides in and out: the frame gets shorter and taller again, as often as it likes

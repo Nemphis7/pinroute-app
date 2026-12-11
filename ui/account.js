@@ -37,7 +37,7 @@ export function openSave(account, { route = false, reopen } = {}) {
 }
 
 const site = (url) => { try { return new URL(url).host; } catch { return 'Got a Plan'; } };
-const open = () => app.openLink({ url: A.url }).catch(() => { A.err = 'The page did not open. Ask your assistant to save your Got a Plan trips: it gives you the link.'; render(); });
+const open = () => app.openLink({ url: A.url }).then((r) => { if (r?.isError) throw new Error('refused'); }).catch(() => { A.err = 'The page did not open. Ask your assistant to save your Got a Plan trips: it gives you the link.'; render(); });
 const saved = (n) => { stopWatch(); A.trips = n ?? null; A.step = 'done'; A.err = ''; A.busy = false; tell(`the traveller saved their Got a Plan plans to their account${n != null ? ` (${n} trip${n === 1 ? '' : 's'} in it now)` : ''}.`); };
 
 // Asks for the link and opens the sign-in page. The page opens straight from the tap where the host allows it
@@ -47,7 +47,7 @@ async function start() {
   try {
     const r = (await call('save_to_account', {})).structuredContent || {};
     if (r.saved) saved(r.trips);
-    else { A.url = r.url; A.step = 'wait'; open(); watch(); }
+    else if (document.getElementById('acc-go')) { A.url = r.url; A.step = 'wait'; open(); watch(); }   // not when the sheet was closed meanwhile
   } catch (e) { A.err = e.message || String(e); }
   A.busy = false; render();
 }
