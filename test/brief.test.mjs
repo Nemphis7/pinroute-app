@@ -144,3 +144,18 @@ test('review fixes: qualified no-flights, getting around, other new years, late 
   assert.deepEqual(placeNames('Italy in May by train from Cologne, Staying near Lake Como With Kids'), ['Lake Como']);
   assert.equal(departureName('Away from Crowds in Italy'), null);
 });
+
+test('a capital that only opens a sentence is not a place name on the summary line', () => {
+  assert.deepEqual(placeNames('Ten days in Portugal, two of us. Old towns, the coast and good food.'), []);
+  assert.deepEqual(placeNames('Greece in June. Quiet beaches and good food'), []);
+  assert.deepEqual(placeNames('Two weeks in Italy!\nSmall villages, Lake Como and the Dolomites'), ['Lake Como', 'Dolomites']);
+  // A place that opens a sentence is still one: before a comma, a joining word, another name, or the end
+  assert.deepEqual(placeNames('Two weeks. Palermo and Catania, then Rome'), ['Palermo', 'Catania', 'Rome']);
+  assert.deepEqual(placeNames('Madeira would be nice. Good food too'), ['Madeira']);
+  assert.deepEqual(placeNames('A week in Portugal. Lagos'), ['Lagos']);
+  assert.deepEqual(placeNames('Lake Como in June'), ['Lake Como']);
+  // and so is one before an ordinary word, in any language
+  for (const [w, names] of [['Sicily road trip in May', ['Sicily']], ['Tuscany wine tour', ['Tuscany']], ['Sardinia beaches in June', ['Sardinia']], ['Madeira hiking week', ['Madeira']],
+    ['Two of us. Sicily road trip', ['Sicily']], ['Sicilia en mayo', ['Sicilia']], ['Puglia sometime in September', ['Puglia']], ['Amalfi coast in May', ['Amalfi']]]) assert.deepEqual(placeNames(w), names, w);
+  assert.deepEqual(placeNames('Hiking in the Dolomites. Good food, small villages'), ['Dolomites']);
+});

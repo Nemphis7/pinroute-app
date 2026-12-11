@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km, curatedPhoto } from './geo.mjs';
+import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
@@ -16,7 +16,7 @@ import {
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
-import { routePlaces } from './places.mjs';
+import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -463,7 +463,35 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     lon: z.number().min(-180).max(180).optional().describe('The place\'s own longitude, for places outside Got a Plan\'s Thailand list'),
     island: z.boolean().optional().describe('True for an island reached by boat, so the trip there is shown as a ferry. Stops on the same big island (Crete, Sri Lanka, Bali, Iceland) are driven between, so a ferry is never shown between them'),
   });
-  const resolveStops = (stops) => stops.map((s) => ({ ...resolvePlace(s.place, s.airport, s), nights: s.nights }));
+  // A stop given by name alone is looked for first in the countries the trip is in: the one it was planned for or
+  // where its stops are, and those of the stops in this route that came with an airport or a position. With nothing
+  // else to go by, the country most of the names are in on their own (Lisbon, Lagos, Porto: Portugal). A name that is
+  // already a stop of the trip there keeps that stop's position and airport, so a route sent again changes nothing.
+  const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const resolveStops = (stops, trip) => {
+    const sure = stops.filter((s) => !bare(s)).map((s) => countryOf(s.airport?.toUpperCase()) || countryOf(resolvePlace(s.place, s.airport, s).iata));
+    let countries = [...new Set([...(trip ? tripCountries(trip) : []), ...sure].filter(Boolean))];
+    if (!countries.length) {
+      const n = {};
+      for (const s of stops) { const cc = countryOf(resolvePlace(s.place).iata); if (cc) n[cc] = (n[cc] || 0) + 1; }
+      const [top, next] = Object.entries(n).sort((a, b) => b[1] - a[1]);
+      if (top && top[1] > 1 && top[1] > (next?.[1] || 0)) countries = [top[0]];
+    }
+    return stops.map((s) => {
+      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
+      if (was) return { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights };
+      return { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
+    });
+  };
+  // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked
+  const namesakeNote = (stops, resolved) => {
+    const read = [...new Set(stops.map((s, i) => {
+      const far = bare(s) && resolved[i].iata ? resolvePlace(s.place) : null;
+      return far?.iata && countryOf(far.iata) !== countryOf(resolved[i].iata) ? `${resolved[i].place} as the one in ${resolved[i].region} (${resolved[i].iata}), not ${far.region}` : null;
+    }).filter(Boolean))];
+    return read.length ? ` Read by the trip's country: ${read.join('; ')}. If another was meant, give that stop's lat, lon and airport.` : '';
+  };
 
   server.registerTool('create_trip', {
     title: 'Create a trip route',
@@ -529,7 +557,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const words = list.map((w) => w.trim()).filter((w, i, a) => w && a.findIndex((v) => v.toLowerCase() === w.toLowerCase()) === i);
       if (words.length) next[key] = words; else delete next[key];
     }
-    if (stops) next.stops = resolveStops(stops);
+    if (stops) next.stops = resolveStops(stops, t);
     // A hop switched to overland stays so only while the route still has that hop
     if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
     if (stops || route_done) next.routed = true;
@@ -545,7 +573,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     dated?.commit();
     const saved = store.putTrip(owner, next);
-    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, start ? pastNote(saved) : '');
+    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : ''));
   }));
 
   // ---- route options: two or three ways to travel around, compared on the map before one becomes the route
@@ -575,9 +603,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const want = t.ticket ? totalNights(t.stops) : null;
     const off = want != null && options.find((o) => totalNights(o.stops) !== want);
     if (off) return fail(`"${off.name}" has ${plural(totalNights(off.stops), 'night')}; the trip's flights leave room for ${want}. Each option keeps the same nights.`);
-    const saved = store.putTrip(owner, { ...t, options: options.map((o, i) => ({ id: 'ABC'[i], name: o.name.trim(), why: (o.why || '').trim(), stops: resolveStops(o.stops) })) });
+    const saved = store.putTrip(owner, { ...t, options: options.map((o, i) => ({ id: 'ABC'[i], name: o.name.trim(), why: (o.why || '').trim(), stops: resolveStops(o.stops, t) })) });
     const tight = tripView(saved).options.filter((o) => o.legs.some((l) => l.tight));
-    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}`);
+    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}${namesakeNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}`);
   }));
 
   server.registerTool('choose_route', {

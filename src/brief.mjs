@@ -163,9 +163,13 @@ export function leftover(words) {
 
 // The place names and the town they start from, as the words give them, for the summary line while Claude sets them
 const NOTNAME = /^(i|we|a|an|the|my|our|us|one|two|three|four|five|six|seven|eight|nine|ten|some|somewhere|anywhere|warm|cold|hot|looking|planning|thinking|trip|holiday|vacation|weekend|week|long|short|quick|family|couple|solo|beach|city|summer|winter|spring|autumn|fall|christmas|easter|new|year|years|island|islands|road|train|car|by|ferry|ferries|with|kids|children|staying|near|for|and|in|to|at|of|on|away|from|crowds?|work|season|office|everything|anything|nothing|please|then|but|not|no)$/i;
+// A capital at the start of a sentence says nothing by itself: "Old towns, the coast and good food." names no place.
+// There, a word that describes or is something to do is not a name; any other word still is ("Sicily road trip").
+const OPENER = /^(old|quiet|small|big|little|good|great|nice|lovely|beautiful|pretty|local|historic|ancient|sandy|wild|hidden|charming|cheap|cosy|cozy|lots|plenty|mostly|mainly|also|just|only|maybe|ideally|preferably|something|somewhere|nothing|everything|hiking|walking|trekking|swimming|snorkell?ing|diving|surfing|cycling|biking|skiing|sailing|kayaking|eating|shopping|relaxing|sightseeing|camping|climbing|exploring|food|wine|museums?|beaches|mountains|nature|culture|history|temples|markets|nightlife|street|art|architecture|villages|towns|cities|budget|flying|driving|leaving|travelling|traveling|ideal|best|preferably|must|want|would|could|can|should|let|lets|please|thanks|hello|dear|there|then|after|before|about|around|ideally|probably|possibly|perhaps|not|more|less|few|many|all|both|each|every|any|its|his|her|their|what|where|when|which|how|who|why|they|she|you|open)$/i;
 export function placeNames(words) {
-  const toks = String(words || '').replace(/[^\p{L}\p{N}' -]+/gu, ' ').split(/\s+/).filter(Boolean), out = [];
-  const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !/^(from|leaving|departing)$/i.test(toks[i - 1] || '') && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''));
+  const text = String(words || ''), found = [...text.matchAll(/[\p{L}\p{N}'-]+/gu)], toks = found.map((m) => m[0]), out = [];
+  const opens = (i) => i === 0 || /[.!?;:\n…]\s*$/.test(text.slice(found[i - 1].index + toks[i - 1].length, found[i].index));
+  const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !(opens(i) && OPENER.test(w)) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !/^(from|leaving|departing)$/i.test(toks[i - 1] || '') && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''));
   for (let i = 0; i < toks.length; i++) {
     if (!ok(toks[i], i)) continue;
     let name = toks[i];
