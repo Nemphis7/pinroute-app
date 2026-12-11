@@ -1,0 +1,11 @@
+{
+  "note": "Units of each currency per euro: the ECB reference rates of 7 December 2026 (as published by the Banque de France), plus the fixed pegs of AED, SAR, QAR, OMR, BHD, JOD, XOF and XAF. Only for an approximate budget: nothing fetches or updates them. Refresh by hand now and then.",
+  "asOf": "2026-12-07",
+  "perEuro": {
+    "EUR": 1, "USD": 1.0865, "JPY": 174.31, "DKK": 7.4734, "GBP": 0.8367, "SEK": 11.214, "CHF": 0.9259, "NOK": 10.744,
+    "CZK": 24.387, "HUF": 369.35, "PLN": 4.43, "RON": 5.3491, "TRY": 55.4345, "AUD": 1.6482, "CAD": 1.5447, "HKD": 8.5116,
+    "NZD": 2.0119, "SGD": 1.4051, "KRW": 1425.84, "ZAR": 18.9007, "CNY": 7.2423, "PHP": 69.724, "MYR": 4.5231, "THB": 36.783,
+    "IDR": 19963.79, "BRL": 6.1798, "MXN": 21.5174, "INR": 100.751, "ILS": 3.582,
+    "AED": 3.990, "SAR": 4.074, "QAR": 3.955, "OMR": 0.4178, "BHD": 0.4085, "JOD": 0.7703, "XOF": 655.957, "XAF": 655.957
+  }
+}

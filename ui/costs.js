@@ -78,7 +78,8 @@ function mixedTotals(b) {
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
-  const spent = goal ? (b.totals.find((t) => t.currency === goal.currency)?.total || 0) : 0;
+  const spent = goal ? goal.amount - goal.left : 0;   // other currencies counted at approximate rates (goal.approx)
+  const about = goal?.approx ? 'About ' : '';
   const share = goal ? Math.min(1, spent / Math.max(1, goal.amount)) : 0;
   const openN = (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
   const head = h('div', { class: 'dhead budget-head' },
@@ -88,11 +89,11 @@ export function budgetDetail(V, ctx) {
         h('b', { text: money(t.total, t.currency) }),
         h('span', { class: 'small', text: [b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : (b.lines.some((x) => x.state === 'booked') ? `${plural(b.lines.filter((x) => x.state === 'booked').length, 'pick')} booked, no price` : 'nothing booked yet'), t.toPay > 0 && t.booked ? `${money(t.toPay, t.currency)} still to book` : null].filter(Boolean).join(' · ') }))))
       : h('p', { class: 'meta', text: 'Nothing is priced yet. Prices come in as you choose flights, ferries, hotels and activities.' }),
-    b.totals.length > 1 ? h('p', { class: 'small', text: 'Prices stay in the currency they were found in; Got a Plan doesn\'t convert them.' }) : null,
+    b.totals.length > 1 || goal?.approx || goal?.uncounted ? h('p', { class: 'small', text: `Prices stay in the currency they were found in.${goal?.approx ? ' For the budget, other currencies count at fixed approximate rates.' : ''}${goal?.uncounted ? ` Not in the budget, no rate known: ${goal.uncounted.map((c) => c.currency).join(', ')}.` : ''}` }) : null,
     openN || b.unpriced ? h('p', { class: 'small', text: [openN ? `Not in the total yet: ${[b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`, b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean).join(', ')} to pick.` : null,
       b.unpriced ? `${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : null].filter(Boolean).join(' ') }) : null,
     goal ? h('div', { class: `bbar${goal.over ? ' over' : ''}`, role: 'img', 'aria-label': `${Math.round(share * 100)}% of the budget` }, h('i', { style: `width:${Math.round(share * 100)}%` })) : null,
-    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
+    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${about}${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${about}${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
     targetForm(V, ctx));
   const sections = Object.entries(KIND).map(([kind, [label, ic]]) => {
     const list = b.lines.filter((x) => x.kind === kind);

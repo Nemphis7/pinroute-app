@@ -2,6 +2,7 @@
 // weather then, roughly what a trip there costs, and whether a fare is a deal. Plain functions with no Node imports,
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
+import RATES from './data/rates.json' with { type: 'json' };
 
 // One entry per country. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
@@ -26,11 +27,16 @@ const ALIAS = {
   'czech republic': '203', czech: '203', prague: '203', vienna: '040', berlin: '276', deutschland: '276', holland: '528', 'the netherlands': '528', amsterdam: '528',
   budapest: '348', zurich: '756', swiss: '756', copenhagen: '208', brussels: '056', krakow: '616', munich: '276',
 };
-// A country by its name, a common other name or its ISO numeric code
+// A country by its name, a common other name, its ISO numeric code or its two-letter code ("ES" is Spain, never the
+// start of Estonia). Two letters that are no country's code are not read as the start of a name either.
+const BY_CC = new Map(DESTS.map((d) => [d.cc, d]));
 export function findDest(q) {
   const k = norm(q);
   if (!k) return null;
-  return BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k) || DESTS.find((d) => norm(d.name).startsWith(k)) || null;
+  const direct = BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k);
+  if (direct) return direct;
+  if (/^[a-z]{2}$/.test(k)) return BY_CC.get(k.toUpperCase()) || null;
+  return DESTS.find((d) => norm(d.name).startsWith(k)) || null;
 }
 
 // A country only when the words are exactly its name or a common other name (no prefix matches): for reading free text
@@ -163,7 +169,8 @@ export const dealHeads = (x) => Math.max(1, (x.adults || 1) + (x.children || 0))
 export const dealPP = (x) => x.price / dealHeads(x);
 // Roughly what one unit of a currency is in euros: enough to rate a fare against the typical one and to order fares in
 // mixed currencies, never shown as a price. A currency not listed is not converted (null).
-const EUR_PER = { EUR: 1, GBP: 1.17, USD: 0.92, CAD: 0.67, AUD: 0.6, NZD: 0.55, CHF: 1.05, SEK: 0.09, NOK: 0.087, DKK: 0.134, PLN: 0.23, CZK: 0.04, HUF: 0.0026, RON: 0.2, JPY: 0.0062, CNY: 0.128, HKD: 0.118, SGD: 0.69, THB: 0.027, INR: 0.011, KRW: 0.00068, MXN: 0.05, BRL: 0.17, ZAR: 0.05, AED: 0.25, TRY: 0.027 };
+// What one unit of a currency is worth in euros, from the fixed approximate rates in data/rates.json (nothing is fetched)
+const EUR_PER = Object.fromEntries(Object.entries(RATES.perEuro).map(([c, v]) => [c, 1 / v]));
 export const toEur = (n, cur) => (EUR_PER[String(cur || 'EUR').toUpperCase()] != null ? n * EUR_PER[String(cur || 'EUR').toUpperCase()] : null);
 // The currency a traveller most likely thinks in, from the country of the airport they fly from: only currencies priced above,
 // else euros. The draft's budget is in it unless the traveller (or Claude) names another.
