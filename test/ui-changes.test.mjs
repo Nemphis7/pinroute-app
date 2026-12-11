@@ -33,7 +33,7 @@ before(async () => {
   await call('save_transport_options', { trip_id: tripId, leg_key: ferry.key, options: [{ mode: 'ferry', operator: 'Koh Yao Noi Express', depart: '09:00', arrive: '11:30', price: 950, currency: 'THB', per_person: true }] });
   await call('choose_transport', { trip_id: tripId, leg_key: ferry.key, option: 0 });
   const lanta = v.stays.find((x) => x.place === 'Koh Lanta');
-  await call('choose_stay', { trip_id: tripId, stay_key: lanta.key, name: 'Pimalai Resort', price: 780, currency: 'EUR', booked: true });
+  await call('choose_stay', { trip_id: tripId, stay_key: lanta.key, name: 'Pimalai Resort', price: 780, currency: 'EUR', booked: true, meals: 'breakfast' });
   await call('save_activity', { trip_id: tripId, place: 'Koh Lanta', name: 'Four islands snorkel trip', date: lanta.checkin });
   v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 2 });          // every later date moves a day
   browser = await chromium.launch();
@@ -69,7 +69,10 @@ test('the list at the top of the trip settles each change in one tap', { skip },
   await box.locator('.ch-row', { hasText: 'Pimalai' }).getByRole('button', { name: /^Keep it for / }).click();
   await box.locator('.ch-row', { hasText: 'Pimalai' }).waitFor({ state: 'detached' });
   const stay = (await server()).stays.find((x) => x.key === lanta.key);
-  assert.deepEqual([stay.chosen.name, stay.chosen.booked, stay.chosen.price], ['Pimalai Resort', false, null]);
+  // as many nights as before: the price and the meals stay with it, so the trip's total keeps the hotel
+  assert.deepEqual([stay.chosen.name, stay.chosen.booked, stay.chosen.price, stay.chosen.currency, stay.chosen.meals], ['Pimalai Resort', false, 780, 'EUR', 'breakfast']);
+  assert.match(stay.chosen.note, /Price from the earlier dates, check it/, 'the hotel says where its price is from');
+  assert.match(await page.evaluate(() => JSON.stringify([window.__messages, window.__context])), /Its price is kept as it was saved, EUR 780 for 3 nights; it is not checked for the new dates/);
 
   const day = lanta.checkin;                                             // saved for the day of arriving, so it stays on it
   await box.locator('.ch-row', { hasText: 'Four islands' }).getByRole('button', { name: `Move to ${shortDay(day)}` }).click();
@@ -106,6 +109,8 @@ test('a ferry whose date moved says so in its leg, with one tap to keep it', { s
 });
 
 test('two or more changes that only need keeping get one "Keep all" tap, and the flights are left in the list', { skip }, async () => {
+  const lanta = (await server()).stays.find((x) => x.place === 'Koh Lanta'), lantaPrice = (lanta.chosen || lanta.stale).price;
+  assert.equal(lantaPrice, 780);
   v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 4 });          // the kept ferry, the hotel and the tour move again
   const f = frame();
   const box = f.locator('.changes');
@@ -115,6 +120,24 @@ test('two or more changes that only need keeping get one "Keep all" tap, and the
   await f.locator('.changes').waitFor({ state: 'detached' });
   const after = await server();
   assert.ok(after.stays.every((x) => !x.stale), 'the hotel is on the new nights');
+  assert.equal(after.stays.find((x) => x.place === 'Koh Lanta').chosen.price, lantaPrice, 'and "Keep all" leaves its price as it was');
   assert.ok(after.legs.filter((l) => l.mode !== 'flight').every((l) => !l.stale), 'the ferry is on its new day');
   assert.ok(after.outings.every((a) => !a.moved), 'the tour is inside its stay');
+});
+
+test('a hotel kept for a longer stay keeps its meals but not its price, which was for fewer nights', { skip }, async () => {
+  const at = () => server().then((x) => x.stays.find((s) => s.place === 'Koh Lanta'));
+  const was = await at();
+  await call('choose_stay', { trip_id: tripId, stay_key: was.key, name: 'Pimalai Resort', price: 780, currency: 'EUR', meals: 'breakfast' });
+  await call('set_nights', { trip_id: tripId, stop: was.stop, nights: was.nights + 1 });
+  const f = frame();
+  const row = f.locator('.changes .ch-row', { hasText: 'Pimalai' });
+  await row.waitFor({ timeout: 40000 });
+  await row.getByRole('button', { name: /^Keep it for / }).click();
+  await row.waitFor({ state: 'detached' });
+  const now = await at();
+  assert.equal(now.nights, was.nights + 1);
+  assert.deepEqual([now.chosen.name, now.chosen.price, now.chosen.meals], ['Pimalai Resort', null, 'breakfast']);
+  assert.doesNotMatch(now.chosen.note || '', /Price from the earlier dates/);
+  assert.match(await page.evaluate(() => JSON.stringify([window.__messages, window.__context])), /Its price was for 3 nights and the stay is 4 nights now, so it has no price until one is found/);
 });
