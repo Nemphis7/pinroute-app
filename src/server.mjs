@@ -5,7 +5,7 @@ import express from 'express';
 import { hostHeaderValidation, localhostHostValidation } from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { pathToFileURL } from 'node:url';
-import { timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual, randomBytes } from 'node:crypto';
 import { hasCuratedPhoto } from './geo.mjs';
 import { statsPage, countHealth, count, realTap, notePartnerLinks, noteReturn } from './stats.mjs';
 import { readFileSync } from 'node:fs';
@@ -16,7 +16,7 @@ import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
-import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL } from './oauth.mjs';
+import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle } from './oauth.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
@@ -167,15 +167,68 @@ export function createApp(env = process.env) {
       'Cache-Control': 'no-store',
       'X-Robots-Tag': 'noindex, nofollow',
       'Content-Security-Policy': "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-    }).send(savePage(env, { minutes: SAVE_TTL / 60, ...state }));
+    }).send(savePage(env, { minutes: SAVE_TTL / 60, google: anon.google && res.req.params.token && state.step === 'email' ? `${res.req.params.token}/google?n=${pageKey(res.req, res)}` : '', ...state }));
     const saving = (req) => { const g = saveGrant(req.params.token); const who = g && getIdentity(g.identity); return who || null; };
     // What is being saved, by name: someone who was sent a stranger's link sees trips that are not theirs
     const plannedOf = (who) => listTrips(who.id).slice(0, 3).map((t) => String(t.name || 'A trip'));
+    // Continue with Google: a link (not a form, whose redirects the page's form-action would stop) to WorkOS and
+    // Google. Two short-lived keys tie it to this browser: the save page sets one that its Google link must carry (so
+    // a Google link sent by someone else can't start a sign-in without the page, its trip names and its warning), and
+    // the start sets the state with the save link, so the answer finishes only in the browser that asked and can go
+    // back to the save page when Google is cancelled. The save link itself never goes to WorkOS or Google.
+    const PAGE_COOKIE = 'pinroute_save', STATE_COOKIE = 'pinroute_google';
+    const cookieOf = (req, name) => String(req.headers.cookie || '').split(';').map((x) => x.trim()).find((x) => x.startsWith(`${name}=`))?.slice(name.length + 1) || '';
+    const GOOGLE_ERR = { cancel: 'Google sign-in was cancelled. Try again, or use your email.', failed: 'Google sign-in did not finish. Try again, or use your email.' };
+    const pageKey = (req, res) => {
+      if (!anon.google) return '';
+      const n = randomBytes(18).toString('base64url');
+      res.cookie(PAGE_COOKIE, n, { httpOnly: true, secure: anon.secure, sameSite: 'lax', path: '/save', maxAge: SAVE_TTL * 1000 });
+      return n;
+    };
+    if (anon.google) {
+      app.get('/save/google', async (req, res) => {
+        const [sent, token] = cookieOf(req, STATE_COOKIE).split('.');
+        res.clearCookie(STATE_COOKIE, { path: '/save/google' });
+        const state = String(req.query.state || '');
+        const g = sent && sent === state ? takeGoogleState(state) : null;
+        if (!g || !linkAlive(g.data.link) || linkHash(token) !== g.data.link) return sign(res, 410, { step: 'gone' });
+        const who = getIdentity(g.identity);
+        if (!who) return sign(res, 410, { step: 'gone' });
+        if (who.account) return sign(res, 200, { step: 'done', trips: countTrips(who.account) });
+        const again = (why) => res.set('Cache-Control', 'no-store').redirect(303, `/save/${token}?google=${why}`);
+        if (req.query.error || !req.query.code) return again('cancel');
+        if (saveTries(req.ip || 'unknown')) return again('failed');
+        try {
+          const id = await checkGoogle(anon, String(req.query.code));
+          const now = getIdentity(who.id);
+          if (!now || !linkAlive(g.data.link)) return sign(res, 410, { step: 'gone' });
+          if (now.account) return sign(res, 200, { step: 'done', trips: countTrips(now.account) });
+          linkIdentity(now.id, id);
+          endSaveLinks(now.id);
+          sign(res, 200, { step: 'done', trips: countTrips(id), via: 'google' });
+        } catch (e) {
+          if (!e.user) console.error('Google sign-in failed:', e.message);
+          again('failed');
+        }
+      });
+      app.get('/save/:token/google', (req, res) => {
+        const who = saving(req);
+        if (!who) return sign(res, 410, { step: 'gone' });
+        if (who.account) return sign(res, 200, { step: 'done', trips: countTrips(who.account) });
+        const n = cookieOf(req, PAGE_COOKIE);
+        // Not from the save page in this browser: show the page, with its warning, instead of going to Google
+        if (!n || n !== String(req.query.n || '')) return res.set('Cache-Control', 'no-store').redirect(303, `/save/${req.params.token}`);
+        if (saveTries(req.ip || 'unknown')) return sign(res, 429, { step: 'email', planned: plannedOf(who), err: 'Too many tries from this network. Wait a minute and try again.' });
+        const state = googleState(who.id, linkHash(req.params.token));
+        res.cookie(STATE_COOKIE, `${state}.${req.params.token}`, { httpOnly: true, secure: anon.secure, sameSite: 'lax', path: '/save/google', maxAge: 600_000 });
+        res.set('Cache-Control', 'no-store').redirect(303, googleUrl(anon, state));
+      });
+    }
     app.get('/save/:token', (req, res) => {
       const who = saving(req);
       if (!who) return sign(res, 410, { step: 'gone' });
       if (who.account) return sign(res, 200, { step: 'done', trips: countTrips(who.account) });
-      sign(res, 200, { step: 'email', planned: plannedOf(who) });
+      sign(res, 200, { step: 'email', planned: plannedOf(who), err: GOOGLE_ERR[req.query.google] || '' });
     });
     app.post('/save/:token', express.urlencoded({ extended: false, limit: '2kb' }), async (req, res) => {
       const who = saving(req);
