@@ -37,7 +37,8 @@ test('the trip budget counts in its own currency', async () => {
   assert.match(u.content[0].text, /USD 2,000 left/);
   const g = await call('update_trip', { trip_id: id, budget_currency: 'gbp' });
   assert.equal(g.structuredContent.budget.target.currency, 'GBP');
-  assert.equal(g.structuredContent.budget.target.left, 5000, 'nothing is priced in pounds yet');
+  assert.equal(g.structuredContent.budget.target.left, 2690, 'USD 3,000 counts as about GBP 2,310');
+  assert.match(g.content[0].text, /about GBP 2,690 left/);
 });
 
 test('a trip with no budget offers the currency most of it is priced in, euros on a tie', () => {
@@ -54,7 +55,7 @@ test('the new-trip budget is in the currency of the country the traveller flies 
   assert.equal(draftCurrency({}, 'United Kingdom'), 'GBP');
   assert.equal(draftCurrency({}, 'Germany'), 'EUR');
   assert.equal(draftCurrency({ budgetCurrency: 'CHF' }, 'Germany'), 'CHF', 'a named currency wins');
-  assert.ok(Math.abs(budgetEur({ budget: 1000, budgetCurrency: 'GBP' }) - 1170) < 1);
+  assert.ok(Math.abs(budgetEur({ budget: 1000, budgetCurrency: 'GBP' }) - 1195) < 1, 'at the rate in data/rates.json');
   // 6,000 of a small currency is a tiny budget, 6,000 euros is not: the ranking sees the difference
   const draft = { from: '2027-03-01', until: '2027-03-22', minNights: 9, maxNights: 12, adults: 2, regions: [], interests: [] };
   const jp = airport('NRT'), score = (d) => rankDests(d, jp).find((r) => r.d.name === 'Thailand').score;

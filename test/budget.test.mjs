@@ -40,9 +40,10 @@ test('picks add up per currency and per person; booked and paid prices count', a
   assert.deepEqual([thb.total, thb.booked, thb.transfers], [1800, 1800, 1800]);
   assert.equal(b.unpriced, 1, 'the jungle house has no price yet');
   assert.equal(b.open.hotels, 5);
-  assert.deepEqual(b.target, { amount: 3000, currency: 'EUR', left: 2740, over: false });
+  // The baht count toward the budget at the fixed approximate rate (THB 1,800 is about EUR 49)
+  assert.deepEqual(b.target, { amount: 3000, currency: 'EUR', left: 2691, over: false, approx: true, converted: [{ currency: 'THB', total: 1800, value: 49 }], ratesOf: b.target.ratesOf });
   assert.match(r.content[0].text, /Cost so far: EUR 260 \(EUR 130 per person\), EUR 140 of it booked \+ THB 1,800/);
-  assert.match(r.content[0].text, /Budget EUR 3,000: EUR 2,740 left/);
+  assert.match(r.content[0].text, /Budget EUR 3,000: about EUR 2,691 left \(THB 1,800 counted as about EUR 49, at fixed approximate rates\)/);
   // Marking it not booked keeps the leg's note but drops the price paid
   r = await call('mark_leg', { trip_id: trip.trip.id, leg_key: hop.key, booked: false });
   assert.equal(r.structuredContent.legs.find((l) => l.key === hop.key).paid, null);
@@ -106,7 +107,7 @@ test('an activity left on a day outside its stay after the dates move asks for a
 test('the budget moves with the trip budget set or cleared', async () => {
   let r = await call('update_trip', { trip_id: trip.trip.id, budget: 200 });
   assert.equal(r.structuredContent.budget.target.over, true);
-  assert.match(budgetLine(r.structuredContent.budget), /EUR 60 over/);
+  assert.match(budgetLine(r.structuredContent.budget), /EUR 200: EUR 60 over/);
   r = await call('update_trip', { trip_id: trip.trip.id, budget: 0 });
   assert.equal(r.structuredContent.budget.target, null);
   assert.equal(r.structuredContent.trip.budget, null);

@@ -1,9 +1,17 @@
 // What a trip costs: the flights, ferries and buses, hotels and activities picked or booked, added up per currency
-// (Got a Plan converts nothing: a trip priced in euros and baht shows both), per person, what is booked already and
+// (a trip priced in euros and baht shows both; only the budget's "left" counts other currencies, at fixed approximate rates), per person, what is booked already and
 // what still has no price because nothing is picked yet. Worked out from the trip view, so it follows every change.
 import { z } from 'zod';
 import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
+import RATES from './data/rates.json' with { type: 'json' };
+
+// A sum in another currency, in the budget's, at the fixed approximate rates in data/rates.json (nothing is fetched);
+// null when either currency isn't among them
+export function convert(amount, from, to) {
+  const a = RATES.perEuro[String(from).toUpperCase()], b = RATES.perEuro[String(to).toUpperCase()];
+  return a && b ? (amount / a) * b : null;
+}
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -113,8 +121,16 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
   const dominant = [...totals].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
   const currency = (targetCurrency || dominant).toUpperCase();
-  const spent = totals.find((t) => t.currency === currency)?.total || 0;
-  const goal = target ? { amount: target, currency, left: Math.round(target - spent), over: spent > target } : null;
+  // Costs in other currencies count at approximate rates, so "left" is then "about"; one in a currency without a rate is named, not counted
+  let spent = 0;
+  const converted = [], uncounted = [];
+  for (const t of totals) {
+    if (t.currency === currency) { spent += t.total; continue; }
+    const v = convert(t.total, t.currency, currency);
+    if (v == null) uncounted.push({ currency: t.currency, total: t.total });
+    else { spent += v; converted.push({ currency: t.currency, total: t.total, value: Math.round(v) }); }
+  }
+  const goal = target ? { amount: target, currency, left: Math.round(target - spent), over: spent > target, ...(converted.length && { approx: true, converted, ratesOf: RATES.asOf }), ...(uncounted.length && { uncounted }) } : null;
   return { adults: n, totals, lines, open, unpriced, currency, target: goal };
 }
 
@@ -124,7 +140,8 @@ export function budgetLine(b) {
   const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
   const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`,
     b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
-  const goal = b.target ? ` Budget ${money(b.target.amount, b.target.currency)}: ${b.target.over ? `${money(-b.target.left, b.target.currency)} over` : `${money(b.target.left, b.target.currency)} left`}.` : '';
+  const g = b.target, about = g?.approx ? 'about ' : '';
+  const goal = g ? ` Budget ${money(g.amount, g.currency)}: ${about}${g.over ? `${money(-g.left, g.currency)} over` : `${money(g.left, g.currency)} left`}${g.approx ? ` (${g.converted.map((c) => `${money(c.total, c.currency)} counted as about ${money(c.value, g.currency)}`).join(', ')}, at fixed approximate rates)` : ''}${g.uncounted ? `; not counted, no rate for: ${g.uncounted.map((c) => money(c.total, c.currency)).join(', ')}` : ''}.` : '';
   if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line
   return ` Cost so far: ${parts.join(' + ')}.${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
 }
