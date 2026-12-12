@@ -143,6 +143,26 @@ test('fares Claude saves show up on the Flights step', { skip }, async () => {
   assert.match(await frame().locator('.banner').textContent(), /Exceptional deal.*via LetsFG/);
 });
 
+test('the price calendar puts a fare saved in pounds into euros before it compares the days', { skip }, async () => {
+  const first = (await draft()).draft.compare[0];
+  const out = addDays(FROM, 4);
+  const pound = (price) => client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: out, return: addDays(out, 14), price, currency: 'GBP', adults: 2, airline: 'Pound Air', source: 'Pound Air', link: 'https://www.example.com/pound-air' }] } });
+  await pound(2);
+  await frame().locator('.stepnav button').first().click();
+  await frame().locator('.results').waitFor({ state: 'detached' });
+  await frame().locator('.stepnav button.primary').click();
+  const cal = frame().locator('.pcal').first();
+  await cal.locator('.pc-hint', { hasText: 'in EUR (other currencies at a rough rate)' }).waitFor({ timeout: 15000 });
+  // £1 per person is the cheapest fare of all: its day reads about €1, never £1 counted as €1 or as pounds among euros
+  assert.match(await cal.locator(`[data-day="${out}"]`).getAttribute('aria-label'), /, from about €1 per person$/);
+  assert.match(await cal.locator('.pc-cheap').textContent(), /Cheapest day to leave: .+ about €1$/);
+  await cal.locator('.pc-cheap').click();               // the day out picked: it keeps its "about"
+  await cal.locator(`[data-day="${out}"][aria-pressed="true"]`).waitFor();
+  assert.match(await cal.locator(`[data-day="${out}"]`).getAttribute('aria-label'), /, from about €1 per person$/);
+  await cal.getByRole('button', { name: 'Clear out' }).click();
+  await pound(20000);                                    // the same fare again, dear: it replaces the £1 one, so the best deal stays as the next tests expect
+});
+
 test('Flights: the traveller taps the sites to search, Claude searches them, the sites compared side by side', { skip }, async () => {
   if (!(await frame().locator('#refine').count())) await frame().locator('.refine-btn').click();
   const chips = frame().locator('.site-chip');

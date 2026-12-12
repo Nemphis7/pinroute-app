@@ -2,27 +2,31 @@
 // cheap days in green. First the traveller taps the day they leave (each day shows the cheapest return leaving then),
 // then the day they come back (each day shows the cheapest return for that pair); the nights that fit the trip length
 // are tinted. The prices come from every fare saved from every site and, where the server has them, the day-by-day
-// recent prices; a day nobody has priced yet shows a dash.
+// recent prices; a day nobody has priced yet shows a dash. Fares in other currencies are put into the traveller's
+// currency at a rough rate first, so a fare in dollars never looks cheaper than one in euros just by its number.
 import { X, Search } from 'lucide';
 import { h, icon, money, day, today } from './dom.js';
-import { addDays, diffDays } from '../src/discover.mjs';
+import { addDays, diffDays, inOneCurrency } from '../src/discover.mjs';
 
 const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
 const MONTH = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const short = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : String(Math.round(n)));
 
-// fares: [{ depart, return, pp, currency }]; sel: { out, back }; win: { from, until, minN, maxN }
-export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy, where = 'on every site' }) {
+// fares: [{ depart, return, pp, currency }]; sel: { out, back }; win: { from, until, minN, maxN }; currency: the traveller's
+export function priceCalendar({ fares: given, sel, win, onPick, onClear, onSearch, busy, where = 'on every site', currency = 'EUR' }) {
   const out = sel.out || null, back = sel.back || null;
-  const cur = fares[0]?.currency || 'EUR';
+  const { fares, currency: cur, rough } = inOneCurrency(given, currency);
   // the price under each day: leaving that day, or, with the day out picked, coming back that day
-  const price = new Map();
+  const price = new Map(), about = new Set();      // about: the days whose price is a fare from another currency
   for (const f of fares) {
     const k = out ? (f.depart === out ? f.return : null) : f.depart;
-    if (k && (!price.has(k) || f.pp < price.get(k))) price.set(k, f.pp);
+    // on an equal price the fare already in the traveller's currency wins, so the day is not marked "about" needlessly
+    if (k && (!price.has(k) || f.pp < price.get(k) || (f.pp === price.get(k) && !f.was))) { price.set(k, f.pp); if (f.was) about.add(k); else about.delete(k); }
   }
-  const leave = new Map();                          // the day out keeps its own price once the day back is shown
-  for (const f of fares) if (!leave.has(f.depart) || f.pp < leave.get(f.depart)) leave.set(f.depart, f.pp);
+  const leave = new Map(), aboutLeave = new Set();  // the day out keeps its own price once the day back is shown
+  for (const f of fares) {
+    if (!leave.has(f.depart) || f.pp < leave.get(f.depart) || (f.pp === leave.get(f.depart) && !f.was)) { leave.set(f.depart, f.pp); if (f.was) aboutLeave.add(f.depart); else aboutLeave.delete(f.depart); }
+  }
   const vals = [...price.values()];
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const cheap = (p) => vals.length > 1 && p <= lo + (hi - lo) * 0.25;
@@ -47,7 +51,7 @@ export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy
     const cls = ['pc-day', p != null && cheap(p) ? 'low' : '', !inWin(d) && !fits(d) ? 'dim' : '', fits(d) ? 'fit' : '',
       d === out ? 'sel out' : '', d === back ? 'sel back' : '', out && back && d > out && d < back ? 'between' : ''].filter(Boolean).join(' ');
     return h('button', { class: cls, disabled: past, 'data-day': d, 'aria-pressed': String(d === out || d === back),
-      'aria-label': `${day(d)}${p != null ? `, from ${money(p, cur)} per person` : ', no price yet'}`, onclick: () => onPick(d) },
+      'aria-label': `${day(d)}${p != null ? `, from ${(d === out ? aboutLeave : about).has(d) ? 'about ' : ''}${money(p, cur)} per person` : ', no price yet'}`, onclick: () => onPick(d) },
     h('b', { text: String(Number(d.slice(8))) }), h('span', { text: p != null ? short(p) : '–' }));
   };
   const month = (m) => {
@@ -67,10 +71,10 @@ export function priceCalendar({ fares, sel, win, onPick, onClear, onSearch, busy
 
   return h('section', { class: 'pcal', 'aria-label': 'Price calendar' },
     h('div', { class: 'pc-fields' }, field('Out', out, 'out'), field('Back', back, 'back')),
-    h('p', { class: 'small pc-hint', text: !out ? `Cheapest return per person by the day you leave${vals.length ? `, in ${cur}` : ''}. Green is cheap.`
+    h('p', { class: 'small pc-hint', text: !out ? `Cheapest return per person by the day you leave${vals.length ? `, in ${cur}${rough ? ' (other currencies at a rough rate)' : ''}` : ''}. Green is cheap.`
       : !back ? `Now the day you come back. ${win.minN === win.maxN ? `${win.minN} nights` : `${win.minN}–${win.maxN} nights`} are tinted.`
         : `${diffDays(out, back)} nights. The fares below are for these dates.` }),
-    top ? h('button', { class: 'pc-cheap ghost', onclick: () => onPick(top[0]) }, `${out ? 'Cheapest day back' : 'Cheapest day to leave'}: ${day(top[0])}`, h('b', { text: ` ${money(top[1], cur)}` })) : h('div', { class: 'pc-cheap-gap', 'aria-hidden': 'true' }),
+    top ? h('button', { class: 'pc-cheap ghost', onclick: () => onPick(top[0]) }, `${out ? 'Cheapest day back' : 'Cheapest day to leave'}: ${day(top[0])}`, h('b', { text: ` ${about.has(top[0]) ? 'about ' : ''}${money(top[1], cur)}` })) : h('div', { class: 'pc-cheap-gap', 'aria-hidden': 'true' }),
     h('div', { class: 'pc-week', 'aria-hidden': 'true' }, WEEK.map((w) => h('span', { text: w }))),
     h('div', { class: 'pc-months' }, months.map(month)),
     out && back ? h('button', { class: 'pc-go', disabled: busy, onclick: onSearch }, icon(Search), `Search ${day(out)} – ${day(back)} ${where}`) : null);

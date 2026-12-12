@@ -182,6 +182,23 @@ export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || (d
 // The draft's budget in euros, the unit the rough costs are in; 0 (no verdict) for a currency that is not priced
 export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? 0 : 0);
 export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
+// Prices per person ({ pp, currency }) to draw side by side, as the price calendar does: all in one currency, so the
+// cheapest day really is the cheapest. Fares that share one currency stay as they are; mixed ones go into the
+// traveller's currency (else euros) at the fixed rough rates, and `rough` says so. A fare in a currency without a rate
+// can't be compared and is left out.
+export function inOneCurrency(fares, currency = 'EUR') {
+  const code = (f) => String(f.currency || 'EUR').toUpperCase();
+  const all = new Set((fares || []).map(code));
+  if (all.size <= 1) return { fares: fares || [], currency: [...all][0] || (toEur(1, currency) != null ? String(currency).toUpperCase() : 'EUR'), rough: false };
+  const cur = toEur(1, currency) != null ? String(currency).toUpperCase() : 'EUR', rate = toEur(1, cur);
+  const out = [];
+  for (const f of fares) {
+    if (code(f) === cur) { out.push(f); continue; }
+    const eur = toEur(f.pp, code(f));
+    if (eur != null) out.push({ ...f, pp: eur / rate, currency: cur, was: { pp: f.pp, currency: code(f) } });
+  }
+  return { fares: out, currency: cur, rough: out.some((f) => f.was) };
+}
 // Nights away by the calendar: the day the flight leaves to the day the flight home leaves (14 → 30 June is 16 nights),
 // whatever time the flights leave or land. The traveller counts so, and so does every screen and message.
 export const dealNights = (x) => diffDays(x.depart, x.return);
