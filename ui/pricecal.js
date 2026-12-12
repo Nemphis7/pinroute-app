@@ -20,10 +20,13 @@ export function priceCalendar({ fares: given, sel, win, onPick, onClear, onSearc
   const price = new Map(), about = new Set();      // about: the days whose price is a fare from another currency
   for (const f of fares) {
     const k = out ? (f.depart === out ? f.return : null) : f.depart;
-    if (k && (!price.has(k) || f.pp < price.get(k))) { price.set(k, f.pp); f.was ? about.add(k) : about.delete(k); }
+    // on an equal price the fare already in the traveller's currency wins, so the day is not marked "about" needlessly
+    if (k && (!price.has(k) || f.pp < price.get(k) || (f.pp === price.get(k) && !f.was))) { price.set(k, f.pp); if (f.was) about.add(k); else about.delete(k); }
   }
-  const leave = new Map();                          // the day out keeps its own price once the day back is shown
-  for (const f of fares) if (!leave.has(f.depart) || f.pp < leave.get(f.depart)) leave.set(f.depart, f.pp);
+  const leave = new Map(), aboutLeave = new Set();  // the day out keeps its own price once the day back is shown
+  for (const f of fares) {
+    if (!leave.has(f.depart) || f.pp < leave.get(f.depart) || (f.pp === leave.get(f.depart) && !f.was)) { leave.set(f.depart, f.pp); if (f.was) aboutLeave.add(f.depart); else aboutLeave.delete(f.depart); }
+  }
   const vals = [...price.values()];
   const lo = Math.min(...vals), hi = Math.max(...vals);
   const cheap = (p) => vals.length > 1 && p <= lo + (hi - lo) * 0.25;
@@ -48,7 +51,7 @@ export function priceCalendar({ fares: given, sel, win, onPick, onClear, onSearc
     const cls = ['pc-day', p != null && cheap(p) ? 'low' : '', !inWin(d) && !fits(d) ? 'dim' : '', fits(d) ? 'fit' : '',
       d === out ? 'sel out' : '', d === back ? 'sel back' : '', out && back && d > out && d < back ? 'between' : ''].filter(Boolean).join(' ');
     return h('button', { class: cls, disabled: past, 'data-day': d, 'aria-pressed': String(d === out || d === back),
-      'aria-label': `${day(d)}${p != null ? `, from ${d !== out && about.has(d) ? 'about ' : ''}${money(p, cur)} per person` : ', no price yet'}`, onclick: () => onPick(d) },
+      'aria-label': `${day(d)}${p != null ? `, from ${(d === out ? aboutLeave : about).has(d) ? 'about ' : ''}${money(p, cur)} per person` : ', no price yet'}`, onclick: () => onPick(d) },
     h('b', { text: String(Number(d.slice(8))) }), h('span', { text: p != null ? short(p) : '–' }));
   };
   const month = (m) => {

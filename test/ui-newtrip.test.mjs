@@ -156,6 +156,10 @@ test('the price calendar puts a fare saved in pounds into euros before it compar
   // £1 per person is the cheapest fare of all: its day reads about €1, never £1 counted as €1 or as pounds among euros
   assert.match(await cal.locator(`[data-day="${out}"]`).getAttribute('aria-label'), /, from about €1 per person$/);
   assert.match(await cal.locator('.pc-cheap').textContent(), /Cheapest day to leave: .+ about €1$/);
+  await cal.locator('.pc-cheap').click();               // the day out picked: it keeps its "about"
+  await cal.locator(`[data-day="${out}"][aria-pressed="true"]`).waitFor();
+  assert.match(await cal.locator(`[data-day="${out}"]`).getAttribute('aria-label'), /, from about €1 per person$/);
+  await cal.getByRole('button', { name: 'Clear out' }).click();
   await pound(20000);                                    // the same fare again, dear: it replaces the £1 one, so the best deal stays as the next tests expect
 });
 
