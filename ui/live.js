@@ -4,6 +4,7 @@
 // The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
 import maplibregl from 'maplibre-gl';
 import { arc } from './arc.js';
+import { placeLabels, labelItems } from './labels.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
 const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
@@ -18,8 +19,8 @@ const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFi
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
   const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0 };
-  let timer = 0, ro = null, mo = null;
-  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
+  let timer = 0, ro = null, mo = null, frame = 0;
+  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); cancelAnimationFrame(frame); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
   let map;
   try {
@@ -39,6 +40,8 @@ export function createLive(host, cb, start = []) {
   // A style that won't load, before or after the map was shown, ends the real map; a tile that fails is left to the wait
   map.on('error', (e) => { if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
   for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) cb.onGrab?.(); });
+  // While the map moves or zooms, and after a resize, the stop names make room for each other again (once a frame)
+  for (const ev of ['move', 'moveend', 'resize']) map.on(ev, () => soon());
   map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
   // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
   const settle = () => {
@@ -164,6 +167,24 @@ export function createLive(host, cb, start = []) {
       m.node.classList.toggle('play', L.playing === m.index);
       m.node.style.zIndex = m.node.classList.contains('sel') || m.node.classList.contains('play') ? 3 : 1;
     }
+    soon();
+  }
+
+  // Stop names that would print over another name or another stop's badge give way (ui/labels.js); the badges all stay.
+  // Measured on screen, after the markers have moved; a name not laid out yet (map hidden) keeps what it had.
+  function soon() { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; declutter(); }); }
+  function declutter() {
+    if (L.dead || !L.markers.length) return;
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
+    // The badge from the pin's own centre and the badge's laid-out size, not its drawn box: the badge drops in and grows
+    // when picked, and a box measured mid-animation is smaller and higher than where it settles
+    const badge = (m) => { const c = box(m.node), n = m.node.querySelector('.lm-n'); return c && n ? { x: c.x + c.w / 2 - n.offsetWidth / 2, y: c.y + c.h / 2 - n.offsetHeight / 2, w: n.offsetWidth, h: n.offsetHeight } : null; };
+    const items = labelItems(L.markers.map((m) => {
+      const picked = m.node.classList.contains('sel') || m.node.classList.contains('play');
+      return { badge: badge(m), label: box(m.node.querySelector('.lm-l')), sub: picked ? box(m.node.querySelector('.lm-s')) : null, nums: m.nums, picked };
+    }));
+    const shown = placeLabels(items);
+    L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
   }
 
   function pad() { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
@@ -199,6 +220,7 @@ export function createLive(host, cb, start = []) {
     focus(f, ms = 1100) { return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
     mark,
-    destroy() { L.dead = true; ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
+    declutter,
+    destroy() { L.dead = true; cancelAnimationFrame(frame); ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
   });
 }

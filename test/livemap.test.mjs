@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tripMap } from '../src/map.mjs';
 import { arc } from '../ui/arc.js';
+import { placeLabels, labelItems } from '../ui/labels.js';
 import { startServer, connect } from './helpers.mjs';
 
 test('a trip map carries each stop as longitude and latitude, and none for a stop without a place', () => {
@@ -43,4 +44,54 @@ test('the privacy policy names OpenFreeMap, which sees the traveller\'s address 
   const srv = await startServer(), text = await (await fetch(`${srv.base}/privacy`)).text();
   srv.server.close();
   assert.match(text, /OpenFreeMap/);
+});
+
+// Stop names on the real map give way to each other (ui/labels.js): badges always stay, names never print over one another
+const pin = (x, y, w = 60, rank = 2) => ({ badge: { x: x - 12, y: y - 12, w: 24, h: 24 }, label: { x: x + 18, y: y - 8, w, h: 16 }, rank });
+
+test('stop names far apart all show', () => {
+  assert.deepEqual(placeLabels([pin(0, 0, 60, 1), pin(0, 100), pin(200, 0, 60, 1)]), [true, true, true]);
+});
+
+test('of two names that would overlap, the first and last stop keep theirs and the one in between gives way', () => {
+  // stop 2 sits just below stop 1: its name would print over stop 1's name
+  assert.deepEqual(placeLabels([pin(0, 0, 80, 1), pin(0, 14), pin(300, 0, 60, 1)]), [true, false, true]);
+});
+
+test('a name that would run over another stop\'s badge gives way, even with no name in its way', () => {
+  // stop 1's long name reaches across stop 2's badge 60 px to its right
+  assert.deepEqual(placeLabels([pin(0, 0, 120), pin(60, 0, 40)]), [false, true]);
+});
+
+test('the picked stop always keeps its name, and the names it would cover give way', () => {
+  assert.deepEqual(placeLabels([pin(0, 0, 80, 1), pin(0, 14, 80, 0)]), [false, true]);
+  assert.deepEqual(placeLabels([pin(0, 0, 120, 0), pin(60, 0, 40, 1)]), [true, false], 'its name may cross a badge; the name beside gives way');
+});
+
+test('among equal stops the earlier one on the route keeps its name', () => {
+  assert.deepEqual(placeLabels([pin(0, 0, 80, 1), pin(0, 100), pin(0, 114), pin(400, 0, 60, 1)]), [true, true, false, true]);
+});
+
+test('a stop name\'s importance: picked first, then the two ends of the route on the map, then the rest', () => {
+  const b = { x: 0, y: 0, w: 24, h: 24 }, l = { x: 30, y: 4, w: 50, h: 16 };
+  const ranks = labelItems([
+    { badge: b, label: l, nums: [1, 5] },                 // first and last stop share a place
+    { badge: b, label: l, nums: [2] },
+    { badge: b, label: l, nums: [3], picked: true },
+  ]).map((x) => x.rank);
+  assert.deepEqual(ranks, [1, 2, 0]);
+  // the last stop has no position: the highest number drawn is the end of the route
+  assert.deepEqual(labelItems([{ badge: b, label: l, nums: [1] }, { badge: b, label: l, nums: [2] }, { badge: b, label: l, nums: [3] }]).map((x) => x.rank), [1, 2, 1]);
+});
+
+test('the picked stop\'s nights line counts as part of its name; a name not laid out stays unmeasured', () => {
+  const b = { x: 0, y: 0, w: 24, h: 24 };
+  const [picked, other, hidden] = labelItems([
+    { badge: b, label: { x: 30, y: 0, w: 50, h: 16 }, sub: { x: 30, y: 14, w: 70, h: 14 }, nums: [2], picked: true },
+    { badge: b, label: { x: 30, y: 0, w: 50, h: 16 }, sub: { x: 30, y: 14, w: 70, h: 14 }, nums: [3] },
+    { badge: b, label: null, nums: [4] },
+  ]);
+  assert.deepEqual(picked.label, { x: 30, y: 0, w: 70, h: 28 });
+  assert.deepEqual(other.label, { x: 30, y: 0, w: 50, h: 16 });
+  assert.equal(hidden.label, null);
 });
