@@ -20,5 +20,14 @@ export function placeLabels(items, gap = 4) {
   return shown;
 }
 
-// How important a stop's name is: the picked or playing one first, then the two ends of the route, then the rest
-export const labelRank = (index, count, picked) => (picked ? 0 : index === 0 || index === count - 1 ? 1 : 2);
+
+// The items for placeLabels from what is measured on screen: each pin's badge and name boxes, its nights line (shown only
+// on the picked stop, which then counts as part of its name), the stop numbers it holds (several when stops share a
+// place) and whether it is picked or playing. The route's last stop is the highest number on the map, so a last stop
+// without a position doesn't take the end-of-route rank away from the one drawn last.
+export function labelItems(pins) {
+  const last = Math.max(0, ...pins.flatMap((p) => p.nums));
+  const join = (a, b) => (b ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) } : a);
+  return pins.map((p) => ({ badge: p.badge, label: p.label && p.picked ? join(p.label, p.sub) : p.label,
+    rank: p.picked ? 0 : p.nums.includes(1) || p.nums.includes(last) ? 1 : 2 }));
+}

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tripMap } from '../src/map.mjs';
 import { arc } from '../ui/arc.js';
-import { placeLabels, labelRank } from '../ui/labels.js';
+import { placeLabels, labelItems } from '../ui/labels.js';
 import { startServer, connect } from './helpers.mjs';
 
 test('a trip map carries each stop as longitude and latitude, and none for a stop without a place', () => {
@@ -72,9 +72,26 @@ test('among equal stops the earlier one on the route keeps its name', () => {
   assert.deepEqual(placeLabels([pin(0, 0, 80, 1), pin(0, 100), pin(0, 114), pin(400, 0, 60, 1)]), [true, true, false, true]);
 });
 
-test('a stop name\'s importance: picked first, then the two ends of the route, then the rest', () => {
-  assert.equal(labelRank(2, 5, true), 0);
-  assert.equal(labelRank(0, 5, false), 1);
-  assert.equal(labelRank(4, 5, false), 1);
-  assert.equal(labelRank(2, 5, false), 2);
+test('a stop name\'s importance: picked first, then the two ends of the route on the map, then the rest', () => {
+  const b = { x: 0, y: 0, w: 24, h: 24 }, l = { x: 30, y: 4, w: 50, h: 16 };
+  const ranks = labelItems([
+    { badge: b, label: l, nums: [1, 5] },                 // first and last stop share a place
+    { badge: b, label: l, nums: [2] },
+    { badge: b, label: l, nums: [3], picked: true },
+  ]).map((x) => x.rank);
+  assert.deepEqual(ranks, [1, 2, 0]);
+  // the last stop has no position: the highest number drawn is the end of the route
+  assert.deepEqual(labelItems([{ badge: b, label: l, nums: [1] }, { badge: b, label: l, nums: [2] }, { badge: b, label: l, nums: [3] }]).map((x) => x.rank), [1, 2, 1]);
+});
+
+test('the picked stop\'s nights line counts as part of its name; a name not laid out stays unmeasured', () => {
+  const b = { x: 0, y: 0, w: 24, h: 24 };
+  const [picked, other, hidden] = labelItems([
+    { badge: b, label: { x: 30, y: 0, w: 50, h: 16 }, sub: { x: 30, y: 14, w: 70, h: 14 }, nums: [2], picked: true },
+    { badge: b, label: { x: 30, y: 0, w: 50, h: 16 }, sub: { x: 30, y: 14, w: 70, h: 14 }, nums: [3] },
+    { badge: b, label: null, nums: [4] },
+  ]);
+  assert.deepEqual(picked.label, { x: 30, y: 0, w: 70, h: 28 });
+  assert.deepEqual(other.label, { x: 30, y: 0, w: 50, h: 16 });
+  assert.equal(hidden.label, null);
 });
