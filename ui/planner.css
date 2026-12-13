@@ -2077,13 +2077,15 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* The one-time "allow Got a Plan's tools" card for someone new (allowtip.js) */
 .allow-tip { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 .nt > .allow-tip { grid-column: 1 / -1; }
+#strip > .allow-tip { margin-top: var(--s-2); }
 .allow-t { display: grid; gap: var(--s-1); min-width: 0; }
 .allow-t b { font-weight: var(--semibold); }
 .allow-t .small { margin: 0; max-width: 68ch; color: var(--ink-2); overflow-wrap: anywhere; }
 .allow-acts { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
 .allow-tip.compact { align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: var(--s-1) var(--s-2); padding: var(--s-2) var(--s-3); }
 .allow-tip.compact > svg { width: 16px; height: 16px; flex: none; color: var(--accent); }
-.allow-tip.compact > .small { flex: 1 1 calc(100% - 28px); max-width: 68ch; color: var(--ink-2); }
+.allow-tip.compact > .small { flex: 1 1 24ch; min-width: 0; max-width: 68ch; color: var(--ink-2); }
+.allow-btns { display: flex; flex-wrap: nowrap; gap: var(--s-3); }
 .allow-tip.enter { animation: allow-in 300ms var(--ease) both; }
 .allow-tip.closing { pointer-events: none; animation: allow-out 140ms var(--ease-in) both; }
 @keyframes allow-in { from { opacity: 0; transform: translateY(-4px); } }
