@@ -8,6 +8,7 @@
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed } from 'lucide';
 import { searchWith } from './sources.js';
+import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
@@ -222,7 +223,7 @@ function renderTrip(L) {
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
   $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
-  $('strip').replaceChildren(strip());
+  $('strip').replaceChildren(strip(), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
   $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));

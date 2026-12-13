@@ -365,6 +365,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       cheaper: trip.country && !trip.undated ? cheaperNearby(trip, endDate(trip), draftOf().deals?.[trip.country], earliest()) : null,
       options: routeOptions(trip),
       account: accountState(),
+      firstTrip: store.countTrips(owner) === 1,   // their first trip: the planner asks once to allow Got a Plan for the whole chat
     };
   }
   // Route options Claude suggested for the trip: each with its own dates and legs, and the one the route follows now
@@ -1177,7 +1178,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
         recent: tp.configured(env), partnerLinks: tp.linksOn(env) },
-      firstTrip: store.countTrips(owner) === 0,   // someone new: the planner shows its one-time "allow the tools" card
+      firstTrip: store.countTrips(owner) === 0,   // someone new: once their first fares are in, the planner asks once to allow Got a Plan for the whole chat
       warnings,
     };
     const name = (id) => destById(id)?.name;

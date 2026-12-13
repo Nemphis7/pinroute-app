@@ -7,7 +7,6 @@ import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
-import { allowTip } from './allowtip.js';
 import { destById } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
@@ -33,7 +32,6 @@ export function homeCard() {
     eyebrow: lead ? when(lead) : null,
     art: { seed: lead ? lead.name : 'Got a Plan', kind: 'island', sky: 'golden' },
     side: null,
-    tip: allowTip(!v.trips.length, { compact: true }),
     actions: [
       h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Got a Plan'),
       h('button', { onclick: startPrompt }, 'Plan a new trip'),
@@ -66,7 +64,6 @@ export function homeScreen() {
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
           way('when', CalendarDays, 'I know when', 'When → Where → Flights'),
           way('where', Globe, 'I know where', 'Country → Best time and flights')))),
-    allowTip(!v.trips.length),
     saveRow(v.account),
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),

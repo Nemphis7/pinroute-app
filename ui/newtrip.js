@@ -88,6 +88,9 @@ const monthNames = () => { const ms = months().map((m) => MONTHS[m]); return ms.
 const home = () => N.homes[0] || null;
 const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` : `${N.d.minNights}–${N.d.maxNights}`);
 
+// Someone new whose first fares are in: the moment to ask them to allow Got a Plan for the whole chat (allowtip.js)
+const firstFares = () => !!N.view?.firstTrip && Object.values(N.view.deals || {}).some((l) => l?.length);
+
 // ---------------------------------------------------------------- the card in the chat
 export function newCard() {
   const d = N.d, target = d.way === 'where' ? destById(d.country) : null;
@@ -105,7 +108,7 @@ export function newCard() {
     title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
     eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time and flights' : 'New trip',
     art: target ? { seed: target.name, kind: kindOfTags(target.tags), sky: 'golden' } : { seed: 'New trip', kind: 'beach', sky: 'tropic' },
-    tip: allowTip(!!N.view?.firstTrip, { compact: true }),
+    tip: allowTip(firstFares(), { compact: true }),
     side: worldSvg(target ? { mode: 'pick', target: target.id, mini: true } : { months: months(), compare: d.compare, regions: d.regions, mini: true }),
   };
 }
@@ -228,7 +231,7 @@ export function newScreen() {
   // On a phone the countries come first and the map sits under them, opened when wanted (picking a country on it stays first)
   N.mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd', open: N.mapOpen, ontoggle: (e) => { N.mapOpen = e.target.open; } }, h('summary', { text: 'See them on the map' }), map) : null;
   return h('div', { class: 'nt' },
-    allowTip(!!N.view?.firstTrip),
+    allowTip(firstFares()),
     briefLine(),
     mapFirst ? map : null,
     h('div', { class: 'nt-main', id: 'nt-main' }, body()),

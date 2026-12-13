@@ -2077,6 +2077,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* The one-time "allow Got a Plan's tools" card for someone new (allowtip.js) */
 .allow-tip { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 .nt > .allow-tip { grid-column: 1 / -1; }
+#strip > .allow-tip { margin-top: var(--s-2); }
 .allow-t { display: grid; gap: var(--s-1); min-width: 0; }
 .allow-t b { font-weight: var(--semibold); }
 .allow-t .small { margin: 0; max-width: 68ch; color: var(--ink-2); overflow-wrap: anywhere; }
