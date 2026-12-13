@@ -4,8 +4,8 @@
 // whole chat, in one place. "Got it" puts it away for good on this device. In Claude it names the exact place
 // (Customize, Connectors); elsewhere it stays general, because the setting differs per app and is not offered to every
 // account. On the new-trip planner full screen it is a card above the step; elsewhere it is one line.
-// Where a host's sandbox keeps no storage, "Got it" holds for the open planner only, and a later planner shows the
-// card again until the traveller's first trip is saved: one more tap, never more than that per planner.
+// Where a host's sandbox keeps no storage, "Got it" holds for the open planner only, and a later planner can show it
+// again while the moment lasts: the first fares in a new trip's draft, or a first trip made in the last three days.
 import { ShieldCheck, ExternalLink } from 'lucide';
 import { app, inClaude, render } from './core.js';
 import { CONNECT_URL } from './sources.js';
@@ -23,7 +23,7 @@ function dismiss(card) {
   gone = true;
   try { localStorage.setItem(KEY, 'done'); } catch { /* the in-memory flag holds it */ }
   // Focus goes on to where planning starts, not to the page
-  const after = () => { render(); (document.getElementById('start-words') || document.getElementById('app'))?.focus?.({ preventScroll: true }); };
+  const after = () => { render(); document.querySelector('#nt-main button:not([disabled]), #strip button, #open-row button, #list button')?.focus?.({ preventScroll: true }); };
   // Leaves the way it came, faster than it arrived and eased in; with reduced motion it simply goes
   if (still()) return after();
   card.classList.remove('enter'); card.classList.add('closing'); card.inert = true;
@@ -43,7 +43,7 @@ export function allowTip(due, { compact = false } = {}) {
   const card = compact
     ? h('div', props, icon(ShieldCheck),
       h('span', { class: 'small', text: claude ? 'Allow Got a Plan for the whole chat: in Customize, Connectors, set Got a Plan\'s tools to Always allow.' : 'Asked before every step? Allow Got a Plan\'s tools once in your assistant\'s settings, if it offers that.' }),
-      open, h('button', { class: 'linklike', onclick: () => dismiss(card) }, 'Got it'))
+      h('span', { class: 'allow-btns' }, open, h('button', { class: 'linklike', onclick: () => dismiss(card) }, 'Got it')))
     : h('section', props,
       h('span', { class: 'kind-ic' }, icon(ShieldCheck)),
       h('div', { class: 'allow-t' },

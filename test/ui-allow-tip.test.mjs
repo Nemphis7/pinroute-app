@@ -126,6 +126,11 @@ test('the first trip asks once, in one line; a second trip does not', { skip }, 
   const line = frame(t).locator('#strip .allow-tip.compact');
   await line.waitFor();
   assert.match(await line.innerText(), /Allow Got a Plan for the whole chat/);
+  await line.getByRole('button', { name: 'Got it' }).click();
+  await line.waitFor({ state: 'detached' });
+  await t.setViewportSize({ width: 700, height: 1000 });   // a redraw
+  await t.waitForTimeout(300);
+  assert.equal(await frame(t).locator('.allow-tip').count(), 0);
   await ctx2.close();
   const again = await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Second trip' } });
   const ctx3 = await newCtx();

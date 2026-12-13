@@ -365,7 +365,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       cheaper: trip.country && !trip.undated ? cheaperNearby(trip, endDate(trip), draftOf().deals?.[trip.country], earliest()) : null,
       options: routeOptions(trip),
       account: accountState(),
-      firstTrip: store.countTrips(owner) === 1,   // their first trip: the planner asks once to allow Got a Plan for the whole chat
+      // their first trip, made in the last few days: the planner asks once to allow Got a Plan for the whole chat
+      firstTrip: Date.now() - Date.parse(trip.created) < 3 * 86400000 && store.countTrips(owner) === 1,
     };
   }
   // Route options Claude suggested for the trip: each with its own dates and legs, and the one the route follows now
