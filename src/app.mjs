@@ -1177,6 +1177,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
         recent: tp.configured(env), partnerLinks: tp.linksOn(env) },
+      firstTrip: store.countTrips(owner) === 0,   // someone new: the planner shows its one-time "allow the tools" card
       warnings,
     };
     const name = (id) => destById(id)?.name;

@@ -17,6 +17,7 @@ import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
+import { allowTip } from './allowtip.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
 import { priceCalendar } from './pricecal.js';
@@ -226,6 +227,7 @@ export function newScreen() {
   // On a phone the countries come first and the map sits under them, opened when wanted (picking a country on it stays first)
   N.mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd', open: N.mapOpen, ontoggle: (e) => { N.mapOpen = e.target.open; } }, h('summary', { text: 'See them on the map' }), map) : null;
   return h('div', { class: 'nt' },
+    allowTip(!!N.view?.firstTrip),
     briefLine(),
     mapFirst ? map : null,
     h('div', { class: 'nt-main', id: 'nt-main' }, body()),

@@ -7,6 +7,7 @@ import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
+import { allowTip } from './allowtip.js';
 import { destById } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
@@ -64,6 +65,7 @@ export function homeScreen() {
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
           way('when', CalendarDays, 'I know when', 'When → Where → Flights'),
           way('where', Globe, 'I know where', 'Country → Best time and flights')))),
+    allowTip(!v.trips.length),
     saveRow(v.account),
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),
