@@ -370,6 +370,8 @@ export function helpPage(env = process.env) {
 <li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip). It opens Got a Plan's own sign-in page in your browser, where you enter your email and the six-digit code it gets; nothing is typed into the chat. The same email signs you in to your account in any assistant you connect. Plans not saved to an account are deleted after ${keepSpan(anonOf(env).keepDays)} unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
 </ol>
 <p class="muted">The planner works in Claude on the web, in the desktop app and in the iOS and Android apps.</p>
+<h2>Fewer approval prompts</h2>
+<p>Claude asks before each Got a Plan step until you allow its tools. Doing it once is enough: in Claude, open <b>Customize → Connectors</b>, choose <b>Got a Plan Trip Planner</b> and set its tools to <b>Always allow</b>. Tapping <b>Always allow</b> when Claude asks does the same for that one tool. Got a Plan cannot change this setting for you; other assistants that ask before each step may have a similar setting for their apps.</p>
 <h2>In ChatGPT</h2>
 <p>Until Got a Plan is listed there: open <b>Plugins</b>, choose <b>Add</b>, then <b>Add custom MCP server</b>, and enter the address <span class="url">${esc(address)}</span></p>
 <h2>In Grok</h2>

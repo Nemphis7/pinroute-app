@@ -18,6 +18,7 @@ test('help explains setup, gives at least three example prompts and a support co
   assert.match(text, /mailto:help@pinroute\.example/);
   assert.match(text, /Got a Plan Test Ltd/);
   assert.match(text, /delete_my_data/);
+  assert.match(text, /Customize → Connectors<\/b>, choose <b>Got a Plan Trip Planner<\/b> and set its tools to <b>Always allow<\/b>/, 'how to stop the approval prompts');
   assert.doesNotMatch(text, /s3cret-path/, 'the secret never appears on a public page');
 });
 

@@ -181,7 +181,7 @@ function fillCard(c) {
   $('status').textContent = c.status || '';
   $('status').hidden = !c.status;
   $('side').replaceChildren(...[c.side].filter(Boolean));
-  $('strip').replaceChildren();
+  $('strip').replaceChildren(...[c.tip].filter(Boolean));
   $('open-row').hidden = false;
   $('open-row').replaceChildren(h('div', { class: 'acts' }, ...(c.actions || [h('button', { class: 'primary', onclick: () => (canFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open planner')]), pinButton()));
 }
