@@ -4,6 +4,7 @@
 // The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
 import maplibregl from 'maplibre-gl';
 import { arc } from './arc.js';
+import { placeLabels, labelRank } from './labels.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
 const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
@@ -39,6 +40,8 @@ export function createLive(host, cb, start = []) {
   // A style that won't load, before or after the map was shown, ends the real map; a tile that fails is left to the wait
   map.on('error', (e) => { if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
   for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) cb.onGrab?.(); });
+  // After every move, zoom or resize the stop names make room for each other again
+  for (const ev of ['moveend', 'resize']) map.on(ev, () => declutter());
   map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
   // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
   const settle = () => {
@@ -164,6 +167,26 @@ export function createLive(host, cb, start = []) {
       m.node.classList.toggle('play', L.playing === m.index);
       m.node.style.zIndex = m.node.classList.contains('sel') || m.node.classList.contains('play') ? 3 : 1;
     }
+    soon();
+  }
+
+  // Stop names that would print over another name or another stop's badge give way (ui/labels.js); the badges all stay.
+  // Measured on screen, after the markers have moved; a name not laid out yet (map hidden) keeps what it had.
+  let frame = 0;
+  function soon() { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; declutter(); }); }
+  function declutter() {
+    if (L.dead || !L.markers.length) return;
+    const n = L.o?.V.stops.length || 0;
+    const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
+    const join = (a, b) => (b ? { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) } : a);
+    const items = L.markers.map((m) => {
+      const picked = m.node.classList.contains('sel') || m.node.classList.contains('play');
+      const label = box(m.node.querySelector('.lm-l'));
+      return { badge: box(m.node.querySelector('.lm-n')), label: label && picked ? join(label, box(m.node.querySelector('.lm-s'))) : label,
+        rank: labelRank(m.nums.includes(n) ? n - 1 : m.index, n, picked) };
+    });
+    const shown = placeLabels(items);
+    L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
   }
 
   function pad() { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
@@ -199,6 +222,7 @@ export function createLive(host, cb, start = []) {
     focus(f, ms = 1100) { return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
     mark,
-    destroy() { L.dead = true; ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
+    declutter,
+    destroy() { L.dead = true; cancelAnimationFrame(frame); ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
   });
 }
