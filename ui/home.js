@@ -33,6 +33,7 @@ export function homeCard() {
     eyebrow: lead ? when(lead) : null,
     art: { seed: lead ? lead.name : 'Got a Plan', kind: 'island', sky: 'golden' },
     side: null,
+    tip: allowTip(!v.trips.length, { compact: true }),
     actions: [
       h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Got a Plan'),
       h('button', { onclick: startPrompt }, 'Plan a new trip'),

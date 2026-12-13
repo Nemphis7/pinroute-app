@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, addDays, START, THAILAND_TRIP } from './helpers.mjs';
-import { CLAUDE_CONNECTORS } from '../ui/allowtip.js';
+import { CONNECT_URL as CLAUDE_CONNECTORS } from '../ui/sources.js';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -68,6 +68,35 @@ test('in another app: general words that name neither Claude nor connectors, and
   assert.match(words, /allow Got a Plan's tools for good/);
   assert.doesNotMatch(words, /Claude|connector|Customize/i);
   assert.deepEqual(await card.getByRole('button').allTextContents(), ['Got it']);
+  await ctx.close();
+});
+
+test('in Claude\'s card in the chat: one line under the actions, and the same card full screen', { skip }, async () => {
+  const ctx = await newCtx();
+  const p = await openHost(ctx, { modes: ['inline', 'fullscreen'], full: [1100, 1000] });
+  const f = frame(p);
+  const line = f.locator('.allow-tip.compact');
+  await line.waitFor();
+  assert.match(await line.innerText(), /Customize, Connectors, set Got a Plan's tools to Always allow/);
+  await line.getByRole('button', { name: /Open settings/ }).click();
+  await p.waitForFunction((u) => window.__links.includes(u), CLAUDE_CONNECTORS);
+  await f.locator('#open-row button.primary').first().click();
+  await p.waitForFunction(() => window.__modes.includes('fullscreen'));
+  await f.locator('.allow-tip:not(.compact)').waitFor();
+  await ctx.close();
+});
+
+test('where the host keeps no storage: the card shows, "Got it" takes it away, and redraws keep it away', { skip }, async () => {
+  const ctx = await newCtx();
+  await ctx.addInitScript(() => { const no = () => { throw new DOMException('blocked', 'SecurityError'); }; Storage.prototype.getItem = no; Storage.prototype.setItem = no; });
+  const p = await openHost(ctx);
+  const f = frame(p);
+  await f.locator('.allow-tip').waitFor();
+  await f.locator('.allow-tip').getByRole('button', { name: 'Got it' }).click();
+  await f.locator('.allow-tip').waitFor({ state: 'detached' });
+  await p.setViewportSize({ width: 900, height: 1000 });   // a redraw
+  await p.waitForTimeout(300);
+  assert.equal(await f.locator('.allow-tip').count(), 0);
   await ctx.close();
 });
 
