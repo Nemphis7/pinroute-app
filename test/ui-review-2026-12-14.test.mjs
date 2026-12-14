@@ -60,6 +60,14 @@ test('the flight out, cheaper on another day: the note points to the trip\'s fir
   await f.locator('#ed-start').waitFor();
   assert.equal(await f.locator('#ed-start').inputValue(), trip.trip.start);
   await p.close();
+  // booked, the flight out stays where it is: no offer to move the first night under it
+  await call('mark_leg', { trip_id: trip.trip.id, leg_key: leg.key, booked: true });
+  const [p2, f2] = await open(trip.trip.id);
+  await f2.locator(`.row[data-leg="${leg.key}"]`).click();
+  await f2.getByRole('button', { name: 'Find flights' }).click();
+  await f2.locator('.dnote').waitFor();
+  assert.equal(await f2.getByRole('button', { name: 'Change the first night' }).count(), 0, 'a booked flight out is not moved');
+  await p2.close();
 });
 
 test('a booked toast stays with its trip: gone once the traveller goes Home', { skip }, async () => {

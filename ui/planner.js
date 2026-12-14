@@ -956,6 +956,7 @@ function guide() {
 // A moment when something is settled: a check, what it was, and the one next step
 let toastTimer = 0;
 function celebrate(what, after) {
+  if (screen !== 'trip') return;                    // a save that lands after the traveller left the trip
   const nx = nextAfter(after);
   const el = h('div', { class: 'toast', role: 'status', 'data-trip': V.trip.id },
     h('span', { class: 'toast-ic' }, icon(Check)),
@@ -1425,7 +1426,7 @@ function askRides(l) {
 
 function faresBlock(l, st) {
   const open = (url) => app.openLink({ kind: 'flight', url });
-  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), l.kind === 'out' ? { go: () => openEdit(V.trip) } : null)].filter(Boolean);
+  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), l.kind === 'out' && !l.booked && !V.trip.ticket && !V.trip.undated ? { go: () => openEdit(V.trip) } : null)].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,
       h('p', { class: 'note', text: `No offers from ${st.live ? 'the airlines Amadeus covers' : 'this source'} on this day. Check the days around it above, or Trip.com.` }));
