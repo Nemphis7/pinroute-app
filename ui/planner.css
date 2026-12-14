@@ -152,6 +152,14 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .today { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; pointer-events: none; }
 .ends { position: relative; display: flex; justify-content: space-between; margin-top: var(--s-1); font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .today-label { position: absolute; top: 0; transform: translateX(-50%); color: var(--ink); font-weight: var(--medium); }
+/* Where some segment is too short for its name, one line between the dates names the picked stop */
+.ends:has(.strip-cap) { gap: var(--s-2); }
+.ends:has(.strip-cap) > span:not(.strip-cap) { flex: none; }
+.strip-cap { flex: 1; min-width: 0; text-align: center; color: var(--ink-2); font-weight: var(--medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-cap.swap { animation: capin 120ms var(--ease) both; }
+.ends:has(.strip-cap) .today-label { display: none; }
+@keyframes capin { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .strip-cap.swap { animation: none; } }
 
 /* ---- the postcard on top: an illustrated scene, the name in white over it, a small map or the trip's menu */
 /* The picture is clipped to the rounded corners, not the header itself: the trip's menu opens out of it, over the route below */
@@ -198,6 +206,10 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .pchip svg.i { color: var(--ink-3); }
 .pchip.all { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
 .pchip.all svg.i, .pchip.all b { color: var(--accent); }
+button.pchip { position: relative; min-height: 0; line-height: normal; transition: background-color 100ms var(--ease), border-color 100ms var(--ease), transform 100ms var(--ease); }
+button.pchip::before { content: ''; position: absolute; inset: -8px -2px; }   /* a 44 px tap target around the 30 px chip (inset counts from inside the 1 px border) */
+#app[data-narrow="true"] button.pchip::before { inset: -9px -2px; }
+@media (hover: hover) { button.pchip:hover { background: var(--paper-3); border-color: var(--line-2); } }
 
 /* ---- the next thing to settle, on the card in the chat */
 .next-wrap { margin-top: var(--s-3); }
@@ -855,6 +867,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .in-hero .pchip { color: #fff; background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .in-hero .pchip b, .in-hero .pchip svg.i, .in-hero .pchip > span { color: #fff; }
 .in-hero .pchip.all { background: rgb(255 255 255 / 0.3); }
+@media (hover: hover) { .in-hero button.pchip:hover { background: rgb(255 255 255 / 0.26); border-color: rgb(255 255 255 / 0.4); } }
 #app[data-layout="app"] .strip { margin-top: var(--s-3); }
 #app[data-layout="app"] .panes { margin-top: var(--s-3); }
 
@@ -1012,6 +1025,8 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stepnav-done { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-2); font-size: 13px; color: var(--ink-2); overflow: hidden; }
 .stepnav-done svg.i { flex: none; color: var(--on-accent); background: var(--accent); border-radius: 50%; padding: 2px; width: 18px; height: 18px; animation: pop 400ms var(--spring) both; }
 .stepnav-done span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Too narrow to say what is set: the Next button already counts it, and the empty space keeps Back and Next apart */
+@media (max-width: 480px) { .stepnav-done > * { display: none; } }
 .stepnav .primary:not(:disabled) { animation: nudge 2.4s 1s var(--ease) 2; }
 @keyframes nudge { 0%, 100% { box-shadow: 0 1px 2px rgb(20 57 44 / 0.25), 0 4px 12px rgb(20 57 44 / 0.18); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent), 0 4px 12px rgb(20 57 44 / 0.18); } }
 .rl-leg.up .state { display: none; }
@@ -1241,6 +1256,15 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .picked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 .picked .chips { flex: 1; min-width: 0; }
 .picked .clear-all { margin-left: auto; }
+/* On a phone the countries get the whole width: the label and Clear all on one row, the countries wrapping below */
+@media (max-width: 480px) {
+  .picked { padding: var(--s-3); row-gap: var(--s-2); }
+  .picked > .small { order: 0; flex: 1; }
+  .picked .clear-all { order: 1; }
+  .picked .chips { order: 2; flex: 1 0 100%; }
+  .picked .token button.icon { position: relative; }
+  .picked .token button.icon::before { content: ''; position: absolute; inset: -9px; }
+}
 /* ferries, buses and trains on a ground leg */
 .pick.ride.on { border-color: var(--accent, currentColor); }
 .acts.sites { flex-wrap: wrap; }
@@ -1773,6 +1797,20 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 #app[data-layout="card"] .strip, #app[data-layout="card"] .open-row { margin-top: var(--s-3); }
 #app[data-layout="card"] .open-row .acts > .pin { margin-left: auto; color: var(--ink-3); }
 #app[data-layout="card"] .open-row .acts > .pin:hover { color: var(--ink); }
+/* The card's foot: the next step and Open planner side by side, or stacked on a phone */
+#app[data-layout="card"] .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
+#app[data-layout="card"] .card-foot > .next-wrap { flex: 1 1 320px; min-width: 0; margin: 0; }
+#app[data-layout="card"] .card-foot > .open-row { flex: none; margin: 0; }
+#app[data-layout="card"] .card-foot > .next-wrap[hidden] + .open-row { flex: 1; }   /* no next step: the row keeps its width, so Pin stays at its end */
+#app[data-layout="card"] .open-row .acts > button:not(.pin) { min-height: 44px; padding: 0 var(--s-4); }
+.next-t b .codes { margin-left: var(--s-1); font-size: 12px; font-weight: var(--regular); color: var(--ink-3); }
+/* On a phone the codes give way and the step may take two lines, so the destination never drops off */
+@media (max-width: 480px) { .next-t b .codes { display: none; } .next-t b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
+@media (max-width: 480px) {
+  #app[data-layout="card"] .card-foot > .open-row { flex: 1 1 100%; }
+  #app[data-layout="card"] .open-row .acts { flex-wrap: nowrap; }
+  #app[data-layout="card"] .open-row .acts > button:not(.pin) { flex: 1; justify-content: center; }
+}
 
 /* ---- feel, after .claude/skills/apple-design. A press answers the moment the finger lands (no 300 ms wait, no grey
    tap flash), with a small give that is the same everywhere; lifts on hover stay with pointers that can hover, so a
@@ -1826,7 +1864,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap { background: var(--paper); }
-  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero .pring, .tile .row-acts .icon,
+  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero .pring, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }

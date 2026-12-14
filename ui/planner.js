@@ -76,8 +76,10 @@ const cardFrame = () => [
   h('header', { class: 'top hero', id: 'hero' }, h('div', { class: 'hero-art', id: 'hero-art' }), h('div', { class: 'hero-shade' }),
     h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow', hidden: true }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })),
     h('div', { id: 'side', class: 'side' }), h('div', { id: 'hero-progress', class: 'progress in-hero', hidden: true })),
-  h('div', { id: 'progress', class: 'progress', hidden: true }), h('p', { id: 'status', class: 'meta', hidden: true }), h('div', { id: 'next', class: 'next-wrap', hidden: true }),
-  h('div', { id: 'strip' }), h('div', { id: 'open-row', class: 'open-row', hidden: true }),
+  h('div', { id: 'progress', class: 'progress', hidden: true }), h('p', { id: 'status', class: 'meta', hidden: true }),
+  h('div', { id: 'strip' }),
+  // The card's two actions sit together at the bottom: the next step and Open planner
+  h('div', { class: 'card-foot' }, h('div', { id: 'next', class: 'next-wrap', hidden: true }), h('div', { id: 'open-row', class: 'open-row', hidden: true })),
 ];
 // A wide banner gets a wide drawing, so the picture isn't blown up to fill it
 // A plan item the traveller tapped, shown on the map: the kept picks of the picked stop that have a position are small
@@ -332,15 +334,26 @@ function progress() {
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
-  const chip = (ic, a, b, label) => h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` }));
+  // A chip with something still open is a shortcut to the first such item; a complete one stays still
+  const chip = (ic, a, b, label, to) => {
+    const kids = [icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` })];
+    return a < b && to
+      ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${a} of ${b}. Open the first one still to do`, onclick: () => openAt(to) }, ...kids)
+      : h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, ...kids);
+  };
+  // While the route builder or the route comparison shows, there is no stop or leg to open: the chips stay still
+  const live = !builderOn() && !choosing();
+  const legTo = (list) => { const l = live && list.find((x) => !settled(x)); return l ? { kind: 'leg', key: l.key } : null; };
+  const stopTo = (i) => (live && i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
+  const unslept = stays.find((x) => !x.chosen), nopicks = V.stops.find((x) => x.nights > 0 && !(V.picks[x.place] || []).length);
   const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
   return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
     h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays ready` })),
     h('span', { class: 'pchips' },
-      fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen') : null,
-      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`) : null,
-      stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen') : null,
-      chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks'))];
+      fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen', legTo(fl)) : null,
+      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`, legTo(tr)) : null,
+      stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen', stopTo(unslept?.stop)) : null,
+      chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks', stopTo(nopicks?.index)))];
 }
 // The next thing to settle, in travel order, from today on
 function nextTodo() {
@@ -361,24 +374,35 @@ function nextCard() {
   if (!l) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: 'Every flight and transfer is settled' })));
   return h('button', { class: 'next', onclick: () => openAt({ kind: 'leg', key: l.key }) },
     h('span', { class: 'next-ic' }, icon(legIcon(l))),
-    h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${day(l.date)}` }), h('b', { text: `${doWhat(l)}: ${l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`}` })),
+    // Places by name, as on every other leg; a flight adds its airport codes, small, after them
+    h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${day(l.date)}` }),
+      h('b', {}, `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, l.mode === 'flight' && l.fromName && l.toName ? h('span', { class: 'codes', text: ` ${l.from} → ${l.to}` }) : null)),
     icon(ChevronRight));
 }
 
 // ---------------------------------------------------------------- nights strip: one segment per stay
+let lastCap = null;                      // the strip's caption last shown, so a new one fades in and a redraw doesn't
 function strip() {
   const stays = V.stops.filter((x) => x.nights > 0);
   const total = stays.reduce((n, x) => n + x.nights, 0) || 1;
   const segs = stays.map((x) => h('button', {
-    class: 'seg', style: `flex-grow:${Math.max(x.nights, Math.ceil(total / 4))}`, 'aria-pressed': String(isSel('stop', x.index)),
+    class: 'seg', style: `flex-grow:${x.nights}`, 'aria-pressed': String(isSel('stop', x.index)),
     title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`,
     onclick: () => openAt({ kind: 'stop', index: x.index }),
   }, h('span', { class: 'no', text: String(x.index + 1) }), h('span', { class: 'nm', text: x.place })));
   const t = today();
   const at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
+  // On a phone the segments are too short for names: one line under them names the picked stop (or the first)
+  const cs = sel?.kind === 'leg' ? null : stays.find((x) => isSel('stop', x.index)) || stays[0];   // a leg picked: no stop to name
+  const capText = cs ? `${cs.index + 1} · ${cs.place} · ${nightsTxt(cs.nights)}` : '';
+  // Only where some segment is too short for its name (about 68 px, as the stylesheet's container rule)
+  const room = Math.max(0, (window.innerWidth || 0) - 32);
+  const short = stays.some((x) => (room * x.nights) / total - 4 < 68);
+  const cap = cs && short ? h('span', { class: `strip-cap${capText !== lastCap && lastCap != null ? ' swap' : ''}`, 'aria-hidden': 'true', text: capText }) : null;
+  lastCap = capText;
   return h('div', { class: 'strip' },
     h('div', { class: 'segs' }, segs, at != null ? h('span', { class: 'today', style: `left:${at}%` }) : null),
-    h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), h('span', { text: V.trip.undated ? `Day ${total + 1}` : day(V.trip.end) }),
+    h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), cap, h('span', { text: V.trip.undated ? `Day ${total + 1}` : day(V.trip.end) }),
       at != null && at > 12 && at < 88 ? h('span', { class: 'today-label', style: `left:${at}%`, text: 'Today' }) : null));
 }
 
