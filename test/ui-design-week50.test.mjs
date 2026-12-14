@@ -87,7 +87,10 @@ test('the progress chips open the first thing still to do of their kind', { skip
   const g = m.frameLocator('#planner');
   await g.getByRole('button', { name: 'Open planner' }).click();
   await g.locator('#app[data-layout="app"]').waitFor();
+  assert.ok(await g.locator('#detail').isHidden(), 'a phone opens on the route list');
   await g.locator('button.pchip[aria-label^="Hotels chosen"]').click();
+  await g.locator('#detail').waitFor({ state: 'visible' });
   assert.equal(await g.locator('.detail h2').first().textContent(), THAILAND_TRIP.stops[0].place);
+  assert.equal(await g.locator('.row.stop[aria-current="true"]').getAttribute('data-stop'), '0', 'the first stop without a hotel is picked');
   await m.close();
 });

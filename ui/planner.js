@@ -341,8 +341,10 @@ function progress() {
       ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${a} of ${b}. Open the first one still to do`, onclick: () => openAt(to) }, ...kids)
       : h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, ...kids);
   };
-  const legTo = (list) => { const l = list.find((x) => !settled(x)); return l ? { kind: 'leg', key: l.key } : null; };
-  const stopTo = (i) => (i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
+  // While the route builder or the route comparison shows, there is no stop or leg to open: the chips stay still
+  const live = !builderOn() && !choosing();
+  const legTo = (list) => { const l = live && list.find((x) => !settled(x)); return l ? { kind: 'leg', key: l.key } : null; };
+  const stopTo = (i) => (live && i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
   const unslept = stays.find((x) => !x.chosen), nopicks = V.stops.find((x) => x.nights > 0 && !(V.picks[x.place] || []).length);
   const label = open ? 'Route to plan' : done === all ? 'All settled' : `${all - done} to settle`;
   return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
@@ -391,7 +393,7 @@ function strip() {
   const t = today();
   const at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
   // On a phone the segments are too short for names: one line under them names the picked stop (or the first)
-  const cs = stays.find((x) => isSel('stop', x.index)) || stays[0];
+  const cs = sel?.kind === 'leg' ? null : stays.find((x) => isSel('stop', x.index)) || stays[0];   // a leg picked: no stop to name
   const capText = cs ? `${cs.index + 1} · ${cs.place} · ${nightsTxt(cs.nights)}` : '';
   // Only where some segment is too short for its name (about 68 px, as the stylesheet's container rule)
   const room = Math.max(0, (window.innerWidth || 0) - 32);

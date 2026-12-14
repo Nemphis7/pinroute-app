@@ -134,7 +134,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .strip { margin-top: var(--s-4); }
 .segs { position: relative; display: flex; gap: 4px; height: 34px; }
 .seg {
-  flex: 1 1 0; min-width: 24px; padding: 0; min-height: 0; border: 0; border-radius: var(--r-3); background: var(--paper-3);
+  flex: 1 1 0; min-width: 20px; padding: 0; min-height: 0; border: 0; border-radius: var(--r-3); background: var(--paper-3);
   color: var(--ink-2); font-size: 12px; justify-content: center; gap: var(--s-1); overflow: hidden; white-space: nowrap;
   container-type: inline-size;
 }
@@ -207,10 +207,9 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .pchip.all { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, var(--line)); }
 .pchip.all svg.i, .pchip.all b { color: var(--accent); }
 button.pchip { position: relative; min-height: 0; line-height: normal; transition: background-color 100ms var(--ease), border-color 100ms var(--ease), transform 100ms var(--ease); }
-button.pchip::before { content: ''; position: absolute; inset: -7px -2px; }   /* a 44 px tap target around the 30 px chip */
+button.pchip::before { content: ''; position: absolute; inset: -8px -2px; }   /* a 44 px tap target around the 30 px chip (inset counts from inside the 1 px border) */
+#app[data-narrow="true"] button.pchip::before { inset: -9px -2px; }
 @media (hover: hover) { button.pchip:hover { background: var(--paper-3); border-color: var(--line-2); } }
-button.pchip:active { transform: scale(0.96); }
-@media (prefers-reduced-motion: reduce) { button.pchip:active { transform: none; filter: brightness(0.94); } }
 
 /* ---- the next thing to settle, on the card in the chat */
 .next-wrap { margin-top: var(--s-3); }
@@ -1264,7 +1263,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
   .picked .clear-all { order: 1; }
   .picked .chips { order: 2; flex: 1 0 100%; }
   .picked .token button.icon { position: relative; }
-  .picked .token button.icon::before { content: ''; position: absolute; inset: -8px; }
+  .picked .token button.icon::before { content: ''; position: absolute; inset: -9px; }
 }
 /* ferries, buses and trains on a ground leg */
 .pick.ride.on { border-color: var(--accent, currentColor); }
@@ -1802,9 +1801,11 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 #app[data-layout="card"] .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
 #app[data-layout="card"] .card-foot > .next-wrap { flex: 1 1 320px; min-width: 0; margin: 0; }
 #app[data-layout="card"] .card-foot > .open-row { flex: none; margin: 0; }
+#app[data-layout="card"] .card-foot > .next-wrap[hidden] + .open-row { flex: 1; }   /* no next step: the row keeps its width, so Pin stays at its end */
 #app[data-layout="card"] .open-row .acts > button:not(.pin) { min-height: 44px; padding: 0 var(--s-4); }
 .next-t b .codes { margin-left: var(--s-1); font-size: 12px; font-weight: var(--regular); color: var(--ink-3); }
-@media (max-width: 480px) { .next-t b .codes { display: none; } }
+/* On a phone the codes give way and the step may take two lines, so the destination never drops off */
+@media (max-width: 480px) { .next-t b .codes { display: none; } .next-t b { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; } }
 @media (max-width: 480px) {
   #app[data-layout="card"] .card-foot > .open-row { flex: 1 1 100%; }
   #app[data-layout="card"] .open-row .acts { flex-wrap: nowrap; }
@@ -1863,7 +1864,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap { background: var(--paper); }
-  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero .pring, .tile .row-acts .icon,
+  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero .pring, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }
