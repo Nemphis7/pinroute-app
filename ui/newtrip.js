@@ -798,9 +798,14 @@ function flightWays(rows) {
     h('p', { class: 'fways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
     h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
-      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => (noteWay('later'), startWithout(only.d)) }),
+      // Always open: with several countries still in the running, it asks which one, right below
+      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Choose the country next', only
+        ? { disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(only.d)) }
+        : { 'aria-expanded': String(!!N.laterOpen), 'aria-controls': 'later-pick', onclick: () => { N.laterOpen = !N.laterOpen; render(); } }),
       !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
       : way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
+    !only && N.laterOpen ? h('div', { class: 'later-pick', id: 'later-pick', role: 'group', 'aria-label': 'Which country, without flights' },
+      rows.map((r) => h('button', { class: 'chip', type: 'button', disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(r.d)) }, `Start ${r.d.name}`))) : null,
     inClaude() && N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line

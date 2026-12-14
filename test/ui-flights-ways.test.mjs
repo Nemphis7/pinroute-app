@@ -113,6 +113,27 @@ test('"Plan the trip now, add flights later" starts the trip with no flight legs
   await q.close();
 });
 
+test('comparing countries: "Plan the trip now, add flights later" still works, asking which country right below', { skip }, async () => {
+  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, compare: ['Thailand', 'Vietnam'], step: 'flights' });
+  const p = await openHost();
+  const f = frame(p);
+  const later = f.locator('.fway', { hasText: 'Plan the trip now, add flights later' });
+  await later.waitFor();
+  assert.equal(await later.isDisabled(), false, 'never greyed out while countries are compared');
+  assert.match(await later.textContent(), /Choose the country next/);
+  assert.equal(await later.getAttribute('aria-expanded'), 'false');
+  await later.click();
+  assert.equal(await later.getAttribute('aria-expanded'), 'true');
+  assert.deepEqual(await f.locator('#later-pick .chip').allTextContents(), ['Start Thailand', 'Start Vietnam']);
+  const waysBefore = store.funnelTotals().way_later || 0;
+  await f.locator('#later-pick .chip', { hasText: 'Start Vietnam' }).click();
+  await f.locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
+  assert.equal((store.funnelTotals().way_later || 0) - waysBefore, 1);
+  const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
+  assert.ok(trips.some((t) => /Vietnam/i.test(t.name)), trips.map((t) => t.name).join(', '));
+  await p.close();
+});
+
 test('the Trip.com way names the airports and dates, and the ways are at least 44 px tall on a phone', { skip }, async () => {
   await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });

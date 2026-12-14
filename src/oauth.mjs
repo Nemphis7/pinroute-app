@@ -229,6 +229,19 @@ export function takeGoogleState(state) {
   return g && g.expires > Date.now() ? g : null;
 }
 export const linkHash = (token) => hash(token);
+// ---- One more question before joining an account that already has trips: the code (or Google) has proved the account,
+// and this short-lived key, put in the page's "Yes" form, stands for that proof for ten minutes, for this link only.
+// Whoever made the link gets that account's trips in their chat, so a traveller sent a stranger's link sees it first.
+export function joinKey(identity, account, link, extra = {}) {
+  const key = secret('prj_');
+  store.putGrant(hash(key), 'join', 'save', identity, { account, link, ...extra }, Date.now() + 600_000);
+  return key;
+}
+export function takeJoin(key) {
+  if (!/^prj_[A-Za-z0-9_-]{40,}$/.test(String(key))) return null;
+  const g = store.takeGrant(hash(key), 'join');
+  return g && g.expires > Date.now() ? g : null;
+}
 export function linkAlive(h) { const g = store.getGrant(h, 'save'); return !!g && g.expires > Date.now(); }
 export async function checkGoogle(cfg, code) {
   const r = await workos(cfg, '/user_management/authenticate', { client_id: cfg.clientId, client_secret: cfg.apiKey, grant_type: 'authorization_code', code });
