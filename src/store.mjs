@@ -359,6 +359,15 @@ export function signOutAccount(account, keep = null) {
     return ids.length;
   });
 }
+// What an account already holds in Got a Plan: before another chat joins it, the save page asks when there is anything
+export function accountHolds(account) {
+  const d = open(), has = (t) => !!d.prepare(`SELECT 1 FROM ${t} WHERE owner = ? LIMIT 1`).get(account);
+  return {
+    trips: d.prepare('SELECT COUNT(*) AS n FROM trips WHERE owner = ?').get(account).n,
+    chats: d.prepare('SELECT COUNT(*) AS n FROM identities WHERE account = ?').get(account).n,
+    plans: has('drafts') || has('picks') || has('answers'),
+  };
+}
 export function countIdentitiesSince(iso) {
   return open().prepare('SELECT COUNT(*) AS n FROM identities WHERE created >= ?').get(iso).n;
 }

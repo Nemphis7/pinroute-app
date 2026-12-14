@@ -249,7 +249,7 @@ test('saving to an account: a link to the sign-in page, a code by email there, t
   const askHtml = await ask2.text();
   assert.match(askHtml, /Add this chat to your account\?/);
   assert.match(askHtml, /Your account already has <b>1 trip<\/b>: Ana before\./);
-  assert.match(askHtml, /the chat this link came from \(with <b>Planned first<\/b>\) can see and change all of them/);
+  assert.match(askHtml, /the chat this link came from \(with <b>Planned first<\/b>\) can see and change everything in your account, including trips you plan later/);
   assert.match(askHtml, /If someone sent it to you, choose No\./);
   assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false, 'nothing joined before the answer');
   const join = askHtml.match(/name="join" value="([^"]+)"/)[1];
@@ -314,15 +314,7 @@ test('a save link from someone else: the page names the account\'s trips and ask
 });
 
 test('Delete my data signs out every other chat of the account; this chat stays, unsaved and empty, and the reply says what is kept', async () => {
-  const saveTo = async (c, email) => {
-    const page = srv.base + new URL((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url).pathname;
-    const post = (o) => fetch(page, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
-    await post({ email });
-    const html = await (await post({ email, code: sent.at(-1).code })).text();
-    const join = html.match(/name="join" value="([^"]+)"/);
-    if (join) assert.match(await (await post({ join: join[1], yes: '1' })).text(), /<b>Saved\.<\/b>/);
-    else assert.match(html, /<b>Saved\.<\/b>/);
-  };
+  nextMinute();
   const t1 = await connectAnon(await register()), t2 = await connectAnon(await register());
   const one = await connect(srv.url, t1.access_token), two = await connect(srv.url, t2.access_token);
   await one.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Dora one' } });
@@ -334,7 +326,7 @@ test('Delete my data signs out every other chat of the account; this chat stays,
   assert.equal(r.isError, undefined, r.content?.[0]?.text);
   const said = r.content[0].text;
   assert.match(said, /Deleted 2 trips/);
-  assert.match(said, /Signed out 1 other chat connected to your account/);
+  assert.match(said, /Signed out 1 other chat saved to your account/);
   assert.match(said, /Your sign-in account at WorkOS \(your email address, or your Google name and picture\) is not deleted by this/);
   assert.doesNotMatch(said, /Nothing else is kept/);
   assert.equal(r.structuredContent.deleted.signedOut, 1);
@@ -352,7 +344,7 @@ test('Delete my data signs out every other chat of the account; this chat stays,
 
 test('the privacy page says what Delete my data signs out, and that the WorkOS sign-in stays until asked', async () => {
   const html = await (await fetch(`${srv.base}/privacy`)).text();
-  assert.match(html, /it is gone from Got a Plan immediately, and every other chat connected to your account is signed out\./);
+  assert.match(html, /it is gone from Got a Plan immediately, and every other chat that was saved to your account on Got a Plan's sign-in page is signed out\./);
   assert.match(html, /Your sign-in account at WorkOS \(your email address, and with Google your name and picture\) is not part of that: write to us at .+ and we delete it within a month\./);
 });
 
@@ -425,6 +417,75 @@ test('Continue with Google on the save page: WorkOS and Google, back with the ac
   assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
   assert.deepEqual((await trips(await connect(srv.url, await jwt('user_gina')))).map((x) => x.name), ['Gina plans']);
   assert.equal((await fetch(page)).status, 410, 'the save link ended with it');
+  await c.close();
+});
+
+// The save page takes 30 form posts a minute from one address; these tests post a lot, so each starts a minute later
+const realNow = Date.now;
+let skew = 0;
+const nextMinute = () => { skew += 61_000; Date.now = () => realNow() + skew; };
+const saveTo = async (c, email) => {
+  const page = srv.base + new URL((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url).pathname;
+  const post = (o) => fetch(page, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
+  await post({ email });
+  const html = await (await post({ email, code: sent.at(-1).code })).text();
+  const join = html.match(/name="join" value="([^"]+)"/);
+  if (join) assert.match(await (await post({ join: join[1], yes: '1' })).text(), /<b>Saved\.<\/b>/);
+  else assert.match(html, /<b>Saved\.<\/b>/);
+  return html;
+};
+
+test('an account with no trips but a chat connected still asks, and says so; a brand-new account does not', async () => {
+  nextMinute();
+  const x = await connect(srv.url, (await connectAnon(await register())).access_token);
+  const first = await saveTo(x, 'nina@example.com');
+  assert.doesNotMatch(first, /name="join"/, 'a brand-new account joins at once');
+  const y = await connect(srv.url, (await connectAnon(await register())).access_token);
+  const second = await saveTo(y, 'nina@example.com');
+  assert.match(second, /Add this chat to your account\?/);
+  assert.match(second, /One chat is connected to your account already\./);
+  assert.doesNotMatch(second, /already has <b>/);
+  assert.equal((await y.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
+  await x.close(); await y.close();
+});
+
+test('Delete my data reaches only its own account; from a WorkOS sign-in it signs out every saved chat', async () => {
+  nextMinute();
+  const olga = await connect(srv.url, (await connectAnon(await register())).access_token);
+  await olga.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Olga keeps' } });
+  await saveTo(olga, 'olga@example.com');
+  users.set('paul@example.com', 'user_paul');
+  const t = await connectAnon(await register());
+  const chat = await connect(srv.url, t.access_token);
+  await chat.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Paul one' } });
+  await saveTo(chat, 'paul@example.com');
+  const paul = await connect(srv.url, await jwt('user_paul'));
+  assert.equal((await trips(paul)).length, 1);
+  const r = await paul.callTool({ name: 'delete_my_data', arguments: { confirm: true } });
+  assert.match(r.content[0].text, /Signed out 1 other chat saved to your account/);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 401, 'the saved chat is signed out');
+  assert.deepEqual(await trips(paul), []);
+  assert.deepEqual((await trips(olga)).map((x) => x.name), ['Olga keeps'], 'another account is untouched');
+  assert.equal((await olga.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, true);
+  await olga.close(); await chat.close(); await paul.close();
+});
+
+test('Continue with Google into an account that has trips asks the same question first', async () => {
+  nextMinute();
+  const c = await connect(srv.url, (await connectAnon(await register())).access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Second Gina chat' } });
+  const token = (await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url.split('/').pop(), page = `${srv.base}/save/${token}`;
+  const p = await fetch(page);
+  const pageCookie = p.headers.get('set-cookie').split(';')[0];
+  const href = (await p.text()).match(/href="(\/save\/[^"]+\/google\?n=[^"]+)">Continue with Google/)[1].replace(/&amp;/g, '&');
+  const r = await fetch(srv.base + href, { redirect: 'manual', headers: { cookie: pageCookie } });
+  const state = new URL(r.headers.get('location')).searchParams.get('state'), cookie = r.headers.get('set-cookie').split(';')[0];
+  const ask = await (await fetch(`${srv.base}/save/google?${new URLSearchParams({ code: 'google-ok', state })}`, { headers: { cookie } })).text();
+  assert.match(ask, /Your account already has <b>1 trip<\/b>: Gina plans\./, 'the Google test before saved Gina\'s first trip');
+  assert.match(ask, new RegExp(`action="/save/${token}"`));
+  assert.equal((await c.callTool({ name: 'open_planner', arguments: {} })).structuredContent.account.saved, false);
+  const yes = await fetch(page, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ join: ask.match(/name="join" value="([^"]+)"/)[1], yes: '1' }).toString() });
+  assert.match(await yes.text(), /<b>Saved\.<\/b> Your account has 2 trips\. Your plans are kept for good, under your Google account/);
   await c.close();
 });
 

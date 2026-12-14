@@ -107,7 +107,7 @@ function legalRow(site) {
 function deleteAll() {
   openConfirm({
     title: 'Delete all your Got a Plan data?',
-    text: 'Every trip, flight chosen, local pick and the new-trip draft go for good, and any other chat signed in to your account is signed out. This cannot be undone.',
+    text: 'Every trip, flight chosen, local pick and the new-trip draft go for good, and any other chat saved to your account is signed out. This cannot be undone.',
     action: 'Delete everything',
     run: async () => {
       await call('delete_my_data', { confirm: true });

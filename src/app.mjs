@@ -2343,8 +2343,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (saved && who) who.account = null;
     const what = `Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}.`;
     const rest = saved
-      ? ` ${out ? `Signed out ${out} other chat${out === 1 ? '' : 's'} connected to your account; ${out === 1 ? 'it starts' : 'they start'} afresh if connected again.` : 'No other chat was connected to your account.'} This chat stays connected, with nothing saved. Got a Plan keeps nothing else for you. Your sign-in account at WorkOS (your email address${account.cfg?.google ? ', or your Google name and picture' : ''}) is not deleted by this: to remove it too, write to the address on ${account.cfg?.base || ''}/privacy.`
-      : who ? ' Got a Plan keeps nothing else for this chat but its random connection id, with no name or email.' : '';
+      ? ` ${out ? `Signed out ${out} other chat${out === 1 ? '' : 's'} saved to your account; ${out === 1 ? 'it starts' : 'they start'} afresh if connected again.` : 'No other chat was saved to your account.'} This chat stays connected, with nothing saved. Nothing else of yours stays in Got a Plan's data; its backup copies drop it within the days the privacy page names. Your sign-in account at WorkOS (your email address${account.cfg?.google ? ', or your Google name and picture' : ''}) is not deleted by this: to remove it too, write to the address on ${account.cfg?.base || ''}/privacy.`
+      : who ? ' Got a Plan keeps nothing else for this chat but its random connection id, with no name or email; its backup copies drop the rest within the days the privacy page names.' : '';
     return { content: [text(what + rest)], structuredContent: { deleted: { ...n, signedOut: out } } };
   }));
 

@@ -72,7 +72,11 @@ async function signIn(page, email = 'ben@example.com') {
   const post = (o) => fetch(at, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
   assert.equal((await post({ email })).status, 200);
   assert.equal(sent.at(-1).email, email);
-  assert.equal((await post({ email, code: '424242' })).status, 200);
+  const r = await post({ email, code: '424242' });
+  assert.equal(r.status, 200);
+  // An account that already holds plans or a chat asks once more before this chat joins it
+  const join = (await r.text()).match(/name="join" value="([^"]+)"/);
+  if (join) assert.match(await (await post({ join: join[1], yes: '1' })).text(), /<b>Saved\.<\/b>/);
 }
 
 test('the start screen offers to keep the trips, and saving happens on the sign-in page, not in the planner', { skip }, async () => {

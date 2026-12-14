@@ -18,7 +18,7 @@ import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -172,11 +172,12 @@ export function createApp(env = process.env) {
     const saving = (req) => { const g = saveGrant(req.params.token); const who = g && getIdentity(g.identity); return who || null; };
     // What is being saved, by name: someone who was sent a stranger's link sees trips that are not theirs
     const plannedOf = (who) => listTrips(who.id).slice(0, 3).map((t) => String(t.name || 'A trip'));
-    // The code (or Google) has proved the account. One with no trips is joined at once; one with trips asks once more
-    // first, naming them: whoever made the link gets them in their chat, and a link can come from a stranger.
+    // The code (or Google) has proved the account. A brand-new one is joined at once; one that already holds anything
+    // (trips, a draft, picks, another chat) asks once more first, naming it: whoever made the link gets all of it in
+    // their chat, now and later, and a link can come from a stranger.
     const finish = (res, who, id, token, { email = '', via = '' } = {}) => {
-      const has = countTrips(id);
-      if (has) return sign(res, 200, { step: 'join', trips: has, theirs: plannedOf({ id }), planned: plannedOf(who), action: `/save/${token}`, join: joinKey(who.id, id, linkHash(token), { via }) });
+      const has = accountHolds(id);
+      if (has.trips || has.chats || has.plans) return sign(res, 200, { step: 'join', trips: has.trips, chats: has.chats, plans: has.plans, theirs: plannedOf({ id }), planned: plannedOf(who), action: `/save/${token}`, join: joinKey(who.id, id, linkHash(token), { via }) });
       linkIdentity(who.id, id);
       endSaveLinks(who.id);
       sign(res, 200, { step: 'done', email, via, trips: countTrips(id) });
