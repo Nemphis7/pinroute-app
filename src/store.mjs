@@ -344,6 +344,30 @@ export function linkIdentity(id, account) {
   open().prepare('UPDATE identities SET account = ? WHERE id = ?').run(account, id);
   return { ...moved, was: null };
 }
+// "Delete my data" for an account: every chat connected to it is signed out (its connection and keys go, so it starts
+// afresh, unsaved, if it connects again), except the chat that asked, which stays connected but no longer stands for
+// the account. Returns how many other connections were signed out.
+export function signOutAccount(account, keep = null) {
+  if (!account || account === LOCAL) return 0;
+  return tx((d) => {
+    const ids = d.prepare('SELECT id FROM identities WHERE account = ?').all(account).map((r) => r.id).filter((id) => id !== keep);
+    for (const id of ids) {
+      d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
+      d.prepare('DELETE FROM identities WHERE id = ?').run(id);
+    }
+    if (keep) d.prepare('UPDATE identities SET account = NULL WHERE id = ? AND account = ?').run(keep, account);
+    return ids.length;
+  });
+}
+// What an account already holds in Got a Plan: before another chat joins it, the save page asks when there is anything
+export function accountHolds(account) {
+  const d = open(), has = (t) => !!d.prepare(`SELECT 1 FROM ${t} WHERE owner = ? LIMIT 1`).get(account);
+  return {
+    trips: d.prepare('SELECT COUNT(*) AS n FROM trips WHERE owner = ?').get(account).n,
+    chats: d.prepare('SELECT COUNT(*) AS n FROM identities WHERE account = ?').get(account).n,
+    plans: has('drafts') || has('picks') || has('answers'),
+  };
+}
 export function countIdentitiesSince(iso) {
   return open().prepare('SELECT COUNT(*) AS n FROM identities WHERE created >= ?').get(iso).n;
 }

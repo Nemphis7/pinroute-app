@@ -16,9 +16,9 @@ import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
-import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle } from './oauth.mjs';
+import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -160,7 +160,8 @@ export function createApp(env = process.env) {
 
     // Got a Plan's own sign-in page, where "Save to an account" ends: the email and the emailed code are entered here,
     // in the traveller's browser, never inside an AI app. The secret in the address stands for one unsaved identity
-    // (save_to_account makes it, src/oauth.mjs); it is never logged, cached or sent on as a referrer.
+    // (save_to_account makes it, src/oauth.mjs); Got a Plan never logs it, caches it or sends it on as a referrer (the
+    // host's own request log keeps addresses for a few days, longer than the link lives).
     const EMAIL = /^[^\s@]{1,64}@[^\s@]+\.[^\s@]{2,}$/;
     const saveTries = makeLimiter({ limit: 30 });                // form posts a minute from one address
     const sign = (res, status, state) => res.status(status).type('html').set({
@@ -171,6 +172,16 @@ export function createApp(env = process.env) {
     const saving = (req) => { const g = saveGrant(req.params.token); const who = g && getIdentity(g.identity); return who || null; };
     // What is being saved, by name: someone who was sent a stranger's link sees trips that are not theirs
     const plannedOf = (who) => listTrips(who.id).slice(0, 3).map((t) => String(t.name || 'A trip'));
+    // The code (or Google) has proved the account. A brand-new one is joined at once; one that already holds anything
+    // (trips, a draft, picks, another chat) asks once more first, naming it: whoever made the link gets all of it in
+    // their chat, now and later, and a link can come from a stranger.
+    const finish = (res, who, id, token, { email = '', via = '' } = {}) => {
+      const has = accountHolds(id);
+      if (has.trips || has.chats || has.plans) return sign(res, 200, { step: 'join', trips: has.trips, chats: has.chats, plans: has.plans, theirs: plannedOf({ id }), planned: plannedOf(who), action: `/save/${token}`, join: joinKey(who.id, id, linkHash(token), { via }) });
+      linkIdentity(who.id, id);
+      endSaveLinks(who.id);
+      sign(res, 200, { step: 'done', email, via, trips: countTrips(id) });
+    };
     // Continue with Google: a link (not a form, whose redirects the page's form-action would stop) to WorkOS and
     // Google. Two short-lived keys tie it to this browser: the save page sets one that its Google link must carry (so
     // a Google link sent by someone else can't start a sign-in without the page, its trip names and its warning), and
@@ -203,9 +214,7 @@ export function createApp(env = process.env) {
           const now = getIdentity(who.id);
           if (!now || !linkAlive(g.data.link)) return sign(res, 410, { step: 'gone' });
           if (now.account) return sign(res, 200, { step: 'done', trips: countTrips(now.account) });
-          linkIdentity(now.id, id);
-          endSaveLinks(now.id);
-          sign(res, 200, { step: 'done', trips: countTrips(id), via: 'google' });
+          finish(res, now, id, token, { via: 'google' });
         } catch (e) {
           if (!e.user) console.error('Google sign-in failed:', e.message);
           again('failed');
@@ -237,6 +246,15 @@ export function createApp(env = process.env) {
       const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 254), code = String(req.body?.code || '').replace(/\D/g, '');
       const planned = plannedOf(who), key = `id:${who.id}`, step = req.body?.code == null ? 'email' : 'code';
       if (saveTries(req.ip || 'unknown')) return sign(res, 429, { step, email, planned, err: 'Too many tries from this network. Wait a minute and try again.' });
+      // The answer to "add this chat to your account?": the key stands for the account proved a moment ago, on this link
+      if (req.body?.join != null) {
+        const g = takeJoin(req.body.join);
+        if (!g || g.identity !== who.id || g.data.link !== linkHash(req.params.token)) return sign(res, 410, { step: 'gone' });
+        if (req.body.stop != null) { endSaveLinks(who.id); return sign(res, 200, { step: 'stopped' }); }
+        linkIdentity(who.id, g.data.account);
+        endSaveLinks(who.id);
+        return sign(res, 200, { step: 'done', via: g.data.via || '', trips: countTrips(g.data.account) });
+      }
       if (!EMAIL.test(email)) return sign(res, 400, { step: 'email', email, planned, err: 'Enter your email address, such as ana@example.com.' });
       try {
         if (step === 'email') {
@@ -251,9 +269,7 @@ export function createApp(env = process.env) {
         const now = saving(req);
         if (!now) return sign(res, 410, { step: 'gone' });
         if (now.account) return sign(res, 200, { step: 'done', trips: countTrips(now.account) });
-        linkIdentity(now.id, id);
-        endSaveLinks(now.id);
-        sign(res, 200, { step: 'done', email, trips: countTrips(id) });
+        finish(res, now, id, req.params.token, { email });
       } catch (e) {
         if (!e.user) console.error('Saving to an account failed:', e.message);
         sign(res, e.user ? 400 : 502, { step, email, planned, err: e.message });

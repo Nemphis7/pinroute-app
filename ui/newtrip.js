@@ -571,7 +571,7 @@ function results(rows, scanning) {
           [['deal', 'Deal'], ['price', 'Price'], ['weather', 'Weather']].map(([k, l]) => h('button', { 'aria-pressed': String(N.sort === k), onclick: () => { N.sort = k; render(); } }, l)))),
       siteCompare(dated.map(({ x, r }) => ({ ...x, place: r.d.name })), { active: N.site, currency: draftCurrency(N.d, home()?.country), pick: (k) => { N.site = N.site === k ? null : k; render(); } })) : null,
     rows.length > 1 ? h('div', { class: 'cfilter', role: 'group', 'aria-label': 'Country' },
-      [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; render(); } },
+      [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; N.laterOpen = false; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
     priceCalendar({ where: viaAssistant() ? 'with your assistant' : 'on every site', fares: calFares, currency: draftCurrency(N.d, home()?.country), sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
       onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
@@ -798,9 +798,14 @@ function flightWays(rows) {
     h('p', { class: 'fways-head', text: missing ? `${site} isn't connected in your Claude yet. Three ways forward:` : 'Three ways forward' }),
     h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
-      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Pick one country first', { disabled: ui.busy || !only, onclick: () => (noteWay('later'), startWithout(only.d)) }),
+      // Always open: with several countries still in the running, it asks which one, right below
+      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Choose the country next', only
+        ? { disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(only.d)) }
+        : { 'aria-expanded': String(!!N.laterOpen), ...(N.laterOpen && { 'aria-controls': 'later-pick' }), onclick: () => { N.laterOpen = !N.laterOpen; render(); } }),
       !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
       : way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
+    !only && N.laterOpen ? h('div', { class: 'later-pick', id: 'later-pick', role: 'group', 'aria-label': 'Which country, without flights' },
+      rows.map((r) => h('button', { class: 'chip', type: 'button', disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(r.d)) }, `Start ${r.d.name}`))) : null,
     inClaude() && N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line

@@ -2326,7 +2326,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!who || who.account) return { content: [text('Your trips are already saved to your Got a Plan account.')], structuredContent: { saved: true, already: true, ...(who && { trips: store.countTrips(who.account) }) } };
     if (store.bumpUsage(`id:${who.id}`, 'save-link') > 30) return fail('That is the most sign-in links for today. Use the page that is already open, or try again tomorrow.');
     const url = saveLink(account.cfg, who.id);
-    return { content: [text(`The traveller saves their trips on Got a Plan's sign-in page: ${url}\nGive them this link as it is. It works for ${SAVE_TTL / 60} minutes and only for them; they sign in there with their email (or Google, where the page offers it), in the browser, not in the chat. Once they have, their trips are kept and the planner shows it.`)], structuredContent: { saved: false, url, minutes: SAVE_TTL / 60 } };
+    return { content: [text(`The traveller saves their trips on Got a Plan's sign-in page: ${url}\nGive them this link as it is. It works for ${SAVE_TTL / 60} minutes, until the trips are saved, for whoever opens it, so give it only to the traveller; they sign in there with their email (or Google, where the page offers it), in the browser, not in the chat. Once they have, their trips are kept and the planner shows it.`)], structuredContent: { saved: false, url, minutes: SAVE_TTL / 60 } };
   }));
 
   server.registerTool('delete_my_data', {
@@ -2336,7 +2336,16 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Delete my Got a Plan data', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async () => {
     const n = store.deleteOwner(owner);
-    return { content: [text(`Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}. Nothing else is kept for your account.`)], structuredContent: { deleted: n } };
+    // A saved account: every other chat connected to it is signed out, so a chat the traveller doesn't know about
+    // (one that made a save link someone else opened) loses it too; this chat stays connected, unsaved and empty.
+    const who = account?.identity, saved = account && owner !== store.LOCAL && (!who || who.account === owner);
+    const out = saved ? store.signOutAccount(owner, who?.id || null) : 0;
+    if (saved && who) who.account = null;
+    const what = `Deleted ${n.trips} trip${n.trips === 1 ? '' : 's'}${n.drafts ? ', the new-trip draft' : ''} and the local picks for ${n.picks} place${n.picks === 1 ? '' : 's'}.`;
+    const rest = saved
+      ? ` ${out ? `Signed out ${out} other chat${out === 1 ? '' : 's'} saved to your account; ${out === 1 ? 'it starts' : 'they start'} afresh if connected again.` : 'No other chat was saved to your account.'} This chat stays connected, with nothing saved. Nothing else of yours stays in Got a Plan's data; its backup copies drop it within the days the privacy page names. Your sign-in account at WorkOS (your email address${account.cfg?.google ? ', or your Google name and picture' : ''}) is not deleted by this: to remove it too, write to the address on ${account.cfg?.base || ''}/privacy.`
+      : who ? ' Got a Plan keeps nothing else for this chat but its random connection id, with no name or email; its backup copies drop the rest within the days the privacy page names.' : '';
+    return { content: [text(what + rest)], structuredContent: { deleted: { ...n, signedOut: out } } };
   }));
 
   return server;

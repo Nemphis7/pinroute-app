@@ -102,13 +102,18 @@ ${body}
 
 // Got a Plan's own sign-in page, opened from "Save to an account" in the planner or from the link save_to_account
 // gives (src/server.mjs, /save/<token>). The email and the emailed code are entered here, in the traveller's browser,
-// and nowhere inside an AI app. step: email, code, done or gone (a link that is used up, expired or unknown).
-export function savePage(env, { step, email = '', err = '', trips = null, planned = [], minutes = 15, google = '', via = '' } = {}) {
+// and nowhere inside an AI app. step: email, code, join (the account has trips: add this chat?), done, stopped (the
+// traveller said no) or gone (a link that is used up, expired or unknown).
+export function savePage(env, { step, email = '', err = '', trips = null, chats = 0, plans = false, planned = [], theirs = [], minutes = 15, google = '', via = '', action = '', join = '' } = {}) {
   // Named, so a link from someone else shows trips the reader never planned; and said plainly on both steps
   const from = `<p class="from">${planned.length ? `Saving from your chat: <b>${planned.map(esc).join(', ')}</b>. ` : ''}Only go on if you opened this page yourself from your own chat. Whoever made this link gets your account's trips in their chat.</p>`;
   const warn = err ? `<p class="warn" role="alert">${esc(err)}</p>` : '';
   const g = google ? `<p class="actions"><a class="cta google" href="/save/${esc(google)}">Continue with Google</a></p><p class="muted or">or use your email</p>` : '';
-  const body = step === 'gone' ? `${warn}<p>This link has ended: it works once, for ${minutes} minutes. Go back to your chat and choose <b>Save to an account</b> in the Got a Plan planner again, or ask your assistant to save your Got a Plan trips.</p>`
+  const body = step === 'gone' ? `${warn}<p>This link has ended: it works for ${minutes} minutes, until the trips are saved. Go back to your chat and choose <b>Save to an account</b> in the Got a Plan planner again, or ask your assistant to save your Got a Plan trips.</p>`
+    : step === 'stopped' ? '<p><b>Nothing was added.</b> Your account and its trips are as they were, and this link has ended. You can close this page.</p><p>If you did ask for the link in your own chat, choose <b>Save to an account</b> in the Got a Plan planner there again.</p>'
+    : step === 'join' ? `<form class="save" method="post" action="${esc(action)}" autocomplete="off"><p>${trips ? `Your account already has <b>${trips} trip${trips === 1 ? '' : 's'}</b>${theirs.length ? `: ${theirs.map(esc).join(', ')}${trips > theirs.length ? ' and more' : ''}` : ''}.` : plans ? 'Your account already has plans saved in Got a Plan.' : ''}${chats ? ` ${chats === 1 ? 'One chat is' : `${chats} chats are`} connected to your account already.` : ''}</p>
+<p class="from">If you go on, the chat this link came from ${planned.length ? `(with <b>${planned.map(esc).join(', ')}</b>) ` : ''}can see and change everything in your account, including trips you plan later, for as long as it stays connected. Go on only if you asked for this link in your own chat just now. If someone sent it to you, choose No.</p>
+<input type="hidden" name="join" value="${esc(join)}"><p class="actions"><button class="cta" type="submit" name="yes" value="1">Yes, add this chat</button> <button class="link" type="submit" name="stop" value="1">No, don't add it</button></p></form>`
     : step === 'done' ? `<p><b>Saved.</b> ${trips != null ? `Your account has ${trips} trip${trips === 1 ? '' : 's'}. ` : ''}Your plans are kept for good${email ? `, under the account for ${esc(email)}` : via === 'google' ? ', under your Google account' : ''}.</p><p>You can close this page and go back to your chat. The planner there shows your trips as saved, and they open in any AI app where you connect Got a Plan and sign in ${via === 'google' ? 'with Google' : 'with the same email'}.</p>`
       : step === 'code' ? `<form class="save" method="post" autocomplete="off"><p>We sent a six-digit code to <b>${esc(email)}</b>. It works for 10 minutes.</p>${warn}${from}
 <input type="hidden" name="email" value="${esc(email)}"><label for="code">Code</label><input class="code" id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus>
@@ -118,7 +123,7 @@ export function savePage(env, { step, email = '', err = '', trips = null, planne
 <label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" value="${esc(email)}" placeholder="you@example.com" required autofocus>
 <p class="actions"><button class="cta" type="submit">Send code</button></p>
 <p class="muted">Have an account already? The same email${google ? ' or Google account' : ''} signs you in, and what you planned joins it. Got a Plan doesn't keep your email address: our sign-in service, WorkOS, does (<a href="/privacy">privacy</a>).</p></form>`;
-  return page(step === 'done' ? 'Saved to your account' : 'Save your trips', body, env);
+  return page(step === 'done' ? 'Saved to your account' : step === 'join' ? 'Add this chat to your account?' : step === 'stopped' ? 'Nothing was added' : 'Save your trips', body, env);
 }
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
@@ -400,7 +405,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '7 December 2026';
+  const updated = env.PRIVACY_UPDATED || '14 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside your AI assistant, such as Claude, ChatGPT or Grok. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -435,7 +440,7 @@ ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b
 </ul>
 ${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUTE)}</p>\n` : ''}<p><b>Outside the EU:</b> Railway${auth ? ' and WorkOS' : ''}, like Anthropic, OpenAI and xAI, ${auth ? 'are' : 'is a'} compan${auth ? 'ies' : 'y'} in the United States, so your data can be processed there. Railway states that it is certified under the EU-U.S. Data Privacy Framework${auth ? ', and WorkOS\'s data processing terms include the EU standard contractual clauses' : ''}.</p>
 <h2>How long it is kept</h2>
-<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask your AI assistant to delete a trip, or to <i>delete my Got a Plan data</i> to remove everything at once; it is gone from Got a Plan immediately. ${keepDays(env) ? `To recover from a fault, Got a Plan keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Got a Plan keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
+<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask your AI assistant to delete a trip, or to <i>delete my Got a Plan data</i> to remove everything at once; it is gone from Got a Plan immediately${anonOf(env) ? ', and every other chat that was saved to your account on Got a Plan\'s sign-in page is signed out' : ''}. ${anonOf(env) ? `Your sign-in account at WorkOS (your email address${anonOf(env).google ? ', and with Google your name and picture' : ''}) is not part of that: write to us at ${contact(env)} and we delete it within a month. ` : ''}${keepDays(env) ? `To recover from a fault, Got a Plan keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Got a Plan keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
 <h2>Your rights</h2>
 <p>You can see your data in the planner, change it through your AI assistant, delete it at any time as described above, and ask us for a copy or with any other request at ${contact(env)}. If you are in the EU or UK, you also have the right to complain to your data protection authority.</p>
 <h2>Changes</h2>
