@@ -109,6 +109,40 @@ export function tagHotelLink(link, env = process.env) {
   return u.toString();
 }
 
+// A hotel page saved for other dates, moved onto a stay's new ones: date fields (check-in, from, start ...) whose
+// value was the old check-in or check-out day, Booking.com's split day fields, and a length of stay in nights. Only
+// those values are rewritten, each where it stands; the rest of the address stays exactly as it was written, and an
+// address with nothing to move comes back unchanged.
+const DATE_KEY = /check|chk|arriv|depart|date|start|end|from|^to$|in$|out$/i;
+const NIGHTS_KEY = /^(los|nights|length_?of_?stay)$/i;
+export function redateLink(link, was, now) {
+  let u;
+  try { u = new URL(link); } catch { return link; }
+  if (!u.search) return link;
+  const nights = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+  const [n0, n1] = [String(nights(was.checkin, was.checkout)), String(nights(now.checkin, now.checkout))];
+  const split = {};
+  for (const side of ['checkin', 'checkout']) {
+    const [y, m, d] = was[side].split('-').map(Number), [ny, nm, nd] = now[side].split('-').map(Number);
+    if (['year', 'month', 'monthday'].every((f, i) => Number(u.searchParams.get(`${side}_${f}`)) === [y, m, d][i])) Object.assign(split, { [`${side}_year`]: ny, [`${side}_month`]: nm, [`${side}_monthday`]: nd });
+  }
+  const dec = (x) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')); } catch { return x; } };
+  let changed = false;
+  const parts = u.search.slice(1).split('&').map((part) => {
+    const i = part.indexOf('=');
+    if (i < 0) return part;
+    const k = dec(part.slice(0, i)), v = dec(part.slice(i + 1));
+    const to = DATE_KEY.test(k) && v === was.checkin ? now.checkin : DATE_KEY.test(k) && v === was.checkout ? now.checkout
+      : NIGHTS_KEY.test(k) && v === n0 ? n1 : k in split && Number(v) !== split[k] ? String(split[k]) : null;
+    if (to == null || to === v) return part;
+    changed = true;
+    return `${part.slice(0, i)}=${encodeURIComponent(to)}`;
+  });
+  if (!changed) return link;
+  u.search = parts.join('&');
+  return u.toString();
+}
+
 // The planner sends back the tagged link it was shown: the address saved before (or the option's) stays as it was
 export const keepRaw = (saved, incoming, env = process.env) => {
   const list = [].concat(saved).filter(Boolean);
@@ -264,6 +298,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (price != null && !currency) return fail('Give the currency with the price.');
     // A stay saved for the same place on other dates gives way to this one
     const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
+    // The hotel saved for the old dates, kept for the new ones: its page opens on the new dates, not the old
+    const st = s.stale, redated = !!(st?.link && link && [st.link, tagHotelLink(st.link, env), st.plink].includes(link)) && redateLink(st.link, st, s);
+    if (redated) link = redated;
     // The planner sends back the link it was shown; a partner link made earlier stays with the page it was made from
     const before = t.stays?.[stay_key];
     const again = !!before?.plink && link === before.plink && !!programmeOf(before.link, 'hotel', env);
@@ -272,7 +309,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
     const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.`);
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
