@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
-import { searchUrl, partnerUrl, tagHotelLink, keepRaw, stays, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
+import { searchUrl, partnerUrl, tagHotelLink, keepRaw, redateLink, stays, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
 
 let srv, client, trip;
 const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -85,6 +85,38 @@ test('choose_stay saves a hotel, goes stale when the dates move, and clear_stay 
   assert.equal(cleared.structuredContent.stays[2].chosen, null);
   assert.equal(cleared.structuredContent.stays[2].stale, null);
   assert.match((await call('clear_stay', { trip_id: trip.trip.id, stay_key: kl.key })).content[0].text, /No hotel is saved/);
+});
+
+test('a hotel page saved for old dates moves onto the new ones, whatever the site calls its date fields', () => {
+  const was = { checkin: '2027-03-10', checkout: '2027-03-13' }, now = { checkin: '2027-03-13', checkout: '2027-03-17' };
+  const q = (link) => Object.fromEntries(new URL(redateLink(link, was, now)).searchParams);
+  assert.deepEqual(q('https://www.booking.com/hotel/pt/x.html?checkin=2027-03-10&checkout=2027-03-13&group_adults=2'),
+    { checkin: '2027-03-13', checkout: '2027-03-17', group_adults: '2' }, 'a stay moved by exactly its length: the old check-out day becomes the new check-in, not both');
+  assert.deepEqual(q('https://www.expedia.com/h123.Hotel-Information?chkin=2027-03-10&chkout=2027-03-13&rm1=a2'), { chkin: '2027-03-13', chkout: '2027-03-17', rm1: 'a2' });
+  assert.deepEqual(q('https://www.agoda.com/x/hotel/lisbon-pt.html?checkIn=2027-03-10&los=3&adults=2'), { checkIn: '2027-03-13', los: '4', adults: '2' }, 'a length of stay follows the new nights');
+  assert.deepEqual(q('https://www.booking.com/hotel/pt/x.html?checkin_year=2027&checkin_month=3&checkin_monthday=10&checkout_year=2027&checkout_month=03&checkout_monthday=13'),
+    { checkin_year: '2027', checkin_month: '3', checkin_monthday: '13', checkout_year: '2027', checkout_month: '3', checkout_monthday: '17' });
+  // nothing to move: the address comes back exactly as saved; other numbers and dates are left alone
+  assert.equal(redateLink('https://www.hotel-alfama.pt/rooms', was, now), 'https://www.hotel-alfama.pt/rooms');
+  assert.equal(redateLink('https://www.booking.com/hotel/pt/x.html?aid=3&los=7&since=2027-01-01', was, now), 'https://www.booking.com/hotel/pt/x.html?aid=3&los=7&since=2027-01-01');
+  assert.equal(redateLink('not a link', was, now), 'not a link');
+});
+
+test('keeping a hotel for the new dates moves its saved page onto them; another link is saved as given', async () => {
+  const t = (await call('create_trip', THAILAND_TRIP)).structuredContent, id = t.trip.id, kl = t.stays[2];
+  const page = `https://www.booking.com/hotel/th/sea-breeze.html?checkin=${kl.checkin}&checkout=${kl.checkout}&group_adults=2`;
+  await call('choose_stay', { trip_id: id, stay_key: kl.key, name: 'Sea Breeze Resort', link: page });
+  const moved = (await call('set_nights', { trip_id: id, stop: 0, nights: 2 })).structuredContent.stays[2];   // Khao Lak a day later
+  assert.equal(moved.stale.link, page);
+  const r = await call('choose_stay', { trip_id: id, stay_key: moved.key, name: 'Sea Breeze Resort', link: moved.stale.link });
+  const u = new URL(r.structuredContent.stays[2].chosen.link);
+  assert.deepEqual([u.searchParams.get('checkin'), u.searchParams.get('checkout'), u.searchParams.get('group_adults')], [moved.checkin, moved.checkout, '2']);
+  assert.match(r.content[0].text, /Its link now opens on these dates/);
+  // a different page for the stop is the traveller's own pick and is saved exactly as given
+  const other = `https://www.booking.com/hotel/th/other.html?checkin=${kl.checkin}`;
+  const r2 = await call('choose_stay', { trip_id: id, stay_key: moved.key, name: 'Other', link: other });
+  assert.equal(r2.structuredContent.stays[2].chosen.link, other);
+  assert.doesNotMatch(r2.content[0].text, /opens on these dates/);
 });
 
 test('hotel preferences map to Booking.com filters where it has them, and to words for Claude', () => {

@@ -109,6 +109,31 @@ export function tagHotelLink(link, env = process.env) {
   return u.toString();
 }
 
+// A hotel page saved for other dates, moved onto a stay's new ones: query values that were the old check-in or
+// check-out day (whatever the site calls them), Booking.com's split day fields, and a length of stay in nights.
+// Anything else in the address stays as it was; an address with nothing to move comes back unchanged.
+export function redateLink(link, was, now) {
+  let u;
+  try { u = new URL(link); } catch { return link; }
+  const nights = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+  const [n0, n1] = [nights(was.checkin, was.checkout), nights(now.checkin, now.checkout)];
+  const moves = [];
+  for (const [k, v] of u.searchParams) {
+    if (v === was.checkin) moves.push([k, now.checkin]);
+    else if (v === was.checkout) moves.push([k, now.checkout]);
+    else if (/^(los|nights|length_?of_?stay)$/i.test(k) && v === String(n0)) moves.push([k, String(n1)]);
+  }
+  for (const side of ['checkin', 'checkout']) {
+    const [y, m, d] = ['year', 'month', 'monthday'].map((f) => u.searchParams.get(`${side}_${f}`));
+    if (!y || !m || !d) continue;
+    const [oy, om, od] = was[side].split('-').map(Number), [ny, nm, nd] = now[side].split('-').map(Number);
+    if (+y === oy && +m === om && +d === od) moves.push([`${side}_year`, String(ny)], [`${side}_month`, String(nm)], [`${side}_monthday`, String(nd)]);
+  }
+  const changed = moves.filter(([k, v]) => u.searchParams.get(k) !== v);
+  for (const [k, v] of changed) u.searchParams.set(k, v);
+  return changed.length ? u.toString() : link;
+}
+
 // The planner sends back the tagged link it was shown: the address saved before (or the option's) stays as it was
 export const keepRaw = (saved, incoming, env = process.env) => {
   const list = [].concat(saved).filter(Boolean);
@@ -264,6 +289,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (price != null && !currency) return fail('Give the currency with the price.');
     // A stay saved for the same place on other dates gives way to this one
     const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
+    // The hotel saved for the old dates, kept for the new ones: its page opens on the new dates, not the old
+    const st = s.stale, redated = !!(st?.link && link && [st.link, tagHotelLink(st.link, env), st.plink].includes(link)) && redateLink(st.link, st, s);
+    if (redated) link = redated;
     // The planner sends back the link it was shown; a partner link made earlier stays with the page it was made from
     const before = t.stays?.[stay_key];
     const again = !!before?.plink && link === before.plink && !!programmeOf(before.link, 'hotel', env);
@@ -272,7 +300,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, at: new Date().toISOString() };
     const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.`);
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
