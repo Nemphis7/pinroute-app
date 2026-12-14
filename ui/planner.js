@@ -123,6 +123,9 @@ function render() {
   const fs = screen === 'trip' && sel?.kind === 'leg' ? fares[sel.key]?.state : null;
   root.dataset.fares = String(fs === 'loading' || fs === 'done');
   bar(L);
+  // A toast belongs to its trip: its Next goes nowhere on another screen or trip
+  const toast = document.querySelector('.toast');
+  if (toast && (screen !== 'trip' || toast.dataset.trip !== V?.trip.id)) toast.remove();
   if (screen === 'trip') renderTrip(L);
   else if (L === 'card') fillCard(screen === 'home' ? homeCard() : newCard());
   else {
@@ -954,7 +957,7 @@ function guide() {
 let toastTimer = 0;
 function celebrate(what, after) {
   const nx = nextAfter(after);
-  const el = h('div', { class: 'toast', role: 'status' },
+  const el = h('div', { class: 'toast', role: 'status', 'data-trip': V.trip.id },
     h('span', { class: 'toast-ic' }, icon(Check)),
     h('span', { class: 'toast-t' }, h('b', { text: what }), nx ? h('span', { class: 'small', text: `Next: ${legTitle(nx)}` }) : h('span', { class: 'small', text: 'Everything on the route is settled' })),
     nx ? h('button', { class: 'primary', onclick: () => { el.remove(); pick({ kind: 'leg', key: nx.key }); } }, 'Next', icon(ArrowRight)) : null);
@@ -1422,7 +1425,7 @@ function askRides(l) {
 
 function faresBlock(l, st) {
   const open = (url) => app.openLink({ kind: 'flight', url });
-  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to))].filter(Boolean);
+  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), l.kind === 'out' ? { go: () => openEdit(V.trip) } : null)].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,
       h('p', { class: 'note', text: `No offers from ${st.live ? 'the airlines Amadeus covers' : 'this source'} on this day. Check the days around it above, or Trip.com.` }));
