@@ -306,8 +306,19 @@ test('I know where: a country, its best months with fares, then the flights of o
   assert.equal(await frame().getByRole('button', { name: 'Find flights' }).isDisabled(), true);
   await frame().locator('.chips.used .chip').first().click();
   await frame().locator('.token').first().waitFor();
+  // while the months are still being searched, the cheapest good month stays the one first shown (no jumping as fares arrive)
+  await frame().locator('body').evaluate(() => {
+    window.__bannerSeen = [];
+    const look = () => { const b = document.querySelector('.banner h3'); if (b) window.__bannerSeen.push([b.textContent.split(':')[0], !!document.querySelector('.banner .held')]); };
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
   await frame().getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.banner', { hasText: 'Cheapest good month' }).waitFor({ timeout: 30000 });
+  await frame().getByRole('button', { name: 'Find flights' }).waitFor({ timeout: 30000 });
+  await frame().locator('.banner .held').waitFor({ state: 'detached' });
+  const seen = await frame().locator('body').evaluate(() => window.__bannerSeen);
+  assert.ok(seen.some(([, held]) => held), 'the banner says other months are still being searched');
+  assert.equal(new Set(seen.filter(([, held]) => held).map(([m]) => m)).size, 1, `one month while searching: ${JSON.stringify(seen)}`);
   const month = await frame().locator('.banner h3').textContent();
   await frame().locator('.banner button.primary').click();
   await frame().locator('.results').waitFor();

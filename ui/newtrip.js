@@ -882,8 +882,21 @@ function monthFares(d) {
   const cheapest = (mo) => monthly[mo.ym] || all.filter((x) => x.depart.startsWith(mo.ym)).sort((a, b) => dealPPeur(a) - dealPPeur(b))[0] || null;
   const priced = ms.filter(cheapest);
   const byPrice = (a, b) => dealPPeur(cheapest(a)) - dealPPeur(cheapest(b));
-  const best = priced.filter((mo) => d.months[mo.m] === 'G').sort(byPrice)[0] || priced.filter((mo) => d.months[mo.m] === 'o').sort(byPrice)[0] || null;
-  return { ms, cheapest, priced, best, off: offSeason(d, priced, best, cheapest) };
+  const top = priced.filter((mo) => d.months[mo.m] === 'G').sort(byPrice)[0] || priced.filter((mo) => d.months[mo.m] === 'o').sort(byPrice)[0] || null;
+  const busy = monthsBusy(d), best = holdBest(d, top, ms, cheapest, busy);
+  return { ms, cheapest, priced, best, busy, off: offSeason(d, priced, best, cheapest) };
+}
+// While months are still being searched (the app's own search or the assistant pricing them), the cheapest good month
+// stays the one first shown, so the banner and the marked month don't jump from month to month as fares arrive; once
+// the search is done they move, at most once, to the cheapest good month of all
+const heldBest = {};
+const monthsBusy = (d) => monthsToCheck(d, today()).some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading' || !!waiting[`months|${d.id}`];
+function holdBest(d, top, ms, cheapest, busy) {
+  if (!busy) { delete heldBest[d.id]; return top; }
+  const held = ms.find((mo) => mo.ym === heldBest[d.id] && cheapest(mo));
+  if (held) return held;
+  if (top) heldBest[d.id] = top.ym;
+  return top;
 }
 // Weather and fares by month, one button a month. Before a month is chosen the cheapest good one is marked; above the
 // flights (chosen) the months the trip can leave in are marked and the bars are shorter, since the fares are the point there.
@@ -912,7 +925,7 @@ function seasonStep() {
   const d = destById(N.d.country);
   if (!d) return [head('Best time to go'), h('div', { class: 'empty' }, h('p', { text: 'Pick a country first.' }), h('button', { class: 'primary', onclick: () => goStep('country') }, 'Choose a country'))];
   const check = monthsToCheck(d, today());
-  const { ms, cheapest, priced, best } = monthFares(d);
+  const { ms, cheapest, priced, best, busy } = monthFares(d);
   const scanning = check.some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading';
   const unpriced = ms.filter((mo) => !cheapest(mo));
   return [
@@ -934,6 +947,7 @@ function seasonStep() {
       h('p', { class: 'eyebrow', text: 'Cheapest good month' }),
       h('h3', { text: `${MONTHS[best.m]} ${best.year}: from ${money(dealPP(cheapest(best)), cheapest(best).currency)} per person` }),
       h('p', { class: 'meta', text: `${W[d.months[best.m]][1]} weather · ${day(cheapest(best).depart)} → ${day(cheapest(best).return)} · ${cheapest(best).airline}` }),
+      busy ? h('p', { class: 'meta held', role: 'status', text: 'Other months are still being searched; this can change once they are in.' }) : null,
       h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => pickMonth(d, best) }, `See flights in ${MONTHS[best.m]}`, icon(ArrowRight)))) : null,
     box(
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
