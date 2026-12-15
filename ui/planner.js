@@ -1382,9 +1382,10 @@ function transferBlock(l) {
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
     c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
-    c || waiting[key] ? null : h('div', { class: 'acts' },
-      h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
-      c ? null : bookedButton(l)),
+    // Mark booked stays while the assistant looks: a traveller who has already booked this leg can say so at any time
+    c ? null : h('div', { class: 'acts' },
+      waiting[key] ? null : h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
+      bookedButton(l)),
     shop?.partner ? adNote(shop.site) : null,
   ].filter(Boolean);
 }
