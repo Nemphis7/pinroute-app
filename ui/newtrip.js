@@ -884,13 +884,15 @@ function monthFares(d) {
   const byPrice = (a, b) => dealPPeur(cheapest(a)) - dealPPeur(cheapest(b));
   const top = priced.filter((mo) => d.months[mo.m] === 'G').sort(byPrice)[0] || priced.filter((mo) => d.months[mo.m] === 'o').sort(byPrice)[0] || null;
   const busy = monthsBusy(d), best = holdBest(d, top, ms, cheapest, busy);
-  return { ms, cheapest, priced, best, busy, off: offSeason(d, priced, best, cheapest) };
+  return { ms, cheapest, priced, best, busy, off: busy ? null : offSeason(d, priced, best, cheapest) };
 }
 // While months are still being searched (the app's own search or the assistant pricing them), the cheapest good month
 // stays the one first shown, so the banner and the marked month don't jump from month to month as fares arrive; once
 // the search is done they move, at most once, to the cheapest good month of all
 const heldBest = {};
-const monthsBusy = (d) => monthsToCheck(d, today()).some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading' || !!waiting[`months|${d.id}`];
+// one flag per country for the whole of Find flights (year look-up and month searches), so the hold neither lets go
+// between the two nor shows on another country while this one is searched
+const monthsBusy = (d) => N.scan[`f|${d.id}`] === 'loading' || !!waiting[`months|${d.id}`];
 function holdBest(d, top, ms, cheapest, busy) {
   if (!busy) { delete heldBest[d.id]; return top; }
   const held = ms.find((mo) => mo.ym === heldBest[d.id] && cheapest(mo));
@@ -944,10 +946,10 @@ function seasonStep() {
     ...check.map((mo) => N.scan[`m|${mo.ym}`]?.error ? h('p', { class: 'note warn', text: `${MONTHS[mo.m]}: ${N.scan[`m|${mo.ym}`].error}` }) : null),
     best ? h('section', { class: 'banner art' },
       h('div', { class: 'hero-art' }, destArt(d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
-      h('p', { class: 'eyebrow', text: 'Cheapest good month' }),
+      h('p', { class: 'eyebrow', text: busy ? 'Cheapest good month so far' : 'Cheapest good month' }),
       h('h3', { text: `${MONTHS[best.m]} ${best.year}: from ${money(dealPP(cheapest(best)), cheapest(best).currency)} per person` }),
       h('p', { class: 'meta', text: `${W[d.months[best.m]][1]} weather · ${day(cheapest(best).depart)} → ${day(cheapest(best).return)} · ${cheapest(best).airline}` }),
-      busy ? h('p', { class: 'meta held', role: 'status', text: 'Other months are still being searched; this can change once they are in.' }) : null,
+      busy ? h('p', { class: 'meta held', role: 'status', text: 'Still searching other months; this may change.' }) : null,
       h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => pickMonth(d, best) }, `See flights in ${MONTHS[best.m]}`, icon(ArrowRight)))) : null,
     box(
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
@@ -996,8 +998,11 @@ async function quickMonths(d, check) {
   render();
 }
 async function findMonths(d, check) {
-  if (N.flights.recent) await quickYear(d);
-  await quickMonths(d, check);
+  N.scan[`f|${d.id}`] = 'loading';
+  try {
+    if (N.flights.recent) await quickYear(d);
+    await quickMonths(d, check);
+  } finally { N.scan[`f|${d.id}`] = null; render(); }
 }
 // Recent prices: the cheapest fare for every month of the coming year in one look-up
 async function quickYear(d) {
