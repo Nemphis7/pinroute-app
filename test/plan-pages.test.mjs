@@ -1,0 +1,90 @@
+// The trip guides by country (/plan/<country>) and their index (/plan): built only from places.json and
+// destinations.json, listed in the sitemap, and an unknown country answers the site's usual 404.
+import { readFileSync } from 'node:fs';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer } from './helpers.mjs';
+import { PLAN_COUNTRIES, countrySlug, bestMonthsSentence } from '../src/pages.mjs';
+
+const PLACES = JSON.parse(readFileSync(new URL('../src/data/places.json', import.meta.url), 'utf8'));
+const PUB = 'https://gotaplan.example';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let srv;
+before(async () => { srv = await startServer(null, { MCP_SECRET: '', PUBLIC_URL: PUB, SUPPORT_EMAIL: '', OPERATOR_NAME: '', OPERATOR_ADDRESS: '' }); });
+after(() => srv.server.close());
+const get = async (p) => { const r = await fetch(`${srv.base}${p}`); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; };
+
+test('/plan/japan answers with the guide: heading, a Japanese place, the best months and the AI section', async () => {
+  const { status, type, text } = await get('/plan/japan');
+  assert.equal(status, 200);
+  assert.match(type, /text\/html/);
+  assert.match(text, /<h1>Plan a trip to Japan<\/h1>/);
+  const [name, , , , region, , why, doing] = PLACES.JP[0];
+  assert.ok(text.includes(`<h3>${esc(name)}</h3>`), 'a place from places.json');
+  assert.ok(text.includes(esc(region)) && text.includes(esc(why)) && text.includes(esc(doing[0])), 'with its region, why and things to do');
+  assert.match(text, /<h2>When is the best time to visit Japan\?<\/h2>/);
+  assert.match(text, /Best from March to May and from October to November\./);
+  // The month strip says each month in words, not by colour alone
+  assert.equal((text.match(/<li class="[Gox]"><b>[A-Z][a-z]{2}<\/b><span>(Good|Mixed|Avoid)<\/span><\/li>/g) || []).length, 12);
+  assert.match(text, /<h2>What are the must-see places in Japan\?<\/h2>/);
+  assert.match(text, /<h2>How to plan a Japan trip with AI<\/h2>/);
+  assert.match(text, /Claude, ChatGPT and Grok/);
+  assert.ok(text.includes(`href="${PUB}/add"`) && text.includes(`href="${PUB}/ai-trip-planner"`));
+  assert.ok(text.includes(`<link rel="canonical" href="${PUB}/plan/japan">`));
+  assert.match(text, /<meta name="description" content="[^"]{50,}/);
+  assert.doesNotMatch(text, /<script/i, 'no scripts');
+  assert.doesNotMatch(text, /undefined|>null<|\[operator name\]/);
+});
+
+test('the best months are named as runs, a run over the new year kept whole', () => {
+  assert.equal(bestMonthsSentence('GGGooxxxxoGG'), 'Best from November to March.');
+  assert.equal(bestMonthsSentence('oooGGGGGGGoo'), 'Best from April to October.');
+  assert.equal(bestMonthsSentence('oooGoooooooo'), 'Best in April.');
+  assert.equal(bestMonthsSentence('GGGGGGGGGGGG'), 'Good all year round.');
+  assert.equal(bestMonthsSentence('oooooxxxxooo'), null);
+});
+
+test('/plan lists every country by region, Japan among them', async () => {
+  const { status, text } = await get('/plan');
+  assert.equal(status, 200);
+  assert.match(text, /<h1>Trip ideas by country<\/h1>/);
+  assert.ok(text.includes(`<a href="${PUB}/plan/japan">Japan</a>`));
+  assert.match(text, /<h2>East Asia<\/h2>/);
+  for (const c of PLAN_COUNTRIES) assert.ok(text.includes(`href="${PUB}/plan/${c.slug}"`), c.name);
+});
+
+test('an unknown country answers 404', async () => {
+  assert.equal((await get('/plan/atlantis')).status, 404);
+  assert.equal((await get('/plan/%3Cscript%3E')).status, 404);
+});
+
+test('the sitemap lists /plan and every country guide; the welcome page and /ai-trip-planner link to /plan', async () => {
+  const locs = [...(await get('/sitemap.xml')).text.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  assert.ok(locs.includes(`${PUB}/plan`) && locs.includes(`${PUB}/plan/japan`) && locs.includes(`${PUB}/plan/united-kingdom`));
+  assert.equal(locs.filter((l) => l.startsWith(`${PUB}/plan/`)).length, Object.keys(PLACES).length);
+  for (const p of ['/', '/ai-trip-planner']) assert.ok((await get(p)).text.includes(`<a href="${PUB}/plan">Trip ideas by country</a>`), p);
+});
+
+test('every country in places.json gets a unique slug and a page with its places, escaped', async () => {
+  assert.equal(PLAN_COUNTRIES.length, Object.keys(PLACES).length);
+  assert.equal(new Set(PLAN_COUNTRIES.map((c) => c.slug)).size, PLAN_COUNTRIES.length, 'slugs are unique');
+  assert.equal(countrySlug('Côte d’Ivoire'), 'cote-d-ivoire');
+  assert.equal(countrySlug('United Kingdom'), 'united-kingdom');
+  for (const c of PLAN_COUNTRIES) {
+    assert.match(c.slug, /^[a-z0-9]+(-[a-z0-9]+)*$/, c.name);
+    const { status, text } = await get(`/plan/${c.slug}`);
+    assert.equal(status, 200, c.slug);
+    assert.ok(text.includes(`<h1>Plan a trip to ${esc(c.name)}</h1>`), c.slug);
+    for (const [name, , , , region, , why, doing] of PLACES[c.cc]) {
+      for (const s of [name, region, why, ...(doing || [])].filter(Boolean)) {
+        assert.ok(text.includes(esc(s)), `${c.slug}: ${s}`);
+        if (/[<>&"']/.test(s)) assert.ok(!text.includes(`>${s}<`), `${c.slug}: raw ${s}`);
+      }
+    }
+    assert.doesNotMatch(text, /undefined|>null</, c.slug);
+  }
+  // The one place text with a "&" in it is written as &amp;
+  const za = (await get('/plan/south-africa')).text;
+  assert.ok(za.includes('Walk the V&amp;A Waterfront') && !za.includes('V&A'));
+});

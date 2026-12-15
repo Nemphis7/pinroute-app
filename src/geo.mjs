@@ -273,6 +273,11 @@ export const hasCuratedPhoto = (file) => PHOTO_FILES.has(file);
 const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
 const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });
+// The places.json picks of one country, as they are (no airport cities added), and the countries that have them:
+// the trip guide pages (/plan/<country>, src/pages.mjs) are built from these
+export const placePicks = (cc) => (PICKS[cc] || []).map(pick);
+export const pickCountries = () => Object.keys(PICKS);
+
 export function curatedPlaces(cc) {
   const base = cc === 'TH' ? PLACES.map((p) => ({ id: p.id, name: p.name.split(' & ')[0], lat: p.lat, lon: p.lon, iata: p.iata, region: p.region, island: !!p.island }))
     : (SIGHTS[cc] || []).map(([name, lat, lon, iata, region, island]) => ({ id: sightId(cc, name), name, lat, lon, iata, region, island: !!island }));

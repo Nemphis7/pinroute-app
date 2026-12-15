@@ -17,7 +17,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -308,6 +308,12 @@ export function createApp(env = process.env) {
   app.get('/ai-trip-planner', (req, res) => res.type('html').send(aiPlannerPage(env)));
   app.get('/multi-stop-trip', (req, res) => res.type('html').send(multiStopPage(env)));
   app.get('/travel-connectors', (req, res) => res.type('html').send(connectorsPage(env)));
+  // Trip guides by country; an unknown country gets the site's usual 404
+  app.get('/plan', (req, res) => res.type('html').send(planIndexPage(env)));
+  app.get('/plan/:country', (req, res, next) => {
+    const html = planCountryPage(req.params.country, env);
+    return html ? res.type('html').send(html) : next();
+  });
   app.get('/robots.txt', (req, res) => res.type('text').send(robotsTxt(env)));
   app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(env)));
   // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>

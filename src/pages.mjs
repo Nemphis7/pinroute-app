@@ -3,7 +3,8 @@
 // never from code; until they are set the pages say so plainly.
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
-import { COUNTRY_COUNT } from './discover.mjs';
+import { COUNTRY_COUNT, DESTS, REGIONS, MONTHS } from './discover.mjs';
+import { placePicks, pickCountries, countryName } from './geo.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION, keepSpan } from './app.mjs';
@@ -85,15 +86,20 @@ a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4
 .save input:focus-visible,.save button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}.save input.code{max-width:12rem;font-size:1.5rem;letter-spacing:.3em;text-align:center;font-variant-numeric:tabular-nums}
 .save button{font:inherit;cursor:pointer;border:0}.save button.link:active{opacity:.7}.save button.link{background:none;color:var(--accent);text-decoration:underline;padding:.6rem 0;min-height:44px}.save .from{border-left:3px solid var(--gold);padding-left:.8rem;max-width:24rem;margin:1rem 0}.save .warn{margin:1rem 0;background:var(--card);border:1px solid var(--gold);border-radius:10px;padding:.6rem .9rem;max-width:24rem}
 .save .or{margin:.2rem 0 0}.save .google{background:var(--card);color:var(--fg);border:1px solid var(--line)}
-.duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}`;
+.duo{display:block;max-width:100%;height:auto;border-radius:16px;margin:1.6rem 0 0}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;list-style:none;padding:0;margin:.8rem 0}@media (min-width:40rem){.months{grid-template-columns:repeat(12,1fr)}}
+.months li{display:flex;flex-direction:column;align-items:center;gap:.1rem;padding:.45rem .2rem;border:1px solid var(--line);border-radius:8px;font-size:.8rem;line-height:1.25;text-align:center}
+.months b{font-weight:600}.months .G{background:var(--accent);border-color:var(--accent);color:var(--bg)}.months .o{background:var(--card);border-color:var(--gold)}.months .x{color:var(--muted);border-style:dashed}
+.place{margin:1.6rem 0 0}.place h3{margin:0}.place p{margin:.15rem 0 .3rem}.place ul{margin:.2rem 0 0;padding-left:1.2rem}
+.countries{display:flex;flex-wrap:wrap;gap:0 1.2rem;list-style:none;padding:0;margin:.4rem 0}.countries a{display:inline-block;padding:.3rem 0;min-height:44px;line-height:2.2}`;
 
 // path: the page's own address on the site. With it the page says which address is the real one (canonical) and gives
 // a title, text and picture for the preview shown when someone shares the link.
-function page(title, body, env, { description, path } = {}) {
+function page(title, body, env, { description, path, tab = title } = {}) {
   const base = publicUrl(env);
-  const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(title)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
+  const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(tab)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(title)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
+<title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
 <header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand"><a href="${esc(base)}/">got <b>a</b> plan</a></div><h1>${esc(title)}</h1></div></header>
 ${body}
 <footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
@@ -194,6 +200,7 @@ export function welcomePage(env = process.env) {
 </ul>
 <h2>Try saying</h2>
 <ul class="prompts">${[0, 4, 2].map((i) => `<li>${esc(EXAMPLE_PROMPTS[i])}</li>`).join('')}</ul>
+<p class="muted"><a href="${esc(base)}/plan">Trip ideas by country</a></p>
 ${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { path: '/', description: 'Got a Plan is an AI trip planner that works inside your chat: map, route, flights, hotels and days in one place. Available in Claude today.' });
 }
 
@@ -258,7 +265,7 @@ export function aiPlannerPage(env = process.env) {
 <h3>Which AI assistants does it work with?</h3>
 <p>It is built for and tested in Claude, on the web, in the desktop app and in the iOS and Android apps, and tested in ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
 <h3>Which countries does it cover?</h3>
-<p>Plans cover ${COUNTRY_COUNT} countries, with must-see places, the best months to go and the usual ways between stops.</p>
+<p>Plans cover ${COUNTRY_COUNT} countries, with must-see places, the best months to go and the usual ways between stops. <a href="${esc(base)}/plan">Trip ideas by country</a></p>
 <h3>What does it keep about me?</h3>
 <p>What you plan: your trips, your new-trip draft and your picks. What exactly, why and how to delete it is in the <a href="${esc(base)}/privacy">privacy policy</a>. Ask Claude to <i>delete my Got a Plan data</i> at any time.</p>
 <div class="actions"><a class="cta" href="${esc(base)}/add">Add to Claude</a></div>
@@ -346,8 +353,103 @@ ${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><t
 ${READ_ON(base, '/travel-connectors')}`, env, { path: '/travel-connectors', description: `Travel connectors for Claude in one line each: flights, hotels, getting around, things to do and trip planners, and where the Got a Plan AI trip planner fits. Checked ${CONNECTORS_CHECKED}.` });
 }
 
+// Trip guides, one per country with curated places (/plan/<country>), and their index (/plan): built only from the
+// data the planner already has (places.json for the places, destinations.json for the region, months and why), so
+// they say nothing the planner does not. No lengths, prices or visa rules: the data has none.
+export const countrySlug = (name) => String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const DEST_BY_CC = Object.fromEntries(DESTS.map((d) => [d.cc, d]));
+export const PLAN_COUNTRIES = pickCountries().map((cc) => {
+  const d = DEST_BY_CC[cc] || {};
+  const name = d.name || countryName(cc) || cc;
+  return { cc, name, slug: countrySlug(name), region: d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: d.why || null };
+}).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+const PLAN_BY_SLUG = new Map(PLAN_COUNTRIES.map((c) => [c.slug, c]));
+const MONTH_WORD = { G: 'Good', o: 'Mixed', x: 'Avoid' };
+
+// The good months as runs, a run over the new year kept whole: "Best from November to April."
+export function bestMonthsSentence(months) {
+  if (!months || !months.includes('G')) return null;
+  if (!/[ox]/.test(months)) return 'Good all year round.';
+  const start = [...months].findIndex((c, i) => c === 'G' && months[(i + 11) % 12] !== 'G');
+  const runs = [];
+  for (let k = 0; k < 12; k++) {
+    const i = (start + k) % 12;
+    if (months[i] !== 'G') continue;
+    if (months[(i + 11) % 12] === 'G' && runs.length) runs.at(-1)[1] = i; else runs.push([i, i]);
+  }
+  const parts = runs.map(([a, b]) => (a === b ? `in ${MONTHS[a]}` : `from ${MONTHS[a]} to ${MONTHS[b]}`));
+  return `Best ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}.`;
+}
+// The first good month a run starts with, for an example request ("... in April")
+const firstGoodMonth = (months) => {
+  if (!months || !/[ox]/.test(months)) return null;
+  const i = [...months].findIndex((c, j) => c === 'G' && months[(j + 11) % 12] !== 'G');
+  return i < 0 ? null : MONTHS[i];
+};
+
+function planCountryHtml(c, env) {
+  const base = publicUrl(env);
+  const places = placePicks(c.cc);
+  const best = bestMonthsSentence(c.months);
+  const month = firstGoodMonth(c.months);
+  const cities = places.filter((p) => p.kind === 'place');
+  const three = (cities.length >= 3 ? cities : places).slice(0, 3).map((p) => p.name.replace(/\s*\(.*\)/, ''));
+  const asks = [
+    `Plan a trip to ${c.name}${month ? ` in ${month}` : ''} for two of us with Got a Plan.`,
+    ...(three.length === 3 ? [`I want to see ${three[0]}, ${three[1]} and ${three[2]}. Plan a route through ${c.name} with the nights at each stop.`] : []),
+    `When is the best time to go to ${c.name}, and what do flights cost in those months? Use Got a Plan.`,
+  ];
+  const when = c.months ? `<h2>When is the best time to visit ${esc(c.name)}?</h2>
+<p>${esc(best || `No month stands out for ${c.name}.`)}</p>
+<ol class="months" aria-label="${esc(`${c.name}, month by month`)}">${[...c.months].map((m, i) => `<li class="${m}"><b>${MONTHS[i].slice(0, 3)}</b><span>${MONTH_WORD[m]}</span></li>`).join('')}</ol>
+<p class="muted">Good, Mixed or Avoid for the weather in each month, as Got a Plan ranks ${esc(c.name)} for a trip.</p>` : '';
+  const named = places.slice(0, 3).map((p) => p.name.replace(/\s*\(.*\)/, ''));
+  const description = `Plan a trip to ${c.name}: ${best ? `the best time to visit (${best.replace(/\.$/, '').replace(/^Best/, 'best')}), ` : ''}must-see places such as ${named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0] || c.name}, and how to plan the trip with your AI assistant.`;
+  return page(`Plan a trip to ${c.name}`, `
+${c.why ? `<p>${esc(c.why)}</p>` : ''}
+${when}
+<h2>What are the must-see places in ${esc(c.name)}?</h2>
+${places.map((p) => `<section class="place"><h3>${esc(p.name)}</h3>${p.region ? `<p class="muted">${esc(p.region)}</p>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${p.do?.length ? `<ul>${p.do.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>`).join('\n')}
+<h2>How to plan a ${esc(c.name)} trip with AI</h2>
+<p>Got a Plan is an AI trip planner that works inside the chat with your AI assistant, in Claude, ChatGPT and Grok. Say what you have in mind, for example:</p>
+<ul class="prompts">${asks.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>
+<p>Got a Plan turns your words into a route on a map, with the flights, the stays and a plan for each day, inside the chat. You book on the airline's or booking site; Got a Plan never books or takes payment.</p>
+<div class="actions"><a class="cta" href="${esc(base)}/add">Add Got a Plan</a><a href="${esc(base)}/ai-trip-planner">What an AI trip planner does</a></div>
+<p class="muted"><a href="${esc(base)}/plan">More trip ideas by country</a>${c.region ? ` · ${esc(c.region)}` : ''}</p>`, env, { path: `/plan/${c.slug}`, tab: `Plan a trip to ${c.name}: best time to visit and must-see places`, description });
+}
+
+function planIndexHtml(env) {
+  const base = publicUrl(env);
+  const byRegion = new Map(REGIONS.map((r) => [r, []]));
+  for (const c of PLAN_COUNTRIES) { const r = c.region || 'More countries'; if (!byRegion.has(r)) byRegion.set(r, []); byRegion.get(r).push(c); }
+  return page('Trip ideas by country', `
+<p>The best time to visit and the must-see places in ${PLAN_COUNTRIES.length} countries, each with what to do there, from the places Got a Plan shows on its map. Pick a country, then plan the trip with your AI assistant.</p>
+${[...byRegion].filter(([, cs]) => cs.length).map(([r, cs]) => `<h2>${esc(r)}</h2><ul class="countries">${cs.map((c) => `<li><a href="${esc(base)}/plan/${esc(c.slug)}">${esc(c.name)}</a></li>`).join('')}</ul>`).join('\n')}
+<div class="actions"><a class="cta" href="${esc(base)}/add">Add Got a Plan</a><a href="${esc(base)}/ai-trip-planner">What an AI trip planner does</a></div>`, env, { path: '/plan', tab: 'Trip ideas by country: best time to visit and must-see places', description: `Trip ideas for ${PLAN_COUNTRIES.length} countries by region: the best time to visit, the must-see places and what to do there, and how to plan the trip with your AI assistant.` });
+}
+
+// Built once per address and footer (the pages depend on nothing else), not on every request
+const PLAN_CACHE = new Map();
+const planCache = (env) => {
+  const key = `${publicUrl(env)}|${env.OPERATOR_ADDRESS ? 1 : 0}`;
+  if (!PLAN_CACHE.has(key)) PLAN_CACHE.set(key, { index: null, pages: new Map() });
+  return PLAN_CACHE.get(key);
+};
+export function planIndexPage(env = process.env) {
+  const cache = planCache(env);
+  return (cache.index ??= planIndexHtml(env));
+}
+// null for a country Got a Plan has no guide for
+export function planCountryPage(slug, env = process.env) {
+  const c = PLAN_BY_SLUG.get(String(slug));
+  if (!c) return null;
+  const { pages } = planCache(env);
+  if (!pages.has(c.slug)) pages.set(c.slug, planCountryHtml(c, env));
+  return pages.get(c.slug);
+}
+
 // What search engines and AI crawlers may read, and the list of pages worth reading
-export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
+export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
 export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
