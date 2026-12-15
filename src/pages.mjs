@@ -356,15 +356,41 @@ ${READ_ON(base, '/travel-connectors')}`, env, { path: '/travel-connectors', desc
 // Trip guides, one per country with curated places (/plan/<country>), and their index (/plan): built only from the
 // data the planner already has (places.json for the places, destinations.json for the region, months and why), so
 // they say nothing the planner does not. No lengths, prices or visa rules: the data has none.
+// The address comes from the country's name in destinations.json: renaming a country there changes its /plan/<slug>
+// address, and the old one answers 404.
 export const countrySlug = (name) => String(name).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// The opening line is the country's why without its timing: a clause after "; " or ", " that says "best" or names a
+// month is left out (a first clause is cut before "from <month>" or "in <month>"), so the month strip below is the
+// only word on when to go. destinations.json stays as it is: the planner shows the whole why.
+const SEASON_WORD = `\\b(?:[Bb]est|${MONTHS.join('|')})\\b`;
+const SEASON_CLAUSE = new RegExp(SEASON_WORD);
+const SEASON_TAIL = new RegExp(`\\s+(?:(?:from|in)\\s+)?${SEASON_WORD}.*$`);
+export function guideWhy(why) {
+  if (!why) return null;
+  const parts = String(why).trim().replace(/\.$/, '').split(/(; |, )/);
+  let out = '';
+  let semi = false; // a clause left out after "; " passes the "; " on to the next one kept
+  for (let i = 0; i < parts.length; i += 2) {
+    let clause = parts[i];
+    if (SEASON_CLAUSE.test(clause)) {
+      if (i > 0) { semi ||= parts[i - 1] === '; '; continue; }
+      clause = clause.replace(SEASON_TAIL, '');
+      if (!clause) continue;
+    }
+    if (out) out += semi ? '; ' : parts[i - 1];
+    out += clause;
+    semi = false;
+  }
+  return out ? `${out}.` : null;
+}
 const DEST_BY_CC = Object.fromEntries(DESTS.map((d) => [d.cc, d]));
 export const PLAN_COUNTRIES = pickCountries().map((cc) => {
   const d = DEST_BY_CC[cc] || {};
   const name = d.name || countryName(cc) || cc;
-  return { cc, name, slug: countrySlug(name), region: d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: d.why || null };
+  return { cc, name, slug: countrySlug(name), region: d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: guideWhy(d.why) };
 }).sort((a, b) => a.name.localeCompare(b.name, 'en'));
 const PLAN_BY_SLUG = new Map(PLAN_COUNTRIES.map((c) => [c.slug, c]));
-const MONTH_WORD = { G: 'Good', o: 'Mixed', x: 'Avoid' };
+const MONTH_WORD = { G: 'Good', o: 'Mixed', x: 'Off season' };
 
 // The good months as runs, a run over the new year kept whole: "Best from November to April."
 export function bestMonthsSentence(months) {
@@ -402,7 +428,7 @@ function planCountryHtml(c, env) {
   const when = c.months ? `<h2>When is the best time to visit ${esc(c.name)}?</h2>
 <p>${esc(best || `No month stands out for ${c.name}.`)}</p>
 <ol class="months" aria-label="${esc(`${c.name}, month by month`)}">${[...c.months].map((m, i) => `<li class="${m}"><b>${MONTHS[i].slice(0, 3)}</b><span>${MONTH_WORD[m]}</span></li>`).join('')}</ol>
-<p class="muted">Good, Mixed or Avoid for the weather in each month, as Got a Plan ranks ${esc(c.name)} for a trip.</p>` : '';
+<p class="muted">Good, Mixed or Off season for the weather in each month, as Got a Plan ranks ${esc(c.name)} for a trip.</p>` : '';
   const named = places.slice(0, 3).map((p) => p.name.replace(/\s*\(.*\)/, ''));
   const description = `Plan a trip to ${c.name}: ${best ? `the best time to visit (${best.replace(/\.$/, '').replace(/^Best/, 'best')}), ` : ''}must-see places such as ${named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0] || c.name}, and how to plan the trip with your AI assistant.`;
   return page(`Plan a trip to ${c.name}`, `
@@ -428,7 +454,7 @@ ${[...byRegion].filter(([, cs]) => cs.length).map(([r, cs]) => `<h2>${esc(r)}</h
 <div class="actions"><a class="cta" href="${esc(base)}/add">Add Got a Plan</a><a href="${esc(base)}/ai-trip-planner">What an AI trip planner does</a></div>`, env, { path: '/plan', tab: 'Trip ideas by country: best time to visit and must-see places', description: `Trip ideas for ${PLAN_COUNTRIES.length} countries by region: the best time to visit, the must-see places and what to do there, and how to plan the trip with your AI assistant.` });
 }
 
-// Built once per address and footer (the pages depend on nothing else), not on every request
+// Each page is built on its first request and kept, per address and footer (the pages depend on nothing else)
 const PLAN_CACHE = new Map();
 const planCache = (env) => {
   const key = `${publicUrl(env)}|${env.OPERATOR_ADDRESS ? 1 : 0}`;

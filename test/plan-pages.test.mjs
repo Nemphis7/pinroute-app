@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer } from './helpers.mjs';
-import { PLAN_COUNTRIES, countrySlug, bestMonthsSentence } from '../src/pages.mjs';
+import { PLAN_COUNTRIES, countrySlug, bestMonthsSentence, guideWhy, planCountryPage } from '../src/pages.mjs';
+import { DESTS, MONTHS } from '../src/discover.mjs';
 
 const PLACES = JSON.parse(readFileSync(new URL('../src/data/places.json', import.meta.url), 'utf8'));
 const PUB = 'https://gotaplan.example';
@@ -26,7 +27,9 @@ test('/plan/japan answers with the guide: heading, a Japanese place, the best mo
   assert.match(text, /<h2>When is the best time to visit Japan\?<\/h2>/);
   assert.match(text, /Best from March to May and from October to November\./);
   // The month strip says each month in words, not by colour alone
-  assert.equal((text.match(/<li class="[Gox]"><b>[A-Z][a-z]{2}<\/b><span>(Good|Mixed|Avoid)<\/span><\/li>/g) || []).length, 12);
+  assert.equal((text.match(/<li class="[Gox]"><b>[A-Z][a-z]{2}<\/b><span>(Good|Mixed|Off season)<\/span><\/li>/g) || []).length, 12);
+  assert.match(text, /Good, Mixed or Off season for the weather in each month/);
+  assert.doesNotMatch(text, /Avoid/);
   assert.match(text, /<h2>What are the must-see places in Japan\?<\/h2>/);
   assert.match(text, /<h2>How to plan a Japan trip with AI<\/h2>/);
   assert.match(text, /Claude, ChatGPT and Grok/);
@@ -87,4 +90,38 @@ test('every country in places.json gets a unique slug and a page with its places
   // The one place text with a "&" in it is written as &amp;
   const za = (await get('/plan/south-africa')).text;
   assert.ok(za.includes('Walk the V&amp;A Waterfront') && !za.includes('V&A'));
+});
+
+test('the opening line is the why without its timing, so the month strip is the only word on when to go', async () => {
+  assert.equal(guideWhy('Islands, temples and street food; Andaman coast best November to April.'), 'Islands, temples and street food.');
+  assert.equal(guideWhy('Islands and ancient sites; May, June and September are best.'), 'Islands and ancient sites.');
+  assert.equal(guideWhy('Caribbean beaches and whale watching from January to March.'), 'Caribbean beaches and whale watching.');
+  assert.equal(guideWhy('Amsterdam’s canals and museums, tulips in April, Rotterdam and Utrecht.'), 'Amsterdam’s canals and museums, Rotterdam and Utrecht.');
+  assert.equal(guideWhy('Cherry blossom in spring, autumn colours in November; Tokyo, Kyoto, the Alps.'), 'Cherry blossom in spring; Tokyo, Kyoto, the Alps.');
+  assert.equal(guideWhy('Clear water, cays and swimming pigs; best December to April, hurricane risk late summer.'), 'Clear water, cays and swimming pigs; hurricane risk late summer.');
+  assert.equal(guideWhy('Zurich, Lucerne and the Alps: lakes in summer, snow in winter.'), 'Zurich, Lucerne and the Alps: lakes in summer, snow in winter.');
+  assert.equal(guideWhy(null), null);
+  const monthName = new RegExp(`\\b(${MONTHS.join('|')})\\b`);
+  const whyOf = Object.fromEntries(DESTS.map((d) => [d.cc, d.why]));
+  for (const c of PLAN_COUNTRIES) {
+    if (!whyOf[c.cc]) continue;
+    const { text } = await get(`/plan/${c.slug}`);
+    const opening = text.match(/<\/header>\s*<p>([^<]*)<\/p>/)?.[1];
+    assert.ok(opening, `${c.slug}: an opening line`);
+    assert.doesNotMatch(opening, monthName, `${c.slug}: ${opening}`);
+    assert.equal(opening, esc(c.why), c.slug);
+  }
+});
+
+test('a guide page follows its address and footer: canonical per PUBLIC_URL, Impressum only with OPERATOR_ADDRESS', () => {
+  const env = (url, address = '') => ({ PUBLIC_URL: url, OPERATOR_ADDRESS: address, OPERATOR_NAME: '', SUPPORT_EMAIL: '' });
+  const a = planCountryPage('japan', env('https://one.example'));
+  const b = planCountryPage('japan', env('https://two.example'));
+  const aWith = planCountryPage('japan', env('https://one.example', 'c/o Mailbox | 1 Street | 10115 Berlin'));
+  assert.ok(a.includes('<link rel="canonical" href="https://one.example/plan/japan">'));
+  assert.ok(b.includes('<link rel="canonical" href="https://two.example/plan/japan">'));
+  assert.ok(!a.includes('two.example') && !b.includes('one.example'), 'no address leaks from the other build');
+  assert.ok(aWith.includes('<link rel="canonical" href="https://one.example/plan/japan">'));
+  assert.ok(aWith.includes('<a href="https://one.example/impressum">Impressum</a>'), 'Impressum with OPERATOR_ADDRESS');
+  assert.ok(!a.includes('/impressum') && !b.includes('/impressum'), 'no Impressum without OPERATOR_ADDRESS');
 });
