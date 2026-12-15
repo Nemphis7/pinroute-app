@@ -275,6 +275,9 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   assert.ok(msg.includes(`save_transport_options (trip_id "${tripId}", leg_key "${ferry.key}")`) && msg.includes('find_transport'));
   assert.match(msg, /From what you know.*use only Got a Plan's own tools/si, 'getting around is answered without other travel tools');
   await frame().getByText(/Your assistant is working out the ferries/).waitFor();
+  // while the assistant looks, a ferry booked already can still be marked; the search button waits
+  assert.equal(await frame().getByRole('button', { name: 'Mark booked', exact: true }).isVisible(), true, 'Mark booked stays while the assistant works');
+  assert.equal(await frame().getByRole('button', { name: 'Find ferries and buses' }).count(), 0);
   // Claude saves two ways; the open planner shows them as they land
   await client.callTool({ name: 'save_transport_options', arguments: { trip_id: tripId, leg_key: ferry.key, options: [
     { mode: 'ferry', operator: 'Phi Phi Cruiser', depart: '09:00', arrive: '10:30', minutes: 90, price: 500, currency: 'THB', per_person: true, from_point: 'Tonsai pier', to_point: 'Saladan pier' },
