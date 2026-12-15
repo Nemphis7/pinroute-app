@@ -67,7 +67,7 @@ When the dates have moved and the trip's flights came from a saved fare, the tri
 
 A flight picked but not booked keeps the price of the day it was found. From the second day on, its ticket says how old the price is ("This price is from 6 days ago, on Kiwi.com") with one button that asks Claude to check it on the traveller's flight sites: a return fare is saved again with `save_flight_deals` and `set_trip_fare`, a single leg with `choose_flight`. Nothing is checked in the background, and a return fare whose dates are no longer the trip's has no note (its flight home is in the changes to sort). A short trip (4 nights or fewer) to one place has no "Redo route planning" entry on its route, since there is no route to plan again; the trip menu keeps it.
 
-The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare.
+The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare. While months are still being searched, the cheapest good month stays the one first shown, with a note, so it does not jump as fares arrive; it moves at most once, when the search is done.
 
 ## Flight search on the traveller's own sites
 
