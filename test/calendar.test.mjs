@@ -133,7 +133,34 @@ test('the planner adds a trip to Apple or Google Calendar', { skip: !chromium &&
   await dlg.locator('#cal-google').click();
   await page.waitForFunction(() => window.__links.length >= 2);
   assert.deepEqual(await page.evaluate(() => window.__links.slice(-2)), [links.webcal, links.google]);
+  // In Claude, one tap asks Claude for a Home Screen widget built on the trip's calendar address
+  assert.equal(await dlg.locator('#cal-widget-tip').count(), 0);
+  const before = await page.evaluate(() => window.__messages.length);
+  await dlg.locator('#cal-widget').click();
+  await page.waitForFunction((n) => window.__messages.length > n, before);
+  const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
+  assert.match(msg, /^Make me a Home Screen widget for my trip "/);
+  assert.ok(msg.includes(links.ics), msg);
+  assert.match(msg, /\[Got a Plan planner\]$/);
+  assert.doesNotMatch(msg, /answer key|Use only Got a Plan/);
+  await dlg.getByText('Asked Claude in the chat').waitFor();
   await dlg.getByRole('button', { name: 'Done' }).click();
   await dlg.waitFor({ state: 'detached' });
+  await page.close();
+});
+
+test('outside Claude the calendar window points to the phone\'s calendar widget instead', { skip: !chromium && 'Playwright not installed' }, async () => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [390, 420], full: [390, 844], tool: 'open_planner', host: 'ChatGPT' }), [srv.url, { trip_id: tripId }]);
+  const f = page.frameLocator('#planner');
+  await f.locator('#app[data-screen]').waitFor();
+  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('#trip-cal').click();
+  const dlg = f.getByRole('dialog', { name: 'Add to your calendar' });
+  await dlg.locator('#cal-widget-tip').waitFor();
+  assert.equal(await dlg.locator('#cal-widget').count(), 0);
   await page.close();
 });
