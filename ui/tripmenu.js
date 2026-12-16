@@ -1,7 +1,7 @@
 // Looking after a trip: rename it and change its details, move it to other flights, or delete it; and a question
 // before anything that can't be undone. Each opens as a dialog over the planner. The trip menu sits in the trip's
 // header full screen; the start screen's trip rows have Rename and Delete.
-import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download } from 'lucide';
+import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone } from 'lucide';
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { searchWith } from './sources.js';
 import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
@@ -178,7 +178,7 @@ function faresDialog() {
 // One secret link per trip: Apple Calendar subscribes to it as webcal:, Google Calendar (and so Android) adds it by URL,
 // any other app takes the .ics file. Subscribed calendars follow later changes to the trip by themselves.
 export async function openCalendar(trip) {
-  Object.assign(D, { kind: 'calendar', trip, busy: true, err: '', links: null, copied: false, off: false });
+  Object.assign(D, { kind: 'calendar', trip, busy: true, err: '', links: null, copied: false, off: false, widget: null });
   render();
   await calendarCall('get');
 }
@@ -188,6 +188,7 @@ async function calendarCall(action) {
     const r = await call('calendar_link', { trip_id: D.trip.id, action });
     D.links = r.structuredContent?.links || null;
     D.off = action === 'stop';
+    if (action !== 'get') D.widget = null;      // a widget asked for holds the old address, which now stops working
     if (!D.links && !D.off) D.err = 'This Got a Plan server has no public address yet, so it can\'t give a calendar link. Ask your assistant for the trip as an .ics file instead.';
     if (action !== 'get') tell(`the traveller ${action === 'new' ? 'made a new calendar link (the old one stopped working)' : 'switched off the calendar link'} for "${D.trip.name}" (${D.trip.id}).`);
   } catch (e) { D.err = e.message || String(e); }
@@ -214,14 +215,42 @@ function calendarDialog() {
       h('input', { id: 'cal-url', type: 'text', readonly: true, value: L.ics, onfocus: (e) => e.target.select() }),
       h('button', { class: 'ghost', onclick: copy }, icon(Copy), D.copied ? 'Copied' : 'Copy')), 'cal-url') : null,
     L ? h('p', { class: 'small', text: 'Your calendar follows the trip: changes you make in Got a Plan show up there by themselves, usually within a few hours. Anyone with this address can see the trip.' }) : null,
+    L ? widgetPart(t, L) : null,
     D.off ? h('p', { class: 'note', text: 'The calendar link is off. Calendars that subscribed to it stop updating.' }) : null,
     !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making your calendar link…' }) : null,
   ], [
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('new') }, 'New link') : null,
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
+    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('new') }, 'New link') : null,
+    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'primary', onclick: close }, 'Done'),
   ].filter(Boolean));
+}
+
+// The trip on the phone's Home Screen. Only Claude's phone app can make a real widget (Home Screen widgets, in beta for
+// paid plans since December 2026), so in Claude one tap asks it for one, built on the trip's calendar address: the widget
+// reads that address again by itself, so changes to the trip reach it the way they reach the calendar, and Got a Plan
+// runs nothing in the background for it. The traveller sees the message in the chat before it goes. Every other host
+// can't make widgets: there the phone's own calendar widget shows the trip once it is in the calendar.
+export const widgetAsk = (t, ics) => `Make me a Home Screen widget for my trip "${t.name}". It reads the trip from its calendar address, ${ics}, `
+  + 'so changes to the trip show up by themselves. Before the trip it counts down the days to the first day; during the trip it shows where I '
+  + 'sleep tonight, the next flight, ferry or drive with its time, and today\'s plans.';
+function widgetPart(t, L) {
+  if (!inClaude()) return h('p', { class: 'small', id: 'cal-widget-tip', text: 'On your phone: once the trip is in your calendar, your calendar app\'s Home Screen widget shows each day of it.' });
+  const go = async () => {
+    D.widget = 'sending'; D.err = ''; render();
+    const sent = await ask('widget', widgetAsk(t, L.ics), { answer: false, own: false });
+    if (D.kind !== 'calendar' || D.trip !== t) return;      // closed, or another trip's window, while it was sending
+    D.widget = sent ? 'sent' : null;
+    if (!sent) D.err = 'Claude did not get that message. Try again.';
+    render();
+    if (sent) tell(`the traveller asked for a Home Screen widget of "${t.name}" (${t.id}).`);
+  };
+  const sub = { sending: 'Asking Claude…', sent: 'Asked Claude in the chat: it builds the widget there' }[D.widget] || 'Built by Claude in its app on your iPhone or Android phone (Pro or Max plan)';
+  return h('div', { class: 'cal-opts' },
+    h('button', { class: 'cal-opt', id: 'cal-widget', disabled: D.busy || !!D.widget, onclick: go },
+      h('span', { class: 'kind-ic' }, icon(Smartphone)),
+      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: 'Home Screen widget' }),
+        h('span', { class: 'kind', text: sub }))));
 }
 
 // ---------------------------------------------------------------- a dialog the planner fills: body() and actions() each render
