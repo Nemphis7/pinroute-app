@@ -55,9 +55,13 @@ export async function openBuilder(V, hooks = {}) {
 const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null });
 
 async function loadPlaces(quiet) {
-  B.loading = !quiet; render();
+  if (!quiet) { B.loading = true; render(); }
   try {
     const r = await call('route_map', { trip_id: B.trip.id });
+    // A quiet look (while Claude is asked for ideas) that finds the same places leaves the screen as it is
+    const seen = JSON.stringify([B.trip.id, r.structuredContent, r._meta?.map]);
+    if (quiet && seen === B.seen && !B.err) return B.places.length;
+    B.seen = seen;
     B.places = r.structuredContent?.places || [];
     // A place that came without a photo (one Claude suggested, a city from the airport list, a place Got a Plan has
     // no picture of) gets its real one looked up; the pins and an open card take it when it arrives

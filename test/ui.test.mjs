@@ -37,6 +37,10 @@ before(async () => {
   page = await openHost({ inline: [760, 400], full: [1100, 900] });
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+// Refresh in the waiting rows, tapped only if it is still there: the planner looks again by itself every few seconds while
+// it waits, and once a look brings in what Claude saved, the waiting rows and their Refresh are gone. A click that
+// waited for the button could find it gone and time out; this checks and taps in one step in the page.
+const tapRefresh = (within) => within.getByRole('button', { name: 'Refresh' }).evaluateAll((buttons) => buttons.forEach((b) => b.click()));
 
 const frame = () => page.frameLocator('#planner');
 const leg = (key) => frame().locator(`.row[data-leg="${key}"]`);
@@ -144,8 +148,11 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
   await frame().getByRole('button', { name: 'Ask your assistant for local picks' }).click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
   assert.match(await lastMessage(), /save_local_picks \(place: "Koh Lanta"\)/);
+  // While the assistant researches, the waiting rows offer Refresh; nothing was saved, so nothing can take it away yet
+  const researching = frame().locator('.skel', { hasText: 'Your assistant is researching picks for Koh Lanta' });
+  await researching.getByRole('button', { name: 'Refresh' }).waitFor();
   await client.callTool({ name: 'save_local_picks', arguments: { place: 'Koh Lanta', picks: [{ name: 'Time for Lime', kind: 'food', why: 'Cooking class and dinner on Klong Dao beach.', source_url: 'https://www.reddit.com/r/Thailand/' }] } });
-  await frame().getByRole('button', { name: 'Refresh' }).click();
+  await tapRefresh(researching);
   await frame().locator('.pickdeck .dcard.front', { hasText: 'Time for Lime' }).waitFor();
   assert.match(await frame().locator('.pickdeck h3').textContent(), /Pick what you like in Koh Lanta/);
   assert.match(await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).textContent(), /1$/, 'the route shows how many picks');
@@ -189,8 +196,11 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   assert.match(await lastMessage(), /hotel-search connector in Claude/, 'the traveller\'s own hotel connectors have the places and prices');
   assert.match(await lastMessage(), /For flights, tours and getting between places, use only Got a Plan's own tools/);
   assert.doesNotMatch(await lastMessage(), /cleanliness and quiet/, 'reviews are pointed at only for what the traveller asked');
+  // While the assistant looks, the waiting rows offer Refresh; nothing was saved, so nothing can take it away yet
+  const looking = stay.locator('.skel', { hasText: 'Your assistant is suggesting where to stay in Koh Lanta' });
+  await looking.getByRole('button', { name: 'Refresh' }).waitFor();
   await client.callTool({ name: 'choose_stay', arguments: { trip_id: tripId, stay_key: key, name: 'Lanta Sand Resort', price: 240, currency: 'EUR', source: 'Booking.com', link: 'https://www.booking.com/hotel/th/lanta-sand.html' } });
-  await stay.getByRole('button', { name: 'Refresh' }).click();
+  await tapRefresh(looking);
   await stay.locator('.stay-ticket', { hasText: 'Lanta Sand Resort' }).waitFor();
   assert.match(await stay.textContent(), /Chosen/);
   await stay.getByRole('button', { name: 'Mark booked' }).click();
@@ -207,7 +217,7 @@ test('a stop\'s hotel: saved options show as cards, Choose picks one and the way
   const key = (await server()).stays.find((x) => x.place === 'Koh Lanta').key;
   const opt = (n) => ({ name: `Lanta Option ${n}`, link: `https://www.booking.com/hotel/th/lanta-${n}.html`, stars: 4, score: 8.4, reviews: 512, price: 200 + n, currency: 'EUR', meals: 'breakfast', note: 'Beach side' });
   await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [1, 2, 3, 4, 5].map(opt) } });
-  await stay.getByRole('button', { name: 'Refresh' }).click().catch(() => {});
+  await tapRefresh(stay);
   await stay.locator('.stay-opt').first().waitFor();
   assert.equal(await stay.locator('.stay-opt').count(), 5);
   await stay.locator('.stay-opt', { hasText: 'Lanta Option 2' }).getByRole('button', { name: 'Choose' }).click();
