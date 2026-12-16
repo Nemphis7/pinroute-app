@@ -3,7 +3,7 @@
 // still add up to what the trip has. Pure: no screen, no network.
 const rad = (d) => (d * Math.PI) / 180;
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
-function km(a, b) {
+export function km(a, b) {
   if (!has(a) || !has(b)) return null;
   const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(x));
