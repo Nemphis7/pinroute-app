@@ -264,11 +264,17 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.doesNotMatch(await lastMessage(), /\[object /, 'the click event never ends up in the message');
   const bad = await client.callTool({ name: 'suggest_routes', arguments: { trip_id: trip.id, options: [{ name: 'Short', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Bangkok', nights: 0 }] }, { name: 'Also short', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Bangkok', nights: 0 }] }] } });
   assert.match(bad.content[0].text, /"Short" has 3 nights; the trip's flights leave room for 14/);
+  // While the assistant works, the waiting rows offer Refresh; nothing was saved, so nothing can take it away yet
+  const refresh = frame().locator('.callout').getByRole('button', { name: 'Refresh' });
+  await refresh.waitFor();
   await client.callTool({ name: 'suggest_routes', arguments: { trip_id: trip.id, options: [
     { name: 'Andaman islands', why: 'Beaches on the west coast', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Koh Lanta', nights: 6 }, { place: 'Ao Nang', nights: 5 }, { place: 'Bangkok', nights: 0 }] },
     { name: 'The north', why: 'Temples and mountains', stops: [{ place: 'Bangkok', nights: 4 }, { place: 'Chiang Mai', nights: 6 }, { place: 'Chiang Rai', nights: 4 }, { place: 'Bangkok', nights: 0 }] },
   ] } });
-  await frame().locator('.callout').getByRole('button', { name: 'Refresh' }).click();
+  // The planner looks again by itself every few seconds while it waits, and once that look brings the routes in, the
+  // waiting rows and their Refresh are gone. So Refresh is tapped only if it is still there at this moment (checked
+  // and tapped in one step in the page); either way the routes are what the traveller sees next
+  await refresh.evaluateAll((buttons) => buttons.forEach((b) => b.click()));
   await frame().locator('.route-opt').first().waitFor();
   assert.equal(await frame().locator('.route-opt').count(), 2, 'both routes side by side');
   assert.equal(await frame().locator('.stage .ghost').count(), 1, 'the other route faint on the map');

@@ -126,11 +126,14 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   let n = 0;
   const timer = setInterval(async () => {
     n += 1;
-    await Promise.all([poll ? poll(true) : null, answer ? loadAnswers(scope) : null]);
+    const [, fresh] = await Promise.all([poll ? poll(true) : null, answer ? loadAnswers(scope) : null]);
     const got = (answers[ak]?.at || '') > since, finished = !!done?.();
+    const was = !!waiting[key];
     // After the last check the wait ends either way, so a Claude that never answers doesn't leave a spinner and a dead button
     if (got || finished || n >= tries) delete waiting[key];
     if (finished || (got && !done) || n >= tries) { clearInterval(timer); if (finished) then?.(); }
-    render();
+    // A look that found nothing new leaves the screen as it is (poll() redraws what it changed itself): a redraw on every
+    // look would swap the buttons under a press under way, and start the waiting rows' late Refresh over each time
+    if (fresh || was !== !!waiting[key]) render();
   }, every);
 }
