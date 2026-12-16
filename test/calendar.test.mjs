@@ -135,6 +135,12 @@ test('the planner adds a trip to Apple or Google Calendar', { skip: !chromium &&
   assert.deepEqual(await page.evaluate(() => window.__links.slice(-2)), [links.webcal, links.google]);
   // In Claude, one tap asks Claude for a Home Screen widget built on the trip's calendar address
   assert.equal(await dlg.locator('#cal-widget-tip').count(), 0);
+  // A message the host refuses says so in the window, and the button comes back
+  await page.evaluate(() => { window.__refuseMessages = true; });
+  await dlg.locator('#cal-widget').click();
+  await dlg.getByText('Claude did not get that message').waitFor();
+  assert.equal(await dlg.locator('#cal-widget').isEnabled(), true);
+  await page.evaluate(() => { window.__refuseMessages = false; });
   const before = await page.evaluate(() => window.__messages.length);
   await dlg.locator('#cal-widget').click();
   await page.waitForFunction((n) => window.__messages.length > n, before);
@@ -144,6 +150,11 @@ test('the planner adds a trip to Apple or Google Calendar', { skip: !chromium &&
   assert.match(msg, /\[Got a Plan planner\]$/);
   assert.doesNotMatch(msg, /answer key|Use only Got a Plan/);
   await dlg.getByText('Asked Claude in the chat').waitFor();
+  assert.equal(await dlg.locator('#cal-widget').isDisabled(), true);
+  // A new link stops the address Claude was given, so the widget can be asked for again
+  await dlg.getByRole('button', { name: 'New link' }).click();
+  await dlg.getByText(/Pro or Max plan/).waitFor();
+  assert.equal(await dlg.locator('#cal-widget').isEnabled(), true);
   await dlg.getByRole('button', { name: 'Done' }).click();
   await dlg.waitFor({ state: 'detached' });
   await page.close();

@@ -188,6 +188,7 @@ async function calendarCall(action) {
     const r = await call('calendar_link', { trip_id: D.trip.id, action });
     D.links = r.structuredContent?.links || null;
     D.off = action === 'stop';
+    if (action !== 'get') D.widget = null;      // a widget asked for holds the old address, which now stops working
     if (!D.links && !D.off) D.err = 'This Got a Plan server has no public address yet, so it can\'t give a calendar link. Ask your assistant for the trip as an .ics file instead.';
     if (action !== 'get') tell(`the traveller ${action === 'new' ? 'made a new calendar link (the old one stopped working)' : 'switched off the calendar link'} for "${D.trip.name}" (${D.trip.id}).`);
   } catch (e) { D.err = e.message || String(e); }
@@ -218,8 +219,8 @@ function calendarDialog() {
     D.off ? h('p', { class: 'note', text: 'The calendar link is off. Calendars that subscribed to it stop updating.' }) : null,
     !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making your calendar link…' }) : null,
   ], [
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('new') }, 'New link') : null,
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
+    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('new') }, 'New link') : null,
+    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'primary', onclick: close }, 'Done'),
   ].filter(Boolean));
@@ -236,16 +237,20 @@ export const widgetAsk = (t, ics) => `Make me a Home Screen widget for my trip "
 function widgetPart(t, L) {
   if (!inClaude()) return h('p', { class: 'small', id: 'cal-widget-tip', text: 'On your phone: once the trip is in your calendar, your calendar app\'s Home Screen widget shows each day of it.' });
   const go = async () => {
-    D.widget = 'sending'; render();
+    D.widget = 'sending'; D.err = ''; render();
     const sent = await ask('widget', widgetAsk(t, L.ics), { answer: false, own: false });
-    D.widget = sent ? 'sent' : null; render();
+    if (D.kind !== 'calendar' || D.trip !== t) return;      // closed, or another trip's window, while it was sending
+    D.widget = sent ? 'sent' : null;
+    if (!sent) D.err = 'Claude did not get that message. Try again.';
+    render();
     if (sent) tell(`the traveller asked for a Home Screen widget of "${t.name}" (${t.id}).`);
   };
+  const sub = { sending: 'Asking Claude…', sent: 'Asked Claude in the chat: it builds the widget there' }[D.widget] || 'Built by Claude in its app on your iPhone or Android phone (Pro or Max plan)';
   return h('div', { class: 'cal-opts' },
-    h('button', { class: 'cal-opt', id: 'cal-widget', disabled: D.busy || D.widget === 'sending', onclick: go },
+    h('button', { class: 'cal-opt', id: 'cal-widget', disabled: D.busy || !!D.widget, onclick: go },
       h('span', { class: 'kind-ic' }, icon(Smartphone)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: 'Home Screen widget' }),
-        h('span', { class: 'kind', text: D.widget === 'sent' ? 'Asked Claude in the chat: it builds the widget there' : 'Claude builds it for your iPhone or Android phone (Pro or Max plan, newest app)' }))));
+        h('span', { class: 'kind', text: sub }))));
 }
 
 // ---------------------------------------------------------------- a dialog the planner fills: body() and actions() each render
