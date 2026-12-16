@@ -39,21 +39,33 @@ export function timesOf(summary) {
   return one ? { dep: `${one[1]}:${one[2]}`, arr: null } : null;
 }
 // Where the plans are spread across a city, sights close together share a day, so the traveller isn't crossing town
-// and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it, even over a quieter day, and the
-// farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink are only kept off far days, so
-// two dinners never pair up. In a small town, where every plan is close to every other, the days spread as before.
-const CLOSE_KM = 1.5, SPREAD_KM = 4, FAR_KM = 8;
-function closeness(p, d, days) {
-  if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return 0;
-  let near = null, spread = false;
-  for (const x of days) for (const s of SLOTS) for (const q of x.slots[s]) {
-    const k = km(p, q);
-    if (k == null) continue;
-    if (k > SPREAD_KM) spread = true;
-    if (x === d && (near == null || k < near)) near = k;
-  }
-  if (near == null || !spread) return 0;
-  if (near <= CLOSE_KM && p.kind !== 'food' && p.kind !== 'drink') return -10;
+// and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it into a part of the day its kind suits,
+// even over a quieter day, and the farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink
+// are only kept off far days, so two dinners never pair up. A city counts as spread out when at least two plans in it
+// (day trips aside) are more than SPREAD_KM from the pick; in a small town the days spread as before.
+const CLOSE_KM = 1.5, SPREAD_KM = 4, FAR_KM = 8, NEAR_BONUS = 12;
+const located = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
+// For each day: how near the pick its closest located plan is (km, or null), and whether the city is spread out
+function nearness(p, days) {
+  if (!located(p)) return null;
+  let far = 0;
+  const near = days.map((d) => {
+    let best = null;
+    for (const s of SLOTS) for (const q of d.slots[s]) {
+      const k = km(p, q);
+      if (k == null) continue;
+      if (k > SPREAD_KM && !q.wholeDay && !isDayTrip(q)) far += 1;
+      if (best == null || k < best) best = k;
+    }
+    return best;
+  });
+  return far >= 2 ? near : null;
+}
+// What a day's nearness adds to a pick's score in one part of that day (suits: whether its kind suits that part)
+function closeness(p, near, suits) {
+  if (near == null) return 0;
+  const eats = p.kind === 'food' || p.kind === 'drink';
+  if (near <= CLOSE_KM) return !eats && suits ? -NEAR_BONUS : 0;
   return Math.min(near, FAR_KM) * 0.75;
 }
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
@@ -121,11 +133,12 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     const kindSuits = SUITS[p.kind] || SUITS.other;
     const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
     let best = null;
+    const near = nearness(p, days);
     for (const d of days) for (const s of SLOTS) {
       if (!d.open.includes(s)) continue;
       const rank = suits.indexOf(s);
       const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
-      const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, d, days) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
+      const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
       if (!best || score < best.score) best = { d, s, score };
     }
     if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick

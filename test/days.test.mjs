@@ -132,3 +132,40 @@ test('two dinners near each other still go on different evenings', () => {
     pick('Tasca', 'food', at(38.7120, -9.1300)), pick('Taberna', 'food', at(38.7125, -9.1310))]));
   assert.notEqual(dayOf(w, 'Tasca'), dayOf(w, 'Taberna'));
 });
+
+test('one far day trip does not make a small town count as spread out', () => {
+  const s4 = { arrive: '2027-06-19', depart: '2027-06-23', nights: 4 };
+  const town = [pick('Church', 'activity', at(37.8, -8.79)), pick('Walls', 'activity', at(37.801, -8.791)), pick('Viewpoint', 'view', at(37.802, -8.789)),
+    pick('Beach', 'beach', at(37.803, -8.795)), pick('Market', 'shop', at(37.799, -8.788)), pick('Park', 'other', at(37.8005, -8.7925)), pick('Tasca', 'food', at(37.8, -8.792))];
+  const trip = pick('Sintra day trip', 'activity', { day_trip: true, ...at(38.7876, -9.3906) });
+  const bare = (ps) => ps.map(({ lat, lon, ...p }) => p);
+  assert.deepEqual(where(planDays(s4, [...town, trip])), where(planDays(s4, bare([...town, trip]))));
+  const pinnedFar = { ...pick('Far dinner', 'food', at(38.0, -8.5)), date: '2027-06-21', slot: 'evening' };
+  assert.deepEqual(where(planDays(s4, [...town, pinnedFar])), where(planDays(s4, bare([...town, pinnedFar]))));
+});
+
+test('a nearby sight is not put in a part of the day its kind does not suit', () => {
+  // The arrival day has only an afternoon and an evening; the afternoon holds a sight near the Castle
+  const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, [
+    { ...pick('Castle', 'activity', at(38.7139, -9.1335)), date: '2027-06-19', slot: 'afternoon' },
+    pick('Jerónimos', 'activity', at(38.6979, -9.2068)), pick('Oceanário', 'activity', at(38.7635, -9.0937)),
+    pick('Sé', 'activity', at(38.7098, -9.1334))]));
+  assert.doesNotMatch(w['Sé'], /evening$/);
+});
+
+test('a sight joins a plan pinned on a late day even while an earlier day is empty', () => {
+  const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-24', nights: 5 }, [
+    { ...pick('Oceanário', 'activity', at(38.7635, -9.0937)), date: '2027-06-22', slot: 'morning' },
+    { ...pick('Jerónimos', 'activity', at(38.6979, -9.2068)), date: '2027-06-23', slot: 'morning' },
+    pick('Castle', 'activity', at(38.7139, -9.1335)), pick('Pavilhão', 'activity', at(38.7667, -9.0945))]));
+  assert.equal(dayOf(w, 'Pavilhão'), '2027-06-22');
+});
+
+test('a booked ticket with a place is an anchor too, and picks without a place are placed as before', () => {
+  const fixed = [{ name: 'Oceanário tickets', place: 'Lisbon', date: '2027-06-21', time: '10:00', ...at(38.7635, -9.0937) }];
+  const picks = [pick('Jerónimos', 'activity', at(38.6979, -9.2068)), pick('Castle', 'activity', at(38.7139, -9.1335)),
+    pick('Pavilhão', 'activity', at(38.7667, -9.0945)), pick('Fado night', 'drink'), pick('Bakery', 'food')];
+  const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, picks, { fixed }));
+  assert.equal(dayOf(w, 'Pavilhão'), '2027-06-21');
+  assert.ok(w['Fado night'] && w.Bakery);
+});
