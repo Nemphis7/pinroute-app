@@ -1,6 +1,8 @@
 // The days of a stay with the kept picks in them: morning, afternoon and evening, the arrival day from the afternoon,
 // the leaving day a morning. Each kind goes where it suits (dinner in the evening, a beach in the afternoon), spread
 // over the days; a pick the traveller put on a day stays there. Pure, so the same picks always land the same way.
+import { km } from './musts.js';
+
 export const SLOTS = ['morning', 'afternoon', 'evening'];
 const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // dinner and a drink after
 // The parts of the day each kind suits, best first
@@ -35,6 +37,24 @@ export function timesOf(summary) {
   if (pair) return { dep: `${pair[1]}:${pair[2]}`, arr: `${pair[3]}:${pair[4]}` };
   const one = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:h\b|hrs?\b|min|EUR|USD|GBP|€|\$|£))/.exec(t);
   return one ? { dep: `${one[1]}:${one[2]}`, arr: null } : null;
+}
+// Where the plans are spread across a city, sights close together share a day, so the traveller isn't crossing town
+// and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it, even over a quieter day, and the
+// farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink are only kept off far days, so
+// two dinners never pair up. In a small town, where every plan is close to every other, the days spread as before.
+const CLOSE_KM = 1.5, SPREAD_KM = 4, FAR_KM = 8;
+function closeness(p, d, days) {
+  if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return 0;
+  let near = null, spread = false;
+  for (const x of days) for (const s of SLOTS) for (const q of x.slots[s]) {
+    const k = km(p, q);
+    if (k == null) continue;
+    if (k > SPREAD_KM) spread = true;
+    if (x === d && (near == null || k < near)) near = k;
+  }
+  if (near == null || !spread) return 0;
+  if (near <= CLOSE_KM && p.kind !== 'food' && p.kind !== 'drink') return -10;
+  return Math.min(near, FAR_KM) * 0.75;
 }
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
 export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
@@ -105,7 +125,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       if (!d.open.includes(s)) continue;
       const rank = suits.indexOf(s);
       const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
-      const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
+      const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, d, days) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
       if (!best || score < best.score) best = { d, s, score };
     }
     if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick

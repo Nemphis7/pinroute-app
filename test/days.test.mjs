@@ -96,3 +96,39 @@ test('a suggestion is never folded into a booked ticket: only a kept day trip is
   assert.equal(items.filter((p) => p.suggested).length, 1);
   assert.ok(!items.find((p) => p.fixed).covers);
 });
+
+// Lisbon: Belém in the west, the castle in the middle, Parque das Nações in the north-east
+const at = (lat, lon) => ({ lat, lon });
+const lisbon = () => [
+  pick('Jerónimos', 'activity', at(38.6979, -9.2068)), pick('Castle', 'activity', at(38.7139, -9.1335)), pick('Oceanário', 'activity', at(38.7635, -9.0937)),
+  pick('Belém Tower', 'activity', at(38.6916, -9.2160)), pick('Miradouro da Graça', 'view', at(38.7166, -9.1316)), pick('Pavilhão', 'activity', at(38.7667, -9.0945))];
+const dayOf = (w, name) => w[name].slice(0, 10);
+
+test('in a spread-out city, sights a short walk apart share a day and far ones do not', () => {
+  const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, lisbon()));
+  assert.equal(dayOf(w, 'Belém Tower'), dayOf(w, 'Jerónimos'));
+  assert.equal(dayOf(w, 'Pavilhão'), dayOf(w, 'Oceanário'));
+  assert.equal(dayOf(w, 'Miradouro da Graça'), dayOf(w, 'Castle'));
+  assert.notEqual(dayOf(w, 'Castle'), dayOf(w, 'Jerónimos'));
+  assert.notEqual(dayOf(w, 'Oceanário'), dayOf(w, 'Jerónimos'));
+});
+
+test('a sight joins the day of a plan the traveller pinned near it', () => {
+  const picks = lisbon().map((p) => (p.name === 'Oceanário' ? { ...p, date: '2027-06-20', slot: 'morning' } : p));
+  const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, picks));
+  assert.equal(w['Oceanário'], '2027-06-20 morning');
+  assert.equal(dayOf(w, 'Pavilhão'), '2027-06-20');
+});
+
+test('in a small town, where every plan is close, the days spread just as without places', () => {
+  const town = [pick('Church', 'activity', at(37.8, -8.79)), pick('Castle walls', 'activity', at(37.801, -8.791)), pick('Beach', 'beach', at(37.803, -8.795)),
+    pick('Market', 'shop', at(37.799, -8.788)), pick('Tasca', 'food', at(37.8, -8.792)), pick('Sunset bar', 'drink', at(37.802, -8.796))];
+  const bare = town.map(({ lat, lon, ...p }) => p);
+  assert.deepEqual(where(planDays(stop, town)), where(planDays(stop, bare)));
+});
+
+test('two dinners near each other still go on different evenings', () => {
+  const w = where(planDays(stop, [pick('Castle', 'activity', at(38.7139, -9.1335)), pick('Belém Tower', 'activity', at(38.6916, -9.2160)),
+    pick('Tasca', 'food', at(38.7120, -9.1300)), pick('Taberna', 'food', at(38.7125, -9.1310))]));
+  assert.notEqual(dayOf(w, 'Tasca'), dayOf(w, 'Taberna'));
+});
