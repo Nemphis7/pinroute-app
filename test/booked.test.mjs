@@ -84,3 +84,32 @@ test('a one-way booking with nights; the flight home is still to choose', async 
   assert.ok((await call('add_booked_flight', { out: { from: 'MUC', to: 'BKK', date: OUT } })).isError, 'no flight home and no nights');
   assert.ok((await call('add_booked_flight', { out: { from: 'MUC', to: 'ZZZ', date: OUT }, nights: 3 })).isError, 'unknown airport');
 });
+
+test('booked flights that shorten a trip say which stay lost a night; one that fits says nothing', async () => {
+  const D = addDays(START, 40);
+  const t = (await call('create_trip', { name: 'Portugal coast', start: D, adults: 2, home_airport: 'FRA', stops: [{ place: 'Lisbon', nights: 2 }, { place: 'Porto', nights: 3 }] })).structuredContent;
+  // A trip of 5 nights fitted to flights 4 nights apart: the longest stay (Porto) gives one up
+  const r = await call('add_booked_flight', { trip_id: t.trip.id,
+    out: { from: 'FRA', to: 'LIS', date: D, departs: '07:00', arrives: '09:00' },
+    back: { from: 'OPO', to: 'FRA', date: addDays(D, 4), departs: '18:00', arrives: '22:00' } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.deepEqual(r.structuredContent.stops.map((s) => [s.place, s.nights]), [['Lisbon', 2], ['Porto', 2]]);
+  assert.match(r.content[0].text, /To fit the flights the route changed: Porto 3 → 2 nights\./);
+  assert.doesNotMatch(r.content[0].text, /Lisbon \d →/, 'a stay that kept its nights is not listed');
+  // Same days again: nothing moves, so no note
+  const again = await call('add_booked_flight', { trip_id: t.trip.id, replace: true,
+    back: { from: 'OPO', to: 'FRA', date: addDays(D, 4), departs: '18:00', arrives: '22:00' } });
+  assert.ok(!again.isError, again.content?.[0]?.text);
+  assert.doesNotMatch(again.content[0].text, /route changed/);
+});
+
+test('a booked flight landing at a city not on the route says it joins as a stop', async () => {
+  const D = addDays(START, 60);
+  const t = (await call('create_trip', { name: 'Lisbon only', start: D, adults: 2, home_airport: 'FRA', stops: [{ place: 'Lisbon', nights: 4 }] })).structuredContent;
+  const r = await call('add_booked_flight', { trip_id: t.trip.id,
+    out: { from: 'FRA', to: 'OPO', date: D, departs: '07:00', arrives: '09:00' },
+    back: { from: 'LIS', to: 'FRA', date: addDays(D, 4), departs: '18:00', arrives: '22:00' } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.equal(r.structuredContent.stops[0].place, 'Porto');
+  assert.match(r.content[0].text, /Porto joins the route as the airport stop, with no nights/);
+});

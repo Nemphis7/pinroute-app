@@ -223,6 +223,21 @@ export function movedNote(v) {
   return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}${shifted}`;
 }
 
+// Fitting a trip to flights moves nights between its stays (and can add the airport's city as a stop): the reply says
+// which, so the traveller isn't surprised by a route that changed under them. Stops are matched in order by place, so a
+// city added at either end is new and a place visited twice is matched to the right visit.
+export function nightsNote(before = [], after = []) {
+  const changes = [];
+  let j = 0;
+  for (const s of after) {
+    const k = before.findIndex((b, i) => i >= j && b.place === s.place);
+    if (k < 0) { changes.push(s.nights ? `${s.place} joins with ${plural(s.nights, 'night')}` : `${s.place} joins the route as the airport stop, with no nights`); continue; }
+    if (before[k].nights !== s.nights) changes.push(`${s.place} ${before[k].nights} → ${plural(s.nights, 'night')}`);
+    j = k + 1;
+  }
+  return changes.length ? ` To fit the flights the route changed: ${changes.join('; ')}. Tell the traveller in one line; set_nights moves nights between stays if they want them elsewhere.` : '';
+}
+
 const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;
 // An amount in its own currency (£147, US$589, €118), never assumed to be euros
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -1875,7 +1890,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const kept = t.options?.filter((o) => !o.starter);
     const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t);
-    return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}` : ''}`);
+    return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${nightsNote(t.stops, saved.stops)}${moved ? movedNote(tripView(saved)) : ''}`);
   }));
 
   // ---- flights the traveller already booked themselves: no search, the leg is booked, the trip fits their times
@@ -1994,7 +2009,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         if (fit.error) return fail(fit.error);
         fit.commit();
         const saved = store.putTrip(owner, fit.trip);
-        return viewResult(saved, `Saved your booked flight ${l.kind === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${movedNote(tripView(saved))}`, false);
+        return viewResult(saved, `Saved your booked flight ${l.kind === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${nightsNote(t.stops, saved.stops)}${movedNote(tripView(saved))}`, false);
       }
       if (t.undated) return fail(`This trip has no dates yet, so the leg ${l.fromName} → ${l.toName} has no day: set the trip's first day with update_trip (start) so the leg falls on ${f.date}, then save the flight.`);
       if (f.date !== l.date) return fail(`The leg ${l.fromName} → ${l.toName} is on ${l.date}, the flight leaves on ${f.date}. Change the nights before it with set_nights first, so the leg falls on that day.`);
@@ -2012,7 +2027,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (fit.error) return fail(fit.error);
       fit.commit();
       const saved = store.putTrip(owner, fit.trip);
-      return viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${movedNote(tripView(saved))}`, false);
+      return viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${nightsNote(t.stops, saved.stops)}${movedNote(tripView(saved))}`, false);
     }
 
     if (!out) return fail('A new trip needs the flight out; give the flight home as back.');
