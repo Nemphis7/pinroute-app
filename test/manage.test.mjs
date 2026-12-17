@@ -63,8 +63,12 @@ test('changing a trip\'s flights moves it to the fare: nights to the longest sta
   const parts = v.legs.filter((l) => l.chosen?.part).map((l) => [l.kind, l.chosen.part]);
   assert.deepEqual(parts, [['out', 'out'], ['home', 'return']]);
   assert.match(r.content[0].text, /now flies FRA → UPG .* The trip now runs /);
+  assert.match(r.content[0].text, new RegExp(`To fit the flights the route changed: Rantepao ${total - 4} → ${total - 2} nights\\.`), 'the stay that grew is named');
+  assert.doesNotMatch(r.content[0].text, /Makassar( \(visit \d\))? \d+ →/, 'the Makassar stays kept their nights');
 
-  const m = (await call('set_trip_fare', { trip_id: tripId, deal_id: id(1650) })).structuredContent;
+  const mr = await call('set_trip_fare', { trip_id: tripId, deal_id: id(1650) });
+  const m = mr.structuredContent;
+  assert.equal((mr.content[0].text.match(/joins the route as the airport stop/g) || []).length, 2, 'both added ends are named');
   assert.deepEqual([m.stops[0].iata, m.stops[0].nights, m.stops.at(-1).iata, m.stops.at(-1).nights], ['MDC', 0, 'MDC', 0], 'Manado joins the route at both ends');
   assert.equal(m.legs.filter((l) => l.chosen?.part).length, 2);
 
