@@ -57,6 +57,9 @@ export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many
 // "2 adults and 2 children", or "3 travellers" with none
 export const travellers = (adults, kids = []) => (kids.length ? `${plural(adults, 'adult')} and ${plural(kids.length, 'child', 'children')}` : plural(adults, 'traveller'));
 export const money = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
+// A stay's nights with what one night costs: "3 nights · €84 a night"; a single night or no price gives the nights only.
+// Hotel sites and budgets think per night, a stay total alone hides that a longer stop costs less each night.
+export const nightsPrice = (n, price, c) => (price > 0 && n > 1 ? `${nightsTxt(n)} · ${money(price / n, c)} a night` : nightsTxt(n));
 export const hm = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
 export const clock = (iso) => String(iso || '').slice(11, 16);            // times are local at each airport, shown as given
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

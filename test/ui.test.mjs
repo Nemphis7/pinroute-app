@@ -220,13 +220,43 @@ test('a stop\'s hotel: saved options show as cards, Choose picks one and the way
   await tapRefresh(stay);
   await stay.locator('.stay-opt').first().waitFor();
   assert.equal(await stay.locator('.stay-opt').count(), 5);
+  // Each card says what a night costs beside the stay's total, and the cheapest one is marked
+  const nights = (await server()).stays.find((x) => x.key === key).nights;
+  assert.ok(nights > 1, 'the test stop has more than one night');
+  const perNight = (p) => `€${Math.round(p / nights)} a night`;
+  assert.match(await stay.locator('.stay-opt', { hasText: 'Lanta Option 3' }).textContent(), new RegExp(`${nights} nights · ${perNight(203)}`));
+  assert.equal(await stay.locator('.so-low').count(), 1, 'one card is the lowest price');
+  assert.match(await stay.locator('.stay-opt', { has: frame().locator('.so-low') }).textContent(), /Lanta Option 1/);
   await stay.locator('.stay-opt', { hasText: 'Lanta Option 2' }).getByRole('button', { name: 'Choose' }).click();
   await stay.locator('.stay-ticket', { hasText: 'Lanta Option 2' }).waitFor();
+  assert.match(await stay.locator('.stay-ticket').textContent(), new RegExp(perNight(202)), 'the chosen hotel keeps its price a night');
   assert.equal(await stay.locator('.stay-opt').count(), 0, 'the cards give way to the pick');
   assert.equal((await server()).stays.find((x) => x.key === key).chosen.link, 'https://www.booking.com/hotel/th/lanta-2.html');
   await stay.getByRole('button', { name: 'Choose another hotel' }).click();
   await stay.locator('.stay-opt').first().waitFor();
   assert.equal(await stay.locator('.stay-opt').count(), 5, 'the cards come back');
+  // A tie for the lowest price, or prices in two currencies, marks no card
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [opt(1), { ...opt(2), price: 201 }, opt(3)] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt').nth(2).waitFor();
+  await stay.locator('.stay-opt').nth(3).waitFor({ state: 'detached' });
+  assert.equal(await stay.locator('.so-low').count(), 0, 'a tie marks none');
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [opt(1), { ...opt(2), currency: 'USD' }] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt').nth(2).waitFor({ state: 'detached' });
+  assert.equal(await stay.locator('.so-low').count(), 0, 'two currencies mark none');
+  // A card with no price shows its nights only, and one priced card alone is not marked
+  const { price, currency, ...bare } = opt(4);
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [bare] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt').nth(1).waitFor({ state: 'detached' });
+  const lone = await stay.locator('.stay-opt').textContent();
+  assert.match(lone, new RegExp(`${nights} nights`));
+  assert.doesNotMatch(lone, /a night|NaN/, 'no price, no price a night');
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [bare, opt(5)] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt', { hasText: 'Lanta Option 5' }).waitFor();
+  assert.equal(await stay.locator('.so-low').count(), 0, 'one priced card is not marked');
 });
 
 test('a stop\'s hotel: chips for what matters filter the Booking.com search and go into what Claude is asked', { skip }, async () => {

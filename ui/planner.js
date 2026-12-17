@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, longDay, span, days, nightsTxt, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
+import { h, s, icon, day, longDay, span, days, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -1050,7 +1050,7 @@ function hotelBlock(x) {
         c.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[c.meals])) : null,
         h('p', { class: 'small', text: [c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
       h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
-        h('span', { class: 'small', text: nightsTxt(st.nights) }))) : null,
+        h('span', { class: 'small', text: nightsPrice(st.nights, c.price, c.currency) }))) : null,
     c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
     hotelPrefsEl(st),
@@ -1071,6 +1071,10 @@ function stayOptions(st) {
   const choose = (o) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.price != null && { price: o.price, currency: o.currency }), ...(o.link && { link: o.link }),
     source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) }, `the traveller chose ${o.name} in ${st.place}.`);
   const n = st.options.length;
+  // The lowest price among the cards, when at least two have one in the same currency and one is cheapest outright
+  const priced = st.options.filter((o) => o.price > 0);
+  const low = priced.length > 1 && priced.every((o) => o.currency === priced[0].currency) ? priced.reduce((a, b) => (b.price < a.price ? b : a)) : null;
+  const lowest = low && priced.filter((o) => o.price === low.price).length === 1 ? low : null;
   const row = h('div', { class: 'stay-opts', role: 'list', tabindex: '0', 'aria-label': `Places to stay in ${st.place}` },
     st.options.map((o) => h('div', { class: 'stay-opt', role: 'listitem' },
       h('p', { class: 'so-name', text: o.name }),
@@ -1079,8 +1083,9 @@ function stayOptions(st) {
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
       h('div', { class: 'so-foot' },
-        o.price != null ? h('span', { class: 'price', text: money(o.price, o.currency) }) : h('span'),
-        h('span', { class: 'small', text: nightsTxt(st.nights) })),
+        o.price != null ? h('span', { class: 'so-price' }, h('span', { class: 'price', text: money(o.price, o.currency) }),
+          o === lowest ? h('span', { class: 'pill done so-low', text: 'Lowest price' }) : null) : null,
+        h('span', { class: 'small', text: nightsPrice(st.nights, o.price, o.currency) })),
       h('div', { class: 'acts' },
         h('button', { class: 'primary', 'aria-label': `Choose ${o.name}`, disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),
         o.link ? h('button', { class: 'ghost', 'aria-label': `${o.name} on Booking.com`, onclick: () => app.openLink({ kind: 'hotel', url: o.link }) }, icon(ExternalLink), 'Booking.com') : null))));
