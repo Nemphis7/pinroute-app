@@ -224,18 +224,26 @@ export function movedNote(v) {
 }
 
 // Fitting a trip to flights moves nights between its stays (and can add the airport's city as a stop): the reply says
-// which, so the traveller isn't surprised by a route that changed under them. Stops are matched in order by place, so a
-// city added at either end is new and a place visited twice is matched to the right visit.
+// which, so the traveller isn't surprised by a route that changed under them. fitToFare keeps the stops in order and
+// only adds one at the front and/or one at the end, so the old stops are lined up by position: the offset whose places
+// match, and of those the one that changes the fewest nights (a city on the route can also be the one added).
 export function nightsNote(before = [], after = []) {
-  const changes = [];
-  let j = 0;
-  for (const s of after) {
-    const k = before.findIndex((b, i) => i >= j && b.place === s.place);
-    if (k < 0) { changes.push(s.nights ? `${s.place} joins with ${plural(s.nights, 'night')}` : `${s.place} joins the route as the airport stop, with no nights`); continue; }
-    if (before[k].nights !== s.nights) changes.push(`${s.place} ${before[k].nights} → ${plural(s.nights, 'night')}`);
-    j = k + 1;
-  }
-  return changes.length ? ` To fit the flights the route changed: ${changes.join('; ')}. Tell the traveller in one line; set_nights moves nights between stays if they want them elsewhere.` : '';
+  const extra = after.length - before.length;
+  if (extra < 0 || extra > 2) return '';
+  const heads = [0, 1].filter((h) => h <= extra && before.every((b, i) => after[h + i]?.place === b.place));
+  if (!heads.length) return '';
+  const cost = (h) => before.filter((b, i) => after[h + i].nights !== b.nights).length;
+  const head = heads.sort((p, q) => cost(p) - cost(q))[0];
+  const seen = {}, total = {};
+  for (const s of after) total[s.place] = (total[s.place] || 0) + 1;
+  const changes = after.map((s, k) => {
+    seen[s.place] = (seen[s.place] || 0) + 1;
+    const name = total[s.place] > 1 && s.nights ? `${s.place} (visit ${seen[s.place]})` : s.place;
+    const b = k >= head && k < head + before.length ? before[k - head] : null;
+    if (!b) return s.nights ? `${name} joins with ${plural(s.nights, 'night')}` : `${s.place} joins the route as the airport stop, with no nights`;
+    return b.nights !== s.nights ? `${name} ${b.nights} → ${plural(s.nights, 'night')}` : null;
+  }).filter(Boolean);
+  return changes.length ? ` To fit the flights the route changed: ${changes.join('; ')}. Tell the traveller in one line; set_nights with swap_with_next moves a night to the next stay and keeps the flight dates.` : '';
 }
 
 const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;

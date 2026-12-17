@@ -113,3 +113,15 @@ test('a booked flight landing at a city not on the route says it joins as a stop
   assert.equal(r.structuredContent.stops[0].place, 'Porto');
   assert.match(r.content[0].text, /Porto joins the route as the airport stop, with no nights/);
 });
+
+test('an airport city added in front that is also later on the route is not read as a moved stay', async () => {
+  const D = addDays(START, 80);
+  const t = (await call('create_trip', { name: 'Porto then Lisbon', start: D, adults: 2, home_airport: 'FRA', stops: [{ place: 'Porto', nights: 3 }, { place: 'Lisbon', nights: 4 }] })).structuredContent;
+  const r = await call('add_booked_flight', { trip_id: t.trip.id,
+    out: { from: 'FRA', to: 'LIS', date: D, departs: '07:00', arrives: '09:00' },
+    back: { from: 'LIS', to: 'FRA', date: addDays(D, 7), departs: '18:00', arrives: '22:00' } });
+  assert.ok(!r.isError, r.content?.[0]?.text);
+  assert.deepEqual(r.structuredContent.stops.map((s) => [s.place, s.nights]), [['Lisbon', 0], ['Porto', 3], ['Lisbon', 4]]);
+  assert.match(r.content[0].text, /To fit the flights the route changed: Lisbon joins the route as the airport stop, with no nights\. /);
+  assert.doesNotMatch(r.content[0].text, /→ 0 nights|joins with/);
+});
