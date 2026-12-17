@@ -1072,7 +1072,7 @@ function stayOptions(st) {
     source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) }, `the traveller chose ${o.name} in ${st.place}.`);
   const n = st.options.length;
   // The lowest price among the cards, when at least two have one in the same currency and one is cheapest outright
-  const priced = st.options.filter((o) => o.price != null);
+  const priced = st.options.filter((o) => o.price > 0);
   const low = priced.length > 1 && priced.every((o) => o.currency === priced[0].currency) ? priced.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const lowest = low && priced.filter((o) => o.price === low.price).length === 1 ? low : null;
   const row = h('div', { class: 'stay-opts', role: 'list', tabindex: '0', 'aria-label': `Places to stay in ${st.place}` },
@@ -1083,8 +1083,8 @@ function stayOptions(st) {
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
       h('div', { class: 'so-foot' },
-        h('span', { class: 'so-price' }, o.price != null ? h('span', { class: 'price', text: money(o.price, o.currency) }) : null,
-          o === lowest ? h('span', { class: 'pill done so-low', text: 'Lowest price' }) : null),
+        o.price != null ? h('span', { class: 'so-price' }, h('span', { class: 'price', text: money(o.price, o.currency) }),
+          o === lowest ? h('span', { class: 'pill done so-low', text: 'Lowest price' }) : null) : null,
         h('span', { class: 'small', text: nightsPrice(st.nights, o.price, o.currency) })),
       h('div', { class: 'acts' },
         h('button', { class: 'primary', 'aria-label': `Choose ${o.name}`, disabled: ui.busy, onclick: () => choose(o) }, icon(Check), 'Choose'),

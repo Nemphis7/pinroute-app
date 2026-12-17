@@ -245,6 +245,18 @@ test('a stop\'s hotel: saved options show as cards, Choose picks one and the way
   await tapRefresh(stay);
   await stay.locator('.stay-opt').nth(2).waitFor({ state: 'detached' });
   assert.equal(await stay.locator('.so-low').count(), 0, 'two currencies mark none');
+  // A card with no price shows its nights only, and one priced card alone is not marked
+  const { price, currency, ...bare } = opt(4);
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [bare] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt').nth(1).waitFor({ state: 'detached' });
+  const lone = await stay.locator('.stay-opt').textContent();
+  assert.match(lone, new RegExp(`${nights} nights`));
+  assert.doesNotMatch(lone, /a night|NaN/, 'no price, no price a night');
+  await client.callTool({ name: 'save_stay_options', arguments: { trip_id: tripId, stay_key: key, options: [bare, opt(5)] } });
+  await tapRefresh(stay);
+  await stay.locator('.stay-opt', { hasText: 'Lanta Option 5' }).waitFor();
+  assert.equal(await stay.locator('.so-low').count(), 0, 'one priced card is not marked');
 });
 
 test('a stop\'s hotel: chips for what matters filter the Booking.com search and go into what Claude is asked', { skip }, async () => {
