@@ -4,7 +4,7 @@
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
 import { COUNTRY_COUNT, DESTS, REGIONS, MONTHS } from './discover.mjs';
-import { placePicks, pickCountries, countryName } from './geo.mjs';
+import { placePicks, pickCountries, countryName, km } from './geo.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION, keepSpan } from './app.mjs';
@@ -413,6 +413,33 @@ const firstGoodMonth = (months) => {
   return i < 0 ? null : MONTHS[i];
 };
 
+// "How many days do you need in X?" is one of the questions people ask an assistant before a trip. The answer is the
+// same rule of thumb the planner uses (about two nights a place stayed at) plus how far apart the country's places
+// lie, measured on the mainland places (islands such as Madeira or Hokkaido's would stretch it), so no number is made up.
+export function howLongHtml(c, places) {
+  const towns = places.filter((p) => p.kind === 'place');
+  if (!towns.length) return '';
+  const main = towns.filter((p) => !p.island);
+  const set = main.length >= 2 ? main : towns;
+  let spread = 0;
+  for (const a of set) for (const b of set) { const d = km(a, b); if (d != null && d > spread) spread = d; }
+  // The example names places worth a stay of their own: the best known first, each at least 80 km from those before
+  // (Sintra and Cascais are day trips from Lisbon, not stops after it)
+  const picked = [];
+  for (const p of towns) if (picked.length < 3 && picked.every((q) => (km(p, q) ?? 0) >= 80)) picked.push(p);
+  const three = picked.map((p) => p.name.replace(/\s*\(.*\)/, ''));
+  const example = three.length === 3 ? `, such as ${three[0]}, ${three[1]} and ${three[2]}` : '';
+  const round = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 50) * 50).toLocaleString('en-GB');
+  const region = towns[0].region;
+  const far = spread >= 900 ? `<p>The places below lie up to about ${round(spread)} km apart, so on a trip of less than two weeks keep to one part of ${esc(c.name)}${region ? `, such as ${esc(region)} and the places near it,` : ''} or take a domestic flight between two parts.</p>`
+    : '';
+  const small = spread < 150;
+  return `<h2>How many days do you need in ${esc(c.name)}?</h2>
+${small ? `<p>The places below are all within about ${round(Math.max(spread, 50))} km of each other, so one or two bases are enough: stay about two nights in each and see the rest on day trips.</p>`
+    : `<p>Plan about two nights for each place you stay at, plus a day for the longer journeys. A week covers three places${esc(example)}; ten days four or five; two weeks six or seven. Fewer places with more time in each usually makes the better trip.</p>`}
+${far}`;
+}
+
 function planCountryHtml(c, env) {
   const base = publicUrl(env);
   const places = placePicks(c.cc);
@@ -434,6 +461,7 @@ function planCountryHtml(c, env) {
   return page(`Plan a trip to ${c.name}`, `
 ${c.why ? `<p>${esc(c.why)}</p>` : ''}
 ${when}
+${howLongHtml(c, places)}
 <h2>What are the must-see places in ${esc(c.name)}?</h2>
 ${places.map((p) => `<section class="place"><h3>${esc(p.name)}</h3>${p.region ? `<p class="muted">${esc(p.region)}</p>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${p.do?.length ? `<ul>${p.do.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>`).join('\n')}
 <h2>How to plan a ${esc(c.name)} trip with AI</h2>
