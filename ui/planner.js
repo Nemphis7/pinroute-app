@@ -1542,10 +1542,10 @@ function firstMove(l, to, saves, cur) {
   }, { start: plusDays(V.trip.start, shift), note });
 }
 // The flight home a day or two away: the last stop with nights stays that much longer or shorter, and nothing earlier moves.
-// Not when the flight home or that stop's hotel is booked, or on a ticket or undated trip.
+// Not when a leg from that stop on (the flight home included) or that stop's hotel is booked, or on a ticket or undated trip.
 function lastNight(l, to) {
   const shift = days(l.date, to), x = V.stops.slice(0, l.after + 1).findLast((y) => y.nights > 0);
-  if (!x || !shift || l.booked || V.trip.ticket || V.trip.undated || x.nights + shift < 1 || stayOf(x)?.chosen?.booked) return null;
+  if (!x || !shift || V.legs.some((y) => y.after >= x.index && y.booked) || V.trip.ticket || V.trip.undated || x.nights + shift < 1 || stayOf(x)?.chosen?.booked) return null;
   const n = Math.abs(shift);
   return { busy: ui.busy, label: shift > 0 ? `Stay ${nightsTxt(n)} longer in ${x.place}` : `Leave ${x.place} ${n === 1 ? 'a day' : `${n} days`} earlier`, go: async () => {
     const r = await save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: x.nights + shift },

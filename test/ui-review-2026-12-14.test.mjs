@@ -141,4 +141,14 @@ test('the flight home, cheaper on another day: one tap changes the nights at the
   assert.equal(now.trip.start, trip.trip.start, 'the first night stays');
   assert.deepEqual(now.stops.map((x) => x.nights), [2, 3, 3 + shift], 'only the last stop changes');
   await p.close();
+  // back as it was, then with the last stop's hotel booked: no offer, the hotel would be left on the old dates
+  await call('set_nights', { trip_id: trip.trip.id, stop: 2, nights: 3 });
+  const stay = (await call('open_planner', { trip_id: trip.trip.id })).stays.find((st) => st.place === 'Koh Phangan');
+  await call('choose_stay', { trip_id: trip.trip.id, stay_key: stay.key, name: 'Bay Huts', booked: true });
+  const [p2, f2] = await open(trip.trip.id);
+  await f2.locator(`.row[data-leg="${leg.key}"]`).click();
+  await f2.getByRole('button', { name: 'Find flights' }).click();
+  await f2.locator('.dnote').waitFor();
+  assert.equal(await f2.getByRole('button', { name: label }).count(), 0, 'a booked hotel at the last stop is not moved');
+  await p2.close();
 });
