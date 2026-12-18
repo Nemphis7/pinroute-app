@@ -1,6 +1,6 @@
 // The OpenJarvis skill and set-up guide (listing/openjarvis): the skill follows the agentskills.io format OpenJarvis
-// reads, survives its importer unchanged, names only tools the server offers to the model, and the guide's tool list
-// is the same set the skill teaches, in both the macOS/Linux and the Windows configuration.
+// reads, avoids the words its importer rewrites, names only tools the server offers to the model, and the guide's tool
+// list is the same set the skill teaches, in both the macOS/Linux and the Windows configuration.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -30,6 +30,8 @@ test('the skill has the frontmatter OpenJarvis and agentskills.io ask for', () =
   const description = field('description');
   assert.ok(description.length > 100 && description.length <= 1024, 'a description of at most 1024 characters');
   assert.ok(field('compatibility').length <= 500, 'compatibility is at most 500 characters');
+  // Read as plain YAML scalars: a ": " or " #" would break the YAML, and OpenJarvis then falls back to the folder name
+  for (const f of ['name', 'description', 'compatibility']) assert.doesNotMatch(field(f), /: | #/, `${f} stays a plain YAML value`);
   assert.match(front, /^ {4}version: "\d+\.\d+\.\d+"$/m, 'an OpenJarvis version under metadata');
 });
 
@@ -49,6 +51,7 @@ test('every tool the skill names is offered to the model, and the guide loads ex
   assert.equal(configs.length, 2, 'one configuration for macOS and Linux, one for Windows');
   for (const [server] of configs) {
     assert.equal(server.name, 'gotaplan');
+    for (const n of server.include_tools) assert.ok(offered.has(n), `${n} in the guide's include_tools is a tool the server offers to the model`);
     assert.deepEqual(new Set(server.include_tools), named, 'the guide loads the tools the skill teaches, no more');
     assert.ok(!server.include_tools.includes('delete_my_data'), 'deleting everything stays out of the small set');
   }

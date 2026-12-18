@@ -19,6 +19,7 @@ Got a Plan keeps the traveller's trips, works out the dates and legs, and gives 
 - The tools named here (list_trips, create_trip and so on) come from the Got a Plan MCP server. If they are missing, give the traveller the set-up guide, https://github.com/Nemphis7/pinroute-app/tree/main/listing/openjarvis, and do not make up trips or links.
 - This app has no planner screen. Got a Plan's answers sometimes mention "the planner" or ask for one open_planner call at the end of an answer. Here open_planner answers with a short text summary of the trip, which is a good way to finish: put it in your own words.
 - Ask before you assume anything about the traveller: their home airport, dates, budget and who travels with them all come from them.
+- Got a Plan's answers sometimes name other Got a Plan tools that aren't loaded here. Skip those steps.
 
 ## Planning a trip
 
@@ -33,7 +34,7 @@ Got a Plan keeps the traveller's trips, works out the dates and legs, and gives 
 - Hotels: hotel_link with the trip id gives a search for each stop and its dates.
 - Between stops: find_transport with the trip id and leg_key. If you don't know the key, call it with the trip id alone and the answer names the keys.
 - Tours and tickets: find_activities with the trip id and stop (counted from 0).
-- Mobile data abroad: find_esim with the trip id. It returns nothing when the traveller's own SIM works everywhere on the trip.
+- Mobile data abroad: find_esim with the trip id. When the trip has no home airport, also give home_country, where their own SIM is from. It returns nothing when that SIM works everywhere on the trip.
 - Changes: set_nights (stop counted from 0) changes the nights at one stop and moves the later dates. update_trip changes the dates, travellers or stops. Call delete_trip only when the traveller asks for it.
 - Give every link exactly as it came, say which site it opens, and say that the price and availability are on that site. Some links carry Got a Plan's partner ID. If the traveller asks, tell them, and say that the price is the same either way.
 
