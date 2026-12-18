@@ -4,7 +4,7 @@
 import { authConfig, publicUrl } from './auth.mjs';
 import { anonConfig } from './oauth.mjs';
 import { COUNTRY_COUNT, DESTS, REGIONS, MONTHS } from './discover.mjs';
-import { placePicks, pickCountries, countryName } from './geo.mjs';
+import { placePicks, pickCountries, countryName, km } from './geo.mjs';
 // Planning before signing up (src/oauth.mjs): on, the days unsaved plans are kept; off, null
 const anonOf = (env) => anonConfig(env, authConfig(env));
 import { VERSION, keepSpan } from './app.mjs';
@@ -413,6 +413,39 @@ const firstGoodMonth = (months) => {
   return i < 0 ? null : MONTHS[i];
 };
 
+// "How many days do you need in X?" is one of the questions people ask an assistant before a trip. The answer is the
+// same rule of thumb the planner uses (about two nights a place stayed at) plus how far apart the country's places
+// lie, measured on the mainland places (islands such as Madeira or Hokkaido's would stretch it), so no number is made up.
+export function howLongHtml(c, places) {
+  const towns = places.filter((p) => p.kind === 'place');
+  if (!towns.length) return '';
+  const widest = (set) => { let w = null; for (const a of set) for (const b of set) { const d = km(a, b); if (d != null && (w == null || d > w)) w = d; } return w; };
+  const main = towns.filter((p) => !p.island);
+  // Spread out: measured on the mainland, so one far island doesn't make a compact country look huge. Small: measured
+  // on every place, islands too, so a country whose islands need a flight or ferry is never called day-trip small.
+  const spread = widest(main.length >= 2 ? main : towns) ?? 0;
+  const all = towns.length >= 2 ? widest(towns) : null;
+  const small = all != null && all < 150;
+  const far = spread >= 900;
+  // The example names places worth a stay of their own: the best known first, each at least 80 km from those before
+  // (Sintra and Cascais are day trips from Lisbon, not stops after it), and in a spread-out country all within 500 km
+  // of each other, so a week's example doesn't cross the country
+  const picked = [];
+  for (const p of towns) {
+    if (picked.length >= 3) break;
+    if (picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 500); })) picked.push(p);
+  }
+  const short = (p) => p.name.replace(/\s*\(.*\)/, '');
+  const three = picked.map(short);
+  const example = three.length === 3 ? `, such as ${three[0]}, ${three[1]} and ${three[2]}` : '';
+  const round = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 50) * 50).toLocaleString('en-GB');
+  const the = /^(United |Philippines|Netherlands|Bahamas|Maldives|Dominican Republic|Czech Republic|Gambia)/.test(c.name) ? `the ${c.name}` : c.name;
+  return `<h2>How many days do you need in ${esc(c.name)}?</h2>
+${small ? `<p>The places below are all within about ${round(Math.max(all, 50))} km of each other, so one or two bases are enough, with the rest as day trips.</p>`
+    : `<p>Plan about two nights for each place you stay at, plus a day for the longer journeys. A week covers three places${esc(example)}; ten days four or five; two weeks six or seven. Fewer places with more time in each usually makes the better trip.</p>`}
+${far ? `<p>The places below lie up to about ${round(spread)} km apart, so on a trip of less than two weeks keep to one part of ${esc(the)}, such as ${esc(short(towns[0]))} and the places near it, or take a domestic flight between two parts.</p>` : ''}`;
+}
+
 function planCountryHtml(c, env) {
   const base = publicUrl(env);
   const places = placePicks(c.cc);
@@ -434,6 +467,7 @@ function planCountryHtml(c, env) {
   return page(`Plan a trip to ${c.name}`, `
 ${c.why ? `<p>${esc(c.why)}</p>` : ''}
 ${when}
+${howLongHtml(c, places)}
 <h2>What are the must-see places in ${esc(c.name)}?</h2>
 ${places.map((p) => `<section class="place"><h3>${esc(p.name)}</h3>${p.region ? `<p class="muted">${esc(p.region)}</p>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${p.do?.length ? `<ul>${p.do.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}</section>`).join('\n')}
 <h2>How to plan a ${esc(c.name)} trip with AI</h2>

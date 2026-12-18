@@ -125,3 +125,27 @@ test('a guide page follows its address and footer: canonical per PUBLIC_URL, Imp
   assert.ok(aWith.includes('<a href="https://one.example/impressum">Impressum</a>'), 'Impressum with OPERATOR_ADDRESS');
   assert.ok(!a.includes('/impressum') && !b.includes('/impressum'), 'no Impressum without OPERATOR_ADDRESS');
 });
+
+test('each guide answers "how many days": two nights a stop, example stops a real stop apart, far and small countries said so', async () => {
+  for (const c of PLAN_COUNTRIES) assert.ok(planCountryPage(c.slug, { PUBLIC_URL: PUB }).includes(`<h2>How many days do you need in ${esc(c.name)}?</h2>`), c.name);
+  const pt = (await get('/plan/portugal')).text;
+  assert.match(pt, /Plan about two nights for each place you stay at/);
+  assert.match(pt, /A week covers three places, such as Lisbon, /);
+  const ptWeek = pt.match(/A week covers three places[^<]*/)[0];
+  assert.doesNotMatch(ptWeek, /Sintra|Cascais/, 'day trips from Lisbon are not given as stops of their own');
+  assert.doesNotMatch(pt, /lie up to about/, 'Portugal is not spread out enough to warn');
+  const ma = (await get('/plan/morocco')).text;
+  assert.match(ma, /The places below lie up to about [\d,]+ km apart, so on a trip of less than two weeks keep to one part of Morocco/);
+  const mt = (await get('/plan/malta')).text;
+  assert.match(mt, /all within about \d+ km of each other, so one or two bases are enough/);
+  assert.doesNotMatch(mt, /A week covers three places/);
+});
+
+test('"how many days": islands a flight away are never called day trips, and a far country\'s example stays in one part', async () => {
+  const bs = (await get('/plan/bahamas')).text;
+  assert.doesNotMatch(bs, /all within about/, 'the Bahamas islands need flights or ferries');
+  const ca = (await get('/plan/canada')).text;
+  assert.match(ca, /keep to one part of Canada, such as Toronto and the places near it/);
+  assert.doesNotMatch(ca.match(/A week covers three places[^<]*/)[0], /Vancouver/, 'not Toronto and Vancouver in one week');
+  assert.match((await get('/plan/united-states')).text, /keep to one part of the United States/);
+});
