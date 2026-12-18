@@ -28,9 +28,9 @@
         "privacyPolicyURL": "https://gotaplan.app/privacy",
         "termsOfServiceURL": "https://gotaplan.app/terms",
         "defaultPrompt": [
-          "I'm free for two weeks in March. Where is good then? Plan a new trip in Got a Plan.",
-          "Plan a trip in Got a Plan: Lisbon 3 nights, Porto 2 and the Douro Valley 2, for 2 adults in May.",
-          "Open my Got a Plan trip."
+          "Plan 3 relaxed days in Lisbon, day by day",
+          "I'm free two weeks in March. Where is warm then?",
+          "Build a 2-week Thailand island route with ferries"
         ],
         "brandColor": "#14392C",
         "brandColorDark": "#E3C677",

@@ -29,7 +29,8 @@ export function calendarLinks(token, env = process.env) {
   if (!base || !token) return null;
   const ics = `${base}/calendar/${token}.ics`;
   const webcal = ics.replace(/^https?:/, 'webcal:');
-  return { ics, webcal, google: `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}` };
+  // The same token opens the trip as a page to share or print (src/sharepage.mjs)
+  return { ics, webcal, google: `https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}`, page: `${base}/trip/${token}` };
 }
 
 // ---- iCalendar text
@@ -82,8 +83,14 @@ const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
 const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
 
+// A note that names a booking reference (as the planner and add_booked_flight write them)
+const REF = /\b(?:booking reference|confirmation|ref(?:erence)?|pnr)\b/i;
+
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
-export function tripEvents(trip, picks = {}) {
+// share: for the shared trip page (sharepage.mjs), which people other than the traveller read: booking references stay out.
+// They live in confirmation fields and in the free-text notes on booked legs and hotels ("Booking reference X",
+// "Confirmation X", or any other wording), so on the page a booked leg or hotel shows only "Booked", without its note.
+export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const rows = schedule(trip), list = [];
   const stays = trip.stays || {};
   const marks = trip.marks || {};
@@ -96,7 +103,7 @@ export function tripEvents(trip, picks = {}) {
     const here = (picks[s.place] || []).filter((p) => p.status !== 'skip');
     const desc = [
       `Stop ${s.i + 1} of ${rows.length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,
-      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note ? `. ${hotel.note}` : ''}${hotel.link ? `\n${hotel.link}` : ''}` : null,
+      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note))) ? `. ${hotel.note}` : ''}${hotel.link ? `\n${hotel.link}` : ''}` : null,
       here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why ? `: ${p.why}` : ''}`).join('\n')}` : null,
     ].filter(Boolean).join('\n\n');
     list.push({
@@ -126,7 +133,7 @@ export function tripEvents(trip, picks = {}) {
         uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,
         end: t ? at(a.date, [Math.min(23, t.dep[0] + 2), t.dep[1]]) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
         summary: `🎟️ ${a.name}`, location: placeLine(s),
-        description: [a.booked ? `Booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, a.note, a.link].filter(Boolean).join('\n'),
+        description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, a.note, a.link].filter(Boolean).join('\n'),
         url: a.link || null,
       });
     }
@@ -165,7 +172,7 @@ export function tripEvents(trip, picks = {}) {
     const desc = [
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
-      mark.booked ? `Booked${mark.note ? `: ${mark.note}` : ''}` : mark.note ? mark.note : l.mode === 'flight' || (chosen && !free) ? 'Not booked yet.' : null,
+      mark.booked ? `Booked${mark.note && !share ? `: ${mark.note}` : ''}` : mark.note && !(share && REF.test(mark.note)) ? mark.note : l.mode === 'flight' || (chosen && !free) ? 'Not booked yet.' : null,
       t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
       chosen?.link && !free ? chosen.link : null,
     ].filter(Boolean).join('\n');

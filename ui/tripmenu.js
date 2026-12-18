@@ -1,13 +1,13 @@
 // Looking after a trip: rename it and change its details, move it to other flights, or delete it; and a question
 // before anything that can't be undone. Each opens as a dialog over the planner. The trip menu sits in the trip's
 // header full screen; the start screen's trip rows have Rename and Delete.
-import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone } from 'lucide';
+import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone, Share2, ExternalLink } from 'lucide';
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { searchWith } from './sources.js';
 import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
-const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares' or 'calendar'
+const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares', 'calendar' or 'share'
 const M = { open: false };                      // the trip menu
 const close = () => { D.kind = null; render(); };
 const busy = (on) => { D.busy = on; render(); };
@@ -24,6 +24,7 @@ export function tripMenu(trip, more = []) {
       ...more.map((x) => item(x.icon, x.label, x.run)),
       item(Pencil, 'Rename and details…', () => openEdit(trip)),
       trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
+      trip.undated ? null : item(Share2, 'Share or print…', () => openShare(trip)),
       trip.ticket && !trip.ticket.own && trip.countryId ? item(Plane, 'Change flights…', () => openFares(trip)) : null,
       item(Trash2, 'Delete trip…', () => openDelete(trip))) : null);
 }
@@ -191,9 +192,10 @@ async function calendarCall(action) {
     const r = await call('calendar_link', { trip_id: D.trip.id, action });
     D.links = r.structuredContent?.links || null;
     D.off = action === 'stop';
+    if (action !== 'get') D.copied = false;      // the address copied before is the old one, which no longer opens
     if (action !== 'get') D.widget = null;      // a widget asked for holds the old address, which now stops working
-    if (!D.links && !D.off) D.err = 'This Got a Plan server has no public address yet, so it can\'t give a calendar link. Ask your assistant for the trip as an .ics file instead.';
-    if (action !== 'get') tell(`the traveller ${action === 'new' ? 'made a new calendar link (the old one stopped working)' : 'switched off the calendar link'} for "${D.trip.name}" (${D.trip.id}).`);
+    if (!D.links && !D.off) D.err = D.kind === 'share' ? 'This Got a Plan server has no public address yet, so it can\'t give a link to share.' : 'This Got a Plan server has no public address yet, so it can\'t give a calendar link. Ask your assistant for the trip as an .ics file instead.';
+    if (action !== 'get') tell(`the traveller ${action === 'new' ? 'made a new link for the trip\'s calendar and shared page (the old one stopped working)' : 'switched off the link for the trip\'s calendar and shared page'} for "${D.trip.name}" (${D.trip.id}).`);
   } catch (e) { D.err = e.message || String(e); }
   D.busy = false; render();
 }
@@ -224,6 +226,43 @@ function calendarDialog() {
   ], [
     L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('new') }, 'New link') : null,
     L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
+    h('span', { class: 'grow' }),
+    h('button', { class: 'primary', onclick: close }, 'Done'),
+  ].filter(Boolean));
+}
+
+// ---------------------------------------------------------------- the trip as a page to share or print
+// The same secret link as the calendar opens the trip as a read-only page (src/sharepage.mjs), with a print button for
+// paper or a PDF. One link, so turning it off or making a new one here does the calendar too, and the dialog says so.
+export async function openShare(trip) {
+  Object.assign(D, { kind: 'share', trip, busy: true, err: '', links: null, copied: false, off: false, widget: null });
+  render();
+  await calendarCall('get');
+}
+function shareDialog() {
+  const L = D.links, t = D.trip;
+  const open = async () => {
+    try { await app.openLink({ url: L.page }); tell(`the traveller opened the shared page of "${t.name}" (${t.id}).`); } catch (e) { D.err = e.message || String(e); render(); }
+  };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(L.page); D.copied = true; } catch { document.getElementById('share-url')?.select(); }
+    render();
+  };
+  return box('Share or print', [
+    h('p', { class: 'meta', text: `A page of "${t.name}" with the map, the stops, the ways between them and each day: send it to the people you travel with, or print it or save it as a PDF.` }),
+    L ? h('div', { class: 'cal-opts' },
+      h('button', { class: 'cal-opt', id: 'share-open', disabled: D.busy, onclick: open },
+        h('span', { class: 'kind-ic' }, icon(ExternalLink)),
+        h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: 'Open the page' }), h('span', { class: 'kind', text: 'Print or save as PDF from there' })))) : null,
+    L ? field('Link to share', h('div', { class: 'cal-url' },
+      h('input', { id: 'share-url', type: 'text', readonly: true, value: L.page, onfocus: (e) => e.target.select() }),
+      h('button', { class: 'ghost', onclick: copy }, icon(Copy), D.copied ? 'Copied' : 'Copy')), 'share-url') : null,
+    L ? h('p', { class: 'small', text: 'Anyone with this link can see the trip; it follows your changes. It is the same link as the trip\'s calendar, so turning it off or making a new one does both.' }) : null,
+    D.off ? h('p', { class: 'note', text: 'The link is off. The page and the trip\'s calendar no longer open.' }) : null,
+    !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making the link…' }) : null,
+  ], [
+    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('new') }, 'New link') : null,
+    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
     h('span', { class: 'grow' }),
     h('button', { class: 'primary', onclick: close }, 'Done'),
   ].filter(Boolean));
@@ -278,6 +317,7 @@ export function tripDialog() {
   if (D.kind === 'confirm') return confirmDialog();
   if (D.kind === 'fares') return faresDialog();
   if (D.kind === 'calendar') return calendarDialog();
+  if (D.kind === 'share') return shareDialog();
   if (D.kind === 'panel') return box(D.title, D.body(), D.actions());
   return null;
 }
