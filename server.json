@@ -3,7 +3,7 @@
   "name": "io.github.Nemphis7/got-a-plan",
   "title": "Got a Plan Trip Planner",
   "description": "AI trip planner inside your chat: where to go, flight deals, routes, days and local favourites.",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "websiteUrl": "https://gotaplan.app/add",
   "icons": [
     { "src": "https://gotaplan.app/icon.png", "mimeType": "image/png", "sizes": ["512x512"] },
