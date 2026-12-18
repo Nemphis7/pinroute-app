@@ -179,6 +179,15 @@ export function addToClaudeUrl(env = process.env) {
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent('Got a Plan Trip Planner')}&connectorUrl=${encodeURIComponent(`${publicUrl(env)}/mcp`)}`;
 }
 
+// Got a Plan's listing in Claude's connector directory, live since 18 Dec 2026. Only the hosted Got a Plan is listed,
+// so a server at any other address keeps the custom connector link above.
+export const DIRECTORY_URL = 'https://claude.ai/directory/got-a-plan';
+export function directoryUrl(env = process.env) {
+  try { return new URL(publicUrl(env)).hostname === 'gotaplan.app' ? DIRECTORY_URL : null; } catch { return null; }
+}
+// Where "Add to Claude" (/go/add) leads: the directory listing, else the custom connector link, else null
+export const addTarget = (env = process.env) => directoryUrl(env) || addToClaudeUrl(env);
+
 // Where "Start your first trip" leads: a new Claude chat with a first sentence already typed. It names no place, date
 // or airport, so it fits any traveller; Claude asks for those.
 export const START_PROMPT = 'Plan a new trip with Got a Plan. Ask me when I am free and where I would like to go.';
@@ -186,11 +195,12 @@ export const startChatUrl = () => `https://claude.ai/new?q=${encodeURIComponent(
 
 export function welcomePage(env = process.env) {
   const base = publicUrl(env);
-  const cta = addToClaudeUrl(env) ? `${base}/go/add` : `${base}/add`;   // /go/add counts the tap, then goes on to Claude
+  const target = addTarget(env);
+  const cta = target ? `${base}/go/add` : `${base}/add`;   // /go/add counts the tap, then goes on to Claude
   return page('Plan your trip inside your AI chat', `
 <p>Got a Plan is an AI trip planner. Tell your AI assistant where or when you want to travel, and a planner opens right in the conversation, with the map, your route, flights, hotels and days. Planning inside your chat, all in one place. It works in Claude today.</p>
-<div class="actions"><a class="cta" href="${esc(cta)}"${addToClaudeUrl(env) ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
-<p class="muted">${addToClaudeUrl(env) ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
+<div class="actions"><a class="cta" href="${esc(cta)}"${target ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
+<p class="muted">${directoryUrl(env) ? 'Opens Got a Plan in Claude\'s connector directory; choose Connect there.' : target ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
 <h2>What you get</h2>
 <ul>
@@ -209,12 +219,15 @@ export function addPage(env = process.env) {
   const base = publicUrl(env);
   const address = auth || !env.MCP_SECRET ? `${base}/mcp` : `${base}/mcp/<the secret you were given>`;
   const oneTap = addToClaudeUrl(env);
+  const listed = directoryUrl(env);
+  const buttons = `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="nofollow">Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a></div>`;
   return page('Add Got a Plan to Claude', `
 <p>Got a Plan is an AI trip planner that works inside Claude: tell Claude where or when you want to travel, and it opens a planner with the map, route, flights, hotels and days. It takes about a minute to add, and you need a Claude account.</p>
-${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="nofollow">Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a></div>
+${listed ? `${buttons}
+<p class="muted">Got a Plan is in Claude's connector directory. The button opens its listing, where you choose <b>Connect</b>; you can also search for <b>Got a Plan</b> in the directory inside Claude.</p>` : oneTap ? `${buttons}
 <p class="muted">One tap: Claude opens with the name and address filled in, and you confirm. If that window does not open, for example in a phone app, follow the three steps.</p>` : ''}
-<h2>${oneTap ? 'Or in three steps' : 'In three steps'}</h2>
-<ol>
+<h2>${listed ? 'Or add it by its address' : oneTap ? 'Or in three steps' : 'In three steps'}</h2>
+${listed ? '<p>This works too.</p>\n' : ''}<ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>. (On a Team or Enterprise plan, an owner adds it under Organization settings → Connectors first.)</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter this address: <span class="url">${esc(address)}</span></li>
 <li>${anonOf(env) ? 'Choose <b>Connect</b>. There is no sign-up: the window closes by itself.' : auth ? 'Sign in when Claude asks.' : 'Choose Connect.'} Then write what you have in mind, for example <i>I want to go on a trip to Japan in April</i>.</li>
@@ -229,7 +242,7 @@ ${oneTap ? `<div class="actions"><a class="cta" href="${esc(base)}/go/add" rel="
 </ul>
 <h2>Other assistants</h2>
 <p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
-<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute: three short steps${anonOf(env) ? ', free, no sign-up' : ''}.` });
+<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute${listed ? ' from Claude\'s connector directory' : ': three short steps'}${anonOf(env) ? ', free, no sign-up' : ''}.` });
 }
 
 // Plain pages that answer what people ask an assistant or a search engine. Each says only what the planner does today.
@@ -343,7 +356,7 @@ ${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><t
 <h2>Where Got a Plan fits</h2>
 <p>Got a Plan is an AI trip planner for the whole trip, from the idea to the days: where to go for the days you are free, flight deals side by side, must-see places on a real map, a route with the nights at each stop, the ferry, train or flight between stops, a hotel search per stop and the days. It never books; you book on the airline's or booking site.</p>
 <p>It works together with the search connectors above. If you have a flight search connector in Claude, such as Expedia or eDreams, Claude searches it for your dates and the fares show side by side in the planner. A hotel or tour found with another connector can be saved to its stop.</p>
-<p>Got a Plan is added to Claude by its address as a custom connector: <a href="${esc(base)}/add">how to add it</a>.</p>
+<p>${directoryUrl(env) ? 'Got a Plan is in Claude\'s connector directory' : 'Got a Plan is added to Claude by its address as a custom connector'}: <a href="${esc(base)}/add">how to add it</a>.</p>
 <h2>Which one do I need?</h2>
 <ul>
 <li><b>One search</b>, such as a flight for fixed dates or a hotel in one city: a search connector is enough.</li>
@@ -531,7 +544,7 @@ export function helpPage(env = process.env) {
 <h2>Looking after your trips</h2>
 <p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one your assistant finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. <b>Share or print</b> gives a link to a page of the trip, with its map and each day, to send to the people you travel with or to print or save as a PDF; it is the same link as the calendar, so turning it off stops both. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
 <h2>Add Got a Plan to Claude</h2>
-<ol>
+${directoryUrl(env) ? `<p>Got a Plan is in Claude's connector directory: open <a href="${esc(base)}/go/add" rel="nofollow">its listing</a> and choose <b>Connect</b>, or search for <b>Got a Plan</b> in the directory inside Claude. To add it by its address instead:</p>\n` : ''}<ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>.</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter <span class="url">${esc(address)}</span></li>
 <li>${anonOf(env) ? `Choose <b>Connect</b>. There is no sign-up: the window closes by itself and you can start planning. To keep what you plan, tap <b>Save to an account</b> in the planner (or <b>Save this route</b> on a trip). It opens Got a Plan's own sign-in page in your browser, where you enter your email and the six-digit code it gets; nothing is typed into the chat. The same email signs you in to your account in any assistant you connect. Plans not saved to an account are deleted after ${keepSpan(anonOf(env).keepDays)} unused.` : auth ? 'Sign in when Claude asks. Your trips are saved to your own Got a Plan account.' : 'This server has no sign-in yet: anyone with the address shares the same trips.'}</li>
