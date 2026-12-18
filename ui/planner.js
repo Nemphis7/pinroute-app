@@ -1456,7 +1456,7 @@ function askRides(l) {
 
 function faresBlock(l, st) {
   const open = (url) => app.openLink({ kind: 'flight', url });
-  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), l.kind === 'out' && !l.booked && !V.trip.ticket && !V.trip.undated ? { go: (to, saves, cur) => firstMove(l, to, saves, cur) } : null)].filter(Boolean);
+  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), canMoveFirst(l) ? { go: (to, saves, cur) => firstMove(l, to, saves, cur) } : null)].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,
       h('p', { class: 'note', text: `No offers from ${st.live ? 'the airlines Amadeus covers' : 'this source'} on this day. Check the days around it above, or Trip.com.` }));
@@ -1524,9 +1524,16 @@ function nightMove(l, to) {
 }
 // The flight out is cheaper on another day: the trip's details open with the first night moved by as many days, for the
 // traveller to check and save; once saved, the fares for the new day are looked up, so one can be chosen
+// Not offered when anything booked would be left on the old dates (a flight or a hotel), on a ticket or undated trip, or
+// while an overnight flight out is chosen: a move of one day would read to the server as the first day moving to where it lands
+function canMoveFirst(l) {
+  if (l.kind !== 'out' || V.trip.ticket || V.trip.undated) return false;
+  if (V.legs.some((x) => x.booked) || V.stops.some((x) => stayOf(x)?.chosen?.booked)) return false;
+  return !/\(\+\d\)/.test(l.chosen?.summary || '');
+}
 function firstMove(l, to, saves, cur) {
   const shift = days(l.date, to), n = Math.abs(shift);
-  const note = `Flying ${day(to)} costs ${money(saves, cur)} less. Saving moves the whole trip ${plural(n, 'day')} ${shift < 0 ? 'earlier' : 'later'}: every stop, the flight home and the dates of any hotel you chose.`;
+  const note = `Flying ${day(to)} costs ${money(saves, cur)} less. Saving moves the whole trip ${plural(n, 'day')} ${shift < 0 ? 'earlier' : 'later'}: every stop and the flight home. Hotels and flights you already chose keep their old dates until you choose them again.`;
   openEdit(V.trip, (r) => {
     showResult(r);
     const now = V.legs.find((x) => x.kind === 'out' && x.date === to);
