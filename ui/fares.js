@@ -121,7 +121,8 @@ export function quotes(st, openLink, openAviasales) {
 // ---------------------------------------------------------------- the days around
 // The cheapest price each day around the leg's date, as calendar days tinted by price; the leg's own day is raised
 // move(best date) → { nights, from, to, go } when the trip can fly that day by moving nights between the leg's two stops.
-// first: the flight out, whose day is the trip's first night, not the nights at the stops: { go } opens where that is changed
+// first: the flight out, whose day is the trip's first night, not the nights at the stops: { go(day, saves, currency) }
+// opens where that is changed, with the cheaper day filled in
 export function dateStrip(st, date, move = null, first = null) {
   const cal = (st.calendar || []).filter((c) => c.lowest != null || c.best != null);
   if (cal.length < 2) return null;
@@ -156,7 +157,7 @@ export function dateStrip(st, date, move = null, first = null) {
         h('button', { class: 'link', disabled: swap.busy, onclick: swap.go }, icon(ArrowLeftRight), `Move ${swap.nights === 1 ? 'a night' : `${swap.nights} nights`} from ${swap.from} to ${swap.to}`))
       : save > 0 && first
       ? h('p', { class: 'dnote first' }, icon(TrendingDown), h('span', { text: `Flying ${day(best.date)} costs ${money(save, best.currency)} less. The flight out is on the trip's first night.` }),
-        h('button', { class: 'link', onclick: first.go }, icon(CalendarDays), 'Change the first night'))
+        h('button', { class: 'link', onclick: () => first.go(best.date, save, best.currency) }, icon(CalendarDays), `Fly ${day(best.date)} instead…`))
       : save > 0
       ? h('p', { class: 'dnote' }, icon(TrendingDown), ` Flying ${day(best.date)} costs ${money(save, best.currency)} less. Change the nights at the stops to move the date.`)
       : h('p', { class: 'dnote good' }, icon(Sparkles), ` ${day(date)} is the cheapest day around it.`));

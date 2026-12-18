@@ -52,6 +52,7 @@ export const dateSpan = (a, b) => {
   return A.getUTCMonth() === B.getUTCMonth() && A.getUTCFullYear() === B.getUTCFullYear() ? `${A.getUTCDate()}–${DM.format(B)}` : `${DM.format(A)} – ${DM.format(B)}`;
 };
 export const days = (a, b) => Math.round((date(b) - date(a)) / 864e5);
+export const plusDays = (iso, n) => new Date(date(iso).getTime() + n * 864e5).toISOString().slice(0, 10);
 export const nightsTxt = (n) => `${n} night${n === 1 ? '' : 's'}`;
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // "2 adults and 2 children", or "3 travellers" with none
