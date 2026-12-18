@@ -1,0 +1,152 @@
+// The trip as a page to share or print (src/sharepage.mjs, /trip/<token>) and IndexNow (src/indexnow.mjs)
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
+import { PRINT_JS, PRINT_JS_HASH } from '../src/sharepage.mjs';
+import { INDEXNOW_KEY, KEY_PATH, due, indexNowOn, pingIndexNow } from '../src/indexnow.mjs';
+import { setMeta, getMeta } from '../src/store.mjs';
+import { createHash } from 'node:crypto';
+
+let chromium;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+
+let srv, client, tripId, browser, hostJs;
+const call = async (name, args = {}) => client.callTool({ name, arguments: args });
+const local = (url) => url.replace('https://pinroute.example', srv.base);
+
+before(async () => {
+  srv = await startServer((app) => {
+    if (!chromium) return;
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  }, { PUBLIC_URL: 'https://pinroute.example' });
+  client = await connect(srv.url);
+  tripId = (await call('create_trip', THAILAND_TRIP)).structuredContent.trip.id;
+  await call('save_activity', { trip_id: tripId, place: 'Koh Lanta', name: 'Four island snorkel', date: addDays(START, 9), time: '09:00', price: 90, currency: 'EUR', link: 'https://gyg.example/t?x=1&y=2', booked: true, confirmation: 'GYG-998877' });
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('the trip\'s link opens a page to share or print, without confirmation numbers, kept out of search engines', async () => {
+  const r = await call('calendar_link', { trip_id: tripId });
+  const { links } = r.structuredContent;
+  assert.equal(links.page, links.ics.replace('/calendar/', '/trip/').replace(/\.ics$/, ''));
+  assert.ok(r.content[0].text.includes(links.page), 'the assistant is given the page too');
+
+  const res = await fetch(local(links.page));
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('x-robots-tag'), /noindex/);
+  assert.ok(res.headers.get('content-security-policy').includes(`script-src '${PRINT_JS_HASH}'`), 'only the print button may run');
+  assert.equal(PRINT_JS_HASH, `sha256-${createHash('sha256').update(PRINT_JS).digest('base64')}`);
+  const html = await res.text();
+  assert.ok(html.includes(`<script>${PRINT_JS}</script>`), 'the script on the page is exactly the one the policy allows');
+  for (const place of ['Bangkok', 'Khao Sok', 'Koh Lanta', 'Ao Nang']) assert.ok(html.includes(place), place);
+  assert.match(html, /Print or save as PDF/);
+  assert.match(html, /<svg class="trip-map"/);
+  assert.match(html, /Four island snorkel/);
+  assert.match(html, /<span class="t">09:00<\/span>/);
+  assert.match(html, /<a href="https:\/\/gyg\.example\/t\?x=1&amp;y=2" rel="noopener nofollow">gyg\.example<\/a>/, 'a long address shows as its site');
+  assert.doesNotMatch(html, /GYG-998877/, 'a confirmation number stays off a page others read');
+  assert.match(html, /noindex/);
+  // The traveller's own calendar still has it
+  assert.match(await (await fetch(local(links.ics))).text(), /GYG-998877/);
+
+  const robots = await (await fetch(`${srv.base}/robots.txt`)).text();
+  assert.match(robots, /^Disallow: \/trip\/$/m);
+});
+
+test('booking references on legs and hotels stay off the page, and every saved text is escaped', async () => {
+  const id = (await call('create_trip', { ...THAILAND_TRIP, name: 'Trip <img src=x onerror=alert(1)>' })).structuredContent.trip.id;
+  await call('mark_leg', { trip_id: id, leg_key: KBV_BKK, booked: true, note: 'Confirmation PNR-LEG-777' });
+  await call('choose_stay', { trip_id: id, stay_key: `stay|Koh Lanta|${addDays(START, 9)}|${addDays(START, 12)}`, name: 'Beach <b>Hut</b>', price: 300, currency: 'EUR', booked: true, note: 'Booking reference HOTEL-4455' });
+  await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Kayak "><script>alert(2)</script>', date: addDays(START, 12), note: '"><svg/onload=alert(3)>', link: 'https://x.example/"><svg/onload=alert(4)>' });
+  const { links } = (await call('calendar_link', { trip_id: id })).structuredContent;
+  const html = await (await fetch(local(links.page))).text();
+  for (const ref of ['PNR-LEG-777', 'HOTEL-4455']) assert.ok(!html.includes(ref), ref);
+  assert.match(html, /Booked/);
+  assert.equal(html.match(/<script/g).length, 1, 'only the print button\'s script');
+  assert.doesNotMatch(html, /<img src=x|<svg\/onload|<b>Hut<\/b>/);
+  assert.match(html, /Trip &lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(html, /Beach &lt;b&gt;Hut&lt;\/b&gt;/);
+  // The traveller's own calendar keeps the references
+  const ics = await (await fetch(local(links.ics))).text();
+  assert.match(ics, /PNR-LEG-777/);
+  assert.match(ics.replace(/\r\n /g, ''), /HOTEL-4455/);
+});
+
+test('a new link or switching it off ends the old page too', async () => {
+  const { links } = (await call('calendar_link', { trip_id: tripId })).structuredContent;
+  const fresh = (await call('calendar_link', { trip_id: tripId, action: 'new' })).structuredContent.links;
+  assert.equal((await fetch(local(links.page))).status, 404);
+  assert.equal((await fetch(local(fresh.page))).status, 200);
+  await call('calendar_link', { trip_id: tripId, action: 'stop' });
+  assert.equal((await fetch(local(fresh.page))).status, 404);
+  assert.equal((await fetch(`${srv.base}/trip/not-a-token`)).status, 404);
+});
+
+test('the planner\'s Trip menu shares the page and opens it', { skip: !chromium && 'Playwright not installed' }, async () => {
+  hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [390, 420], full: [390, 844], tool: 'open_planner' }), [srv.url, { trip_id: tripId }]);
+  const f = page.frameLocator('#planner');
+  await f.locator('#app[data-screen]').waitFor();
+  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('#trip-menu').click();
+  await f.getByRole('menuitem', { name: 'Share or print…' }).click();
+  const dlg = f.getByRole('dialog', { name: 'Share or print' });
+  await dlg.locator('#share-open').waitFor();
+  const links = (await call('calendar_link', { trip_id: tripId })).structuredContent.links;
+  assert.equal(await dlg.locator('#share-url').inputValue(), links.page);
+  await dlg.locator('#share-open').click();
+  await page.waitForFunction((u) => window.__links.includes(u), links.page);
+  await dlg.getByRole('button', { name: 'Turn off' }).click();
+  await dlg.getByText('The link is off').waitFor();
+  assert.equal((await fetch(local(links.page))).status, 404);
+  await dlg.getByRole('button', { name: 'Turn on again' }).click();
+  await dlg.locator('#share-url').waitFor();
+  await dlg.getByRole('button', { name: 'Done' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  await page.close();
+});
+
+test('IndexNow: the key file is served, and pings go out only on the live site, for new pages or once a week', async () => {
+  assert.equal(await (await fetch(`${srv.base}${KEY_PATH}`)).text(), INDEXNOW_KEY);
+  assert.match(INDEXNOW_KEY, /^[0-9a-f]{32}$/);
+
+  const live = { PUBLIC_URL: 'https://gotaplan.app', RAILWAY_ENVIRONMENT_NAME: 'production' };
+  assert.equal(indexNowOn({}), false);
+  assert.equal(indexNowOn({ ...live, RAILWAY_ENVIRONMENT_NAME: 'staging' }), false);
+  assert.equal(indexNowOn({ ...live, INDEXNOW: 'off' }), false);
+  assert.equal(indexNowOn(live), true);
+
+  const now = Date.parse('2026-12-18T10:00:00Z');
+  assert.deepEqual(due(['a', 'b'], null, now), ['a', 'b']);
+  assert.equal(due(['a', 'b'], { at: '2026-12-17T10:00:00Z', urls: ['a', 'b'] }, now), null);
+  assert.deepEqual(due(['a', 'b', 'c'], { at: '2026-12-17T10:00:00Z', urls: ['a', 'b'] }, now), ['c']);
+  assert.deepEqual(due(['a', 'b'], { at: '2026-12-10T10:00:00Z', urls: ['a', 'b'] }, now), ['a', 'b']);
+
+  const sent = [];
+  const fetchFn = async (url, init) => { sent.push([url, JSON.parse(init.body)]); return { status: 202 }; };
+  setMeta('indexnow', 'null');
+  assert.equal(await pingIndexNow({}, { fetchFn }), null, 'off outside the live site');
+  const n = await pingIndexNow(live, { fetchFn, now });
+  assert.ok(n > 10);
+  const [url, body] = sent[0];
+  assert.equal(url, 'https://api.indexnow.org/indexnow');
+  assert.equal(body.host, 'gotaplan.app');
+  assert.equal(body.key, INDEXNOW_KEY);
+  assert.equal(body.keyLocation, `https://gotaplan.app${KEY_PATH}`);
+  assert.ok(body.urlList.includes('https://gotaplan.app/ai-trip-planner'));
+  assert.ok(!body.urlList.some((u) => u.includes('/trip/')));
+  assert.equal(await pingIndexNow(live, { fetchFn, now: now + 3600e3 }), null, 'the next deploy the same day sends nothing');
+  assert.equal(sent.length, 1);
+  // A refused ping is not remembered, so the next start tries again
+  setMeta('indexnow', 'null');
+  await assert.rejects(pingIndexNow(live, { fetchFn: async () => ({ status: 403 }), now }), /403/);
+  assert.equal(getMeta('indexnow'), 'null');
+});

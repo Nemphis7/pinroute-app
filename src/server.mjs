@@ -17,6 +17,8 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { mcpAuthRouter } from '@modelcontextprotocol/sdk/server/auth/router.js';
 import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken, needsSignIn, signInFirst, SCOPES } from './auth.mjs';
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
+import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
+import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
@@ -289,6 +291,18 @@ export function createApp(env = process.env) {
     res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `inline; filename="${name}.ics"`, 'Cache-Control': 'private, max-age=300', 'X-Robots-Tag': 'noindex' }).send(tripCalendar(trip, picks));
   });
 
+  // The same trip as a page anyone with the link can read, share or print (src/sharepage.mjs). Same secret token as the
+  // calendar: a new link or switching it off in the planner does both. Never indexed; its only script is the print button.
+  app.get('/trip/:token', (req, res) => {
+    const found = TOKEN.test(req.params.token) ? tripByCalendar(req.params.token) : null;
+    res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, max-age=60' });
+    if (!found) return res.status(404).type('text').send('No trip at this address. The link may have been renewed or switched off in Got a Plan.');
+    const { owner, trip } = found;
+    const picks = Object.fromEntries(schedule(trip).map((s) => [s.place, getPicks(owner, s.place)]));
+    res.set('Content-Security-Policy', `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src '${PRINT_JS_HASH}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`);
+    res.type('html').send(tripPage(trip, picks, env));
+  });
+
   // Public pages for people and for the directory listing
   // ChatGPT checks who owns the server by fetching this token (OPENAI_APPS_CHALLENGE, from its submission page)
   if (env.OPENAI_APPS_CHALLENGE) app.get('/.well-known/openai-apps-challenge', (req, res) => res.type('text').send(env.OPENAI_APPS_CHALLENGE.trim()));
@@ -314,6 +328,8 @@ export function createApp(env = process.env) {
     const html = planCountryPage(req.params.country, env);
     return html ? res.type('html').send(html) : next();
   });
+  // IndexNow's key file: the search engines read it to check that the pings about our pages come from us (src/indexnow.mjs)
+  app.get(KEY_PATH, (req, res) => res.type('text').send(INDEXNOW_KEY));
   app.get('/robots.txt', (req, res) => res.type('text').send(robotsTxt(env)));
   app.get('/sitemap.xml', (req, res) => res.type('application/xml').send(sitemapXml(env)));
   // The private page of anonymous counts: only with STATS_TOKEN set, at /stats/<token>
@@ -448,7 +464,12 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   scheduleBackups();
   // A stray rejection in one request is logged instead of ending the process for everyone
   process.on('unhandledRejection', (e) => console.error('Unhandled rejection:', e instanceof Error ? e.stack || e.message : String(e)));
-  start().then(({ server, shown, auth }) => { onShutdown(server); return { shown, auth }; })
+  start().then(({ server, shown, auth }) => {
+    onShutdown(server);
+    // Once per start, a few seconds in: tells search engines about the site's pages when they changed (src/indexnow.mjs)
+    setTimeout(() => pingIndexNow().then((n) => n && console.log(`IndexNow: told search engines about ${n} page(s)`)).catch((e) => console.warn('IndexNow:', e.message)), 10000).unref();
+    return { shown, auth };
+  })
     .then(({ shown, auth }) => console.log(`Got a Plan MCP server ${VERSION} on ${shown} (flights: ${flightProvider().name}; recent prices: ${recentOn(process.env) ? 'on' : 'off'}; partner links: ${process.env.TRAVELPAYOUTS_MARKER ? 'on' : 'off'}; sign-in: ${auth ? 'on' : 'off'})`))
     .catch((e) => { console.error(e.message); process.exit(1); });
 }

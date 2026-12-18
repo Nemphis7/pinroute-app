@@ -62,7 +62,7 @@ const TOOLS = [
   ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes / replaces'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
-  ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes; can be renewed or switched off', 'Writes / replaces'],
+  ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes, plus the same trip as a page to share or print; can be renewed or switched off', 'Writes / replaces'],
   ['delete_my_data', 'Deletes everything you saved in Got a Plan', 'Deletes'],
 ];
 
@@ -95,11 +95,11 @@ a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4
 
 // path: the page's own address on the site. With it the page says which address is the real one (canonical) and gives
 // a title, text and picture for the preview shown when someone shares the link.
-function page(title, body, env, { description, path, tab = title } = {}) {
+export function page(title, body, env, { description, path, tab = title, head = '' } = {}) {
   const base = publicUrl(env);
   const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(tab)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style></head><body><main>
+<title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style>${head}</head><body><main>
 <header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand"><a href="${esc(base)}/">got <b>a</b> plan</a></div><h1>${esc(title)}</h1></div></header>
 ${body}
 <footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
@@ -510,7 +510,7 @@ export function planCountryPage(slug, env = process.env) {
 
 // What search engines and AI crawlers may read, and the list of pages worth reading
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /trip/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {
@@ -529,7 +529,7 @@ export function helpPage(env = process.env) {
 <p>For a fare you like, <b>Same dates, other airports</b> compares the same dates from each of your departure airports to each of the country's main airports, with the cheapest route marked.</p>
 <p>A deal is rated against a rough fare for the distance, about €120 plus 7 cents a km per person for a return economy ticket. It points out unusual prices; it is not a forecast.</p>
 <h2>Looking after your trips</h2>
-<p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one your assistant finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
+<p>Each trip has a <b>Trip</b> menu: <b>Rename and details</b> (name, first night, travellers, home airport), <b>Change flights</b> to move the trip to another fare you saved, or one your assistant finds, with the dates and nights following the new flights, and <b>Delete trip</b>. <b>Add to calendar</b> puts the trip in Apple Calendar, Google Calendar (and so on Android) or any other calendar app: each stop with its dates and hotel, each flight, ferry and drive, and the tours you planned for a day. The calendar follows later changes to the trip by itself. <b>Share or print</b> gives a link to a page of the trip, with its map and each day, to send to the people you travel with or to print or save as a PDF; it is the same link as the calendar, so turning it off stops both. The start screen lists your trips with Rename and Delete next to each, and <b>Start over</b> clears a new trip you no longer want.</p>
 <h2>Add Got a Plan to Claude</h2>
 <ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>.</li>
@@ -577,7 +577,7 @@ export function privacyPage(env = process.env) {
 <li><b>Your trips:</b> their names, dates, places and nights, the number of travellers, your home airport, the flights you chose (a one-line summary, price, booking link and where it was found), which legs you marked as booked, any short note you added to a leg, and the wishes and area you planned it from.</li>
 <li><b>Your new-trip draft:</b> the days you are free, the trip length, the number of travellers, a budget if you gave one, your departure airports, the regions, interests and countries you chose, what you wrote you have in mind and the part of a country you chose, and the return fares saved for them (airports, dates, price, airline, booking link and where it was found).</li>
 <li><b>Local picks</b> saved for places: name, type, a short note, area and source link, and for a tour you kept, its booking link and price.</li>
-<li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar; make a new link or switch it off in the planner's <b>Add to calendar</b>, or by asking your AI assistant, and the old address stops working.</li>
+<li><b>A calendar link</b> for a trip you added to your calendar: a long random address. Calendar apps can't sign in, so anyone with that address can see the trip's calendar. The same link also opens the trip as a web page to share or print (<b>Share or print</b> in the planner's Trip menu): its stops, dates, ways between them, hotels, saved activities and prices, without booking references, and kept out of search engines. Make a new link or switch it off in either window, or by asking your AI assistant, and the old address stops working for both.</li>
 <li><b>A count of your flight and activity searches and of the photo look-ups for your planner per day</b>, kept for seven days, to apply the daily limit.</li>
 <li><b>Anonymous weekly totals</b> of how often each step of the planner is used: connections, trips started, fares looked at, routes chosen, the planner being shown, which way forward was chosen on Flights, and hotel, tour, flight, ferry or train, and eSIM links opened. A total is a week and a number, kept for everyone together, with no account id, no place, no travel date and no link, so it can't be tied to a person. It is kept in Got a Plan's own database, shown to no one outside Got a Plan and shared with no one. Taps on “Add to Claude” and “Start your first trip” on these pages are counted the same way. To stop floods, the address a tap comes from is held briefly in the server's memory and never stored. To count each connection only once, the connection remembers which of these steps it was already counted for, and nothing else.</li>
 </ul>
@@ -628,7 +628,7 @@ export function termsPage(env = process.env) {
 <h2>Your account and use</h2>
 <ul>
 <li>Use Got a Plan for planning your own trips and those of the people you travel with. Do not misuse it: no automated scraping, attempts to get around the daily search limits, to reach other people's data, or to disrupt the service.</li>
-<li>You are responsible for what you save, and for keeping your calendar links private: anyone with a trip's calendar address can see that trip.</li>
+<li>You are responsible for what you save, and for keeping your calendar and share links private: anyone with a trip's calendar address or shared page can see that trip.</li>
 <li>How your data is handled is set out in the <a href="${esc(publicUrl(env))}/privacy">privacy policy</a>. You can delete everything at any time by asking your AI assistant to <i>delete my Got a Plan data</i>.</li>
 </ul>
 <h2>Availability</h2>

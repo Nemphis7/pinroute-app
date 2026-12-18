@@ -2168,7 +2168,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       `Apple Calendar (iPhone, iPad, Mac): ${links.webcal}`,
       `Google Calendar, which also shows it on Android: ${links.google}`,
       `The calendar file itself, for any other app: ${links.ics}`,
-      'Subscribed this way, the calendar follows changes to the trip (calendar apps check every few hours). Anyone with the link can see the trip; a new link stops the old one.',
+      `The same trip as a page to share with the people travelling along, or to print or save as a PDF: ${links.page}`,
+      'Subscribed this way, the calendar follows changes to the trip (calendar apps check every few hours). Anyone with either link can see the trip; a new link stops the old ones.',
       n ? '' : 'The trip has no events yet.'].filter(Boolean).join('\n');
   };
   server.registerTool('calendar_link', {
