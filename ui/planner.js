@@ -1511,6 +1511,7 @@ const setNights = (x, n) => save('set_nights', { trip_id: V.trip.id, stop: x.ind
 // flights out and home (their day is the trip's), while the leg is booked (the server refuses that too), or while a
 // hotel at either stop is marked booked.
 function nightMove(l, to) {
+  if (l.kind === 'home') return lastNight(l, to);
   const a = l.after >= 0 ? V.stops[l.after] : null, b = a ? V.stops[l.after + 1] : null, shift = days(l.date, to);
   if (!a || !b || !shift || l.booked || a.nights + shift < 1 || b.nights - shift < 1) return null;
   if (stayOf(a)?.chosen?.booked || stayOf(b)?.chosen?.booked) return null;      // a booked hotel at either stop would be left on the old dates
@@ -1539,6 +1540,19 @@ function firstMove(l, to, saves, cur) {
     const now = V.legs.find((x) => x.kind === 'out' && x.date === to);
     if (now && V.flights.own !== false) findFlights(now);
   }, { start: plusDays(V.trip.start, shift), note });
+}
+// The flight home a day or two away: the last stop with nights stays that much longer or shorter, and nothing earlier moves.
+// Not when the flight home or that stop's hotel is booked, or on a ticket or undated trip.
+function lastNight(l, to) {
+  const shift = days(l.date, to), x = V.stops.slice(0, l.after + 1).findLast((y) => y.nights > 0);
+  if (!x || !shift || l.booked || V.trip.ticket || V.trip.undated || x.nights + shift < 1 || stayOf(x)?.chosen?.booked) return null;
+  const n = Math.abs(shift);
+  return { busy: ui.busy, label: shift > 0 ? `Stay ${nightsTxt(n)} longer in ${x.place}` : `Leave ${x.place} ${n === 1 ? 'a day' : `${n} days`} earlier`, go: async () => {
+    const r = await save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: x.nights + shift },
+      `the traveller ${shift > 0 ? 'added' : 'took away'} ${nightsTxt(n)} at ${x.place}, so the flight home ${l.fromName} → ${l.toName} is on ${longDay(to)}, where it was cheaper; every earlier date stayed.`);
+    const now = r && V.legs.find((y) => y.kind === 'home' && y.date === to);
+    if (now && V.flights.own !== false) findFlights(now);      // the fares for the new day, so one can be chosen
+  } };
 }
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);

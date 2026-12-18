@@ -114,3 +114,31 @@ test('a booked toast stays with its trip: gone once the traveller goes Home', { 
   assert.equal(await f.locator('.toast').count(), 0, 'no toast with a Next for a trip that is not on screen');
   await p.close();
 });
+
+// 18 Dec: the flight home cheaper on a nearby day: one tap stays longer at (or leaves earlier from) the last stop
+test('the flight home, cheaper on another day: one tap changes the nights at the last stop, nothing earlier moves', { skip }, async () => {
+  let trip = null, leg = null, cheap = null;
+  for (let i = 0; i < 30 && !leg; i++) {
+    trip = await call('create_trip', { ...TRIP, name: `Home ${i}`, start: addDays(START, i) });
+    const home = trip.legs.find((l) => l.kind === 'home');
+    const cal = (await call('search_flights', { origin: home.from, destination: home.to, date: home.date, adults: 2, flex_days: 2 })).calendar.filter((c) => c.lowest != null || c.best != null);
+    const val = (c) => c.lowest ?? c.best, here = cal.find((c) => c.date === home.date);
+    // the strip offers the cheapest day saving 5% or more
+    const low = here && cal.filter((c) => c.date !== home.date && val(here) - val(c) >= val(here) * 0.05).sort((a, b) => val(a) - val(b))[0];
+    if (low) { leg = home; cheap = low.date; }
+  }
+  assert.ok(leg, 'a trip whose flight home is cheaper a day or two away');
+  const shift = Math.round((Date.parse(cheap) - Date.parse(leg.date)) / 864e5);
+  const [p, f] = await open(trip.trip.id);
+  await f.locator(`.row[data-leg="${leg.key}"]`).click();
+  await f.getByRole('button', { name: 'Find flights' }).click();
+  await f.locator('.dnote').waitFor();
+  const label = shift > 0 ? `Stay ${shift === 1 ? '1 night' : `${shift} nights`} longer in Koh Phangan` : `Leave Koh Phangan ${shift === -1 ? 'a day' : `${-shift} days`} earlier`;
+  await f.getByRole('button', { name: label }).click();
+  await f.locator(`.row[data-leg="home|${leg.from}|${leg.to}|${cheap}"].sel`).waitFor();
+  await f.locator('.dnote').waitFor();
+  const now = await call('open_planner', { trip_id: trip.trip.id });
+  assert.equal(now.trip.start, trip.trip.start, 'the first night stays');
+  assert.deepEqual(now.stops.map((x) => x.nights), [2, 3, 3 + shift], 'only the last stop changes');
+  await p.close();
+});
