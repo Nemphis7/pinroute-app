@@ -140,3 +140,12 @@ test('each guide answers "how many days": two nights a stop, example stops a rea
   assert.match(mt, /all within about \d+ km of each other, so one or two bases are enough/);
   assert.doesNotMatch(mt, /A week covers three places/);
 });
+
+test('"how many days": islands a flight away are never called day trips, and a far country\'s example stays in one part', async () => {
+  const bs = (await get('/plan/bahamas')).text;
+  assert.doesNotMatch(bs, /all within about/, 'the Bahamas islands need flights or ferries');
+  const ca = (await get('/plan/canada')).text;
+  assert.match(ca, /keep to one part of Canada, such as Toronto and the places near it/);
+  assert.doesNotMatch(ca.match(/A week covers three places[^<]*/)[0], /Vancouver/, 'not Toronto and Vancouver in one week');
+  assert.match((await get('/plan/united-states')).text, /keep to one part of the United States/);
+});
