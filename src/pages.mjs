@@ -182,6 +182,8 @@ export function addToClaudeUrl(env = process.env) {
 // Got a Plan's listing in Claude's connector directory, live since 18 Dec 2026. Only the hosted Got a Plan is listed,
 // so a server at any other address keeps the custom connector link above.
 export const DIRECTORY_URL = 'https://claude.ai/directory/got-a-plan';
+// How to connect Got a Plan in OpenJarvis (the settings file, the skill), kept with the skill it installs
+export const OPENJARVIS_GUIDE = 'https://github.com/Nemphis7/pinroute-app/tree/main/listing/openjarvis';
 export function directoryUrl(env = process.env) {
   try { return new URL(publicUrl(env)).hostname === 'gotaplan.app' ? DIRECTORY_URL : null; } catch { return null; }
 }
@@ -556,6 +558,8 @@ ${directoryUrl(env) ? `<p>Got a Plan is in Claude's connector directory: open <a
 <p>Until Got a Plan is listed there: open <b>Plugins</b>, choose <b>Add</b>, then <b>Add custom MCP server</b>, and enter the address <span class="url">${esc(address)}</span></p>
 <h2>In Grok</h2>
 <p>Open <b>Connect apps</b>, choose <b>Add a custom connector</b>, give it the name <b>Got a Plan</b> and enter the address <span class="url">${esc(address)}</span></p>
+<h2>In OpenJarvis</h2>
+<p>OpenJarvis is an open-source AI assistant that runs on your own computer. It connects to Got a Plan through mcp-remote, a small free bridge that handles the sign-in. The <a href="${OPENJARVIS_GUIDE}">set-up guide</a> has the settings file and the Got a Plan skill to add. OpenJarvis shows no planner screen: your assistant plans with you in text, and the trip's share link opens the whole trip in your browser.</p>
 <h2>Other assistants</h2>
 <p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that support MCP connectors with apps may work too.</p>
 <h2>Try these</h2>

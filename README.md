@@ -258,6 +258,10 @@ The hosted Got a Plan has been listed since 18 December 2026. On gotaplan.app, "
 - a reviewer test account with a filled-in trip;
 - reading the privacy policy through for your situation; it's a plain-language starting point, not legal advice.
 
+## OpenJarvis
+
+[OpenJarvis](https://github.com/open-jarvis/OpenJarvis) has no catalogue to submit to and its MCP client takes only a fixed key, no OAuth sign-in. `listing/openjarvis/README.md` connects Got a Plan through mcp-remote (pinned, it handles the sign-in) with the 15 tools that make sense without a planner screen, and `listing/openjarvis/got-a-plan/SKILL.md` is the skill travellers download into OpenJarvis. `/help` links the guide.
+
 ## Layout
 
 ```
@@ -275,7 +279,8 @@ src/map.mjs           a trip's coastline map and the map around a point for pick
 ui/                   the planner: planner.js (screens, trip), home.js, newtrip.js, nav.js, airmap.js, world.js, core.js, dom.js,
                       planner.css, planner.html → dist/planner.html (npm run build)
 scripts/              build-ui, check-amadeus, screenshots
-listing/              directory listing: draft answers, screenshots, icon
+listing/              directory listing: draft answers, screenshots, icon; chatgpt/ (the plugin package), openjarvis/ (set-up guide
+                      and the agentskills.io skill for OpenJarvis, connected through mcp-remote)
 test/                 tools, new trips, sign-in, store, pages, hosting, Amadeus, both planner flows; test/host is the stand-in host
 ```
 
