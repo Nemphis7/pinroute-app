@@ -44,7 +44,7 @@ const LIVE_TTL = 20 * 60_000, RECENT_TTL = 3 * 3600_000;   // live fares move; A
 export const _clearFareCache = () => { liveCache.clear(); recentCache.clear(); };
 const keyOf = (secret) => createHash('sha256').update(String(secret || '')).digest('hex').slice(0, 12);   // which account, never the key
 
-export const VERSION = '0.8.1';
+export const VERSION = '0.8.2';
 export const PLANNER_URI = 'ui://pinroute/planner';
 // Photo lookups of everyone together are counted under this name, which is nobody's
 const PHOTOS_ALL = 'all:photos';
