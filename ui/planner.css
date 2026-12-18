@@ -1033,7 +1033,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stage .clouds ellipse { fill: rgb(10 30 40 / 0.035); }
 /* ---- add a trip to the traveller's own calendar */
 .trip-menu { gap: var(--s-2); }
-.dlg-body:has(.cal-opts) { align-content: start; }
+.dlg-body:has(.cal-opts), .dlg-body:has(#ed-note) { align-content: start; }
 .cal-opts { display: grid; gap: var(--s-2); }
 button.cal-opt { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 56px; padding: var(--s-2) var(--s-3); text-align: left; border: 1px solid var(--line); border-radius: var(--r-2); background: var(--paper); }
 button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--paper)); }

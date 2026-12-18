@@ -40,13 +40,13 @@ async function open(tripId) {
 
 test('the flight out, cheaper on another day: the note points to the trip\'s first night, not the nights at the stops', { skip }, async () => {
   // Demo fares differ by day: find a start where another day near the flight out is cheaper
-  let trip = null, leg = null;
+  let trip = null, leg = null, cheap = null;
   for (let i = 0; i < 30 && !leg; i++) {
     trip = await call('create_trip', { ...TRIP, name: `Out ${i}`, start: addDays(START, i) });
     const out = trip.legs.find((l) => l.kind === 'out');
     const cal = (await call('search_flights', { origin: out.from, destination: out.to, date: out.date, adults: 2, flex_days: 2 })).calendar.filter((c) => c.lowest != null || c.best != null);
     const val = (c) => c.lowest ?? c.best, low = cal.reduce((a, b) => (val(b) < val(a) ? b : a)), here = cal.find((c) => c.date === out.date);
-    if (here && low.date !== out.date && val(low) < val(here)) leg = out;
+    if (here && low.date !== out.date && val(low) < val(here)) { leg = out; cheap = low.date; }
   }
   assert.ok(leg, 'a start with a cheaper day nearby');
   const [p, f] = await open(trip.trip.id);
@@ -56,17 +56,48 @@ test('the flight out, cheaper on another day: the note points to the trip\'s fir
   const note = await f.locator('.dnote').textContent();
   assert.doesNotMatch(note, /nights at the stops/, 'the nights at the stops never move the flight out');
   assert.match(note, /The flight out is on the trip's first night/);
-  await f.getByRole('button', { name: 'Change the first night' }).click();
+  // One tap opens the trip's details with the first night moved to the cheaper day, and says what saving does
+  await f.getByRole('button', { name: /^Fly .* instead/ }).click();
   await f.locator('#ed-start').waitFor();
-  assert.equal(await f.locator('#ed-start').inputValue(), trip.trip.start);
+  const shift = Math.round((Date.parse(cheap) - Date.parse(leg.date)) / 864e5);
+  assert.equal(await f.locator('#ed-start').inputValue(), addDays(trip.trip.start, shift), 'the first night moves by as many days as the flight out');
+  assert.match(await f.locator('#ed-note').textContent(), new RegExp(`moves the whole trip ${Math.abs(shift)} days? ${shift < 0 ? 'earlier' : 'later'}`));
+  assert.equal(await f.locator(':focus').textContent(), 'Save', 'Save has the focus, so a phone keyboard does not cover the note');
+  // Nothing is saved until Save: Cancel leaves the trip as it was
+  await f.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal((await call('list_trips', {})).trips.find((t) => t.id === trip.trip.id).start, trip.trip.start);
+  // Saved, the trip starts on the cheaper day and the fares for that day are looked up for the flight out
+  await f.getByRole('button', { name: /^Fly .* instead/ }).click();
+  await f.getByRole('button', { name: 'Save' }).click();
+  await f.locator(`.row[data-leg="out|${leg.from}|${leg.to}|${cheap}"].sel`).waitFor();
+  await f.locator('.dnote').waitFor();
+  assert.match(await f.locator('.dnote').textContent(), /is the cheapest day around it|costs .* less/);
   await p.close();
+  await call('update_trip', { trip_id: trip.trip.id, start: trip.trip.start });   // back to the day the booked checks below expect
+  // The plain Rename and details still starts in the name field
+  const [p1, f1] = await open(trip.trip.id);
+  await f1.getByRole('button', { name: 'Trip', exact: true }).click();
+  await f1.getByRole('menuitem', { name: 'Rename and details…' }).click();
+  await f1.locator('#ed-name:focus').waitFor();
+  assert.equal(await f1.locator('#ed-note').count(), 0);
+  await p1.close();
+  // a booked hotel would stay on the old dates: no offer to move the trip under it
+  const stay = (await call('open_planner', { trip_id: trip.trip.id })).stays[0];
+  await call('choose_stay', { trip_id: trip.trip.id, stay_key: stay.key, name: 'Riverside Inn', booked: true });
+  const [p3, f3] = await open(trip.trip.id);
+  await f3.locator(`.row[data-leg="${leg.key}"]`).click();
+  await f3.getByRole('button', { name: 'Find flights' }).click();
+  await f3.locator('.dnote').waitFor();
+  assert.equal(await f3.getByRole('button', { name: /^Fly .* instead/ }).count(), 0, 'a booked hotel is not left behind');
+  await p3.close();
+  await call('choose_stay', { trip_id: trip.trip.id, stay_key: stay.key, name: 'Riverside Inn', booked: false });
   // booked, the flight out stays where it is: no offer to move the first night under it
   await call('mark_leg', { trip_id: trip.trip.id, leg_key: leg.key, booked: true });
   const [p2, f2] = await open(trip.trip.id);
   await f2.locator(`.row[data-leg="${leg.key}"]`).click();
   await f2.getByRole('button', { name: 'Find flights' }).click();
   await f2.locator('.dnote').waitFor();
-  assert.equal(await f2.getByRole('button', { name: 'Change the first night' }).count(), 0, 'a booked flight out is not moved');
+  assert.equal(await f2.getByRole('button', { name: /^Fly .* instead/ }).count(), 0, 'a booked flight out is not moved');
   await p2.close();
 });
 

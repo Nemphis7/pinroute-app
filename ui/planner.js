@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, longDay, span, days, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
+import { h, s, icon, day, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -151,7 +151,7 @@ function render() {
     if (reduced()) shown.remove();
     else { shown.classList.replace('opening', 'closing') || shown.classList.add('closing'); shown.inert = true; setTimeout(() => shown.remove(), 160); }
   }
-  if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
+  if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
   const f = focus && document.getElementById(focus);
   if (f && f !== document.activeElement) { f.focus(); try { if (caret != null) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
 }
@@ -1456,7 +1456,7 @@ function askRides(l) {
 
 function faresBlock(l, st) {
   const open = (url) => app.openLink({ kind: 'flight', url });
-  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), l.kind === 'out' && !l.booked && !V.trip.ticket && !V.trip.undated ? { go: () => openEdit(V.trip) } : null)].filter(Boolean);
+  const top = [quotes(st, open, open), dateStrip(st, l.date, (to) => nightMove(l, to), canMoveFirst(l) ? { go: (to, saves, cur) => firstMove(l, to, saves, cur) } : null)].filter(Boolean);
   if (!st.fares.length) {
     return h('div', { class: 'block fresults' }, ...top,
       h('p', { class: 'note', text: `No offers from ${st.live ? 'the airlines Amadeus covers' : 'this source'} on this day. Check the days around it above, or Trip.com.` }));
@@ -1521,6 +1521,24 @@ function nightMove(l, to) {
     const now = r && V.legs.find((x) => x.after === l.after && x.mode === 'flight' && x.date === to);
     if (now && V.flights.own !== false) findFlights(now);      // the fares for the new day, so one can be chosen
   } };
+}
+// The flight out is cheaper on another day: the trip's details open with the first night moved by as many days, for the
+// traveller to check and save; once saved, the fares for the new day are looked up, so one can be chosen
+// Not offered when anything booked would be left on the old dates (a flight or a hotel), on a ticket or undated trip, or
+// while an overnight flight out is chosen: a move of one day would read to the server as the first day moving to where it lands
+function canMoveFirst(l) {
+  if (l.kind !== 'out' || V.trip.ticket || V.trip.undated) return false;
+  if (V.legs.some((x) => x.booked) || V.stops.some((x) => stayOf(x)?.chosen?.booked)) return false;
+  return !/\(\+\d\)/.test(l.chosen?.summary || '');
+}
+function firstMove(l, to, saves, cur) {
+  const shift = days(l.date, to), n = Math.abs(shift);
+  const note = `Flying ${day(to)} costs ${money(saves, cur)} less. Saving moves the whole trip ${plural(n, 'day')} ${shift < 0 ? 'earlier' : 'later'}: every stop and the flight home. Hotels and flights you already chose keep their old dates until you choose them again.`;
+  openEdit(V.trip, (r) => {
+    showResult(r);
+    const now = V.legs.find((x) => x.kind === 'out' && x.date === to);
+    if (now && V.flights.own !== false) findFlights(now);
+  }, { start: plusDays(V.trip.start, shift), note });
 }
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
