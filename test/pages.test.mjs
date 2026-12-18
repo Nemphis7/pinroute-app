@@ -186,6 +186,9 @@ test('on gotaplan.app, Add to Claude opens the directory listing and adding by a
   assert.equal(addTarget(other), addToClaudeUrl(other));
   assert.doesNotMatch(addPage(other) + helpPage(other) + welcomePage(other), /connector directory/);
   assert.doesNotMatch(connectorsPage(other), /Got a Plan is in Claude's connector directory/);
+  // Only the exact host counts as the listed one
+  const { directoryUrl } = await import('../src/pages.mjs');
+  for (const u of ['not a url', 'gotaplan.app', 'https://gotaplan.app.evil.example', 'https://www.gotaplan.app', 'https://evil.example/gotaplan.app']) assert.equal(directoryUrl({ PUBLIC_URL: u }), null, u);
   // and /go/add sends the tap on to the listing
   const s = await startServer(null, { MCP_SECRET: '', PUBLIC_URL: 'https://gotaplan.app' });
   try {
@@ -193,6 +196,12 @@ test('on gotaplan.app, Add to Claude opens the directory listing and adding by a
     assert.equal(go.status, 302);
     assert.equal(go.headers.get('location'), DIRECTORY_URL);
   } finally { s.server.close(); }
+});
+
+test('with MCP_SECRET and no sign-in, /go/add falls back to the add page', async () => {
+  const go = await fetch(`${srv.base}/go/add`, { redirect: 'manual' });
+  assert.equal(go.status, 302);
+  assert.match(go.headers.get('location'), /\/add$/);
 });
 
 test('with MCP_SECRET and no sign-in the welcome page has no claude.ai link', async () => {

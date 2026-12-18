@@ -227,7 +227,7 @@ ${listed ? `${buttons}
 <p class="muted">Got a Plan is in Claude's connector directory. The button opens its listing, where you choose <b>Connect</b>; you can also search for <b>Got a Plan</b> in the directory inside Claude.</p>` : oneTap ? `${buttons}
 <p class="muted">One tap: Claude opens with the name and address filled in, and you confirm. If that window does not open, for example in a phone app, follow the three steps.</p>` : ''}
 <h2>${listed ? 'Or add it by its address' : oneTap ? 'Or in three steps' : 'In three steps'}</h2>
-${listed ? '<p>This works too, for example where the directory is not available on your plan.</p>\n' : ''}<ol>
+${listed ? '<p>This works too.</p>\n' : ''}<ol>
 <li>In Claude, open <b>Customize → Connectors</b>, choose <b>+ Add</b> and then <b>Add custom connector</b>. (On a Team or Enterprise plan, an owner adds it under Organization settings → Connectors first.)</li>
 <li>Name it <b>Got a Plan Trip Planner</b> and enter this address: <span class="url">${esc(address)}</span></li>
 <li>${anonOf(env) ? 'Choose <b>Connect</b>. There is no sign-up: the window closes by itself.' : auth ? 'Sign in when Claude asks.' : 'Choose Connect.'} Then write what you have in mind, for example <i>I want to go on a trip to Japan in April</i>.</li>

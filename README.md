@@ -249,7 +249,7 @@ Copies older than the retention are deleted from the bucket whenever the app run
 
 ## Listing in Claude's directory
 
-The hosted Got a Plan is listed since 18 December 2026. On gotaplan.app, "Add to Claude" (`/go/add`) opens the listing (`DIRECTORY_URL` in `src/pages.mjs`), and `/add` and `/help` keep adding it by its address as the other way. A server at any other address keeps the custom connector link.
+The hosted Got a Plan has been listed since 18 December 2026. On gotaplan.app, "Add to Claude" (`/go/add`) opens the listing (`DIRECTORY_URL` in `src/pages.mjs`), and `/add` and `/help` keep adding it by its address as the other way. A server at any other address keeps the custom connector link.
 
 `listing/README.md` has a ready answer for every step of the [submission portal](https://claude.ai/directory/manage), and `listing/` also holds the carousel screenshots and the icon. These are left for you to do:
 - your own domain and Railway Hobby;
