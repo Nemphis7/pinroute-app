@@ -19,7 +19,7 @@ import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addToClaudeUrl, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -315,7 +315,7 @@ export function createApp(env = process.env) {
     if (realTap(req.headers) && !perTapAddress(req.ip || 'unknown')) count(step);
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).redirect(302, to(req));
   };
-  app.get('/go/add', tap('add_tap', () => addToClaudeUrl(env) || `${publicUrl(env)}/add`));
+  app.get('/go/add', tap('add_tap', () => addTarget(env) || `${publicUrl(env)}/add`));
   app.get('/go/start', tap('start_tap', () => startChatUrl()));
   app.get('/help', (req, res) => res.type('html').send(helpPage(env)));
   // Plain answer pages, and what crawlers may read
