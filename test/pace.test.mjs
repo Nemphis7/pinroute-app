@@ -46,6 +46,26 @@ test('a stretch with a booked hotel or ride, or a trip that is over, is left alo
   // A booking outside the stretch, or a hotel only picked, doesn't count
   assert.notEqual(paceNote(view(packed, { stays: [{ stop: 4, chosen: { booked: true } }, { stop: 2, chosen: { booked: false } }], legs: [{ after: 3, booked: true }, { after: -1, booked: true }] }), '2027-01-01'), '');
   assert.equal(paceNote(view(packed), '2027-03-20'), '');
+  // A hotel or ride booked for the old dates, waiting in the changes to sort, still counts as booked
+  assert.equal(paceNote(view(packed, { stays: [{ stop: 3, chosen: null, stale: { booked: true } }] }), '2027-01-01'), '');
+  assert.equal(paceNote(view(packed, { legs: [{ after: 1, booked: false, stale: { booked: true } }] }), '2027-01-01'), '');
+});
+
+test('on a trip under way, a stretch already travelled says nothing, one still ahead does', () => {
+  const both = [['A', 1], ['B', 1], ['C', 1], ['X', 3], ['E', 1], ['F', 1], ['G', 1], ['Home', 0]];
+  const note = paceNote(view(both), '2027-03-05');
+  assert.doesNotMatch(note, /A, B and C/);
+  assert.match(note, /E, F and G have one night each/);
+  assert.match(paceNote(view(both), '2027-03-04'), /A, B and C .*; E, F and G/, 'the day of leaving C still counts');
+  assert.equal(paceNote(view(both.slice(0, 5)), '2027-03-05'), '');
+});
+
+test('a trip ending on a stretch, a place visited twice and a long stretch read right', () => {
+  assert.match(paceNote(view([['Rome', 3], ['Orvieto', 1], ['Assisi', 1], ['Siena', 1]]), '2027-01-01'), /Orvieto, Assisi and Siena have one night each, so 4 days in a row \(2027-03-04 to 2027-03-07\)/);
+  assert.match(paceNote(view([['Bangkok', 1], ['Ayutthaya', 1], ['Bangkok', 1], ['Krabi', 4]]), '2027-01-01'), /Bangkok, Ayutthaya and Bangkok have one night each/);
+  const long = paceNote(view([['A', 2], ['B', 1], ['C', 1], ['D', 1], ['E', 1], ['F', 1], ['G', 1], ['H', 2]]), '2027-01-01');
+  assert.match(long, /The 6 stops from B to G have one night each, so 7 days in a row \(2027-03-03 to 2027-03-09\)/);
+  assert.equal(paceNote(view([['Munich', 0], ['Vienna', 0]]), '2027-01-01'), '');
 });
 
 test('a trip without dates counts the days by number', () => {
@@ -61,6 +81,12 @@ test('the trip reply carries the note while the stretch is busy, and drops it on
   assert.ok(!made.isError, made.content[0].text);
   assert.match(made.content[0].text, new RegExp(`Busy stretch: Khao Sok, Khao Lak and Koh Yao Noi have one night each, so 4 days in a row \\(${addDays(START, 2)} to ${addDays(START, 5)}\\)`));
   const id = made.structuredContent.trip.id;
+  const key = `stay|Khao Lak|${addDays(START, 3)}|${addDays(START, 4)}`;
+  const kept = await call('choose_stay', { trip_id: id, stay_key: key, name: 'Khao Lak Beach Hut', booked: true });
+  assert.ok(!kept.isError, kept.content[0].text);
+  assert.doesNotMatch(kept.content[0].text, /Busy stretch/, 'a booked hotel in the stretch: the traveller has settled it');
+  const back = await call('clear_stay', { trip_id: id, stay_key: key });
+  assert.match(back.content[0].text, /Busy stretch: Khao Sok, Khao Lak and Koh Yao Noi/);
   const calmer = await call('set_nights', { trip_id: id, stop: 2, nights: 2 });
   assert.ok(!calmer.isError, calmer.content[0].text);
   assert.doesNotMatch(calmer.content[0].text, /Busy stretch/);

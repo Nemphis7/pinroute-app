@@ -137,7 +137,7 @@ export function accessNote(v) {
 // Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options
 // are asked for at a relaxed pace, but a route the traveller typed in can be this busy, so the assistant gets one line to
 // raise it. A stop only passed through (0 nights) neither breaks nor adds to a stretch; a stretch with a booked hotel or
-// ride, or a trip that is over, is left alone.
+// ride (also one left on old dates), or one already travelled, is left alone.
 export const BUSY_RUN = 3;
 const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
 export function paceNote(v, today = new Date().toISOString().slice(0, 10)) {
@@ -151,13 +151,14 @@ export function paceNote(v, today = new Date().toISOString().slice(0, 10)) {
     run = [];
   }
   if (run.length >= BUSY_RUN) runs.push(run);
-  const booked = (r) => (v.stays || []).some((st) => st.chosen?.booked && st.stop >= r[0].index && st.stop <= r[r.length - 1].index)
-    || v.legs.some((l) => l.booked && l.after >= r[0].index && l.after < r[r.length - 1].index);
-  const open = runs.filter((r) => !booked(r));
+  const booked = (r) => (v.stays || []).some((st) => (st.chosen?.booked || st.stale?.booked) && st.stop >= r[0].index && st.stop <= r[r.length - 1].index)
+    || v.legs.some((l) => (l.booked || l.stale?.booked) && l.after >= r[0].index && l.after < r[r.length - 1].index);
+  const open = runs.filter((r) => !booked(r) && (v.trip.undated || r[r.length - 1].depart >= today));
   if (!open.length) return '';
   const day = (iso) => transport.dayText(v.trip, iso);
-  const text = open.map((r) => `${andList(r.map((s) => s.place))} have one night each, so ${r.length + 1} days in a row (${day(r[0].arrive)} to ${day(r[r.length - 1].depart)}) start with packing up and moving on`).join('; ');
-  return ` Busy stretch: ${text}. Say it once in the conversation, and not again if the traveller keeps it. If they would like it calmer, offer a second night at one of them or leaving one out (set_nights, or update_trip with the stops; when the flights are fixed, the night comes from a longer stay).`;
+  const names = (r) => (r.length > 5 ? `The ${r.length} stops from ${r[0].place} to ${r[r.length - 1].place}` : andList(r.map((s) => s.place)));
+  const text = open.map((r) => `${names(r)} have one night each, so ${r.length + 1} days in a row (${day(r[0].arrive)} to ${day(r[r.length - 1].depart)}) start with packing up and moving on`).join('; ');
+  return ` Busy stretch: ${text}. Say it once in the conversation, and not again if the traveller keeps it. If they would like it calmer, offer a second night at one of them or leaving one out (set_nights, or update_trip with the stops; when the flights are fixed, the trip keeps its length, so the night comes from another stay or a place left out).`;
 }
 
 // A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
