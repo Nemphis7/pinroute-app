@@ -12,10 +12,10 @@ const call = async (name, args = {}) => client.callTool({ name, arguments: args 
 const ISO = /\d{4}-\d{2}-\d{2}/;
 
 // A trip view as tripView builds it, from places and nights
-function view(nights, { start = '2027-03-01', undated = false, stays = [], legs = [] } = {}) {
+function view(nights, { start = '2027-03-01', undated = false, stays = [], legs = [], pace = null } = {}) {
   let day = start;
   const stops = nights.map(([place, n], index) => { const s = { index, place, nights: n, arrive: day, depart: addDays(day, n) }; day = s.depart; return s; });
-  return { trip: { start, end: day, ...(undated && { undated: true }) }, stops, stays, legs };
+  return { trip: { start, end: day, pace, ...(undated && { undated: true }) }, stops, stays, legs };
 }
 const packed = [['Bangkok', 2], ['Ayutthaya', 1], ['Sukhothai', 1], ['Lampang', 1], ['Chiang Mai', 3]];
 
@@ -90,5 +90,35 @@ test('the trip reply carries the note while the stretch is busy, and drops it on
   const calmer = await call('set_nights', { trip_id: id, stop: 2, nights: 2 });
   assert.ok(!calmer.isError, calmer.content[0].text);
   assert.doesNotMatch(calmer.content[0].text, /Busy stretch/);
+  await call('delete_trip', { trip_id: id });
+});
+
+test('a packed pace hears nothing; for a relaxed one two one-night stops in a row are already a stretch', () => {
+  assert.equal(paceNote(view(packed, { pace: 'packed' }), '2027-01-01'), '');
+  const two = [['Bangkok', 2], ['Ayutthaya', 1], ['Sukhothai', 1], ['Chiang Mai', 3]];
+  assert.equal(paceNote(view(two), '2027-01-01'), '');
+  const relaxed = paceNote(view(two, { pace: 'relaxed' }), '2027-01-01');
+  assert.match(relaxed, /^ Busy stretch, though the traveller wants a relaxed pace: Ayutthaya and Sukhothai have one night each, so 3 days in a row \(2027-03-03 to 2027-03-05\)/);
+  assert.match(relaxed, /Point it out once in the conversation/);
+  assert.match(paceNote(view(packed), '2027-01-01'), /update_trip with pace "packed" keeps that, and this note stops/);
+});
+
+test('the pace is kept on the trip: in its summary, its view, and the busy-stretch note follows it', async () => {
+  const made = await call('create_trip', { name: 'Quick north', start: START, adults: 2, home_airport: 'FRA', pace: 'relaxed', stops: [
+    { place: 'Bangkok', nights: 3 }, { place: 'Khao Sok', nights: 1 }, { place: 'Khao Lak', nights: 1 }, { place: 'Koh Phi Phi', nights: 3 }, { place: 'Bangkok', nights: 0 }] });
+  assert.ok(!made.isError, made.content[0].text);
+  assert.equal(made.structuredContent.trip.pace, 'relaxed');
+  assert.match(made.content[0].text, /2 travellers, a relaxed pace\./);
+  assert.match(made.content[0].text, /Busy stretch, though the traveller wants a relaxed pace: Khao Sok and Khao Lak/);
+  const id = made.structuredContent.trip.id;
+  const fast = await call('update_trip', { trip_id: id, pace: 'packed' });
+  assert.equal(fast.structuredContent.trip.pace, 'packed');
+  assert.match(fast.content[0].text, /a packed pace\./);
+  assert.doesNotMatch(fast.content[0].text, /Busy stretch/);
+  const kept = await call('update_trip', { trip_id: id, name: 'Quick north and islands' });
+  assert.equal(kept.structuredContent.trip.pace, 'packed', 'left out, it stays');
+  const cleared = await call('update_trip', { trip_id: id, pace: 'none' });
+  assert.equal(cleared.structuredContent.trip.pace, null);
+  assert.doesNotMatch(cleared.content[0].text, /pace\./);
   await call('delete_trip', { trip_id: id });
 });
