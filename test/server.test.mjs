@@ -52,6 +52,16 @@ test('no tool text, argument text or instruction names Claude: the server speaks
   assert.doesNotMatch(client.getInstructions(), /claude/i, 'server instructions');
 });
 
+test('the texts an assistant picks a connector by name one-city day plans and must-sees', async () => {
+  const { tools } = await client.listTools();
+  const desc = (name) => tools.find((t) => t.name === name).description;
+  const i = client.getInstructions();
+  assert.match(i, /a few days in one city with a plan for each day \("5 days in Rome"\)/, 'a city stay with a plan per day');
+  assert.match(i, /a country's must-see places and how many days to give them/, 'must-sees and how long');
+  assert.match(desc('plan_new_trip'), /^Use when [^.]*a plan for each day of a city stay, or a country's must-see places and how long to stay\./);
+  assert.match(desc('create_trip'), /^Use when the traveller already knows the places they want to visit, one city or several, and for how many nights\./);
+});
+
 test('carries the brand icon in its server info', () => {
   const icons = client.getServerVersion().icons;
   assert.match(icons[0].src, /\/icon\.png$/);
