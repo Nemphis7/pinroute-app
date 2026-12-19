@@ -134,6 +134,33 @@ export function accessNote(v) {
   return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.` : '';
 }
 
+// Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options
+// are asked for at a relaxed pace, but a route the traveller typed in can be this busy, so the assistant gets one line to
+// raise it. A stop only passed through (0 nights) neither breaks nor adds to a stretch; a stretch with a booked hotel or
+// ride (also one left on old dates), or one already travelled, is left alone.
+export const BUSY_RUN = 3;
+const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
+export function paceNote(v, today = new Date().toISOString().slice(0, 10)) {
+  if (!v.trip.undated && v.trip.end < today) return '';
+  const runs = [];
+  let run = [];
+  for (const s of v.stops) {
+    if (!s.nights) continue;
+    if (s.nights === 1) { run.push(s); continue; }
+    if (run.length >= BUSY_RUN) runs.push(run);
+    run = [];
+  }
+  if (run.length >= BUSY_RUN) runs.push(run);
+  const booked = (r) => (v.stays || []).some((st) => (st.chosen?.booked || st.stale?.booked) && st.stop >= r[0].index && st.stop <= r[r.length - 1].index)
+    || v.legs.some((l) => (l.booked || l.stale?.booked) && l.after >= r[0].index && l.after < r[r.length - 1].index);
+  const open = runs.filter((r) => !booked(r) && (v.trip.undated || r[r.length - 1].depart >= today));
+  if (!open.length) return '';
+  const day = (iso) => transport.dayText(v.trip, iso);
+  const names = (r) => (r.length > 5 ? `The ${r.length} stops from ${r[0].place} to ${r[r.length - 1].place}` : andList(r.map((s) => s.place)));
+  const text = open.map((r) => `${names(r)} have one night each, so ${r.length + 1} days in a row (${day(r[0].arrive)} to ${day(r[r.length - 1].depart)}) start with packing up and moving on`).join('; ');
+  return ` Busy stretch: ${text}. Say it once in the conversation, and not again if the traveller keeps it. If they would like it calmer, offer a second night at one of them or leaving one out (set_nights, or update_trip with the stops; when the flights are fixed, the trip keeps its length, so the night comes from another stay or a place left out).`;
+}
+
 // A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
 export const landsLater = (c) => { const m = /\(\+\s*(\d)\)/.exec(c?.summary || ''); return m ? Number(m[1]) : 0; };
 // The trip's first day moved to the day the chosen flight out lands: it is still that flight, not one "chosen before
@@ -427,7 +454,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
