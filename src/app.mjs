@@ -972,20 +972,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, async ({ query, near_lat, near_lon, within_km, international, limit }) => {
     if (near_lat != null && near_lon != null) {
       const at = { lat: near_lat, lon: near_lon }, within = within_km || 250;
-      // The busiest ones, so a big airport at the edge isn't crowded out by airstrips, then nearest first
-      const airports = airportsNear(at, within, { international: international !== false }).slice(0, limit || 20).sort((a, b) => a.km - b.km);
+      // The ones worth the trip from here (best first; the map picker ticks the first), then the busiest others up to the
+      // limit, so a big airport at the edge isn't crowded out by airstrips; listed nearest first
+      const suggested = airportsInReach(at, { within, limit: 6, nearestFirst: false }).map((a) => a.code);
+      const all = airportsNear(at, within, { international: international !== false }), max = limit || 20;
+      const airports = [...all.filter((a) => suggested.includes(a.code)), ...all.filter((a) => !suggested.includes(a.code))].slice(0, max).sort((a, b) => a.km - b.km);
       const where = `within ${within} km of ${near_lat.toFixed(2)}, ${near_lon.toFixed(2)}`;
       return {
         content: [text(airports.length ? `Airports ${where}, nearest first:\n${airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}, ${a.km} km${a.served ? `, flies to ${a.served} airports` : ''}`).join('\n')}` : `No airports with scheduled flights ${where}.`)],
-        // the ones worth the trip from here, best first, as for a home airport's nearby ones: the map picker ticks the first
-        structuredContent: { near: { ...at, within_km: within }, airports, suggested: airportsInReach(at, { within, limit: 6, nearestFirst: false }).map((a) => a.code) },
+        structuredContent: { near: { ...at, within_km: within }, airports, suggested: suggested.filter((c) => airports.some((a) => a.code === c)) },
         _meta: { map: regionMap(at, within) },
       };
     }
     if (!query) return fail('Give a query, or near_lat and near_lon.');
     const airports = findAirports(query, limit || 8), nearby = reachOf(query, airports);
     const lines = airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}`);
-    if (nearby.length) lines.push(`Also within reach of ${airports[0].city}, nearest first: ${nearby.map((a) => `${a.code} ${a.city}, ${a.country}, ${a.km} km`).join('; ')}.`);
+    if (nearby.length) lines.push(`Also within reach of ${airports[0].code} ${airports[0].city}, ${airports[0].country}, nearest first: ${nearby.map((a) => `${a.code} ${a.city}, ${a.country}, ${a.km} km`).join('; ')}.`);
     return { content: [text(airports.length ? lines.join('\n') : `No airport matches "${query}".`)], structuredContent: { airports, nearby } };
   });
 
@@ -1212,8 +1214,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const homesOf = (dr) => dr.homes.map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   // Airports the traveller flew from before (an earlier draft, their trips), offered on the planner as one tap each,
   // never filled in by themselves
-  // Other airports within a train ride or a drive of the main departure airport, in any country, nearest first: the
-  // fare from the next airport is often much lower, so the search tries them too
+  // Other airports within about 260 km of the main departure airport (as the crow flies), in any country, nearest first:
+  // the fare from the next airport is often much lower, so the search tries them too
   const nearbyHomes = (dr) => {
     const main = airport(dr.homes[0]);
     if (!main) return [];

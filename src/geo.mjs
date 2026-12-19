@@ -198,11 +198,14 @@ export function airportsInReach(p, { within = 260, limit = 4, skip = [], nearest
 }
 
 // The airports within reach of the place a query names, a city or an airport code, besides the ones it found: none
-// for a query that is a country or only part of a name
+// for a query that is a country or only part of a name. A city's first words name it ("Frankfurt" for Frankfurt am
+// Main) when no other city found starts with them ("San" or "New" name none).
 export function reachOf(query, found) {
   const top = found[0], q = asked(query);
-  if (!top || !(norm(top.city) === q || top.code === String(query).trim().toUpperCase())) return [];
-  return airportsInReach(top, { skip: found.map((a) => a.code) });
+  if (!top || !q) return [];
+  const city = norm(top.city), starts = (a) => norm(a.city).startsWith(`${q} `);
+  const named = city === q || top.code === String(query).trim().toUpperCase() || (starts(top) && found.every((a) => !starts(a) || norm(a.city) === city));
+  return named ? airportsInReach(top, { skip: found.map((a) => a.code) }) : [];
 }
 
 // A country's airports with flights abroad, one per city (its busiest), busiest first: where a trip there can land

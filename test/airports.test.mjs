@@ -30,6 +30,11 @@ test('lists the airports around a point, nearest first, with a map for the picke
   const all = (await call('find_airports', { ...houston, international: false })).structuredContent.airports;
   assert.ok(abroad.every((a) => a.international) && !abroad.some((a) => a.code === 'HOU') && all.some((a) => a.code === 'HOU'), 'airports with domestic flights only come in when asked');
   assert.match((await call('find_airports', {})).content[0].text, /Give a query, or near_lat and near_lon/);
+  // A wide range: the ones worth the trip stay in the list beside the busiest further off
+  const wide = (await call('find_airports', { near_lat: 50.87, near_lon: 7.14, within_km: 900, limit: 30 })).structuredContent;
+  assert.equal(wide.airports.length, 30);
+  assert.ok(wide.suggested.length >= 3 && wide.suggested.every((c) => wide.airports.some((a) => a.code === c)), JSON.stringify(wide.suggested));
+  assert.ok(['CGN', 'DUS'].every((c) => wide.airports.some((a) => a.code === c)), 'the close ones are not crowded out');
 });
 
 test("a city's other airports within reach go by distance and cross borders, not the busiest of the country", async () => {
@@ -39,9 +44,12 @@ test("a city's other airports within reach go by distance and cross borders, not
   const countries = cgn.nearby.map((a) => a.country);
   assert.ok(countries.includes('Belgium') && countries.includes('Netherlands'), countries.join(', '));
   const text = (await call('find_airports', { query: 'Cologne' })).content[0].text;
-  assert.match(text, /Also within reach of Cologne, nearest first: DUS Düsseldorf, Germany, 54 km; FRA /);
+  assert.match(text, /Also within reach of CGN Cologne, Germany, nearest first: DUS Düsseldorf, Germany, 54 km; FRA /);
   assert.deepEqual((await call('find_airports', { query: 'CGN' })).structuredContent.nearby.map((a) => a.code), ['DUS', 'FRA', 'BRU', 'AMS']);
   assert.deepEqual((await call('find_airports', { query: 'Manchester' })).structuredContent.nearby.map((a) => a.code), ['LPL', 'LBA', 'EMA', 'BHX']);
+  // A city typed by its first words is still that city; the start of several cities' names is none of them
+  assert.deepEqual((await call('find_airports', { query: 'Frankfurt' })).structuredContent.nearby.map((a) => a.code), ['CGN', 'STR', 'LUX', 'DUS']);
+  assert.deepEqual((await call('find_airports', { query: 'Colo' })).structuredContent.nearby, []);
   const th = await call('find_airports', { query: 'Thailand' });
   assert.deepEqual(th.structuredContent.nearby, []);
   assert.doesNotMatch(th.content[0].text, /Also within reach/);
