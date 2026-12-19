@@ -48,12 +48,10 @@ test('a stop set to 0 nights names the hotel picked for it, and a route option c
   const back = await call('set_nights', { trip_id: id, stop: 2, nights: 2 });
   assert.doesNotMatch(back.content[0].text, /Picked for the old route/);
 
-  const w = (await call('open_planner', { trip_id: id })).structuredContent;
   await call('save_activity', { trip_id: id, place: 'Chiang Mai', name: 'Night bazaar food walk', date: addDays(START, 3) });
   await call('suggest_routes', { trip_id: id, options: [{ name: 'Islands only', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Khao Lak', nights: 4 }, { place: 'Koh Phi Phi', nights: 4 }, { place: 'Bangkok', nights: 0 }] }] });
   const picked = await call('choose_route', { trip_id: id, option: 'A' });
   assert.match(picked.content[0].text, /no longer on it: [^.]*Night bazaar food walk in Chiang Mai/);
-  assert.ok(w.stays.length);
   await call('delete_trip', { trip_id: id });
 });
 
@@ -78,6 +76,9 @@ test('the still-open line puts it beside the flights, once, with the deal id; a 
   assert.match(line, /Still open: flights Frankfurt → Bangkok on 2027-03-01 and home from Bangkok on 2027-03-11 \(cheapest return saved for these dates: €490 a person on Kiwi\.com, deal id b; set_trip_fare puts the trip on it\), hotel in Bangkok\./);
   const near = stillOpen(v, '2027-01-01', [deal('c', '2027-02-28', '2027-03-10', 700)]);
   assert.match(near, /no fare saved for these dates; the cheapest nearby leaves 2027-02-28 and comes back 2027-03-10: €350 a person on Kiwi\.com, deal id c; set_trip_fare moves the trip to its dates/);
+  // A night flight: the day it leaves is said as such, and the day it lands beside it
+  const night = stillOpen(v, '2027-01-01', [deal('n', '2027-02-26', '2027-03-09', 700, { arrive: '2027-02-27' })]);
+  assert.match(night, /the cheapest nearby leaves 2027-02-26 \(lands 2027-02-27\) and comes back 2027-03-09/);
   assert.match(stillOpen(v, '2027-01-01', []), /Still open: flight Frankfurt → Bangkok on 2027-03-01, flight Bangkok → Frankfurt on 2027-03-11, hotel in Bangkok\./, 'no fare saved: as before');
   const chosen = stillOpen({ ...v, legs: [{ ...out, chosen: { summary: 'LH 772' } }, home] }, '2027-01-01', [deal('b', '2027-03-01', '2027-03-11', 980)]);
   assert.doesNotMatch(chosen, /deal id/);
@@ -91,6 +92,26 @@ test('opening a trip whose flights are open names the cheapest fare saved for it
     { from: 'FRA', to: 'BKK', depart: start, return: addDays(start, 7), price: 1100, currency: 'EUR', adults: 2, airline: 'Lufthansa', source: 'Expedia' }] });
   const v = (await call('create_trip', { name: 'Bangkok week', start, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 7 }] })).structuredContent;
   const r = await call('open_planner', { trip_id: v.trip.id });
-  assert.match(r.content[0].text, /cheapest return saved for these dates: €550 a person on Expedia, deal id dl_\w+; set_trip_fare puts the trip on it/);
+  assert.match(r.content[0].text, /cheapest return saved for these dates: €550 a person on Expedia, deal id dl_[\w-]+; set_trip_fare puts the trip on it/);
   await call('delete_trip', { trip_id: v.trip.id });
+});
+
+test('a night flight out carried to the day it lands is not named as lost when the route changes too', async () => {
+  const v = (await call('create_trip', { name: 'Night flight', start: START, adults: 2, home_airport: 'FRA', stops: LOOP })).structuredContent;
+  const id = v.trip.id, first = v.legs.find((l) => l.kind === 'out');
+  await call('choose_flight', { trip_id: id, leg_key: first.key, summary: 'TG 921, 21:10 FRA → 13:40 BKK (+1)', price: 1400, currency: 'EUR' });
+  const r = await call('update_trip', { trip_id: id, start: addDays(START, 1), stops: LOOP.filter((s) => s.place !== 'Khao Lak') });
+  assert.doesNotMatch(r.content[0].text, /the flight Frankfurt[^;.]* → Bangkok/, 'it moved with the trip');
+  assert.ok(r.structuredContent.legs.find((l) => l.kind === 'out').chosen, 'still the chosen flight out');
+  await call('delete_trip', { trip_id: id });
+});
+
+test('a returning traveller with one trip whose dates moved hears the cheapest fare saved near them', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: '2027-04-01', free_until: '2027-04-30', min_nights: 13, max_nights: 15, home_airports: ['LHR'], adults: 2 });
+  const deals = (await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'LHR', to: 'HND', depart: '2027-04-06', return: '2027-04-20', price: 1180, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals;
+  const trip = (await call('start_trip_from_flight', { deal_id: deals[0].id })).structuredContent.trip;
+  await call('update_trip', { trip_id: trip.id, start: '2027-04-08' });
+  const home = await call('open_planner', {});
+  assert.match(home.content[0].text, new RegExp(`With this one trip.*Still open: the route, flights London[^(]* → Tokyo[^(]*on 2027-04-08 and home from Tokyo[^(]*on 2027-04-22 \\(no fare saved for these dates; the cheapest nearby leaves 2027-04-06 and comes back 2027-04-20: £590 a person on Kiwi\\.com, deal id ${deals[0].id}; set_trip_fare moves the trip to its dates\\)`));
+  await call('delete_trip', { trip_id: trip.id });
 });

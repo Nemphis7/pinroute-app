@@ -126,7 +126,7 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
     const site = siteById(fare.source)?.name || fare.source, price = `${cash(dealPP(fare), fare.currency)} a person${site ? ` on ${site}` : ''}, deal id ${fare.id}`;
     list.push(`flights ${out.fromName} → ${out.toName} on ${out.date} and home from ${home.fromName} on ${home.date} (${fare.exact
       ? `cheapest return saved for these dates: ${price}; set_trip_fare puts the trip on it`
-      : `no fare saved for these dates; the cheapest nearby leaves ${fare.arrive || fare.depart} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
+      : `no fare saved for these dates; the cheapest nearby leaves ${fare.depart}${fare.arrive && fare.arrive !== fare.depart ? ` (lands ${fare.arrive})` : ''} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
   }
   for (const l of v.legs) {
     if (!ahead(l.date) || l.booked || l.chosen || (l.mode !== 'flight' && l.selfDrive)) continue;
@@ -259,15 +259,17 @@ export function bookedFallout(t, next) {
 }
 // What a new route leaves behind that was picked but not booked: a flight or ride for a hop no longer on the route, a
 // hotel for a stay that is gone, a tour at a place the route no longer visits. Booked ones are bookedFallout's; one that
-// the changes to sort still show (the same hop or stay on new dates) is not lost. They stay saved and come back with
-// their hop, stay or place, so the reply only names them, for the assistant to say what to pick again.
+// the changes to sort still show (the same hop or stay on new dates) is not lost, nor a flight that moved with the trip
+// to another day of the same hop (a night flight out carried to the day it lands). The reply names them, for the
+// assistant to say what to pick again.
 export function lostPicks(t, next) {
   const marks = t.marks || {}, was = legs(t), now = legs(next), choices = next.choices || {};
   const shown = new Set([...now.map((l) => l.key).filter((k) => choices[k]), ...movedKeys(choices, now).values()]);
   const before = movedKeys(t.choices || {}, was), lost = [];
   for (const l of was) {
     const key = t.choices?.[l.key] ? l.key : before.get(l.key), c = key && t.choices[key];
-    if (!c || marks[key]?.booked || shown.has(key)) continue;
+    const moved = now.some((n) => choices[n.key] && legRoute(n.key) === legRoute(key) && choices[n.key].summary === c.summary);
+    if (!c || marks[key]?.booked || shown.has(key) || moved) continue;
     const word = l.mode === 'flight' ? 'flight' : c.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
     lost.push(`the ${word} ${l.fromName} → ${l.toName}`);
   }
