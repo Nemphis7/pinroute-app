@@ -41,7 +41,9 @@ async function load(preselect) {
     P.err = '';
     if (preselect) {
       const room = Math.max(0, MAX - P.have.length), codes = P.have.map((a) => a.code);
-      P.sel = new Set(P.list.filter((a) => !codes.includes(a.code)).slice(0, Math.min(room, 3)).map((a) => a.code));
+      // the ones worth the trip from the pin (near ones and big ones further off), not just the busiest
+      const worth = r.structuredContent?.suggested || [];
+      P.sel = new Set(worth.filter((c) => !codes.includes(c) && P.list.some((a) => a.code === c)).slice(0, Math.min(room, 3)));
     } else P.sel = new Set([...P.sel].filter((c) => P.list.some((a) => a.code === c)));
   } catch (e) { P.err = e.message || String(e); }
   P.busy = false; render();
