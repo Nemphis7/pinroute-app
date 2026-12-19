@@ -1,6 +1,7 @@
 // Airports around a point, for the map picker, and the same dates compared across departure and arrival airports.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { airportsInReach, airport } from '../src/geo.mjs';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 
 let srv, client;
@@ -9,24 +10,50 @@ after(async () => { await client.close(); srv.server.close(); });
 const call = async (name, args = {}) => client.callTool({ name, arguments: args });
 const FROM = addDays(START, 10), UNTIL = addDays(FROM, 21);
 
-test('lists the airports around a point, busiest first, with a map for the picker', async () => {
+test('lists the airports around a point, nearest first, with a map for the picker', async () => {
   const r = await call('find_airports', { near_lat: 50.03, near_lon: 8.56, within_km: 200 });
   assert.ok(!r.isError, JSON.stringify(r.content));
   const list = r.structuredContent.airports;
   assert.equal(list[0].code, 'FRA');
   assert.ok(['DUS', 'CGN', 'STR', 'LUX'].every((c) => list.some((a) => a.code === c)), list.map((a) => a.code).join(' '));
   assert.ok(list.every((a) => a.km <= 200 && a.international));
-  for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].served >= list[i].served, 'busiest first');
+  for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].km <= list[i].km, 'nearest first');
+  const sug = r.structuredContent.suggested;
+  assert.ok(Array.isArray(sug) && sug.length > 0 && sug[0] === 'FRA', JSON.stringify(sug));
   const m = r._meta.map;
   assert.ok(m.land.startsWith('M') && m.borders.length > 100, 'land and borders');
   const x = m.k * (8.56 * Math.PI / 180) + m.tx, y = m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + (50.03 * Math.PI / 180) / 2));
   assert.ok(Math.abs(x - m.w / 2) < 2 && Math.abs(y - m.h / 2) < 15, `the point sits near the middle, and the projection can be redone in the view: ${x}, ${y}`);
-  assert.match(r.content[0].text, /^Airports within 200 km of 50\.03, 8\.56:\nFRA /);
+  assert.match(r.content[0].text, /^Airports within 200 km of 50\.03, 8\.56, nearest first:\nFRA .*, 0 km, flies to \d+ airports/);
   const houston = { near_lat: 29.76, near_lon: -95.37, within_km: 100 };          // Hobby (HOU) flies only within the US
   const abroad = (await call('find_airports', houston)).structuredContent.airports;
   const all = (await call('find_airports', { ...houston, international: false })).structuredContent.airports;
   assert.ok(abroad.every((a) => a.international) && !abroad.some((a) => a.code === 'HOU') && all.some((a) => a.code === 'HOU'), 'airports with domestic flights only come in when asked');
   assert.match((await call('find_airports', {})).content[0].text, /Give a query, or near_lat and near_lon/);
+  // A wide range: the ones worth the trip stay in the list beside the busiest further off
+  const wide = (await call('find_airports', { near_lat: 50.87, near_lon: 7.14, within_km: 900, limit: 30 })).structuredContent;
+  assert.equal(wide.airports.length, 30);
+  assert.ok(wide.suggested.length >= 3 && wide.suggested.every((c) => wide.airports.some((a) => a.code === c)), JSON.stringify(wide.suggested));
+  assert.ok(['CGN', 'DUS'].every((c) => wide.airports.some((a) => a.code === c)), 'the close ones are not crowded out');
+});
+
+test("a city's other airports within reach go by distance and cross borders, not the busiest of the country", async () => {
+  const cgn = (await call('find_airports', { query: 'Cologne' })).structuredContent;
+  assert.deepEqual(cgn.nearby.map((a) => a.code), ['DUS', 'FRA', 'BRU', 'AMS']);
+  for (let i = 1; i < cgn.nearby.length; i++) assert.ok(cgn.nearby[i - 1].km <= cgn.nearby[i].km, 'nearest first');
+  const countries = cgn.nearby.map((a) => a.country);
+  assert.ok(countries.includes('Belgium') && countries.includes('Netherlands'), countries.join(', '));
+  const text = (await call('find_airports', { query: 'Cologne' })).content[0].text;
+  assert.match(text, /Also within reach of CGN Cologne, Germany, nearest first: DUS Düsseldorf, Germany, 54 km; FRA /);
+  assert.deepEqual((await call('find_airports', { query: 'CGN' })).structuredContent.nearby.map((a) => a.code), ['DUS', 'FRA', 'BRU', 'AMS']);
+  assert.deepEqual((await call('find_airports', { query: 'Manchester' })).structuredContent.nearby.map((a) => a.code), ['LPL', 'LBA', 'EMA', 'BHX']);
+  // A city typed by its first words is still that city; the start of several cities' names is none of them
+  assert.deepEqual((await call('find_airports', { query: 'Frankfurt' })).structuredContent.nearby.map((a) => a.code), ['CGN', 'STR', 'LUX', 'DUS']);
+  assert.deepEqual((await call('find_airports', { query: 'Colo' })).structuredContent.nearby, []);
+  const th = await call('find_airports', { query: 'Thailand' });
+  assert.deepEqual(th.structuredContent.nearby, []);
+  assert.doesNotMatch(th.content[0].text, /Also within reach/);
+  assert.deepEqual(airportsInReach(airport('CGN'), { within: 250, limit: 6, nearestFirst: false }).map((a) => a.code), ['CGN', 'DUS', 'FRA', 'AMS', 'BRU', 'HHN']);
 });
 
 test('the draft knows where each compared country can be reached', async () => {

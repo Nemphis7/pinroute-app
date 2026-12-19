@@ -747,7 +747,7 @@ function askSites(ids, exact = null) {
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
   const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
-  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}, ${a.km} km)`), stops: N.stops, exact }), {
+  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact }), {
     own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
     // outside Claude no site reports: the search is done once new fares are in
     done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
