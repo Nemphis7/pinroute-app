@@ -34,9 +34,9 @@ async function startTrip() {
   await page.goto(`${srv.base}/__host`);
   await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, tripId]);
   await frame().getByRole('button', { name: 'Open planner' }).click();
-  await frame().locator('#build-open, .bl-musts .chip').first().waitFor();
+  await frame().locator('#build-open, .bl-musts .chips .chip').first().waitFor();
   if (await frame().locator('#build-open').count()) await frame().locator('#build-open').click();
-  await frame().locator('.bl-musts .chip').first().waitFor();
+  await frame().locator('.bl-musts .chips .chip').first().waitFor();
   return tripId;
 }
 const stopsOf = async (id) => (await call('open_planner', { trip_id: id })).structuredContent.stops;
@@ -70,8 +70,8 @@ test('a one-stop trip from a fare keeps its flight home from the airport it land
   await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, tripId]);
   await frame().getByRole('button', { name: 'Open planner' }).click();
   await frame().locator('#build-open').click();
-  await frame().locator('.bl-musts .chip').first().waitFor();
-  for (const i of [0, 1, 2]) await frame().locator('.bl-musts .chip').nth(i).click();
+  await frame().locator('.bl-musts .chips .chip').first().waitFor();
+  for (const i of [0, 1, 2]) await frame().locator('.bl-musts .chips .chip').nth(i).click();
   await frame().locator('#musts-build').click();
   await frame().locator('.bl-note, .note[role="status"]').waitFor();
   await frame().locator('#bl-done').click();
