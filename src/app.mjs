@@ -805,12 +805,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const { countries, places: raw } = routePlaces(t);
+    const { countries, places: raw, wished } = routePlaces(t);
     // Photos are served by this server (/places/<file>); the planner loads them from there
     // (only over https: a plain http address is blocked by hosts, and the planner then shows postcards)
     const base = publicUrl(env), url = (f) => (f ? `${base}/places/${f}` : null);
     const places = raw.map(({ photo, thumb, credit, ...p }) => (photo && base.startsWith('https://') ? { ...p, photo: url(photo), thumb: url(thumb), credit } : p));
-    return { content: [text(`${places.length} places to pick in ${countries.join(', ') || 'the trip\'s area'}.`)], structuredContent: { trip_id, countries, places },
+    return { content: [text(`${places.length} places to pick in ${countries.join(', ') || 'the trip\'s area'}.`)], structuredContent: { trip_id, countries, places, wished },
       _meta: { map: pickMap([...places, ...t.stops]) } };
   }));
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { curatedPlaces } from '../src/geo.mjs';
-import { KINDS, kindsOf, routePlaces } from '../src/places.mjs';
+import { KINDS, kindsOf, wishedKinds, routePlaces, fits } from '../src/places.mjs';
 
 const place = (cc, name) => { const p = curatedPlaces(cc).find((x) => x.name === name); assert.ok(p, `${name} is a curated place`); return p; };
 
@@ -32,9 +32,26 @@ test('the traveller\'s own words are kinds too, once, and never a word for a kin
   assert.equal(k.filter((x) => x.toLowerCase() === 'beaches').length, 1);
   assert.equal(kindsOf(gerês, ['Waterfalls', 'waterfalls']).filter((x) => /waterfalls/i.test(x)).length, 1);
   assert.deepEqual(kindsOf({ name: 'Nowhere', lat: 1, lon: 1 }, ['Waterfalls']), []);
-  // a wish for the sea is wider than beaches: their own word, for a town by the sea that has no beach to speak of
-  const port = kindsOf({ name: 'Harbour town', why: 'Fishing harbour on a rocky stretch by the sea' }, ['Meer']);
-  assert.ok(port.includes('Meer') && !port.includes('Beaches'));
+  // a wish for the sea still fits a town by the sea, but in the filter row it is Beaches, not a second chip for nearly the same places
+  const port = { name: 'Harbour town', why: 'Fishing harbour on a rocky stretch by the sea' };
+  assert.deepEqual(fits(port, ['Meer']), ['Meer']);
+  assert.ok(!kindsOf(port, ['Meer']).includes('Meer'));
+});
+
+test('the wishes come first in the row as the kinds they stand for, in the traveller\'s order', () => {
+  assert.deepEqual(wishedKinds(['Strände', 'Hiking', 'Waterfalls', 'Meer', 'beaches', 'waterfalls', '']), ['Beaches', 'Hiking', 'Waterfalls']);
+  assert.deepEqual(wishedKinds(), []);
+  const { wished } = routePlaces({ stops: [{ iata: 'ATH', nights: 3 }], interests: ['Kultur', 'Waterfalls'] });
+  assert.deepEqual(wished, ['Culture', 'Waterfalls']);
+});
+
+test('eating a place\'s own dish is food travel and climbing a mountain, dune or rock is a hike', () => {
+  const food = (d) => kindsOf({ name: 'Town', why: 'A small town.', do: [d] }).includes('Food');
+  assert.ok(food('Eat pintxos on Calle Estafeta')); assert.ok(food('Eat cochinillo asado'));
+  assert.ok(!food('Eat at the beach cafes')); assert.ok(!food('Eat in the Borgo Stretto'));
+  const hike = (d) => kindsOf({ name: 'Place', why: 'A place.', do: [d] }).includes('Hiking');
+  for (const d of ['Climb Mount Vesuvius to the crater', 'Climb Gokyo Ri', 'Climb Big Daddy dune', 'Climb the Lion Rock']) assert.ok(hike(d), d);
+  for (const d of ['Climb the leaning tower at a booked time', 'Climb the Asinelli tower', 'Climb the minaret']) assert.ok(!hike(d), d);
 });
 
 test('routePlaces sets kinds on curated places and Claude ideas, not on airport cities', () => {

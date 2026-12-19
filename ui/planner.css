@@ -2067,9 +2067,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* The kind filter over the must-sees: one scrolling row like the country filter on Flights, filled rather than outlined
    and ink when picked, so it never reads as a place to keep; the places outside the kind fade back on the map, and come
    forward again under the pointer */
+.bl-musts .bl-kinds { padding-block: 7px; margin-block: -7px; }   /* room for the chips' wider touch area inside the scroller */
 .bl-musts .bl-kinds .chip { min-height: 30px; padding: 2px 12px; font-size: 13px; border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .bl-musts .bl-kinds .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
-.bm .cand.off { opacity: 0.3; }
+.bm .cand.off { opacity: 0.3; transition: opacity var(--fast) var(--ease); }
 @media (hover: hover) { .bm .cand.off:hover { opacity: 1; } }
 .bm .cand.off:focus-visible { opacity: 1; }
 

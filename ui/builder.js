@@ -69,6 +69,7 @@ async function loadPlaces(quiet) {
     const mine = B.places;
     for (const p of mine) if (!p.photo && has(p)) wantPhoto({ name: p.name, lat: p.lat, lon: p.lon, wiki: p.wiki, hint: p.hint, kind: 'place' }, (ph) => { if (!ph || B.places !== mine) return; Object.assign(p, ph); photoSoon(); });
     B.countries = r.structuredContent?.countries || [];
+    B.wished = r.structuredContent?.wished || [];
     const m = r._meta?.map;
     // The map stays put once it's up; it changes only when Claude's places reach beyond it
     if (m && (!B.M || !B.places.every((p) => inside(B.M, p)))) { B.M = { ...m, trip: B.trip.id }; B.mapKey = ''; B.vb = null; }
@@ -278,27 +279,29 @@ function toggleMust(p) {
   if (B.musts.has(p.id)) B.musts.delete(p.id); else B.musts.add(p.id);
   render();
 }
-// The kinds worth a filter chip: two places or more, and not every place (that would narrow nothing). The traveller's
-// own wishes come first, then the usual order, so the row hardly moves as places come and go.
+// The kinds worth a filter chip: two places or more, and not every place (that would narrow nothing); the one picked
+// stays, to be put back. The kinds the traveller's wishes stand for come first ("Strände" is Beaches), then the usual
+// order, so the row hardly moves as places come and go.
 function kindsIn(pool) {
-  const n = new Map();
+  const n = new Map(), label = new Map();
   for (const p of pool) for (const k of new Set((p.kinds || []).map(lc))) n.set(k, (n.get(k) || 0) + 1);
-  const label = new Map();
   for (const p of pool) for (const k of p.kinds || []) if (!label.has(lc(k))) label.set(lc(k), k);
-  const wished = (B.trip.interests || []).map(lc), rank = (k) => { const w = wished.indexOf(k), t = THINGS.findIndex((x) => lc(x) === k); return w >= 0 ? w : 100 + (t >= 0 ? t : 50); };
-  return [...n].filter(([k, c]) => c >= 2 && c < pool.length).map(([k]) => k).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((k) => label.get(k));
+  if (B.filter && !label.has(lc(B.filter))) label.set(lc(B.filter), B.filter);
+  const wished = (B.wished || []).map(lc), rank = (k) => { const w = wished.indexOf(k), t = THINGS.findIndex((x) => lc(x) === k); return w >= 0 ? w : 100 + (t >= 0 ? t : 50); };
+  return [...label.keys()].filter((k) => (B.filter && k === lc(B.filter)) || (n.get(k) >= 2 && n.get(k) < pool.length))
+    .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((k) => label.get(k));
 }
 function pickFilter(k) {
   B.filter = k;
   render();
 }
+const kindId = (k) => `kind-${k ? lc(k).replace(/[^a-z0-9]+/g, '-') : 'all'}`;   // an id, so focus stays on the chip when the list is drawn again
 function kindFilter(pool) {
   const kinds = kindsIn(pool);
-  if (B.filter && !kinds.some((k) => lc(k) === lc(B.filter))) kinds.unshift(B.filter);   // the one picked stays, to be put back
   if (kinds.length < 2 && !B.filter) return null;
   const was = document.querySelector('.bl-kinds')?.scrollLeft || 0;
   const row = h('div', { class: 'cfilter bl-kinds', role: 'group', 'aria-label': 'Show places for' },
-    [[null, 'All'], ...kinds.map((k) => [k, k])].map(([k, label]) => h('button', { class: 'chip', 'data-kind': k ? lc(k) : 'all', 'aria-pressed': String(lc(B.filter ?? '') === lc(k ?? '')), onclick: () => pickFilter(k) }, label)));
+    [[null, 'All'], ...kinds.map((k) => [k, k])].map(([k, label]) => h('button', { class: 'chip', id: kindId(k), 'data-kind': k ? lc(k) : 'all', 'aria-pressed': String(lc(B.filter ?? '') === lc(k ?? '')), onclick: () => pickFilter(k) }, label)));
   // The row is drawn again on every change: it stays scrolled where it was, and the kind picked stays in view
   queueMicrotask(() => {
     if (!row.isConnected) return;
@@ -531,7 +534,7 @@ function layers() {
   // the places to tap: not the ones already on the route
   // sights go under the cities beside them, so a pin on top of another is always the bigger place
   // with a kind picked in the must-sees, the other places fade back and go under the ones of that kind (a kept one stays)
-  const off = (p) => !!B.filter && !ofKind(p) && !B.musts.has(p.id);
+  const off = (p) => !!B.filter && !ofKind(p) && !B.musts.has(p.id) && B.peek?.id !== p.id;
   const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p))).sort((a, b) => off(b) - off(a) || (b.kind === 'sight') - (a.kind === 'sight'));
   B.gCands.replaceChildren(...cands.map((p) => {
     const [x, y] = pt(p);
@@ -549,7 +552,7 @@ function layers() {
     } else inner.append(plus());
     inner.append(s('text', { class: 'label', x: r + 4, y: 4 }, p.name), s('title', {}, `${p.why ? `${p.name}: ${p.why}` : `Add ${p.name}`}${p.thumb && p.credit ? `\n${creditText(p.credit)}` : ''}`));
     g.append(inner);
-    const pick = (viaKey) => { if (p.why) { B.peek = p; cardFrom = g; card(viaKey); } else addPlace(p); };
+    const pick = (viaKey) => { if (p.why) { B.peek = p; cardFrom = g; g.classList.remove('off'); card(viaKey); } else addPlace(p); };
     g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); pick(false); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(true); } });
     g.addEventListener('mouseenter', () => { B.hover = p; tip(); });

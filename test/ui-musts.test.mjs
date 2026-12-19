@@ -94,6 +94,12 @@ test('a kind filter narrows the must-sees and fades the other pins', { skip }, a
   await chips.nth(0).click();
   assert.equal(await chips.nth(0).getAttribute('aria-pressed'), 'true');
   assert.equal(await frame().locator('.bm .cand.off').count(), 0);
+  // by keyboard: the chip picked keeps the focus when the list is drawn again
+  await chips.nth(2).focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await chips.nth(2).getAttribute('aria-pressed'), 'true');
+  assert.equal(await frame().locator('.bl-kinds .chip:focus').getAttribute('data-kind'), 'hiking');
+  await chips.nth(0).click();
   if (other) await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').first().click();
   assert.equal(await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').count(), 0);
   await bar.locator('.chip[data-kind="beaches"]').click();
