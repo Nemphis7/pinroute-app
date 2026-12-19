@@ -186,6 +186,28 @@ export function airportsNear(p, within, { international = true } = {}) {
   return out.sort((a, b) => b.served - a.served || a.km - b.km);
 }
 
+// The airports within reach of a point that a traveller would think of leaving from: any with flights abroad within
+// `within` km, in whatever country. Distance is weighed against how many airports each one flies to, so a short hop to
+// a mid-size airport and a longer trip to a big hub both make it, and a small one far off doesn't (Basel: Zurich,
+// Stuttgart, Geneva, Milan; not the busiest few alone, nor the closest airstrips). The pick comes nearest first, or
+// best first with `nearestFirst` false; `skip` leaves out codes already chosen.
+const tripCost = (a) => Math.max(a.km, 15) / a.served ** 0.75;
+export function airportsInReach(p, { within = 260, limit = 4, skip = [], nearestFirst = true } = {}) {
+  const pick = airportsNear(p, within).filter((a) => a.served >= 20 && !skip.includes(a.code)).sort((a, b) => tripCost(a) - tripCost(b)).slice(0, limit);
+  return nearestFirst ? pick.sort((a, b) => a.km - b.km) : pick;
+}
+
+// The airports within reach of the place a query names, a city or an airport code, besides the ones it found: none
+// for a query that is a country or only part of a name. A city's first words name it ("Frankfurt" for Frankfurt am
+// Main) when no other city found starts with them ("San" or "New" name none).
+export function reachOf(query, found) {
+  const top = found[0], q = asked(query);
+  if (!top || !q) return [];
+  const city = norm(top.city), starts = (a) => norm(a.city).startsWith(`${q} `);
+  const named = city === q || top.code === String(query).trim().toUpperCase() || (starts(top) && found.every((a) => !starts(a) || norm(a.city) === city));
+  return named ? airportsInReach(top, { skip: found.map((a) => a.code) }) : [];
+}
+
 // A country's airports with flights abroad, one per city (its busiest), busiest first: where a trip there can land
 export function countryAirports(cc, limit = 6) {
   const byCity = new Map();

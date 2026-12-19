@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
+import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode } from './hop.mjs';
@@ -367,7 +367,7 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
   + 'It means the planner is open and refreshes itself, so do not open another one. With a key, put your full answer in the planner with show_answer under that key, exactly as written inside the quotes, and say one short line in the chat; with no key, answer in the chat and do not call show_answer. '
   + 'A message that starts "New trip in Got a Plan:" carries the traveller\'s own words for a new trip: set the new-trip draft from them with save_new_trip_draft (leave way and step out, so the planner moves on by itself): '
   + 'the country if they named one, or the countries worth comparing; their free dates (free_from, free_until; a month or season counts as its first and last day) and the trip length (min_nights, max_nights) if they said them; '
-  + 'travellers, budget and departure airports if they said them; regions and interests. For a part of a country they named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights '
+  + 'travellers, budget and departure airports if they said them (a town is its own or nearest airport, not the country\'s biggest); regions and interests. For a part of a country they named, such as an island or a region, add a focus with its name and every airport in it with scheduled passenger flights '
   + '(IATA codes, busiest first, the small ones too: Sicily is CTA, PMO, TPS and CIY), so fares are looked up to all of them. Leave their wishes as they are. Then say in two or three lines what you set. '
   + 'If their words don\'t say enough to choose a country or dates, set what they do say and ask one short question. '
   + 'A message that starts "Set up my new trip in Got a Plan from these words" asks the same for the draft already open: the country (country) when it says they know it, otherwise the countries worth comparing (compare); save what the words give before asking anything. '
@@ -629,7 +629,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       start: DATE.describe('Date of the first night'),
       adults: z.number().int().min(1).max(9).describe('Number of adults travelling; children go in children by age'),
       children: AGES.optional().describe('The ages of the children travelling, one each (they are not counted in adults)'),
-      home_airport: IATA.optional().describe('Where the traveller flies from and back to. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights'),
+      home_airport: IATA.optional().describe('Where the traveller flies from and back to: for a town, its own or nearest airport, not the country\'s biggest. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights'),
       stops: z.array(stopSchema).min(1).max(20).describe('The places in travel order, with the nights at each; a last stop with 0 nights is where the trip ends'),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
       budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
@@ -959,7 +959,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // ---- airports and flights
   server.registerTool('find_airports', {
     title: 'Find airports',
-    description: 'Finds airports matching a city, an airport name or an IATA code, busiest first. With near_lat and near_lon instead of a query, it lists the airports with scheduled flights within a distance of that point, busiest first, with how far each is. Works without signing in.',
+    description: 'Finds airports matching a city, an airport name or an IATA code, busiest first; for a city or a code it also lists the other airports within reach of it (about 260 km, in any country, across borders too), nearest first, for a traveller who could leave from more than one. With near_lat and near_lon instead of a query, such as for a town without an airport, it lists the airports with scheduled flights within a distance of that point, nearest first, with how far each is and how many airports it flies to. Works without signing in.',
     inputSchema: {
       query: z.string().min(2).max(80).optional().describe('City, airport name or IATA code to look for; give this, or near_lat and near_lon'),
       near_lat: z.number().min(-90).max(90).optional().describe('Latitude of the point to list airports around; give it with near_lon'),
@@ -972,17 +972,23 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, async ({ query, near_lat, near_lon, within_km, international, limit }) => {
     if (near_lat != null && near_lon != null) {
       const at = { lat: near_lat, lon: near_lon }, within = within_km || 250;
-      const airports = airportsNear(at, within, { international: international !== false }).slice(0, limit || 20);
+      // The ones worth the trip from here (best first; the map picker ticks the first), then the busiest others up to the
+      // limit, so a big airport at the edge isn't crowded out by airstrips; listed nearest first
+      const suggested = airportsInReach(at, { within, limit: 6, nearestFirst: false }).map((a) => a.code);
+      const all = airportsNear(at, within, { international: international !== false }), max = limit || 20;
+      const airports = [...all.filter((a) => suggested.includes(a.code)), ...all.filter((a) => !suggested.includes(a.code))].slice(0, max).sort((a, b) => a.km - b.km);
       const where = `within ${within} km of ${near_lat.toFixed(2)}, ${near_lon.toFixed(2)}`;
       return {
-        content: [text(airports.length ? `Airports ${where}:\n${airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}, ${a.km} km`).join('\n')}` : `No airports with scheduled flights ${where}.`)],
-        structuredContent: { near: { ...at, within_km: within }, airports },
+        content: [text(airports.length ? `Airports ${where}, nearest first:\n${airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}, ${a.km} km${a.served ? `, flies to ${a.served} airports` : ''}`).join('\n')}` : `No airports with scheduled flights ${where}.`)],
+        structuredContent: { near: { ...at, within_km: within }, airports, suggested: suggested.filter((c) => airports.some((a) => a.code === c)) },
         _meta: { map: regionMap(at, within) },
       };
     }
     if (!query) return fail('Give a query, or near_lat and near_lon.');
-    const airports = findAirports(query, limit || 8);
-    return { content: [text(airports.length ? airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}`).join('\n') : `No airport matches "${query}".`)], structuredContent: { airports } };
+    const airports = findAirports(query, limit || 8), nearby = reachOf(query, airports);
+    const lines = airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}`);
+    if (nearby.length) lines.push(`Also within reach of ${airports[0].code} ${airports[0].city}, ${airports[0].country}, nearest first: ${nearby.map((a) => `${a.code} ${a.city}, ${a.country}, ${a.km} km`).join('; ')}.`);
+    return { content: [text(airports.length ? lines.join('\n') : `No airport matches "${query}".`)], structuredContent: { airports, nearby } };
   });
 
   // Filters for any fare search; all optional, applied to the offers that come back
@@ -1208,13 +1214,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const homesOf = (dr) => dr.homes.map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   // Airports the traveller flew from before (an earlier draft, their trips), offered on the planner as one tap each,
   // never filled in by themselves
-  // Other airports with flights abroad within a short train or drive of the main departure airport: on a long-haul
-  // route the fare from the next airport is often much lower, so the search tries them too
+  // Other airports within about 260 km of the main departure airport (as the crow flies), in any country, nearest first:
+  // the fare from the next airport is often much lower, so the search tries them too
   const nearbyHomes = (dr) => {
     const main = airport(dr.homes[0]);
     if (!main) return [];
-    return airportsNear(main, 260).filter((a) => a.code !== main.code && !dr.homes.includes(a.code) && a.served >= 20).slice(0, 3)
-      .map((a) => ({ code: a.code, city: cityOf(a), country: a.country, km: Math.round(a.km) }));
+    return airportsInReach(main, { skip: dr.homes }).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, km: Math.round(a.km) }));
   };
   // Into one airport and home from another, for a country whose airports are far apart (into Tokyo, home from Osaka):
   // the main airport paired with each other arrival airport 300 km or more away, both ways round
@@ -1353,7 +1358,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     children: AGES.optional().describe('The ages of the children travelling, one each'),
     budget: z.number().min(0).max(1e9).optional().describe('Budget for the whole trip, all travellers, flights included, in budget_currency; 0 for none'),
     budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
-    home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. Left out when they didn\'t say, the planner asks them'),
+    home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. A town they leave from is its own or its nearest airport, never their country\'s biggest instead; the planner offers the others within reach, in any country, by distance (find_airports lists them). Left out when they didn\'t say, the planner asks them'),
     regions: z.array(z.enum(REGIONS)).max(12).optional().describe('Parts of the world the traveller is drawn to, from the fixed list'),
     interests: z.array(z.enum(INTERESTS)).max(6).optional().describe('What the traveller wants from the trip, from the fixed list'),
     compare: z.array(z.string().min(2).max(60)).max(8).optional().describe('Countries to compare flights for'),

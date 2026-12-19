@@ -56,8 +56,9 @@ test('starts a draft and saves what the traveller said', async () => {
   assert.match(r.content[0].text, /free .* 9–12 nights, 2 adults, budget €5,000, from FRA, MUC\.\nBest matches for /);
   const again = await call('plan_new_trip', {});
   assert.equal(again.structuredContent.draft.budget, 5000, 'an empty call reads the draft');
-  assert.deepEqual(v.nearbyHomes.map((a) => a.code), ['DUS', 'CGN', 'STR'], 'airports near the main one, to search too; MUC is already in');
+  assert.deepEqual(v.nearbyHomes.map((a) => a.code), ['HHN', 'CGN', 'STR', 'DUS'], 'airports near the main one, to search too; MUC is already in');
   assert.ok(v.nearbyHomes.every((a) => a.km > 0 && a.km <= 260));
+  for (let i = 1; i < v.nearbyHomes.length; i++) assert.ok(v.nearbyHomes[i - 1].km <= v.nearbyHomes[i].km, 'nearest first');
 });
 
 test('a spread-out country gets into-one, home-from-another routes to search', async () => {

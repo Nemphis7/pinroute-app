@@ -1,6 +1,7 @@
 // Picking departure airports on a map, as in Got a Plan's artifact: the map opens around the traveller's main airport,
 // a tap moves the pin, the slider sets how far they would travel to an airport, and every airport with scheduled
-// flights inside the circle is listed, busiest first, the bigger ones ticked. "Add" puts the ticked ones in the list.
+// flights inside the circle is listed, nearest first, the ones worth the trip ticked (near ones and big ones further
+// off; none before the traveller has an airport of their own). "Add" puts the ticked ones in the list.
 // The map comes from the server (find_airports with near_lat and near_lon); the circle and the airports are drawn here.
 import { X, MapPin } from 'lucide';
 import { call, render } from './core.js';
@@ -41,7 +42,10 @@ async function load(preselect) {
     P.err = '';
     if (preselect) {
       const room = Math.max(0, MAX - P.have.length), codes = P.have.map((a) => a.code);
-      P.sel = new Set(P.list.filter((a) => !codes.includes(a.code)).slice(0, Math.min(room, 3)).map((a) => a.code));
+      // the ones worth the trip from the pin (near ones and big ones further off), not just the busiest; nothing ticked
+      // around the map's starting point before the traveller has an airport of their own
+      const worth = P.have.length ? r.structuredContent?.suggested || [] : [];
+      P.sel = new Set(worth.filter((c) => !codes.includes(c) && P.list.some((a) => a.code === c)).slice(0, Math.min(room, 3)));
     } else P.sel = new Set([...P.sel].filter((c) => P.list.some((a) => a.code === c)));
   } catch (e) { P.err = e.message || String(e); }
   P.busy = false; render();
@@ -56,7 +60,7 @@ function mapSvg() {
   svg.append(s('rect', { class: 'am-sea', width: m.w, height: m.h }), s('path', { class: 'am-land', d: m.land }), s('path', { class: 'am-border', d: m.borders }));
   svg.append(s('path', { class: 'am-circle', id: 'am-circle', d: circlePath(m) }));
   const codes = P.have.map((a) => a.code);
-  for (const a of [...P.list].reverse()) {
+  for (const a of [...P.list].sort((x, y) => x.served - y.served)) {        // the busiest drawn last, on top
     const [x, y] = project(m, a.lat, a.lon), on = P.sel.has(a.code) || codes.includes(a.code);
     const g = s('g', { class: `am-dot${on ? ' on' : ''}${a.international ? '' : ' dom'}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})` });
     g.append(s('circle', { r: a.served > 60 ? 6 : 4.5 }), s('text', { x: 9, y: 4 }, a.code), s('title', {}, `${a.code} ${a.name}, ${a.km} km`));

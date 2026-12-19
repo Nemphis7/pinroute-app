@@ -34,13 +34,16 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-test('picks departure airports on a map: around the main airport, the bigger ones in range ticked', { skip }, async () => {
+test('picks departure airports on a map: around the main airport, the ones worth the trip ticked, nearest first', { skip }, async () => {
   await f().getByRole('button', { name: 'Pick on a map' }).click();
   const dialog = f().getByRole('dialog', { name: 'Departure airports' });
   await dialog.locator('.am-svg').waitFor();
   await dialog.locator('.am-row').first().waitFor();
   assert.equal(await dialog.locator('.am-row.have .code').first().textContent(), 'FRA');
-  assert.equal(await dialog.locator('.am-row input:checked:not(:disabled)').count(), 3, 'the three busiest in range are ticked');
+  // A big airport a bit further off and a mid-size one close by, not the three busiest in range
+  assert.deepEqual((await dialog.locator('.am-row input:checked:not(:disabled)').evaluateAll((l) => l.map((x) => x.id))).sort(), ['am-CGN', 'am-DUS', 'am-HHN']);
+  const kms = (await dialog.locator('.am-row .num').allTextContents()).map((t) => parseInt(t, 10));
+  assert.ok(kms.every((k, i) => !i || kms[i - 1] <= k), `nearest first: ${kms.join(' ')}`);
   assert.ok(await dialog.locator('.am-dot').count() >= 8);
 
   await dialog.locator('#am-km').fill('400');
