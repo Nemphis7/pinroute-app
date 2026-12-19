@@ -164,6 +164,18 @@ test('the welcome page at / has the one-tap Add to Claude link and no placeholde
   } finally { s.server.close(); }
 });
 
+test('the home page carries Google Search Console\'s verification tag in its head, and only the home page', async () => {
+  const s = await open();
+  try {
+    const tag = '<meta name="google-site-verification" content="XbQPBSHvy-9mxQfqouTP3q9IX8-ecrxHC18G2kk2U7M" />';
+    const home = await (await fetch(`${s.base}/`)).text();
+    const head = home.slice(0, home.indexOf('</head>'));
+    assert.ok(head.includes(tag), 'the exact tag Google gave sits inside <head>');
+    assert.equal(home.split(tag).length - 1, 1, 'once');
+    assert.ok(!(await (await fetch(`${s.base}/help`)).text()).includes('google-site-verification'));
+  } finally { s.server.close(); }
+});
+
 test('on gotaplan.app, Add to Claude opens the directory listing and adding by address stays the other way', async () => {
   const { welcomePage, addPage, helpPage, connectorsPage, addTarget, addToClaudeUrl, DIRECTORY_URL } = await import('../src/pages.mjs');
   const env = { ...process.env, PUBLIC_URL: 'https://gotaplan.app', MCP_SECRET: '' };

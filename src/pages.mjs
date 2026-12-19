@@ -195,6 +195,10 @@ export const addTarget = (env = process.env) => directoryUrl(env) || addToClaude
 export const START_PROMPT = 'Plan a new trip with Got a Plan. Ask me when I am free and where I would like to go.';
 export const startChatUrl = () => `https://claude.ai/new?q=${encodeURIComponent(START_PROMPT)}`;
 
+// Google Search Console's proof that the site is ours (URL prefix property https://gotaplan.app, HTML tag method), so
+// the sitemap can be sent in. Google checks it again from time to time: keep it on the home page, exactly as given.
+export const GOOGLE_SITE_VERIFICATION = '<meta name="google-site-verification" content="XbQPBSHvy-9mxQfqouTP3q9IX8-ecrxHC18G2kk2U7M" />';
+
 export function welcomePage(env = process.env) {
   const base = publicUrl(env);
   const target = addTarget(env);
@@ -213,7 +217,7 @@ export function welcomePage(env = process.env) {
 <h2>Try saying</h2>
 <ul class="prompts">${[0, 4, 2].map((i) => `<li>${esc(EXAMPLE_PROMPTS[i])}</li>`).join('')}</ul>
 <p class="muted"><a href="${esc(base)}/plan">Trip ideas by country</a></p>
-${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { path: '/', description: 'Got a Plan is an AI trip planner that works inside your chat: map, route, flights, hotels and days in one place. Available in Claude today.' });
+${env.SUPPORT_EMAIL ? `<p class="muted">Questions: ${contact(env)}.</p>` : ''}`, env, { path: '/', description: 'Got a Plan is an AI trip planner that works inside your chat: map, route, flights, hotels and days in one place. Available in Claude today.', head: GOOGLE_SITE_VERIFICATION });
 }
 
 export function addPage(env = process.env) {
