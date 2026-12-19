@@ -16,14 +16,18 @@ export function tripCountries(trip) {
   return Object.entries(nights).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cc]) => cc);
 }
 
-// What each thing a traveller can tick looks like in a place's own words; a tick not listed is matched as itself
+// What each thing a traveller can tick looks like in a place's own words; a tick not listed is matched as itself. A
+// riverside city is no nature trip, a sea view no beach, a tower climb no hike, and every place has somewhere to eat:
+// those words count for nothing here, so a place shown for a kind is one a traveller would call that.
 const WORDS = {
-  culture: /temple|shrine|museum|palace|castle|cathedral|church|mosque|\bruin|histor|heritage|monaster|old town|\bart\b|gallery|cultur/,
-  nature: /national park|park\b|jungle|forest|waterfall|lake|river|wildlife|animal|nature|canyon|cave|volcano|garden|mangrove/,
-  beaches: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim|\bsea\b/,
-  hiking: /\bhik|\btrek|\btrail|summit|\bpeak|mountain|\bclimb|\bridge|volcano|canyon/,
+  culture: /temple|shrine|museum|palace|castle|cathedral|church|mosque|\bruin|histor|heritage|monaster|old town|\bart\b|gallery|cultur|abbey|convent|basilica|medieval|fortress|ancient|\broman\b|archaeolog|renaissance|monument|baroque|gothic|unesco/,
+  nature: /national park|park\b|jungle|forest|waterfall|lake|wildlife|animal|nature|canyon|cave|volcano|garden|mangrove/,
+  beaches: /beach|bay\b|island|snorkel|diving|reef|lagoon|swim/,
+  // a wish for the sea is wider than one for beaches: a place on a coast or by the sea is one
+  sea: /beach|bay\b|coast|island|snorkel|diving|reef|lagoon|swim|\bsea\b|seaside/,
+  hiking: /\bhik|\btrek|\btrail|summit|\bpeak|mountain|\bridge|volcano|canyon/,
   cities: /city|capital|downtown|skyline|old town|district/,
-  food: /food|\beat|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
+  food: /food|cuisine|market|street food|restaurant|cooking|seafood|ramen|sushi|wine/,
   nightlife: /nightlife|\bbars?\b|\bclub|night market|rooftop|live music|izakaya|cocktail|\bpubs?\b|tavern|nightclub|after dark/,
   markets: /market|bazaar|souk/,
   relaxing: /relax|\bspa\b|hot spring|onsen|thermal|calm|quiet|retreat|beach/,
@@ -53,19 +57,20 @@ const ALIAS = {
   museen: 'culture', museos: 'culture', musees: 'culture', musei: 'culture', kunst: 'culture', arte: 'culture', art: 'culture', architektur: 'culture', arquitectura: 'culture',
   berge: 'hiking', montanas: 'hiking', montagnes: 'hiking', montagne: 'hiking', wanderungen: 'hiking', escursioni: 'hiking',
   natura: 'nature', tiere: 'nature', animals: 'nature', nationalparks: 'nature', 'national parks': 'nature', wasserfalle: 'nature', cascadas: 'nature',
-  spiagge: 'beaches', spiaggia: 'beaches', meer: 'beaches', mare: 'beaches', mer: 'beaches',
+  spiagge: 'beaches', spiaggia: 'beaches', meer: 'sea', mare: 'sea', mer: 'sea', ocean: 'sea', ozean: 'sea',
   mangiare: 'food', wein: 'food', vino: 'food', vin: 'food', restaurants: 'food', restaurantes: 'food',
   familie: 'family', familia: 'family', famille: 'family', famiglia: 'family', bambini: 'family',
   stadt: 'cities', ciudad: 'cities', ville: 'cities', citta: 'cities',
   schnorcheln: 'diving', snorkelling: 'diving', sci: 'skiing', erholung: 'relaxing', detente: 'relaxing', relajacion: 'relaxing',
 };
 const plain = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').trim();
+// The tick a word stands for: "Strände" and "beach" are both beaches; a word of the traveller's own stands for itself
+const tick = (w) => { const raw = String(w).toLowerCase().trim(), p = plain(w); return Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw; };
 // Which of the traveller's wishes a place fits, by name, as they ticked it
 export function fits(place, interests) {
   const text = `${place.name} ${place.why || ''} ${(place.do || []).join(' ')}`.toLowerCase();
   return (interests || []).filter((w) => {
-    const raw = String(w).toLowerCase().trim(), p = plain(w);
-    const k = Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw;
+    const k = tick(w);
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
     const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
     // "waterfalls" is a wish for a place with a waterfall: the word as said, then without its plural ending
@@ -74,6 +79,16 @@ export function fits(place, interests) {
     const hay = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return word.length >= 3 && (new RegExp(`\\b${word}`).test(hay) || forms.some((f) => new RegExp(`\\b${f}(?:e?s)?\\b`).test(hay)));
   });
+}
+
+// The kinds of place the planner can show on their own (the must-sees filter): the things a traveller can tick in their
+// wishes, then their own words for what they want ("Waterfalls"), each once. A place with no words about it has none.
+export const KINDS = ['Culture', 'Nature', 'Beaches', 'Hiking', 'Cities', 'Food', 'Nightlife', 'Markets', 'Relaxing'];
+export function kindsOf(place, interests = []) {
+  if (!place.why) return [];
+  const own = [];
+  for (const w of interests || []) { const k = tick(w); if (String(w).trim() && !KINDS.some((x) => tick(x) === k) && !own.some((x) => tick(x) === k)) own.push(String(w).trim()); }
+  return fits(place, [...KINDS, ...own]);
 }
 
 export function routePlaces(trip, { limit = 28 } = {}) {
@@ -86,5 +101,6 @@ export function routePlaces(trip, { limit = 28 } = {}) {
   const per = Math.max(8, Math.round(limit / Math.max(1, ccs.length)));
   for (const cc of ccs) for (const c of countryCities(cc, per)) if (out.length < limit) add({ id: `air-${c.iata.toLowerCase()}`, name: c.name, lat: c.lat, lon: c.lon, iata: c.iata, island: false, region: c.region, from: 'airport' }, 25);
   if (trip.interests?.length) for (const p of out) { const f = fits(p, trip.interests); if (f.length) p.fit = f; }
+  for (const p of out) { const k = kindsOf(p, trip.interests); if (k.length) p.kinds = k; }
   return { countries: ccs.map((cc) => countryName(cc) || cc), places: out };
 }

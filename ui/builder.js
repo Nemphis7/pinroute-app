@@ -12,8 +12,9 @@ import { kindOf } from './scene.js';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
 import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
+import { THINGS } from './taste.js';
 
-const B = { musts: new Set(), on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
+const B = { musts: new Set(), filter: null, on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
   saving: false, saved: false, err: '', q: '', found: [], undo: [], vb: null, svg: null, el: null, drawn: new Set(), dropped: new Set(), hooks: {}, loading: false };
 const MODE_IC = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 const MODE_WORD = { flight: 'flight', ferry: 'ferry', train: 'train', road: 'road' };
@@ -39,7 +40,7 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
-  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); }
+  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; }
   Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
@@ -264,21 +265,60 @@ export function builderList() {
 // The traveller keeps the places they would not want to miss (the ones that fit their wishes come first), and the stops
 // and nights follow from that: the kept places in the order that travels least, with more nights where there is more
 // to do, inside the nights the flights leave.
-function mustCandidates() {
-  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)) && reachable(p, B.stops, B.places))
-    .sort((a, b) => richness(b) - richness(a)).slice(0, 12);
+function mustPool() {
+  return B.places.filter((p) => has(p) && p.why && !B.stops.some((x) => same(x, p)) && reachable(p, B.stops, B.places));
+}
+// The kind of place picked in the filter (Beaches, Culture, the traveller's own "Waterfalls"), or every place when none is
+const lc = (w) => String(w).toLowerCase();
+const ofKind = (p) => !B.filter || (p.kinds || []).some((k) => lc(k) === lc(B.filter));
+function mustCandidates(pool = mustPool()) {
+  return pool.filter(ofKind).sort((a, b) => richness(b) - richness(a)).slice(0, 12);
 }
 function toggleMust(p) {
   if (B.musts.has(p.id)) B.musts.delete(p.id); else B.musts.add(p.id);
   render();
 }
+// The kinds worth a filter chip: two places or more, and not every place (that would narrow nothing). The traveller's
+// own wishes come first, then the usual order, so the row hardly moves as places come and go.
+function kindsIn(pool) {
+  const n = new Map();
+  for (const p of pool) for (const k of new Set((p.kinds || []).map(lc))) n.set(k, (n.get(k) || 0) + 1);
+  const label = new Map();
+  for (const p of pool) for (const k of p.kinds || []) if (!label.has(lc(k))) label.set(lc(k), k);
+  const wished = (B.trip.interests || []).map(lc), rank = (k) => { const w = wished.indexOf(k), t = THINGS.findIndex((x) => lc(x) === k); return w >= 0 ? w : 100 + (t >= 0 ? t : 50); };
+  return [...n].filter(([k, c]) => c >= 2 && c < pool.length).map(([k]) => k).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map((k) => label.get(k));
+}
+function pickFilter(k) {
+  B.filter = k;
+  render();
+}
+function kindFilter(pool) {
+  const kinds = kindsIn(pool);
+  if (B.filter && !kinds.some((k) => lc(k) === lc(B.filter))) kinds.unshift(B.filter);   // the one picked stays, to be put back
+  if (kinds.length < 2 && !B.filter) return null;
+  const was = document.querySelector('.bl-kinds')?.scrollLeft || 0;
+  const row = h('div', { class: 'cfilter bl-kinds', role: 'group', 'aria-label': 'Show places for' },
+    [[null, 'All'], ...kinds.map((k) => [k, k])].map(([k, label]) => h('button', { class: 'chip', 'data-kind': k ? lc(k) : 'all', 'aria-pressed': String(lc(B.filter ?? '') === lc(k ?? '')), onclick: () => pickFilter(k) }, label)));
+  // The row is drawn again on every change: it stays scrolled where it was, and the kind picked stays in view
+  queueMicrotask(() => {
+    if (!row.isConnected) return;
+    row.scrollLeft = was;
+    const on = row.querySelector('[aria-pressed="true"]'), r = row.getBoundingClientRect(), c = on?.getBoundingClientRect();
+    if (c && (c.left < r.left || c.right > r.right)) row.scrollLeft += c.left < r.left ? c.left - r.left - 8 : c.right - r.right + 8;
+  });
+  return row;
+}
 function mustBox() {
-  const list = mustCandidates(), kept = B.places.filter((p) => B.musts.has(p.id) && !B.stops.some((x) => same(x, p)));
+  const pool = mustPool();
+  // A kind with no place left (they became stops) lets go, so the list never stands empty behind a filter
+  if (B.filter && !pool.some(ofKind)) B.filter = null;
+  const list = mustCandidates(pool), kept = B.places.filter((p) => B.musts.has(p.id) && !B.stops.some((x) => same(x, p)));
   const shown = [...kept, ...list.filter((p) => !B.musts.has(p.id))];
   if (!shown.length) return null;
   return h('section', { class: 'bl-musts', 'aria-labelledby': 'musts-t' },
     h('b', { id: 'musts-t', text: 'What do you not want to miss?' }),
     h('p', { class: 'small', text: B.trip.interests?.length ? 'Places that fit what you want come first. Keep the ones you want, then build the route from them.' : 'Keep the places you want, then build the route from them.' }),
+    kindFilter(pool),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Must-sees' },
       shown.map((p) => h('button', { class: 'chip', id: `must-${p.id}`, 'aria-pressed': String(B.musts.has(p.id)), title: p.why, onclick: () => toggleMust(p) }, p.name))),
     h('p', { class: 'small', id: 'musts-need', 'aria-live': 'polite', hidden: !kept.length, text: kept.length ? needText(kept) : '' }),
@@ -389,7 +429,8 @@ function askIdeas(wishText = '') {
   const route = B.stops.map((x) => x.place).join(' → ');
   const said = wishText.trim().slice(0, 400);
   const t = B.trip, taste = `${t.style === 'base' ? ' I want to stay in one place, so places for day trips from one base.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; suggest places for that.` : ''}`;
-  const wish = taste + (said ? ` What I have in mind right now: "${said}".` : '') + (B.trip.wishes ? ` Earlier wishes: "${B.trip.wishes}".` : '');
+  const kind = B.filter ? ` On the map I'm looking at ${lc(B.filter)} right now; suggest places for that.` : '';
+  const wish = taste + kind + (said ? ` What I have in mind right now: "${said}".` : '') + (B.trip.wishes ? ` Earlier wishes: "${B.trip.wishes}".` : '');
   return ask('ideas', `Suggest 8 to 12 places worth a stop on my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}")${where}, beyond the big cities: the route so far is ${route}.${wish} Save them with save_route_ideas, each with its lat and lon, nearest airport, island true for islands and a short why, so they show as pins on the map I'm building the route on. Keep them within reach of the route without a flight where you can, no far-off islands or distant regions. Don't change the route itself; I'll tap the ones I want.`,
     { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
 }
@@ -489,10 +530,12 @@ function layers() {
 
   // the places to tap: not the ones already on the route
   // sights go under the cities beside them, so a pin on top of another is always the bigger place
-  const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p))).sort((a, b) => (b.kind === 'sight') - (a.kind === 'sight'));
+  // with a kind picked in the must-sees, the other places fade back and go under the ones of that kind (a kept one stays)
+  const off = (p) => !!B.filter && !ofKind(p) && !B.musts.has(p.id);
+  const cands = B.places.filter((p) => has(p) && !B.stops.some((x) => same(x, p))).sort((a, b) => off(b) - off(a) || (b.kind === 'sight') - (a.kind === 'sight'));
   B.gCands.replaceChildren(...cands.map((p) => {
     const [x, y] = pt(p);
-    const g = s('g', { class: `cand from-${p.from || 'airport'}${p.fit?.length ? ' fit' : ''}${B.musts.has(p.id) ? ' must' : ''}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, tabindex: 0, role: 'button', 'aria-label': p.why ? `${p.name}: about this place` : `Add ${p.name}` });
+    const g = s('g', { class: `cand from-${p.from || 'airport'}${p.fit?.length ? ' fit' : ''}${B.musts.has(p.id) ? ' must' : ''}${off(p) ? ' off' : ''}`, transform: `translate(${x.toFixed(1)},${y.toFixed(1)})`, tabindex: 0, role: 'button', 'aria-label': p.why ? `${p.name}: about this place` : `Add ${p.name}` });
     const inner = s('g', { class: 'pz' });
     // A place with a photo shows it round on the pin; the others are a dot, smaller for sights
     const r = p.thumb ? (p.kind === 'sight' ? 12 : 16) : p.kind === 'sight' ? 5 : 6.5;
@@ -551,6 +594,7 @@ function labels() {
   });
   const placed = [];
   for (const p of all) {
+    if (p.g.classList.contains('off')) { p.g.classList.add('nolabel'); continue; }   // a faded pin gives its name's room to the others
     const free = placed.every((q) => Math.abs(q.x - p.x) > 90 || Math.abs(q.y - p.y) > (p.stop || q.stop ? 30 : 18) || p.x < q.x - 12);
     p.g.classList.toggle('nolabel', !free && !p.g.classList.contains('sel'));
     if (free || p.stop) placed.push(p);

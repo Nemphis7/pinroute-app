@@ -40,14 +40,14 @@ const lastContext = () => page.evaluate(() => window.__context.at(-1)?.content[0
 test('places that fit the wishes are ringed, listed first, and the route is built from the kept ones', { skip }, async () => {
   await frame().locator('#build-open').click();
   await frame().locator('#app[data-build="true"]').waitFor();
-  await frame().locator('.bl-musts .chip').first().waitFor();
+  await frame().locator('.bl-musts .chips .chip').first().waitFor();
   assert.ok(await frame().locator('.bm .cand.fit').count(), 'places that fit are ringed on the map');
   assert.ok(!/null/.test(await frame().locator('#list').innerText()), 'no stray "null" among the stops');
-  const names = await frame().locator('.bl-musts .chip').allTextContents();
+  const names = await frame().locator('.bl-musts .chips .chip').allTextContents();
   assert.ok(names.length >= 3 && names.length <= 12);
   assert.equal(await frame().locator('#musts-build').isDisabled(), true, 'nothing kept yet');
-  for (const i of [0, 1, 2]) await frame().locator('.bl-musts .chip').nth(i).click();
-  assert.equal(await frame().locator('.bl-musts .chip[aria-pressed="true"]').count(), 3);
+  for (const i of [0, 1, 2]) await frame().locator('.bl-musts .chips .chip').nth(i).click();
+  assert.equal(await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').count(), 3);
   await frame().locator('#musts-build').click();
   const want = names.slice(0, 3);
   await frame().locator('.bl-stop', { hasText: want[0] }).waitFor();
@@ -62,11 +62,48 @@ test('places that fit the wishes are ringed, listed first, and the route is buil
   assert.equal(stops.at(-1).nights, 0);
   assert.equal(stops.reduce((n, x) => n + x.nights, 0), THAILAND_TRIP.stops.reduce((n, x) => n + x.nights, 0), 'the trip is as long as it was');
   assert.ok(stops.slice(0, -1).every((x) => x.nights >= 1), 'every stop has a night');
-  assert.equal(await frame().locator('.bl-musts .chip[aria-pressed="true"]').count(), 0, 'kept places became stops');
+  assert.equal(await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').count(), 0, 'kept places became stops');
+});
+
+test('a kind filter narrows the must-sees and fades the other pins', { skip }, async () => {
+  const kinds = {};
+  const placesOf = (await client.callTool({ name: 'route_map', arguments: { trip_id: tripId } })).structuredContent.places;
+  for (const p of placesOf) kinds[p.name] = p.kinds || [];
+  const bar = frame().locator('.bl-kinds');
+  assert.equal(await bar.isVisible(), true);
+  const chips = bar.locator('.chip');
+  assert.equal((await chips.nth(0).getAttribute('data-kind')), 'all');
+  assert.equal(await chips.nth(0).getAttribute('aria-pressed'), 'true');
+  assert.equal(await chips.nth(1).getAttribute('data-kind'), 'beaches');
+  assert.equal(await chips.nth(2).getAttribute('data-kind'), 'hiking');
+  const place = frame().locator('.bl-musts .chips .chip');
+  const names = await place.allTextContents();
+  const other = names.find((n) => !(kinds[n] || []).includes('Beaches'));
+  if (other) await place.filter({ hasText: other }).first().click();
+  await chips.nth(1).click();
+  assert.equal(await chips.nth(1).getAttribute('aria-pressed'), 'true');
+  const all = frame().locator('.bl-musts .chips .chip');
+  for (let i = 0, n = await all.count(); i < n; i++) {
+    const c = all.nth(i), name = (await c.textContent()).trim();
+    if ((await c.getAttribute('aria-pressed')) === 'true') assert.equal(name, other, 'only the kept place stays');
+    else assert.ok((kinds[name] || []).includes('Beaches'), `${name} is a beaches place`);
+  }
+  if (other) assert.equal(await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').count(), 1);
+  assert.ok(await frame().locator('.bm .cand.off').count() > 0, 'other pins fade');
+  assert.equal(await frame().locator('.bm .cand.must.off').count(), 0, 'a kept place never fades');
+  await chips.nth(0).click();
+  assert.equal(await chips.nth(0).getAttribute('aria-pressed'), 'true');
+  assert.equal(await frame().locator('.bm .cand.off').count(), 0);
+  if (other) await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').first().click();
+  assert.equal(await frame().locator('.bl-musts .chips .chip[aria-pressed="true"]').count(), 0);
+  await bar.locator('.chip[data-kind="beaches"]').click();
 });
 
 test('Claude is asked for places with the wishes', { skip }, async () => {
+  const beaches = frame().locator('.bl-kinds .chip[data-kind="beaches"]');
+  if ((await beaches.getAttribute('aria-pressed')) !== 'true') await beaches.click();
   await frame().getByRole('button', { name: 'Ask your assistant for places' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);
   assert.match(await page.evaluate(() => window.__messages.at(-1).content[0].text), /What I want to do: Beaches, Hiking/);
+  assert.match(await page.evaluate(() => window.__messages.at(-1).content[0].text), /looking at beaches right now/);
 });

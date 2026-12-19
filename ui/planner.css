@@ -2064,6 +2064,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .bl-musts .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .bl-musts button.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .bl-musts .chips { row-gap: 14px; } }
+/* The kind filter over the must-sees: one scrolling row like the country filter on Flights, filled rather than outlined
+   and ink when picked, so it never reads as a place to keep; the places outside the kind fade back on the map, and come
+   forward again under the pointer */
+.bl-musts .bl-kinds .chip { min-height: 30px; padding: 2px 12px; font-size: 13px; border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.bl-musts .bl-kinds .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.bm .cand.off { opacity: 0.3; }
+@media (hover: hover) { .bm .cand.off:hover { opacity: 1; } }
+.bm .cand.off:focus-visible { opacity: 1; }
 
 /* Flights step: three ways forward while there are no fares, and the Refine fold (grows from its button once, closes at once) */
 .fways { display: grid; gap: var(--s-2); container-type: inline-size; }
