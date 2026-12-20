@@ -7,6 +7,7 @@ import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@model
 import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
 import * as store from './store.mjs';
+import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
 import { hopMode, driveMinutes } from './hop.mjs';
 import {
@@ -164,37 +165,60 @@ export function accessNote(v) {
 
 // The same rides by the clock: a flight that lands late at night, or leaves early in the morning, from an airport a long
 // road ride from its stop. The ride then runs in the night, so the assistant gets the times and one line to offer a
-// night by the airport instead. Times come from the chosen flight's line or the leg's booking note, as the calendar
-// reads them; without times nothing is said. A stop whose hotel is booked for that night is left alone: the traveller
-// has settled it. Clocks are local at each end, as tickets give them.
+// night by the airport instead. Without clear times nothing is said: the flight's line (or its booking note) must give
+// one leg as "16:05 MAD → 22:50 LIM", or a time after "dep" for the leaving clock alone. A line with several legs (a
+// connection) only gives its first take-off, and an airport code that isn't the leg's own gives nothing. A stop whose
+// hotel is booked for that night (also on old dates) is left alone: the traveller has settled it. A ride of more than
+// 400 km is a journey of its own, not a ride from the airport. Clocks are local at each end, as tickets give them.
 export const LATE_AT = 23 * 60 + 30, EARLY_AT = 6 * 60;   // at the stop after 23:30, or setting off before 6:00
 const OUT_OF_AIRPORT = 45, AT_AIRPORT = 120;              // minutes from landing to the road; at the airport two hours before
-const clock = (m) => { const d = ((Math.round(m / 5) * 5) % 1440 + 1440) % 1440; return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`; };
+const SMALL_HOURS = 4 * 60, EVENING = -3 * 60;            // landing before 4:00 is at night; setting off before 21:00 the day before is an evening ride
+const RIDE_KM = 400;
+const clock = (m) => { const d = (m % 1440 + 1440) % 1440; return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`; };
+const about = (m) => Math.round(m / 5) * 5;
 const lasts = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+// "21:10 FRA → 13:40 SGN (+1)" or "FRA 21:10 → SGN 13:40": each leg of the line, with its airports when it names them
+const HM = '([01]?\\d|2[0-3]):([0-5]\\d)(?!\\s*[AaPp]\\.?[Mm]\\b)';
+const PAIR = new RegExp(`(?:\\b([A-Z]{3})\\s+)?\\b${HM}(?:\\s*([A-Z]{3})\\b)?\\s*(?:→|->|–|—|-|to)\\s*(?:([A-Z]{3})\\s+)?${HM}(?:\\s*([A-Z]{3})\\b)?(?:\\s*\\(?\\+\\s*(\\d)\\)?)?`, 'g');
+const DEP = new RegExp(`\\b(?:dep(?:arts?|arture)?|leaves?)\\.?:?\\s*(?:at\\s+)?${HM}`, 'i');
+export function flightClock(line) {
+  const s = String(line || ''), legs = [...s.matchAll(PAIR)].map((m) => ({ dep: +m[2] * 60 + +m[3], arr: +m[6] * 60 + +m[7], from: m[4] || m[1] || null, to: m[8] || m[5] || null, plus: m[9] != null ? +m[9] : null }));
+  if (legs.length) return { dep: legs[0].dep, from: legs[0].from, ...(legs.length === 1 && { arr: legs[0].arr, to: legs[0].to, plus: legs[0].plus }) };
+  const d = DEP.exec(s);
+  return d ? { dep: +d[1] * 60 + +d[2], from: null } : null;
+}
+// The day a flight lands, as the calendar works it out: a night flight out is already on the trip's first day; else the
+// "(+1)"; else the airports' time zones; else a wall clock that went round
+function landingDay(l, t) {
+  if (l.lands) return l.lands;
+  if (l.kind === 'out' && l.leaves) return l.date;
+  if (t.plus != null) return addDays(l.date, t.plus);
+  const zs = [zoneOf(airport(l.from)), zoneOf(airport(l.to))], at = (m) => `${l.date.replace(/-/g, '')}T${clock(m).replace(':', '')}00`;
+  const u = zs[0] && zs[1] ? [utcFrom(at(t.dep), zs[0]), utcFrom(at(t.arr), zs[1])] : null;
+  return addDays(l.date, (u?.[0] && u[1] ? u[1] <= u[0] : t.arr <= t.dep) ? 1 : 0);
+}
 export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
   if (v.trip.undated) return '';
-  const settled = (i) => (v.stays || []).some((st) => st.stop === i && st.chosen?.booked);
+  const settled = (i) => (v.stays || []).some((st) => st.stop === i && (st.chosen?.booked || st.stale?.booked));
   const list = [];
   for (const l of v.legs) {
     if (l.mode !== 'flight' || !l.access?.length) continue;
-    const t = cal.timesIn(l.chosen?.summary) || cal.timesIn(l.note);
+    const t = flightClock(l.chosen?.summary) || flightClock(l.note);
     if (!t) continue;
-    const dep = t.dep[0] * 60 + t.dep[1];
     for (const a of l.access) {
-      if (a.by !== 'road' || a.km == null) continue;
+      if (a.by !== 'road' || a.km == null || a.km > RIDE_KM) continue;
       const ride = driveMinutes(a.km);
-      if (a.side === 'to' && t.arr && !settled(l.after + 1)) {
-        const lands = t.arr[0] * 60 + t.arr[1], reach = lands + OUT_OF_AIRPORT + ride;
-        // The day it lands: a night flight out is already on the trip's first day; else the "(+1)", or a clock that went round
-        const day = l.lands || (l.kind === 'out' && l.leaves ? l.date : addDays(l.date, t.plus ?? (lands <= dep ? 1 : 0)));
-        if (day < today || !(lands < 4 * 60 || reach >= LATE_AT)) continue;
+      if (a.side === 'to' && t.arr != null && (!t.to || t.to === l.to) && !settled(l.after + 1)) {
+        const reach = t.arr + OUT_OF_AIRPORT + ride, day = landingDay(l, t);
+        if (day < today || !(t.arr < SMALL_HOURS || reach >= LATE_AT)) continue;
         const night = l.kind === 'out' ? 'a first night' : 'that night';
-        list.push(`the flight into ${a.city} (${a.code}) lands at ${clock(lands)} on ${day}, and ${a.place} is about ${a.km} km on by road (about ${lasts(ride)}), so ${a.place} is reached around ${clock(reach)}${reach >= 1440 && lands >= 4 * 60 ? ', after midnight' : ''}: offer ${night} in ${a.city}, by the airport (the night comes from ${a.place} or another stay), or a transfer booked ahead`);
+        list.push(`the flight into ${a.city} (${a.code}) lands at ${clock(t.arr)} on ${day}, and ${a.place} is about ${a.km} km on by road (about ${lasts(ride)}), so ${a.place} is reached around ${clock(about(reach))}${reach >= 1440 && t.arr >= SMALL_HOURS ? ', after midnight' : ''}: offer ${night} in ${a.city}, by the airport (the night comes from ${a.place} or another stay), or a transfer booked ahead`);
       }
-      if (a.side === 'from' && l.date >= today && !settled(l.after)) {
-        const start = dep - AT_AIRPORT - ride;
-        if (start >= EARLY_AT) continue;
-        list.push(`the flight ${l.kind === 'home' ? 'home' : `to ${l.toName}`} leaves ${a.city} (${a.code}) at ${clock(dep)} on ${l.date}, and ${a.place} is about ${a.km} km away by road (about ${lasts(ride)}), so setting off around ${clock(start)}${start < 0 ? ' the evening before' : ''} to be at the airport two hours ahead: offer the night before the flight in ${a.city}, by the airport (one night less in ${a.place} or another stay)`);
+      // A flight in the small hours leaves the evening before: no early start, so nothing to say here
+      if (a.side === 'from' && (!t.from || t.from === l.from) && t.dep >= SMALL_HOURS && l.date >= today && !settled(l.after)) {
+        const start = t.dep - AT_AIRPORT - ride;
+        if (start >= EARLY_AT || start < EVENING) continue;
+        list.push(`the flight ${l.kind === 'home' ? 'home' : `to ${l.toName}`} leaves ${a.city} (${a.code}) at ${clock(t.dep)} on ${l.date}, and ${a.place} is about ${a.km} km away by road (about ${lasts(ride)}), so setting off around ${clock(about(start))}${start < 0 ? ' the evening before' : ''} to be at the airport two hours ahead: offer the night before the flight in ${a.city}, by the airport (one night less in ${a.place} or another stay)`);
       }
     }
   }

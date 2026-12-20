@@ -7,7 +7,8 @@ import { startServer, connect, addDays } from './helpers.mjs';
 import { clockNote } from '../src/app.mjs';
 
 const TODAY = '2027-01-01';
-// A trip view as tripView builds it: Lima for one night, then Paracas (230 km from Lima's airport) for two, home from LIM
+// A trip view as tripView builds it: Paracas (230 km from Lima's airport) for two nights, Lima for one, Paracas again for
+// three, home from LIM
 function view({ out = null, home = null, outNote = null, homeNote = null, stays = [], undated = false, km = 230, by = 'road', leaves = null, lands = null } = {}) {
   const stops = [
     { index: 0, place: 'Paracas', nights: 2, arrive: '2027-05-26', depart: '2027-05-28' },
@@ -74,6 +75,65 @@ test('a hotel booked for that night, a day already past or a trip without dates 
   assert.equal(clockNote(view({ ...late, undated: true }), TODAY), '');
 });
 
+test('ticket times are given exactly, only the ride is rounded', () => {
+  assert.match(clockNote(view({ out: '16:05 MAD → 23:58 LIM' }), TODAY), /lands at 23:58 on 2027-05-26, .* reached around 05:00, after midnight/);
+  assert.match(clockNote(view({ home: '12:12 LIM → 06:55 MAD (+1)' }), TODAY), /leaves Lima \(LIM\) at 12:12 .* setting off around 05:55 to be/);
+});
+
+test('numbers in a booking note, a connection or another airport give no clock', () => {
+  assert.equal(clockNote(view({ homeNote: 'Booked 01.06.2027, ref ABC123' }), TODAY), '');
+  assert.equal(clockNote(view({ homeNote: 'Paid 5.40 for seats' }), TODAY), '');
+  assert.equal(clockNote(view({ homeNote: 'lands in Madrid 05:30' }), TODAY), '');
+  assert.equal(clockNote(view({ out: 'Iberia from 5.30 EUR' }), TODAY), '');
+  assert.equal(clockNote(view({ out: '7:15 PM - 11:40 PM' }), TODAY), '');
+  // A connection: its first arrival is the stopover, so the landing is not read; its first take-off still counts
+  assert.equal(clockNote(view({ out: 'AV 11, 12:00 MAD → 23:40 BOG, 07:00 BOG → 10:00 LIM (+1)' }), TODAY), '');
+  assert.match(clockNote(view({ home: 'AV 12, 06:10 LIM → 14:00 BOG, 16:00 BOG → 09:00 MAD (+1)' }), TODAY), /the flight home leaves Lima \(LIM\) at 06:10/);
+  // A line about another airport is not this leg's flight
+  assert.equal(clockNote(view({ out: '16:05 MAD → 22:50 CUZ', home: '06:10 CUZ → 23:55 MAD' }), TODAY), '');
+});
+
+test('a flight in the small hours, an evening ride or a ride of a journey\'s length say nothing', () => {
+  assert.equal(clockNote(view({ home: '00:30 LIM → 18:00 MAD' }), TODAY), '');
+  assert.equal(clockNote(view({ home: '03:59 LIM → 21:00 MAD' }), TODAY), '');
+  // Leaving at 05:00 after 230 km sets off at 22:45 the evening before; after 380 km at 20:55, an evening ride
+  assert.match(clockNote(view({ home: '05:00 LIM → 23:00 MAD' }), TODAY), /setting off around 22:45 the evening before/);
+  assert.equal(clockNote(view({ home: '05:00 LIM → 23:00 MAD', km: 380 }), TODAY), '');
+  assert.equal(clockNote(view({ out: '12:00 MAD → 20:00 LIM', km: 450 }), TODAY), '');
+});
+
+test('the edges: at the stop by 23:30, landing at 04:00, setting off at 06:00', () => {
+  // 230 km is 4 h 15 on the road, 45 minutes out of the airport first
+  assert.match(clockNote(view({ out: '10:00 MAD → 18:30 LIM' }), TODAY), /reached around 23:30/);
+  assert.equal(clockNote(view({ out: '10:00 MAD → 18:25 LIM' }), TODAY), '');
+  assert.equal(clockNote(view({ out: '20:00 MAD → 04:00 LIM', km: 80 }), TODAY), '');
+  assert.match(clockNote(view({ out: '20:00 MAD → 03:59 LIM', km: 80 }), TODAY), /lands at 03:59 on 2027-05-27/);
+  assert.equal(clockNote(view({ home: '12:15 LIM → 06:55 MAD (+1)' }), TODAY), '');
+  assert.match(clockNote(view({ home: '12:10 LIM → 06:55 MAD (+1)' }), TODAY), /setting off around 05:55 to be/);
+});
+
+test('a flight between two stops names where it goes, and looks at the hotel of the stop on each side', () => {
+  const stops = [
+    { index: 0, place: 'Paracas', nights: 2, arrive: '2027-05-26', depart: '2027-05-28' },
+    { index: 1, place: 'Cusco', nights: 3, arrive: '2027-05-28', depart: '2027-05-31' },
+    { index: 2, place: 'Paracas', nights: 2, arrive: '2027-05-31', depart: '2027-06-02' },
+  ];
+  const ride = (side) => [{ side, by: 'road', km: 230, place: 'Paracas', code: 'LIM', city: 'Lima' }];
+  const legs = [
+    { kind: 'flight', mode: 'flight', after: 0, from: 'LIM', to: 'CUZ', fromName: 'Paracas', toName: 'Cusco', date: '2027-05-28', access: ride('from'), chosen: { summary: 'LA 2011, 07:30 LIM → 08:55 CUZ' } },
+    { kind: 'flight', mode: 'flight', after: 1, from: 'CUZ', to: 'LIM', fromName: 'Cusco', toName: 'Paracas', date: '2027-05-31', access: ride('to'), chosen: { summary: 'LA 2024, 20:40 CUZ → 22:05 LIM' } },
+  ];
+  const mid = (stays = []) => clockNote({ trip: { start: '2027-05-26', end: '2027-06-02' }, stops, legs, stays }, TODAY);
+  const note = mid();
+  assert.match(note, /the flight to Cusco leaves Lima \(LIM\) at 07:30 on 2027-05-28, .* setting off around 01:15 to be at the airport two hours ahead: offer the night before the flight in Lima/);
+  assert.match(note, /the flight into Lima \(LIM\) lands at 22:05 on 2027-05-31, .* reached around 03:05, after midnight: offer that night in Lima, by the airport/);
+  // The first Paracas stay booked settles the early start; the second one, also when booked on old dates, the late landing
+  assert.doesNotMatch(mid([{ stop: 0, chosen: { booked: true } }]), /flight to Cusco/);
+  assert.match(mid([{ stop: 0, chosen: { booked: true } }]), /lands at 22:05/);
+  assert.doesNotMatch(mid([{ stop: 2, chosen: null, stale: { booked: true } }]), /lands at 22:05/);
+  assert.match(mid([{ stop: 1, chosen: { booked: true } }]), /flight to Cusco .*lands at 22:05/, 'a booked hotel in Cusco settles neither');
+});
+
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
 after(async () => { await client?.close(); srv?.server.close(); });
@@ -88,6 +148,11 @@ test('the trip reply carries the note once a late flight is chosen, and drops it
   assert.doesNotMatch(made.content[0].text, /Night ride/);
   const chosen = await call('choose_flight', { trip_id: trip, leg_key: out.key, summary: 'Iberia IB 6659, 16:05 MAD → 22:50 LIM', price: 1480, currency: 'EUR' });
   assert.match(chosen.content[0].text, new RegExp(`Night ride: the flight into Lima \\(LIM\\) lands at 22:50 on ${start}, and Paracas is about \\d+ km on by road`));
+  // Booking the first hotel settles it
+  const stay = chosen.structuredContent.stays.find((st) => st.place === 'Paracas');
+  const booked = await call('choose_stay', { trip_id: trip, stay_key: stay.key, name: 'Hotel Paracas', price: 600, currency: 'EUR', booked: true });
+  assert.doesNotMatch(booked.content[0].text, /Night ride/);
+  await call('clear_stay', { trip_id: trip, stay_key: stay.key });
   // A first night in Lima: the flight lands where the traveller sleeps, and the note is gone
   const moved = await call('update_trip', { trip_id: trip, stops: [
     { place: 'Lima', nights: 1, airport: 'LIM', lat: -12.05, lon: -77.04 },
