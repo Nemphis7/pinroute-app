@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
-import { hopMode } from './hop.mjs';
+import { hopMode, driveMinutes } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -160,6 +160,45 @@ export function accessNote(v) {
     ? `${x.place} → ${x.city} airport (${x.code}) by ${x.by}${x.km ? `, about ${x.km} km` : ''}, before the flight${v.trip.undated ? '' : ` on ${l.date}`}`
     : `${x.city} airport (${x.code}) → ${x.place} by ${x.by}${x.km ? `, about ${x.km} km` : ''}, after the flight${v.trip.undated ? '' : ` on ${l.date}`}`)));
   return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.` : '';
+}
+
+// The same rides by the clock: a flight that lands late at night, or leaves early in the morning, from an airport a long
+// road ride from its stop. The ride then runs in the night, so the assistant gets the times and one line to offer a
+// night by the airport instead. Times come from the chosen flight's line or the leg's booking note, as the calendar
+// reads them; without times nothing is said. A stop whose hotel is booked for that night is left alone: the traveller
+// has settled it. Clocks are local at each end, as tickets give them.
+export const LATE_AT = 23 * 60 + 30, EARLY_AT = 6 * 60;   // at the stop after 23:30, or setting off before 6:00
+const OUT_OF_AIRPORT = 45, AT_AIRPORT = 120;              // minutes from landing to the road; at the airport two hours before
+const clock = (m) => { const d = ((Math.round(m / 5) * 5) % 1440 + 1440) % 1440; return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`; };
+const lasts = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
+export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
+  if (v.trip.undated) return '';
+  const settled = (i) => (v.stays || []).some((st) => st.stop === i && st.chosen?.booked);
+  const list = [];
+  for (const l of v.legs) {
+    if (l.mode !== 'flight' || !l.access?.length) continue;
+    const t = cal.timesIn(l.chosen?.summary) || cal.timesIn(l.note);
+    if (!t) continue;
+    const dep = t.dep[0] * 60 + t.dep[1];
+    for (const a of l.access) {
+      if (a.by !== 'road' || a.km == null) continue;
+      const ride = driveMinutes(a.km);
+      if (a.side === 'to' && t.arr && !settled(l.after + 1)) {
+        const lands = t.arr[0] * 60 + t.arr[1], reach = lands + OUT_OF_AIRPORT + ride;
+        // The day it lands: a night flight out is already on the trip's first day; else the "(+1)", or a clock that went round
+        const day = l.lands || (l.kind === 'out' && l.leaves ? l.date : addDays(l.date, t.plus ?? (lands <= dep ? 1 : 0)));
+        if (day < today || !(lands < 4 * 60 || reach >= LATE_AT)) continue;
+        const night = l.kind === 'out' ? 'a first night' : 'that night';
+        list.push(`the flight into ${a.city} (${a.code}) lands at ${clock(lands)} on ${day}, and ${a.place} is about ${a.km} km on by road (about ${lasts(ride)}), so ${a.place} is reached around ${clock(reach)}${reach >= 1440 && lands >= 4 * 60 ? ', after midnight' : ''}: offer ${night} in ${a.city}, by the airport (the night comes from ${a.place} or another stay), or a transfer booked ahead`);
+      }
+      if (a.side === 'from' && l.date >= today && !settled(l.after)) {
+        const start = dep - AT_AIRPORT - ride;
+        if (start >= EARLY_AT) continue;
+        list.push(`the flight ${l.kind === 'home' ? 'home' : `to ${l.toName}`} leaves ${a.city} (${a.code}) at ${clock(dep)} on ${l.date}, and ${a.place} is about ${a.km} km away by road (about ${lasts(ride)}), so setting off around ${clock(start)}${start < 0 ? ' the evening before' : ''} to be at the airport two hours ahead: offer the night before the flight in ${a.city}, by the airport (one night less in ${a.place} or another stay)`);
+      }
+    }
+  }
+  return list.length ? ` Night ride: ${list.join('; ')}. Say it once in the conversation; update_trip with the stops makes the change.` : '';
 }
 
 // Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options
@@ -514,7 +553,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
