@@ -374,9 +374,10 @@ export function movedNote(v) {
 
 // The travellers changed (update_trip with adults or children, from the chat or the planner's details): every price
 // saved on a trip is the total for everyone, and a hotel room was chosen for that many, so what was picked or booked
-// for the old party is named for the assistant to check again. Only a change in how many travel counts (a child's age
-// corrected does not); a pick waiting for a new one after its dates moved is movedNote's; nothing is searched.
-// v: the trip view after the change; was: { adults, children } before it
+// before the change is named for the assistant to check again. Nothing records the number a pick was made for (it may
+// come from before an earlier change), so the note says "may be for another number", never which. Only a change in
+// how many travel counts (a child's age corrected does not); a pick waiting for a new one after its dates moved is
+// movedNote's; nothing is searched. v: the trip view after the change; was: { adults, children } before it
 export function partyNote(v, was) {
   const now = { adults: v.trip.adults, children: v.trip.children || [] }, old = { adults: was.adults, children: was.children || [] };
   if (now.adults === old.adults && now.children.length === old.children.length) return '';
@@ -387,18 +388,16 @@ export function partyNote(v, was) {
     if (!l.booked && (!c || transport.NO_BOOKING.has(c.ride))) continue;
     const flight = !l.mode || l.mode === 'flight';
     const word = flight ? 'flight' : c?.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
-    (l.booked ? booked : picked).push({ text: `the ${word} ${flight && l.from && l.to ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`}`, with: flight ? 'airline' : 'transport company' });
+    (l.booked ? booked : picked).push({ text: `the ${word} ${l.fromName} → ${l.toName}`, with: flight ? 'airline' : 'transport company' });
   }
   for (const s of v.stays || []) if (s.chosen) (s.chosen.booked ? booked : picked).push({ text: `${s.chosen.name} in ${s.place}`, with: 'hotel' });
-  for (const a of v.outings || []) (a.booked ? booked : picked).push({ text: `${a.name} in ${a.place}`, with: 'activity provider' });
+  for (const a of v.outings || []) if (!a.moved) (a.booked ? booked : picked).push({ text: `${a.name} in ${a.place}`, with: 'activity provider' });
   if (!picked.length && !booked.length) return '';
-  const before = whoText(old.adults, old.children), list = (xs) => xs.map((x) => x.text).join('; ');
-  const diff = now.adults + now.children.length - old.adults - old.children.length;
-  const change = diff > 0 ? `add ${diff === 1 ? 'the new traveller' : 'the new travellers'}` : diff < 0 ? `take ${diff === -1 ? 'one traveller' : `${-diff} travellers`} off` : 'change who travels';
+  const after = whoText(now.adults, now.children), list = (xs) => xs.map((x) => x.text).join('; ');
   const withWho = [...new Set(booked.map((x) => x.with))].join(', ').replace(/, ([^,]*)$/, ' or $1');
-  return ` The travellers changed from ${before} to ${whoText(now.adults, now.children)}.`
-    + (picked.length ? ` Picked for ${before}, with prices for that many${picked.some((x) => x.with === 'hotel') ? ' and hotel rooms chosen for them' : ''}: ${list(picked)}. The cost so far still adds up those prices. Tell the traveller in one line and offer to look again for everyone; a new pick saved replaces the old one.` : '')
-    + (booked.length ? ` Booked for ${before}: ${list(booked)}. The traveller has to ${change} with the ${withWho}; Got a Plan does not do that.` : '');
+  return ` The travellers changed from ${whoText(old.adults, old.children)} to ${after}.`
+    + (picked.length ? ` Picked before the change, so their prices (totals for everyone)${picked.some((x) => x.with === 'hotel') ? ' and hotel rooms' : ''} may be for another number of travellers: ${list(picked)}. The cost so far adds them up as saved. Tell the traveller in one line and offer to check them for everyone; a new pick saved replaces the old one.` : '')
+    + (booked.length ? ` Booked before the change: ${list(booked)}. If a booking does not cover ${after}, the traveller has to change it with the ${withWho}; Got a Plan does not do that.` : '');
 }
 
 // Fitting a trip to flights moves nights between its stays (and can add the airport's city as a stop): the reply says
@@ -797,10 +796,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const lost = stops ? lostPicks(t, next) : [];
     dated?.commit();
     const saved = store.putTrip(owner, next);
-    // Someone joins or drops out: what was picked or booked for the old party is named. The planner's details dialog
-    // passes `party` on to the assistant, since a reply to the planner's own call is not read by the model.
-    const party = adults || children ? partyNote(tripView(saved), { adults: t.adults, children: t.children }) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : '') + lostNote(lost) + party);
+    // Someone joins or drops out: what was picked or booked before is named. The planner's details dialog passes
+    // `party` on to the assistant, since a reply to the planner's own call is not read by the model.
+    const joined = saved.adults !== t.adults || (saved.children?.length || 0) !== (t.children?.length || 0);
+    const v = joined || gone.dropped.length ? tripView(saved) : null;
+    const party = joined ? partyNote(v, t) : '';
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : '') + lostNote(lost) + party);
     return party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r;
   }));
 
