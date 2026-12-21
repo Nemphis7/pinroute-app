@@ -12,7 +12,7 @@ import {
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers } from './dom.js';
+import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt } from './dom.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
@@ -39,7 +39,6 @@ const toStep = (id) => {
   if (!d.country || d.datesSet === false) return goStep('season');
   return save(d.compare.includes(d.country) ? { step: 'flights' } : { step: 'flights', compare: [d.country] });
 };
-const time = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 
 export function takeNew(sc) {
@@ -701,7 +700,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     x.back ? h('p', { class: 'small fc-leg', text: `Back: ${x.back}` }) : null,
     fareFacts(d, x),
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
-    h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${time(x.at)}` }),
+    h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
         icon(ExternalLink), book.label),

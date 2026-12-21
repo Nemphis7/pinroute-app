@@ -674,7 +674,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 /* ---- departure airports on a map */
 .airrow { display: flex; gap: var(--s-2); align-items: center; }
 .airrow .acwrap { flex: 1; min-width: 0; }
-.am-wrap { position: fixed; inset: 0 0 var(--kb); z-index: 50; display: grid; place-items: center; background: rgb(0 0 0 / 0.4);
+/* A dialog covers everything behind it, the toast (z-index 60) too */
+.am-wrap { position: fixed; inset: 0 0 var(--kb); z-index: 70; display: grid; place-items: center; background: rgb(0 0 0 / 0.4);
   padding: calc(var(--s-4) + var(--safe-top)) calc(var(--s-4) + var(--safe-right)) calc(var(--s-4) + var(--safe-bottom)) calc(var(--s-4) + var(--safe-left)); }
 .am-box { width: min(880px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: var(--s-3);
   padding: var(--s-4); background: var(--paper); border-radius: var(--r-1); box-shadow: 0 20px 60px rgb(0 0 0 / 0.3); overflow: hidden; }
