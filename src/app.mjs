@@ -450,27 +450,42 @@ function fareLine(f) {
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
 const DAY_TRIP_KM = 60;   // a place this near the start is a day trip from it, not a stop
 const UNDATED_NIGHTS = 3;   // the first stay of a trip started with neither dates nor a length; such a trip's length is open (lengthOpen): it follows from the places kept. It stays open while places are added on the map (a new place adds its nights and squeezes no stay) and ends when the traveller sets nights (set_nights) or gives dates
-// The one place in a country that the traveller's own words name ("5 days in Florence"): a place to stay on Got a
-// Plan's list for that country (single sights aside), as whole words in any case, so "Rome" is not in "Romania" and a
-// region or the country's own name is no place. A name that is also an everyday word ("Nice", "Split", "Solo", "Are")
-// counts only with its capital and not as the first word of a sentence. Null when the words name none, or more than one.
-const EVERYDAY = new Set(['are', 'aus', 'bar', 'bath', 'bol', 'bonito', 'ella', 'ho', 'hue', 'manta', 'mol', 'nan', 'natal', 'nice', 'polis', 'side', 'solo', 'spa', 'split', 'sur', 'wa']);
-const unaccent = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// The one place in a country that a one-city request names ("5 days in Florence", "a week at Lake Como", or just
+// "Florence, 5 days"): a place to stay on Got a Plan's list for that country (single sights aside), as whole words in
+// any case, so "Rome" is not in "Romania" and a region or the country's own name is no place. Kept conservative, since
+// a wrong city turns a trip that travels around into one stay: the place counts only right after "in" or "at" ("in the
+// city of" too), or when the words are the place and at most a length. Null when the words name no place, when they
+// name more than one anywhere, and when they speak of moving on ("from", "into", "then", "road trip", "around"...).
+// A name that is also an everyday word or a person's name ("Nice", "Split", "Sunny Beach", "David") is a place only
+// with its capital, and not as the first word of a sentence; with its capital it always counts as a second place.
+const EVERYDAY = new Set(['are', 'aus', 'bar', 'bath', 'bol', 'bonito', 'ella', 'ho', 'hue', 'manta', 'mol', 'nan', 'natal', 'nice', 'polis', 'side', 'solo', 'spa', 'split', 'sur', 'wa',
+  'wilderness', 'sunny beach', 'tequila', 'paradise island', 'coral coast', 'treasure beach', 'long island', 'green island', 'cat island',
+  'david', 'victoria', 'lourdes', 'mercedes', 'nelson', 'hamilton', 'levi', 'olympia', 'pilar', 'rosario', 'austin', 'savannah', 'tata', 'hail', 'acre']);
+const MOVING = /(?<![\p{L}\p{N}])(?:from|into|via|through|starting|first|then|road\s*trip|island[\s-]+hopping|hopping|around|tour|route|backpacking|multi[\s-]*stop|several|cities)(?![\p{L}\p{N}])/iu;
+const LENGTH = /^(?:(?:\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s+(?:days?|nights?|weeks?)|(?:an?\s+)?(?:long\s+)?weekend)$/i;
+const unaccent = (t) => String(t || '').replace(/Ł/g, 'L').replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 export function namedPlace(cc, country, words) {
-  const said = unaccent(words), mine = unaccent(country).toLowerCase();
-  if (!said.trim()) return null;
+  const said = unaccent(words).trim(), mine = unaccent(country).toLowerCase();
+  if (!said || MOVING.test(said)) return null;
   const found = [];
   for (const p of curatedPlaces(cc)) {
     if (p.kind === 'sight') continue;
     const name = unaccent(String(p.name).replace(/\s*\(.*\)/, '')).trim(), parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
     if (!parts.length || parts.join(' ').toLowerCase() === mine) continue;
     const everyday = EVERYDAY.has(parts.join(' ').toLowerCase());
-    const at = new RegExp(`(?<![\\p{L}\\p{N}])${everyday ? '(?<!(?:^|[.!?])\\s*)' : ''}${parts.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, everyday ? 'u' : 'iu').exec(said);
-    if (at && !found.some((f) => f.p.name === p.name)) found.push({ p, from: at.index, to: at.index + at[0].length });
+    // every mention counts towards "more than one", an everyday name with its capital even first in a sentence
+    const at = new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, everyday ? 'u' : 'iu').exec(said);
+    if (at && !found.some((f) => f.p.name === p.name)) found.push({ p, everyday, from: at.index, to: at.index + at[0].length });
   }
   // a name inside a longer one that was matched is that one ("Como" in "Lake Como")
   const own = found.filter((f) => !found.some((g) => g !== f && g.from <= f.from && f.to <= g.to && g.to - g.from > f.to - f.from));
-  return own.length === 1 ? own[0].p : null;
+  if (own.length !== 1) return null;
+  const [{ p, everyday, from, to }] = own, before = said.slice(0, from), after = said.slice(to);
+  if (everyday && /(?:^|[.!?])\s*$/.test(before)) return null;
+  const strip = (t) => t.replace(/[\s,.;:!?·()\-–—]+/g, ' ').trim();
+  const afterInAt = /(?<![\p{L}\p{N}])(?:in|at)\s+(?:the\s+city\s+of\s+)?$/iu.test(before);
+  const rest = strip(`${before} ${after}`);
+  return afterInAt || !rest || LENGTH.test(rest) ? p : null;
 }
 // A country trip whose length is open is not settled by being short: its must-sees come first
 const mustsFirst = (t) => !!t.lengthOpen && !t.area && !t.routed;
@@ -2093,12 +2108,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // a stand-in a month ahead, so stays and legs keep their keys; nothing dated is shown or linked until update_trip sets a start
     const undated = dr.datesSet === false;
     const focus = dr.focus?.[d.id];
-    // Without a focus, a one-city request ("5 days in Florence") starts in the one place the traveller's words name
-    const named = focus ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;
     if (undated) { dr.from = addDays(new Date().toISOString().slice(0, 10), 30); dr.until = addDays(dr.from, dr.nightsSet ? dr.maxNights : UNDATED_NIGHTS); }
     if (dr.from < earliest()) return fail(`The draft's dates start ${dr.from}, which has passed; set new ones with plan_new_trip (free_from, free_until).`);
     const nights = Math.max(1, Math.min(diffDays(dr.from, dr.until), undated ? 60 : dr.maxNights || 14));
     if (!undated && centre && diffDays(dr.from, dr.until) > nights) dr.from = addDays(dr.from, Math.floor((diffDays(dr.from, dr.until) - nights) / 2));   // a whole month stays open: mid-month, not the 1st
+    // Without a focus, a short one-city request ("5 days in Florence") starts in the one place the traveller's words name
+    const named = focus || nights > SHORT_TRIP_NIGHTS ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
     const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
     const trip = { id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${area || d.name} · ${plural(nights + 1, 'day')}` : area || d.name) : `${area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(area && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
@@ -2452,7 +2467,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
 
   // The planner's own day plan for a place that is a stay with nights on one of the traveller's trips (the one changed
-  // last), said back so Claude can write the days out: the same layout as on the planner (stopPlan in ui/days.js).
+  // last), said back so Claude can write the days out, laid out as the planner lays them (stopPlan in ui/days.js); the
+  // planner may still hold places to eat back while tours for the place are being looked up, so it is said loosely.
   // A trip without dates says its days as "Day N", never the stand-in date. Empty when the place is no such stay.
   const DAYS_SAID = 10;
   function dayPlanText(place) {
@@ -2468,7 +2484,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const busy = days.filter((d) => SLOTS.some((s) => d.slots[s].length)), free = days.filter((d) => !busy.includes(d));
       const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s][0]?.wholeDay ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
       const later = picks.filter((p) => !p.status && (p.kind === 'food' || p.kind === 'drink') && !open.includes(p));
-      return `\nSuggested days for ${stop.place} (until the traveller changes them): ${lines.join(' / ')}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
+      return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ')}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
         + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')
         + (open.length ? ' Picks not kept or skipped yet are in as suggestions.' : '')
         + (later.length ? ` Places to eat (${later.map((p) => p.name).join(', ')}) join the days once the things to do are kept or skipped.` : '')
