@@ -434,8 +434,9 @@ const flightNos = (b) => b.flights.map((x) => x.number).filter((n) => !/^XX/.tes
 // "(+1)" after a flight's line when it lands a day or more after it leaves, as on a flight chosen for a leg: the
 // planner's fare cards and ticket, the calendar and the night-ride note read it
 const laterDay = (departs, arrives) => { const n = diffDays(String(departs).slice(0, 10), String(arrives).slice(0, 10)); return n > 0 ? ` (+${n})` : ''; };
-// A fare's line saved without it gets "(+N)" when it gives the times and says nothing yet of landing on a later day
-export const withLandingDay = (line, n) => (line && n > 0 && (String(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
+// A fare's line saved without it gets "(+N)" when it gives the times and says nothing yet of landing on a later day;
+// not for an arrival day more than 3 days on, which no flight takes (the readers take one digit)
+export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (String(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
 
 function fareLine(f) {
   const b = f.bounds[0];
@@ -1913,9 +1914,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const x of deals) {
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
       const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
-      const arrive = x.arrive && x.arrive >= x.depart ? x.arrive : x.depart;
-      const item = { ...namedFare(x), id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
-        arrive, ...(x.out && { out: withLandingDay(x.out, diffDays(x.depart, arrive)) }), currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
+      const arrive = x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, named = namedFare(x);
+      const item = { ...named, id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
+        arrive, ...(named.out && { out: withLandingDay(named.out, diffDays(x.depart, arrive)) }), currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
     }
     const next = store.updateDraft(owner, (cur) => {

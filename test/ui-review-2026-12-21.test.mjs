@@ -53,8 +53,8 @@ test('Flights step: a fare landing the next day says "(+1)", and one from days a
     await f.getByRole('button', { name: 'Open planner' }).click();
     const card = f.locator('.results .fare-card', { hasText: 'Thai Airways' }).first();
     await card.waitFor({ timeout: 20000 });
-    assert.match(await card.locator('.fc-leg').first().textContent(), /^Out: (Thai Airways )?TG 921, 21:10 FRA → 13:40 BKK \(\+1\)$/);
-    assert.match(await card.locator('.fc-leg').nth(1).textContent(), /^Back: (Thai Airways )?TG 920, 23:45 BKK → 06:20 FRA \(\+1\)$/, 'a line that says it already is left as it is');
+    assert.match(await card.locator('.fc-leg').first().textContent(), /^Out: Thai Airways TG 921, 21:10 FRA → 13:40 BKK \(\+1\)$/);
+    assert.match(await card.locator('.fc-leg').nth(1).textContent(), /^Back: Thai Airways TG 920, 23:45 BKK → 06:20 FRA \(\+1\)$/, 'a line that says it already is left as it is');
     assert.match(await card.locator('.fc-when').textContent(), when);
     await p.close();
   }

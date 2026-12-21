@@ -25,6 +25,7 @@ test('a line gets "(+N)" only when it gives both times and says nothing yet of a
   assert.equal(withLandingDay('21:10 FRA → 13:40 SGN, next day', 1), '21:10 FRA → 13:40 SGN, next day');
   assert.equal(withLandingDay('QR 70', 1), 'QR 70', 'no times, nothing to mark');
   assert.equal(withLandingDay('QR 70, 09:10 FRA → 13:40 MCT', 0), 'QR 70, 09:10 FRA → 13:40 MCT', 'same day');
+  assert.equal(withLandingDay('QR 70, 21:10 FRA → 13:40 SGN', 12), 'QR 70, 21:10 FRA → 13:40 SGN', 'a landing day no flight takes is not written in');
 });
 
 test('fares Got a Plan finds itself: the flight out and the flight home each carry "(+1)" when they land the next day', async () => {
@@ -58,10 +59,10 @@ test('fares the assistant saves: an out line without "(+1)" gets it from the day
     deal('TG 927', addDays(OUT, 1), 1004),
   ] });
   const out = Object.fromEntries(r.structuredContent.deals.map((x) => [x.price, x.out]));
-  assert.equal(out[1001], 'TG 921, 21:10 FRA → 13:40 BKK (+1)');
-  assert.equal(out[1002], 'TG 923, 21:10 FRA → 13:40 BKK (+1)', 'not twice');
-  assert.equal(out[1003], 'TG 925, 06:10 FRA → 22:40 BKK', 'lands the same day');
-  assert.equal(out[1004], 'TG 927', 'no times to mark');
+  assert.equal(out[1001], 'Thai Airways TG 921, 21:10 FRA → 13:40 BKK (+1)', 'named like every saved line, and the day it lands');
+  assert.equal(out[1002], 'Thai Airways TG 923, 21:10 FRA → 13:40 BKK (+1)', 'not twice');
+  assert.equal(out[1003], 'Thai Airways TG 925, 06:10 FRA → 22:40 BKK', 'lands the same day');
+  assert.equal(out[1004], 'Thai Airways TG 927', 'no times to mark');
 });
 
 test('flights found for a leg: the lines the assistant reads carry "(+1)" too', async () => {
