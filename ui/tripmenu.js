@@ -63,9 +63,14 @@ function editDialog() {
     busy(true);
     try {
       const r = await call('update_trip', args);
+      // Someone joined or dropped out: the server's word on what was picked or booked before goes along to the
+      // assistant (kept out of the trip view). Like every tell(), it is the planner's latest word only: a later change
+      // in the planner before the traveller writes replaces it, an accepted limit of the host's model context.
+      const party = r?.structuredContent?.party;
+      if (party) delete r.structuredContent.party;
       D.kind = null;
       await D.onDone(r);
-      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.`);
+      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${party ? ` ${party}` : ''}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
