@@ -94,4 +94,11 @@ test('must-sees on a computer: every kind of place can be clicked, none sits pas
   const out = await row.evaluate((r) => { const b = r.getBoundingClientRect(); return [...r.children].filter((c) => { const x = c.getBoundingClientRect(); return x.right > b.right + 1 || x.left < b.left - 1; }).map((c) => c.textContent); });
   assert.deepEqual(out, [], `in reach without scrolling sideways (${await row.locator('.chip').count()} kinds)`);
   await p.close();
+  // on a phone the kinds stay one row to swipe, so the must-sees below don't move down
+  const [p2, f2] = await host('open_planner', { trip_id: trip.trip.id }, { phone: true });
+  await f2.getByRole('button', { name: 'Open planner' }).click();
+  await f2.getByRole('button', { name: /Change the route on the map/ }).click();
+  await f2.locator('.bl-kinds .chip').nth(5).waitFor();
+  assert.equal(await f2.locator('.bl-kinds').evaluate((r) => new Set([...r.children].map((c) => Math.round(c.getBoundingClientRect().top))).size), 1, 'one row');
+  await p2.close();
 });

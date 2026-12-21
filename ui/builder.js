@@ -302,7 +302,8 @@ function kindFilter(pool) {
   const was = document.querySelector('.bl-kinds')?.scrollLeft || 0;
   const row = h('div', { class: 'cfilter bl-kinds', role: 'group', 'aria-label': 'Show places for' },
     [[null, 'All'], ...kinds.map((k) => [k, k])].map(([k, label]) => h('button', { class: 'chip', id: kindId(k), 'data-kind': k ? lc(k) : 'all', 'aria-pressed': String(lc(B.filter ?? '') === lc(k ?? '')), onclick: () => pickFilter(k) }, label)));
-  // The row is drawn again on every change: it stays scrolled where it was, and the kind picked stays in view
+  // The row is drawn again on every change: on touch, where it scrolls sideways (a computer wraps it), it stays scrolled
+  // where it was, and the kind picked stays in view
   queueMicrotask(() => {
     if (!row.isConnected) return;
     row.scrollLeft = was;
