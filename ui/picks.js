@@ -9,7 +9,7 @@ import { adNote } from './newtrip.js';
 import { h, icon, day, dayNo, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
-import { SLOTS, planDays, timesOf } from './days.js';
+import { SLOTS, stopPlan } from './days.js';
 import { eatBlock } from './taste.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
@@ -45,27 +45,10 @@ export function picksSection(x) {
   const V = C.view();
   const picks = V.picks[x.place] || [];
   const queue = toDecide(x);
-  const kept = picks.filter((p) => p.status === 'keep');
-  const skipped = picks.filter((p) => p.status === 'skip');
   const t = C.tourState(x);
+  const { kept, outings, open, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
+  const skipped = picks.filter((p) => p.status === 'skip');
   const researching = waiting[`picks|${x.place}`];
-  const nextStop = V.stops[x.index + 1]?.place || null;
-  // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
-  const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart)));
-  const fixed = outings.filter((a) => a.date);
-  // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
-  // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
-  const inLeg = V.legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = V.legs.find((l) => l.after === x.index);
-  const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
-  const und = !!V.trip.undated;
-  // What is not decided yet sits in the days as a suggestion, so a stop has a plan from the first answer; keeping or
-  // skipping (on the cards above, or here) settles it. Only kept ones go to the calendar and to Claude as the plan.
-  // Places to eat join once the things to do are decided (or kept), so the food still fits the days, as on the cards.
-  const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
-  const eatReady = !!picks.length && (kept.some(things) || !queue.some((it) => it.type === 'tour' || things(it.p)));
-  const open = picks.filter((p) => !p.status && p.kind !== 'stay' && (things(p) || eatReady));
-  const days = kept.length || fixed.length || open.length ? planDays(x, picks.map((p) => (open.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
-    arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
   const plan = days ? daysBlock(x, days, kept, open) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
