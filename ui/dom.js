@@ -63,4 +63,12 @@ export const money = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency
 export const nightsPrice = (n, price, c) => (price > 0 && n > 1 ? `${nightsTxt(n)} · ${money(price / n, c)} a night` : nightsTxt(n));
 export const hm = (m) => (m == null ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
 export const clock = (iso) => String(iso || '').slice(11, 16);            // times are local at each airport, shown as given
+// When a fare was looked up, in the device's time: the time alone on that day, the day with it after that (a fare stays
+// in a new trip until its day out, so a card can be days old)
+export const checkedAt = (iso, now = new Date()) => {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? t : `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`;
+};
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

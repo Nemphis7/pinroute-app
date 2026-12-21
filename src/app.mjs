@@ -431,11 +431,17 @@ const shortDate = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', mo
 const cityOf = (a) => String(a?.city || a?.code || '').replace(/\s*\(.*\)\s*$/, '');      // "Hanoi (Soc Son)" → "Hanoi"
 const hhmm = (iso) => String(iso || '').slice(11, 16);
 const flightNos = (b) => b.flights.map((x) => x.number).filter((n) => !/^XX/.test(n)).join(', ');
+// "(+1)" after a flight's line when it lands a day or more after it leaves, as on a flight chosen for a leg: the
+// planner's fare cards and ticket, the calendar and the night-ride note read it
+const laterDay = (departs, arrives) => { const n = diffDays(String(departs).slice(0, 10), String(arrives).slice(0, 10)); return n > 0 ? ` (+${n})` : ''; };
+// A fare's line saved without it gets "(+N)" when it gives the times and says nothing yet of landing on a later day;
+// not for an arrival day more than 3 days on, which no flight takes (the readers take one digit)
+export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (String(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
 
 function fareLine(f) {
   const b = f.bounds[0];
   const hm = (m) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
-  return `${f.currency} ${Math.round(f.total)} · ${f.airline} · ${b.departs?.slice(11, 16)} ${b.from} → ${b.arrives?.slice(11, 16)} ${b.to} · ${hm(b.minutes)} · ${b.stops ? `${b.stops} stop${b.stops > 1 ? 's' : ''}` : 'direct'}${b.bags ? ' · bag included' : ''}`;
+  return `${f.currency} ${Math.round(f.total)} · ${f.airline} · ${b.departs?.slice(11, 16)} ${b.from} → ${b.arrives?.slice(11, 16)} ${b.to}${laterDay(b.departs, b.arrives)} · ${hm(b.minutes)} · ${b.stops ? `${b.stops} stop${b.stops > 1 ? 's' : ''}` : 'direct'}${b.bags ? ' · bag included' : ''}`;
 }
 
 // What Got a Plan is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
@@ -1593,8 +1599,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return {
       id: store.newId('dl'), country: d.id, from: o?.from || from, to: o?.to || to, back_from: b?.from || o?.to || to, depart: out,
       arrive: String(o?.arrives || out).slice(0, 10), return: back, price: f.total, currency: f.currency, adults, airline: f.airline,
-      out: o ? `${f.airline}${flightNos(o) ? ` ${flightNos(o)}` : ''}, ${hhmm(o.departs)} ${o.from} → ${hhmm(o.arrives)} ${o.to}` : null,
-      back: b ? `${f.airline}${flightNos(b) ? ` ${flightNos(b)}` : ''}, ${hhmm(b.departs)} ${b.from} → ${hhmm(b.arrives)} ${b.to}` : null,
+      out: o ? `${f.airline}${flightNos(o) ? ` ${flightNos(o)}` : ''}, ${hhmm(o.departs)} ${o.from} → ${hhmm(o.arrives)} ${o.to}${laterDay(o.departs, o.arrives)}` : null,
+      back: b ? `${f.airline}${flightNos(b) ? ` ${flightNos(b)}` : ''}, ${hhmm(b.departs)} ${b.from} → ${hhmm(b.arrives)} ${b.to}${laterDay(b.departs, b.arrives)}` : null,
       stops: Math.max(...f.bounds.map((x) => x.stops)), minutes: o?.minutes ?? null, link: f.link, source: provider.name, at: now,
       km: distOf(o?.from || from, o?.to || to),
     };
@@ -1873,8 +1879,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     adults: z.number().int().min(1).max(9).optional().describe('Adults the price covers; the draft\'s number of adults if left out'),
     children: z.number().int().min(0).max(8).optional().describe('Children the price covers, besides the adults'),
     airline: z.string().min(1).max(80).describe('The airline\'s name; a 2-letter IATA code is turned into the name'),
-    out: z.string().max(160).optional().describe('Outbound flight: numbers and times, e.g. "QR 70, 21:10 FRA → 13:40 SGN"'),
-    back: z.string().max(160).optional().describe('Flight home: numbers and times'),
+    out: z.string().max(160).optional().describe('Outbound flight: numbers and times, with "(+1)" when it lands the next day, e.g. "QR 70, 21:10 FRA → 13:40 SGN (+1)"'),
+    back: z.string().max(160).optional().describe('Flight home: numbers and times, with "(+1)" when it lands the next day'),
     stops: z.number().int().min(0).max(6).optional().describe('Most changes in either direction'),
     link: webLink().optional().describe('The booking link the site gave; left out, the Book button opens the same search on the site'),
     source: z.string().min(1).max(40).describe('Where the fare was found, e.g. the airline or Trip.com'),
@@ -1908,8 +1914,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const x of deals) {
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
       const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
-      const item = { ...namedFare(x), id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
-        arrive: x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
+      const arrive = x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, named = namedFare(x);
+      const item = { ...named, id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
+        arrive, ...(named.out && { out: withLandingDay(named.out, diffDays(x.depart, arrive)) }), currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
     }
     const next = store.updateDraft(owner, (cur) => {

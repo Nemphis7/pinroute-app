@@ -674,7 +674,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 /* ---- departure airports on a map */
 .airrow { display: flex; gap: var(--s-2); align-items: center; }
 .airrow .acwrap { flex: 1; min-width: 0; }
-.am-wrap { position: fixed; inset: 0 0 var(--kb); z-index: 50; display: grid; place-items: center; background: rgb(0 0 0 / 0.4);
+/* A dialog covers everything behind it, the toast (z-index 60) too */
+.am-wrap { position: fixed; inset: 0 0 var(--kb); z-index: 70; display: grid; place-items: center; background: rgb(0 0 0 / 0.4);
   padding: calc(var(--s-4) + var(--safe-top)) calc(var(--s-4) + var(--safe-right)) calc(var(--s-4) + var(--safe-bottom)) calc(var(--s-4) + var(--safe-left)); }
 .am-box { width: min(880px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: var(--s-3);
   padding: var(--s-4); background: var(--paper); border-radius: var(--r-1); box-shadow: 0 20px 60px rgb(0 0 0 / 0.3); overflow: hidden; }
@@ -1508,6 +1509,9 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .cfilter::-webkit-scrollbar { display: none; }
 .cfilter .chip { flex: none; min-height: 34px; padding: 2px 14px; font-weight: var(--medium); }
 .cfilter .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* A mouse can't swipe a row sideways and its scrollbar is hidden, so the chips past the edge were out of reach: on a
+   computer they wrap onto a second line instead */
+@media (pointer: fine) { .cfilter { flex-wrap: wrap; overflow-x: visible; } }
 .res-tools { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); align-items: center; }
 .fc-place { margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--semibold); letter-spacing: 0.02em; color: var(--accent); }
 @media (max-width: 560px) {
@@ -2064,10 +2068,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .bl-musts .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .bl-musts button.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .bl-musts .chips { row-gap: 14px; } }
-/* The kind filter over the must-sees: one scrolling row like the country filter on Flights, filled rather than outlined
+/* The kind filter over the must-sees: one scrolling row on touch (wrapped on a computer) like the country filter on Flights, filled rather than outlined
    and ink when picked, so it never reads as a place to keep; the places outside the kind fade back on the map, and come
    forward again under the pointer */
-.bl-musts .bl-kinds { padding-block: 7px; margin-block: -7px; }   /* room for the chips' wider touch area inside the scroller */
+.bl-musts .bl-kinds { padding-block: 7px; margin-block: -7px; }   /* room for the chips' wider touch area inside the scroller on touch */
 .bl-musts .bl-kinds .chip { min-height: 30px; padding: 2px 12px; font-size: 13px; border-color: transparent; background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .bl-musts .bl-kinds .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .bm .cand.off { opacity: 0.3; transition: opacity var(--fast) var(--ease); }
