@@ -372,6 +372,35 @@ export function movedNote(v) {
   return ` The dates moved, so these need a new pick: ${items.map((x) => x.text).join('; ')}.${booked}${shifted}`;
 }
 
+// The travellers changed (update_trip with adults or children, from the chat or the planner's details): every price
+// saved on a trip is the total for everyone, and a hotel room was chosen for that many, so what was picked or booked
+// for the old party is named for the assistant to check again. Only a change in how many travel counts (a child's age
+// corrected does not); a pick waiting for a new one after its dates moved is movedNote's; nothing is searched.
+// v: the trip view after the change; was: { adults, children } before it
+export function partyNote(v, was) {
+  const now = { adults: v.trip.adults, children: v.trip.children || [] }, old = { adults: was.adults, children: was.children || [] };
+  if (now.adults === old.adults && now.children.length === old.children.length) return '';
+  const picked = [], booked = [];
+  for (const l of v.legs || []) {
+    const c = l.chosen;
+    // A drive or walk has no price per traveller, so only one marked booked counts
+    if (!l.booked && (!c || transport.NO_BOOKING.has(c.ride))) continue;
+    const flight = !l.mode || l.mode === 'flight';
+    const word = flight ? 'flight' : c?.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
+    (l.booked ? booked : picked).push({ text: `the ${word} ${flight && l.from && l.to ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`}`, with: flight ? 'airline' : 'transport company' });
+  }
+  for (const s of v.stays || []) if (s.chosen) (s.chosen.booked ? booked : picked).push({ text: `${s.chosen.name} in ${s.place}`, with: 'hotel' });
+  for (const a of v.outings || []) (a.booked ? booked : picked).push({ text: `${a.name} in ${a.place}`, with: 'activity provider' });
+  if (!picked.length && !booked.length) return '';
+  const before = whoText(old.adults, old.children), list = (xs) => xs.map((x) => x.text).join('; ');
+  const diff = now.adults + now.children.length - old.adults - old.children.length;
+  const change = diff > 0 ? `add ${diff === 1 ? 'the new traveller' : 'the new travellers'}` : diff < 0 ? `take ${diff === -1 ? 'one traveller' : `${-diff} travellers`} off` : 'change who travels';
+  const withWho = [...new Set(booked.map((x) => x.with))].join(', ').replace(/, ([^,]*)$/, ' or $1');
+  return ` The travellers changed from ${before} to ${whoText(now.adults, now.children)}.`
+    + (picked.length ? ` Picked for ${before}, with prices for that many${picked.some((x) => x.with === 'hotel') ? ' and hotel rooms chosen for them' : ''}: ${list(picked)}. The cost so far still adds up those prices. Tell the traveller in one line and offer to look again for everyone; a new pick saved replaces the old one.` : '')
+    + (booked.length ? ` Booked for ${before}: ${list(booked)}. The traveller has to ${change} with the ${withWho}; Got a Plan does not do that.` : '');
+}
+
 // Fitting a trip to flights moves nights between its stays (and can add the airport's city as a stop): the reply says
 // which, so the traveller isn't surprised by a route that changed under them. fitToFare keeps the stops in order and
 // only adds one at the front and/or one at the end, so the old stops are lined up by position: the offset whose places
@@ -768,7 +797,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const lost = stops ? lostPicks(t, next) : [];
     dated?.commit();
     const saved = store.putTrip(owner, next);
-    return viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : '') + lostNote(lost));
+    // Someone joins or drops out: what was picked or booked for the old party is named. The planner's details dialog
+    // passes `party` on to the assistant, since a reply to the planner's own call is not read by the model.
+    const party = adults || children ? partyNote(tripView(saved), { adults: t.adults, children: t.children }) : '';
+    const r = viewResult(saved, gone.dropped.length ? `${summary(tripView(saved))}${accessNote(tripView(saved))}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : '') + lostNote(lost) + party);
+    return party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r;
   }));
 
   // ---- route options: two or three ways to travel around, compared on the map before one becomes the route

@@ -65,7 +65,9 @@ function editDialog() {
       const r = await call('update_trip', args);
       D.kind = null;
       await D.onDone(r);
-      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.`);
+      // Someone joined or dropped out: the server's word on what was picked or booked for the old party goes along
+      const party = r?.structuredContent?.party;
+      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${party ? ` ${party}` : ''}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };

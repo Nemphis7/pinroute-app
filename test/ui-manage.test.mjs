@@ -56,6 +56,8 @@ test('the trip menu renames a trip and changes its details', { skip }, async () 
   await f.locator('#name', { hasText: 'Thailand with Ella' }).waitFor();
   const t = (await call('open_planner', { trip_id: tripId })).trip;
   assert.deepEqual([t.name, t.adults], ['Thailand with Ella', 3]);
+  // The flights were picked for two: the assistant is told, as it would be from the chat
+  await page.waitForFunction(() => /changed the trip .*adults 3\. The travellers changed from 2 adults to 3 adults\. Picked for 2 adults, with prices for that many: the flight FRA → BKK; the flight BKK → FRA\./.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 5000 });
   await page.close();
 });
 
