@@ -1509,6 +1509,9 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .cfilter::-webkit-scrollbar { display: none; }
 .cfilter .chip { flex: none; min-height: 34px; padding: 2px 14px; font-weight: var(--medium); }
 .cfilter .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* A mouse can't swipe a row sideways and its scrollbar is hidden, so the chips past the edge were out of reach: on a
+   computer they wrap onto a second line instead */
+@media (pointer: fine) { .cfilter { flex-wrap: wrap; overflow-x: visible; } }
 .res-tools { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); align-items: center; }
 .fc-place { margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--semibold); letter-spacing: 0.02em; color: var(--accent); }
 @media (max-width: 560px) {

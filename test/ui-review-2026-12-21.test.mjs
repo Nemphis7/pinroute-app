@@ -83,3 +83,15 @@ test('a dialog opened while a toast shows covers the toast: its Next is not tapp
     await call('mark_leg', { trip_id: trip.trip.id, leg_key: ferry.key, booked: false });
   }
 });
+
+test('must-sees on a computer: every kind of place can be clicked, none sits past the edge of a row that only scrolls sideways', { skip }, async () => {
+  const trip = await call('create_trip', { name: 'Portugal', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Lisbon', nights: 10 }] });
+  const [p, f] = await host('open_planner', { trip_id: trip.trip.id });
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.getByRole('button', { name: /Change the route on the map/ }).click();
+  const row = f.locator('.bl-kinds');
+  await row.locator('.chip').nth(5).waitFor();
+  const out = await row.evaluate((r) => { const b = r.getBoundingClientRect(); return [...r.children].filter((c) => { const x = c.getBoundingClientRect(); return x.right > b.right + 1 || x.left < b.left - 1; }).map((c) => c.textContent); });
+  assert.deepEqual(out, [], `in reach without scrolling sideways (${await row.locator('.chip').count()} kinds)`);
+  await p.close();
+});
