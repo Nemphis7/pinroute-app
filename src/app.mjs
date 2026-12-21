@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf } from './geo.mjs';
+import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces } from './geo.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM } from './trips.mjs';
@@ -19,6 +19,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
+import { stopPlan, SLOTS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -449,6 +450,43 @@ function fareLine(f) {
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
 const DAY_TRIP_KM = 60;   // a place this near the start is a day trip from it, not a stop
 const UNDATED_NIGHTS = 3;   // the first stay of a trip started with neither dates nor a length; such a trip's length is open (lengthOpen): it follows from the places kept. It stays open while places are added on the map (a new place adds its nights and squeezes no stay) and ends when the traveller sets nights (set_nights) or gives dates
+// The one place in a country that a one-city request names ("5 days in Florence", "a week at Lake Como", or just
+// "Florence, 5 days"): a place to stay on Got a Plan's list for that country (single sights aside), as whole words in
+// any case, so "Rome" is not in "Romania" and a region or the country's own name is no place. Kept conservative, since
+// a wrong city turns a trip that travels around into one stay: the place counts only right after "in" or "at" ("in the
+// city of" too), or when the words are the place and at most a length. Null when the words name no place, when they
+// name more than one anywhere, and when they speak of moving on ("from", "into", "then", "road trip", "around"...).
+// A name that is also an everyday word or a person's name ("Nice", "Split", "Sunny Beach", "David") is a place only
+// with its capital, and not as the first word of a sentence; with its capital it always counts as a second place.
+const EVERYDAY = new Set(['are', 'aus', 'bar', 'bath', 'bol', 'bonito', 'ella', 'ho', 'hue', 'manta', 'mol', 'nan', 'natal', 'nice', 'polis', 'side', 'solo', 'spa', 'split', 'sur', 'wa',
+  'wilderness', 'sunny beach', 'tequila', 'paradise island', 'coral coast', 'treasure beach', 'long island', 'green island', 'cat island',
+  'david', 'victoria', 'lourdes', 'mercedes', 'nelson', 'hamilton', 'levi', 'olympia', 'pilar', 'rosario', 'austin', 'savannah', 'tata', 'hail', 'acre']);
+const MOVING = /(?<![\p{L}\p{N}])(?:from|into|via|through|starting|first|then|road\s*trip|island[\s-]+hopping|hopping|around|tour|route|backpacking|multi[\s-]*stop|several|cities)(?![\p{L}\p{N}])/iu;
+const LENGTH = /^(?:(?:\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s+(?:days?|nights?|weeks?)|(?:an?\s+)?(?:long\s+)?weekend)$/i;
+const unaccent = (t) => String(t || '').replace(/Ł/g, 'L').replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export function namedPlace(cc, country, words) {
+  const said = unaccent(words).trim(), mine = unaccent(country).toLowerCase();
+  if (!said || MOVING.test(said)) return null;
+  const found = [];
+  for (const p of curatedPlaces(cc)) {
+    if (p.kind === 'sight') continue;
+    const name = unaccent(String(p.name).replace(/\s*\(.*\)/, '')).trim(), parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (!parts.length || parts.join(' ').toLowerCase() === mine) continue;
+    const everyday = EVERYDAY.has(parts.join(' ').toLowerCase());
+    // every mention counts towards "more than one", an everyday name with its capital even first in a sentence
+    const at = new RegExp(`(?<![\\p{L}\\p{N}])${parts.join('[^\\p{L}\\p{N}]+')}(?![\\p{L}\\p{N}])`, everyday ? 'u' : 'iu').exec(said);
+    if (at && !found.some((f) => f.p.name === p.name)) found.push({ p, everyday, from: at.index, to: at.index + at[0].length });
+  }
+  // a name inside a longer one that was matched is that one ("Como" in "Lake Como")
+  const own = found.filter((f) => !found.some((g) => g !== f && g.from <= f.from && f.to <= g.to && g.to - g.from > f.to - f.from));
+  if (own.length !== 1) return null;
+  const [{ p, everyday, from, to }] = own, before = said.slice(0, from), after = said.slice(to);
+  if (everyday && /(?:^|[.!?])\s*$/.test(before)) return null;
+  const strip = (t) => t.replace(/[\s,.;:!?·()\-–—]+/g, ' ').trim();
+  const afterInAt = /(?<![\p{L}\p{N}])(?:in|at)\s+(?:the\s+city\s+of\s+)?$/iu.test(before);
+  const rest = strip(`${before} ${after}`);
+  return afterInAt || !rest || LENGTH.test(rest) ? p : null;
+}
 // A country trip whose length is open is not settled by being short: its must-sees come first
 const mustsFirst = (t) => !!t.lengthOpen && !t.area && !t.routed;
 const isShortTrip = (t) => t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
@@ -2074,14 +2112,16 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (dr.from < earliest()) return fail(`The draft's dates start ${dr.from}, which has passed; set new ones with plan_new_trip (free_from, free_until).`);
     const nights = Math.max(1, Math.min(diffDays(dr.from, dr.until), undated ? 60 : dr.maxNights || 14));
     if (!undated && centre && diffDays(dr.from, dr.until) > nights) dr.from = addDays(dr.from, Math.floor((diffDays(dr.from, dr.until) - nights) / 2));   // a whole month stays open: mid-month, not the 1st
+    // Without a focus, a short one-city request ("5 days in Florence") starts in the one place the traveller's words name
+    const named = focus || nights > SHORT_TRIP_NIGHTS ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
-    const place = resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
-    const trip = { id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${focus?.area || d.name} · ${plural(nights + 1, 'day')}` : focus?.area || d.name) : `${focus?.area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(focus && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
-      home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null,
+    const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
+    const trip = { id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${area || d.name} · ${plural(nights + 1, 'day')}` : area || d.name) : `${area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(area && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
+      home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString() } }), freshDraft);
-    if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${focus ? '' : mustSeesNote(saved, d.name)}`, false);
+    if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${area ? '' : mustSeesNote(saved, d.name)}`, false);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.`, false);
   }));
 
@@ -2426,6 +2466,33 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
 
+  // The planner's own day plan for a place that is a stay with nights on one of the traveller's trips (the one changed
+  // last), said back so Claude can write the days out, laid out as the planner lays them (stopPlan in ui/days.js); the
+  // planner may still hold places to eat back while tours for the place are being looked up, so it is said loosely.
+  // A trip without dates says its days as "Day N", never the stand-in date. Empty when the place is no such stay.
+  const DAYS_SAID = 10;
+  function dayPlanText(place) {
+    const key = store.placeKey(place);
+    for (const t of store.listTrips(owner)) {
+      const x = schedule(t).find((r) => r.nights > 0 && store.placeKey(r.place) === key);
+      if (!x) continue;
+      const v = tripView(t), stop = v.stops[x.i];
+      const { picks, open, days } = stopPlan(v, stop);
+      if (!days) return '';
+      const label = (d) => `${transport.dayText(v.trip, d.date)}${d.tag ? ` (${d.tag.replace(' · ', ', ')})` : ''}`;
+      const item = (p) => `${p.name}${p.fixed && p.time ? ` at ${p.time}` : ''}`;
+      const busy = days.filter((d) => SLOTS.some((s) => d.slots[s].length)), free = days.filter((d) => !busy.includes(d));
+      const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s][0]?.wholeDay ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
+      const later = picks.filter((p) => !p.status && (p.kind === 'food' || p.kind === 'drink') && !open.includes(p));
+      return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ')}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
+        + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')
+        + (open.length ? ' Picks not kept or skipped yet are in as suggestions.' : '')
+        + (later.length ? ` Places to eat (${later.map((p) => p.name).join(', ')}) join the days once the things to do are kept or skipped.` : '')
+        + `\nYou may write this out for the traveller as a day-by-day plan; plan_local_picks keeps or skips picks, or moves one to another day and part of the day.`;
+    }
+    return '';
+  }
+
   server.registerTool('save_local_picks', {
     title: 'Save local picks',
     description: 'Saves local favourites for a place (sights, viewpoints, beaches, activities, and places to eat and drink once the days are known) to the traveller\'s Got a Plan account, each with a short note and the link to the post, thread or article it comes from. Adds to the saved list; a pick with the same name is updated.',
@@ -2439,7 +2506,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // the page as it was saved is kept beside it (book_raw), so it can be put back
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
     const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
-    return { content: [text(`${saved.length} local picks saved for ${place}.`)], structuredContent: { place, picks: saved } };
+    return { content: [text(`${saved.length} local picks saved for ${place}.${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
   }));
 
   server.registerTool('plan_local_picks', {
@@ -2487,7 +2554,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       return `, ${t ? transport.dayText(t, p.date) : p.date}${p.slot ? ` ${p.slot}` : ''}`;
     };
     const lines = picks.map((p) => `${p.name} (${p.kind}${p.status ? `, ${p.status === 'keep' ? 'kept' : 'skipped'}` : ''}${p.date ? when(p) : ''}): ${p.why}`);
-    return { content: [text(picks.length ? lines.join('\n') + (numbered ? '\nDays said as "Day N" belong to a trip with no dates yet and are counted from its first day; don\'t name a calendar date for them.' : '') : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
+    return { content: [text(picks.length ? lines.join('\n') + (numbered ? '\nDays said as "Day N" belong to a trip with no dates yet and are counted from its first day; don\'t name a calendar date for them.' : '') + dayPlanText(place) : `No local picks saved for ${place} yet.`)], structuredContent: { place, picks } };
   }));
 
   // ---- a country's weather by month, for the Best time step and for Claude

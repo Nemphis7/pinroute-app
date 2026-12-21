@@ -146,3 +146,28 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   }
   return days;
 }
+
+// The days of one stop of a trip as the planner shows them, and as Claude reads them back (save_local_picks), from the
+// trip's view (stops, legs, outings, picks). What is not decided yet sits in the days as a suggestion, so a stop has a
+// plan from the first answer; keeping or skipping settles it. Places to eat join once the things to do are decided (or
+// kept), so the food still fits the days. toursOpen: tours found for the stop that are not kept or skipped yet.
+export function stopPlan(V, x, { toursOpen = false } = {}) {
+  const picks = V.picks?.[x.place] || [];
+  const kept = picks.filter((p) => p.status === 'keep');
+  const nextStop = V.stops[x.index + 1]?.place || null;
+  // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
+  const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart)));
+  const fixed = outings.filter((a) => a.date);
+  // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
+  // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
+  const legs = V.legs || [];
+  const inLeg = legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = legs.find((l) => l.after === x.index);
+  const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
+  const und = !!V.trip?.undated;
+  const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
+  const eatReady = !!picks.length && (kept.some(things) || (!toursOpen && !picks.some((p) => !p.status && things(p))));
+  const open = picks.filter((p) => !p.status && p.kind !== 'stay' && (things(p) || eatReady));
+  const days = kept.length || fixed.length || open.length ? planDays(x, picks.map((p) => (open.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
+    arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
+  return { picks, kept, outings, fixed, open, eatReady, days };
+}
