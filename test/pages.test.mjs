@@ -198,6 +198,11 @@ test('on gotaplan.app, Add to Claude opens the directory listing and adding by a
   assert.equal(addTarget(other), addToClaudeUrl(other));
   assert.doesNotMatch(addPage(other) + helpPage(other) + welcomePage(other), /connector directory/);
   assert.doesNotMatch(connectorsPage(other), /Got a Plan is in Claude's connector directory/);
+  // The Glama page is the listed server's: /add and /travel-connectors link to it on gotaplan.app only
+  const glama = /also listed on <a href="https:\/\/glama\.ai\/mcp\/connectors\/io\.github\.Nemphis7\/got-a-plan">Glama<\/a>/;
+  assert.match(add, glama);
+  assert.match(connectorsPage(env), glama);
+  assert.doesNotMatch(addPage(other) + connectorsPage(other), /glama\.ai/);
   // Only the exact host counts as the listed one
   const { directoryUrl } = await import('../src/pages.mjs');
   for (const u of ['not a url', 'gotaplan.app', 'https://gotaplan.app.evil.example', 'https://www.gotaplan.app', 'https://evil.example/gotaplan.app']) assert.equal(directoryUrl({ PUBLIC_URL: u }), null, u);
