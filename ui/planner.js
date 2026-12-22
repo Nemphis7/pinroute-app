@@ -30,6 +30,7 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
+import { todoList, noBooking } from './todo.js';
 import { initSee, seeStop, seeRow, shown, keepTaps } from './see.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
@@ -57,7 +58,6 @@ const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
 // Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
-const noBooking = (l) => (l.chosen ? ['drive', 'walk'].includes(l.chosen.ride) : !!l.selfDrive);
 const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
 const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
@@ -383,12 +383,9 @@ function progress() {
       stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen', stopTo(unslept?.stop)) : null,
       chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks', stopTo(nopicks?.index)))];
 }
-// The next thing to settle, in travel order, from today on
-function nextTodo() {
-  const t = today();
-  return V.legs.filter((l) => l.date >= t || t < V.trip.start).find((l) => !settled(l)) || null;
-}
-const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : 'Choose flight')
+// What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
+const todo = () => todoList(V, today());
+const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? 'Book your flight' : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
   const ch = changes();
@@ -398,14 +395,26 @@ function nextCard() {
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: V.options.length === 1 ? 'Look at the route' : `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
   if (unplanned()) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Route)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
-  const l = nextTodo();
-  if (!l) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: 'Every flight and transfer is settled' })));
-  return h('button', { class: 'next', onclick: () => openAt({ kind: 'leg', key: l.key }) },
-    h('span', { class: 'next-ic' }, icon(legIcon(l))),
-    // Places by name, as on every other leg; a flight adds its airport codes, small, after them
-    h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${day(l.date)}` }),
-      h('b', {}, `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, l.mode === 'flight' && l.fromName && l.toName ? h('span', { class: 'codes', text: ` ${l.from} → ${l.to}` }) : null)),
+  const it = todo()[0];
+  if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? 'Your way there and every place to stay are settled' : 'Everything is settled' })));
+  const w = todoWords(it);
+  return h('button', { class: 'next', onclick: w.go },
+    h('span', { class: 'next-ic' }, icon(w.icon)),
+    h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${w.when}` }), h('b', {}, w.what, w.codes ? h('span', { class: 'codes', text: ` ${w.codes}` }) : null)),
     icon(ChevronRight));
+}
+// One thing to settle in words: what to do, when it is for, and where a tap leads
+function todoWords(it) {
+  const when = it.picked ? 'picked, not marked booked' : day(it.date), to = (s) => () => openAt(s), stop = to(it.stop != null ? { kind: 'stop', index: it.stop } : null);
+  if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip); } };
+  if (it.what === 'leg') {
+    const l = it.leg;
+    // Places by name, as on every other leg; a flight adds its airport codes, small, after them
+    return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when, go: to({ kind: 'leg', key: l.key }) };
+  }
+  if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
+  if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : `Choose where to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
+  return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: to({ kind: 'budget' }) };
 }
 
 // ---------------------------------------------------------------- nights strip: one segment per stay
@@ -849,7 +858,7 @@ const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${
 const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${groundWord(l)} · ${day(l.date)}`);
 
 function legRow(l) {
-  const on = isSel('leg', l.key), st = legState(l), up = nextTodo()?.key === l.key;
+  const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
   return h('li', { class: `rl rl-leg ${st.tone}${l.mode === 'flight' ? ' fly' : ''}${up ? ' up' : ''}` }, h('button', { class: `row leg${on ? ' sel' : ''}`, 'aria-current': on ? 'true' : null, 'data-leg': l.key, id: `row-leg-${l.key}`, onclick: () => pick({ kind: 'leg', key: l.key }),
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
@@ -874,7 +883,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, todo: todo().filter((it) => it.what !== 'see').map(todoWords), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }

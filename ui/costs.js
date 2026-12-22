@@ -74,7 +74,7 @@ function mixedTotals(b) {
 }
 
 // ---------------------------------------------------------------- the budget screen
-// ctx: { save(name, args, told), pick(sel), tripId }
+// ctx: { save(name, args, told), pick(sel), tripId, todo }
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
@@ -95,8 +95,9 @@ export function budgetDetail(V, ctx) {
     goal ? h('div', { class: `bbar${goal.over ? ' over' : ''}`, role: 'img', 'aria-label': `${Math.round(share * 100)}% of the budget` }, h('i', { style: `width:${Math.round(share * 100)}%` })) : null,
     goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${about}${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${about}${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
     targetForm(V, ctx));
+  // What is still to book comes first, the most urgent on top; under it, by kind, what is picked and what it costs
   const sections = Object.entries(KIND).map(([kind, [label, ic]]) => {
-    const list = b.lines.filter((x) => x.kind === kind);
+    const list = b.lines.filter((x) => x.kind === kind && x.state !== 'open');
     if (kind === 'activity') return activitiesBlock(V, ctx, list);
     if (!list.length) return null;
     const sum = b.totals.map((t) => t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]] ? money(t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]], t.currency) : null).filter(Boolean).join(' + ');
@@ -104,7 +105,18 @@ export function budgetDetail(V, ctx) {
       h('div', { class: 'block-head' }, h('h3', { text: label }), sum ? h('span', { class: 'small', text: sum }) : null),
       h('ul', { class: 'blines' }, list.map((x) => lineRow(x, ic, () => ctx.pick(kind === 'hotel' ? { kind: 'stop', index: x.stop } : { kind: 'leg', key: x.key })))));
   });
-  return [head, ...sections].filter(Boolean);
+  return [head, todoBlock(ctx.todo), ...sections].filter(Boolean);
+}
+
+// todo: [{ icon, what, when, go }], the most urgent first (ui/todo.js)
+function todoBlock(todo) {
+  if (!todo?.length) return null;
+  return h('section', { class: 'block', id: 'todo' },
+    h('div', { class: 'block-head' }, h('h3', { text: 'Still to book' }), h('span', { class: 'small', text: 'Most urgent first' })),
+    h('ol', { class: 'blines' }, todo.map((w) => h('li', {}, h('button', { class: 'bline todo', onclick: w.go },
+      h('span', { class: 'leg-ic' }, icon(w.icon)),
+      h('span', { class: 'main' }, h('span', { class: 'bline-t', text: w.what }), h('span', { class: 'small state todo', text: w.when })),
+      icon(ChevronRight))))));
 }
 
 function lineRow(x, ic, onclick) {

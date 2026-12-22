@@ -20,6 +20,7 @@ import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
 import { stopPlan, SLOTS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -155,6 +156,8 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   if (v.trip.ticket && !v.trip.routed && v.stops.filter((x) => x.nights > 0).length <= 1) list.push('the route');
   if (v.trip.undated) list.push('the dates');
   const open = (l) => l && ahead(l.date) && !l.booked && !l.chosen;
+  // The same list as the planner's next step and bookings screen (ui/todo.js), in the same order, most urgent first
+  const todo = todoList({ ...v, trip: { ...v.trip, undated: false } }, v.trip.undated ? '0000-01-01' : today);
   const out = v.legs.find((l) => l.kind === 'out'), home = v.legs.find((l) => l.kind === 'home');
   const fare = !v.trip.undated && open(out) && open(home) ? savedFare(out, home, deals, today) : null;
   if (fare) {
@@ -166,20 +169,20 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
       ? `cheapest return saved for these dates: ${price}; set_trip_fare puts the trip on it`
       : `no fare saved for these dates; the cheapest nearby leaves ${fare.depart}${fare.arrive && fare.arrive !== fare.depart ? ` (lands ${fare.arrive})` : ''} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
   }
-  for (const l of v.legs) {
-    if (!ahead(l.date) || l.booked || l.chosen || (l.mode !== 'flight' && l.selfDrive)) continue;
-    if (fare && (l === out || l === home)) continue;
-    list.push(`${l.mode === 'flight' ? 'flight' : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`);
-  }
+  const legSaid = (l) => `${l.mode === 'flight' ? 'flight' : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`;
+  const said = (it) => (it.what === 'leg' ? legSaid(it.leg) : it.what === 'hotel' ? `hotel in ${it.stay.place}` : `ticket for ${it.activity.name} in ${it.activity.place}`);
+  for (const it of todo) if (it.what !== 'see' && !it.picked && !(fare && (it.leg === out || it.leg === home) && it.leg)) list.push(said(it));
   const hotelsOpen = (v.stays || []).filter((st) => !st.chosen && ahead(st.checkout || st.checkin || today));
-  for (const st of hotelsOpen) list.push(`hotel in ${st.place}`);
-  if (!list.length) return ' Still open: nothing, every leg and stay has a choice.';
+  if (!list.length) {
+    const picked = todo.filter((it) => it.picked).map(said);
+    return ` Still open: nothing, every leg and stay has a choice${picked.length ? `; not marked booked yet: ${picked.slice(0, 6).join(', ')}${picked.length > 6 ? ` and ${picked.length - 6} more` : ''}` : ''}.`;
+  }
   // what there is to see, before the hotel; while the route is still open the must-sees on its map come first
   const see = list.includes('the route') ? '' : hotels.seeFirst(hotelsOpen, (p) => v.picks?.[p]);
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
   const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.${see}${wants}`;
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
