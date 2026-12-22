@@ -25,8 +25,8 @@ export function cardFocus(V) {
   const found = V.stops.filter((x) => x.depart >= now).flatMap((x) => {
     const st = V.stays?.find((s) => s.stop === x.index), open = st && !st.chosen?.booked, hotels = open ? hotelsOf(st) : [];
     return [sights(V, x.place).length ? { x, st, kind: 'see', at: last(sights(V, x.place)) } : null,
-      open && st.areas?.list.length ? { x, st, kind: 'area', at: st.areas.at || '' } : null,
-      hotels.length ? { x, st, kind: 'hotel', at: last(hotels) || st.chosen?.at || '' } : null].filter(Boolean);
+      open && !st.chosen && st.areas?.list.length ? { x, st, kind: 'area', at: st.areas.at || '' } : null,
+      hotels.length ? { x, st, kind: 'hotel', at: [last(hotels), st.chosen?.at || ''].sort().at(-1) } : null].filter(Boolean);
   });
   return found.sort((a, b) => b.at.localeCompare(a.at) || b.x.nights - a.x.nights || a.x.index - b.x.index)[0] || null;
 }

@@ -95,7 +95,7 @@ const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 's
 function stayPins(st) {
   if (!st) return [];
   if (st.chosen) return hotelPins(st).filter((p) => p.want).map((p) => ({ ...p, n: null, home: true, label: true }));
-  return st.options?.length ? hotelPins(st) : st.stale ? [] : areaPins(st);
+  return st.options?.length ? hotelPins(st) : areaPins(st);
 }
 function stagePlaces() {
   const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
@@ -959,7 +959,7 @@ function lostNight(x) {
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
-initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a) });
+initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }) });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
@@ -1129,7 +1129,7 @@ function hotelBlock(x) {
     h('div', { class: 'acts' },
       c?.booked && !c.link ? null : h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
-      h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),
+      h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), !c && areaPicked(st) ? `Ask your assistant for hotels in ${areaPicked(st)}` : 'Ask your assistant where to stay'),
       c ? null : h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => { openForm(`own|${key}`, { name: '' }); render(); document.getElementById(ownPlace.field(key))?.focus(); } }, icon(House), 'I have a place'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
@@ -1137,8 +1137,10 @@ function hotelBlock(x) {
 }
 // The part of town comes before the hotel: the areas suggested, as photos to pick from, and what the picked one changes
 function areasBlock(st) {
-  const row = whereRow(st, 'area', 'stop');
-  return row ? h('div', { class: 'see-wrap areas' }, row) : null;
+  const row = whereRow(st, 'area', 'stop'), named = areaPicked(st);
+  // An area they named themselves is on no photo: it says so, with a way back
+  const line = named && !st.areas?.list.some((a) => a.name === named) ? h('p', { class: 'small area-named' }, icon(MapPin), ` Looking in ${named}. `, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('set_hotel_prefs', { trip_id: V.trip.id, place: st.place, area: null }, `the traveller no longer wants to stay in ${named} in ${st.place}.`) }, 'Look everywhere')) : null;
+  return row || line ? h('div', { class: 'see-wrap areas' }, row, line) : null;
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
@@ -1260,8 +1262,9 @@ function askStay(x, st) {
   const mark = () => { const s = stayOf(x); return JSON.stringify([s?.chosen, s?.options, s?.areas]); }, before = mark();
   const town = x.region ? `${x.place} (${x.region})` : x.place, area = areaPicked(st), where = area ? `${area}, ${town}` : town;
   const p = hotelPrefs(st), wish = prefsWords(st);
-  // The part of town first: where none was suggested yet, the answer starts with areas to pick from
-  const first = !area && !st.areas && st.nights > 1 ? ` Start with the area: if ${x.place} has different parts to stay in, save the two to four that suit us best, close to what we want to see, with set_hotel_prefs (trip_id "${V.trip.id}", place "${x.place}", areas: each with its name, why it suits us and its middle), so I can pick one on the map.` : '';
+  // The part of town first: where nothing is said about it yet, this answer brings areas to pick from and the next one
+  // hotels. A place too small to have areas goes straight on to hotels
+  const first = !area && !st.areas && st.nights > 1 ? ` If ${x.place} has different parts to stay in, only the area for now: save the two to four that suit us best, close to what we want to see, with Got a Plan's set_hotel_prefs (trip_id "${V.trip.id}", place "${x.place}", areas: each with its name, why it suits us and its middle), and stop there, so I can pick one on the map before you look for hotels. If there is nothing to choose between, save areas [] and go on:` : '';
   const car = V.trip.there === 'car' || V.trip.around === 'car' || V.trip.selfDrive ? ' We come by car, so tell me about parking and what it costs.' : '';
   // Reviews say most about cleanliness and quiet: point Claude at them only when the traveller asked for them
   const byReviews = ['clean', 'quiet'].filter((k) => p.wants.includes(k)).map((k) => (k === 'clean' ? 'cleanliness' : 'quiet'));
@@ -1272,7 +1275,7 @@ function askStay(x, st) {
   const open = !wish.length && !st.ownPrefs ? ` I haven't picked what matters to me in a hotel in ${x.place} and leave it to you: unless the chat already says what I want, go by this trip without asking me first, and say in one line what kind of place you looked for; if I then tell you what I want there, save it with set_hotel_prefs (trip_id "${V.trip.id}"; place "${x.place}" when it is for this place only).` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open}${first}${car} ${area ? 'Tell me' : 'Tell me which area suits this trip and'} what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, and its photo and position from the hotel search, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open}${car}${first} ${area || first || !st.areas?.list.length ? 'Tell me' : 'I haven\'t picked an area, so take the one that suits us best and tell me which, and'} what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, and its photo and position from the hotel search, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => mark() !== before, own: false });
 }
 

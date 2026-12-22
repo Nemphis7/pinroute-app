@@ -6,32 +6,45 @@ import { h, icon, money } from './dom.js';
 import { picture, creditsFor } from './photo.js';
 import { sightsNear } from './town.js';
 
-let C = null;                  // the planner's hooks: { view, render, save }
+let C = null;                  // the planner's hooks: { view, render, save, open(stop) }
 export const initWhere = (ctx) => { C = ctx; };
 
-// Taps show at once and are saved one after the other; only the last one of a quick row is sent
-const pend = new Map();        // 'area|Paris' or a stay's key → the name tapped, or null, while its save is not answered
+// Taps show at once and are saved one after the other; only the last one of a quick row is sent, and nothing when it is
+// what is saved already. A look at the server that set off before the save can answer after it: the tap stands a moment longer.
+const pend = new Map();        // 'area|Paris' or a stay's key → { name: tapped, or null, done: when it was saved }
+const STANDS = 3000;
 let line = Promise.resolve();
-function pick(key, name, send) {
-  const mine = { name };
+function pick(key, name, saved, send) {
+  const mine = { name, done: 0 }, on = () => pend.get(key) === mine;
   pend.set(key, mine);
   C.render();
-  line = line.then(async () => { if (pend.get(key) === mine) await send(); }).catch(() => {}).then(() => { if (pend.get(key) === mine) { pend.delete(key); C.render(); } });
+  line = line.then(() => (!on() || saved() === name ? true : send())).catch(() => null).then((ok) => {
+    if (!on()) return;
+    if (ok) mine.done = Date.now(); else pend.delete(key);
+    C.render();
+  });
 }
-const over = (key, saved) => (pend.has(key) ? pend.get(key).name : saved);
+function over(key, saved) {
+  const tap = pend.get(key);
+  if (tap?.done && Date.now() - tap.done > STANDS) pend.delete(key);
+  return pend.has(key) ? tap.name : saved;
+}
+const stayNow = (st) => C.view().stays?.find((x) => x.key === st.key) || st;
 
-export const areaPicked = (st) => over(`area|${st.place}`, st.areas?.pick || null);
+export const areaPicked = (st) => over(`area|${C.view().trip.id}|${st.place}`, st.areas?.pick || null);
 export function pickArea(st, name) {
-  const next = areaPicked(st) === name ? null : name, id = C.view().trip.id;
-  pick(`area|${st.place}`, next, () => C.save('set_hotel_prefs', { trip_id: id, place: st.place, area: next },
-    next ? `the traveller wants to stay in ${next} in ${st.place}: find hotels there for the dates and save the best with save_stay_options, each with its photo and position.` : `the traveller took back the area to stay in ${st.place}.`));
+  const next = areaPicked(st) === name ? null : name, { id, undated } = C.view().trip;
+  pick(`area|${id}|${st.place}`, next, () => stayNow(st).areas?.pick || null, () => C.save('set_hotel_prefs', { trip_id: id, place: st.place, area: next },
+    next ? `the traveller wants to stay in ${next} in ${st.place}${undated ? '; hotels there can be found once the trip has dates' : ': find hotels there for the dates and save the best with save_stay_options, each with its photo and position'}.` : `the traveller took back the area to stay in ${st.place}.`));
 }
-export const hotelPicked = (st) => over(st.key, st.chosen?.name || null);
+export const hotelPicked = (st) => over(`${C.view().trip.id}|${st.key}`, st.chosen?.name || null);
 // Picked, not booked: the booking happens on the hotel's page
 export const optionArgs = (st, o) => ({ stay_key: st.key, name: o.name, ...(o.price != null && { price: o.price, currency: o.currency }), ...(o.link && { link: o.link }), source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) });
 function pickHotel(st, o) {
   const next = hotelPicked(st) === o.name ? null : o.name, id = C.view().trip.id;
-  pick(st.key, next, () => (next ? C.save('choose_stay', { trip_id: id, ...optionArgs(st, o) }, `the traveller picked ${o.name} in ${st.place} on the photos in the chat. It is not booked yet.`)
+  // The only record of a hotel named in the chat is the choice itself: a tap opens it rather than losing it
+  if (!next && !st.options?.some((x) => x.name === o.name)) return C.open(st.stop);
+  pick(`${id}|${st.key}`, next, () => stayNow(st).chosen?.name || null, () => (next ? C.save('choose_stay', { trip_id: id, ...optionArgs(st, o) }, `the traveller picked ${o.name} in ${st.place} on the photos in the chat. It is not booked yet.`)
     : C.save('clear_stay', { trip_id: id, stay_key: st.key }, `the traveller took back ${o.name} in ${st.place}.`)));
 }
 
@@ -57,19 +70,18 @@ const rows = {};
 export function whereRow(st, kind, where = 'card') {
   const V = C.view(), list = kind === 'area' ? st.areas?.list || [] : hotelsOf(st);
   if (!list.length) return null;
-  const key = JSON.stringify([V.trip.id, st.key, kind, list.map((q) => [q.name, q.price, q.photo, nearText(st, q)])]), id = `${where}|${kind}`;
+  const key = JSON.stringify([V.trip.id, st.key, kind, list.map((q) => [q.name, q.why, q.price, q.score, q.area, q.photo, q.lat, q.lon, nearText(st, q)])]), id = `${where}|${kind}`;
   if (rows[id]?.key !== key) rows[id] = build(st, list, kind, key);
   rows[id].sync(st);
   return rows[id].el;
 }
 function build(st, list, kind, key) {
-  const now = () => C.view().stays?.find((x) => x.key === st.key) || st;
   const title = h('b'), count = h('span', { class: 'small', 'aria-live': 'polite' }), credits = h('div');
   const credit = () => credits.replaceChildren(...[kind === 'area' ? creditsFor(list.map((q) => pic(st, q, kind)), false) : null].filter(Boolean));
   const tiles = list.map((q, i) => {
     const ok = h('span', { class: 'see-ok', 'aria-hidden': 'true' });
     const facts = kind === 'hotel' ? [q.price != null ? money(q.price, q.currency) : null, q.score != null ? `rated ${q.score.toFixed(1)}` : null].filter(Boolean).join(' · ') : q.why;
-    const el = h('button', { class: 'see wide', 'aria-label': kind === 'area' ? `Stay in ${q.name}` : `Pick ${q.name}`, title: q.why || q.note || null, onclick: () => (kind === 'area' ? pickArea(now(), q.name) : pickHotel(now(), q)) },
+    const el = h('button', { class: 'see wide', 'aria-label': [kind === 'area' ? `Stay in ${q.name}` : `Pick ${q.name}`, facts, q.area, nearText(st, q)].filter(Boolean).join(', '), title: q.why || q.note || null, onclick: () => (kind === 'area' ? pickArea(stayNow(st), q.name) : pickHotel(stayNow(st), q)) },
       h('span', { class: 'see-pic' }, photo(st, q, kind, () => queueMicrotask(credit)), h('span', { class: 'see-no', 'aria-hidden': 'true', text: String(i + 1) }), ok),
       h('span', { class: 'see-t' }, h('b', { text: q.name }), facts ? h('span', { class: 'small why', text: facts }) : null, kind === 'hotel' && q.area ? h('span', { class: 'small', text: q.area }) : null, nearText(st, q) ? h('span', { class: 'small', text: nearText(st, q) }) : null));
     return { name: q.name, el, ok, on: null };
@@ -78,7 +90,7 @@ function build(st, list, kind, key) {
   const sync = (s) => {
     const on = kind === 'area' ? areaPicked(s) : hotelPicked(s);
     title.textContent = kind === 'area' ? (on ? `You're staying in ${on}` : `Which part of ${s.place} do you like?`) : on ? `Your hotel in ${s.place}` : `Which hotel in ${s.place} do you like?`;
-    count.textContent = on ? (kind === 'area' ? 'Hotels are looked for there' : 'Picked, not booked yet') : 'Tap one';
+    count.textContent = on ? (kind === 'area' ? 'Hotels there come next' : 'Picked, not booked yet') : 'Tap one';
     for (const t of tiles) {
       const yes = t.name === on;
       if (t.on === yes) continue;

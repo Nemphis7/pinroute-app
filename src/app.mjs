@@ -192,7 +192,7 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
   const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${hotels.areaLine(hotelsOpen.filter((st) => st.areas)).replaceAll('\n', ' ')}${wants}`;
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${hotels.areaLine(hotelsOpen.filter((st) => st.areas), { undated: v.trip.undated }).replaceAll('\n', ' ')}${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the

@@ -86,14 +86,14 @@ test('in the chat: the areas, then the hotels, each one tap to pick and one to t
 });
 
 test('at the stop: areas first, hotel cards with photo and what is near, and the assistant is asked for areas, then for hotels in the one picked', { skip }, async () => {
-  const { id, key } = await paris();
   for (const phone of [true, false]) {
+    const { id, key } = await paris();
     let [p, f] = await open(id, phone);
     await f.locator('button.next').click();
     await f.locator('.detail .stay').getByRole('button', { name: 'Ask your assistant where to stay' }).click();
     await p.waitForFunction(() => /Where should I stay in Paris/.test(window.__messages.at(-1)?.content[0].text || ''));
     let said = await p.evaluate(() => window.__messages.at(-1).content[0].text);
-    assert.match(said, /Start with the area: if Paris has different parts to stay in, save the two to four/);
+    assert.match(said, /If Paris has different parts to stay in, only the area for now: save the two to four/);
     assert.match(said, /We come by car, so tell me about parking/);
     await p.close();
 
@@ -104,10 +104,10 @@ test('at the stop: areas first, hotel cards with photo and what is near, and the
     assert.equal(await block.locator('.areas .see-head b').textContent(), "You're staying in Le Marais");
     const wide = await f.locator('#detail').evaluate((e) => e.scrollWidth - e.clientWidth);
     assert.ok(wide <= 1, `the row scrolls inside the screen (${wide})`);
-    await block.getByRole('button', { name: 'Ask your assistant where to stay' }).click();
+    await block.getByRole('button', { name: 'Ask your assistant for hotels in Le Marais' }).click();
     await p.waitForFunction(() => /Where should I stay in Le Marais, Paris/.test(window.__messages.at(-1)?.content[0].text || ''));
     said = await p.evaluate(() => window.__messages.at(-1).content[0].text);
-    assert.doesNotMatch(said, /Start with the area/);
+    assert.doesNotMatch(said, /only the area for now/);
     await p.close();
 
     await call('save_stay_options', { trip_id: id, stay_key: key, options: HOTELS });
@@ -119,8 +119,6 @@ test('at the stop: areas first, hotel cards with photo and what is near, and the
     await card.getByRole('button', { name: 'Choose Hôtel A' }).click();
     await f.locator('.stay-ticket img').waitFor();
     await p.close();
-    await call('clear_stay', { trip_id: id, stay_key: key });
-    await call('set_hotel_prefs', { trip_id: id, place: 'Paris', areas: [], area: null });
   }
 });
 
@@ -134,5 +132,45 @@ test('without dates the areas can be picked already', { skip }, async () => {
   const tile = f.locator('.detail').getByRole('button', { name: 'Stay in Trastevere' });
   await tile.click();
   await until(async () => (await stay(id)).areas.pick, 'Trastevere');
+  await p.close();
+});
+
+test('once a hotel is chosen the card is about it, not the areas; one named in the chat is opened by a tap, never lost', { skip }, async () => {
+  const { id, key } = await paris();
+  await call('set_hotel_prefs', { trip_id: id, place: 'Paris', areas: AREAS });
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hôtel C', price: 500, currency: 'EUR' });
+  let [p, f] = await open(id);
+  assert.match(await f.locator('.see-head b').textContent(), /want to see in Paris/, 'without a photo or position it is in the next step only');
+  await p.close();
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hôtel C', price: 500, currency: 'EUR', photo: HOTELS[0].photo, lat: 48.86, lon: 2.36 });
+  [p, f] = await open(id);
+  assert.equal(await f.locator('.see-head b').textContent(), 'Your hotel in Paris');
+  await f.getByRole('button', { name: 'Pick Hôtel C' }).click();
+  await f.locator('.stay-ticket', { hasText: 'Hôtel C' }).waitFor();
+  assert.equal((await stay(id)).chosen.name, 'Hôtel C');
+  await p.close();
+});
+
+test('an area they named themselves shows at the stop, with a way back', { skip }, async () => {
+  const { id } = await paris();
+  await call('set_hotel_prefs', { trip_id: id, place: 'Paris', area: 'Montmartre' });
+  const [p, f] = await open(id);
+  await f.locator('button.next').click();
+  const line = f.locator('.detail .area-named');
+  assert.match(await line.textContent(), /Looking in Montmartre\./);
+  await line.getByRole('button', { name: 'Look everywhere' }).click();
+  await line.waitFor({ state: 'detached' });
+  assert.equal((await stay(id)).areas, null);
+  await p.close();
+});
+
+test('a tap that could not be saved is taken back, with the reason', { skip }, async () => {
+  const { id } = await paris();
+  await call('set_hotel_prefs', { trip_id: id, place: 'Paris', areas: AREAS });
+  const [p, f] = await open(id);
+  await call('delete_trip', { trip_id: id });
+  const tile = f.getByRole('button', { name: 'Stay in Le Marais' });
+  await tile.click();
+  await until(async () => tile.getAttribute('aria-pressed'), 'false');
   await p.close();
 });

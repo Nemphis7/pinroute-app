@@ -1839,6 +1839,8 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see-t .why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .areas { margin: 0 0 var(--s-3); }
 .areas .see-row { margin-inline: 0; padding-inline: 0; }
+.area-named { margin: 0; }
+.panes:not(:has(.stage.live)) .see-no { visibility: hidden; }          /* no pins to match on the drawn map */
 .block.stay { grid-template-columns: minmax(0, 1fr); min-width: 0; }   /* a row of photos scrolls inside, it never widens the screen */
 .see-in { min-width: 0; }
 .so-pic { width: 100%; }
