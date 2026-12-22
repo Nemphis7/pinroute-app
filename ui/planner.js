@@ -1712,7 +1712,7 @@ async function findFlights(l) {
 function askPicks(x) {
   const before = (V.picks[x.place] || []).length;
   const where = x.region ? `${x.place} (${x.region})` : x.place;
-  const likes = V.trip.interests?.length ? ` The traveller wants: ${V.trip.interests.join(', ')}.` : '';
+  const likes = (V.trip.interests?.length ? ` The traveller wants: ${V.trip.interests.join(', ')}.` : '') + (V.trip.pace === 'relaxed' ? ' The traveller takes it slow: one or two things a day is enough.' : V.trip.pace === 'packed' ? ' The traveller likes full days.' : '');
   return ask(`picks|${x.place}`,
     `Find things to do in ${where} for my trip: sights, viewpoints, beaches, activities, markets and experiences that recent Reddit threads, TikTok and Instagram posts and travel blogs recommend.${likes} Search the web for those posts and blogs. Leave out restaurants, cafes and bars: places to eat are planned later, around the days. Choose up to 10, each with its source link and its latitude and longitude, then save them with save_local_picks (place: "${x.place}").`,
     { poll: refresh, done: () => (V.picks[x.place] || []).length > before });

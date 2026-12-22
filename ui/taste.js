@@ -46,7 +46,7 @@ const BY = { fly: 'Flying there', car: 'By car', train: 'By train or bus' };
 // A line that stands for the card once it is filled in
 const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.there !== 'car' ? 'Car to get around' : t.around === 'public' && t.there !== 'train' ? 'Public transport to get around' : null,
   t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
-  t.style !== 'base' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
+  t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
   price ? PRICES.find(([k]) => k === price)?.[1] : null].filter(Boolean).join(' · ');
 // One row of the card: what it asks, and its chips
 const row = (label, ...kids) => { const id = `taste-l-${slug(label)}`; return h('div', { class: 'taste-row', role: 'group', 'aria-labelledby': id }, h('span', { id, class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids)); };
@@ -58,7 +58,7 @@ export function tasteCard() {
   const short = nights <= 4 && stays <= 1;
   // Said by the traveller or the chat; flying there may only be read from the trip's flights
   const wants = !!(t.style || (t.interests || []).length);
-  const filled = !!(wants || t.around || price || (t.there && (v.trip.thereSaid || m.over.there || t.there !== 'fly')));
+  const filled = !!(wants || t.around || t.pace || price || (t.there && (v.trip.thereSaid || m.over.there || t.there !== 'fly')));
   if (m.skipped && !filled) return null;
   // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card that still misses
   // how they get there, what they want, or (on a longer trip) stay or travel around, keeps asking.
@@ -82,8 +82,8 @@ export function tasteCard() {
     (short || stays > 1) && !t.style ? null : row('Where you will be',
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
       chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
-    // the pace only matters to a trip that moves on: relaxed is fewer moves, packed is one-night stops where they help
-    t.style === 'around' || (stays > 1 && t.style !== 'base') ? row('How fast you travel', PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
+    // the pace: how full the days are, and on a trip that moves on also how often it moves. Asked once it is known which
+    t.style || short || stays > 1 ? row(t.style === 'around' || (stays > 1 && t.style !== 'base') ? 'How fast you travel' : 'How full your days are', PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
     row('What you want to do', all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
     // The price level of the places to stay, for the whole trip: the same choice as on each stay's hotel chips
     row('Places to stay', PRICES.map(([k, label]) => chip(`taste-price-${k}`, label, price === k, () => setPrice(price === k ? null : k)))),

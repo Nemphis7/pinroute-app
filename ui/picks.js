@@ -47,11 +47,11 @@ export function picksSection(x) {
   const picks = V.picks[x.place] || [];
   const queue = toDecide(x);
   const t = C.tourState(x);
-  const { kept, outings, open, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
+  const { kept, outings, open, left, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
   const skipped = picks.filter((p) => p.status === 'skip');
   const researching = waiting[`picks|${x.place}`];
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
-  const plan = days ? daysBlock(x, days, kept, open) : kept.length && !x.nights ? keptList(x, kept) : null;
+  const plan = days ? daysBlock(x, days, kept, open, left) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
   const see = [
     undated.length ? ticketsBlock(x, undated) : null,
@@ -315,15 +315,17 @@ function doneBlock(x, kept, skipped) {
 }
 
 // ---- the plan: one card per day, the parts of the day down it
-function daysBlock(x, days, kept, open = []) {
+function daysBlock(x, days, kept, open = [], left = []) {
   const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
   const placed = items.filter((p) => !p.suggested).length;
+  // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards
+  const calm = left.length ? `One or two things a day, as you take it slow; ${left.length === 1 ? 'one more is' : `${left.length} more are`} on the cards.` : '';
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
       h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')} · tap one to move it` })),
     open.length ? h('div', { class: 'acts suggest-acts' },
       h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
-      h('span', { class: 'small', text: 'A first plan from what was found. Keep or skip each one on the cards, or tap one here.' })) : null,
+      h('span', { class: calm ? 'small calm' : 'small', text: `${calm || 'A first plan from what was found.'} Keep or skip each one ${calm ? 'there' : 'on the cards'}, or tap one here.` })) : calm ? h('p', { class: 'small calm', text: calm }) : null,
     h('ol', { class: 'days' }, days.map((d, i) => h('li', { class: 'pday', style: `animation-delay:${i * 60}ms` },
       dayNo(d.date) ? h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: 'Day' }), h('b', { text: String(dayNo(d.date)) }))
         : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
