@@ -139,10 +139,10 @@ export function readBrief(words, today) {
     f.ground = true;
     const nm = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' };
     const ways = [...new Set(by.map((x) => nm[x]))];
+    if (ways.length === 1 && ways[0] === 'car' && byCarOnly(tu)) f.drive = true;   // the trip is made as one they drive
     say.push(ways.length ? `By ${ways.join(' or ')}` : noFly ? 'No flights' : 'By train');
-    // the trip's way there: one clear car, or trains and buses only
-    if (ways.length === 1 && ways[0] === 'car') f.there = 'car';
-    else if (ways.length && ways.every((w) => w === 'train' || w === 'bus')) f.there = 'train';
+    // by train or bus alone: the trip's way there and back (a car is f.drive)
+    if (ways.length && ways.every((w) => w === 'train' || w === 'bus') && !/\bnot by\b/.test(tu)) f.there = 'train';
   }
   if (!f.ground && by.length && !flyWord) { const nm2 = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' }; say.push(`By ${[...new Set(by.map((x) => nm2[x]))].join(' or ')}`); }
   const ways = [/\bferr(?:y|ies)\b/.test(t) ? 'Ferries' : null, /\bisland[- ]hopping\b/.test(t) ? 'Island hopping' : null, /\b(?:road ?trip|camper ?van|motorhome|self-drive)\b/.test(t) ? 'Road trip' : null].filter(Boolean);
@@ -151,6 +151,13 @@ export function readBrief(words, today) {
   if (unclear || !f.from && ms.length) amb = true;
   return { fields: f, open: !!(ms.length || season), understood: say, found: say.length > 0, dated: !amb && !!f.from, placed: !amb && !!(f.country || f.compare), ambiguous: amb || unclear };
 }
+
+// "By car" said plainly: no other way named anywhere, not turned down in its own clause ("not by car", "we can't go by
+// car", "rather than by car"), and not a shared car. Anything less is left for the assistant to ask, since the trip is
+// saved as driven with nothing to book
+const OTHER_WAY = /\b(?:trains?|rail|interrail|eurail|bus|buses|coach|coaches|bikes?|bicycles?|ferry|ferries|boats?)\b/;
+const NOT_BY_CAR = /(?:\b(?:not|no|never|without|rather|instead|cannot|cant|dont|wont)\b|n['\u2019]t\b)[^.,;!?\n]*\bby car\b|\bby car[- ]?(?:shar|pool)/;
+const byCarOnly = (t) => !OTHER_WAY.test(t) && !NOT_BY_CAR.test(t);
 
 // Names the words carry that were not read (an island, a region, a town): Claude is asked for those after the instant start
 export function leftover(words) {

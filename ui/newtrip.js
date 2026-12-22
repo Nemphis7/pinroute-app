@@ -201,8 +201,8 @@ export async function startFromWords(text) {
     const r = await go('plan_new_trip', briefArgs(b, text));
     // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
     if (r && b.fields.ground && b.dated && b.fields.country) {
-      let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined });
-      // "by car" sets how they get there (and the legs follow); "by train" too
+      let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined, self_drive: b.fields.drive || undefined });
+      // "by train" alone: the way there and back is by train or bus
       if (t && b.fields.there) t = (await go('update_trip', { trip_id: t.structuredContent.trip.id, getting_there: b.fields.there })) || t;
       if (t) {
         N.wish = null;

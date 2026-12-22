@@ -450,6 +450,20 @@ test('words with a country, dates and "by train" start the trip at once, mid-mon
   await p.close();
 });
 
+test('"by car" in the words starts the trip as one they drive; "by train" does not', { skip }, async () => {
+  const p = await openHost('open_planner', {});
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+  await f.locator('#start-words').fill('Portugal in September, 10 days, by car from Porto');
+  await f.getByRole('button', { name: 'Plan it with AI' }).click();
+  await f.locator('#name', { hasText: /^Portugal · September/ }).waitFor({ timeout: 30000 });
+  const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
+  const driven = async (name) => (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips.find((x) => name.test(x.name)).id } })).structuredContent.trip.selfDrive;
+  assert.equal(await driven(/^Portugal · September/), true);
+  assert.equal(await driven(/^Italy · May/), false, 'the trip by train from the test before');
+  await p.close();
+});
+
 test('ways, places and the start town from the words show in the summary line while Claude sets them', { skip }, async () => {
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');

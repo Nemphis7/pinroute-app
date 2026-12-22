@@ -178,3 +178,10 @@ test('a train from the home airport town: both countries for the booking sites, 
   assert.equal(f.structuredContent.legs[0].mode, 'flight'); assert.ok(f.structuredContent.legs[0].booked);
   assert.equal(f.structuredContent.trip.there, 'fly');
 });
+
+test('self_drive on create_trip and getting_there together: a trip by car from the first answer, and the more exact words win', async () => {
+  const both = await call('create_trip', weekend({ self_drive: true }));
+  assert.equal(both.structuredContent.trip.there, 'car'); assert.equal(both.structuredContent.trip.around, 'car');
+  const mixed = await call('create_trip', weekend({ self_drive: true, getting_there: 'train' }));
+  assert.deepEqual(modes(mixed), ['Köln train Paris', 'Paris train Köln']);
+});
