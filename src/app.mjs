@@ -118,6 +118,33 @@ export function savedFare(out, home, deals = [], today = new Date().toISOString(
   return best ? { ...best, exact: exact.length > 0 } : null;
 }
 
+// A flight price picked some days ago and not booked yet: fares change, so before the traveller books, the assistant
+// offers to check it again. The planner shows the same age on the flight's ticket from the second day, with its own
+// "Check the price again" (fareAgeNote in ui/planner.js); the assistant hears of it from the third, when the trip is
+// opened. A return fare counts once, on its flight out, and only while the trip keeps the fare's dates (else its
+// flights are among the changes to sort). Read only: nothing is searched.
+export const OLD_FARE_DAYS = 3;
+export function oldFareNote(v, now = Date.now()) {
+  if (v.trip.undated) return '';
+  const today = new Date(now).toISOString().slice(0, 10), t = v.trip.ticket, list = [];
+  for (const l of v.legs) {
+    const c = l.chosen;
+    if (l.mode !== 'flight' || !c || l.booked || c.own || c.part === 'return' || c.price == null || l.date < today) continue;
+    const at = Date.parse(c.found || c.at || ''), n = Number.isFinite(at) ? Math.floor((now - at) / 864e5) : -1;
+    if (n < OLD_FARE_DAYS) continue;
+    if (c.part !== 'out') {
+      list.push({ what: `the flight ${l.fromName} → ${l.toName} on ${l.date} (${c.summary}, ${cash(c.price, c.currency)} for everyone${c.source ? ` on ${c.source}` : ''}), saved ${n} days ago`,
+        name: `the flight ${l.fromName} → ${l.toName}`, how: `search that flight again and save today's price with choose_flight (leg_key "${l.key}")` });
+    } else if (t && (t.arrive || t.depart) === v.trip.start && t.return === v.trip.end) {
+      list.push({ what: `the return flights ${t.from} → ${t.to} on ${t.depart} and home from ${t.back_from || t.to} on ${t.return} (${cash(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}), found ${n} days ago`,
+        name: 'the return flights', how: 'search the same dates again, save today\'s fare with save_flight_deals and put the trip on it with set_trip_fare' });
+    }
+  }
+  if (!list.length) return '';
+  const how = list.length === 1 ? list[0].how : list.map((x) => `for ${x.name}, ${x.how}`).join('; ');
+  return ` ${list.length === 1 ? 'Price' : 'Prices'} saved a while ago and not booked: ${list.map((x) => x.what).join('; ')}. Fares change: before the traveller books, offer once in the conversation to check ${list.length === 1 ? 'it' : 'them'} again; if they want that, ${how}.`;
+}
+
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
 // a route still to plan. One line for the assistant, so it can greet a returning traveller with the next step. With
 // the flights out and home both open, the cheapest return already saved for them goes beside them.
@@ -131,7 +158,10 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   const out = v.legs.find((l) => l.kind === 'out'), home = v.legs.find((l) => l.kind === 'home');
   const fare = !v.trip.undated && open(out) && open(home) ? savedFare(out, home, deals, today) : null;
   if (fare) {
-    const site = siteById(fare.source)?.name || fare.source, price = `${cash(dealPP(fare), fare.currency)} a person${site ? ` on ${site}` : ''}, deal id ${fare.id}`;
+    // Its age in calendar days to today (the deal's own day, UTC), as "Still open" works with days; oldFareNote counts
+    // whole days from the moment, like the planner's ticket, for a fare that is the trip's
+    const site = siteById(fare.source)?.name || fare.source, age = fare.at ? diffDays(fare.at.slice(0, 10), today) : 0;
+    const price = `${cash(dealPP(fare), fare.currency)} a person${site ? ` on ${site}` : ''}, deal id ${fare.id}${age >= OLD_FARE_DAYS ? `, found ${age} days ago, so check it again before relying on it` : ''}`;
     list.push(`flights ${out.fromName} → ${out.toName} on ${out.date} and home from ${home.fromName} on ${home.date} (${fare.exact
       ? `cheapest return saved for these dates: ${price}; set_trip_fare puts the trip on it`
       : `no fare saved for these dates; the cheapest nearby leaves ${fare.depart}${fare.arrive && fare.arrive !== fare.depart ? ` (lands ${fare.arrive})` : ''} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
@@ -682,6 +712,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
+  // Said when a trip is opened: what is still to decide, and a flight price that has got old
+  const openNotes = (trip) => { const v = tripView(trip); return stillOpen(v, undefined, allDeals()) + oldFareNote(v); };
+
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
   function homeResult() {
     const today = new Date().toISOString().slice(0, 10);
@@ -703,7 +736,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
     // One trip and no new one being set up (an untouched draft is not one): the planner goes straight to that trip, so the answer says what is open on it
     const live = trips.filter((t) => t.state !== 'done'), begun = !!draft && (dr.step !== 'prompt' || dr.datesSet === true || !!dr.country || !!dr.compare?.length || !!(dr.wishes || '').trim() || draft.deals > 0), sole = trips.length === 1 && live.length === 1 && !begun ? store.getTrip(owner, live[0].id) : null;
-    if (sole) lines.push(`With this one trip and no new trip being set up, the planner shows ${sole.name} directly (the start screen is one tap away under Home).${stillOpen(tripView(sole), undefined, allDeals())}`);
+    if (sole) lines.push(`With this one trip and no new trip being set up, the planner shows ${sole.name} directly (the start screen is one tap away under Home).${openNotes(sole)}`);
     const acc = accountState();
     if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${keepSpan(acc.keepDays)} are deleted. save_to_account gives the link to the page that keeps them.`);
     return { content: [text(lines.join('\n'))], structuredContent: { screen: 'home', trips, draft, account: acc, site: publicUrl(env), ...(sole && { sole: sole.id }) } };
@@ -720,7 +753,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!trip_id) return homeResult();
     const trip = store.getTrip(owner, trip_id);
     if (!trip) return noTrip(trip_id);
-    return viewResult(trip, undefined, false, stillOpen(tripView(trip), undefined, allDeals()));
+    return viewResult(trip, undefined, false, openNotes(trip));
   }));
 
   registerAppResource(server, 'Got a Plan planner', PLANNER_URI, { description: 'Interactive trip planner: route, flights and local picks' }, async () => ({
