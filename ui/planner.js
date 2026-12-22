@@ -1220,10 +1220,10 @@ function legDetail(l) {
 }
 // A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.
-const hours = (km, by) => { const hr = km / (by === 'train' ? 35 : 65); return hr < 1 ? 'about an hour' : `about ${Math.round(hr * 2) / 2} h`; };
+const hours = (x) => { const hr = x.minutes ? x.minutes / 60 : (x.km || 60) / (x.by === 'train' ? 35 : 65); return hr < 1 ? 'about an hour' : `about ${Math.round(hr * 2) / 2} h`; };
 const accessText = (x) => (x.side === 'from'
-  ? `${x.place} has ${x.by === 'train' ? 'no road: the train to' : 'no airport of its own: the ride to'} ${x.city} (${x.code})${x.km ? `, ${x.km} km,` : ''} comes first, ${hours(x.km || 60, x.by)}.`
-  : `From ${x.city} (${x.code}) it is ${x.by === 'train' ? 'the train' : 'the road'} on to ${x.place}${x.km ? `, ${x.km} km` : ''}, ${hours(x.km || 60, x.by)}.`);
+  ? `${x.place} has ${x.by === 'train' ? 'no road: the train to' : 'no airport of its own: the ride to'} ${x.city} (${x.code})${x.km ? `, ${x.km} km,` : ''} comes first, ${hours(x)}.`
+  : `From ${x.city} (${x.code}) it is ${x.by === 'train' ? 'the train' : 'the road'} on to ${x.place}${x.km ? `, ${x.km} km` : ''}, ${hours(x)}.`);
 function accessNote(l) {
   const from = l.access.find((x) => x.side === 'from');
   const clash = from ? (V.outings || []).filter((a) => a.place === from.place && a.date === l.date) : [];

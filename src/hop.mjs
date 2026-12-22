@@ -164,31 +164,45 @@ export function drivable(a, b, dist, mode, byLand = null) {
   const rail = railArea(a);
   return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
-// How fast the roads are at a place, measured along the straight line to the next one (bends included): motorways on the
-// rail networks above, except in the Scottish Highlands and in Japan, where they are slower; main roads that run well in
-// the countries below; null anywhere else.
-const MOTORWAY = 90, GOOD_ROAD = 75;
-const HIGHLANDS = [56.3, -7.6, 58.7, -3];
+// How fast the roads run at a place, in km/h along the straight line to the next one, bends included. WINDING is the
+// rule; motorways on the rail networks above are faster, and so are main roads in the countries of GOOD_ROADS.
+const WINDING = 70 / 1.3, GOOD_ROAD = 75, MOTORWAY = 90;
+// Mountains inside those networks: the Scottish Highlands, the western Alps (Nice to Mont Blanc and Zermatt), the
+// Carpathians, western Sichuan, Taiwan's mountains and east coast
+const SLOW = [[56.3, -7.6, 58.7, -3], [44, 6, 46.4, 8.3], [46, 22, 48.3, 24], [31.3, 103.5, 34.5, 104.8], [22.5, 120.9, 24.7, 121.7]];
+// The Alps from the Gotthard to Carinthia: motorways, but only through some of the valleys
+const EAST_ALPS = [45.8, 8.3, 47.4, 13.8];
 const GOOD_ROADS = {
   // The United States and southern Canada, Australia, New Zealand, South Africa, Sweden with Denmark, Finland and the
   // Baltic states, Ireland, mainland Greece, Turkey
   in: [[24.4, -125, 55, -60], [-44, 113, -10.5, 154], [-47.4, 166.3, -34.3, 178.6], [-35, 16.4, -22.3, 33], [54.5, 8, 66, 31], [51.4, -10.6, 55.4, -5.4], [36.3, 20, 41.8, 26.6], [36, 26, 42.1, 44]],
-  // Northern Mexico, Namibia, Norway, Albania
+  // Mexico's Pacific side and the south of its border states, Namibia, Norway, Albania
   out: [[24.4, -125, 31.3, -106.4], [24.4, -106.4, 25.8, -97.5], [-28.6, 16.4, -22, 20], [57.9, 4.5, 66, 11.8], [39.7, 19, 42, 21]],
 };
+const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 function roadSpeed(p) {
-  if (!has(p)) return null;
   const rail = railArea(p);
-  if (rail) return inBox(p, HIGHLANDS) ? null : rail === 'jp' ? GOOD_ROAD : MOTORWAY;
-  return GOOD_ROADS.in.some((b) => inBox(p, b)) && !GOOD_ROADS.out.some((b) => inBox(p, b)) ? GOOD_ROAD : null;
+  if (rail) return inAny(p, SLOW) ? WINDING : rail === 'jp' || inBox(p, EAST_ALPS) ? GOOD_ROAD : MOTORWAY;
+  return inAny(p, GOOD_ROADS.in) && !inAny(p, GOOD_ROADS.out) ? GOOD_ROAD : WINDING;
 }
-// About how long a drive of `dist` km (as the crow flies) takes, in minutes. Roads wind and slow down: 54 km/h along the
-// straight line. Between two places with faster roads (`a` and `b`, the slower end counts) a longer drive takes half an
-// hour to get out of one and into the other, and the main road's speed in between (Köln to Paris is about 5 hours).
-// Checked in December 2026 against Rome2Rio's drive times on 49 routes; test/drive-time.test.mjs keeps a sample.
+// About how long a drive of `dist` km (as the crow flies) takes, in minutes. Without the two places, or from one island to
+// another, the roads wind all the way. Between two known places the speed is looked up along the straight line, at 20
+// points, plus half an hour to get out of one and into the other (Köln to Paris is about 5 hours). A short hop never
+// gets longer by it. The Channel Tunnel adds an hour. Checked in December 2026 against Rome2Rio's drive times on about
+// 60 routes; test/drive-time.test.mjs keeps a sample.
+const TUNNEL = 60, POINTS = 20;
 export function driveMinutes(dist, a = null, b = null) {
   if (dist == null) return null;
-  const winding = (dist * 1.3 / 70) * 60, va = roadSpeed(a), vb = roadSpeed(b);
-  const min = va && vb ? Math.min(winding, 30 + (dist / Math.min(va, vb)) * 60) : winding;
+  const winding = (dist / WINDING) * 60;
+  let min = winding;
+  const ia = bigIsland(a), ib = bigIsland(b), tunnel = ia !== ib && [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1);
+  if (has(a) && has(b) && (ia === ib || tunnel)) {
+    let perKm = 0;
+    for (let i = 0; i < POINTS; i++) {
+      const t = (i + 0.5) / POINTS;
+      perKm += 60 / roadSpeed({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t }) / POINTS;
+    }
+    min = Math.min(winding, 30 + dist * perKm) + (tunnel ? TUNNEL : 0);
+  }
   return Math.round(min / 5) * 5;
 }

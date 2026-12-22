@@ -16,6 +16,12 @@ test('a drive takes about as long as it really does, on motorways and on main ro
     ['Lisbon to Porto', at(38.72, -9.14), at(41.15, -8.61), 183],
     ['Florence to Rome', at(43.77, 11.25), at(41.9, 12.5), 160],
     ['Innsbruck to Verona, over the Alps', at(47.27, 11.4), at(45.44, 10.99), 162],
+    ['Munich to Bled, over the Alps', at(48.14, 11.58), at(46.37, 14.11), 208],
+    ['Nice to Geneva, round the Alps', at(43.7, 7.26), at(46.2, 6.14), 405],
+    ['London to Paris, with the Channel Tunnel', at(51.51, -0.13), PARIS, 355],
+    ['Vienna to Plitvice, off the motorway at the end', at(48.21, 16.37), at(44.88, 15.62), 344],
+    ['Palermo to Catania, on an island', { ...at(38.12, 13.36), island: true }, { ...at(37.5, 15.09), island: true }, 168],
+    ['Cluj to Sighetu Marmației, over the Carpathians', at(46.77, 23.6), at(47.93, 23.89), 177],
     ['Kraków to Warsaw', at(50.06, 19.94), at(52.23, 21.01), 182],
     ['Bath to St Ives', at(51.38, -2.36), at(50.21, -5.48), 217],
     ['Salzburg to Hallstatt, a short one', at(47.8, 13.04), at(47.56, 13.65), 61],
@@ -41,15 +47,19 @@ test('a drive takes about as long as it really does, on motorways and on main ro
   }
 });
 
-test('away from fast roads, or with a place unknown, a drive takes as long as the roads wind', () => {
-  const lima = at(-12.05, -77.04), paracas = at(-13.83, -76.25);
-  assert.equal(drive(lima, paracas), driveMinutes(km(lima, paracas)));
+test('away from fast roads, across water, or with a place unknown, a drive takes as long as the roads wind', () => {
+  const winding = (a, b) => driveMinutes(km(a, b));
+  for (const [name, a, b] of [
+    ['Lima to Paracas', at(-12.05, -77.04), at(-13.83, -76.25)],
+    ['Windhoek to Swakopmund, next to South Africa', at(-22.56, 17.08), at(-22.68, 14.53)],
+    ['Hermosillo to Guaymas, south of Arizona', at(29.07, -110.96), at(27.92, -110.9)],
+    ['Tirana to Gjirokastër, next to Greece', at(41.33, 19.82), at(40.08, 20.14)],
+    ['Naples to Palermo, across the sea', at(40.85, 14.27), at(38.12, 13.36)],
+    ['Visby to Stockholm, across the sea', { ...at(57.64, 18.3), island: true }, at(59.33, 18.07)],
+  ]) assert.equal(drive(a, b), winding(a, b), name);
   assert.equal(driveMinutes(400, KOELN, null), driveMinutes(400));
   assert.equal(driveMinutes(400, KOELN, {}), driveMinutes(400));
   assert.equal(driveMinutes(null, KOELN, PARIS), null);
-  // The slower end counts: Köln to a place off the motorways
-  assert.equal(driveMinutes(500, KOELN, at(43.51, 16.44)), driveMinutes(500));
-  assert.equal(driveMinutes(300, KOELN, at(56.16, 10.2)), 230, 'Aarhus is still on the motorways');
 });
 
 test('a longer drive never takes less time, and short ones are the same everywhere', () => {
