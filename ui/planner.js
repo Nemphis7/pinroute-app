@@ -1111,24 +1111,29 @@ const WANT_CHIPS = [['clean', 'Very clean', SprayCan], ['location', 'Great locat
 const NO_FILTER = new Set(['location', 'quiet']);
 const MEAL_WORDS = { room: 'Room only', breakfast: 'Breakfast included', half: 'Half board', full: 'Full board', all: 'All-inclusive' };
 let prefsTimer = 0, prefsSeq = 0;
+let prefsOpen = null;                    // the newest tap while its save is not answered: a look at the server that set off before it doesn't undo it
 const asPrefs = (x) => ({ price: x?.price || null, wants: [...(x?.wants || [])] });
 // The choices that apply to a stay: its place's own, else the trip's
 const hotelPrefs = (st) => asPrefs(st?.ownPrefs ? st.prefs : V.hotels?.prefs);
 // place: the choices are for that place only; sameAsTrip: that place follows the trip's choices again
-function setHotelPrefs(next, { place = null, sameAsTrip = false } = {}) {
+function showPrefs({ next, place, sameAsTrip }) {
   if (place) {
     V.stays = (V.stays || []).map((x) => (x.place === place ? { ...x, ownPrefs: !sameAsTrip, prefs: sameAsTrip ? V.hotels?.prefs || null : next } : x));
   } else V.hotels = { ...V.hotels, prefs: next.price || next.wants.length ? next : null };
+}
+function setHotelPrefs(next, { place = null, sameAsTrip = false } = {}) {
+  const trip_id = V.trip.id, seq = ++prefsSeq;
+  prefsOpen = { trip_id, next, place, sameAsTrip };
+  showPrefs(prefsOpen);
   render();
   clearTimeout(prefsTimer);
-  const trip_id = V.trip.id, seq = ++prefsSeq;
   const args = sameAsTrip ? { trip_id, place, same_as_trip: true } : { trip_id, price: next.price, wants: next.wants, ...(place && { place }) };
   prefsTimer = setTimeout(async () => {
     try {
       const r = await call('set_hotel_prefs', args);
-      if (seq === prefsSeq) take(r);              // a newer tap since keeps what it shows; its own save follows
+      if (seq === prefsSeq) { prefsOpen = null; take(r); }              // a newer tap since keeps what it shows; its own save follows
       showError('');
-    } catch (e) { showError(e.message || String(e)); }
+    } catch (e) { if (seq === prefsSeq) prefsOpen = null; showError(e.message || String(e)); }
     render();
   }, 450);
 }
@@ -1648,7 +1653,7 @@ async function refresh(quiet) {
 }
 
 function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; builderSync(V); }
+  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;

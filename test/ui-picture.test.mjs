@@ -90,6 +90,41 @@ test('a stay with nothing picked asks what the traveller wants from a place to s
   await p.close();
 });
 
+test('a hotel wish tapped while a look at the server is under way stays picked', { skip }, async () => {
+  const [p, f] = await open();
+  await f.locator('.row.stop', { hasText: 'Lisbon' }).first().click();
+  const stay = f.locator('.detail .stay');
+  await stay.getByRole('button', { name: 'Ask your assistant where to stay' }).click();
+  await stay.getByRole('button', { name: 'Refresh' }).waitFor();
+  // The next look at the server finds something new, is read before the tap, and its answer arrives after it
+  await client.callTool({ name: 'update_trip', arguments: { trip_id: tripId, name: 'Portugal in May' } });
+  let read, release;
+  const isRead = new Promise((r) => { read = r; }), gate = new Promise((r) => { release = r; });
+  await p.route(srv.url, async (route) => {
+    if (!/"open_planner"/.test(route.request().postData() || '')) return route.continue();
+    const answer = await route.fetch();
+    read();
+    await gate;
+    return route.fulfill({ response: answer });
+  });
+  await stay.getByRole('button', { name: 'Refresh' }).evaluateAll((all) => all.forEach((b) => b.click()));
+  await isRead;
+  // the save itself is held back too, so only what the planner remembers can keep the tap
+  let save;
+  const saved = new Promise((r) => { save = r; });
+  await p.route(srv.url, async (route) => { if (!/"set_hotel_prefs"/.test(route.request().postData() || '')) return route.fallback(); await saved; return route.fallback(); });
+  const quiet = stay.locator('.hprefs').getByRole('button', { name: 'Quiet' });
+  await quiet.click();
+  release();
+  await f.locator('#name', { hasText: 'Portugal in May' }).waitFor();
+  assert.equal(await quiet.getAttribute('aria-pressed'), 'true', 'the older answer does not undo the tap');
+  assert.equal(await stay.locator('.hp-title').textContent(), 'What matters to you');
+  save();
+  assert.ok(await until(p, async () => (await server()).hotels.prefs?.wants?.includes('quiet')), 'and it is saved');
+  await client.callTool({ name: 'set_hotel_prefs', arguments: { trip_id: tripId, price: null, wants: [] } });
+  await p.close();
+});
+
 test('Your trip: one tap on Car makes the way there drives, the stop drops its airport, and the card closes to one line', { skip }, async () => {
   const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
   const id = (await client.callTool({ name: 'create_trip', arguments: { name: 'New Year in Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], wishes: 'a calm area, small places' } })).structuredContent.trip.id;
