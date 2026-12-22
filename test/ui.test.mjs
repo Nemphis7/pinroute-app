@@ -263,8 +263,10 @@ test('a stop\'s hotel: chips for what matters filter the Booking.com search and 
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const stay = frame().locator('.detail .stay');
   const prefs = stay.locator('.hprefs');
-  assert.match(await prefs.textContent(), /What matters to you/);
+  assert.equal(await prefs.locator('.hp-title').textContent(), 'What do you want from a place to stay?', 'nothing picked yet: asked as a question, for every stop');
+  assert.match(await prefs.textContent(), /Tap what matters, for every stop or only Koh Lanta\./);
   await prefs.getByRole('button', { name: 'Mid-range' }).click();
+  assert.equal(await prefs.locator('.hp-title').textContent(), 'What matters to you');
   await prefs.getByRole('button', { name: 'Breakfast' }).click();
   await prefs.getByRole('button', { name: 'Quiet' }).click();
   assert.equal(await prefs.getByRole('button', { name: 'Mid-range' }).getAttribute('aria-pressed'), 'true', 'a tap shows at once');
