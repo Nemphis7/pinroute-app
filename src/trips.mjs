@@ -37,7 +37,7 @@ function access(stop, code, side) {
   if (!stop || !ap || !Number.isFinite(stop.lat) || !Number.isFinite(ap.lat)) return null;
   const d = km(stop, ap), rail = railOnly(stop);
   if (!rail && (d == null || d < ACCESS_KM)) return null;
-  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), place: stop.place, code: ap.code, city: ap.city };
+  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), ...(!rail && { minutes: driveMinutes(d, stop, ap) }), place: stop.place, code: ap.code, city: ap.city };
 }
 const withAccess = (leg, a, b) => {
   const list = [access(a, leg.from, 'from'), access(b, leg.to, 'to')].filter(Boolean);
@@ -74,7 +74,7 @@ export function legs(trip) {
     const mode = drive ? 'road' : base;
     const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
     const leg = { key, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }), ...(mode === 'flight' && dist != null && dist < SHORT_FLIGHT_KM && !a.island && !b.island && overlandMode(a, b, dist) !== 'ferry' && { shortFlight: true }),
-      ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist) }), ...(drive && { selfDrive: true }),
+      ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist, a, b) }), ...(drive && { selfDrive: true }),
       // a ground leg the car could make on a trip not driven yet: the planner offers to drive it
       ...(!trip.selfDrive && mode !== 'flight' && drivable(a, b, dist, mode, byLand) && { drivable: true }),
       // overland: a ground leg Got a Plan would fly, which can be flown again in one tap

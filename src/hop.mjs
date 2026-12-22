@@ -164,5 +164,31 @@ export function drivable(a, b, dist, mode, byLand = null) {
   const rail = railArea(a);
   return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
-// About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
-export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);
+// How fast the roads are at a place, measured along the straight line to the next one (bends included): motorways on the
+// rail networks above, except in the Scottish Highlands and in Japan, where they are slower; main roads that run well in
+// the countries below; null anywhere else.
+const MOTORWAY = 90, GOOD_ROAD = 75;
+const HIGHLANDS = [56.3, -7.6, 58.7, -3];
+const GOOD_ROADS = {
+  // The United States and southern Canada, Australia, New Zealand, South Africa, Sweden with Denmark, Finland and the
+  // Baltic states, Ireland, mainland Greece, Turkey
+  in: [[24.4, -125, 55, -60], [-44, 113, -10.5, 154], [-47.4, 166.3, -34.3, 178.6], [-35, 16.4, -22.3, 33], [54.5, 8, 66, 31], [51.4, -10.6, 55.4, -5.4], [36.3, 20, 41.8, 26.6], [36, 26, 42.1, 44]],
+  // Northern Mexico, Namibia, Norway, Albania
+  out: [[24.4, -125, 31.3, -106.4], [24.4, -106.4, 25.8, -97.5], [-28.6, 16.4, -22, 20], [57.9, 4.5, 66, 11.8], [39.7, 19, 42, 21]],
+};
+function roadSpeed(p) {
+  if (!has(p)) return null;
+  const rail = railArea(p);
+  if (rail) return inBox(p, HIGHLANDS) ? null : rail === 'jp' ? GOOD_ROAD : MOTORWAY;
+  return GOOD_ROADS.in.some((b) => inBox(p, b)) && !GOOD_ROADS.out.some((b) => inBox(p, b)) ? GOOD_ROAD : null;
+}
+// About how long a drive of `dist` km (as the crow flies) takes, in minutes. Roads wind and slow down: 54 km/h along the
+// straight line. Between two places with faster roads (`a` and `b`, the slower end counts) a longer drive takes half an
+// hour to get out of one and into the other, and the main road's speed in between (Köln to Paris is about 5 hours).
+// Checked in December 2026 against Rome2Rio's drive times on 49 routes; test/drive-time.test.mjs keeps a sample.
+export function driveMinutes(dist, a = null, b = null) {
+  if (dist == null) return null;
+  const winding = (dist * 1.3 / 70) * 60, va = roadSpeed(a), vb = roadSpeed(b);
+  const min = va && vb ? Math.min(winding, 30 + (dist / Math.min(va, vb)) * 60) : winding;
+  return Math.round(min / 5) * 5;
+}

@@ -1,0 +1,81 @@
+// How long a drive takes: close to the real time on motorways, on good main roads and on winding ones, for any country.
+// The real times (minutes) are Rome2Rio's, looked up in December 2026.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, connect, addDays } from './helpers.mjs';
+import { km } from '../src/geo.mjs';
+import { driveMinutes } from '../src/hop.mjs';
+
+const at = (lat, lon) => ({ lat, lon });
+const drive = (a, b) => driveMinutes(km(a, b), a, b);
+const KOELN = at(50.94, 6.96), PARIS = at(48.86, 2.35);
+
+test('a drive takes about as long as it really does, on motorways and on main roads', () => {
+  for (const [name, a, b, real] of [
+    ['Köln to Paris', KOELN, PARIS, 283],
+    ['Lisbon to Porto', at(38.72, -9.14), at(41.15, -8.61), 183],
+    ['Florence to Rome', at(43.77, 11.25), at(41.9, 12.5), 160],
+    ['Innsbruck to Verona, over the Alps', at(47.27, 11.4), at(45.44, 10.99), 162],
+    ['Kraków to Warsaw', at(50.06, 19.94), at(52.23, 21.01), 182],
+    ['Bath to St Ives', at(51.38, -2.36), at(50.21, -5.48), 217],
+    ['Salzburg to Hallstatt, a short one', at(47.8, 13.04), at(47.56, 13.65), 61],
+    ['Tokyo to Kyoto', at(35.68, 139.69), at(35.01, 135.77), 302],
+    ['Seoul to Busan', at(37.57, 126.98), at(35.18, 129.08), 268],
+    ['Los Angeles to Las Vegas', at(34.05, -118.24), at(36.17, -115.14), 264],
+    ['San Francisco to Yosemite', at(37.77, -122.42), at(37.75, -119.59), 247],
+    ['Banff to Jasper', at(51.18, -115.57), at(52.87, -118.08), 232],
+    ['Sydney to Melbourne', at(-33.87, 151.21), at(-37.81, 144.96), 546],
+    ['Christchurch to Queenstown', at(-43.53, 172.64), at(-45.03, 168.66), 337],
+    ['Cape Town to Knysna', at(-33.92, 18.42), at(-34.04, 23.05), 314],
+    ['Stockholm to Gothenburg', at(59.33, 18.07), at(57.71, 11.97), 306],
+    ['Athens to Meteora', at(37.98, 23.73), at(39.71, 21.63), 215],
+    ['Istanbul to Göreme', at(41.01, 28.98), at(38.64, 34.83), 391],
+    ['Edinburgh to Inverness, into the Highlands', at(55.95, -3.19), at(57.48, -4.22), 179],
+    ['Oslo to Bergen, over the mountains', at(59.91, 10.75), at(60.39, 5.32), 416],
+    ['Split to Dubrovnik, along the coast', at(43.51, 16.44), at(42.65, 18.09), 180],
+    ['Cusco to Puno', at(-13.52, -71.97), at(-15.84, -70.02), 386],
+  ]) {
+    const got = drive(a, b);
+    assert.ok(Math.abs(got / real - 1) <= 0.25, `${name}: ${got} minutes, really about ${real}`);
+    assert.equal(drive(b, a), got, `${name}, the other way round`);
+  }
+});
+
+test('away from fast roads, or with a place unknown, a drive takes as long as the roads wind', () => {
+  const lima = at(-12.05, -77.04), paracas = at(-13.83, -76.25);
+  assert.equal(drive(lima, paracas), driveMinutes(km(lima, paracas)));
+  assert.equal(driveMinutes(400, KOELN, null), driveMinutes(400));
+  assert.equal(driveMinutes(400, KOELN, {}), driveMinutes(400));
+  assert.equal(driveMinutes(null, KOELN, PARIS), null);
+  // The slower end counts: Köln to a place off the motorways
+  assert.equal(driveMinutes(500, KOELN, at(43.51, 16.44)), driveMinutes(500));
+  assert.equal(driveMinutes(300, KOELN, at(56.16, 10.2)), 230, 'Aarhus is still on the motorways');
+});
+
+test('a longer drive never takes less time, and short ones are the same everywhere', () => {
+  let last = 0;
+  for (let d = 0; d <= 1500; d += 5) { const m = driveMinutes(d, KOELN, PARIS); assert.ok(m >= last && m <= driveMinutes(d), `${d} km: ${m}`); last = m; }
+  for (const d of [5, 20, 50]) assert.equal(driveMinutes(d, KOELN, PARIS), driveMinutes(d));
+});
+
+let srv, client;
+before(async () => { srv = await startServer(); client = await connect(srv.url); });
+after(async () => { await client?.close(); srv?.server.close(); });
+const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r.structuredContent ? r : assert.fail(name); };
+
+test('a trip by car from Köln to Paris says about 5 hours each way', async () => {
+  const S = (place, nights, airport, p) => ({ place, nights, airport, ...p });
+  const t = await call('create_trip', { name: 'New Year in Paris', start: addDays(new Date().toISOString().slice(0, 10), 60), adults: 2, self_drive: true,
+    stops: [S('Köln', 0, 'CGN', KOELN), S('Paris', 4, 'CDG', PARIS), S('Köln', 0, 'CGN', KOELN)] });
+  assert.equal(t.structuredContent.legs.length, 2);
+  for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'road'); assert.equal(l.minutes, 300, l.key); }
+});
+
+test('the ride from a far airport takes the same time in the night-ride line', async () => {
+  const start = addDays(new Date().toISOString().slice(0, 10), 60), trier = at(49.76, 6.64);
+  const t = await call('create_trip', { name: 'Trier', start, adults: 2, home_airport: 'LIS', stops: [{ place: 'Trier', nights: 3, airport: 'FRA', ...trier }] });
+  const out = t.structuredContent.legs.find((l) => l.kind === 'out'), ride = out.access.find((x) => x.side === 'to');
+  assert.equal(ride.minutes, 125);
+  const r = await call('choose_flight', { trip_id: t.structuredContent.trip.id, leg_key: out.key, summary: 'Lufthansa, 18:00 LIS → 22:00 FRA', price: 180, currency: 'EUR' });
+  assert.match(r.content[0].text, /Trier is about \d+ km on by road \(about 2 h 5 min\), so Trier is reached around 00:50, after midnight/);
+});

@@ -242,7 +242,7 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
     if (!t) continue;
     for (const a of l.access) {
       if (a.by !== 'road' || a.km == null || a.km > RIDE_KM) continue;
-      const ride = driveMinutes(a.km);
+      const ride = a.minutes ?? driveMinutes(a.km);
       if (a.side === 'to' && t.arr != null && (!t.to || t.to === l.to) && !settled(l.after + 1)) {
         const reach = t.arr + OUT_OF_AIRPORT + ride, day = landingDay(l, t);
         if (day < today || !(t.arr < SMALL_HOURS || reach >= LATE_AT)) continue;
