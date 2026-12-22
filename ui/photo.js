@@ -77,7 +77,7 @@ export function picture(q, { small = false, credit = false, onPhoto = null } = {
   const box = h('span', { class: `pic${small ? ' pic-s' : ''}` }, none());
   const show = (ph) => {
     if (!ph) return;
-    const img = h('img', { src: small ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', title: ph.credit ? creditText(ph.credit) : null });
+    const img = h('img', { src: small ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', referrerpolicy: 'no-referrer', title: ph.credit ? creditText(ph.credit) : null });
     img.addEventListener('error', () => box.replaceChildren(none()), { once: true });
     if (loaded.has(img.src)) box.classList.add('in');
     else img.addEventListener('load', () => { loaded.add(img.src); box.classList.add('in'); }, { once: true });

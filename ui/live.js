@@ -3,6 +3,8 @@
 // on screen and as the fallback: if the tiles or WebGL don't come within a few seconds, nothing changes for the traveller.
 // The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
 import maplibregl from 'maplibre-gl';
+import { BedDouble } from 'lucide';
+import { icon } from './dom.js';
 import { arc } from './arc.js';
 import { placeLabels, labelItems } from './labels.js';
 import { townOf } from './town.js';
@@ -148,7 +150,8 @@ export function createLive(host, cb, start = []) {
     for (const m of L.places) {
       const q = wanted.get(m.id);
       m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
-      m.dot.textContent = q.n ? String(q.n) : '';
+      for (const k of ['label', 'stay', 'home', 'faint']) m.node.classList.toggle(k, !!q[k]);
+      if (q.home) m.dot.replaceChildren(icon(BedDouble)); else m.dot.textContent = q.n ? String(q.n) : '';
     }
     mark();
   }
@@ -183,7 +186,9 @@ export function createLive(host, cb, start = []) {
   // Measured on screen, after the markers have moved; a name not laid out yet (map hidden) keeps what it had.
   function soon() { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; declutter(); }); }
   function declutter() {
-    if (L.dead || !L.markers.length) return;
+    if (L.dead) return;
+    west();
+    if (!L.markers.length) return;
     const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
     // The badge from the pin's own centre and the badge's laid-out size, not its drawn box: the badge drops in and grows
     // when picked, and a box measured mid-animation is smaller and higher than where it settles
@@ -194,6 +199,15 @@ export function createLive(host, cb, start = []) {
     }));
     const shown = placeLabels(items);
     L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
+  }
+
+  // The name of an area or hotel that would run off the right edge goes to the left of its pin
+  function west() {
+    const edge = host.getBoundingClientRect().right - 4;
+    for (const m of L.places.filter((q) => q.node.classList.contains('label'))) {
+      const pin = m.node.getBoundingClientRect();
+      m.node.classList.toggle('west', !!pin.width && pin.right + 5 + m.node.lastChild.offsetWidth > edge);
+    }
   }
 
   function pad() { const w = host.clientWidth || 600; if ((host.clientHeight || 600) < 230) return { top: 20, bottom: 36, left: 28, right: 28 }; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }

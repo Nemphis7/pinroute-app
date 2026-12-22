@@ -7,6 +7,7 @@ import { app, textOf, showError, tell } from './core.js';
 import { h, icon } from './dom.js';
 import { picture, creditsFor } from './photo.js';
 import { KIND } from './picks.js';
+import { hotelsOf } from './where.js';
 
 let C = null;                  // the planner's hooks: { view, render, today }
 export const initSee = (ctx) => { C = ctx; };
@@ -16,13 +17,18 @@ const MOST = 15;               // photos in the row, and numbered pins for them;
 export const sights = (V, place) => (V.picks?.[place] || []).filter((p) => p.status !== 'skip' && !['food', 'drink', 'stay'].includes(p.kind));
 export const shown = (V, place) => sights(V, place).slice(0, MOST);
 
-// The place the card is about: where something was found last, while that stay is still ahead or under way. Talking about
-// Lisbon's sights shows Lisbon, also on a trip that starts in Porto.
-export function seeStop(V) {
-  const now = C.today();
-  const at = (x) => sights(V, x.place).reduce((m, p) => (String(p.saved || '') > m ? String(p.saved) : m), '');
-  return V.stops.filter((x) => x.depart >= now && sights(V, x.place).length).map((x) => ({ x, at: at(x) }))
-    .sort((a, b) => b.at.localeCompare(a.at) || b.x.nights - a.x.nights || a.x.index - b.x.index)[0]?.x || null;
+// What the card is about: where something was found last, while that stay is still ahead or under way, and what it was:
+// { x: the stop, kind: 'see' | 'area' | 'hotel', st: its stay }. Talking about Lisbon's sights shows Lisbon, also on a trip
+// that starts in Porto; the areas to stay in, and then the hotels, take their place once they are what is talked about.
+export function cardFocus(V) {
+  const now = C.today(), last = (list) => list.reduce((m, p) => (String(p.saved || '') > m ? String(p.saved) : m), '');
+  const found = V.stops.filter((x) => x.depart >= now).flatMap((x) => {
+    const st = V.stays?.find((s) => s.stop === x.index), open = st && !st.chosen?.booked, hotels = open ? hotelsOf(st) : [];
+    return [sights(V, x.place).length ? { x, st, kind: 'see', at: last(sights(V, x.place)) } : null,
+      open && !st.chosen && st.areas?.list.length ? { x, st, kind: 'area', at: st.areas.at || '' } : null,
+      hotels.length ? { x, st, kind: 'hotel', at: [last(hotels), st.chosen?.at || ''].sort().at(-1) } : null].filter(Boolean);
+  });
+  return found.sort((a, b) => b.at.localeCompare(a.at) || b.x.nights - a.x.nights || a.x.index - b.x.index)[0] || null;
 }
 
 // Taps show at once and are saved together a moment later; an answer from the server never undoes a tap made meanwhile.

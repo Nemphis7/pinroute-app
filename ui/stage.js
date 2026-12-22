@@ -76,11 +76,11 @@ export function updateStage(o) {
 const inTown = (o) => {
   if (o.still) return !!o.places?.length;
   const at = o.sel?.kind === 'stop' ? `${o.V.trip.id}|${o.sel.index}` : '';
-  if (at && o.places?.length >= 3) S.townOf = at;
+  if (at && (o.places?.length >= 3 || o.places?.some((p) => p.n || p.home))) S.townOf = at;
   return !!at && S.townOf === at && !!o.places?.length;
 };
 // Where the real map's camera belongs for what is shown, and the flight there
-const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map, o.still ? (o.places || []).map((p) => p.lonlat) : inTown(o)]);
+const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map, o.still ? (o.places || []).map((p) => p.lonlat) : [inTown(o), (o.places || []).filter((p) => p.n || p.home).map((p) => p.lonlat)]]);
 const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : inTown(o) ? S.live.town(o.places, ms) : S.live.sel(o.sel, ms));
 
 // A chat can hold many cards, and a browser only so many live maps: the card's own is there while the card is on screen

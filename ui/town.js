@@ -6,3 +6,12 @@ export function townOf(points, reach = 0.15) {
   const near = p.filter((q) => Math.hypot((q[0] - c[0]) * Math.cos((c[1] * Math.PI) / 180), q[1] - c[1]) < reach);
   return near.length > 1 ? near : p;
 }
+// What they want to see that is about a 20 minute walk away from a point ([lon, lat]), out of everything wanted there
+// that has a place on the map: { near, of }, or null while nothing is wanted
+export function sightsNear(point, picks, km = 1.5) {
+  if (!point) return null;
+  const want = (picks || []).filter((p) => p.status === 'keep' && !['food', 'drink', 'stay'].includes(p.kind) && Number.isFinite(p.lat) && Number.isFinite(p.lon));
+  if (!want.length) return null;
+  const far = (p) => Math.hypot((p.lon - point[0]) * Math.cos((point[1] * Math.PI) / 180), p.lat - point[1]) * 111.2;
+  return { near: want.filter((p) => far(p) <= km).length, of: want.length };
+}

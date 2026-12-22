@@ -192,7 +192,7 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
   const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${wants}`;
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${hotels.areaLine(hotelsOpen.filter((st) => st.areas), { undated: v.trip.undated }).replaceAll('\n', ' ')}${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
@@ -610,12 +610,13 @@ export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OW
 export const INSTRUCTIONS = instructions({});
 
 // The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
-// Where the planner may load images from: the tour photos' host, and this server's own address for the place photos
+// Where the planner may load images from: the tour photos' host, this server's own address for the place photos, and
+// Booking.com's image host for the photos of hotels a hotel search found
 // The planner's real map (vector tiles, style, fonts and symbols) comes from OpenFreeMap; the host's sandbox loads from nowhere else
 const MAP_HOSTS = ['https://tiles.openfreemap.org'];
 // MAP_TILES=off keeps the planner on its drawn map: no positions for the tile map, no host named for it (the tests run this way)
 const tilesOn = (env) => env.MAP_TILES !== 'off';
-const imageHosts = (env) => [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), ...(publicUrl(env).startsWith('https://') ? [publicUrl(env)] : [])];
+const imageHosts = (env) => [...(acts.configured(env) ? acts.IMAGE_DOMAINS : []), ...(publicUrl(env).startsWith('https://') ? [publicUrl(env)] : []), hotels.PHOTO_HOST];
 const serverIcons = (env) => { const base = publicUrl(env); return [{ src: `${base}/icon.png`, mimeType: 'image/png', sizes: ['512x512'] }, { src: `${base}/icon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] }]; };
 
 // account: with planning before signing up on (src/oauth.mjs), { identity, keepDays, cfg }; identity is null for a
