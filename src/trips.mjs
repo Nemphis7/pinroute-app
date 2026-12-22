@@ -37,7 +37,7 @@ function access(stop, code, side) {
   if (!stop || !ap || !Number.isFinite(stop.lat) || !Number.isFinite(ap.lat)) return null;
   const d = km(stop, ap), rail = railOnly(stop);
   if (!rail && (d == null || d < ACCESS_KM)) return null;
-  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), place: stop.place, code: ap.code, city: ap.city };
+  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), ...(!rail && { minutes: driveMinutes(d, stop, ap) }), place: stop.place, code: ap.code, city: ap.city };
 }
 const withAccess = (leg, a, b) => {
   const list = [access(a, leg.from, 'from'), access(b, leg.to, 'to')].filter(Boolean);

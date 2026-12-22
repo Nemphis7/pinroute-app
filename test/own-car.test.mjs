@@ -116,8 +116,21 @@ test('the planner: a train leg offers "I\'ll drive myself", which makes it a dri
   await f.locator('#app[data-layout="app"]').waitFor();
   await f.locator('.row.leg[data-leg^="leg|CGN|CDG"]').click();
   await f.getByRole('button', { name: 'I\'ll drive myself' }).click();
-  await f.getByText(/You drive this one/).waitFor();
+  await f.getByText(/You drive this one: about \d+ km, about 5 h on the road/).waitFor();
   assert.equal(await f.getByRole('button', { name: /Find trains|Mark booked/ }).count(), 0);
+  await page.close();
+});
+
+test('the planner: the ride from a far airport takes as long as the server says', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Paracas', start: '2027-06-01', adults: 2, home_airport: 'MAD', stops: [S('Paracas', 3, 'LIM', -13.83, -76.25)] })).structuredContent.trip.id;
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, id]);
+  const f = page.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('.row.leg[data-leg^="out|"]').click();
+  await f.getByText(/it is the road on to Paracas, \d+ km, about 4 h\./).waitFor();
   await page.close();
 });
 
