@@ -134,20 +134,30 @@ export function overlandMode(a, b, dist) {
   const rail = railArea(a);
   return rail && rail === railArea(b) ? 'train' : 'road';
 }
-// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can; so can a
-// train leg (a car goes where the train goes) unless one end has no road in (Aguas Calientes); a hop Got a Plan would fly
-// can when it runs over land, on one rail network (joined by land or the Channel Tunnel) or with neither end on a big
-// island other than the one they are on, and is no longer than DRIVE_KM, about two long days on the road. Beyond that a
-// traveller with a car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
+// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
+// A train or flight leg can only on one piece of land: never to or from a big island other than the one both ends are
+// on (Great Britain and the mainland excepted: the Channel Tunnel takes cars), never to Hokkaido, and never to a place
+// no road reaches (Aguas Calientes). A train leg then can (a car goes where the train goes). A flight leg can when it is
+// no longer than DRIVE_KM, about two long days on the road, and runs over land: both ends on one rail network, or, as
+// the server checks with `byLand(a, b)`, in one country with land all the way between. Beyond that a traveller with a
+// car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
 export const DRIVE_KM = 1500;
-export function drivable(a, b, dist, mode) {
+const GREAT_BRITAIN = BIG_ISLANDS.findIndex(([s, w, n, e]) => s === 49.9 && w === -6.4 && n === 58.7 && e === 1.75);
+const HOKKAIDO = [41.35, 139.3, 45.6, 146];
+function oneLand(a, b) {
+  if (!has(a) || !has(b)) return false;
+  if (inBox(a, HOKKAIDO) !== inBox(b, HOKKAIDO)) return false;
+  const ia = bigIsland(a), ib = bigIsland(b);
+  if (ia === ib) return true;
+  return [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1) && railArea(a) === 'eu' && railArea(b) === 'eu';
+}
+export function drivable(a, b, dist, mode, byLand = null) {
   if (mode === 'road') return true;
-  if (railOnly(a) || railOnly(b)) return false;
+  if (railOnly(a) || railOnly(b) || !oneLand(a, b)) return false;
   if (mode === 'train') return true;
-  if (mode !== 'flight' || dist == null || dist > DRIVE_KM) return false;
-  const ground = overlandMode(a, b, dist);
-  if (ground === 'train') return true;
-  return ground === 'road' && (sameIsland(a, b) || (!onBigIsland(a) && !onBigIsland(b)));
+  if (mode !== 'flight' || dist == null || dist > DRIVE_KM || overlandMode(a, b, dist) === 'ferry') return false;
+  const rail = railArea(a);
+  return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
 // About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
 export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);

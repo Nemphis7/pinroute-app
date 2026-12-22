@@ -203,11 +203,10 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (hop.kind === 'out' || hop.kind === 'home') return fail('The flights from and to home stay flights. Overland applies to legs between stops.');
       if (t.marks?.[hop.key]?.booked) return fail(`${hop.fromName} → ${hop.toName} is marked booked: unmark it before changing how it is travelled.`);
       const modes = { ...(t.modes || {}) }, route = legRoute(hop.key);
-      // On a trip the traveller drives, a hop driven because the car can make it is kept a flight with 'fly'
-      const flies = (m) => legs({ ...t, modes: m }).find((x) => legRoute(x.key) === route)?.mode === 'flight';
-      if (overland) modes[route] = true;
-      else if (t.selfDrive && flies({ ...modes, [route]: 'fly' })) modes[route] = 'fly';
-      else delete modes[route];
+      // Back to a flight: 'fly' keeps it one, also on a trip the traveller drives (now or later), where the car could make it
+      const flies = legs({ ...t, modes: { ...modes, [route]: 'fly' } }).find((x) => legRoute(x.key) === route)?.mode === 'flight';
+      if (!overland && !flies) return fail(`${hop.fromName} → ${hop.toName} is not a hop Got a Plan would fly, so it can't be made a flight.`);
+      if (overland) modes[route] = true; else modes[route] = 'fly';
       // What was picked for the leg was a flight or a ride: it does not carry over to the other way of travelling
       const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
       delete choices[hop.key]; delete rides[hop.key];
