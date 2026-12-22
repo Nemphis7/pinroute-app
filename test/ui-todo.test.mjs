@@ -76,3 +76,44 @@ test('the bookings screen lists what is left to book, flights first, and a tap o
     await p.close();
   }
 });
+
+test('a ticket opens at its own row, ready to mark', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Porto', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: [{ place: 'Porto', nights: 4, airport: 'OPO', lat: 41.15, lon: -8.61 }] })).trip.id;
+  const key = (await call('open_planner', { trip_id: id })).stays[0].key;
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', booked: true });
+  for (let i = 0; i < 5; i++) await call('save_activity', { trip_id: id, place: 'Porto', name: `Walk ${i}`, booked: true });
+  await call('save_activity', { trip_id: id, place: 'Porto', name: 'Douro cruise', price: 40, currency: 'EUR', link: 'https://example.com/d' });
+  const [p, f] = await open(id, true);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#budget-open').click();
+  await f.locator('#todo .bline', { hasText: 'Book Douro cruise' }).click();
+  const mark = f.locator('[data-act="Porto|Douro cruise"]').getByRole('button', { name: 'Mark booked' });
+  await f.locator('[data-act="Porto|Douro cruise"] button:focus').waitFor();
+  await p.waitForTimeout(500);
+  const box = await mark.boundingBox();
+  assert.ok(box.y > 0 && box.y + box.height < 844, 'the row is on screen');
+  await mark.click();
+  await f.locator('#todo .bline', { hasText: 'Douro cruise' }).waitFor({ state: 'detached' });
+  await p.close();
+});
+
+test('a place of their own settles a stop: "I have a place"', { skip }, async () => {
+  const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
+  const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
+  for (const phone of [true, false]) {
+    const [p, f] = await open(id, phone);
+    await f.locator('button.next').click();
+    await f.getByRole('button', { name: 'I have a place' }).click();
+    const name = f.getByLabel('Where are you staying?');
+    await name.fill("Anna's flat"); await name.press('Enter');
+    await f.locator('.stay-ticket', { hasText: "Anna's flat" }).waitFor();
+    assert.equal(await f.locator('.stay').getByRole('button', { name: 'Find hotels on Booking.com' }).count(), 0, 'nothing left to search');
+    const v = await call('open_planner', { trip_id: id });
+    assert.deepEqual([v.stays[0].chosen.name, v.stays[0].chosen.booked], ["Anna's flat", true]);
+    await p.close();
+    const [q, g] = await open(id, phone);
+    assert.match(await g.locator('.next').textContent(), /^All set/);
+    await q.close();
+    await call('clear_stay', { trip_id: id, stay_key: v.stays[0].key });
+  }
+});

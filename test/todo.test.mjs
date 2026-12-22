@@ -54,19 +54,53 @@ test('tickets: tours saved on the trip and kept picks with a booking page, once 
     picks: { Porto: [{ name: 'douro cruise', kind: 'activity', status: 'keep', book_url: 'https://example.com/d' }], Lisbon: [{ name: 'Sintra day', kind: 'activity', status: 'keep', book_url: 'https://example.com/s' }, { name: 'Tram 28', kind: 'activity', status: 'keep' }, { name: 'Surf', kind: 'activity', book_url: 'https://example.com/x' }] } });
   v.legs = [v.legs[1]];
   assert.deepEqual(said(v), ['ticket:Douro cruise', 'ticket:Sintra day', 'leg:train0']);
+  // a table to reserve is no ticket, and a tour whose day is past is over
+  v.picks.Lisbon = [{ name: 'Tasca', kind: 'food', status: 'keep', book_url: 'https://example.com/t' }, { name: 'Sintra day', kind: 'activity', status: 'keep', book_url: 'https://example.com/s', date: '2027-03-05' }];
+  assert.deepEqual(said(v, '2027-03-06'), []);
+});
+
+test('at a place visited twice a tour without a day belongs to the visit still ahead', () => {
+  const booked = { chosen: { name: 'H', booked: true } };
+  const v = trip({ legs: [], stays: [stay('Porto', 0, '2027-03-01', 2, booked), stay('Lisbon', 1, '2027-03-03', 3, booked), stay('Porto', 2, '2027-03-06', 3, booked)], outings: [{ name: 'Cruise', place: 'Porto', price: 20 }] });
+  const at = (now) => todoList(v, now).map((it) => [it.activity.name, it.stop, it.date]);
+  assert.deepEqual(at(NOW), [['Cruise', 0, '2027-03-01']]);
+  assert.deepEqual(at('2027-03-04'), [['Cruise', 2, '2027-03-06']]);
 });
 
 test('from three days before the start the list goes by date, and what is over is gone', () => {
   assert.deepEqual(said(trip(), '2027-02-27').slice(0, 5), ['leg:flight-1', 'see:Porto', 'hotel:Porto', 'see:Lisbon', 'hotel:Lisbon']);
-  assert.deepEqual(said(trip(), '2027-03-04'), ['see:Porto', 'hotel:Porto', 'see:Lisbon', 'hotel:Lisbon', 'leg:train0', 'leg:flight1'], 'Porto is left today');
+  assert.deepEqual(said(trip(), '2027-03-04'), ['see:Lisbon', 'hotel:Lisbon', 'leg:train0', 'leg:flight1'], 'Porto is left today: its hotel is past');
+  assert.deepEqual(said(trip(), '2027-03-09'), ['leg:flight1'], 'the last day has only the flight home');
   assert.deepEqual(said(trip(), '2027-03-06'), ['see:Lisbon', 'hotel:Lisbon', 'leg:flight1']);
   assert.deepEqual(said(trip(), '2027-04-01'), []);
 });
 
-test('a trip without dates: what to see, then the dates', () => {
+test('under way, a hotel picked and never marked booked does not stand in front of what is open', () => {
+  const v = trip();
+  v.legs[0].chosen = { summary: 'TP 571' }; v.stays[0].chosen = { name: 'Casa' };
+  assert.deepEqual(said(v, '2027-02-28'), ['see:Lisbon', 'hotel:Lisbon', 'leg:train0', 'leg:flight1', 'book leg:flight-1', 'book hotel:Porto']);
+  assert.deepEqual(said(v, '2027-03-02'), ['see:Lisbon', 'hotel:Lisbon', 'leg:train0', 'leg:flight1'], 'they sleep there already');
+});
+
+test('both flights of a return fare are one entry', () => {
+  const v = trip({ stays: [] });
+  v.legs[0].chosen = { part: 'out' }; v.legs[2].chosen = { part: 'return' }; v.legs[1].booked = true;
+  assert.deepEqual(said(v), ['book leg:flight-1']);
+  assert.match(stillOpen(v, NOW), /worth one mention: return flights S-1 → S0 on 2027-03-01\.$/);
+  v.legs[0].booked = true;
+  assert.deepEqual(said(v), ['book leg:flight1'], 'the way home shows on its own when only that is left');
+});
+
+test('a hotel lost to moved dates needs another one, not the sights again', () => {
+  assert.deepEqual(said(trip({ legs: [], stays: [stay('Porto', 0, '2027-03-01', 3, { stale: { name: 'Casa' } })] })), ['hotel:Porto']);
+});
+
+test('a trip without dates: something to see, then the dates, then the other stops', () => {
   const v = trip();
   v.trip.undated = true;
-  assert.deepEqual(said(v), ['see:Porto', 'see:Lisbon', 'dates:']);
+  assert.deepEqual(said(v), ['see:Porto', 'dates:', 'see:Lisbon']);
+  v.picks = { Porto: [{ name: 'Ribeira', kind: 'view', status: 'keep' }] };
+  assert.deepEqual(said(v), ['dates:', 'see:Lisbon']);
 });
 
 test('the assistant hears the same order, and what is picked but not marked booked once nothing else is open', () => {
@@ -74,5 +108,11 @@ test('the assistant hears the same order, and what is picked but not marked book
   const v = trip();
   for (const l of v.legs) l.chosen = { summary: 'x' };
   v.stays[0].chosen = { name: 'Casa' }; v.stays[1].chosen = { name: 'Hotel', booked: true };
-  assert.equal(stillOpen(v, NOW), ' Still open: nothing, every leg and stay has a choice; not marked booked yet: flight S-1 → S0 on 2027-03-01, hotel in Porto, train S0 → S1 on 2027-03-04, flight S1 → S2 on 2027-03-09.');
+  assert.equal(stillOpen(v, NOW), ' Still open: nothing, every leg and stay has a choice; picked but not marked booked yet, worth one mention: flight S-1 → S0 on 2027-03-01, hotel in Porto, train S0 → S1 on 2027-03-04, flight S1 → S2 on 2027-03-09.');
+});
+
+test('on a long route each kind is named, so the ferries are not lost behind the hotels', () => {
+  const day = (n) => `2027-03-${String(n).padStart(2, '0')}`, isles = ['Naxos', 'Paros', 'Milos', 'Ios', 'Syros'];
+  const v = trip({ legs: [leg('flight', -1, day(1), { kind: 'out' }), ...[0, 1, 2, 3].map((i) => leg('ferry', i, day(3 + i * 2))), leg('flight', 4, day(11), { kind: 'home' })], stays: isles.map((p, i) => stay(p, i, day(1 + i * 2), 2)) });
+  assert.match(stillOpen(v, NOW), /Still open: flight [^,]+, flight [^,]+, hotels in Naxos, Paros, Milos and 2 more, ferry S0 → S1 on 2027-03-03, ferry [^,]+, ferry [^,]+ and 1 more \(most urgent first\)\./);
 });
