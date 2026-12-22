@@ -131,7 +131,7 @@ test('one trip and no draft: the start screen names it, with what is still open,
   assert.equal(r.structuredContent.sole, t.trip.id);
   assert.match(r.content[0].text, /the planner shows Only one directly/);
   assert.match(r.content[0].text, /Still open: flight Frankfurt am Main → Bangkok on /);
-  assert.match(r.content[0].text, /hotel in Bangkok/);
+  assert.match(r.content[0].text, /hotels? in Bangkok/);
   const out = t.legs.find((l) => l.kind === 'out');
   await call('choose_flight', { trip_id: t.trip.id, leg_key: out.key, summary: 'Thai TG 921, 13:00 FRA → 23:10 BKK', price: 1300, currency: 'EUR' });
   r = await tool('open_planner', { trip_id: t.trip.id });

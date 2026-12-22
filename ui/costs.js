@@ -29,6 +29,19 @@ export function costLine(V) {
   return `${totalsText(b)} so far${b.adults > 1 ? ` · ${totalsText(b, (t) => t.perPerson)} each` : ''}`;
 }
 
+// A place to stay the traveller already has (friends, their own flat, a hotel booked elsewhere): its name is all it needs
+export function ownPlace(stayKey, onSave) {
+  const key = `own|${stayKey}`, f = forms[key];
+  if (!f?.open) return null;
+  const done = async () => { const name = String(f.name || '').trim(); if (name && await onSave(name)) { closeForm(key); render(); } };
+  return h('div', { class: 'bform', role: 'group', 'aria-label': 'Your own place to stay' },
+    h('div', { class: 'bform-row' }, input(key, 'name', 'Where are you staying?', { maxlength: '120', placeholder: 'Friends, own flat, a hotel you booked', autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter') done(); } })),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', disabled: ui.busy, onclick: done }, icon(Check), 'Save'),
+      h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Cancel')));
+}
+ownPlace.field = (stayKey) => idOf(`own|${stayKey}`, 'name');
+
 // The row above the route that opens the budget
 export function budgetRow(V, on, onOpen) {
   const b = V.budget;
@@ -74,7 +87,7 @@ function mixedTotals(b) {
 }
 
 // ---------------------------------------------------------------- the budget screen
-// ctx: { save(name, args, told), pick(sel), tripId }
+// ctx: { save(name, args, told), pick(sel), tripId, todo }
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
@@ -95,8 +108,9 @@ export function budgetDetail(V, ctx) {
     goal ? h('div', { class: `bbar${goal.over ? ' over' : ''}`, role: 'img', 'aria-label': `${Math.round(share * 100)}% of the budget` }, h('i', { style: `width:${Math.round(share * 100)}%` })) : null,
     goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${about}${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${about}${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
     targetForm(V, ctx));
+  // What is still to book comes first, the most urgent on top; under it, by kind, what is picked and what it costs
   const sections = Object.entries(KIND).map(([kind, [label, ic]]) => {
-    const list = b.lines.filter((x) => x.kind === kind);
+    const list = b.lines.filter((x) => x.kind === kind && x.state !== 'open');
     if (kind === 'activity') return activitiesBlock(V, ctx, list);
     if (!list.length) return null;
     const sum = b.totals.map((t) => t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]] ? money(t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]], t.currency) : null).filter(Boolean).join(' + ');
@@ -104,7 +118,18 @@ export function budgetDetail(V, ctx) {
       h('div', { class: 'block-head' }, h('h3', { text: label }), sum ? h('span', { class: 'small', text: sum }) : null),
       h('ul', { class: 'blines' }, list.map((x) => lineRow(x, ic, () => ctx.pick(kind === 'hotel' ? { kind: 'stop', index: x.stop } : { kind: 'leg', key: x.key })))));
   });
-  return [head, ...sections].filter(Boolean);
+  return [head, todoBlock(V, ctx.todo), ...sections].filter(Boolean);
+}
+
+// todo: [{ icon, what, when, go }], the most urgent first (ui/todo.js)
+function todoBlock(V, todo) {
+  if (!todo?.length) return null;
+  return h('section', { class: 'block', id: 'todo' },
+    h('div', { class: 'block-head' }, h('h3', { text: V.trip.undated ? 'Before you can book' : 'Still to book' }), todo.length > 1 ? h('span', { class: 'small', text: 'Most urgent first' }) : null),
+    h('ol', { class: 'blines' }, todo.map((w) => h('li', {}, h('button', { class: 'bline todo', onclick: w.go },
+      h('span', { class: 'leg-ic' }, icon(w.icon)),
+      h('span', { class: 'main' }, h('span', { class: 'bline-t', text: w.what }), h('span', { class: 'small state todo', text: w.when })),
+      icon(ChevronRight))))));
 }
 
 function lineRow(x, ic, onclick) {
@@ -145,7 +170,7 @@ function activitiesBlock(V, ctx, lines) {
     h('div', { class: 'block-head' }, h('h3', { text: 'Activities' }), sum ? h('span', { class: 'small', text: sum }) : null),
     acts.length ? h('ul', { class: 'picks' }, acts.map((a) => activityCard(V, ctx, a))) : h('p', { class: 'meta', text: 'No activities on this trip yet. Add a tour you kept at a stop, or one you booked yourself.' }),
     kept.length ? h('div', { class: 'kept-tours' }, h('p', { class: 'small', text: 'Tours you kept at your stops' }),
-      h('ul', { class: 'blines' }, kept.map(({ x, p }) => h('li', {}, h('div', { class: 'bline' },
+      h('ul', { class: 'blines' }, kept.map(({ x, p }) => h('li', { 'data-act': `${x.place}|${p.name}` }, h('div', { class: 'bline' },
         h('span', { class: 'leg-ic' }, icon(Ticket)),
         h('span', { class: 'main' }, h('span', { text: p.name }), h('span', { class: 'small', text: [x.place, p.price_from != null ? `from ${money(p.price_from, p.currency)} each` : null].filter(Boolean).join(' · ') })),
         h('button', { class: 'ghost', onclick: () => { openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || 'EUR', date: p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : '', time: p.time || '', booked: false }); render(); document.getElementById(idOf('act-new', 'name'))?.scrollIntoView?.({ block: 'center' }); } }, icon(Plus), 'Add'))))))
@@ -156,7 +181,7 @@ function activitiesBlock(V, ctx, lines) {
 function activityCard(V, ctx, a) {
   const key = `act|${a.key}`;
   const stop = V.stops.find((x) => x.place === a.place);
-  return h('li', { class: 'pick k-activity' },
+  return h('li', { class: 'pick k-activity', 'data-act': `${a.place}|${a.name}` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: a.name }),
         h('span', { class: 'kind', text: [a.place, a.date ? `${day(a.date)}${a.time ? ` ${a.time}` : ''}` : 'no day yet', a.price === 0 ? 'Included' : a.price != null ? money(a.price, a.currency) : null].filter(Boolean).join(' · ') })),

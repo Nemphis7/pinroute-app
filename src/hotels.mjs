@@ -12,6 +12,7 @@ import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
+import { isSight } from '../ui/todo.js';   // pure: no screen and no imports
 import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
@@ -191,12 +192,12 @@ export function stays(trip, env = process.env) {
 // What to see comes before where to stay, since the area to stay in follows from it. For the stops whose hotel is still
 // open and which have nothing to see chosen: what is saved there (the traveller may not know it is), or that nothing is.
 // It says when to bring it up, not to do so now: it comes with every look at the trip. picksOf(place) gives the saved
-// picks, or nothing where they are not known; a place where everything was skipped has its answer.
-const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
+// picks, or nothing where they are not known; a place where everything was skipped has its answer, and a single night on
+// the way needs a bed, not sights.
 const some = (list, most) => (list.length > most ? `${list.slice(0, most).join(', ')} and ${list.length - most} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
 export function seeFirst(stays, picksOf) {
   const none = [], parts = [];
-  for (const place of new Set(stays.filter((st) => !st.chosen).map((st) => st.place))) {
+  for (const place of new Set(stays.filter((st) => !st.chosen && st.nights !== 1).map((st) => st.place))) {
     const list = picksOf(place)?.filter(isSight);
     if (!list) continue;
     if (!list.length) none.push(place);

@@ -73,13 +73,13 @@ test('a return saved for the trip\'s airports and dates is the cheapest found; e
 test('the still-open line puts it beside the flights, once, with the deal id; a chosen flight or a trip without dates gets none', () => {
   const v = { trip: { start: '2027-03-01', end: '2027-03-11' }, stops: [{ place: 'Bangkok', nights: 10 }], legs: [out, home], stays: [{ place: 'Bangkok', checkout: '2027-03-11' }] };
   const line = stillOpen(v, '2027-01-01', [deal('b', '2027-03-01', '2027-03-11', 980)]);
-  assert.match(line, /Still open: flights Frankfurt → Bangkok on 2027-03-01 and home from Bangkok on 2027-03-11 \(cheapest return saved for these dates: €490 a person on Kiwi\.com, deal id b; set_trip_fare puts the trip on it\), hotel in Bangkok\./);
+  assert.match(line, /Still open: flights Frankfurt → Bangkok on 2027-03-01 and home from Bangkok on 2027-03-11 \(cheapest return saved for these dates: €490 a person on Kiwi\.com, deal id b; set_trip_fare puts the trip on it\), hotel in Bangkok \(most urgent first\)\./);
   const near = stillOpen(v, '2027-01-01', [deal('c', '2027-02-28', '2027-03-10', 700)]);
   assert.match(near, /no fare saved for these dates; the cheapest nearby leaves 2027-02-28 and comes back 2027-03-10: €350 a person on Kiwi\.com, deal id c; set_trip_fare moves the trip to its dates/);
   // A night flight: the day it leaves is said as such, and the day it lands beside it
   const night = stillOpen(v, '2027-01-01', [deal('n', '2027-02-26', '2027-03-09', 700, { arrive: '2027-02-27' })]);
   assert.match(night, /the cheapest nearby leaves 2027-02-26 \(lands 2027-02-27\) and comes back 2027-03-09/);
-  assert.match(stillOpen(v, '2027-01-01', []), /Still open: flight Frankfurt → Bangkok on 2027-03-01, flight Bangkok → Frankfurt on 2027-03-11, hotel in Bangkok\./, 'no fare saved: as before');
+  assert.match(stillOpen(v, '2027-01-01', []), /Still open: flight Frankfurt → Bangkok on 2027-03-01, flight Bangkok → Frankfurt on 2027-03-11, hotel in Bangkok \(most urgent first\)\./, 'no fare saved: as before');
   const chosen = stillOpen({ ...v, legs: [{ ...out, chosen: { summary: 'LH 772' } }, home] }, '2027-01-01', [deal('b', '2027-03-01', '2027-03-11', 980)]);
   assert.doesNotMatch(chosen, /deal id/);
   assert.doesNotMatch(stillOpen({ ...v, trip: { ...v.trip, undated: true } }, '2027-01-01', [deal('b', '2027-03-01', '2027-03-11', 980)]), /deal id/);
