@@ -186,17 +186,23 @@ function roadSpeed(p) {
   return inAny(p, GOOD_ROADS.in) && !inAny(p, GOOD_ROADS.out) ? GOOD_ROAD : WINDING;
 }
 // About how long a drive of `dist` km (as the crow flies) takes, in minutes. Without the two places, or from one island to
-// another, the roads wind all the way. Between two known places the speed is looked up along the straight line, at 20
-// points, plus half an hour to get out of one and into the other (Köln to Paris is about 5 hours). A short hop never
-// gets longer by it. The Channel Tunnel adds an hour. Checked in December 2026 against Rome2Rio's drive times on about
-// 60 routes; test/drive-time.test.mjs keeps a sample.
+// another or the mainland, the roads wind all the way. Between two known places the speed is looked up along the straight
+// line, at 20 points, plus half an hour to get out of one and into the other (Köln to Paris is about 5 hours), and never
+// longer than the winding roads. Britain and the mainland are one drive, with an hour for the Channel Tunnel. Checked in
+// December 2026 against Rome2Rio's drive times on about 60 routes; test/drive-time.test.mjs keeps a sample.
 const TUNNEL = 60, POINTS = 20;
+// Off the big islands and not next to Britain either (the Isle of Wight, Arran, Barra, Lowestoft on the box's edge); the
+// French coast between Dieppe and Boulogne lies in the same box and is the mainland
+const BY_BRITAIN = [49.9, -11, 61, 1.8], FRENCH_COAST = [49.9, 0.7, 50.75, 2.2];
+const mainland = (p) => bigIsland(p) < 0 && (!inBox(p, BY_BRITAIN) || inBox(p, FRENCH_COAST));
 export function driveMinutes(dist, a = null, b = null) {
   if (dist == null) return null;
   const winding = (dist / WINDING) * 60;
+  if (!has(a) || !has(b)) return Math.round(winding / 5) * 5;
   let min = winding;
-  const ia = bigIsland(a), ib = bigIsland(b), tunnel = ia !== ib && [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1);
-  if (has(a) && has(b) && (ia === ib || tunnel)) {
+  const ia = bigIsland(a), ib = bigIsland(b);
+  const tunnel = (ia === GREAT_BRITAIN && mainland(b)) || (ib === GREAT_BRITAIN && mainland(a));
+  if (ia === ib || tunnel) {
     let perKm = 0;
     for (let i = 0; i < POINTS; i++) {
       const t = (i + 0.5) / POINTS;

@@ -55,11 +55,22 @@ test('away from fast roads, across water, or with a place unknown, a drive takes
     ['Hermosillo to Guaymas, south of Arizona', at(29.07, -110.96), at(27.92, -110.9)],
     ['Tirana to Gjirokastër, next to Greece', at(41.33, 19.82), at(40.08, 20.14)],
     ['Naples to Palermo, across the sea', at(40.85, 14.27), at(38.12, 13.36)],
+    ['Norwich to Lowestoft, no tunnel', at(52.63, 1.3), at(52.4752, 1.7516)],
+    ['Cowes to Southampton, no tunnel', at(50.76, -1.3), at(50.9, -1.4)],
+    ['Barra to Glasgow, no tunnel', at(56.98, -7.49), at(55.86, -4.25)],
     ['Visby to Stockholm, across the sea', { ...at(57.64, 18.3), island: true }, at(59.33, 18.07)],
   ]) assert.equal(drive(a, b), winding(a, b), name);
   assert.equal(driveMinutes(400, KOELN, null), driveMinutes(400));
   assert.equal(driveMinutes(400, KOELN, {}), driveMinutes(400));
   assert.equal(driveMinutes(null, KOELN, PARIS), null);
+});
+
+test('Britain and the mainland: the drive to the tunnel and on, plus an hour', () => {
+  const london = at(51.51, -0.13);
+  for (const [name, p] of [['Paris', PARIS], ['Boulogne', at(50.73, 1.61)], ['Amsterdam', at(52.37, 4.9)], ['Cherbourg', at(49.63, -1.62)]]) {
+    const d = km(london, p);
+    assert.equal(drive(london, p), Math.round((Math.min(d * 1.3 / 70 * 60, 30 + d / 90 * 60) + 60) / 5) * 5, name);
+  }
 });
 
 test('a longer drive never takes less time, and short ones are the same everywhere', () => {
