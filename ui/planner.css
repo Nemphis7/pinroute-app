@@ -2106,6 +2106,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.home i { display: grid; place-items: center; color: var(--on-accent); }
 .lm-place.home i svg { width: 15px; height: 15px; }
 .lm-place.home b, .lm-place.n.label b { left: calc(100% + 5px); }
+.lm-place.label.west b { left: auto; right: calc(100% + 5px); }
 .stage.town .lm-pin { visibility: hidden; }                    /* the town is in the heading; its places are what the map is for */
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
 
