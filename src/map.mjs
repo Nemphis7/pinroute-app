@@ -3,13 +3,33 @@
 // The planner only lays the route on top. Home airports are left out, so the map shows the trip, not the flight there.
 import { createRequire } from 'node:module';
 import { feature, mesh } from 'topojson-client';
-import { geoMercator, geoPath } from 'd3-geo';
+import { geoMercator, geoPath, geoContains, geoInterpolate, geoBounds, geoDistance } from 'd3-geo';
 
 let LAND = null;
 const land = () => (LAND ||= (() => {
   const topo = createRequire(import.meta.url)('world-atlas/land-50m.json');
   return feature(topo, topo.objects.land);
 })());
+
+// Whether the straight line between two places runs over land all the way (Natural Earth 1:50m), looked at every 10 km
+// and leaving out the first and last 15 km, where a city on the coast can sit just off the coarse coastline. Used to
+// tell a drive from a sea crossing (drivable in hop.mjs). Each piece of land keeps its bounds, so a point is only
+// tested against the pieces around it; answers are remembered per pair of places.
+let PIECES = null;
+const pieces = () => (PIECES ||= land().features.flatMap((f) => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates))
+  .map((coordinates) => { const g = { type: 'Polygon', coordinates }; return { g, b: geoBounds(g) }; }));
+const onLand = (p) => pieces().some(({ g, b: [[w, s], [e, n]] }) => p[1] >= s && p[1] <= n && (w <= e ? p[0] >= w && p[0] <= e : p[0] >= w || p[0] <= e) && geoContains(g, p));
+const landLines = new Map();
+export function overLand(a, b) {
+  const k = [a.lat, a.lon, b.lat, b.lon].map((v) => Math.round(v * 1e3) / 1e3).join(',');
+  if (landLines.has(k)) return landLines.get(k);
+  const from = [a.lon, a.lat], to = [b.lon, b.lat], d = geoDistance(from, to) * 6371, at = geoInterpolate(from, to);
+  let ok = true;
+  for (let x = 15; x <= d - 15 && ok; x += 10) ok = onLand(at(x / d));
+  if (landLines.size >= 500) landLines.delete(landLines.keys().next().value);
+  landLines.set(k, ok);
+  return ok;
+}
 
 // Country borders and names for the frame: inland, the coastline alone leaves a blank sheet (the Alps, the Midlands)
 let COUNTRY_SET = null;

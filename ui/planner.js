@@ -1362,7 +1362,7 @@ function ticket(c) {
 // Driving yourself (own or rental car): the drive and its time, nothing to book
 function selfDriveBlock(l) {
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
-    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its road legs are to book again.') }, 'Not driving myself'))];
+    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.') }, 'Not driving myself'))];
 }
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
@@ -1388,8 +1388,9 @@ function transferBlock(l) {
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
-    c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
-      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
+    // Any leg a car can make, a train leg too: the server marks it drivable
+    c || waiting[key] || !l.drivable ? null : h('div', { class: 'acts' },
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
     // Mark booked stays while the assistant looks: a traveller who has already booked this leg can say so at any time
     c ? null : h('div', { class: 'acts' },
       waiting[key] ? null : h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),

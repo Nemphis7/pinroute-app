@@ -837,6 +837,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (children) { if (children.length) next.children = children; else delete next.children; }
     if (self_drive !== undefined) { if (self_drive) next.selfDrive = true; else delete next.selfDrive; }
+    // Not driving after all: a drive marked booked was no ticket, so the mark goes rather than show on a train or flight
+    if (self_drive === false && t.marks && Object.values(t.marks).some((m) => m.drive)) next.marks = Object.fromEntries(Object.entries(t.marks).filter(([, m]) => !m.drive));
     if (style === 'none') delete next.style; else if (style) next.style = style;
     if (pace === 'none') delete next.pace; else if (pace) next.pace = pace;
     for (const [key, list] of [['interests', interests], ['diet', diet]]) {
@@ -1109,12 +1111,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const keys = legs(t).map((l) => l.key);
+    const all = legs(t), keys = all.map((l) => l.key);
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
     const was = t.marks?.[leg_key];
     const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), at: new Date().toISOString() } };
+    // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
+    const drive = booked && all.find((l) => l.key === leg_key).selfDrive;
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(drive && { drive: true }), at: new Date().toISOString() } };
     return viewResult(store.putTrip(owner, { ...t, marks }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}.`);
   }));
 

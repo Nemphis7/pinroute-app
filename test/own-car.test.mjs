@@ -1,0 +1,187 @@
+// Travelling in your own (or a rental) car: every leg the car can make is a drive, whatever Got a Plan would have picked
+// for it (a train on Europe's rail network, a flight over land), while sea crossings and places no road reaches keep
+// their ferry, flight or train; one leg can still be flown, and the planner offers to drive a train leg.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect } from './helpers.mjs';
+import { drivable, hopMode, DRIVE_KM } from '../src/hop.mjs';
+import { km } from '../src/geo.mjs';
+import { byLand } from '../src/trips.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser;
+before(async () => {
+  const hostJs = chromium ? (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text : '';
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  if (chromium) browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
+const S = (place, nights, airport, lat, lon, island) => ({ place, nights, airport, lat, lon, ...(island && { island: true }) });
+const KOELN = [50.94, 6.96], PARIS = [48.857, 2.352], HAMBURG = [53.55, 9.99], ROME = [41.9, 12.5];
+const hop = (legs, from, to) => legs.find((l) => l.fromName === from && l.toName === to);
+
+test('what a car can drive: trains and flights over land, not across the sea or to a town no road reaches', () => {
+  const at = (lat, lon, iata = null, island = false) => ({ lat, lon, iata, island });
+  const koeln = at(...KOELN, 'CGN'), paris = at(...PARIS, 'CDG'), hamburg = at(...HAMBURG, 'HAM'), rome = at(...ROME, 'FCO');
+  const can = (a, b) => drivable(a, b, km(a, b), hopMode(a, b, km(a, b)), byLand);
+  assert.equal(hopMode(koeln, paris, km(koeln, paris)), 'train');
+  assert.ok(can(koeln, paris), 'a train leg on the mainland');
+  assert.equal(hopMode(hamburg, rome, km(hamburg, rome)), 'flight');
+  assert.ok(can(hamburg, rome), 'a flight over land within two days on the road');
+  assert.ok(can(koeln, at(51.47, -0.45, 'LHR')), 'through the Channel Tunnel');
+  for (const [a, b, why] of [
+    [at(-33.87, 151.2, 'SYD'), at(-37.81, 144.96, 'MEL'), 'Sydney to Melbourne'],
+    [at(34.05, -118.24, 'LAX'), at(36.17, -115.14, 'LAS'), 'Los Angeles to Las Vegas'],
+    [at(13.75, 100.5, 'BKK'), at(18.79, 98.98, 'CNX'), 'Bangkok to Chiang Mai'],
+  ]) assert.ok(can(a, b), why);
+  assert.ok(!can(at(-33.87, 151.2, 'SYD'), at(-31.95, 115.86, 'PER')), `further than ${DRIVE_KM} km stays a flight`);
+  for (const [a, b, why] of [
+    [koeln, at(39.57, 2.65, 'PMI', true), 'Mallorca, an island'],
+    [koeln, at(39.57, 2.65, 'PMI'), 'Mallorca, also when not marked as an island'],
+    [at(21.31, -157.86, 'HNL'), at(20.89, -156.47, 'OGG'), 'Hawaii\'s islands'],
+    [at(37.57, 126.98, 'ICN'), at(35.68, 139.69, 'HND'), 'Seoul to Tokyo'],
+    [rome, at(37.98, 23.73, 'ATH'), 'Rome to Athens'],
+    [at(43.3, 5.37, 'MRS'), at(36.81, 10.18, 'TUN'), 'Marseille to Tunis'],
+    [rome, at(43.51, 16.44, 'SPU'), 'Rome to Split, across the Adriatic'],
+    [at(40.42, -3.7, 'MAD'), at(31.63, -8.0, 'RAK'), 'Madrid to Marrakech'],
+    [at(59.33, 18.07, 'ARN'), at(60.17, 24.94, 'HEL'), 'Stockholm to Helsinki'],
+    [at(8.98, -79.52, 'PTY'), at(6.24, -75.58, 'MDE'), 'Panama to Medellín, no road through the Darién'],
+    [at(25.76, -80.19, 'MIA'), at(25.05, -77.35, 'NAS'), 'Miami to Nassau'],
+    [at(37.98, 23.73, 'ATH'), at(36.43, 28.22, 'RHO'), 'Athens to Rhodes, one country across the sea'],
+    [at(35.68, 139.69, 'HND'), at(43.06, 141.35, 'CTS'), 'Tokyo to Sapporo: no road to Hokkaido'],
+    [at(-13.52, -71.97, 'CUZ'), at(-13.155, -72.525), 'no road into Aguas Calientes'],
+    [at(-12.05, -77.04, 'LIM'), at(-3.75, -73.25, 'IQT'), 'Lima to Iquitos: by air or river only'],
+    [at(4.71, -74.07, 'BOG'), at(-4.2, -69.94, 'LET'), 'Bogotá to Leticia: by air or river only'],
+    [at(37.94, 23.64, 'ATH'), at(36.4, 25.43, 'JTR', true), 'a ferry stays a ferry'],
+  ]) assert.ok(!can(a, b), why);
+});
+
+test('a trip from home by car: the train to Paris becomes a drive, nothing open, and back to a train when not driving', async () => {
+  const t = await call('create_trip', { name: 'New Year in Paris', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] });
+  const id = t.structuredContent.trip.id, out = hop(t.structuredContent.legs, 'Köln', 'Paris');
+  assert.equal(out.mode, 'train');
+  assert.ok(out.drivable, 'the planner can offer to drive it');
+  const r = await call('update_trip', { trip_id: id, self_drive: true });
+  for (const l of r.structuredContent.legs) {
+    assert.equal(l.mode, 'road', l.key);
+    assert.ok(l.selfDrive && l.minutes > 0, JSON.stringify(l));
+    assert.ok(!l.drivable && !l.overland, 'a train leg driven has no "fly instead"');
+  }
+  assert.equal(r.structuredContent.budget.open.transfers, 0);
+  assert.doesNotMatch(r.content[0].text, /train Köln → Paris/);
+  const off = await call('update_trip', { trip_id: id, self_drive: false });
+  assert.equal(hop(off.structuredContent.legs, 'Köln', 'Paris').mode, 'train');
+});
+
+test('a long hop over land is driven too, and can be flown again in one tap; a flight already chosen stays a flight', async () => {
+  const t = await call('create_trip', { name: 'Rome by car', start: '2027-06-01', adults: 2, stops: [S('Hamburg', 0, 'HAM', ...HAMBURG), S('Rome', 5, 'FCO', ...ROME), S('Hamburg', 0, 'HAM', ...HAMBURG)] });
+  const id = t.structuredContent.trip.id, there = hop(t.structuredContent.legs, 'Hamburg', 'Rome');
+  assert.equal(there.mode, 'flight');
+  await call('choose_flight', { trip_id: id, leg_key: hop(t.structuredContent.legs, 'Rome', 'Hamburg').key, summary: 'Lufthansa 18:00–20:15', price: 180, currency: 'EUR' });
+  const r = await call('update_trip', { trip_id: id, self_drive: true });
+  const drive = hop(r.structuredContent.legs, 'Hamburg', 'Rome');
+  assert.equal(drive.mode, 'road'); assert.ok(drive.selfDrive && drive.overland);
+  assert.equal(hop(r.structuredContent.legs, 'Rome', 'Hamburg').mode, 'flight', 'the flight home they chose');
+  const fly = await call('save_transport_options', { trip_id: id, leg_key: drive.key, overland: false });
+  assert.equal(hop(fly.structuredContent.legs, 'Hamburg', 'Rome').mode, 'flight');
+  const again = await call('save_transport_options', { trip_id: id, leg_key: drive.key, overland: true });
+  assert.match(again.content[0].text, /now a drive/);
+  const back = hop(again.structuredContent.legs, 'Hamburg', 'Rome');
+  assert.equal(back.mode, 'road'); assert.ok(back.selfDrive);
+});
+
+test('driving keeps the sea: a hop to Mallorca stays a flight', async () => {
+  const t = await call('create_trip', { name: 'Mallorca', start: '2027-06-01', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Palma', 5, 'PMI', 39.57, 2.65, true), S('Köln', 0, 'CGN', ...KOELN)] });
+  const r = await call('update_trip', { trip_id: t.structuredContent.trip.id, self_drive: true });
+  assert.ok(r.structuredContent.legs.every((l) => l.mode === 'flight' && !l.selfDrive));
+});
+
+test('the planner: a train leg offers "I\'ll drive myself", which makes it a drive with nothing to book', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Paris by car', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] })).structuredContent.trip.id;
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, id]);
+  const f = page.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('.row.leg[data-leg^="leg|CGN|CDG"]').click();
+  await f.getByRole('button', { name: 'I\'ll drive myself' }).click();
+  await f.getByText(/You drive this one/).waitFor();
+  assert.equal(await f.getByRole('button', { name: /Find trains|Mark booked/ }).count(), 0);
+  await page.close();
+});
+
+test('choices and bookings hold: a chosen flight stays a flight when the dates move, a booked train stays a train, a booked drive stays a drive', async () => {
+  const t = await call('create_trip', { name: 'Rome again', start: '2027-06-01', adults: 2, stops: [S('Hamburg', 0, 'HAM', ...HAMBURG), S('Rome', 5, 'FCO', ...ROME), S('Hamburg', 0, 'HAM', ...HAMBURG)] });
+  const id = t.structuredContent.trip.id;
+  await call('choose_flight', { trip_id: id, leg_key: hop(t.structuredContent.legs, 'Rome', 'Hamburg').key, summary: 'Lufthansa 18:00–20:15', price: 180, currency: 'EUR' });
+  await call('update_trip', { trip_id: id, self_drive: true });
+  const moved = await call('update_trip', { trip_id: id, stops: [S('Hamburg', 0, 'HAM', ...HAMBURG), S('Rome', 6, 'FCO', ...ROME), S('Hamburg', 0, 'HAM', ...HAMBURG)] });
+  const home = hop(moved.structuredContent.legs, 'Rome', 'Hamburg');
+  assert.equal(home.mode, 'flight', 'the flight chosen for the old date is still a flight to move');
+  assert.ok(home.stale && !home.selfDrive);
+  const drive = hop(moved.structuredContent.legs, 'Hamburg', 'Rome');
+  const marked = await call('mark_leg', { trip_id: id, leg_key: drive.key, booked: true, note: 'car hire picked up' });
+  assert.equal(hop(marked.structuredContent.legs, 'Hamburg', 'Rome').mode, 'road', 'a drive marked booked stays a drive');
+
+  const p = await call('create_trip', { name: 'Paris, booked train', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] });
+  const pid = p.structuredContent.trip.id;
+  await call('mark_leg', { trip_id: pid, leg_key: hop(p.structuredContent.legs, 'Köln', 'Paris').key, booked: true, note: 'ICE 14' });
+  const r = await call('update_trip', { trip_id: pid, self_drive: true });
+  assert.equal(hop(r.structuredContent.legs, 'Köln', 'Paris').mode, 'train', 'the booked train');
+  assert.equal(hop(r.structuredContent.legs, 'Paris', 'Köln').mode, 'road', 'the way back is driven');
+});
+
+test('a hop put back to a flight stays one when driving starts later; a hop Got a Plan would not fly cannot be made a flight', async () => {
+  const t = await call('create_trip', { name: 'Fly to Rome', start: '2027-06-01', adults: 2, stops: [S('Hamburg', 0, 'HAM', ...HAMBURG), S('Rome', 5, 'FCO', ...ROME), S('Hamburg', 0, 'HAM', ...HAMBURG)] });
+  const id = t.structuredContent.trip.id, there = hop(t.structuredContent.legs, 'Hamburg', 'Rome');
+  await call('save_transport_options', { trip_id: id, leg_key: there.key, overland: true });
+  await call('save_transport_options', { trip_id: id, leg_key: there.key, overland: false });
+  const r = await call('update_trip', { trip_id: id, self_drive: true });
+  assert.equal(hop(r.structuredContent.legs, 'Hamburg', 'Rome').mode, 'flight');
+  assert.equal(hop(r.structuredContent.legs, 'Rome', 'Hamburg').mode, 'road');
+  const p = await call('create_trip', { name: 'Paris by train', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] });
+  const no = await client.callTool({ name: 'save_transport_options', arguments: { trip_id: p.structuredContent.trip.id, leg_key: hop(p.structuredContent.legs, 'Köln', 'Paris').key, overland: false } });
+  assert.ok(no.isError);
+  assert.match(no.content[0].text, /not a hop Got a Plan would fly/);
+});
+
+test('not driving after all: a drive marked booked leaves no booking on the flight; an overland train leg can be put back', async () => {
+  const t = await call('create_trip', { name: 'Rome, car hire', start: '2027-06-01', adults: 2, stops: [S('Hamburg', 0, 'HAM', ...HAMBURG), S('Rome', 5, 'FCO', ...ROME), S('Hamburg', 0, 'HAM', ...HAMBURG)] });
+  const id = t.structuredContent.trip.id;
+  const d = await call('update_trip', { trip_id: id, self_drive: true });
+  await call('mark_leg', { trip_id: id, leg_key: hop(d.structuredContent.legs, 'Hamburg', 'Rome').key, booked: true, note: 'car hire', price: 300, currency: 'EUR' });
+  const off = await call('update_trip', { trip_id: id, self_drive: false });
+  const there = hop(off.structuredContent.legs, 'Hamburg', 'Rome');
+  assert.equal(there.mode, 'flight'); assert.ok(!there.booked, 'no flight was booked');
+  await call('update_trip', { trip_id: id, start: '2027-06-02' });
+
+  const p = await call('create_trip', { name: 'Paris overland', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] });
+  const pid = p.structuredContent.trip.id, key = hop(p.structuredContent.legs, 'Köln', 'Paris').key;
+  const o = await call('save_transport_options', { trip_id: pid, leg_key: key, overland: true });
+  assert.ok(hop(o.structuredContent.legs, 'Köln', 'Paris').overland);
+  const b = await call('save_transport_options', { trip_id: pid, leg_key: key, overland: false });
+  const leg = hop(b.structuredContent.legs, 'Köln', 'Paris');
+  assert.equal(leg.mode, 'train'); assert.ok(!leg.overland);
+});
+
+test('stops sharing an airport: a ferry marked booked holds only its own leg, the drive beside it stays a drive', async () => {
+  const t = await call('create_trip', { name: 'Krabi by car', start: '2027-02-10', adults: 2, stops: [S('Krabi Town', 1, 'KBV', 8.06, 98.92), S('Ao Nang', 2, 'KBV', 8.03, 98.82), S('Koh Lanta', 3, 'KBV', 7.6, 99.04, true), S('Krabi Town', 0, 'KBV', 8.06, 98.92)] });
+  const id = t.structuredContent.trip.id;
+  const d = await call('update_trip', { trip_id: id, self_drive: true });
+  assert.ok(hop(d.structuredContent.legs, 'Krabi Town', 'Ao Nang').selfDrive);
+  const ferry = hop(d.structuredContent.legs, 'Ao Nang', 'Koh Lanta');
+  assert.equal(ferry.mode, 'ferry');
+  const m = await call('mark_leg', { trip_id: id, leg_key: ferry.key, booked: true });
+  assert.ok(hop(m.structuredContent.legs, 'Krabi Town', 'Ao Nang').selfDrive);
+});

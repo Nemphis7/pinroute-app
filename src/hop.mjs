@@ -63,12 +63,14 @@ const near = (p, q, r) => {
 };
 export const railOnly = (p) => has(p) && !p.island && RAIL_ONLY.some((q) => near(p, q, q.km));
 export const RAIL_KM = 800;
+// Great Britain, which the Channel Tunnel joins to the mainland for cars (see drivable)
+const GB_BOX = [49.9, -6.4, 58.7, 1.75];
 // Big islands people drive around, as boxes of [south, west, north, east]. Two stops on the same one are never a ferry
 // apart, even when both are marked as islands (Colombo and Kandy, Heraklion and Chania, Ubud and Uluwatu)
 const BIG_ISLANDS = [
   [34.8, 23.4, 35.7, 26.4], [5.9, 79.6, 9.9, 81.9], [-8.9, 114.4, -8.05, 115.75], [-8.8, 105.1, -5.8, 114.7], [39.25, 2.3, 39.97, 3.5],
   [36.6, 12.3, 38.35, 15.6], [38.8, 8.1, 41.3, 9.9], [41.3, 8.5, 43.1, 9.6], [27.97, -16.95, 28.6, -16.1], [63.2, -24.6, 66.6, -13.4],
-  [-43.7, 144.5, -40.5, 148.5], [-47.4, 166.3, -40.4, 174.4], [-41.8, 172.6, -34.3, 178.6], [51.4, -10.7, 55.4, -5.4], [49.9, -6.4, 58.7, 1.75],
+  [-43.7, 144.5, -40.5, 148.5], [-47.4, 166.3, -40.4, 174.4], [-41.8, 172.6, -34.3, 178.6], [51.4, -10.7, 55.4, -5.4], GB_BOX,
   [21.8, 120, 25.4, 122.1], [34.5, 32.2, 35.75, 34.7], [21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8],
   [21.8, -159.85, 22.25, -159.25], [7.7, 98.25, 8.2, 98.5], [-6.5, 39.1, -5.7, 39.6], [-4.2, 108.8, 7.4, 119.3], [12.5, 119.7, 18.7, 124.3],
   [-25.7, 43.2, -11.9, 50.6], [17.7, -78.4, 18.55, -76.2], [19.8, -85, 23.3, -74.1],
@@ -133,6 +135,34 @@ export function overlandMode(a, b, dist) {
   if (railOnly(a) || railOnly(b) || railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
   return rail && rail === railArea(b) ? 'train' : 'road';
+}
+// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
+// A train or flight leg can only on one piece of land: never to or from a big island other than the one both ends are
+// on (Great Britain and the mainland excepted: the Channel Tunnel takes cars), never to Hokkaido, and never to a place
+// no road reaches (Aguas Calientes, Iquitos). A train leg then can (a car goes where the train goes). A flight leg can when it is
+// no longer than DRIVE_KM, about two long days on the road, and runs over land: both ends on one rail network, or, as
+// the server checks with `byLand(a, b)`, in one country with land all the way between. Beyond that a traveller with a
+// car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
+export const DRIVE_KM = 1500;
+const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX);
+const HOKKAIDO = [41.35, 139.3, 45.6, 146];
+// Towns no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay (by air or rail)
+const NO_ROAD = [{ lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
+const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
+function oneLand(a, b) {
+  if (!has(a) || !has(b)) return false;
+  if (inBox(a, HOKKAIDO) !== inBox(b, HOKKAIDO)) return false;
+  const ia = bigIsland(a), ib = bigIsland(b);
+  if (ia === ib) return true;
+  return [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1) && railArea(a) === 'eu' && railArea(b) === 'eu';
+}
+export function drivable(a, b, dist, mode, byLand = null) {
+  if (mode === 'road') return true;
+  if (railOnly(a) || railOnly(b) || noRoad(a) || noRoad(b) || !oneLand(a, b)) return false;
+  if (mode === 'train') return true;
+  if (mode !== 'flight' || dist == null || dist > DRIVE_KM || overlandMode(a, b, dist) === 'ferry') return false;
+  const rail = railArea(a);
+  return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
 // About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
 export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);
