@@ -2049,7 +2049,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.focus i { transform: scale(1.6); background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
 
-/* What you want from this trip: one inline card at the top of the route, and the way you eat before places to eat */
+/* Your trip: one inline card at the top of the route (how you travel, what you want), and the way you eat before places to eat */
 .taste { width: calc(100% - var(--s-2)); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); display: grid; gap: var(--s-2); }
 .taste.done { display: flex; align-items: center; gap: var(--s-3); }
@@ -2062,6 +2062,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .taste button.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 @media (pointer: coarse) { .taste .chips, .eat .chips { row-gap: 14px; } }
 .taste.done .ghost { flex: none; }
+.taste-row { display: grid; gap: 6px; margin-top: var(--s-1); }
+.taste-l { font-size: 12px; line-height: 16px; font-weight: var(--semibold); letter-spacing: 0.01em; }
+.taste-words { margin: 0; font-style: italic; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.taste-sum .small { overflow-wrap: anywhere; }
 .bm .cand.fit .dot { stroke: var(--accent); stroke-width: 3.5; }
 .bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--accent); }
 .pc-fit { color: var(--accent); font-weight: var(--semibold); margin: 0; }

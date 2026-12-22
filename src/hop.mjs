@@ -164,6 +164,15 @@ export function drivable(a, b, dist, mode, byLand = null) {
   const rail = railArea(a);
   return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
+// The way there and back for a traveller who said they go by car or by train and bus: how the hop is made on the ground, or
+// null when it can't be, or only by a long ferry (Mallorca), and stays a flight unless the traveller moves it to the ground
+export function groundThere(a, b, dist, by, byLand = null) {
+  const mode = hopMode(a, b, dist);
+  if (mode !== 'flight') return mode;
+  const over = overlandMode(a, b, dist);
+  if (over === 'ferry') return null;
+  return (by === 'train' && over === 'train') || drivable(a, b, dist, mode, byLand) ? over : null;
+}
 // How fast the roads run at a place, in km/h along the straight line to the next one, bends included. WINDING is the
 // rule; motorways on the rail networks above are faster, and so are main roads in the countries of GOOD_ROADS.
 const WINDING = 70 / 1.3, GOOD_ROAD = 75, MOTORWAY = 90;

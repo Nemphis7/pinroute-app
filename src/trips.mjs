@@ -1,7 +1,7 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
 import { overLand } from './map.mjs';
-import { hopMode, railOnly, overlandMode, driveMinutes, drivable } from './hop.mjs';
+import { hopMode, railOnly, overlandMode, driveMinutes, drivable, groundThere } from './hop.mjs';
 
 export const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -46,45 +46,107 @@ const withAccess = (leg, a, b) => {
 // The country a stop is in, and whether two stops are a drive apart over land in one country (see drivable in hop.mjs)
 const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || s.region || null);
 export const byLand = (a, b) => !!nation(a) && nation(a) === nation(b) && overLand(a, b);
+// How the traveller travels (trip.there, trip.around): getting there and back, and getting around between the places
+// they stay. "fly", "car" or "train" there (train or bus); "car" or "public" around. A trip stored with selfDrive alone,
+// before these existed, drives both ways. Unsaid, each leg follows the map (hopMode).
+const carThere = (trip) => (trip.there ? trip.there === 'car' : !trip.around && !!trip.selfDrive);
+const carAround = (trip) => (trip.around ? trip.around === 'car' : !!trip.selfDrive);
+// What is known about getting there: a fare flies; else what was said, or plain from the trip (a home airport flies, also
+// for a rental car once there; a trip driven from home drives)
+export const thereOf = (trip) => (trip.ticket ? 'fly' : trip.there || (legs(trip).some((l) => l.kind === 'out' || l.kind === 'home') ? 'fly' : carThere(trip) ? 'car' : null));
+// A trip with what the traveller now says about it. selfDrive (the older, short form) true is a car both ways, from home
+// too unless they fly there; false is no car at all. trip.selfDrive then follows getting around.
+export function setTravel(trip, { there, around, selfDrive } = {}) {
+  const next = { ...trip };
+  if (next.selfDrive && !next.around) { if (!next.there && thereOf(trip) === 'car') next.there = 'car'; next.around = 'car'; }
+  if (selfDrive !== undefined && around === undefined) next.around = selfDrive ? 'car' : 'public';
+  if (selfDrive === false && next.there === 'car') delete next.there;
+  if (selfDrive && there === undefined && thereOf(next) !== 'fly') next.there = 'car';
+  if (there === 'none') delete next.there; else if (there) next.there = there;
+  if (around === 'none') delete next.around; else if (around) next.around = around;
+  if (next.around === 'car') next.selfDrive = true; else delete next.selfDrive;
+  return next;
+}
+// A home airport this close to the home town a trip starts or ends in (a stop with no nights) is not a flight away: Köln
+// has Düsseldorf as its nearest big airport, and Cologne's own as the traveller's home. Going by car or train the home
+// town can be further from the airport they usually fly from: the trip starts in the town
+const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
+// Shorter than this the way there stays on the ground, also for a traveller who flies there
+const FLY_THERE_KM = 250;
 export function legs(trip) {
   const rows = schedule(trip), out = [];
   const home = trip.home ? airport(trip.home) : null;
-  if (home && rows[0]?.iata && rows[0].iata !== home.code) {
-    out.push(withAccess({ key: `out|${home.code}|${rows[0].iata}|${trip.start}`, kind: 'out', mode: 'flight', after: -1, from: home.code, to: rows[0].iata, fromName: home.city, toName: rows[0].place, date: trip.start }, null, rows[0]));
-  }
+  const first = rows[0], last = rows[rows.length - 1];
   const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
+  // What was saved for a leg, on any date of the hop (an entry on a key no longer on the route, between the same two
+  // places: stops can share an airport code)
+  const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const saved = (m, key, a, b) => Object.entries(m || {}).filter(([k]) => k === key || (!now.has(k) && legRoute(k) === legRoute(key)
+    && (!trip.choices?.[k]?.names || (fold(trip.choices[k].names[0]) === fold(a.place) && fold(trip.choices[k].names[1]) === fold(b.place))))).map(([, v]) => v);
+  const flown = (key, a, b) => saved(trip.choices, key, a, b).some((c) => !c.ride);
+  // A booking marked for a leg while it wasn't a drive keeps it as it is: they hold a ticket. On the way there and back a
+  // bare tick doesn't, without a note or a price: "we drive there" is said about exactly these two legs
+  const ticket = (key, a, b, way) => saved(trip.marks, key, a, b).some((m) => m.booked && !m.drive && (way !== 'there' || !!m.note || !!m.paid));
+
+  // From and to the home airport: a flight, unless they drive or take the train there and the hop can be made that way. A
+  // fare, and a flight chosen or booked for that leg, stay flights
+  const fromHome = home ? { place: home.city, iata: home.code, lat: home.lat, lon: home.lon } : null;
+  const outKey = home && `out|${home.code}|${first?.iata}|${trip.start}`, homeKey = home && `home|${last?.iata}|${home.code}|${last?.depart}`;
+  const homeEnd = (s, key, a, b) => {
+    if (!home || !s?.iata || s.iata === home.code) return null;
+    const kept = !!trip.ticket || flown(key, a, b) || saved(trip.marks, key, a, b).some((m) => m.booked);
+    const dist = km(a, b), ground = trip.there === 'car' || trip.there === 'train';
+    if (!kept && !s.nights && dist != null && dist < (ground ? HOME_TOWN_KM : HOME_NEAR_KM)) return null;
+    return (!kept && ground && groundThere(a, b, dist, trip.there, byLand)) || 'flight';
+  };
+  const outMode = homeEnd(first, outKey, fromHome, first), homeMode = homeEnd(last, homeKey, last, fromHome);
+  const homeLeg = (a, b, base, date, after) => {
+    const dist = km(a, b), key = `leg|${a.iata || a.place}|${b.iata || b.place}|${date}`;
+    const drive = trip.there === 'car' && !ticket(key, a, b, 'there') && drivable(a, b, dist, base, byLand);
+    const mode = drive ? 'road' : base;
+    return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there',
+      ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist, a, b) }), ...(drive && { selfDrive: true }) };
+  };
+  if (outMode === 'flight') out.push(withAccess({ key: outKey, kind: 'out', mode: 'flight', after: -1, from: home.code, to: first.iata, fromName: home.city, toName: first.place, date: trip.start }, null, first));
+  else if (outMode) out.push(homeLeg(fromHome, first, outMode, trip.start, -1));
+  // With no leg from or to a home airport and no fare, a trip that starts or ends at a 0-night place (their home town:
+  // Munich 0, Vienna 2, Munich 0) gets there and back on its first and last leg; every other leg is getting around
+  const own = !trip.ticket && !outMode && !homeMode;
+  // They fly home at the end of the route, also from a last stop with no airport known for it yet
+  const fliesHome = homeMode === 'flight' || (!!home && !last?.iata && trip.there !== 'car' && trip.there !== 'train');
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
     const route = `leg|${a.iata || a.place}|${b.iata || b.place}`;
     const key = `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`;
+    const way = own && ((i === 0 && !a.nights) || (i === rows.length - 2 && !b.nights)) ? 'there' : 'around';
+    const car = way === 'there' ? carThere(trip) : carAround(trip);
     // How the traveller set this hop (trip.modes, by hop): true moved a long leg Got a Plan would fly to the ground (train,
     // ferry or road); 'fly' keeps a flight on a trip they drive
     const pin = trip.modes?.[route];
-    const base = pin === true ? overlandMode(a, b, dist) : hopMode(a, b, dist);
+    // What the map gives, or on the way there what the traveller said, where the hop can be made that way (a flight needs
+    // an airport at both ends and some distance). A hop set on its own, and a flight chosen for it on any of its dates
+    // (one chosen before the dates moved is a flight to move), come first
+    const map = hopMode(a, b, dist), said = way === 'there' && !pin ? trip.there : null;
+    const canFly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= FLY_THERE_KM);
+    const flies = pin !== true && (map === 'flight' || (said && canFly)) && flown(key, a, b);
+    const base = pin === true ? overlandMode(a, b, dist) : flies || (said === 'fly' && canFly) ? 'flight'
+      : ((said === 'train' || said === 'car') && groundThere(a, b, dist, said, byLand)) || map;
     // Driving themselves (own or rental car): every hop the car can make is a drive, a train or flight leg too (drivable in
-    // hop.mjs), except one they fly, a flight chosen for it, or a booking marked for it while it wasn't a drive. On any
-    // date of the hop: a flight chosen before the dates moved stays a flight to move, not a drive
-    // (an entry on a key no longer on the route, between the same two places: stops can share an airport code)
-    const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-    const ofLeg = (m) => Object.entries(m || {}).filter(([k]) => k === key || (!now.has(k) && legRoute(k) === route
-      && (!trip.choices?.[k]?.names || (fold(trip.choices[k].names[0]) === fold(a.place) && fold(trip.choices[k].names[1]) === fold(b.place))))).map(([, v]) => v);
-    const held = (base === 'flight' && ofLeg(trip.choices).some((c) => !c.ride)) || ofLeg(trip.marks).some((m) => m.booked && !m.drive);
-    const drive = !!trip.selfDrive && pin !== 'fly' && !held && drivable(a, b, dist, base, byLand);
+    // hop.mjs), except one they fly or hold a ticket for
+    const drive = car && pin !== 'fly' && !flies && !ticket(key, a, b, way) && drivable(a, b, dist, base, byLand);
     const mode = drive ? 'road' : base;
-    const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);
-    const leg = { key, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(tight && { tight: true }), ...(mode === 'flight' && dist != null && dist < SHORT_FLIGHT_KM && !a.island && !b.island && overlandMode(a, b, dist) !== 'ferry' && { shortFlight: true }),
+    const tight = fliesHome && mode !== 'flight' && i === rows.length - 2 && !b.nights && (dist == null || dist >= TIGHT_KM);
+    const leg = { key, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(way === 'there' && { way }), ...(tight && { tight: true }), ...(mode === 'flight' && dist != null && dist < SHORT_FLIGHT_KM && !a.island && !b.island && overlandMode(a, b, dist) !== 'ferry' && { shortFlight: true }),
       ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist, a, b) }), ...(drive && { selfDrive: true }),
-      // a ground leg the car could make on a trip not driven yet: the planner offers to drive it
-      ...(!trip.selfDrive && mode !== 'flight' && drivable(a, b, dist, mode, byLand) && { drivable: true }),
+      // a ground leg the car could make while this part of the trip isn't driven yet: the planner offers to drive it
+      ...(!car && mode !== 'flight' && drivable(a, b, dist, mode, byLand) && { drivable: true }),
       // overland: a ground leg Got a Plan would fly, which can be flown again in one tap
-      ...((pin === true || (drive && base === 'flight')) && { overland: true }) };
+      ...((pin === true || (mode !== 'flight' && map === 'flight')) && { overland: true }) };
     out.push(mode === 'flight' ? withAccess(leg, a, b) : leg);
   }
-  const last = rows[rows.length - 1];
-  if (home && last?.iata && last.iata !== home.code) {
-    out.push(withAccess({ key: `home|${last.iata}|${home.code}|${last.depart}`, kind: 'home', mode: 'flight', after: rows.length - 1, from: last.iata, to: home.code, fromName: last.place, toName: home.city, date: last.depart }, last, null));
-  }
+  if (homeMode === 'flight') out.push(withAccess({ key: homeKey, kind: 'home', mode: 'flight', after: rows.length - 1, from: last.iata, to: home.code, fromName: last.place, toName: home.city, date: last.depart }, last, null));
+  else if (homeMode) out.push(homeLeg({ place: last.place, iata: last.iata, lat: last.lat, lon: last.lon, island: last.island }, fromHome, homeMode, last.depart, rows.length - 1));
   return out;
 }
 

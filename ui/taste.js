@@ -1,5 +1,6 @@
-// What the traveller wants from a trip, asked once and inline (never a screen of its own): stay in one place or travel
-// around, how fast (once they travel around), and what they want to do. It arrives filled in when the chat or the new-trip draft already said it. The
+// The traveller's trip in a few taps, asked once and inline (never a screen of its own): how they get there and around,
+// stay in one place or travel around, how fast (once they travel around), what they want to do and the price level of
+// the places to stay. It arrives filled in when the chat or the new-trip draft already said it. The
 // interests steer which things to do Claude looks for; food comes after, around the days, with how the traveller eats.
 import { Compass, Utensils, Check } from 'lucide';
 import { h, icon } from './dom.js';
@@ -10,7 +11,7 @@ const lc = (s) => String(s || '').toLowerCase();
 const has = (list, w) => (list || []).some((x) => lc(x) === lc(w));
 const toggle = (list, w) => (has(list, w) ? (list || []).filter((x) => lc(x) !== lc(w)) : [...(list || []), w]);
 
-let C = null;              // { view, save, render, askEat }
+let C = null;              // { view, save, render, askEat, setPrice }
 export const initTaste = (ctx) => { C = ctx; };
 // Per trip, for this visit: whether the card was opened, was skipped, and what was just tapped (shown at once, before
 // the server has answered)
@@ -26,7 +27,8 @@ async function setTrip(patch) {
   Object.assign(m.over, patch);
   C.render();
   // null clears: the server's word for that is "none"
-  await C.save('update_trip', { trip_id: C.view().trip.id, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === null ? 'none' : v])) });
+  const arg = { there: 'getting_there', around: 'getting_around' };
+  await C.save('update_trip', { trip_id: C.view().trip.id, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [arg[k] || k, v === null ? 'none' : v])) });
   for (const k of Object.keys(patch)) if (m.over[k] === patch[k]) delete m.over[k];
   C.render();
 }
@@ -34,38 +36,64 @@ async function setTrip(patch) {
 // The words the traveller already gave stay among the chips, even when they are not in the usual list
 const all = (base, picked) => [...base, ...(picked || []).filter((w) => !has(base, w))];
 
-// A line that stands for the card once it is filled in
+// How they travel: getting there (the first and last legs) and getting around (the legs between the places they stay).
+// The server turns every leg that way at once; a leg can still be changed on its own.
+const THERE = [['fly', 'Fly'], ['car', 'Car'], ['train', 'Train or bus']];
+const AROUND = [['car', 'Car'], ['public', 'Public transport']];
+const PRICES = [['budget', 'Budget'], ['mid', 'Mid-range'], ['luxury', 'Luxury']];
 const PACES = [['relaxed', 'Take it slow'], ['packed', 'See a lot']];
-const summary = (t) => [t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
-  t.style === 'around' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || [])].filter(Boolean).join(' · ');
+const BY = { fly: 'Flying there', car: 'By car', train: 'By train or bus' };
+// A line that stands for the card once it is filled in
+const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.there !== 'car' ? 'Car to get around' : t.around === 'public' && t.there !== 'train' ? 'Public transport to get around' : null,
+  t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
+  t.style !== 'base' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
+  price ? PRICES.find(([k]) => k === price)?.[1] : null].filter(Boolean).join(' · ');
+// One row of the card: what it asks, and its chips
+const row = (label, ...kids) => { const id = `taste-l-${slug(label)}`; return h('div', { class: 'taste-row', role: 'group', 'aria-labelledby': id }, h('span', { id, class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids)); };
 
 export function tasteCard() {
-  const m = of(), t = cur(C.view().trip, m);
-  const filled = !!(t.style || (t.interests || []).length);
+  const m = of(), v = C.view(), t = cur(v.trip, m);
+  const price = v.hotels?.prefs?.price || null;
+  const stays = v.stops.filter((x) => x.nights > 0).length, nights = v.stops.reduce((n, x) => n + (x.nights || 0), 0);
+  const short = nights <= 4 && stays <= 1;
+  // Said by the traveller or the chat; flying there may only be read from the trip's flights
+  const wants = !!(t.style || (t.interests || []).length);
+  const filled = !!(wants || t.around || price || (t.there && (v.trip.thereSaid || m.over.there || t.there !== 'fly')));
   if (m.skipped && !filled) return null;
-  // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card with no style yet
-  // still asks stay or around.
-  if (filled && !m.open && (t.style || m.skipped)) {
-    return h('section', { class: 'taste done', 'aria-label': 'What you want from this trip' },
+  // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card that still misses
+  // how they get there, what they want, or (on a longer trip) stay or travel around, keeps asking.
+  const settled = !!t.there && wants && (t.style || short || stays > 1);
+  if (filled && !m.open && (settled || m.skipped)) {
+    return h('section', { class: 'taste done', 'aria-label': 'Your trip' },
       h('span', { class: 'taste-ic' }, icon(Compass)),
-      h('span', { class: 'taste-sum' }, h('b', { text: 'Your wishes' }), h('span', { class: 'small', text: summary(t) })),
+      h('span', { class: 'taste-sum' }, h('b', { text: 'Your trip' }), h('span', { class: 'small', text: summary(t, price) })),
       h('button', { class: 'ghost', onclick: () => { m.open = true; C.render(); } }, 'Change'));
   }
+  const fromFare = !!v.trip.ticket;
   return h('section', { class: 'taste', 'aria-labelledby': 'taste-t' },
     h('div', { class: 'taste-head' }, h('span', { class: 'taste-ic' }, icon(Compass)),
-      h('div', { class: 'taste-t' }, h('b', { id: 'taste-t', text: 'What do you want from this trip?' }),
-        h('span', { class: 'small', text: 'Your assistant looks for things to do from this. Skip it if you would rather decide as you go.' }))),
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'Where you will be' },
+      h('div', { class: 'taste-t' }, h('b', { id: 'taste-t', text: 'Your trip' }),
+        h('span', { class: 'small', text: 'Tap what fits. Your assistant plans around it, and asks in the chat about anything left open.' }))),
+    v.trip.wishes ? h('p', { class: 'taste-words small', text: `“${v.trip.wishes}”` }) : null,
+    // A trip from a fare flies there: only how they get around is asked. A way there read from the trip (a home airport
+    // flies) is shown pressed; a tap on it says so, and only what was said can be taken back
+    fromFare ? null : row('Getting there', THERE.map(([k, label]) => chip(`taste-there-${k}`, label, t.there === k, () => setTrip({ there: t.there === k && (v.trip.thereSaid || m.over.there) ? null : k })))),
+    stays > 1 || t.style === 'around' || t.around ? row('Getting around', AROUND.map(([k, label]) => chip(`taste-around-${k}`, label, t.around === k, () => setTrip({ around: t.around === k ? null : k })))) : null,
+    (short || stays > 1) && !t.style ? null : row('Where you will be',
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
       chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
     // the pace only matters to a trip that moves on: relaxed is fewer moves, packed is one-night stops where they help
-    t.style === 'around' ? h('div', { class: 'chips', role: 'group', 'aria-label': 'How fast you travel' },
-      PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
-    h('div', { class: 'chips', role: 'group', 'aria-label': 'What you want to do' },
-      all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
+    t.style === 'around' || (stays > 1 && t.style !== 'base') ? row('How fast you travel', PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
+    row('What you want to do', all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
+    // The price level of the places to stay, for the whole trip: the same choice as on each stay's hotel chips
+    row('Places to stay', PRICES.map(([k, label]) => chip(`taste-price-${k}`, label, price === k, () => setPrice(price === k ? null : k)))),
     h('div', { class: 'acts' },
       filled ? h('button', { class: 'primary', onclick: () => { m.open = false; m.skipped = true; C.render(); } }, icon(Check), 'Done') : null,
       !filled ? h('button', { class: 'ghost', onclick: () => { m.skipped = true; C.render(); } }, 'Skip for now') : null));
+}
+function setPrice(price) {
+  of().open = true;
+  C.setPrice(price);            // shown at once: the planner keeps the new choice while it saves
 }
 
 // ---- places to eat: after the days have things in them, around where the traveller will be

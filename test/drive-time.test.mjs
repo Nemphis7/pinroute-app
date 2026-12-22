@@ -92,6 +92,13 @@ test('a trip by car from Köln to Paris says about 5 hours each way', async () =
   for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'road'); assert.equal(l.minutes, 300, l.key); }
 });
 
+test('from and to the home airport by car takes as long', async () => {
+  const t = await call('create_trip', { name: 'New Year in Paris', start: addDays(new Date().toISOString().slice(0, 10), 60), adults: 2, home_airport: 'CGN', getting_there: 'car',
+    stops: [{ place: 'Paris', nights: 4, airport: 'CDG', ...PARIS }] });
+  assert.equal(t.structuredContent.legs.length, 2);
+  for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'road'); assert.ok(Math.abs(l.minutes - 300) <= 10, `${l.key}: ${l.minutes}`); }
+});
+
 test('the ride from a far airport takes the same time in the night-ride line', async () => {
   const start = addDays(new Date().toISOString().slice(0, 10), 60), trier = at(49.76, 6.64);
   const t = await call('create_trip', { name: 'Trier', start, adults: 2, home_airport: 'LIS', stops: [{ place: 'Trier', nights: 3, airport: 'FRA', ...trier }] });

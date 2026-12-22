@@ -161,7 +161,7 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
   const legs = V.legs || [];
-  const inLeg = legs.find((l) => l.after === x.index - 1 && (x.index > 0 || l.kind === 'out')), outLeg = legs.find((l) => l.after === x.index);
+  const inLeg = legs.find((l) => l.after === x.index - 1), outLeg = legs.find((l) => l.after === x.index);
   const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
   const und = !!V.trip?.undated;
   const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
