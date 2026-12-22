@@ -142,6 +142,12 @@ test('review fixes: qualified no-flights, getting around, other new years, late 
   // By car alone makes the trip one they drive; by train or car leaves it open
   assert.equal(read('Portugal in September, 10 days, by car from Porto').fields.drive, true);
   assert.notEqual(read('a few days over new year by train or car from Cologne to Austria').fields.drive, true);
+  assert.equal(read('Portugal in September, 10 days, no flights, by car from Porto').fields.drive, true);
+  assert.equal(read('We want to go to Italy in May by car from Munich, 7 days').fields.drive, true);
+  for (const w of ['Portugal in September, 10 days, not by car, from Porto', 'Portugal in September, 10 days from Porto, not by car but by train', 'Italy in May, 7 days from Munich, we do not want to go by car',
+    "Italy in May, 7 days from Munich, we can't go by car", 'Italy in May, 7 days from Munich, rather than by car we take the train', 'Italy in May, 7 days from Munich, no flights, not by car either',
+    'Italy in May, 7 days, by car or the train from Munich', 'Italy in May, 7 days, by car, or by train from Munich', 'Italy in May, 7 days, by car to Verona then by train to Rome, from Munich',
+    'Italy in May, 7 days, by car and ferry from Munich', 'Italy in May, 7 days, by car sharing from Munich']) assert.notEqual(read(w).fields.drive, true, w);
   for (const w of ['Vietnam for Chinese New Year by train', 'Germany christmas markets by train']) assert.equal(read(w).dated, false, w);
   assert.deepEqual([readBrief('Italy for Christmas', '2026-12-24').fields.from, readBrief('Italy for New Year', '2026-12-30').fields.until], ['2026-12-24', '2027-01-02']);
   assert.deepEqual(placeNames('Italy in May by train from Cologne, Staying near Lake Como With Kids'), ['Lake Como']);

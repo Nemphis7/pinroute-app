@@ -777,7 +777,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return read.length ? ` Read by the trip's country: ${read.join('; ')}. If another was meant, give that stop's lat, lon and airport.` : '';
   };
 
-  const SELF_DRIVE_TEXT = 'True when the traveller drives themselves (own or rental car): every leg a car can make over land becomes a drive, with a drive time and nothing to book, train legs and flights up to 1,500 km included; sea crossings stay ferries or flights';
+  const SELF_DRIVE_TEXT = 'True when the traveller drives themselves (own or rental car): every leg a car can make over land becomes a drive, with a drive time and nothing to book, train legs included, and flights up to 1,500 km within one country or one rail network; sea crossings stay ferries or flights, and so does a flight already chosen';
   server.registerTool('create_trip', {
     title: 'Create a trip route',
     description: 'Use when the traveller already knows the places they want to visit, one city or several, and for how many nights. Saves a new trip, with one stop or several, to the traveller\'s Got a Plan account. Stops are in travel order with the nights spent at each; a last stop with 0 nights is where the trip ends. Places in Thailand are recognised by name; elsewhere, give each place\'s coordinates and nearest airport code. Returns the trip with its dates and legs.',
@@ -786,7 +786,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       start: DATE.describe('Date of the first night'),
       adults: z.number().int().min(1).max(9).describe('Number of adults travelling; children go in children by age'),
       children: AGES.optional().describe('The ages of the children travelling, one each (they are not counted in adults)'),
-      home_airport: IATA.optional().describe('Where the traveller flies from and back to: for a town, its own or nearest airport, not the country\'s biggest. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or drive legs from and to home and no flights, and drives when self_drive is true'),
+      home_airport: IATA.optional().describe('Where the traveller flies from and back to: for a town, its own or nearest airport, not the country\'s biggest. Leave it out when they travel from home by train or car (a weekend in Vienna from Munich), and instead start and end the stops with their home town as a 0-night stop (Munich 0, Vienna 2, Munich 0): the trip then has train or road legs from and to home and no flights, and with self_drive true they are drives. With home_airport set, the flights out and home stay flights, also with self_drive (fly there, then a rental car)'),
       stops: z.array(stopSchema).min(1).max(20).describe('The places in travel order, with the nights at each; a last stop with 0 nights is where the trip ends'),
       self_drive: z.boolean().optional().describe(SELF_DRIVE_TEXT),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
