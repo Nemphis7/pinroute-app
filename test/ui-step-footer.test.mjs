@@ -1,6 +1,6 @@
 // The new trip's step footer: on a step where it holds Back alone (the Flights step, a country's Best time), it ends the
-// page instead of staying over it, so at laptop height it no longer covers half of Find flights; a step with a Next
-// keeps its footer in reach. Runs in the stand-in host; skipped where Playwright is missing.
+// page instead of staying over it, so at laptop height it no longer covers half of Find flights and on a phone it is no
+// second bar over the planner's tabs; a step with a Next keeps its footer in reach. Runs in the stand-in host; skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -57,23 +57,48 @@ test('Flights step for one country at laptop height: Find flights is in view and
     return { inView: r.top >= 0 && r.bottom <= innerHeight, top: at(r.top + 4), bottom: at(r.bottom - 4) };
   });
   assert.deepEqual(seen, { inView: true, top: true, bottom: true }, 'the whole button is on screen and tappable, top to bottom');
-  // The way back is still there, at the end of the step, and in the step bar above
-  await f.locator('nav.stepnav button', { hasText: 'Country' }).waitFor({ state: 'attached' });
-  assert.equal(await f.getByRole('button', { name: /Country/ }).first().isVisible(), true);
+  // The way back is still there: in the step bar above, and at the end of the step
+  assert.equal(await f.locator('ol.steps button.step', { hasText: 'Country' }).isVisible(), true);
+  const back = f.locator('nav.stepnav button', { hasText: 'Country' });
+  await back.scrollIntoViewIfNeeded();
+  assert.equal(await back.isVisible(), true);
   await p.close();
 });
 
-test('on a phone the Flights step keeps one bar at the bottom, and a step with Next keeps its footer in reach', { skip }, async () => {
+test('a country\'s Best time step, with Back alone too, ends the page', { skip }, async () => {
+  await call('save_new_trip_draft', { reset: true, country: 'Thailand', home_airports: ['FRA'], way: 'where', step: 'season' });
+  const [p, f] = await open();
+  await f.locator('.months .mcell').first().waitFor({ timeout: 20000 });
+  assert.deepEqual(await footer(f), { end: true, position: 'static' });
+  await p.close();
+});
+
+test('on a phone the Flights step has one bar at the bottom, the planner\'s own tabs', { skip }, async () => {
   await call('save_new_trip_draft', { reset: true, compare: ['Thailand', 'Vietnam'], ...dates });
   const [p, f] = await open({ phone: true });
   await f.locator('button.fs-go').waitFor({ timeout: 20000 });
-  assert.deepEqual(await footer(f), { end: true, position: 'static' }, 'not a second bar over the planner\'s own tabs');
+  await f.locator('#tabs').waitFor();
+  assert.deepEqual(await footer(f), { end: true, position: 'static' });
+  // At the end of the step the footer sits above the tabs, not over them; before it, nothing but the tabs is at the bottom
+  const at = await f.locator('#body').evaluate((b) => {
+    const tabs = document.getElementById('tabs').getBoundingClientRect(), nav = document.querySelector('nav.stepnav');
+    const above = document.elementFromPoint(innerWidth / 2, tabs.top - 8);
+    const before = { covered: !!above?.closest('nav.stepnav') };
+    b.scrollTo(0, b.scrollHeight);
+    return { ...before, gap: tabs.top - nav.getBoundingClientRect().bottom };
+  });
+  assert.equal(at.covered, false, 'the footer does not float over the step');
+  assert.ok(at.gap >= 0, `the footer ends above the tabs (${at.gap} px)`);
   await p.close();
+});
 
-  // Dates alone: the planner opens at Where, whose footer has Next: compare flights, so it stays sticky
+test('a step with Next keeps its footer in reach', { skip }, async () => {
+  // Dates alone: the planner opens at Where, whose footer has Next: compare flights
   await call('save_new_trip_draft', { reset: true, ...dates });
-  const [q, g] = await open();
-  await g.locator('nav.stepnav button.primary', { hasText: 'Next: compare flights' }).waitFor({ timeout: 20000 });
-  assert.deepEqual(await footer(g), { end: false, position: 'sticky' });
-  await q.close();
+  for (const phone of [false, true]) {
+    const [p, f] = await open({ phone });
+    await f.locator('nav.stepnav button.primary', { hasText: 'Next: compare flights' }).waitFor({ timeout: 20000 });
+    assert.deepEqual(await footer(f), { end: false, position: 'sticky' }, phone ? 'phone' : 'laptop');
+    await p.close();
+  }
 });
