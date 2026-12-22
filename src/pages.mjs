@@ -187,6 +187,11 @@ export const OPENJARVIS_GUIDE = 'https://github.com/Nemphis7/pinroute-app/tree/m
 export function directoryUrl(env = process.env) {
   try { return new URL(publicUrl(env)).hostname === 'gotaplan.app' ? DIRECTORY_URL : null; } catch { return null; }
 }
+// Got a Plan's claimed connector page on Glama (claimed 18 Dec 2026), for the server at gotaplan.app only. The remote
+// MCP server list on GitHub takes only servers whose own website links to their Glama page, so /add and
+// /travel-connectors carry this link.
+export const GLAMA_URL = 'https://glama.ai/mcp/connectors/io.github.Nemphis7/got-a-plan';
+const alsoListed = (env) => directoryUrl(env) ? `<p class="muted">Got a Plan is also listed on <a href="${GLAMA_URL}">Glama</a>, where you can see its tools and their quality score.</p>\n` : '';
 // Where "Add to Claude" (/go/add) leads: the directory listing, else the custom connector link, else null
 export const addTarget = (env = process.env) => directoryUrl(env) || addToClaudeUrl(env);
 
@@ -248,7 +253,8 @@ ${listed ? '<p>This works too.</p>\n' : ''}<ol>
 </ul>
 <h2>Other assistants</h2>
 <p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that accept custom MCP connectors may work with the same address, but we have not tested them.</p>
-<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute${listed ? ' from Claude\'s connector directory' : ': three short steps'}${anonOf(env) ? ', free, no sign-up' : ''}.` });
+<p>More on what it does, with example prompts: <a href="${esc(base)}/help">Help</a>. Questions: ${contact(env)}.</p>
+${alsoListed(env)}`, env, { path: '/add', description: `Add the Got a Plan AI trip planner to Claude in about a minute${listed ? ' from Claude\'s connector directory' : ': three short steps'}${anonOf(env) ? ', free, no sign-up' : ''}.` });
 }
 
 // Plain pages that answer what people ask an assistant or a search engine. Each says only what the planner does today.
@@ -363,7 +369,7 @@ ${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><t
 <p>Got a Plan is an AI trip planner for the whole trip, from the idea to the days: where to go for the days you are free, flight deals side by side, must-see places on a real map, a route with the nights at each stop, the ferry, train or flight between stops, a hotel search per stop and the days. It never books; you book on the airline's or booking site.</p>
 <p>It works together with the search connectors above. If you have a flight search connector in Claude, such as Expedia or eDreams, Claude searches it for your dates and the fares show side by side in the planner. A hotel or tour found with another connector can be saved to its stop.</p>
 <p>${directoryUrl(env) ? 'Got a Plan is in Claude\'s connector directory' : 'Got a Plan is added to Claude by its address as a custom connector'}: <a href="${esc(base)}/add">how to add it</a>.</p>
-<h2>Which one do I need?</h2>
+${alsoListed(env)}<h2>Which one do I need?</h2>
 <ul>
 <li><b>One search</b>, such as a flight for fixed dates or a hotel in one city: a search connector is enough.</li>
 <li><b>Getting from A to B</b>: a route connector such as Rome2Rio.</li>
