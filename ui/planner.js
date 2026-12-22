@@ -72,8 +72,19 @@ const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.i
 // Each screen and layout has its own frame, built once; renders fill it, so scroll positions and focus stay put.
 function frame(kind, build) {
   const el = $('screen');
-  if (el.dataset.kind !== kind) { el.dataset.kind = kind; el.replaceChildren(...build()); }
+  if (el.dataset.kind !== kind) { el.dataset.kind = kind; el.replaceChildren(...build()); arrivals.clear(); }
   return el;
+}
+// Arrivals play once. What an element shows is rebuilt on every redraw, so its new children go on from --since, the time
+// that has passed since it first came: one still under way carries on, one that is over stays put. True when it is new.
+const arrivals = new Map();
+function arrive(el, name, what = '') {
+  const key = `${V.trip.id}|${what}`, was = arrivals.get(name), now = performance.now(), fresh = was?.key !== key;
+  if (fresh) arrivals.set(name, { key, at: now });
+  const since = fresh ? 0 : now - was.at;
+  el.classList.toggle('enter', since < 2000);
+  el.style.setProperty('--since', `${Math.round(since)}ms`);
+  return fresh;
 }
 // A postcard on top: the picture, the name over it, a small map or the trip's menu on the right
 const cardFrame = () => [
@@ -256,15 +267,18 @@ function renderTrip(L) {
   st.hidden = !st.textContent;
   const inHero = L !== 'card' && !narrow();
   $('progress').hidden = inHero || L === 'card';
-  $('progress').replaceChildren(...(inHero || L === 'card' ? [] : progress()));
+  const ring = L === 'card' ? [] : progress();
+  $('progress').replaceChildren(...(inHero ? [] : ring));
   $('hero-progress').hidden = !inHero;
-  $('hero-progress').replaceChildren(...(inHero ? progress() : []));
+  $('hero-progress').replaceChildren(...(inHero ? ring : []));
+  arrive($(inHero ? 'hero-progress' : 'progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
   $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   // One place has no route to show: the card keeps its room for the place itself
   $('strip').replaceChildren(...[L === 'card' && V.stops.filter((x) => x.nights > 0).length < 2 ? null : strip()].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
+  arrive($('strip'), 'strip');
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
   $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
@@ -276,17 +290,18 @@ function renderTrip(L) {
   } else if (L !== 'card' && choosing()) {
     const o = shownOption(), others = V.options.filter((x) => x.id !== o.id);
     $('list').replaceChildren(...routesList(o));
-    const det = $('detail'), key = `route|${o.id}`;
+    const det = $('detail'), fresh = arrive(det, 'detail', `route|${o.id}`);
     det.replaceChildren(...routeDetail(o));
     updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, borders: ROUTES.borders, names: ROUTES.names, points: ROUTES.points[o.id] || [], lonlat: ROUTES.lonlat?.[o.id] || [] } : null, sel: null,
       settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id], lonlat: ROUTES.lonlat?.[x.id] || [] })) : [], onGhost: previewRoute });
-    if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
+    if (fresh) det.scrollTop = 0;
   } else if (L !== 'card') {
     $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
-    const det = $('detail'), key = JSON.stringify(sel && { ...sel, auto: undefined });
+    const det = $('detail'), fresh = arrive(det, 'detail', JSON.stringify(sel && { ...sel, auto: undefined }));
+    if (fresh) arrivals.delete('guide');           // comes in with its stop or leg
     det.replaceChildren(...detailView());
     updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
-    if (det.dataset.sel !== key) { det.dataset.sel = key; det.classList.remove('enter'); void det.offsetWidth; det.classList.add('enter'); det.scrollTop = 0; }
+    if (fresh) det.scrollTop = 0;
     // Phone full screen scrolls as one page: a stop or leg opens at its top, the route comes back where it was
     const scr = $('screen');
     if (L === 'app' && narrow() && scr.dataset.pane !== pane) {
@@ -931,7 +946,7 @@ function stopDetail(x) {
         h('span', { class: 'val', text: nightsTxt(x.nights) }),
         h('button', { class: 'icon', 'aria-label': 'One night more', disabled: ui.busy || x.nights >= 60, onclick: () => setNights(x, x.nights + 1) }, icon(Plus)))),
     heroCredit,
-    nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `animation-delay:${i * 40}ms` }))) : null,
+    nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `--delay:${i * 40}ms` }))) : null,
     where ? h('p', { class: 'small where', text: where }) : null,
     lostNight(x),
     // What to see first: where to stay follows from it, and the days from both
@@ -1020,6 +1035,11 @@ function nextStopAfter(cur) {
   return o ? V.stops[o.index] : null;
 }
 function guide() {
+  const el = guideRow();
+  if (el) arrive(el, 'guide', el.textContent); else arrivals.delete('guide');   // comes in when it has something new to say
+  return el;
+}
+function guideRow() {
   if (!sel || unplanned() || sel.kind === 'budget') return null;
   const cur = sel.kind === 'leg' ? legByKey(sel.key) : null;
   if (cur && !settled(cur)) {                                  // the step on screen comes first; offer only to skip it
