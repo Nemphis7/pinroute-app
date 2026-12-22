@@ -1912,6 +1912,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .fs-list .token { background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
 .fs-from .chips.used .small { flex-basis: 100%; }
 .fs-from .chips.used .chip { font-size: 13px; min-height: 30px; padding: 2px 10px 2px 6px; }
+.fs-more { color: var(--ink-2); font-weight: var(--regular); }
 
 /* Two currencies: one headline, then a line per currency */
 .btotals.mixed { display: grid; gap: 2px; }

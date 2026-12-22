@@ -127,7 +127,7 @@ function startOver() {
     title: 'Start this new trip over?',
     text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
     action: 'Start over',
-    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -323,9 +323,14 @@ function whenStep() {
 }
 
 // Departure airports: up to six, the first is the main one (flight times, deal ratings and the quick check use it)
-function fromField(p, { inline = false } = {}) {
+// Airports flown from before, and airports near the main one, that are not departure airports yet
+function moreHomes() {
   const used = (N.view?.usedHomes || []).filter((a) => !N.d.homes.includes(a.code)).slice(0, 6 - N.homes.length);
   const near = N.homes.length < 6 ? (N.view?.nearbyHomes || []).filter((a) => !N.d.homes.includes(a.code) && !used.some((u) => u.code === a.code)) : [];
+  return { used, near };
+}
+function fromField(p, { inline = false } = {}) {
+  const { used, near } = moreHomes();
   const list = h('ul', { class: 'ac', id: `${p}-ac`, role: 'listbox', hidden: true });
   const input = h('input', { id: `${p}-air`, type: 'search', placeholder: N.homes.length ? 'Add another airport' : inline ? 'Where do you fly from?' : 'City or airport code', autocomplete: 'off',
     'aria-controls': `${p}-ac`, value: N.air.q, disabled: N.homes.length >= 6,
@@ -514,11 +519,22 @@ function searchCard(rows, scanning) {
   }
   return h('section', { class: `fsearch${noFrom ? ' needs-from' : ''}`, 'aria-label': 'Flight search' },
     h('div', { class: 'fs-list' },
-      row('From', fromField('f', { inline: true }), null, 'fs-from'),
+      fromRow(row),
       row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where')]),
       row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
       icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : viaAssistant() ? 'Ask your assistant for fares' : `Find flights on ${n > 1 ? `${n} sites` : siteById(pickedSites(d)[0])?.name || 'one site'}`));
+}
+
+// From, once an airport is set, is one line like To and When, so Find flights stays in view at laptop height and on a
+// phone; Change opens the whole field (airports to add, the nearby ones, the map) in place, and Done folds it again.
+// With no airport yet, the field is open and asks for one.
+function fromRow(row) {
+  if (!N.homes.length || N.fromOpen || N.air.q) return row('From', fromField('f', { inline: true }), N.homes.length ? ['Done', () => { N.fromOpen = false; render(); }] : null, 'fs-from');
+  const { near } = moreHomes();
+  return row('From', h('span', { class: 'fs-text' }, N.homes.map((a) => `${a.code} ${a.city}`).join(', '),
+    near.length ? h('span', { class: 'fs-more', text: ` · ${plural(near.length, 'airport')} nearby` }) : null),
+  ['Change', () => { N.fromOpen = true; render(); }]);
 }
 
 // Refine opens the site chips, Stops, Sort and the site comparison; it grows from its button on the first draw only
@@ -725,6 +741,7 @@ export async function openFlightLink(args) {
 // Find flights: Got a Plan's own search when it is picked (or nothing else is), and Claude for the connector sites picked
 async function findAll(ids) {
   N.searchOpen = false;
+  N.fromOpen = false;
   if (connectorsPicked(N.d).length || viaAssistant()) askSites(ids);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }
