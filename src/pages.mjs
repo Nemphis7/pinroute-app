@@ -594,7 +594,7 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
   const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '14 December 2026';
+  const updated = env.PRIVACY_UPDATED || '22 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside your AI assistant, such as Claude, ChatGPT or Grok. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -625,7 +625,7 @@ ${anonOf(env) ? `<li><b>WorkOS</b> runs accounts. When you save to an account, i
 ${amadeusOn(env) ? `<li><b>Amadeus</b> receives ${ownSearchOn(env) ? 'each live flight search (airports, dates, number of travellers and cabin) and ' : ''}each tour search (the place or its coordinates, the day, interests, budget and kind of traveller you gave), without your account id.</li>` : ''}
 ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b> (an affiliate network) receives the ${esc(listOf(partners(env).filter((x) => x !== 'Booking.com')) || 'Trip.com')} links Got a Plan turns into partner links (route, dates, number of travellers, a hotel search's place, dates and guests, a tour's name and place, the page of a tour or hotel saved to your trip from one of those sites, or a country for an eSIM), without your account id. When you open such a link, that site's and Travelpayouts's own policies apply.</li>` : ''}
 <li><b>Your calendar provider</b> (Apple, Google or another) fetches a trip's calendar from its address when you subscribe to it, and keeps a copy under its own policy.</li>
-<li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''}</li>
+<li><b>Airlines, Booking.com and other booking sites</b>: when you open a booking link, their own policies apply.${bookingLinksOn(env) ? ' Booking.com links go through an affiliate network, which sees the place, dates and number of guests of the search, not your account id.' : ''} Photos of hotels your AI assistant found on Booking.com load straight from Booking.com's image server (bstatic.com) when the planner shows them, so it sees your IP address and which photos you look at, but no account id and nothing else from Got a Plan.</li>
 </ul>
 ${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUTE)}</p>\n` : ''}<p><b>Outside the EU:</b> Railway${auth ? ' and WorkOS' : ''}, like Anthropic, OpenAI and xAI, ${auth ? 'are' : 'is a'} compan${auth ? 'ies' : 'y'} in the United States, so your data can be processed there. Railway states that it is certified under the EU-U.S. Data Privacy Framework${auth ? ', and WorkOS\'s data processing terms include the EU standard contractual clauses' : ''}.</p>
 <h2>How long it is kept</h2>

@@ -3,6 +3,8 @@
 // on screen and as the fallback: if the tiles or WebGL don't come within a few seconds, nothing changes for the traveller.
 // The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
 import maplibregl from 'maplibre-gl';
+import { BedDouble } from 'lucide';
+import { icon } from './dom.js';
 import { arc } from './arc.js';
 import { placeLabels, labelItems } from './labels.js';
 import { townOf } from './town.js';
@@ -148,7 +150,8 @@ export function createLive(host, cb, start = []) {
     for (const m of L.places) {
       const q = wanted.get(m.id);
       m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
-      m.dot.textContent = q.n ? String(q.n) : '';
+      for (const k of ['label', 'stay', 'home', 'faint']) m.node.classList.toggle(k, !!q[k]);
+      if (q.home) m.dot.replaceChildren(icon(BedDouble)); else m.dot.textContent = q.n ? String(q.n) : '';
     }
     mark();
   }

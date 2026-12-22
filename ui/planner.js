@@ -6,7 +6,7 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House } from 'lucide';
+import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
@@ -31,7 +31,8 @@ import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, noBooking } from './todo.js';
-import { initSee, seeStop, seeRow, shown, keepTaps } from './see.js';
+import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
+import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
@@ -90,10 +91,16 @@ function focusPick(p, place) {
   focused = focused && focused.name === p.name && focused.place === place ? null : Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
 }
 const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat] }));
+// Where they could stay, or will: the hotel chosen; else the hotels found, numbered as their cards; else the areas suggested
+function stayPins(st) {
+  if (!st) return [];
+  if (st.chosen) return hotelPins(st).filter((p) => p.want).map((p) => ({ ...p, n: null, home: true, label: true }));
+  return st.options?.length ? hotelPins(st) : st.stale ? [] : areaPins(st);
+}
 function stagePlaces() {
   const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
   if (!x) { focused = null; return {}; }
-  const places = placesAt(x);
+  const st = stayOf(x), places = [...placesAt(x), ...stayPins(st)];
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused };
 }
@@ -212,16 +219,16 @@ function tripCardFrame() {
   return f;
 }
 function fillTripCard() {
-  const x = seeStop(V), wrap = $('card-map');
+  const f = cardFocus(V), x = f?.x || null, wrap = $('card-map');
   wrap.hidden = !cardMap();
   // Numbered as the photos under it, so a place on the map and its photo are found from each other
   const nth = x ? shown(V, x.place).map((p) => p.name) : [];
   if (!wrap.hidden) {
     $('card-map-open').onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
-    updateStage({ V, M: MAP, sel: x ? { kind: 'stop', index: x.index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: x ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [], focus: null });
+    updateStage({ V, M: MAP, sel: x ? { kind: 'stop', index: x.index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: !x ? [] : f.kind === 'see' ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [...placesAt(x).filter((p) => p.want).map((p) => ({ ...p, faint: true })), ...(f.kind === 'area' ? areaPins(f.st) : hotelPins(f.st))], focus: null });
   }
   $('see').hidden = !x;
-  const row = x && seeRow(x);
+  const row = x && (f.kind === 'see' ? seeRow(x) : whereRow(f.st, f.kind));
   if (row !== $('see').firstChild) $('see').replaceChildren(...[row].filter(Boolean));
 }
 
@@ -423,7 +430,7 @@ function todoWords(it) {
     return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when, go: to({ kind: 'leg', key: l.key }) };
   }
   if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
-  if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
+  if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
   return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: () => showTicket(it.activity) };
 }
 
@@ -952,6 +959,7 @@ function lostNight(x) {
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
+initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a) });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
@@ -1091,6 +1099,7 @@ function hotelBlock(x) {
   // No dates yet: there is nothing to search a hotel for, so the block says what opens it
   if (V.trip.undated) return h('section', { class: 'block stay' },
     h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }), h('span', { class: 'small', text: nightsTxt(st.nights) })),
+    areasBlock(st),
     h('p', { class: 'meta', text: `Hotels are searched for exact nights. Add your dates when you know them, and ${x.place} gets its hotel search.` }),
     h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')));
   const also = loadAlso(st);
@@ -1102,14 +1111,16 @@ function hotelBlock(x) {
     st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearStay(st, st.stale) }, 'Remove it')) : null,
     c ? h('div', { class: 'ticket stay-ticket' },
+      c.photo ? h('span', { class: 'see-pic so-pic' }, picture({ name: c.name, photo: c.photo })) : null,
       h('div', { class: 'tmain' },
         h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(BedDouble)), c.name),
         c.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[c.meals])) : null,
-        h('p', { class: 'small', text: [c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
+        h('p', { class: 'small', text: [c.area, nearText(st, c), c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
       h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
         h('span', { class: 'small', text: nightsPrice(st.nights, c.price, c.currency) }))) : null,
     c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
+    !c ? areasBlock(st) : null,
     hotelPrefsEl(st),
     !c && st.options?.length ? stayOptions(st) : null,
     !c ? ownPlace(key, (name) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name, booked: true }, `the traveller has their own place to stay in ${st.place}: ${name}. No hotel is needed there.`)) : null,
@@ -1124,22 +1135,29 @@ function hotelBlock(x) {
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
     V.hotels?.partnerLinks || c?.partner || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
 }
+// The part of town comes before the hotel: the areas suggested, as photos to pick from, and what the picked one changes
+function areasBlock(st) {
+  const row = whereRow(st, 'area', 'stop');
+  return row ? h('div', { class: 'see-wrap areas' }, row) : null;
+}
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
 function stayOptions(st) {
-  const choose = (o) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(o.price != null && { price: o.price, currency: o.currency }), ...(o.link && { link: o.link }),
-    source: 'Booking.com', ...(o.meals && { meals: o.meals }), ...(o.note && { note: o.note }) }, `the traveller chose ${o.name} in ${st.place}.`);
+  const choose = (o) => save('choose_stay', { trip_id: V.trip.id, ...optionArgs(st, o) }, `the traveller chose ${o.name} in ${st.place}.`);
+  const pics = st.options.some((o) => o.photo);           // a photo for one and none for another still line up
   const n = st.options.length;
   // The lowest price among the cards, when at least two have one in the same currency and one is cheapest outright
   const priced = st.options.filter((o) => o.price > 0);
   const low = priced.length > 1 && priced.every((o) => o.currency === priced[0].currency) ? priced.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const lowest = low && priced.filter((o) => o.price === low.price).length === 1 ? low : null;
   const row = h('div', { class: 'stay-opts', role: 'list', tabindex: '0', 'aria-label': `Places to stay in ${st.place}` },
-    st.options.map((o) => h('div', { class: 'stay-opt', role: 'listitem' },
+    st.options.map((o, i) => h('div', { class: 'stay-opt', role: 'listitem' },
+      pics ? h('span', { class: 'see-pic so-pic' }, picture(o.photo ? { name: o.name, photo: o.photo } : { name: '' }), Number.isFinite(o.lat) ? h('span', { class: 'see-no', 'aria-hidden': 'true', text: String(i + 1) }) : null) : null,
       h('p', { class: 'so-name', text: o.name }),
       h('p', { class: 'small so-meta' }, o.stars ? h('span', { class: 'so-stars', 'aria-label': `${o.stars} stars` }, icon(Star), String(o.stars)) : null,
         o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${o.reviews} reviews` : ''}` : null),
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
+      o.area || nearText(st, o) ? h('p', { class: 'small', text: [o.area, nearText(st, o)].filter(Boolean).join(' · ') }) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
       h('div', { class: 'so-foot' },
         o.price != null ? h('span', { class: 'so-price' }, h('span', { class: 'price', text: money(o.price, o.currency) }),
@@ -1164,8 +1182,8 @@ function stayOptions(st) {
 // later (several quick taps make one save); the server then filters the stops' Booking.com searches.
 const PRICE_CHIPS = [['budget', 'Budget', '€'], ['mid', 'Mid-range', '€€'], ['luxury', 'Luxury', '€€€']];
 const WANT_CHIPS = [['clean', 'Very clean', SprayCan], ['location', 'Great location', MapPin], ['breakfast', 'Breakfast', Coffee], ['allinc', 'All-inclusive', UtensilsCrossed],
-  ['pool', 'Pool', Waves], ['family', 'Family-friendly', Baby], ['quiet', 'Quiet', Moon], ['cancel', 'Free cancellation', ShieldCheck]];
-const NO_FILTER = new Set(['location', 'quiet']);
+  ['pool', 'Pool', Waves], ['family', 'Family-friendly', Baby], ['quiet', 'Quiet', Moon], ['parking', 'Parking', CircleParking], ['stepfree', 'Step-free', Accessibility], ['cancel', 'Free cancellation', ShieldCheck]];
+const NO_FILTER = new Set(['location', 'quiet', 'parking', 'stepfree']);
 const MEAL_WORDS = { room: 'Room only', breakfast: 'Breakfast included', half: 'Half board', full: 'Full board', all: 'All-inclusive' };
 let prefsTimer = 0, prefsSeq = 0;
 let prefsOpen = null;                    // the newest tap while its save is not answered: a look at the server that set off before it doesn't undo it
@@ -1198,7 +1216,8 @@ function hotelPrefsEl(st) {
   const own = !!st?.ownPrefs, p = hotelPrefs(st), stays = V.stops.filter((x) => x.nights > 0).length;
   const n = (p.price ? 1 : 0) + p.wants.length;
   const askOnly = p.wants.filter((k) => NO_FILTER.has(k)).map((k) => WANT_CHIPS.find((c) => c[0] === k)[1].toLowerCase());
-  const filtered = `Booking.com opens filtered to match${askOnly.length ? `; your assistant also looks for ${askOnly.join(' and ')}` : ''}.`;
+  const filters = !!p.price || p.wants.some((k) => !NO_FILTER.has(k)), asks = askOnly.length > 1 ? `${askOnly.slice(0, -1).join(', ')} and ${askOnly.at(-1)}` : askOnly[0];
+  const filtered = !asks ? 'Booking.com opens filtered to match.' : filters ? `Booking.com opens filtered to match; your assistant also looks for ${asks}.` : `Your assistant looks for ${asks}; Booking.com is not filtered for it.`;
   const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : `Tap what matters${stays > 1 ? `, for every stop or only ${st.place}` : ''}. Booking.com opens filtered to match, and your assistant looks for it too.`)
     : own ? `${filtered} Only for ${st.place}.` : `${filtered}${V.stops.filter((x) => x.nights > 0).length > 1 ? ' Same for every stop.' : ''}`;
   const change = (next) => setHotelPrefs(next, { place: own ? st.place : null });
@@ -1223,7 +1242,8 @@ function hotelPrefsEl(st) {
 const PRICE_WORDS = { budget: 'a low price and good value for money', mid: 'a mid-range price (3 to 4 stars)', luxury: 'a luxury place (4 or 5 stars)' };
 const WANT_WORDS = { clean: 'spotless rooms with high cleanliness scores in reviews', location: 'a central location close to things on foot', breakfast: 'breakfast included',
   allinc: 'all-inclusive or full board, meals included and drinks where possible', pool: 'a swimming pool',
-  family: 'family rooms, good for children', quiet: 'a quiet place away from nightlife and road noise', cancel: 'free cancellation' };
+  family: 'family rooms, good for children', quiet: 'a quiet place away from nightlife and road noise',
+  parking: 'parking at the place or close by, with what it costs', stepfree: 'step-free access from the street to the room', cancel: 'free cancellation' };
 function prefsWords(st) {
   const p = hotelPrefs(st);
   return [p.price && PRICE_WORDS[p.price], ...p.wants.map((k) => WANT_WORDS[k])].filter(Boolean);
@@ -1237,9 +1257,12 @@ const setStayBooked = async (st, booked) => {
   return r;
 };
 function askStay(x, st) {
-  const before = JSON.stringify(st.chosen);
-  const where = x.region ? `${x.place} (${x.region})` : x.place;
+  const mark = () => { const s = stayOf(x); return JSON.stringify([s?.chosen, s?.options, s?.areas]); }, before = mark();
+  const town = x.region ? `${x.place} (${x.region})` : x.place, area = areaPicked(st), where = area ? `${area}, ${town}` : town;
   const p = hotelPrefs(st), wish = prefsWords(st);
+  // The part of town first: where none was suggested yet, the answer starts with areas to pick from
+  const first = !area && !st.areas && st.nights > 1 ? ` Start with the area: if ${x.place} has different parts to stay in, save the two to four that suit us best, close to what we want to see, with set_hotel_prefs (trip_id "${V.trip.id}", place "${x.place}", areas: each with its name, why it suits us and its middle), so I can pick one on the map.` : '';
+  const car = V.trip.there === 'car' || V.trip.around === 'car' || V.trip.selfDrive ? ' We come by car, so tell me about parking and what it costs.' : '';
   // Reviews say most about cleanliness and quiet: point Claude at them only when the traveller asked for them
   const byReviews = ['clean', 'quiet'].filter((k) => p.wants.includes(k)).map((k) => (k === 'clean' ? 'cleanliness' : 'quiet'));
   const wants = wish.length ? ` What matters to me: ${wish.join('; ')}. Pick the area and the kind of place that fits all of that, and tell me what to check on Booking.com for it: Got a Plan's link is already filtered for what Booking.com can filter${byReviews.length ? `, and for ${byReviews.join(' and ')} the reviews count most` : ''}.` : '';
@@ -1249,8 +1272,8 @@ function askStay(x, st) {
   const open = !wish.length && !st.ownPrefs ? ` I haven't picked what matters to me in a hotel in ${x.place} and leave it to you: unless the chat already says what I want, go by this trip without asking me first, and say in one line what kind of place you looked for; if I then tell you what I want there, save it with set_hotel_prefs (trip_id "${V.trip.id}"; place "${x.place}" when it is for this place only).` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open} Tell me which area suits this trip and what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
-    { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open}${first}${car} ${area ? 'Tell me' : 'Tell me which area suits this trip and'} what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, and its photo and position from the hotel search, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    { poll: refresh, done: () => mark() !== before, own: false });
 }
 
 // While Claude works: a line saying so, and grey rows where the answer will appear; Refresh only after a while

@@ -1835,6 +1835,14 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see-t { display: grid; min-width: 0; }
 .see-t b { font-size: 13px; line-height: 17px; font-weight: var(--medium); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .see-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.see.wide { flex-basis: 168px; }                                      /* an area or a hotel: fewer of them, with more to say */
+.see-t .why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.areas { margin: 0 0 var(--s-3); }
+.areas .see-row { margin-inline: 0; padding-inline: 0; }
+.block.stay { grid-template-columns: minmax(0, 1fr); min-width: 0; }   /* a row of photos scrolls inside, it never widens the screen */
+.see-in { min-width: 0; }
+.so-pic { width: 100%; }
+.stay-ticket .so-pic { aspect-ratio: 16 / 7; border-radius: 0; }
 
 /* The card's foot: the next step and Open planner side by side, or stacked on a phone */
 #app[data-layout="card"] .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-3); }
@@ -2088,6 +2096,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.n { width: 20px; height: 20px; }
 .lm-place.n i { display: grid; place-items: center; font: var(--semibold) 11px/1 var(--font); font-style: normal; color: var(--on-sun); }
 .lm-place.n.want i { color: var(--on-accent); }
+.lm-place.label b { opacity: 1; padding: 1px 7px; border-radius: 999px; background: var(--paper); box-shadow: var(--sh-1); text-shadow: none; }   /* an area, or their hotel, says its name */
+.lm-place.label { z-index: 3; }
+.lm-place.faint { width: 9px; height: 9px; }
+.lm-place.stay { z-index: 3; }
+.lm-place.home { width: 28px; height: 28px; z-index: 4; }
+.lm-place.home i { display: grid; place-items: center; color: var(--on-accent); }
+.lm-place.home i svg { width: 15px; height: 15px; }
+.lm-place.home b, .lm-place.n.label b { left: calc(100% + 5px); }
 .stage.town .lm-pin { visibility: hidden; }                    /* the town is in the heading; its places are what the map is for */
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
 

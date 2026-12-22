@@ -45,6 +45,7 @@ test('the privacy policy names OpenFreeMap, which sees the traveller\'s address 
   const srv = await startServer(), text = await (await fetch(`${srv.base}/privacy`)).text();
   srv.server.close();
   assert.match(text, /OpenFreeMap/);
+  assert.match(text, /Booking\.com's image server \(bstatic\.com\)/, 'and where hotel photos load from');
 });
 
 // Stop names on the real map give way to each other (ui/labels.js): badges always stay, names never print over one another
