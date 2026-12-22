@@ -85,7 +85,7 @@ test('hotel_link: stops with nothing said about the hotel are asked about first,
   let text = (await call('hotel_link', { trip_id: id })).content[0].text;
   assert.match(text, /Nothing is saved yet about what the traveller wants from a place to stay in Lisbon and Lagos\. Unless the chat already answers that or leaves it to you, ask first, in one short question, what they want from a hotel there/);
   assert.match(text, /place by place where the stops differ/);
-  assert.match(text, /save the answer with set_hotel_prefs \(place for one stop only\), then suggest places to stay\./);
+  assert.match(text, /save the answer with set_hotel_prefs \(place for one stop only; with place and wants \[\] when they want nothing in particular there, which ends this question\), then suggest places to stay\./);
   // what matters saved for the beach stop only: the city is still asked about
   await call('set_hotel_prefs', { trip_id: id, place: 'Lagos', wants: ['pool'] });
   text = (await call('hotel_link', { trip_id: id })).content[0].text;
@@ -99,6 +99,11 @@ test('hotel_link: stops with nothing said about the hotel are asked about first,
   await call('set_hotel_prefs', { trip_id: id, price: null, wants: [] });
   text = (await call('hotel_link', { trip_id: id, stop: 0 })).content[0].text;
   assert.match(text, /from a place to stay in Lisbon\. /);
+  // "nothing in particular" for the city, saved as the place's own empty choices: the question ends there
+  await call('set_hotel_prefs', { trip_id: id, place: 'Lisbon', price: null, wants: [] });
+  text = (await call('hotel_link', { trip_id: id, stop: 0 })).content[0].text;
+  assert.doesNotMatch(text, /Nothing is saved yet/);
+  assert.doesNotMatch((await call('open_planner', { trip_id: id })).content[0].text, /from a place to stay in Lisbon/, 'nor in Still open');
   await client.callTool({ name: 'delete_trip', arguments: { trip_id: id } });
 });
 
@@ -112,7 +117,7 @@ test('Still open: hotels with nothing said about them carry one line to ask firs
   const v = (stays) => ({ trip: { start: '2027-03-01', end: '2027-03-08' }, stops: [], legs: [], stays });
   const st = (place, extra = {}) => ({ place, checkin: '2027-03-01', checkout: '2027-03-04', chosen: null, prefs: null, ownPrefs: false, ...extra });
   const line = stillOpen(v([st('Lisbon'), st('Lagos')]), '2027-01-01');
-  assert.match(line, /Still open: hotel in Lisbon, hotel in Lagos\. Nothing is saved yet about what they want from a place to stay in Lisbon and Lagos: when hotels come up, ask that first \(set_hotel_prefs\)\./);
+  assert.match(line, /Still open: hotel in Lisbon, hotel in Lagos\. Nothing is saved yet about what they want from a place to stay in Lisbon and Lagos: when hotels come up, ask that first unless the chat already answers it or leaves it to you \(set_hotel_prefs; with place and wants \[\] for "nothing in particular" there\)\./);
   assert.match(stillOpen(v([st('Lisbon', { prefs: { price: 'mid', wants: [] } })]), '2027-01-01'), /hotel in Lisbon\.$/, 'something saved: no line');
   assert.match(stillOpen(v([st('A'), st('B'), st('C'), st('D'), st('E')]), '2027-01-01'), /to stay in A, B, C, D and the other stops:/);
 });

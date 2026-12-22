@@ -140,7 +140,7 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   if (!list.length) return ' Still open: nothing, every leg and stay has a choice.';
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
-  const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first (set_hotel_prefs).` : '';
+  const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
   return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.${wants}`;
 }
 
@@ -267,7 +267,7 @@ export function paceNote(v, today = new Date().toISOString().slice(0, 10)) {
 // a short trip is one place, so it is asked neither stay-or-roam nor the pace, and with flights not how it gets around.
 // Food comes last in planning, and hotels are asked about place by place once they come up (hotel_link).
 export function pictureNote(t) {
-  const short = t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
+  const short = isShortTrip(t);
   const moving = t.stops.filter((x) => x.nights > 0).length > 1, roams = !short && t.style !== 'base', flies = !!(t.ticket || t.home);
   const open = [];
   if (!t.selfDrive && (!flies || roams)) open.push([`how they get ${flies ? 'around' : 'there and around'} (own or rental car, trains and buses${flies ? ', a flight between far places' : ''})`, 'self_drive true for a car, which makes the legs drives']);

@@ -197,7 +197,7 @@ export function askPrefsLine(list) {
   const places = [...new Set(list.filter((s) => !s.chosen && !s.prefs && !s.ownPrefs).map((s) => s.place))];
   if (!places.length) return '';
   const where = places.length > 4 ? `${places.slice(0, 4).join(', ')} and the other stops` : places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : places[0];
-  return `\nNothing is saved yet about what the traveller wants from a place to stay in ${where}. Unless the chat already answers that or leaves it to you, ask first, in one short question, what they want from a hotel there (price level, which area, breakfast or all-inclusive, pool, quiet, family rooms, free cancellation)${places.length > 1 ? ', place by place where the stops differ (a beach stop and a city stop seldom want the same)' : ''}; save the answer with set_hotel_prefs (place for one stop only), then suggest places to stay.`;
+  return `\nNothing is saved yet about what the traveller wants from a place to stay in ${where}. Unless the chat already answers that or leaves it to you, ask first, in one short question, what they want from a hotel there (price level, which area, breakfast or all-inclusive, pool, quiet, family rooms, free cancellation)${places.length > 1 ? ', place by place where the stops differ (a beach stop and a city stop seldom want the same)' : ''}; save the answer with set_hotel_prefs (place for one stop only; with place and wants [] when they want nothing in particular there, which ends this question), then suggest places to stay.`;
 }
 const MEAL = z.enum(Object.keys(MEALS));
 

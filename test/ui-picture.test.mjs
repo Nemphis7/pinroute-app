@@ -77,7 +77,7 @@ test('a stay with nothing picked asks what the traveller wants from a place to s
   await f.locator('.detail .stay').getByRole('button', { name: 'Ask your assistant where to stay' }).click();
   await p.waitForFunction(() => /Where should I stay in Lisbon/.test(window.__messages.at(-1)?.content[0].text || ''));
   const msg = await p.evaluate(() => window.__messages.at(-1).content[0].text);
-  assert.match(msg, /I haven't picked what matters to me in a hotel in Lisbon: unless the chat already says it, go by this trip without asking me first, and say in one line what kind of place you looked for/);
+  assert.match(msg, /I haven't picked what matters to me in a hotel in Lisbon and leave it to you: unless the chat already says what I want, go by this trip without asking me first, and say in one line what kind of place you looked for/);
   assert.match(msg, new RegExp(`set_hotel_prefs \\(trip_id "${tripId}"; place "Lisbon" when it is for this place only\\)`));
   // once something is picked, the usual title, and the message carries it instead
   await prefs.getByRole('button', { name: 'Breakfast' }).click();
