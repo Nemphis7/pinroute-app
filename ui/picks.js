@@ -41,6 +41,7 @@ function toDecide(x) {
     ...open.filter(eat).map((p) => ({ type: 'pick', name: p.name, p }))];
 }
 
+// In two parts, as one plans: what there is to see and do, then (after where to stay, ui/planner.js) the days and where to eat
 export function picksSection(x) {
   const V = C.view();
   const picks = V.picks[x.place] || [];
@@ -52,7 +53,7 @@ export function picksSection(x) {
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
   const plan = days ? daysBlock(x, days, kept, open) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
-  return [
+  const see = [
     undated.length ? ticketsBlock(x, undated) : null,
     deckEl,
     !queue.length && picks.length && !researching ? doneBlock(x, kept, skipped) : null,
@@ -67,12 +68,15 @@ export function picksSection(x) {
     t.state === 'error' ? h('p', { class: 'note warn', text: t.error }) : null,
     t.state === 'done' && !t.list.length && V.activities?.search ? h('p', { class: 'meta', text: `No tours found around ${x.place}.` }) : null,
     answerBlock(`picks|${x.place}`, { poll: C.refresh }),
+  ];
+  const then = [
     plan,
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
     V.activities?.search ? tourLinks(x, t) : null,
     (t.state === 'done' && V.activities?.partnerLinks) || picks.some((p) => p.partner && p.book_url) ? adNote('Tour booking') : null,
   ];
+  return { see, then };
 }
 
 // Where to search tours for the stop, one per site: full buttons when they are all the tours there are (the tour search

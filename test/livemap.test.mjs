@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { tripMap } from '../src/map.mjs';
 import { arc } from '../ui/arc.js';
 import { placeLabels, labelItems } from '../ui/labels.js';
+import { townOf } from '../ui/town.js';
 import { startServer, connect } from './helpers.mjs';
 
 test('a trip map carries each stop as longitude and latitude, and none for a stop without a place', () => {
@@ -94,4 +95,12 @@ test('the picked stop\'s nights line counts as part of its name; a name not laid
   assert.deepEqual(picked.label, { x: 30, y: 0, w: 70, h: 28 });
   assert.deepEqual(other.label, { x: 30, y: 0, w: 50, h: 16 });
   assert.equal(hidden.label, null);
+});
+
+test('the map of a town leaves a day trip far out of view, and shows all of them when there is no town', () => {
+  const lisbon = [[-9.13, 38.71], [-9.216, 38.69], [-9.178, 38.70]], sintra = [-9.39, 38.79];
+  assert.deepEqual(townOf([...lisbon, sintra]), lisbon);
+  assert.deepEqual(townOf([[-9.13, 38.71], [-8.61, 41.15]]), [[-9.13, 38.71], [-8.61, 41.15]], 'two towns apart: both');
+  assert.deepEqual(townOf([[-9.13, 38.71], null, [NaN, 1]]), [[-9.13, 38.71]]);
+  assert.deepEqual(townOf([]), []);
 });

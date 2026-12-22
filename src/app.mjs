@@ -174,10 +174,12 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   const hotelsOpen = (v.stays || []).filter((st) => !st.chosen && ahead(st.checkout || st.checkin || today));
   for (const st of hotelsOpen) list.push(`hotel in ${st.place}`);
   if (!list.length) return ' Still open: nothing, every leg and stay has a choice.';
+  // what there is to see, before the hotel; while the route is still open the must-sees on its map come first
+  const see = list.includes('the route') ? '' : hotels.seeFirst(hotelsOpen, (p) => v.picks?.[p]);
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
   const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.${wants}`;
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.${see}${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
@@ -327,7 +329,7 @@ export function pictureNote(t) {
   if (!t.hotelPrefs?.price && !t.budget) open.push(['their budget level for places to stay (budget, mid-range or luxury)', 'set_hotel_prefs price, for the whole trip']);
   if (!t.wishes) open.push(['anything special about it, such as an occasion (New Year\'s Eve, a birthday) or a must-do', 'update_trip wishes, in their words']);
   if (!open.length) return '';
-  return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers.`;
+  return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers. What they want to see comes next, before any hotel.`;
 }
 
 // A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
@@ -2563,6 +2565,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
 
+  // Whether a card can show what is found for the place: a stay on one of their trips that is not over
+  const aheadStay = (place) => { const key = store.placeKey(place), now = new Date().toISOString().slice(0, 10); return store.listTrips(owner).some((t) => schedule(t).some((r) => r.nights > 0 && store.placeKey(r.place) === key && (t.undated || r.depart >= now))); };
   // The planner's own day plan for a place that is a stay with nights on one of the traveller's trips (the one changed
   // last), said back so Claude can write the days out, laid out as the planner lays them (stopPlan in ui/days.js); the
   // planner may still hold places to eat back while tours for the place are being looked up, so it is said loosely.
@@ -2603,7 +2607,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // the page as it was saved is kept beside it (book_raw), so it can be put back
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
     const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
-    return { content: [text(`${saved.length} local picks saved for ${place}.${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
+    const sights = aheadStay(place) && picks.some((p) => !['food', 'drink', 'stay'].includes(p.kind)) ? ` The planner in the chat shows the things to see as photos on the map of ${place}, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat.` : '';
+    return { content: [text(`${saved.length} local picks saved for ${place}.${sights}${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
   }));
 
   server.registerTool('plan_local_picks', {

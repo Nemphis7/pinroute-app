@@ -78,7 +78,7 @@ test('an Italy road trip, one naming a city along the way, or a long stay starts
 test('save_local_picks and get_local_picks say the planner\'s own days for a stay', async () => {
   const made = await start('5 days in Florence');
   const s = (await call('save_local_picks', { place: 'Florence', picks: FLORENCE })).content[0].text;
-  assert.match(s, /^4 local picks saved for Florence\.\nSuggested days for Florence, much as the planner lays them out \(until the traveller changes them\): Day 1: /);
+  assert.match(s, /^4 local picks saved for Florence\. The planner in the chat shows the things to see as photos on the map of Florence, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat\.\nSuggested days for Florence, much as the planner lays them out \(until the traveller changes them\): Day 1: /);
   assert.match(s, /Day 1: morning Uffizi Gallery/);
   assert.match(s, /Day \d: all day Siena day trip/);
   assert.match(s, /plan_local_picks/);

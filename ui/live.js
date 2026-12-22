@@ -5,6 +5,7 @@
 import maplibregl from 'maplibre-gl';
 import { arc } from './arc.js';
 import { placeLabels, labelItems } from './labels.js';
+import { townOf } from './town.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
 const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
@@ -42,6 +43,7 @@ export function createLive(host, cb, start = []) {
   for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) cb.onGrab?.(); });
   // While the map moves or zooms, and after a resize, the stop names make room for each other again (once a frame)
   for (const ev of ['move', 'moveend', 'resize']) map.on(ev, () => soon());
+  map.on('webglcontextlost', () => cb.onLost?.());         // the browser took it back for another map
   map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
   // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
   const settle = () => {
@@ -54,7 +56,7 @@ export function createLive(host, cb, start = []) {
   // The theme changed: the other style, then the route layers again
   mo = new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  const after = () => { L.loaded = true; L.base.clear(); L.key = ''; tint(); layers(); draw(); if (L.pending) { const [sel, ms] = L.pending; L.pending = null; L.sel(sel, ms); } };
+  const after = () => { L.loaded = true; L.base.clear(); L.key = ''; tint(); layers(); draw(); const go = L.pending; L.pending = null; go?.(); };
 
   // The sea and land in the planner's own colours, so the map belongs to the page around it
   function tint() {
@@ -140,13 +142,20 @@ export function createLive(host, cb, start = []) {
     for (const [id, q] of wanted) {
       if (L.places.some((m) => m.id === id)) continue;
       const node = el('div', 'lm-place'); node.append(el('i'), el('b', null, q.name));
-      L.places.push({ id, name: q.name, node, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
+      L.places.push({ id, name: q.name, node, dot: node.firstChild, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
+    }
+    // Wanted ones stand out; in the chat card each carries the number of its photo
+    for (const m of L.places) {
+      const q = wanted.get(m.id);
+      m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
+      m.dot.textContent = q.n ? String(q.n) : '';
     }
     mark();
   }
 
   function legsData() {
     const o = L.o, ll = o.M.lonlat || [], out = [];
+    if (o.still && o.places?.length) return { type: 'FeatureCollection', features: out };       // the town alone, no line through it
     for (const l of o.V.legs) {
       const a = ll[l.after], b = ll[l.after + 1];
       if (l.after < 0 || l.after >= o.V.stops.length - 1 || !lonlatOk(a) || !lonlatOk(b) || (a[0] === b[0] && a[1] === b[1])) continue;
@@ -187,11 +196,12 @@ export function createLive(host, cb, start = []) {
     L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
   }
 
-  function pad() { const w = host.clientWidth || 600; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
+  function pad() { const w = host.clientWidth || 600; if ((host.clientHeight || 600) < 230) return { top: 20, bottom: 36, left: 28, right: 28 }; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
   function fly(points, ms, maxZoom = 12) {
     const p = points.filter(lonlatOk);
     if (!p.length || !L.loaded) return Promise.resolve();
     const b = p.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(p[0], p[0]));
+    map.resize();                                         // the map may just have changed size (chat card to full screen)
     const dur = reduced() ? 0 : ms, id = ++L.flight;
     return new Promise((done) => {
       // Done when this flight ends (an earlier one cut short ends too, but isn't ours), or a little after it should have
@@ -210,12 +220,17 @@ export function createLive(host, cb, start = []) {
     sel(sel, ms = 1100) {
       const o = L.o;
       if (!o) return Promise.resolve();
-      if (!L.loaded) { L.pending = [sel, ms]; return Promise.resolve(); }      // the style is changing: fly when it is back
+      if (!L.loaded) { L.pending = () => L.sel(sel, ms); return Promise.resolve(); }      // the style is changing: fly when it is back
       const ll = o.M.lonlat || [];
       if (!sel) return fly(all(), ms, 9);
       if (sel.kind === 'stop') { const near = [sel.index - 1, sel.index, sel.index + 1].map((j) => ll[j]).filter(lonlatOk); return fly(near.length ? near : [ll[sel.index]], ms, 10); }
       const l = o.V.legs.find((x) => x.key === sel.key);
       return l ? fly([ll[l.after], ll[l.after + 1]], ms, 10) : fly(all(), ms, 9);
+    },
+    // The places found at a stop, close enough to tell streets apart
+    town(list, ms = 1100) {
+      if (!L.loaded) { L.pending = () => L.town(list, ms); return Promise.resolve(); }
+      return fly(townOf(list.map((q) => q.lonlat)), ms, 14);
     },
     focus(f, ms = 1100) { return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },

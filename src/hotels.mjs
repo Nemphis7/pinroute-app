@@ -188,6 +188,24 @@ export function stays(trip, env = process.env) {
   });
 }
 
+// What to see comes before where to stay, since the area to stay in follows from it. For the stops whose hotel is still
+// open and which have nothing to see chosen: what is saved there (the traveller may not know it is), or that nothing is.
+// It says when to bring it up, not to do so now: it comes with every look at the trip. picksOf(place) gives the saved
+// picks, or nothing where they are not known; a place where everything was skipped has its answer.
+const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
+const some = (list, most) => (list.length > most ? `${list.slice(0, most).join(', ')} and ${list.length - most} more` : list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+export function seeFirst(stays, picksOf) {
+  const none = [], parts = [];
+  for (const place of new Set(stays.filter((st) => !st.chosen).map((st) => st.place))) {
+    const list = picksOf(place)?.filter(isSight);
+    if (!list) continue;
+    if (!list.length) none.push(place);
+    else if (list.every((p) => !p.status)) parts.push(`${list.length} saved for ${place} and none chosen yet (${some(list.map((p) => p.name), 3)})`);
+  }
+  if (none.length) parts.push(`nothing saved yet for ${some(none, 3)}`);
+  return parts.length ? ` Things to see come before the hotel, as the area to stay in follows from them: ${some(parts, 3)}. When sights or a hotel there come up, name what is saved or suggest a few (save_local_picks) and ask which they want, unless the chat already says so or they leave it to you; the planner in the chat shows them as photos on the map to tap.` : '';
+}
+
 const PRICE = z.enum(Object.keys(PRICE_LEVELS));
 const WANTS = z.array(z.enum(Object.keys(HOTEL_WANTS))).max(Object.keys(HOTEL_WANTS).length);
 const wantsLine = (prefs) => (prefs ? `\nThe traveller wants: ${prefsAsk(prefs)}. The Booking.com link is already filtered for what Booking.com can filter; weigh the rest (and reviews) when suggesting where to stay.` : '');
@@ -238,7 +256,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       list.forEach((s, i) => { s.also = also[i]; });
       const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}${s.chosen.meals ? ` (${MEALS[s.chosen.meals].toLowerCase()})` : ''}` : ''}${s.ownPrefs ? `, here the traveller wants ${prefsAsk(s.prefs) || 'nothing in particular'}` : ''}: ${s.link}${s.also.length ? ` (also ${s.also.map((a) => `${a.site}: ${a.url}`).join(' · ')})` : ''}`);
       const prefs = cleanPrefs(t.hotelPrefs);
-      return { content: [text(lines.join('\n') + wantsLine(prefs) + askPrefsLine(list))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs, also }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, also, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
+      return { content: [text(lines.join('\n') + wantsLine(prefs) + seeFirst(list.filter((x) => x.checkout >= new Date().toISOString().slice(0, 10)), (p) => store.getPicks(owner, p)).replace(/^ /, '\n') + askPrefsLine(list))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs, also }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, also, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
     }
     if (!place || !checkin || !checkout) return fail('Give trip_id, or place with checkin and checkout.');
     if (checkout <= checkin) return fail('The check-out date must be after the check-in date.');

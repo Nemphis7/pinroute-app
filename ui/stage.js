@@ -10,7 +10,7 @@ import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
 
-const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false };
+const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false, away: false };
 // A ferry or road leg moves as the ride chosen for it: a bus, a train, a boat
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, combined: Bus, train: TrainFront, taxi: CarTaxiFront, drive: Car, walk: Footprints, flight: Plane };
 const rideOf = (l) => (l.mode !== 'flight' && l.chosen?.ride) || l.mode;
@@ -37,8 +37,16 @@ export function stageEl() {
 
 // o: { V, M, sel, settled(l), onPick(sel), onHover(stop, on, leg), ghosts?: [{ id, name, points }], onGhost?(id) }
 // ghosts are the other route options, drawn faint under the route; a tap on one shows it instead
+// still: the map in the chat card, for looking only: no buttons, no gestures, and the camera on the picked stop's places
 export function updateStage(o) {
   stageEl();
+  const still = !!o.still;
+  // From the planner to the chat card or back: the camera starts afresh, wherever the traveller left it, and a trip being played stops
+  if (still !== S.el.classList.contains('still')) { if (S.o) stopPlay(); S.target = null; S.liveSel = ''; S.townOf = ''; }
+  S.el.classList.toggle('still', still);
+  S.el.classList.toggle('town', still && !!o.places?.length);
+  S.el.inert = still;
+  if (!still) S.away = false;
   const large = lay.map === 'large';
   S.big.replaceChildren(icon(large ? Minimize2 : Maximize2));
   S.big.title = S.big.ariaLabel = large ? 'Smaller map' : 'Larger map';
@@ -53,8 +61,8 @@ export function updateStage(o) {
   if (!S.playing) {
     // The camera goes where the traveller pointed, not back to it whenever something on the route changes: the real map
     // flies when the selection, the trip or its places change, the drawn one when the box it shows does
-    const k = JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map]);
-    if (S.liveOn && lay.map !== 'hidden') { if (k !== S.liveSel) { S.liveSel = k; if (o.focus) S.live.focus(o.focus, 1100); else S.live.sel(o.sel, fresh ? 1600 : 1100); } }
+    const k = aimKey(o);
+    if (S.liveOn && (o.still || lay.map !== 'hidden')) { if (k !== S.liveSel) { S.liveSel = k; aim(o, fresh ? 1600 : 1100); } }
     else {
       const t = boxFor(o.sel);
       if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
@@ -63,17 +71,50 @@ export function updateStage(o) {
   }
 }
 
+// A stop picked in the planner with places found is shown as the town they are in, not as a dot between its neighbours;
+// once it is, a place skipped doesn't send the camera away again
+const inTown = (o) => {
+  if (o.still) return !!o.places?.length;
+  const at = o.sel?.kind === 'stop' ? `${o.V.trip.id}|${o.sel.index}` : '';
+  if (at && o.places?.length >= 3) S.townOf = at;
+  return !!at && S.townOf === at && !!o.places?.length;
+};
+// Where the real map's camera belongs for what is shown, and the flight there
+const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map, o.still ? (o.places || []).map((p) => p.lonlat) : inTown(o)]);
+const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : inTown(o) ? S.live.town(o.places, ms) : S.live.sel(o.sel, ms));
+
+// A chat can hold many cards, and a browser only so many live maps: the card's own is there while the card is on screen
+// and let go when it scrolls away (the drawn map stays in its place)
+let watch = null;
+export function watchStage(el) {
+  watch?.disconnect();
+  if (typeof IntersectionObserver !== 'function') return;
+  watch = new IntersectionObserver((seen) => {
+    if (!S.o?.still) return;
+    S.away = !seen[seen.length - 1].isIntersecting;
+    if (S.away) dropLive(); else ensureLive();
+  }, { rootMargin: '200px' });
+  watch.observe(el);
+}
+function dropLive() {
+  S.live?.destroy();
+  S.live = null; S.liveOn = false; S.liveSel = '';
+  S.el.classList.remove('live'); S.liveEl.replaceChildren(); S.target = null;
+  if (S.o?.M) flyTo(boxFor(S.o.sel), 0);
+}
+
 // The real map (ui/live.js) draws over the stage once its tiles are there; until then, and for good if they never come
 // (no network, no WebGL, a host that blocks the tile server), the drawn stage is what the traveller sees and uses
 function ensureLive() {
-  if (S.live || S.liveDead || !S.M?.lonlat?.some(Boolean) || !S.el.isConnected || !S.el.getBoundingClientRect().width) return;
+  if (S.live || S.liveDead || S.away || !S.M?.lonlat?.some(Boolean) || !S.el.isConnected || !S.el.getBoundingClientRect().width) return;
   S.live = createLive(S.liveEl, {
     subOf: (x) => (x.nights ? nightsTxt(x.nights) : day(x.arrive)),
     onPick: (sel) => { stopPlay(); S.o.onPick(sel); },
     onHover: (i, on) => S.o.onHover(i, on),
     onGhost: (id) => { stopPlay(); S.o.onGhost?.(id); },
     onGrab: () => { stopPlay(); },
-    onReady: () => { S.liveOn = true; S.el.classList.add('live'); S.live.update(S.o); S.liveSel = JSON.stringify([S.o.V.trip.id, S.o.sel && { ...S.o.sel, auto: undefined }, S.o.M.lonlat]); S.live.sel(S.o.sel, 0); },
+    onLost: () => dropLive(),
+    onReady: () => { S.liveOn = true; S.el.classList.add('live'); S.live.update(S.o); S.liveSel = aimKey(S.o); aim(S.o, 0); },
     onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live'); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
   }, S.M.lonlat);
   if (!S.live) S.liveDead = true;

@@ -24,12 +24,13 @@ const whoTravels = () => { const kids = V.trip.children || []; return `${plural(
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene, kindOf } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
-import { stageEl, updateStage, stopPlay } from './stage.js';
+import { stageEl, updateStage, watchStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
+import { initSee, seeStop, seeRow, shown, keepTaps } from './see.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
@@ -88,10 +89,11 @@ let focused = null;                      // { name, place, lonlat }
 function focusPick(p, place) {
   focused = focused && focused.name === p.name && focused.place === place ? null : Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
 }
+const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat] }));
 function stagePlaces() {
   const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
   if (!x) { focused = null; return {}; }
-  const places = (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, lonlat: [p.lon, p.lat] }));
+  const places = placesAt(x);
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused };
 }
@@ -199,6 +201,30 @@ export function pinButton() {
   return canPip() ? h('button', { class: 'ghost icon pin', 'aria-label': 'Pin', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin)) : null;
 }
 
+// The trip in the chat: the map of the place being talked about with what was found there, and those things as photos to
+// tap (see.js). The map is for looking: a tap opens it large, and a finger on it still scrolls the chat.
+const cardMap = () => !!MAP?.lonlat?.some(Boolean);
+function tripCardFrame() {
+  const f = cardFrame(), at = f.findIndex((e) => e.id === 'strip') + 1;
+  const map = h('div', { id: 'card-map', class: 'card-map', hidden: true }, stageEl(), h('button', { id: 'card-map-open', class: 'card-map-open', 'aria-label': 'Open the map' }));
+  f.splice(at, 0, map, h('div', { id: 'see', class: 'see-wrap', hidden: true }));
+  watchStage(map);
+  return f;
+}
+function fillTripCard() {
+  const x = seeStop(V), wrap = $('card-map');
+  wrap.hidden = !cardMap();
+  // Numbered as the photos under it, so a place on the map and its photo are found from each other
+  const nth = x ? shown(V, x.place).map((p) => p.name) : [];
+  if (!wrap.hidden) {
+    $('card-map-open').onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
+    updateStage({ V, M: MAP, sel: x ? { kind: 'stop', index: x.index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: x ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [], focus: null });
+  }
+  $('see').hidden = !x;
+  const row = x && seeRow(x);
+  if (row !== $('see').firstChild) $('see').replaceChildren(...[row].filter(Boolean));
+}
+
 const autoBuilt = new Set();
 function renderTrip(L) {
   // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
@@ -208,7 +234,7 @@ function renderTrip(L) {
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
-  frame(`trip|${L}`, () => [...cardFrame(), h('main', { id: 'panes', class: 'panes', hidden: true }, h('nav', { id: 'list', class: 'list', 'aria-label': 'Route' }), h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' }), stageEl(), builderMapEl())]);
+  frame(`trip|${L}`, () => (L === 'card' ? tripCardFrame() : [...cardFrame(), h('main', { id: 'panes', class: 'panes', hidden: true }, h('nav', { id: 'list', class: 'list', 'aria-label': 'Route' }), h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' }), stageEl(), builderMapEl())]));
   art(`trip|${V.trip.id}|${V.trip.name}|${L}`, () => scene(V.trip.name, tripKind(), { sky: 'golden', ...artSize(L) }));
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
@@ -227,12 +253,14 @@ function renderTrip(L) {
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
-  $('strip').replaceChildren(strip(), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
+  $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  // One place has no route to show: the card keeps its room for the place itself
+  $('strip').replaceChildren(...[L === 'card' && V.stops.filter((x) => x.nights > 0).length < 2 ? null : strip()].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
   $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
-  $('panes').hidden = L === 'card';
+  if (L === 'card') { fillTripCard(); return; }
+  $('panes').hidden = false;
   if (L !== 'card' && builderOn()) {
     $('list').replaceChildren(...builderList());
     updateBuilderMap();
@@ -861,6 +889,8 @@ function stopDetail(x) {
   const eyebrow = nights || V.stops.length < 2 ? `Stop ${nights ? number : x.index + 1} of ${places}${first ? ' · start' : last ? ' · end' : ''}` : first ? 'Arrival' : last ? 'Day you leave' : 'Passing through';
   // The photographer's line under the picture: filled when this stop's photo is here
   const heroCredit = h('div', { class: 'sh-credit' });
+  loadTourLinks(x);
+  const todo = picksSection(x);
   return [
     h('div', { class: 'dhead stop-hero' },
       h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) heroCredit.replaceChildren(creditEl(ph.credit)); } })), h('div', { class: 'hero-shade' }),
@@ -876,9 +906,11 @@ function stopDetail(x) {
     nights ? h('div', { class: 'moons', 'aria-hidden': 'true' }, Array.from({ length: Math.min(nights, 21) }, (_, i) => h('i', { style: `animation-delay:${i * 40}ms` }))) : null,
     where ? h('p', { class: 'small where', text: where }) : null,
     lostNight(x),
+    // What to see first: where to stay follows from it, and the days from both
+    ...todo.see,
     hotelBlock(x),
     esimBlock(x),
-    ...(loadTourLinks(x), picksSection(x)),
+    ...todo.then,
   ];
 }
 
@@ -900,6 +932,7 @@ function lostNight(x) {
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
+initSee({ view: () => V, render: () => render(), today });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
@@ -1653,7 +1686,7 @@ async function refresh(quiet) {
 }
 
 function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); builderSync(V); }
+  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
