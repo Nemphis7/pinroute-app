@@ -140,6 +140,9 @@ export function readBrief(words, today) {
     const nm = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' };
     const ways = [...new Set(by.map((x) => nm[x]))];
     say.push(ways.length ? `By ${ways.join(' or ')}` : noFly ? 'No flights' : 'By train');
+    // the trip's way there: one clear car, or trains and buses only
+    if (ways.length === 1 && ways[0] === 'car') f.there = 'car';
+    else if (ways.length && ways.every((w) => w === 'train' || w === 'bus')) f.there = 'train';
   }
   if (!f.ground && by.length && !flyWord) { const nm2 = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' }; say.push(`By ${[...new Set(by.map((x) => nm2[x]))].join(' or ')}`); }
   const ways = [/\bferr(?:y|ies)\b/.test(t) ? 'Ferries' : null, /\bisland[- ]hopping\b/.test(t) ? 'Island hopping' : null, /\b(?:road ?trip|camper ?van|motorhome|self-drive)\b/.test(t) ? 'Road trip' : null].filter(Boolean);

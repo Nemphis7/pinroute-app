@@ -630,7 +630,7 @@ function startBuilder() {
     onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
 }
 
-const tasteText = () => { const t = V.trip; return `${t.style === 'base' ? ' I want to stay in one place, so one base with day trips instead of moving on.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; build the route around the places for that.` : ''}`; };
+const tasteText = () => { const t = V.trip; return `${t.around === 'car' ? ' We get around by car (own or rental).' : t.around === 'public' ? ' We get around by public transport.' : ''}${t.style === 'base' ? ' I want to stay in one place, so one base with day trips instead of moving on.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; build the route around the places for that.` : ''}`; };
 function askPlan(note = '') {
   if (typeof note !== 'string') note = '';   // a handler passed straight to onclick would hand over the click event
   const t = V.trip.ticket, first = V.stops[0].place, last = V.stops.at(-1).place;
@@ -852,7 +852,9 @@ function detailView() {
 }
 
 function stopDetail(x) {
-  const where = [x.region, x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
+  // The nearest airport only matters to a trip that flies: a car or train trip doesn't need it on every stop
+  const flies = V.trip.there === 'fly' || V.legs.some((l) => l.mode === 'flight');
+  const where = [x.region, flies && x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
   // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
   const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, number = V.stops.filter((s) => s.nights > 0 && s.index <= x.index).length;
@@ -897,7 +899,7 @@ function lostNight(x) {
 
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
-initTaste({ view: () => V, save, render: () => render(), askEat });
+initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per

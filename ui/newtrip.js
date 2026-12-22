@@ -201,7 +201,9 @@ export async function startFromWords(text) {
     const r = await go('plan_new_trip', briefArgs(b, text));
     // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
     if (r && b.fields.ground && b.dated && b.fields.country) {
-      const t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined });
+      let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined });
+      // "by car" sets how they get there (and the legs follow); "by train" too
+      if (t && b.fields.there) t = (await go('update_trip', { trip_id: t.structuredContent.trip.id, getting_there: b.fields.there })) || t;
       if (t) {
         N.wish = null;
         tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.`);
