@@ -139,6 +139,7 @@ export function readBrief(words, today) {
     f.ground = true;
     const nm = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' };
     const ways = [...new Set(by.map((x) => nm[x]))];
+    if (ways.length === 1 && ways[0] === 'car') f.drive = true;   // by car alone: the trip is made as one they drive
     say.push(ways.length ? `By ${ways.join(' or ')}` : noFly ? 'No flights' : 'By train');
   }
   if (!f.ground && by.length && !flyWord) { const nm2 = { car: 'car', train: 'train', rail: 'train', bus: 'bus', coach: 'bus', bike: 'bike', bicycle: 'bike' }; say.push(`By ${[...new Set(by.map((x) => nm2[x]))].join(' or ')}`); }

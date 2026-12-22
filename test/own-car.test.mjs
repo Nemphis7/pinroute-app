@@ -185,3 +185,15 @@ test('stops sharing an airport: a ferry marked booked holds only its own leg, th
   const m = await call('mark_leg', { trip_id: id, leg_key: ferry.key, booked: true });
   assert.ok(hop(m.structuredContent.legs, 'Krabi Town', 'Ao Nang').selfDrive);
 });
+
+test('"by own car" can be said when the trip is made: create_trip and start_trip_without_flights take self_drive', async () => {
+  const tools = (await client.listTools()).tools;
+  for (const n of ['create_trip', 'start_trip_without_flights', 'update_trip']) assert.ok(tools.find((t) => t.name === n).inputSchema.properties.self_drive, n);
+  const t = await call('create_trip', { name: 'Silvester in Paris', start: '2027-12-30', adults: 2, self_drive: true, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] });
+  assert.ok(t.structuredContent.trip.selfDrive);
+  assert.ok(t.structuredContent.legs.every((l) => l.mode === 'road' && l.selfDrive), 'drives from the first call');
+  assert.doesNotMatch(t.content[0].text, /how they get there/, 'not asked how they travel');
+  await call('save_new_trip_draft', { reset: true, country: 'France', free_from: '2027-07-01', free_until: '2027-07-08', min_nights: 7, max_nights: 7 });
+  const g = await call('start_trip_without_flights', { self_drive: true });
+  assert.ok(g.structuredContent.trip.selfDrive);
+});
