@@ -122,3 +122,23 @@ test('the pace is kept on the trip: in its summary, its view, and the busy-stret
   assert.doesNotMatch(cleared.content[0].text, /pace\./);
   await call('delete_trip', { trip_id: id });
 });
+
+test('days in one city: a full day is pointed out once, and the pace the traveller names decides how many ideas are in', async () => {
+  const id = (await call('create_trip', { name: 'City days', start: START, adults: 2, stops: [{ place: 'Vienna', nights: 3, lat: 48.2082, lon: 16.3738 }] })).structuredContent.trip.id;
+  const day = addDays(START, 1), names = ['Hofburg', 'Belvedere', 'Prater', 'Karlskirche'];
+  const save = async () => (await call('save_local_picks', { place: 'Vienna', picks: names.map((name) => ({ name, kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a' })) })).content[0].text;
+  await save();
+  const plan = async () => (await call('plan_local_picks', { place: 'Vienna', choices: names.map((name, i) => ({ name, date: day, slot: ['morning', 'afternoon', 'evening', 'evening'][i] })) })).content[0].text;
+  await plan();
+  assert.match(await save(), new RegExp(`${day} has 4 things to do\\. If the traveller wants calmer days \\("not too much"\\), update_trip \\(trip_id "${id}"\\) with pace "relaxed"`));
+  await call('update_trip', { trip_id: id, pace: 'packed' });
+  assert.doesNotMatch(await save(), /things to do\.|calmer|takes it slow/);
+  await call('update_trip', { trip_id: id, pace: 'relaxed' });
+  const calm = await save();
+  assert.match(calm, new RegExp(`${day}: morning Hofburg; afternoon Belvedere\\.`));
+  assert.match(calm, /The traveller takes it slow, so one or two things a day are suggested; Prater, Karlskirche are on the cards, not in the days\./);
+  // kept ones are never taken out: the day is full by their own choice, which is worth one word
+  await call('plan_local_picks', { place: 'Vienna', choices: names.map((name) => ({ name, status: 'keep' })) });
+  assert.match(await save(), new RegExp(`${day} has 4 things to do, more than the traveller's relaxed pace: offer to move or drop one\\.`));
+  await call('delete_trip', { trip_id: id });
+});

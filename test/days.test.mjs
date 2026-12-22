@@ -2,7 +2,7 @@
 // day staying there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planDays, SLOTS } from '../ui/days.js';
+import { planDays, stopPlan, thingsOn, SLOTS } from '../ui/days.js';
 
 const stop = { arrive: '2027-06-19', depart: '2027-06-22', nights: 3 };
 const pick = (name, kind, extra = {}) => ({ name, kind, why: 'x', source_url: 'https://example.com', status: 'keep', ...extra });
@@ -168,4 +168,34 @@ test('a booked ticket with a place is an anchor too, and picks without a place a
   const w = where(planDays({ arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, picks, { fixed }));
   assert.equal(dayOf(w, 'Pavilhão'), '2027-06-21');
   assert.ok(w['Fado night'] && w.Bakery);
+});
+
+test('at a relaxed pace suggestions stop at two things a day, one on the days of arriving and leaving; what they kept is all in', () => {
+  const ideas = Array.from({ length: 12 }, (_, i) => pick(`Sight ${i}`, i % 2 ? 'view' : 'activity', { suggested: true }));
+  const counts = (days) => days.map(thingsOn);
+  assert.ok(Math.max(...counts(planDays(stop, ideas))) > 2, 'without a pace every idea is in');
+  assert.deepEqual(counts(planDays(stop, ideas, { relaxed: true })), [1, 2, 2, 1]);
+  // a trip without dates has whole first and last days
+  assert.deepEqual(counts(planDays(stop, ideas, { relaxed: true, wholeFirst: true, wholeLast: true })), [2, 2, 2, 2]);
+  // kept ones come first and are never left out, however many; dinner does not count
+  const kept = Array.from({ length: 9 }, (_, i) => pick(`Kept ${i}`, 'activity', { date: '2027-06-20' }));
+  const days = planDays(stop, [...ideas, ...kept, pick('Calvino', 'food', { date: '2027-06-21' })], { relaxed: true });
+  assert.deepEqual(counts(days), [1, 9, 2, 1]);
+  assert.ok(SLOTS.every((s) => days[1].slots[s].every((p) => !p.suggested)));
+  assert.ok(where(days).Calvino);
+});
+
+test('at a relaxed pace an idea with a day is left out once that day is full, and a day trip fills a day of its own', () => {
+  const on = (name, slot) => pick(name, 'activity', { date: '2027-06-20', slot, suggested: true });
+  const w = where(planDays(stop, [on('One', 'morning'), on('Two', 'afternoon'), on('Three', 'evening'), pick('Day trip to Erice', 'activity', { suggested: true }), pick('Four', 'activity', { suggested: true })], { relaxed: true }));
+  assert.deepEqual([w.One, w.Two, w.Three], ['2027-06-20 morning', '2027-06-20 afternoon', undefined]);
+  assert.equal(w['Day trip to Erice'], '2027-06-21 morning');
+  assert.match(w.Four, /^2027-06-(19|22)/, 'not next to the day trip');
+});
+
+test('the stop says which ideas the relaxed pace left out of the days', () => {
+  const x = { index: 0, place: 'Trapani', ...stop }, picks = { Trapani: Array.from({ length: 8 }, (_, i) => ({ ...pick(`Sight ${i}`, 'activity'), status: undefined })) };
+  const at = (pace) => stopPlan({ trip: { pace }, stops: [x], picks }, x);
+  for (const pace of [null, 'packed']) assert.deepEqual([at(pace).open.length, at(pace).left.length], [8, 0]);
+  assert.deepEqual([at('relaxed').open.length, at('relaxed').left.map((p) => p.name)], [6, ['Sight 6', 'Sight 7']]);
 });

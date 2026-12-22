@@ -19,7 +19,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
-import { stopPlan, SLOTS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { stopPlan, thingsOn, CALM, SLOTS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -328,7 +328,8 @@ export function thereNote(t) {
 // How the traveller pictures the trip, said once when it starts: the parts the trip has no answer for yet. Only the
 // assistant has the chat, so the note names what is unsaved and leaves out whatever the traveller already said there;
 // what they did say is saved, and the rest is asked in one short message. A trip by car is not asked how it travels;
-// a short trip is one place, so it is asked neither stay-or-roam nor the pace, and with flights not how it gets around.
+// a short trip is one place, so it is asked neither stay-or-roam nor the pace, and with flights not how it gets around;
+// how full its days should be is saved when they say it ("not too much"), without a question.
 // Food comes last in planning, and hotels are asked about place by place once they come up (hotel_link).
 export function pictureNote(t) {
   const short = isShortTrip(t);
@@ -337,12 +338,12 @@ export function pictureNote(t) {
   if (!there) open.push(['how they get there (fly, own or rental car, or train or bus)', 'update_trip getting_there']);
   if (!t.around && !t.selfDrive && (roams || moving)) open.push([`how they get around between places (own or rental car, or trains, buses and ferries${flies ? ', a flight between far places' : ''})`, 'update_trip getting_around: "car" makes the legs drives']);
   if (!t.style && !short && !moving) open.push(['whether they stay in one place with day trips or travel around', 'update_trip style']);
-  if (!t.pace && roams) open.push(['the pace (relaxed: fewer moves, two nights or more at most stops; or packed: one-night stops are fine)', 'update_trip pace']);
+  if (!t.pace && roams) open.push(['the pace (relaxed: fewer moves, two nights or more at most stops, one or two things a day; or packed: one-night stops and full days are fine)', 'update_trip pace']);
   if (!t.interests?.length) open.push(['what they want to do there (culture, nature, beaches, hiking, food, nightlife, relaxing ...)', 'update_trip interests']);
   if (!t.hotelPrefs?.price && !t.budget) open.push(['their budget level for places to stay (budget, mid-range or luxury)', 'set_hotel_prefs price, for the whole trip']);
   if (!t.wishes) open.push(['anything special about it, such as an occasion (New Year\'s Eve, a birthday) or a must-do', 'update_trip wishes, in their words']);
   if (!open.length) return '';
-  return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers. What they want to see comes next, before any hotel.`;
+  return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers.${t.pace || roams ? '' : ' If they say how full the days should be ("not too much", "as much as we can"), save that too (update_trip pace: "relaxed" is one or two things a day, "packed" is full days).'} What they want to see comes next, before any hotel.`;
 }
 
 // A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
@@ -2591,13 +2592,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // planner may still hold places to eat back while tours for the place are being looked up, so it is said loosely.
   // A trip without dates says its days as "Day N", never the stand-in date. Empty when the place is no such stay.
   const DAYS_SAID = 10;
+  // Days with more to do than one or two things: too many for a traveller who takes it slow, and worth a word where
+  // nothing is said about the pace yet. Someone who likes full days hears nothing.
+  function fullText(t, days, open) {
+    const full = days.filter((d) => thingsOn(d) > CALM);
+    if (!full.length || t.pace === 'packed') return '';
+    const said = full.slice(0, 3).map((d) => `${transport.dayText(t, d.date)} has ${thingsOn(d)} things to do`).join(', ');
+    if (t.pace === 'relaxed') return ` ${said}, more than the traveller's relaxed pace: offer to move or drop one.`;
+    return open.length ? ` ${said}. If the traveller wants calmer days ("not too much"), update_trip (trip_id "${t.id}") with pace "relaxed" keeps the suggestions to one or two a day; "packed" when they like full days.` : '';
+  }
   function dayPlanText(place) {
     const key = store.placeKey(place);
     for (const t of store.listTrips(owner)) {
       const x = schedule(t).find((r) => r.nights > 0 && store.placeKey(r.place) === key);
       if (!x) continue;
       const v = tripView(t), stop = v.stops[x.i];
-      const { picks, open, days } = stopPlan(v, stop);
+      const { picks, open, left, days } = stopPlan(v, stop);
       if (!days) return '';
       const label = (d) => `${transport.dayText(v.trip, d.date)}${d.tag ? ` (${d.tag.replace(' · ', ', ')})` : ''}`;
       const item = (p) => `${p.name}${p.fixed && p.time ? ` at ${p.time}` : ''}`;
@@ -2607,6 +2617,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ')}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
         + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')
         + (open.length ? ' Picks not kept or skipped yet are in as suggestions.' : '')
+        + (left.length ? ` The traveller takes it slow, so one or two things a day are suggested; ${left.map((p) => p.name).join(', ')} ${left.length === 1 ? 'is' : 'are'} on the cards, not in the days.` : '')
+        + fullText(t, days, open)
         + (later.length ? ` Places to eat (${later.map((p) => p.name).join(', ')}) join the days once the things to do are kept or skipped.` : '')
         + `\nYou may write this out for the traveller as a day-by-day plan; plan_local_picks keeps or skips picks, or moves one to another day and part of the day.`;
     }

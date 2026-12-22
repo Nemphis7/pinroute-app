@@ -42,6 +42,10 @@ test('what the trip already knows is not asked again', () => {
   const base = pictureNote(trip([9], { style: 'base', ticket: { to: 'LIS' } }));
   for (const re of [STYLE, PACE, GET, AROUND]) assert.doesNotMatch(base, re);
   assert.match(base, DO);
+  // how full the days are is not a question there, but it is saved when they say it
+  const FULL = /If they say how full the days should be \("not too much", "as much as we can"\), save that too \(update_trip pace/;
+  assert.match(base, FULL);
+  for (const t of [trip([9], { style: 'base', pace: 'relaxed' }), trip([3, 3, 4])]) assert.doesNotMatch(pictureNote(t), FULL);
   // a route that already has several stops travels around: the pace is asked, stay-or-roam is not
   const moving = pictureNote(trip([3, 3, 4], { home: 'FRA' }));
   assert.doesNotMatch(moving, STYLE);

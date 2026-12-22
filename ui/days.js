@@ -68,6 +68,10 @@ function closeness(p, near, suits) {
   if (near <= CLOSE_KM) return !eats && suits ? -NEAR_BONUS : 0;
   return Math.min(near, FAR_KM) * 0.75;
 }
+// How full a day is: the things to do in it, a whole day out as two. Places to eat and drink don't count
+export const CALM = 2;
+const isThing = (p) => p.kind !== 'food' && p.kind !== 'drink';
+export const thingsOn = (d) => SLOTS.reduce((a, s) => a + d.slots[s].filter(isThing).reduce((m, q) => m + (q.wholeDay ? 2 : 1), 0), 0);
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
 export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
 const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours', 'visit', 'museum', 'palace', 'castle', 'tower', 'island', 'islands', 'market', 'church', 'with', 'from', 'trip']);
@@ -80,7 +84,10 @@ const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${
 // arriveAt / leaveAt: when the way in lands and the way out leaves ("20:15"), with arriveBy / leaveBy 'flight' or
 // 'ground': the arrival day and the leaving day have as much of them as is left (a 20:15 landing has no afternoon).
 // wholeFirst / wholeLast: a trip without dates has no way in or out yet, so its first and last day are whole days.
-export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', wholeFirst = false, wholeLast = false } = {}) {
+// relaxed: the traveller takes it slow. What they kept is all in, as ever; suggestions are added after it and stop at two
+// things a day (one on the day of arriving or leaving, a day trip counts as two), and the ones over that are left out.
+// Places to eat don't count.
+export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', wholeFirst = false, wholeLast = false, relaxed = false } = {}) {
   if (!stop?.nights || !stop.arrive) return null;
   const n = stop.nights;
   const days = Array.from({ length: n + 1 }, (_, i) => {
@@ -108,42 +115,50 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     d.slots[slot].push({ ...a, kind: 'ticket', fixed: true, pinned: true, slot, ...(same.length ? { covers: same.map((p) => p.name) } : {}) });
     if (same.length) d.open = d.open.filter((s) => s === slot || (s === 'evening'));
   }
-  const rest = [];
-  for (const p of kept.filter((q) => !covered.has(q.name))) {
-    const d = p.date && days.find((x) => x.date === p.date);
-    if (!d) { rest.push(p); continue; }
-    const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
-    const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
-    if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
-    d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}) });
-  }
-  // A day trip takes the morning and the afternoon of one free day, never the day of arrival or leaving when another is free
-  const placedTrips = new Set();
-  for (const p of rest.filter(isDayTrip)) {
-    const free = days.filter((d) => d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length);
-    const d = free.find((x) => x.i > 0 && x.i < n) || free[0];
-    if (!d) continue;
-    d.slots.morning.push({ ...p, pinned: false, slot: 'morning', wholeDay: true });
-    d.open = d.open.filter((s) => s !== 'afternoon');
-    placedTrips.add(p);
-  }
-  for (const p of rest) {
-    if (placedTrips.has(p)) continue;
-    const said = timeSaid(`${p.why || ''} ${p.name || ''}`);
-    const kindSuits = SUITS[p.kind] || SUITS.other;
-    const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
-    let best = null;
-    const near = nearness(p, days);
-    for (const d of days) for (const s of SLOTS) {
-      if (!d.open.includes(s)) continue;
-      const rank = suits.indexOf(s);
-      const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
-      const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
-      if (!best || score < best.score) best = { d, s, score };
+  const most = days.map((d) => (!relaxed ? Infinity : (d.i === 0 && !wholeFirst) || (d.i === n && !wholeLast) ? 1 : CALM));
+  const fits = (d, p) => !p.suggested || !isThing(p) || thingsOn(d) + (isDayTrip(p) ? 2 : 1) <= most[d.i];
+  const todo = kept.filter((q) => !covered.has(q.name));
+  const place = (list) => {
+    const rest = [];
+    for (const p of list) {
+      const d = p.date && days.find((x) => x.date === p.date);
+      if (!d) { rest.push(p); continue; }
+      if (!fits(d, p)) continue;
+      const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
+      const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
+      if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
+      d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}) });
     }
-    if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick
-    best.d.slots[best.s].push({ ...p, pinned: false, slot: best.s });
-  }
+    // A day trip takes the morning and the afternoon of one free day, never the day of arrival or leaving when another is free
+    const placedTrips = new Set();
+    for (const p of rest.filter(isDayTrip)) {
+      const free = days.filter((d) => d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length && fits(d, p));
+      const d = free.find((x) => x.i > 0 && x.i < n) || free[0];
+      if (!d) continue;
+      d.slots.morning.push({ ...p, pinned: false, slot: 'morning', wholeDay: true });
+      d.open = d.open.filter((s) => s !== 'afternoon');
+      placedTrips.add(p);
+    }
+    for (const p of rest) {
+      if (placedTrips.has(p)) continue;
+      const said = timeSaid(`${p.why || ''} ${p.name || ''}`);
+      const kindSuits = SUITS[p.kind] || SUITS.other;
+      const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
+      let best = null;
+      const near = nearness(p, days);
+      for (const d of days) for (const s of SLOTS) {
+        if (!d.open.includes(s) || !fits(d, p)) continue;
+        const rank = suits.indexOf(s);
+        const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
+        const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
+        if (!best || score < best.score) best = { d, s, score };
+      }
+      if (!best && relaxed && p.suggested) continue;
+      if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick
+      best.d.slots[best.s].push({ ...p, pinned: false, slot: best.s });
+    }
+  };
+  for (const group of relaxed ? [todo.filter((p) => !p.suggested), todo.filter((p) => p.suggested)] : [todo]) place(group);
   return days;
 }
 
@@ -164,10 +179,12 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const inLeg = legs.find((l) => l.after === x.index - 1), outLeg = legs.find((l) => l.after === x.index);
   const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
   const und = !!V.trip?.undated;
-  const things = (p) => p.kind !== 'food' && p.kind !== 'drink';
-  const eatReady = !!picks.length && (kept.some(things) || (!toursOpen && !picks.some((p) => !p.status && things(p))));
-  const open = picks.filter((p) => !p.status && p.kind !== 'stay' && (things(p) || eatReady));
-  const days = kept.length || fixed.length || open.length ? planDays(x, picks.map((p) => (open.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1,
+  const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
+  const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
+  const days = kept.length || fixed.length || undecided.length ? planDays(x, picks.map((p) => (undecided.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1, relaxed: V.trip?.pace === 'relaxed',
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
-  return { picks, kept, outings, fixed, open, eatReady, days };
+  // At a relaxed pace some suggestions stay out of the days (left); the cards still offer them
+  const inDays = new Set((days || []).flatMap((d) => SLOTS.flatMap((s) => d.slots[s].filter((p) => p.suggested).map((p) => p.name))));
+  const open = undecided.filter((p) => inDays.has(p.name)), left = undecided.filter((p) => !inDays.has(p.name));
+  return { picks, kept, outings, fixed, open, left, eatReady, days };
 }

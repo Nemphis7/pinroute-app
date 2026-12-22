@@ -1,5 +1,5 @@
-// The day plan at a stop, on a phone and beside the map: names that can be read, and the first day's sign for how they
-// come. Skipped where Playwright is missing.
+// The day plan at a stop, on a phone and beside the map: names that can be read, the first day's sign for how they come,
+// and days as full as the traveller likes them. Skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -64,4 +64,28 @@ test('the first day shows how they come: a car for a trip by car, a plane when t
     assert.equal(await f.locator('.plan .daytag svg path').first().getAttribute('d'), drawn(icon), way);
     await p.close();
   }
+});
+
+test('"Take it slow" on a city trip empties the days to one or two ideas each, and says where the rest is', { skip }, async () => {
+  const id = await trip('car');
+  const names = ['Louvre', 'Notre-Dame', 'Place des Vosges', 'Grand Palais'];
+  await call('save_local_picks', { place: 'Paris', picks: names.map((name) => ({ name, kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a' })) });
+  await call('plan_local_picks', { place: 'Paris', choices: names.map((name, i) => ({ name, date: addDays(START, 22), slot: ['morning', 'afternoon', 'evening', 'evening'][i] })) });
+  const [p, f] = await days(id, false);
+  const full = f.locator('.pday', { hasText: 'Louvre' }).locator('.plan-item');
+  assert.equal(await full.count(), 4);
+  assert.equal(await f.locator('.plan .calm').count(), 0);
+  const card = f.locator('section.taste');
+  const change = card.getByRole('button', { name: 'Change' });
+  if (await change.count()) await change.click();
+  await card.getByRole('group', { name: 'How full your days are' }).getByRole('button', { name: 'Take it slow' }).click();
+  await f.locator('.plan .calm').waitFor();
+  assert.equal(await f.locator('.plan .calm').textContent(), 'One or two things a day, as you take it slow; 2 more are on the cards. Keep or skip each one there, or tap one here.');
+  assert.equal(await full.count(), 2);
+  assert.equal(await f.locator('.plan .pname', { hasText: LONG }).count(), 1, 'the one they kept stays');
+  assert.equal(await f.locator('#keep-all').textContent(), 'Keep all 2 suggestions');
+  await card.getByRole('button', { name: 'Culture' }).click();
+  await card.getByRole('button', { name: 'Done' }).click();
+  assert.match(await f.locator('section.taste.done').textContent(), /By car · Take it slow · Culture/);
+  await p.close();
 });
