@@ -167,7 +167,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
-    const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road';
+    const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';
     const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
       l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,

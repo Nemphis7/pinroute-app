@@ -134,5 +134,20 @@ export function overlandMode(a, b, dist) {
   const rail = railArea(a);
   return rail && rail === railArea(b) ? 'train' : 'road';
 }
+// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can; so can a
+// train leg (a car goes where the train goes) unless one end has no road in (Aguas Calientes); a hop Got a Plan would fly
+// can when it runs over land, on one rail network (joined by land or the Channel Tunnel) or with neither end on a big
+// island other than the one they are on, and is no longer than DRIVE_KM, about two long days on the road. Beyond that a
+// traveller with a car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
+export const DRIVE_KM = 1500;
+export function drivable(a, b, dist, mode) {
+  if (mode === 'road') return true;
+  if (railOnly(a) || railOnly(b)) return false;
+  if (mode === 'train') return true;
+  if (mode !== 'flight' || dist == null || dist > DRIVE_KM) return false;
+  const ground = overlandMode(a, b, dist);
+  if (ground === 'train') return true;
+  return ground === 'road' && (sameIsland(a, b) || (!onBigIsland(a) && !onBigIsland(b)));
+}
 // About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
 export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);
