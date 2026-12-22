@@ -268,8 +268,10 @@ const head = (title, lead) => h('header', { class: 'nt-head' }, h('h2', { text: 
 const field = (label, control, id) => h('label', { class: 'field', for: id || null }, h('span', { text: label }), control);
 const box = (...kids) => h('section', { class: 'box' }, ...kids);
 // done: what this step has set, shown with a check beside the way on, once it is enough to go on
+// The step's footer: Back, what is set, and Next. On a last step it holds Back alone, which the step bar above already
+// offers, so it ends the page instead of staying over it (it would cover the step's own button at laptop height)
 function stepNav(back, next, done) {
-  return h('nav', { class: 'stepnav' },
+  return h('nav', { class: `stepnav${next || done ? '' : ' end'}` },
     back ? h('button', { class: 'ghost', onclick: back[1] }, icon(ArrowLeft), back[0]) : null,
     done ? h('p', { class: 'stepnav-done' }, icon(Check), h('span', { text: done })) : h('span', { class: 'stepnav-done' }),
     next ? h('button', { class: 'primary', disabled: !!next[2], onclick: next[1] }, next[0], icon(ArrowRight)) : null);
