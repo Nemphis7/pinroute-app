@@ -25,7 +25,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-const LONG = 'New Year fireworks at the Arc de Triomphe', NIGHT = addDays(START, 21);
+const LONG = 'New Year fireworks and light show at the Arc de Triomphe on the Champs-Élysées', NIGHT = addDays(START, 21);
 async function trip(getting_there) {
   const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
   const v = await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, home_airport: 'CGN', stops: [...(getting_there === 'car' ? [home] : []), { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, ...(getting_there === 'car' ? [home] : [])], getting_there });
@@ -50,8 +50,9 @@ test('a long name in the day plan is read in full, on a phone and in the column 
   const id = await trip('car');
   for (const phone of [true, false]) {
     const [p, f] = await days(id, phone);
-    const cut = await f.locator('.plan .pname', { hasText: LONG }).evaluate((e) => e.scrollHeight - e.clientHeight);
+    const cut = await f.locator('.plan .pname', { hasText: LONG }).evaluate((e) => Math.max(e.scrollHeight - e.clientHeight, e.scrollWidth - e.clientWidth));
     assert.ok(cut <= 1, `${phone ? 'phone' : 'computer'}: ${cut} px of the name are cut`);
+    assert.equal(await f.locator('.plan .slot').first().evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length), 1, 'the part of the day goes above its plan');
     await p.close();
   }
 });
