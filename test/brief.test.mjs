@@ -139,6 +139,9 @@ test('review fixes: qualified no-flights, getting around, other new years, late 
   for (const w of ['Italy in May, no flights over 300 euros', 'Japan in April, no flights with stopovers', 'Italy in May, not flying Ryanair', "Italy in May, i don't want to fly with a layover"]) assert.notEqual(read(w).fields.ground, true, w);
   for (const w of ['Japan in April by train', 'Italy in May, get around by train', 'Portugal in June by car from Porto, we land in Lisbon', 'Norway in July by car from Bergen, taking a plane to Oslo', 'Thailand in March by bus', 'Portugal in September by car']) assert.notEqual(read(w).fields.ground, true, w);
   assert.equal(read('Portugal in September by car').understood.includes('By car'), true, 'shown as a way');
+  // By train or bus alone is the trip's way there; a car, or either one, is not
+  assert.equal(read('Austria in May by train from Munich, 7 days').fields.there, 'train');
+  for (const w of ['a few days over new year by train or car from Cologne to Austria', 'Portugal in September, 10 days, by car from Porto', 'Italy in May, no flights, 1 week']) assert.equal(read(w).fields.there, undefined, w);
   // By car alone makes the trip one they drive; by train or car leaves it open
   assert.equal(read('Portugal in September, 10 days, by car from Porto').fields.drive, true);
   assert.notEqual(read('a few days over new year by train or car from Cologne to Austria').fields.drive, true);

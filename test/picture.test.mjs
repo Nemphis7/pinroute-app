@@ -1,5 +1,6 @@
 // How the traveller pictures the trip: when a trip starts, its answer names what is still unsaid (how they get there
-// and around, stay or roam, the pace, what they want to do), so the assistant asks only that, once. Once hotels come up,
+// and around, stay or roam, the pace, what they want to do, the price level for places to stay, an occasion), so the
+// assistant asks only that, once. Once hotels come up,
 // a stop with nothing saved about what the traveller wants from a place to stay is asked about first, place by place.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,15 +14,15 @@ after(async () => { await client.close(); srv.server.close(); });
 const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
 
 // A stored trip, as the start tools save it
-const trip = (nights, extra = {}) => ({ stops: nights.map((n, i) => ({ place: `P${i}`, nights: n })), ...extra });
-const GET = /how they get there and around \(own or rental car, trains and buses\)/, AROUND = /how they get around \(own or rental car, trains and buses, a flight between far places\)/;
-const STYLE = /stay in one place with day trips or travel around/, PACE = /the pace \(relaxed/, DO = /what they want to do there/;
+const trip = (nights, extra = {}) => ({ start: '2027-05-01', stops: nights.map((n, i) => ({ place: `P${i}`, nights: n })), ...extra });
+const GET = /how they get there \(fly, own or rental car, or train or bus\)/, AROUND = /how they get around between places \(own or rental car, or trains, buses and ferries/;
+const STYLE = /stay in one place with day trips or travel around/, PACE = /the pace \(relaxed/, DO = /what they want to do there/, LEVEL = /their budget level for places to stay/, SPECIAL = /anything special about it, such as an occasion/;
 
-test('a long trip without flights, with nothing said: all four are named, with the fields to save them in', () => {
+test('a long trip without flights, with nothing said: everything is named, with the fields to save it in', () => {
   const note = pictureNote(trip([7]));
-  for (const re of [GET, STYLE, PACE, DO]) assert.match(note, re);
+  for (const re of [GET, AROUND, STYLE, PACE, DO, LEVEL, SPECIAL]) assert.match(note, re);
   assert.match(note, /^ How the traveller pictures this trip, not saved yet: /);
-  assert.match(note, /Save what they already said, in the chat or their wishes, with update_trip \(self_drive true for a car, which makes the legs drives; style; pace; interests\)/);
+  assert.match(note, /Save what they already said, in the chat or their wishes \(update_trip getting_there; update_trip getting_around: "car" makes the legs drives; update_trip style; update_trip pace; update_trip interests; set_hotel_prefs price, for the whole trip; update_trip wishes, in their words\)/);
   assert.match(note, /Ask about the rest in one short message with this answer, never again what they said/);
 });
 
@@ -29,8 +30,14 @@ test('what the trip already knows is not asked again', () => {
   // by car: never asked how they travel
   const car = pictureNote(trip([7], { selfDrive: true }));
   assert.doesNotMatch(car, /how they get/);
-  assert.doesNotMatch(car, /self_drive/);
+  assert.doesNotMatch(car, /getting_there|getting_around/);
   assert.match(car, STYLE);
+  // there said, around not: only the second is asked, with the flight between far places for who flies
+  const flyThere = pictureNote(trip([3, 4], { there: 'fly' }));
+  assert.doesNotMatch(flyThere, GET);
+  assert.match(flyThere, /or trains, buses and ferries, a flight between far places\)/);
+  assert.doesNotMatch(pictureNote(trip([3, 4], { there: 'train' })), /a flight between far places/);
+  assert.doesNotMatch(pictureNote(trip([3, 4], { there: 'fly', around: 'car' })), AROUND);
   // one place with day trips: neither stay-or-roam nor the pace, and with flights not how they get around
   const base = pictureNote(trip([9], { style: 'base', ticket: { to: 'LIS' } }));
   for (const re of [STYLE, PACE, GET, AROUND]) assert.doesNotMatch(base, re);
@@ -42,17 +49,21 @@ test('what the trip already knows is not asked again', () => {
   assert.match(moving, PACE);
   // interests from the draft or the chat
   assert.doesNotMatch(pictureNote(trip([7], { interests: ['Beaches'] })), DO);
+  // a price level for the hotels or a budget for the trip, and their own words
+  assert.doesNotMatch(pictureNote(trip([7], { hotelPrefs: { price: 'mid', wants: [] } })), LEVEL);
+  assert.doesNotMatch(pictureNote(trip([7], { budget: 2000 })), LEVEL);
+  assert.doesNotMatch(pictureNote(trip([7], { wishes: 'our honeymoon' })), SPECIAL);
   // everything said: nothing at all
-  assert.equal(pictureNote(trip([7], { selfDrive: true, style: 'around', pace: 'relaxed', interests: ['Food'] })), '');
+  assert.equal(pictureNote(trip([7], { selfDrive: true, style: 'around', pace: 'relaxed', interests: ['Food'], hotelPrefs: { price: 'mid', wants: [] }, wishes: 'food markets' })), '');
 });
 
-test('a short trip is one place: only what they like doing, and how they get there when no flight takes them', () => {
+test('a short trip is one place: no pace, stay-or-roam or getting around, and how they get there when no flight takes them', () => {
   const flown = pictureNote(trip([3], { ticket: { to: 'FCO' } }));
   for (const re of [STYLE, PACE, GET, AROUND]) assert.doesNotMatch(flown, re);
   assert.match(flown, DO);
   const fromHome = pictureNote(trip([0, 2, 0]));
   assert.match(fromHome, GET, 'a weekend from home: car or train');
-  for (const re of [STYLE, PACE]) assert.doesNotMatch(fromHome, re);
+  for (const re of [STYLE, PACE, AROUND]) assert.doesNotMatch(fromHome, re);
 });
 
 test('a trip started without flights says what is still unsaid, and leaves out the interests the draft gave', async () => {

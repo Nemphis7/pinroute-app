@@ -100,8 +100,9 @@ export async function withPartnerLinks(sites, ctx = {}) {
 export function groundLeg(trip, key) {
   const l = legs(trip).find((x) => x.key === key);
   if (!l) return null;
-  const rows = schedule(trip);
-  return { ...l, country: countryOf(rows[l.after]) || countryOf(rows[l.after + 1]), toCountry: countryOf(rows[l.after + 1]) };
+  // The leg from home, and the one back there, has the home airport's town at its other end, not a stop
+  const rows = schedule(trip), at = (i) => countryOf(rows[i]) || ((i < 0 || i >= rows.length) && trip.home ? airport(trip.home)?.country || null : null);
+  return { ...l, country: at(l.after) || at(l.after + 1), toCountry: at(l.after + 1) };
 }
 
 // "Greece to Turkey" for a leg across a border, else the country; null when no stop has one

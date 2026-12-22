@@ -630,7 +630,7 @@ function startBuilder() {
     onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
 }
 
-const tasteText = () => { const t = V.trip; return `${t.style === 'base' ? ' I want to stay in one place, so one base with day trips instead of moving on.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; build the route around the places for that.` : ''}`; };
+const tasteText = () => { const t = V.trip; return `${t.around === 'car' ? ' We get around by car (own or rental).' : t.around === 'public' ? ' We get around by public transport.' : ''}${t.style === 'base' ? ' I want to stay in one place, so one base with day trips instead of moving on.' : t.style === 'around' ? ' I want to travel around.' : ''}${t.interests?.length ? ` What I want to do: ${t.interests.join(', ')}; build the route around the places for that.` : ''}`; };
 function askPlan(note = '') {
   if (typeof note !== 'string') note = '';   // a handler passed straight to onclick would hand over the click event
   const t = V.trip.ticket, first = V.stops[0].place, last = V.stops.at(-1).place;
@@ -852,7 +852,9 @@ function detailView() {
 }
 
 function stopDetail(x) {
-  const where = [x.region, x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
+  // The nearest airport only matters to a trip that flies: a car or train trip doesn't need it on every stop
+  const flies = V.trip.there === 'fly' || V.legs.some((l) => l.mode === 'flight');
+  const where = [x.region, flies && x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
   // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
   const places = V.stops.filter((s) => s.nights > 0).length || V.stops.length, number = V.stops.filter((s) => s.nights > 0 && s.index <= x.index).length;
@@ -897,7 +899,7 @@ function lostNight(x) {
 
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
-initTaste({ view: () => V, save, render: () => render(), askEat });
+initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
@@ -1109,24 +1111,29 @@ const WANT_CHIPS = [['clean', 'Very clean', SprayCan], ['location', 'Great locat
 const NO_FILTER = new Set(['location', 'quiet']);
 const MEAL_WORDS = { room: 'Room only', breakfast: 'Breakfast included', half: 'Half board', full: 'Full board', all: 'All-inclusive' };
 let prefsTimer = 0, prefsSeq = 0;
+let prefsOpen = null;                    // the newest tap while its save is not answered: a look at the server that set off before it doesn't undo it
 const asPrefs = (x) => ({ price: x?.price || null, wants: [...(x?.wants || [])] });
 // The choices that apply to a stay: its place's own, else the trip's
 const hotelPrefs = (st) => asPrefs(st?.ownPrefs ? st.prefs : V.hotels?.prefs);
 // place: the choices are for that place only; sameAsTrip: that place follows the trip's choices again
-function setHotelPrefs(next, { place = null, sameAsTrip = false } = {}) {
+function showPrefs({ next, place, sameAsTrip }) {
   if (place) {
     V.stays = (V.stays || []).map((x) => (x.place === place ? { ...x, ownPrefs: !sameAsTrip, prefs: sameAsTrip ? V.hotels?.prefs || null : next } : x));
   } else V.hotels = { ...V.hotels, prefs: next.price || next.wants.length ? next : null };
+}
+function setHotelPrefs(next, { place = null, sameAsTrip = false } = {}) {
+  const trip_id = V.trip.id, seq = ++prefsSeq;
+  prefsOpen = { trip_id, next, place, sameAsTrip };
+  showPrefs(prefsOpen);
   render();
   clearTimeout(prefsTimer);
-  const trip_id = V.trip.id, seq = ++prefsSeq;
   const args = sameAsTrip ? { trip_id, place, same_as_trip: true } : { trip_id, price: next.price, wants: next.wants, ...(place && { place }) };
   prefsTimer = setTimeout(async () => {
     try {
       const r = await call('set_hotel_prefs', args);
-      if (seq === prefsSeq) take(r);              // a newer tap since keeps what it shows; its own save follows
+      if (seq === prefsSeq) { prefsOpen = null; take(r); }              // a newer tap since keeps what it shows; its own save follows
       showError('');
-    } catch (e) { showError(e.message || String(e)); }
+    } catch (e) { if (seq === prefsSeq) prefsOpen = null; showError(e.message || String(e)); }
     render();
   }, 450);
 }
@@ -1359,10 +1366,19 @@ function ticket(c) {
 }
 
 // ---- ferries, buses and trains: where to book the leg (12Go, Omio, Rome2Rio), the ways Claude worked out, the one picked
+// Driving from a leg: the whole trip by car, or only its part of the trip (the way there and back, or getting around) when
+// the traveller said the other part goes another way
+const partOnly = (l) => (l.way === 'there' ? V.trip.around === 'public' : V.trip.there === 'train');
+const driveMyself = (l) => (partOnly(l)
+  ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? 'the traveller drives there and back themselves: those legs are now drives, with nothing to book.' : 'the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.')
+  : save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.'));
+const notDriving = (l) => (l.way === 'there' && V.trip.around !== 'car'
+  ? save('update_trip', { trip_id: V.trip.id, getting_there: 'none' }, 'the traveller is not driving there and back after all, so those legs are trains, buses or flights to book again.')
+  : save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.'));
 // Driving yourself (own or rental car): the drive and its time, nothing to book
 function selfDriveBlock(l) {
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
-    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.') }, 'Not driving myself'))];
+    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => notDriving(l) }, 'Not driving myself'))];
 }
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
@@ -1390,7 +1406,7 @@ function transferBlock(l) {
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
     // Any leg a car can make, a train leg too: the server marks it drivable
     c || waiting[key] || !l.drivable ? null : h('div', { class: 'acts' },
-      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => driveMyself(l) }, icon(Car), 'I\'ll drive myself')),
     // Mark booked stays while the assistant looks: a traveller who has already booked this leg can say so at any time
     c ? null : h('div', { class: 'acts' },
       waiting[key] ? null : h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),
@@ -1637,7 +1653,7 @@ async function refresh(quiet) {
 }
 
 function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; builderSync(V); }
+  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;

@@ -164,5 +164,14 @@ export function drivable(a, b, dist, mode, byLand = null) {
   const rail = railArea(a);
   return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
+// The way there and back for a traveller who said they go by car or by train and bus: how the hop is made on the ground, or
+// null when it can't be, or only by a long ferry (Mallorca), and stays a flight unless the traveller moves it to the ground
+export function groundThere(a, b, dist, by, byLand = null) {
+  const mode = hopMode(a, b, dist);
+  if (mode !== 'flight') return mode;
+  const over = overlandMode(a, b, dist);
+  if (over === 'ferry') return null;
+  return (by === 'train' && over === 'train') || drivable(a, b, dist, mode, byLand) ? over : null;
+}
 // About how long a drive of `dist` km (as the crow flies) takes, in minutes: roads wind and slow down
 export const driveMinutes = (dist) => (dist == null ? null : Math.round((dist * 1.3 / 70) * 60 / 5) * 5);
