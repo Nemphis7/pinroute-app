@@ -52,6 +52,7 @@ export function legs(trip) {
   if (home && rows[0]?.iata && rows[0].iata !== home.code) {
     out.push(withAccess({ key: `out|${home.code}|${rows[0].iata}|${trip.start}`, kind: 'out', mode: 'flight', after: -1, from: home.code, to: rows[0].iata, fromName: home.city, toName: rows[0].place, date: trip.start }, null, rows[0]));
   }
+  const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
   for (let i = 0; i < rows.length - 1; i++) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
@@ -64,8 +65,11 @@ export function legs(trip) {
     // Driving themselves (own or rental car): every hop the car can make is a drive, a train or flight leg too (drivable in
     // hop.mjs), except one they fly, a flight chosen for it, or a booking marked for it while it wasn't a drive. On any
     // date of the hop: a flight chosen before the dates moved stays a flight to move, not a drive
-    const ofHop = (m) => Object.entries(m || {}).filter(([k]) => legRoute(k) === route).map(([, v]) => v);
-    const held = (base === 'flight' && ofHop(trip.choices).some((c) => !c.ride)) || ofHop(trip.marks).some((m) => m.booked && !m.drive);
+    // (an entry on a key no longer on the route, between the same two places: stops can share an airport code)
+    const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    const ofLeg = (m) => Object.entries(m || {}).filter(([k]) => k === key || (!now.has(k) && legRoute(k) === route
+      && (!trip.choices?.[k]?.names || (fold(trip.choices[k].names[0]) === fold(a.place) && fold(trip.choices[k].names[1]) === fold(b.place))))).map(([, v]) => v);
+    const held = (base === 'flight' && ofLeg(trip.choices).some((c) => !c.ride)) || ofLeg(trip.marks).some((m) => m.booked && !m.drive);
     const drive = !!trip.selfDrive && pin !== 'fly' && !held && drivable(a, b, dist, base, byLand);
     const mode = drive ? 'road' : base;
     const tight = !!home && mode !== 'flight' && i === rows.length - 2 && !b.nights && b.iata !== home.code && (dist == null || dist >= TIGHT_KM);

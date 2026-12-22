@@ -816,6 +816,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = { ...t, ...(name && { name }), ...(start && { start }), ...(adults && { adults }), ...(home_airport && { home: home_airport.toUpperCase() }) };
     if (children) { if (children.length) next.children = children; else delete next.children; }
     if (self_drive !== undefined) { if (self_drive) next.selfDrive = true; else delete next.selfDrive; }
+    // Not driving after all: a drive marked booked was no ticket, so the mark goes rather than show on a train or flight
+    if (self_drive === false && t.marks && Object.values(t.marks).some((m) => m.drive)) next.marks = Object.fromEntries(Object.entries(t.marks).filter(([, m]) => !m.drive));
     if (style === 'none') delete next.style; else if (style) next.style = style;
     if (pace === 'none') delete next.pace; else if (pace) next.pace = pace;
     for (const [key, list] of [['interests', interests], ['diet', diet]]) {
