@@ -331,7 +331,7 @@ test('I know where: a country, its best months with fares, then the flights of o
   await frame().locator('.banner button.primary').click();
   await frame().locator('.results').waitFor();
   assert.equal(await frame().locator('.cfilter').count(), 0, 'one country, no country filter');
-  assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
+  assert.equal(await frame().locator('.fsearch .fs-row').nth(1).locator('.fs-text').textContent(), 'Japan', 'To, under From');
   assert.ok(await frame().locator('.results .fare-card').count() >= 1, `fares for ${month}`);
   // best time and flights are one step: the months stay above the flights, the chosen one marked, and another is one tap
   assert.deepEqual(await frame().locator('.steps .step').allTextContents(), ['1Country', '2Best time and flights']);
@@ -362,7 +362,7 @@ test('I know where: a country, its best months with fares, then the flights of o
   await frame().locator('.months.chosen').waitFor();
   assert.doesNotMatch(await frame().locator('.nt-map').textContent(), /Tap a country to compare/, 'one country chosen: the map does not offer to compare');
   assert.equal((await draft()).draft.compare.length, 1, 'still only Japan to compare');
-  assert.equal(await frame().locator('.fsearch .fs-text').first().textContent(), 'Japan');
+  assert.equal(await frame().locator('.fsearch .fs-row').nth(1).locator('.fs-text').textContent(), 'Japan', 'To, under From');
 });
 
 test('colours: a host that sends its whole set of neutrals is worn; one that sends none or a few gets the planner\'s own paper', { skip }, async () => {

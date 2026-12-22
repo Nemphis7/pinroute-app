@@ -43,6 +43,7 @@ async function open({ phone = false } = {}) {
   return [p, f];
 }
 const fromRow = (f) => f.locator('.fsearch .fs-row').first();
+const until = async (check, ms = 5000) => { const end = Date.now() + ms; while (!(await check()) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); return check(); };
 // The whole button on screen and tappable at its top and bottom edges: not under the fold, the tabs or anything else
 const inView = (f) => f.locator('button.fs-go').evaluate((b) => {
   const r = b.getBoundingClientRect(), x = r.left + r.width / 2, at = (y) => { const el = document.elementFromPoint(x, y); return !!el && b.contains(el); };
@@ -63,21 +64,47 @@ test('with an airport set, From is one line and Find flights is in view at 760 p
   await near.click();                                            // a nearby airport added: the field stays open for more
   await f.locator('.fs-from .token', { hasText: code }).waitFor();
   assert.equal(await f.locator('#f-air').isVisible(), true);
-  assert.ok((await call('save_new_trip_draft', {})).draft.homes.includes(code), 'saved to the draft');
+  assert.ok(await until(async () => (await call('save_new_trip_draft', {})).draft.homes.includes(code)), 'saved to the draft');
 
   await fromRow(f).getByRole('button', { name: 'Done' }).click();
   await f.locator('#f-air').waitFor({ state: 'detached' });
   assert.match(await fromRow(f).locator('.fs-val').textContent(), new RegExp(`^FRA Frankfurt am Main, ${code} `));
+
+  // Half a name typed and not picked: Done still folds, and drops it
+  await fromRow(f).getByRole('button', { name: 'Change' }).click();
+  await f.locator('#f-air').fill('Mu');
+  await fromRow(f).getByRole('button', { name: 'Done' }).click();
+  await f.locator('#f-air').waitFor({ state: 'detached' });
+
+  // From the keyboard, Change goes on to the field, and Done keeps the focus on the row's button
+  await fromRow(f).getByRole('button', { name: 'Change' }).focus();
+  await p.keyboard.press('Enter');
+  await f.locator('#f-air:focus').waitFor();
+  await fromRow(f).getByRole('button', { name: 'Done' }).focus();
+  await p.keyboard.press('Enter');
+  await f.locator('#f-air').waitFor({ state: 'detached' });
+  assert.equal(await f.locator('#fs-from-edit').evaluate((b) => b === document.activeElement && b.textContent), 'Change');
+
+  // Find flights folds an open field too
+  await fromRow(f).getByRole('button', { name: 'Change' }).click();
+  await f.locator('#f-air').waitFor();
+  await f.locator('button.fs-go').click();
+  await f.locator('#f-air').waitFor({ state: 'detached' });
   await p.close();
 });
 
-test('with no airport yet the field is open and asks for one, with nothing to fold', { skip }, async () => {
+test('with no airport yet the field is open and asks for one; the first one added keeps it open for the next', { skip }, async () => {
   await call('save_new_trip_draft', { reset: true, compare: ['Thailand', 'Vietnam'], ...dates });
   const [p, f] = await open();
   await f.locator('#f-air').waitFor();
   assert.equal(await f.locator('.fsearch.needs-from').count(), 1);
   assert.equal(await fromRow(f).locator('.fs-edit').count(), 0, 'no Done without an airport');
   assert.equal(await f.locator('button.fs-go').isDisabled(), true);
+  await f.locator('#f-air').fill('Frankfurt');
+  await f.getByRole('option', { name: /FRA/ }).click();
+  await f.locator('.fs-from .token', { hasText: 'FRA' }).waitFor();
+  assert.equal(await f.locator('#f-air').isVisible(), true, 'still open, with Done');
+  assert.equal(await fromRow(f).getByRole('button', { name: 'Done' }).count(), 1);
   await p.close();
 });
 

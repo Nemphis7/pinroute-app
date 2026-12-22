@@ -126,12 +126,17 @@ export function oldFareNote(v, now = Date.now()) {
     if (l.mode !== 'flight' || !c || l.booked || c.own || c.part === 'return' || c.price == null || l.date < today) continue;
     const at = Date.parse(c.found || c.at || ''), n = Number.isFinite(at) ? Math.floor((now - at) / 864e5) : -1;
     if (n < OLD_FARE_DAYS) continue;
-    if (c.part !== 'out') list.push(`the flight ${l.fromName} → ${l.toName} on ${l.date} (${c.summary}, ${cash(c.price, c.currency)} for everyone${c.source ? ` on ${c.source}` : ''}), saved ${n} days ago: search that flight again and save today's price with choose_flight`);
-    else if (t && (t.arrive || t.depart) === v.trip.start && t.return === v.trip.end) {
-      list.push(`the return flights ${t.from} → ${t.to} on ${t.depart} and home from ${t.back_from || t.to} on ${t.return} (${cash(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}), found ${n} days ago: search the same dates again, save today's fare with save_flight_deals and put the trip on it with set_trip_fare`);
+    if (c.part !== 'out') {
+      list.push({ what: `the flight ${l.fromName} → ${l.toName} on ${l.date} (${c.summary}, ${cash(c.price, c.currency)} for everyone${c.source ? ` on ${c.source}` : ''}), saved ${n} days ago`,
+        name: `the flight ${l.fromName} → ${l.toName}`, how: `search that flight again and save today's price with choose_flight (leg_key "${l.key}")` });
+    } else if (t && (t.arrive || t.depart) === v.trip.start && t.return === v.trip.end) {
+      list.push({ what: `the return flights ${t.from} → ${t.to} on ${t.depart} and home from ${t.back_from || t.to} on ${t.return} (${cash(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}), found ${n} days ago`,
+        name: 'the return flights', how: 'search the same dates again, save today\'s fare with save_flight_deals and put the trip on it with set_trip_fare' });
     }
   }
-  return list.length ? ` Price saved a while ago and not booked: ${list.join('; ')}. Fares change, so before the traveller books, offer once to check it again.` : '';
+  if (!list.length) return '';
+  const how = list.length === 1 ? list[0].how : list.map((x) => `for ${x.name}, ${x.how}`).join('; ');
+  return ` ${list.length === 1 ? 'Price' : 'Prices'} saved a while ago and not booked: ${list.map((x) => x.what).join('; ')}. Fares change: before the traveller books, offer once in the conversation to check ${list.length === 1 ? 'it' : 'them'} again; if they want that, ${how}.`;
 }
 
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
@@ -147,6 +152,8 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
   const out = v.legs.find((l) => l.kind === 'out'), home = v.legs.find((l) => l.kind === 'home');
   const fare = !v.trip.undated && open(out) && open(home) ? savedFare(out, home, deals, today) : null;
   if (fare) {
+    // Its age in calendar days to today (the deal's own day, UTC), as "Still open" works with days; oldFareNote counts
+    // whole days from the moment, like the planner's ticket, for a fare that is the trip's
     const site = siteById(fare.source)?.name || fare.source, age = fare.at ? diffDays(fare.at.slice(0, 10), today) : 0;
     const price = `${cash(dealPP(fare), fare.currency)} a person${site ? ` on ${site}` : ''}, deal id ${fare.id}${age >= OLD_FARE_DAYS ? `, found ${age} days ago, so check it again before relying on it` : ''}`;
     list.push(`flights ${out.fromName} → ${out.toName} on ${out.date} and home from ${home.fromName} on ${home.date} (${fare.exact

@@ -331,22 +331,24 @@ function moreHomes() {
 }
 function fromField(p, { inline = false } = {}) {
   const { used, near } = moreHomes();
+  // On the Flights step's search card the field stays open after an airport is added, for the next one
+  const add = (a) => { if (p === 'f') N.fromOpen = true; addHome(a); };
   const list = h('ul', { class: 'ac', id: `${p}-ac`, role: 'listbox', hidden: true });
   const input = h('input', { id: `${p}-air`, type: 'search', placeholder: N.homes.length ? 'Add another airport' : inline ? 'Where do you fly from?' : 'City or airport code', autocomplete: 'off',
     'aria-controls': `${p}-ac`, value: N.air.q, disabled: N.homes.length >= 6,
-    oninput: (e) => findAir(e.target.value, list), onkeydown: (e) => { if (e.key === 'Enter' && N.air.list[0]) { e.preventDefault(); addHome(N.air.list[0]); } if (e.key === 'Escape') list.hidden = true; } });
+    oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (e.key === 'Enter' && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') list.hidden = true; } });
   return h('div', { class: `field${inline ? ' inline' : ''}` },
     inline ? null : h('span', { text: 'Flying from' }),
     N.homes.length ? h('div', { class: 'tokens' }, N.homes.map((a, i) => h('span', { class: 'token' }, h('b', { text: a.code }), ` ${a.city}`, i === 0 && N.homes.length > 1 ? h('span', { class: 'small', text: ' · main' }) : null,
       h('button', { class: 'icon ghost', 'aria-label': `Remove ${a.city} (${a.code})`, onclick: () => save({ homes: N.d.homes.filter((c) => c !== a.code) }) }, icon(X))))) : null,
     h('div', { class: 'airrow' }, h('div', { class: 'acwrap' }, icon(Search), input, list),
-      h('button', { class: inline ? 'icon' : null, disabled: N.homes.length >= 6, onclick: pickOnMap, 'aria-label': 'Pick on a map', title: 'Pick on a map' }, icon(MapPin), inline ? null : 'Pick on a map')),
+      h('button', { class: inline ? 'icon' : null, disabled: N.homes.length >= 6, onclick: () => { if (p === 'f') N.fromOpen = true; pickOnMap(); }, 'aria-label': 'Pick on a map', title: 'Pick on a map' }, icon(MapPin), inline ? null : 'Pick on a map')),
     // Airports flown from before are one tap away, never filled in by themselves
     used.length ? h('div', { class: 'chips used' }, h('span', { class: 'small', text: N.homes.length ? 'Also flown from' : 'Flown from before' }),
-      used.map((a) => h('button', { class: 'chip', onclick: () => addHome(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`))) : null,
+      used.map((a) => h('button', { class: 'chip', onclick: () => add(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`))) : null,
     // Airports near the main one, often cheaper on a long flight: Find flights tries them too, and a tap adds one
     near.length ? h('div', { class: 'chips used near' }, h('span', { class: 'small', text: 'Nearby, tap to search from here too' }),
-      near.map((a) => h('button', { class: 'chip', title: `${a.city}, ${a.km} km from ${N.homes[0].city}: add as a departure airport`, onclick: () => addHome(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`, h('span', { class: 'num', text: ` ${a.km} km` })))) : null,
+      near.map((a) => h('button', { class: 'chip', title: `${a.city}, ${a.km} km from ${N.homes[0].city}: add as a departure airport`, onclick: () => add(a) }, icon(Plus), h('b', { text: a.code }), ` ${a.city}`, h('span', { class: 'num', text: ` ${a.km} km` })))) : null,
     N.homes.length || inline ? null : h('p', { class: 'small', text: 'Add an airport to see flight times and to search fares.' }));
 }
 function pickOnMap() {
@@ -358,7 +360,7 @@ function pickOnMap() {
   });
 }
 let airTimer = null;
-function findAir(q, list) {
+function findAir(q, list, add = addHome) {
   N.air.q = q;
   clearTimeout(airTimer);
   if (q.trim().length < 2) { list.hidden = true; return; }
@@ -366,7 +368,7 @@ function findAir(q, list) {
     try {
       const r = await call('find_airports', { query: q.trim(), limit: 6 });
       N.air.list = (r.structuredContent?.airports || []).filter((a) => !N.d.homes.includes(a.code));
-      list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => addHome(a) },
+      list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => add(a) },
         h('b', { class: 'code', text: a.code }), h('span', { text: `${a.city} · ${a.name}, ${a.country}` })))) : [h('li', { class: 'small', text: 'No airport matches.' })]));
       list.hidden = false;
     } catch (e) { showError(e.message || String(e)); }
@@ -508,8 +510,9 @@ function siteProgress() {
 function searchCard(rows, scanning) {
   const d = N.d, busy = scanning || !!waiting.sites, noFrom = !N.homes.length;
   const n = pickedSites(d).length;
+  // edit: [label, onclick, aria-label, id]; an id lets the redraw give focus back to it
   const row = (label, body, edit, cls = '') => h('div', { class: `fs-row ${cls}` }, h('span', { class: 'fs-label', text: label }), h('div', { class: 'fs-val' }, body),
-    edit ? h('button', { class: 'ghost fs-edit', onclick: edit[1] }, edit[0]) : null);
+    edit ? h('button', { class: 'ghost fs-edit', onclick: edit[1], 'aria-label': edit[2] || null, id: edit[3] || null }, edit[0]) : null);
   const to = rows.map(({ d: c }) => (d.focus?.[c.id] ? `${c.name} (${d.focus[c.id].area})` : c.name));
   // On a weekend search, once fares are in, the search is one line (the fares are what the traveller came for); Edit opens the whole card again
   if (d.maxNights <= SHORT_TRIP_NIGHTS && !noFrom && !busy && !N.searchOpen && !N.dates.out && !N.dates.back && rows.length && rows.every((r) => r.list.length)) {
@@ -520,21 +523,23 @@ function searchCard(rows, scanning) {
   return h('section', { class: `fsearch${noFrom ? ' needs-from' : ''}`, 'aria-label': 'Flight search' },
     h('div', { class: 'fs-list' },
       fromRow(row),
-      row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where')]),
-      row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when')])),
+      row('To', h('span', { class: 'fs-text', text: to.length ? to.join(', ') : 'No countries yet' }), ['Change', () => goStep(d.way === 'where' ? 'country' : 'where'), 'Change where to']),
+      row('When', h('span', { class: 'fs-text', text: `${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }), ['Change', () => goStep(d.way === 'where' ? 'season' : 'when'), 'Change when'])),
     h('button', { class: 'primary fs-go', disabled: busy || noFrom || !rows.length, title: findTitle(), onclick: () => findAll(rows.map((x) => x.d.id)) },
       icon(noFrom ? MapPin : Plane), noFrom ? 'Add where you fly from to search fares' : busy ? 'Searching…' : viaAssistant() ? 'Ask your assistant for fares' : `Find flights on ${n > 1 ? `${n} sites` : siteById(pickedSites(d)[0])?.name || 'one site'}`));
 }
 
 // From, once an airport is set, is one line like To and When, so Find flights stays in view at laptop height and on a
-// phone; Change opens the whole field (airports to add, the nearby ones, the map) in place, and Done folds it again.
-// With no airport yet, the field is open and asks for one.
+// phone; Change opens the whole field (airports to add, the nearby ones, the map) in place. With no airport yet the
+// field is open and asks for one. Once an airport is added in it, it stays open for the next; Done (dropping text half
+// typed) and Find flights fold it. Its button keeps one id in both states, so the redraw keeps focus on it; Change from
+// the keyboard goes on to the field (not on touch, where that would raise the keyboard).
 function fromRow(row) {
-  if (!N.homes.length || N.fromOpen || N.air.q) return row('From', fromField('f', { inline: true }), N.homes.length ? ['Done', () => { N.fromOpen = false; render(); }] : null, 'fs-from');
+  if (!N.homes.length || N.fromOpen || N.air.q) return row('From', fromField('f', { inline: true }), N.homes.length ? ['Done', () => { N.fromOpen = false; N.air = { q: '', list: [] }; render(); }, 'Done with departure airports', 'fs-from-edit'] : null, 'fs-from');
   const { near } = moreHomes();
   return row('From', h('span', { class: 'fs-text' }, N.homes.map((a) => `${a.code} ${a.city}`).join(', '),
     near.length ? h('span', { class: 'fs-more', text: ` · ${plural(near.length, 'airport')} nearby` }) : null),
-  ['Change', () => { N.fromOpen = true; render(); }]);
+  ['Change', (e) => { N.fromOpen = true; render(); if (e.detail === 0) document.getElementById('f-air')?.focus(); }, 'Change departure airports', 'fs-from-edit']);
 }
 
 // Refine opens the site chips, Stops, Sort and the site comparison; it grows from its button on the first draw only
