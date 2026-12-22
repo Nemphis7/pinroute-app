@@ -123,22 +123,25 @@ test('the pace is kept on the trip: in its summary, its view, and the busy-stret
   await call('delete_trip', { trip_id: id });
 });
 
-test('days in one city: a full day is pointed out once, and the pace the traveller names decides how many ideas are in', async () => {
+test('days in one city: a full day is pointed out while no pace is set, and the pace the traveller names decides how many ideas are in', async () => {
   const id = (await call('create_trip', { name: 'City days', start: START, adults: 2, stops: [{ place: 'Vienna', nights: 3, lat: 48.2082, lon: 16.3738 }] })).structuredContent.trip.id;
   const day = addDays(START, 1), names = ['Hofburg', 'Belvedere', 'Prater', 'Karlskirche'];
   const save = async () => (await call('save_local_picks', { place: 'Vienna', picks: names.map((name) => ({ name, kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a' })) })).content[0].text;
   await save();
   const plan = async () => (await call('plan_local_picks', { place: 'Vienna', choices: names.map((name, i) => ({ name, date: day, slot: ['morning', 'afternoon', 'evening', 'evening'][i] })) })).content[0].text;
   await plan();
-  assert.match(await save(), new RegExp(`${day} has 4 things to do\\. If the traveller wants calmer days \\("not too much"\\), update_trip \\(trip_id "${id}"\\) with pace "relaxed"`));
+  assert.match(await save(), new RegExp(`${day} is full \\(4 things to do\\)\\. If the traveller wants calmer days \\("not too much"\\), update_trip \\(trip_id "${id}"\\) with pace "relaxed"`));
   await call('update_trip', { trip_id: id, pace: 'packed' });
-  assert.doesNotMatch(await save(), /things to do\.|calmer|takes it slow/);
+  assert.doesNotMatch(await save(), /is full|calmer|takes it slow/);
   await call('update_trip', { trip_id: id, pace: 'relaxed' });
   const calm = await save();
   assert.match(calm, new RegExp(`${day}: morning Hofburg; afternoon Belvedere\\.`));
-  assert.match(calm, /The traveller takes it slow, so one or two things a day are suggested; Prater, Karlskirche are on the cards, not in the days\./);
+  assert.match(calm, /The traveller takes it slow, so one or two things a day are suggested; Prater, Karlskirche are on the cards, not in the days, until kept/);
+  // an idea put on a day that has enough says so, and how to have it there all the same
+  assert.match(await plan(), /4 still to decide\. Not in the days: Prater, Karlskirche\. The traveller takes it slow, and that day already has enough\. If they asked for it there, keep it as well/);
+  assert.doesNotMatch((await call('plan_local_picks', { place: 'Vienna', choices: [{ name: 'Hofburg', date: day, slot: 'morning' }] })).content[0].text, /Not in the days/);
   // kept ones are never taken out: the day is full by their own choice, which is worth one word
   await call('plan_local_picks', { place: 'Vienna', choices: names.map((name) => ({ name, status: 'keep' })) });
-  assert.match(await save(), new RegExp(`${day} has 4 things to do, more than the traveller's relaxed pace: offer to move or drop one\\.`));
+  assert.match(await save(), new RegExp(`${day} is full \\(4 things to do\\), more than the traveller's relaxed pace: offer to move or drop one\\.`));
   await call('delete_trip', { trip_id: id });
 });

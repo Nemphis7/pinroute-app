@@ -70,7 +70,7 @@ function closeness(p, near, suits) {
 }
 // How full a day is: the things to do in it, a whole day out as two. Places to eat and drink don't count
 export const CALM = 2;
-const isThing = (p) => p.kind !== 'food' && p.kind !== 'drink';
+export const isThing = (p) => p.kind !== 'food' && p.kind !== 'drink';
 export const thingsOn = (d) => SLOTS.reduce((a, s) => a + d.slots[s].filter(isThing).reduce((m, q) => m + (q.wholeDay ? 2 : 1), 0), 0);
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
 export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
@@ -116,7 +116,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     if (same.length) d.open = d.open.filter((s) => s === slot || (s === 'evening'));
   }
   const most = days.map((d) => (!relaxed ? Infinity : (d.i === 0 && !wholeFirst) || (d.i === n && !wholeLast) ? 1 : CALM));
-  const fits = (d, p) => !p.suggested || !isThing(p) || thingsOn(d) + (isDayTrip(p) ? 2 : 1) <= most[d.i];
+  const fits = (d, p) => !p.suggested || !isThing(p) || thingsOn(d) + (isDayTrip(p) ? 2 : 1) <= most[d.i];   // a day trip needs a day to itself, wherever it lands
   const todo = kept.filter((q) => !covered.has(q.name));
   const place = (list) => {
     const rest = [];
@@ -183,8 +183,8 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
   const days = kept.length || fixed.length || undecided.length ? planDays(x, picks.map((p) => (undecided.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1, relaxed: V.trip?.pace === 'relaxed',
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
-  // At a relaxed pace some suggestions stay out of the days (left); the cards still offer them
+  // At a relaxed pace some suggestions stay out of the days (left); the cards still offer them. A stop without days leaves none out
   const inDays = new Set((days || []).flatMap((d) => SLOTS.flatMap((s) => d.slots[s].filter((p) => p.suggested).map((p) => p.name))));
-  const open = undecided.filter((p) => inDays.has(p.name)), left = undecided.filter((p) => !inDays.has(p.name));
+  const left = days ? undecided.filter((p) => !inDays.has(p.name)) : [], open = undecided.filter((p) => !left.includes(p));
   return { picks, kept, outings, fixed, open, left, eatReady, days };
 }

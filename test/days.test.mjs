@@ -198,4 +198,7 @@ test('the stop says which ideas the relaxed pace left out of the days', () => {
   const at = (pace) => stopPlan({ trip: { pace }, stops: [x], picks }, x);
   for (const pace of [null, 'packed']) assert.deepEqual([at(pace).open.length, at(pace).left.length], [8, 0]);
   assert.deepEqual([at('relaxed').open.length, at('relaxed').left.map((p) => p.name)], [6, ['Sight 6', 'Sight 7']]);
+  // a stop passed through has no days, so nothing is left out of them
+  const pass = { ...x, nights: 0 }, none = stopPlan({ trip: { pace: 'relaxed' }, stops: [pass], picks }, pass);
+  assert.deepEqual([none.days, none.open.length, none.left.length], [null, 8, 0]);
 });
