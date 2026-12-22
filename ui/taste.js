@@ -46,7 +46,7 @@ const BY = { fly: 'Flying there', car: 'By car', train: 'By train or bus' };
 // A line that stands for the card once it is filled in
 const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.there !== 'car' ? 'Car to get around' : t.around === 'public' && t.there === 'car' ? 'Public transport there' : null,
   t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
-  t.style === 'around' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
+  t.style !== 'base' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
   price ? PRICES.find(([k]) => k === price)?.[1] : null].filter(Boolean).join(' · ');
 // One row of the card: what it asks, and its chips
 const row = (label, ...kids) => h('div', { class: 'taste-row', role: 'group', 'aria-label': label }, h('span', { class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids));
@@ -56,11 +56,13 @@ export function tasteCard() {
   const price = v.hotels?.prefs?.price || null;
   const stays = v.stops.filter((x) => x.nights > 0).length, nights = v.stops.reduce((n, x) => n + (x.nights || 0), 0);
   const short = nights <= 4 && stays <= 1;
-  const filled = !!(t.style || (t.interests || []).length || t.there || t.around || price);
+  // Said by the traveller or the chat; flying there may only be read from the trip's flights
+  const wants = !!(t.style || (t.interests || []).length);
+  const filled = !!(wants || t.around || price || (t.there && (t.there !== 'fly' || m.over.there)));
   if (m.skipped && !filled) return null;
   // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card that still misses
-  // how they get there, or (on a longer trip) stay or travel around, keeps asking.
-  const settled = !!t.there && (t.style || short || stays > 1);
+  // how they get there, what they want, or (on a longer trip) stay or travel around, keeps asking.
+  const settled = !!t.there && wants && (t.style || short || stays > 1);
   if (filled && !m.open && (settled || m.skipped)) {
     return h('section', { class: 'taste done', 'aria-label': 'Your trip' },
       h('span', { class: 'taste-ic' }, icon(Compass)),
@@ -76,11 +78,11 @@ export function tasteCard() {
     // A trip from a fare flies there: only how they get around is asked
     fromFare ? null : row('Getting there', THERE.map(([k, label]) => chip(`taste-there-${k}`, label, t.there === k, () => setTrip({ there: t.there === k ? null : k })))),
     stays > 1 || t.style === 'around' || t.around ? row('Getting around', AROUND.map(([k, label]) => chip(`taste-around-${k}`, label, t.around === k, () => setTrip({ around: t.around === k ? null : k })))) : null,
-    short && stays <= 1 && !t.style ? null : row('Where you will be',
+    (short || stays > 1) && !t.style ? null : row('Where you will be',
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
       chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
     // the pace only matters to a trip that moves on: relaxed is fewer moves, packed is one-night stops where they help
-    t.style === 'around' ? row('How fast you travel', PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
+    t.style === 'around' || (stays > 1 && t.style !== 'base') ? row('How fast you travel', PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
     row('What you want to do', all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
     // The price level of the places to stay, for the whole trip: the same choice as on each stay's hotel chips
     row('Places to stay', PRICES.map(([k, label]) => chip(`taste-price-${k}`, label, price === k, () => setPrice(price === k ? null : k)))),

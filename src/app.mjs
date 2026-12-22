@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces } from './geo.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, carAround } from './trips.mjs';
+import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, carAround, thereOf } from './trips.mjs';
 import { hopMode, driveMinutes } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -651,7 +651,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return {
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, choices, country: d ? d.name : null, countryId: trip.country || null,
-        selfDrive: !!trip.selfDrive, there: trip.there || (trip.ticket ? 'fly' : null), around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
+        selfDrive: !!trip.selfDrive, there: thereOf(trip), around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
         style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [] },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
       legs: legList,

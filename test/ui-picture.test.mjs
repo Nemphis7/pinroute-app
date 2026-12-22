@@ -89,3 +89,34 @@ test('a stay with nothing picked asks what the traveller wants from a place to s
   await client.callTool({ name: 'set_hotel_prefs', arguments: { trip_id: tripId, price: null, wants: [] } });
   await p.close();
 });
+
+test('Your trip: one tap on Car makes the way there drives, the stop drops its airport, and the card closes to one line', { skip }, async () => {
+  const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
+  const id = (await client.callTool({ name: 'create_trip', arguments: { name: 'New Year in Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], wishes: 'a calm area, small places' } })).structuredContent.trip.id;
+  const was = tripId; tripId = id;
+  try {
+    for (const phone of [false, true]) {
+      await client.callTool({ name: 'update_trip', arguments: { trip_id: id, getting_there: 'none', interests: [] } });
+      await client.callTool({ name: 'set_hotel_prefs', arguments: { trip_id: id, price: null, wants: [] } });
+      const [p, f] = await open({ phone });
+      const card = f.locator('section.taste');
+      await card.waitFor();
+      assert.match(await card.textContent(), /“a calm area, small places”/, 'their own words');
+      // a short trip to one place: not asked how they get around or whether they travel around
+      for (const name of ['Getting around', 'Where you will be', 'How fast you travel']) assert.equal(await card.getByRole('group', { name }).count(), 0, name);
+      const car = card.getByRole('group', { name: 'Getting there' }).getByRole('button', { name: 'Car' });
+      await car.click();
+      assert.equal(await car.getAttribute('aria-pressed'), 'true', 'a tap shows at once');
+      assert.ok(await until(p, async () => (await server()).legs.every((l) => l.selfDrive)), 'both legs are drives');
+      await card.getByRole('button', { name: 'Culture' }).click();
+      await card.getByRole('group', { name: 'Places to stay' }).getByRole('button', { name: 'Mid-range' }).click();
+      assert.ok(await until(p, async () => (await server()).hotels.prefs?.price === 'mid'), 'the price level is saved for the whole trip');
+      await card.getByRole('button', { name: 'Done' }).click();
+      assert.match(await f.locator('section.taste.done').textContent(), /By car · Culture · Mid-range/);
+      await f.locator('.row.stop', { hasText: 'Paris' }).first().click();
+      await f.locator('.detail').getByText('Where to stay').first().waitFor();
+      assert.doesNotMatch(await f.locator('.detail').textContent(), /nearest airport/);
+      await p.close();
+    }
+  } finally { tripId = was; }
+});
