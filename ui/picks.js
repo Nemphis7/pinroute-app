@@ -2,7 +2,7 @@
 // skip (a swipe, the two round buttons, or the arrow keys), and the ones kept arranged into the days of the stay:
 // morning, afternoon and evening, the arrival day from the afternoon, the leaving day a morning. A pick the traveller
 // moves to another day or part of the day stays there (plan_local_picks); the rest follow Got a Plan's arrangement.
-import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, PlaneLanding, Luggage, Trash2 } from 'lucide';
+import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, MapPin, Luggage, Trash2 } from 'lucide';
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
@@ -329,7 +329,7 @@ function daysBlock(x, days, kept, open = []) {
         : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
       h('div', { class: 'pday-body' },
         dayNo(d.date) && !d.tag ? null : h('div', { class: 'pday-head' }, dayNo(d.date) ? null : h('b', { text: `Day ${i + 1}` }),
-          d.tag ? h('span', { class: `daytag${i ? ' out' : ''}` }, icon(i ? Luggage : PlaneLanding), d.tag) : null),
+          d.tag ? h('span', { class: `daytag${i ? ' out' : ''}` }, icon(i ? Luggage : C.arriveIcon?.(x) || MapPin), d.tag) : null),
         SLOTS.filter((s) => d.open.includes(s) || d.slots[s].length).map((s) => h('div', { class: `slot s-${s}${d.slots[s].length ? '' : ' empty'}` },
           h('span', { class: 'slot-l' }, icon(SLOT_ICON[s]), SLOT[s]),
           d.slots[s].length ? h('div', { class: 'slot-items' }, d.slots[s].map((p) => planItem(x, p, days, d.date)))

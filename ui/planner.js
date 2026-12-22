@@ -6,7 +6,7 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
+import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
@@ -61,6 +61,8 @@ const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: Trai
 // Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
 const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
+// How they reach a stop, for its first day: a car for a trip by car, a plane only when they fly in
+const arriveIcon = (x) => { const l = V.legs.find((m) => m.after === x.index - 1); return !l ? null : l.mode === 'flight' ? PlaneLanding : legIcon(l); };
 const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
@@ -960,7 +962,7 @@ const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }) });
-initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
