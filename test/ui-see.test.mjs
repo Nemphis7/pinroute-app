@@ -172,27 +172,33 @@ test('a trip without dates shows what was found too, and a trip that is over doe
   } finally { tripId = was; }
 });
 
-test('arrivals play once: a tap on a photo or on Keep leaves the rest of the page still', { skip }, async () => {
-  await call('save_local_picks', { place: 'Lisbon', picks: [thing('Alfama', 38.7118, -9.1300), thing('Belém Tower', 38.6916, -9.2160, 'view')] });
-  // How faint the faintest of them gets, frame by frame, while something is done
+test('arrivals play once: a tap on a photo, on Keep or on a stop leaves the rest of the page still', { skip }, async () => {
+  await call('save_local_picks', { place: 'Lisbon', picks: ['Alfama', 'Belém Tower', 'LX Factory', 'Graça', 'Chiado', 'Estrela'].map((n, i) => thing(n, 38.70 + i / 300, -9.13 - i / 100)) });
+  // The most any of them fades from one frame to the next, and what starts from the beginning, while something is done
   const watch = (f, sel) => f.locator('#app').evaluate((e, q) => {
-    window.__seen = { low: 1, arrivals: [] };
-    document.addEventListener('animationstart', (ev) => { if (!/pulse|drift/.test(ev.animationName)) window.__seen.arrivals.push(ev.animationName); }, true);
-    const look = () => { for (const x of document.querySelectorAll(q)) window.__seen.low = Math.min(window.__seen.low, Number(getComputedStyle(x).opacity)); requestAnimationFrame(look); };
+    const w = window.__seen = { fell: 0, arrivals: [] }, last = [];
+    document.addEventListener('animationstart', (ev) => { if (!ev.elapsedTime && !/pulse|drift/.test(ev.animationName)) w.arrivals.push(ev.animationName); }, true);
+    const look = () => { document.querySelectorAll(q).forEach((x, i) => { const o = Number(getComputedStyle(x).opacity); w.fell = Math.max(w.fell, (last[i] ?? 0) - o); last[i] = o; }); requestAnimationFrame(look); };
     look();
   }, sel);
   const seen = (f) => f.locator('#app').evaluate(() => window.__seen);
-  const over = (f) => f.locator('#app').evaluate(() => new Promise((r) => { setTimeout(r, 1300); }));
-  for (const [phone, tiles] of [[true, false], [false, true]]) {
-    const [p, f] = await open({ phone, tiles });
-    assert.equal(await f.locator('#strip .seg').first().evaluate((e) => getComputedStyle(e).animationName), 'grow', 'the strip arrives when the card opens');
+  const kept = async (name) => (await picksOf('Lisbon')).some((x) => x.name === name && x.status === 'keep');
+  const animation = (l) => l.first().evaluate((e) => getComputedStyle(e).animationName);
+  // On the card: once while the strip still comes in, then with everything in place; past the save, which draws again
+  for (const [phone, tiles, soon, later] of [[true, false, 'Alfama', 'Belém Tower'], [false, true, 'LX Factory', 'Graça']]) {
+    const [p, f] = await open({ phone, tiles }), tile = (name) => f.locator('#see').getByRole('button', { name: `I want to see ${name}` });
+    assert.equal(await animation(f.locator('#strip .seg')), 'grow', 'the strip arrives when the card opens');
+    await watch(f, '#strip .seg');
+    await tile(soon).evaluate((e) => e.click());
+    assert.ok(await until(p, () => kept(soon)), 'saved');
     if (tiles) await f.locator('#card-map .stage.live .lm-place').first().waitFor();
-    await over(f);
+    await p.waitForTimeout(2200);
+    assert.ok((await seen(f)).fell < 0.01, 'one that is coming in goes on, it does not start again');
     await watch(f, tiles ? '#strip .seg, #card-map .lm-place i' : '#strip .seg, #card-map .pin-s');
-    await f.locator('#see').getByRole('button', { name: 'I want to see Alfama' }).click();
-    assert.ok(await until(p, async () => (await picksOf('Lisbon')).some((x) => x.status === 'keep')), 'saved');
-    await p.waitForTimeout(300);
-    assert.deepEqual(await seen(f), { low: 1, arrivals: [] }, 'nothing fades out and comes back');
+    await tile(later).click();
+    assert.ok(await until(p, () => kept(later)), 'saved');
+    await p.waitForTimeout(500);
+    assert.deepEqual(await seen(f), { fell: 0, arrivals: [] }, 'nothing fades out and comes back');
     await p.close();
   }
   for (const phone of [true, false]) {
@@ -201,14 +207,20 @@ test('arrivals play once: a tap on a photo or on Keep leaves the rest of the pag
     await f.locator('#panes').waitFor();
     await f.locator('#strip .seg').nth(1).click();
     await f.locator('#detail .pday').first().waitFor();
-    assert.equal(await f.locator('#detail .pday').first().evaluate((e) => getComputedStyle(e).animationName), 'rise', 'the days arrive with their stop');
-    await over(f);
-    await watch(f, '#strip .seg, #detail > *, #detail .content, #detail .pday, #detail .guide');
-    await f.locator('#detail').getByRole('button', { name: /^Keep/ }).first().click();
-    await p.waitForTimeout(700);
-    const { low, arrivals } = await seen(f);
-    assert.equal(low, 1, 'the page stays as it is while one thing on it is kept');
-    assert.ok(!arrivals.includes('grow') && !arrivals.includes('ring'), arrivals.join());
+    assert.equal(await animation(f.locator('#detail .pday')), 'rise', 'the days arrive with their stop');
+    await p.waitForTimeout(2200);
+    await watch(f, '#strip .seg, .stage .pin-s, #detail > *, #detail .content, #detail .pday, #detail .guide');
+    await f.locator('#detail .round.yes').click();
+    await p.waitForTimeout(900);
+    const { fell, arrivals } = await seen(f);
+    assert.equal(fell, 0, 'the page stays as it is while one thing on it is kept');
+    assert.ok(!arrivals.some((a) => /grow|ring|drop/.test(a)), arrivals.join());
+    // Another stop: its page comes in, the strip and the pins on the map are there already
+    await watch(f, '#strip .seg, .stage .pin-s');
+    await f.locator('#strip .seg').nth(0).click();
+    assert.ok(await until(p, async () => /Porto/.test(await f.locator('#detail').textContent())));
+    await p.waitForTimeout(500);
+    assert.equal((await seen(f)).fell, 0);
     await p.close();
   }
 });

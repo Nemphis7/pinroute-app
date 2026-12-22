@@ -238,7 +238,11 @@ function mark() {
   for (const g of svg.querySelectorAll('.pin')) g.classList.toggle('sel', sel?.kind === 'stop' && Number(g.dataset.stop) === sel.index);
   for (const p of svg.querySelectorAll('.route')) p.classList.toggle('sel', sel?.kind === 'leg' && p.dataset.leg === sel.key);
   const top = svg.querySelector('.pin.sel');
-  if (top && top !== top.parentNode.lastElementChild) top.parentNode.append(top);   // the selected pin above its neighbours; moved again it would drop in again
+  if (top && top !== top.parentNode.lastElementChild) {     // the selected pin above its neighbours; one already there doesn't drop in again for it
+    const pin = top.querySelector('.pin-s');
+    if (pin.getAnimations().every((a) => a.playState === 'finished')) pin.style.animation = 'none';
+    top.parentNode.append(top);
+  }
   const l = sel?.kind === 'leg' ? o.V.legs.find((x) => x.key === sel.key) : null;
   const d = l && legPath(l);
   const k = d ? `${l.key}|${d}|${rideOf(l)}` : '';

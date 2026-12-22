@@ -142,8 +142,8 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .seg:last-of-type { border-radius: var(--r-3) var(--r-2) var(--r-2) var(--r-3); }
 .seg { transition: background-color var(--fast) var(--ease), transform var(--fast) var(--spring), box-shadow var(--fast) var(--ease); transform-origin: left; }
 /* An arrival plays once: --since is the time since it began, so a redraw goes on from there (arrive in planner.js) */
-#strip.enter .seg { animation: grow 600ms calc(var(--d, 0ms) - var(--since, 0ms)) var(--ease) both; }
-.seg:nth-child(2) { --d: 40ms; } .seg:nth-child(3) { --d: 80ms; } .seg:nth-child(4) { --d: 120ms; } .seg:nth-child(5) { --d: 160ms; } .seg:nth-child(6) { --d: 200ms; } .seg:nth-child(n+7) { --d: 240ms; }
+#strip.enter .seg { animation: grow 600ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--ease) both; }
+.seg:nth-child(2) { --delay: 40ms; } .seg:nth-child(3) { --delay: 80ms; } .seg:nth-child(4) { --delay: 120ms; } .seg:nth-child(5) { --delay: 160ms; } .seg:nth-child(6) { --delay: 200ms; } .seg:nth-child(n+7) { --delay: 240ms; }
 @keyframes grow { from { transform: scaleX(0.6); opacity: 0; } }
 .seg:hover { background: var(--line-2); transform: translateY(-1px); }
 .seg[aria-pressed="true"] { background: var(--grad); color: var(--on-accent); font-weight: var(--medium); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -293,9 +293,8 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-layout="app"] .panes { flex: 1; min-height: 0; margin-top: var(--s-4); border-top: 1px solid var(--line); display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
 .list { overflow-y: auto; padding: var(--s-3) var(--s-2) var(--s-4) 0; border-right: 1px solid var(--line); }
 .detail { overflow-y: auto; padding: var(--s-4) var(--s-1) var(--s-6) var(--s-5); }
-.detail.enter .content, #app[data-narrow="true"] .detail.enter > * { animation: rise 420ms calc(var(--d, 0ms) - var(--since, 0ms)) var(--ease) both; }
-#app[data-narrow="true"] .detail.enter > :nth-child(2) { --d: 40ms; } #app[data-narrow="true"] .detail.enter > :nth-child(3) { --d: 80ms; }
-.detail.enter .aside-map { animation: fade 500ms calc(0ms - var(--since, 0ms)) var(--ease) both; }
+.detail.enter .content, #app[data-narrow="true"] .detail.enter > * { animation: rise 420ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--ease) both; }
+#app[data-narrow="true"] .detail.enter > :nth-child(2) { --delay: 40ms; } #app[data-narrow="true"] .detail.enter > :nth-child(3) { --delay: 80ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fade { from { opacity: 0; } }
 #app[data-narrow="false"] .detail { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 320px); gap: var(--s-5); align-items: start; }
@@ -784,7 +783,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stop-hero .stepper .val { color: #fff; font-weight: var(--semibold); }
 .moons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: calc(-1 * var(--s-2)); }
 .moons i { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--accent-2) 80%, #fff), var(--accent)); box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 40%, transparent); }
-.detail.enter .moons i { animation: pop 400ms calc(var(--d, 0ms) - var(--since, 0ms)) var(--spring) both; }
+.detail.enter .moons i { animation: pop 400ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--spring) both; }
 @keyframes pop { from { transform: scale(0); } }
 .where { margin-top: calc(-1 * var(--s-3)); }
 .block-head { display: flex; align-items: baseline; gap: var(--s-3); flex-wrap: wrap; }
@@ -1645,7 +1644,7 @@ button.round.undo svg.i { width: 18px; height: 18px; stroke-width: 2; }
 .plan { container: plan / inline-size; }
 .plan .days { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
 .pday { display: grid; grid-template-columns: 52px 1fr; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--sh-1); }
-.detail.enter .pday { animation: rise 320ms calc(var(--d, 0ms) - var(--since, 0ms)) var(--ease) both; }
+.detail.enter .pday { animation: rise 320ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--ease) both; }
 .pday-date { display: grid; justify-items: center; align-content: start; gap: 0; padding: 6px 0 8px; border-radius: 12px; background: var(--grad); color: var(--on-accent); height: max-content; }
 .pday-date .wd, .pday-date .mo { font-size: 11px; line-height: 14px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85; }
 .pday-date b { font-size: 22px; line-height: 26px; font-weight: var(--semibold); font-variant-numeric: tabular-nums; }
