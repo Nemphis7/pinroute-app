@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import { withLandingDay } from '../src/app.mjs';
+import { searchFlights } from '../src/providers/demo.mjs';
 
 let srv, client;
 const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
@@ -37,9 +38,14 @@ test('fares Got a Plan finds itself: the flight out and the flight home each car
     const n = days(x.depart, x.arrive);
     if (n > 0) { later++; assert.match(x.out, new RegExp(`\\d\\d:\\d\\d BKK \\(\\+${n}\\)$`), `${x.out} lands on ${x.arrive}`); }
     else assert.doesNotMatch(x.out, /\(\+\d\)/, `${x.out} lands the day it leaves`);
-    // demo flights keep one clock from take-off to landing, so a landing time at or before the take-off is the next day
-    const [, dep, arr] = /(\d\d:\d\d) BKK → (\d\d:\d\d) FRA/.exec(x.back);
-    if (arr <= dep) assert.match(x.back, /FRA \(\+1\)$/, `${x.back} lands the next day`);
+    // The day the flight home lands, from the demo search itself: its clock can't tell, as a flight home with two long
+    // changes can take more than a day (06:15 BKK → 07:28 FRA the next day), and the fare keeps only the day it leaves
+    const [, dep] = /(\d\d:\d\d) BKK → \d\d:\d\d FRA/.exec(x.back);
+    const { fares } = await searchFlights({ origin: x.from, destination: x.to, date: x.depart, returnDate: x.return, adults: x.adults });
+    const same = fares.filter((f) => f.airline === x.airline && f.total === x.price && f.bounds[1].departs.slice(11, 16) === dep);
+    assert.equal(same.length, 1, `the demo fare behind ${x.back}`);
+    const home = days(same[0].bounds[1].departs, same[0].bounds[1].arrives);
+    if (home > 0) assert.match(x.back, new RegExp(`FRA \\(\\+${home}\\)$`), `${x.back} lands ${home} day${home > 1 ? 's' : ''} later`);
     else assert.doesNotMatch(x.back, /\(\+\d\)/, `${x.back} lands the day it leaves`);
   }
   assert.ok(later > 0, 'Frankfurt to Bangkok: at least one fare lands the next day');
