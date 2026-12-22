@@ -44,12 +44,12 @@ const PRICES = [['budget', 'Budget'], ['mid', 'Mid-range'], ['luxury', 'Luxury']
 const PACES = [['relaxed', 'Take it slow'], ['packed', 'See a lot']];
 const BY = { fly: 'Flying there', car: 'By car', train: 'By train or bus' };
 // A line that stands for the card once it is filled in
-const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.there !== 'car' ? 'Car to get around' : t.around === 'public' && t.there === 'car' ? 'Public transport there' : null,
+const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.there !== 'car' ? 'Car to get around' : t.around === 'public' && t.there !== 'train' ? 'Public transport to get around' : null,
   t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
   t.style !== 'base' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || []),
   price ? PRICES.find(([k]) => k === price)?.[1] : null].filter(Boolean).join(' · ');
 // One row of the card: what it asks, and its chips
-const row = (label, ...kids) => h('div', { class: 'taste-row', role: 'group', 'aria-label': label }, h('span', { class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids));
+const row = (label, ...kids) => { const id = `taste-l-${slug(label)}`; return h('div', { class: 'taste-row', role: 'group', 'aria-labelledby': id }, h('span', { id, class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids)); };
 
 export function tasteCard() {
   const m = of(), v = C.view(), t = cur(v.trip, m);
@@ -58,7 +58,7 @@ export function tasteCard() {
   const short = nights <= 4 && stays <= 1;
   // Said by the traveller or the chat; flying there may only be read from the trip's flights
   const wants = !!(t.style || (t.interests || []).length);
-  const filled = !!(wants || t.around || price || (t.there && (t.there !== 'fly' || m.over.there)));
+  const filled = !!(wants || t.around || price || (t.there && (v.trip.thereSaid || m.over.there || t.there !== 'fly')));
   if (m.skipped && !filled) return null;
   // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card that still misses
   // how they get there, what they want, or (on a longer trip) stay or travel around, keeps asking.
@@ -75,8 +75,9 @@ export function tasteCard() {
       h('div', { class: 'taste-t' }, h('b', { id: 'taste-t', text: 'Your trip' }),
         h('span', { class: 'small', text: 'Tap what fits. Your assistant plans around it, and asks in the chat about anything left open.' }))),
     v.trip.wishes ? h('p', { class: 'taste-words small', text: `“${v.trip.wishes}”` }) : null,
-    // A trip from a fare flies there: only how they get around is asked
-    fromFare ? null : row('Getting there', THERE.map(([k, label]) => chip(`taste-there-${k}`, label, t.there === k, () => setTrip({ there: t.there === k ? null : k })))),
+    // A trip from a fare flies there: only how they get around is asked. A way there read from the trip (a home airport
+    // flies) is shown pressed; a tap on it says so, and only what was said can be taken back
+    fromFare ? null : row('Getting there', THERE.map(([k, label]) => chip(`taste-there-${k}`, label, t.there === k, () => setTrip({ there: t.there === k && (v.trip.thereSaid || m.over.there) ? null : k })))),
     stays > 1 || t.style === 'around' || t.around ? row('Getting around', AROUND.map(([k, label]) => chip(`taste-around-${k}`, label, t.around === k, () => setTrip({ around: t.around === k ? null : k })))) : null,
     (short || stays > 1) && !t.style ? null : row('Where you will be',
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),

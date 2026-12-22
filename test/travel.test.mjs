@@ -3,7 +3,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect } from './helpers.mjs';
-import { legs, thereOf } from '../src/trips.mjs';
+import { legs, thereOf, setTravel } from '../src/trips.mjs';
+import { groundLeg } from '../src/transport.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -101,4 +102,79 @@ test('what is known about getting there: said, a fare or a home airport, or driv
   assert.equal(thereOf(t({ selfDrive: true, home: 'FRA' })), 'fly');
   assert.equal(thereOf(t({})), null);
   assert.equal(legs(t({ selfDrive: true, home: 'FRA' }))[0].mode, 'flight');
+});
+
+test('getting around "none" takes the car back, and getting around by car alone still asks how they get there', async () => {
+  const id = (await call('create_trip', portugal({ getting_there: 'fly', getting_around: 'car' }))).structuredContent.trip.id;
+  const r = await call('update_trip', { trip_id: id, getting_around: 'none' });
+  assert.equal(r.structuredContent.trip.around, null); assert.equal(r.structuredContent.trip.selfDrive, false);
+  assert.deepEqual(modes(r), ['Frankfurt am Main flight Lisbon', 'Lisbon train Porto', 'Porto flight Frankfurt am Main']);
+  const c = await call('create_trip', weekend({ getting_around: 'car' }));
+  assert.deepEqual(modes(c), ['Köln train Paris', 'Paris train Köln']);
+  assert.match(c.content[0].text, /how they get there/);
+});
+
+test('self_drive after "by train" is a car both ways; "none" for getting there clears it', async () => {
+  const id = (await call('create_trip', weekend({ getting_there: 'train' }))).structuredContent.trip.id;
+  const on = await call('update_trip', { trip_id: id, self_drive: true });
+  assert.deepEqual(modes(on), ['Köln road self Paris', 'Paris road self Köln']);
+  const off = await call('update_trip', { trip_id: id, getting_there: 'none' });
+  assert.equal(off.structuredContent.trip.there, null);
+  assert.deepEqual(modes(off), ['Köln train Paris', 'Paris train Köln']);
+});
+
+test('trips stored with self_drive alone drive both ways as before, and what is said later builds on that', () => {
+  const stop = (place, nights, iata, [lat, lon]) => ({ place, nights, iata, lat, lon });
+  const old = { start: '2027-12-30', selfDrive: true, stops: [stop('Köln', 0, 'CGN', KOELN), stop('Paris', 4, 'CDG', PARIS), stop('Köln', 0, 'CGN', KOELN)] };
+  assert.ok(legs(old).every((l) => l.selfDrive));
+  assert.ok(legs(setTravel(old, { around: 'public' })).every((l) => l.selfDrive), 'the way there stays a drive');
+  assert.ok(legs(setTravel(old, { there: 'none' })).every((l) => !l.selfDrive));
+  const rental = { start: '2027-05-01', home: 'FRA', selfDrive: true, stops: [stop('Lisbon', 3, 'LIS', LISBON), stop('Porto', 3, 'OPO', PORTO)] };
+  assert.deepEqual(legs(rental).map((l) => l.mode), ['flight', 'road', 'flight']);
+  assert.deepEqual(legs(setTravel(rental, { selfDrive: true })).map((l) => l.mode), ['flight', 'road', 'flight'], 'they still fly there');
+});
+
+test('a short flight across the water stays: Helsinki to Tallinn for three nights, with a fare or without', () => {
+  const t = { start: '2027-05-01', home: 'HEL', stops: [{ place: 'Tallinn', nights: 3, iata: 'TLL', lat: 59.437, lon: 24.754, region: 'Estonia' }] };
+  assert.deepEqual(legs(t).map((l) => l.kind), ['out', 'home']);
+  assert.deepEqual(legs({ ...t, ticket: { to: 'TLL' } }).map((l) => l.kind), ['out', 'home']);
+});
+
+test('by car or train only where it can be done: Bangkok and New York stay flights, with a word on why', async () => {
+  const far = (place, airport, lat, lon) => ({ name: place, start: '2027-05-01', adults: 2, home_airport: 'FRA', stops: [S(place, 5, airport, lat, lon)] });
+  for (const by of ['car', 'train']) for (const x of [far('Bangkok', 'BKK', 13.75, 100.5), far('New York', 'JFK', 40.71, -74.01)]) {
+    const r = await call('create_trip', { ...x, getting_there: by });
+    assert.deepEqual(r.structuredContent.legs.map((l) => l.mode), ['flight', 'flight'], `${x.name} by ${by}`);
+    assert.match(r.content[0].text, /stay flights: too far by (car|train or bus), or across the sea/);
+  }
+});
+
+test('by car to an island: a flight until the traveller takes the ferry, and the answer says how', async () => {
+  const isle = (place, airport, lat, lon) => ({ name: place, start: '2027-05-01', adults: 2, getting_there: 'car', stops: [S('Köln', 0, 'CGN', ...KOELN), { ...S(place, 7, airport, lat, lon), island: true }, S('Köln', 0, 'CGN', ...KOELN)] });
+  const r = await call('create_trip', isle('Olbia', 'OLB', 40.92, 9.5)), id = r.structuredContent.trip.id;
+  assert.deepEqual(r.structuredContent.legs.map((l) => l.mode), ['flight', 'flight']);
+  assert.match(r.content[0].text, /If they take a ferry with the car, save_transport_options with overland true makes it one/);
+  const f = await call('save_transport_options', { trip_id: id, leg_key: r.structuredContent.legs[0].key, overland: true });
+  assert.deepEqual(f.structuredContent.legs.map((l) => l.mode), ['ferry', 'flight']);
+});
+
+test('a flight chosen for the way there stays until it is cleared, and the answer says so', async () => {
+  const r = await call('create_trip', { name: 'Paris', start: '2027-12-30', adults: 2, home_airport: 'FRA', stops: [S('Paris', 4, 'CDG', ...PARIS)] });
+  const id = r.structuredContent.trip.id, out = r.structuredContent.legs[0].key;
+  await call('choose_flight', { trip_id: id, leg_key: out, summary: 'LH 1034, 09:00–10:15', price: 180, currency: 'EUR' });
+  const c = await call('update_trip', { trip_id: id, getting_there: 'car' });
+  assert.deepEqual(modes(c), ['Frankfurt am Main flight Paris', 'Paris road self Frankfurt am Main']);
+  assert.match(c.content[0].text, /Frankfurt am Main → Paris stays a flight, as one is saved for it: clear it with clear_flight if they go by car/);
+  await call('clear_flight', { trip_id: id, leg_key: out });
+  assert.deepEqual(modes(await call('open_planner', { trip_id: id })), ['Frankfurt am Main road self Paris', 'Paris road self Frankfurt am Main']);
+});
+
+test('a train from the home airport town: both countries for the booking sites, and a booked flight turns it into a flight', async () => {
+  const r = await call('create_trip', { name: 'Paris', start: '2027-12-30', adults: 2, home_airport: 'FRA', getting_there: 'train', stops: [S('Paris', 4, 'CDG', ...PARIS)] });
+  const id = r.structuredContent.trip.id, [out, back] = r.structuredContent.legs.map((l) => l.key);
+  const t = { start: '2027-12-30', home: 'FRA', there: 'train', stops: [{ place: 'Paris', nights: 4, iata: 'CDG', lat: PARIS[0], lon: PARIS[1], region: 'France' }] };
+  assert.deepEqual([out, back].map((k) => { const l = groundLeg(t, k); return [l.country, l.toCountry]; }), [['Germany', 'France'], ['France', 'Germany']]);
+  const f = await call('add_booked_flight', { trip_id: id, leg_key: out, out: { from: 'FRA', to: 'CDG', date: '2027-12-30', depart: '09:00', arrive: '10:15', airline: 'Lufthansa' } });
+  assert.equal(f.structuredContent.legs[0].mode, 'flight'); assert.ok(f.structuredContent.legs[0].booked);
+  assert.equal(f.structuredContent.trip.there, 'fly');
 });
