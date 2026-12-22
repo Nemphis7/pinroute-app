@@ -1,5 +1,5 @@
 // What the traveller wants from a trip, asked once and inline (never a screen of its own): stay in one place or travel
-// around, and what they want to do. It arrives filled in when the chat or the new-trip draft already said it. The
+// around, how fast (once they travel around), and what they want to do. It arrives filled in when the chat or the new-trip draft already said it. The
 // interests steer which things to do Claude looks for; food comes after, around the days, with how the traveller eats.
 import { Compass, Utensils, Check } from 'lucide';
 import { h, icon } from './dom.js';
@@ -25,7 +25,8 @@ async function setTrip(patch) {
   const m = of(); m.open = true;
   Object.assign(m.over, patch);
   C.render();
-  await C.save('update_trip', { trip_id: C.view().trip.id, ...(patch.style === null ? { style: 'none' } : patch) });
+  // null clears: the server's word for that is "none"
+  await C.save('update_trip', { trip_id: C.view().trip.id, ...Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, v === null ? 'none' : v])) });
   for (const k of Object.keys(patch)) if (m.over[k] === patch[k]) delete m.over[k];
   C.render();
 }
@@ -34,7 +35,9 @@ async function setTrip(patch) {
 const all = (base, picked) => [...base, ...(picked || []).filter((w) => !has(base, w))];
 
 // A line that stands for the card once it is filled in
-const summary = (t) => [t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null, ...(t.interests || [])].filter(Boolean).join(' · ');
+const PACES = [['relaxed', 'Take it slow'], ['packed', 'See a lot']];
+const summary = (t) => [t.style === 'around' ? 'Travelling around' : t.style === 'base' ? 'Staying in one place' : null,
+  t.style === 'around' && t.pace ? PACES.find(([k]) => k === t.pace)?.[1] : null, ...(t.interests || [])].filter(Boolean).join(' · ');
 
 export function tasteCard() {
   const m = of(), t = cur(C.view().trip, m);
@@ -55,6 +58,9 @@ export function tasteCard() {
     h('div', { class: 'chips', role: 'group', 'aria-label': 'Where you will be' },
       chip('taste-base', 'Stay in one place', t.style === 'base', () => setTrip({ style: t.style === 'base' ? null : 'base' })),
       chip('taste-around', 'Travel around', t.style === 'around', () => setTrip({ style: t.style === 'around' ? null : 'around' }))),
+    // the pace only matters to a trip that moves on: relaxed is fewer moves, packed is one-night stops where they help
+    t.style === 'around' ? h('div', { class: 'chips', role: 'group', 'aria-label': 'How fast you travel' },
+      PACES.map(([k, label]) => chip(`taste-${k}`, label, t.pace === k, () => setTrip({ pace: t.pace === k ? null : k })))) : null,
     h('div', { class: 'chips', role: 'group', 'aria-label': 'What you want to do' },
       all(THINGS, t.interests).map((w) => chip(`taste-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) })))),
     h('div', { class: 'acts' },

@@ -135,9 +135,13 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
     if (fare && (l === out || l === home)) continue;
     list.push(`${l.mode === 'flight' ? 'flight' : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`);
   }
-  for (const st of v.stays || []) if (!st.chosen && ahead(st.checkout || st.checkin || today)) list.push(`hotel in ${st.place}`);
+  const hotelsOpen = (v.stays || []).filter((st) => !st.chosen && ahead(st.checkout || st.checkin || today));
+  for (const st of hotelsOpen) list.push(`hotel in ${st.place}`);
   if (!list.length) return ' Still open: nothing, every leg and stay has a choice.';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.`;
+  // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
+  const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
+  const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first (set_hotel_prefs).` : '';
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}.${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
@@ -255,6 +259,23 @@ export function paceNote(v, today = new Date().toISOString().slice(0, 10)) {
   const calmer = 'offer a second night at one of them or leaving one out (set_nights, or update_trip with the stops; when the flights are fixed, the trip keeps its length, so the night comes from another stay or a place left out)';
   if (v.trip.pace === 'relaxed') return ` Busy stretch, though the traveller wants a relaxed pace: ${text}. Point it out once in the conversation and ${calmer}.`;
   return ` Busy stretch: ${text}. Say it once in the conversation. If they would like it calmer, ${calmer}; if they like moving on every day, update_trip with pace "packed" keeps that, and this note stops.`;
+}
+
+// How the traveller pictures the trip, said once when it starts: the parts the trip has no answer for yet. Only the
+// assistant has the chat, so the note names what is unsaved and leaves out whatever the traveller already said there;
+// what they did say is saved, and the rest is asked in one short message. A trip by car is not asked how it travels;
+// a short trip is one place, so it is asked neither stay-or-roam nor the pace, and with flights not how it gets around.
+// Food comes last in planning, and hotels are asked about place by place once they come up (hotel_link).
+export function pictureNote(t) {
+  const short = t.stops.reduce((n, x) => n + x.nights, 0) <= SHORT_TRIP_NIGHTS;
+  const moving = t.stops.filter((x) => x.nights > 0).length > 1, roams = !short && t.style !== 'base', flies = !!(t.ticket || t.home);
+  const open = [];
+  if (!t.selfDrive && (!flies || roams)) open.push([`how they get ${flies ? 'around' : 'there and around'} (own or rental car, trains and buses${flies ? ', a flight between far places' : ''})`, 'self_drive true for a car, which makes the legs drives']);
+  if (!t.style && !short && !moving) open.push(['whether they stay in one place with day trips or travel around', 'style']);
+  if (!t.pace && roams) open.push(['the pace (relaxed: fewer moves, two nights or more at most stops; or packed: one-night stops are fine)', 'pace']);
+  if (!t.interests?.length) open.push(['what they want to do there (culture, nature, beaches, hiking, food, nightlife, relaxing ...)', 'interests']);
+  if (!open.length) return '';
+  return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes, with update_trip (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers.`;
 }
 
 // A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
@@ -776,7 +797,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, { id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), ...(pace && { pace }), created: new Date().toISOString() });
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
-    const r = viewResult(trip, undefined, true, pastNote(trip));
+    const r = viewResult(trip, undefined, true, pastNote(trip) + pictureNote(trip));
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
     // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
     const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
@@ -2045,7 +2066,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       country: d?.id || null, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}`, false);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}${pictureNote(saved)}`, false);
   }));
 
   // A trip without dates gets its first day. What was saved on its numbered days (a pick put on Day 3, a tour, a ride or
@@ -2121,8 +2142,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString() } }), freshDraft);
-    if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${area ? '' : mustSeesNote(saved, d.name)}`, false);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.`, false);
+    if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${area ? '' : mustSeesNote(saved, d.name)}${pictureNote(saved)}`, false);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.${pictureNote(saved)}`, false);
   }));
 
   server.registerTool('set_trip_fare', {
@@ -2297,7 +2318,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, ...(draftIsAbout(dr, d) && dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}`, false);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}${pictureNote(saved)}`, false);
   }));
 
   server.registerTool('flight_link', {

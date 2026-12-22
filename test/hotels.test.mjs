@@ -159,7 +159,9 @@ test('set_hotel_prefs saves the trip\'s wishes, filters every stop\'s link, and 
   const cleared = (await call('set_hotel_prefs', { trip_id: id, price: null, wants: [] })).structuredContent;
   assert.equal(cleared.hotels.prefs, null);
   assert.equal(new URL(cleared.stays[0].link).searchParams.get('nflt'), null);
-  assert.doesNotMatch((await call('hotel_link', { trip_id: id, stop: 1 })).content[0].text, /traveller wants/);
+  const plain = (await call('hotel_link', { trip_id: id, stop: 1 })).content[0].text;
+  assert.doesNotMatch(plain, /The traveller wants:/);
+  assert.match(plain, /Nothing is saved yet about what the traveller wants from a place to stay in Khao Sok\. /, 'nothing saved: the assistant asks first');
 });
 
 test('with a partner template, links and the tool description say so; the status page shows it without the IDs', async () => {
