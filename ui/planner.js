@@ -670,7 +670,7 @@ function redoEntry() {
 function askRoutes(note = '') {
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
-  return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
+  return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${V.trip.style === 'base' ? '' : V.trip.pace === 'packed' ? ' I like a brisk pace: one-night stops are fine where they help.' : V.trip.pace === 'relaxed' ? ' I like a relaxed pace: two nights or more at most stops.' : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
     { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
 }
 function routesList(shown) {
@@ -1131,15 +1131,15 @@ function setHotelPrefs(next, { place = null, sameAsTrip = false } = {}) {
   }, 450);
 }
 function hotelPrefsEl(st) {
-  const own = !!st?.ownPrefs, p = hotelPrefs(st);
+  const own = !!st?.ownPrefs, p = hotelPrefs(st), stays = V.stops.filter((x) => x.nights > 0).length;
   const n = (p.price ? 1 : 0) + p.wants.length;
   const askOnly = p.wants.filter((k) => NO_FILTER.has(k)).map((k) => WANT_CHIPS.find((c) => c[0] === k)[1].toLowerCase());
   const filtered = `Booking.com opens filtered to match${askOnly.length ? `; your assistant also looks for ${askOnly.join(' and ')}` : ''}.`;
-  const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : 'Tap what matters. Booking.com opens filtered to match, and your assistant looks for it too.')
+  const hint = !n ? (own ? `Nothing set for ${st.place}: its Booking.com search is unfiltered.` : `Tap what matters${stays > 1 ? `, for every stop or only ${st.place}` : ''}. Booking.com opens filtered to match, and your assistant looks for it too.`)
     : own ? `${filtered} Only for ${st.place}.` : `${filtered}${V.stops.filter((x) => x.nights > 0).length > 1 ? ' Same for every stop.' : ''}`;
   const change = (next) => setHotelPrefs(next, { place: own ? st.place : null });
   return h('div', { class: 'hprefs' },
-    h('div', { class: 'hp-head' }, h('span', { class: 'hp-title', text: 'What matters to you' }),
+    h('div', { class: 'hp-head' }, h('span', { class: 'hp-title', text: n ? 'What matters to you' : `What do you want from a place to stay${own || stays < 2 ? ` in ${st.place}` : ''}?` }),
       n ? h('button', { class: 'link', onclick: () => change({ price: null, wants: [] }) }, 'Clear') : null),
     st && V.stops.filter((x) => x.nights > 0).length > 1 ? h('div', { class: 'hp-scope', role: 'group', 'aria-label': 'Where these choices apply' },
       h('button', { 'aria-pressed': String(!own), onclick: () => own && setHotelPrefs(null, { place: st.place, sameAsTrip: true }) }, 'Every stop'),
@@ -1180,9 +1180,12 @@ function askStay(x, st) {
   const byReviews = ['clean', 'quiet'].filter((k) => p.wants.includes(k)).map((k) => (k === 'clean' ? 'cleanliness' : 'quiet'));
   const wants = wish.length ? ` What matters to me: ${wish.join('; ')}. Pick the area and the kind of place that fits all of that, and tell me what to check on Booking.com for it: Got a Plan's link is already filtered for what Booking.com can filter${byReviews.length ? `, and for ${byReviews.join(' and ')} the reviews count most` : ''}.` : '';
   const trip = V.trip.wishes ? ` What I have in mind for the whole trip, in my words: "${V.trip.wishes}".` : '';
+  // Nothing picked although the planner asked right above the button: the assistant goes by the trip rather than
+  // asking again first, and says what it assumed, so the traveller can put it right (set_hotel_prefs)
+  const open = !wish.length && !st.ownPrefs ? ` I haven't picked what matters to me in a hotel in ${x.place} and leave it to you: unless the chat already says what I want, go by this trip without asking me first, and say in one line what kind of place you looked for; if I then tell you what I want there, save it with set_hotel_prefs (trip_id "${V.trip.id}"; place "${x.place}" when it is for this place only).` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip} Tell me which area suits this trip and what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open} Tell me which area suits this trip and what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => JSON.stringify(stayOf(x)?.chosen) !== before, own: false });
 }
 
@@ -1359,7 +1362,7 @@ function ticket(c) {
 // Driving yourself (own or rental car): the drive and its time, nothing to book
 function selfDriveBlock(l) {
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
-    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its road legs are to book again.') }, 'Not driving myself'))];
+    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.') }, 'Not driving myself'))];
 }
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
@@ -1385,8 +1388,9 @@ function transferBlock(l) {
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
       r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
-    c || waiting[key] || l.mode !== 'road' ? null : h('div', { class: 'acts' },
-      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): its road legs are drives by car with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
+    // Any leg a car can make, a train leg too: the server marks it drivable
+    c || waiting[key] || !l.drivable ? null : h('div', { class: 'acts' },
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.') }, icon(Car), 'I\'ll drive myself')),
     // Mark booked stays while the assistant looks: a traveller who has already booked this leg can say so at any time
     c ? null : h('div', { class: 'acts' },
       waiting[key] ? null : h('button', { class: list.length ? 'ghost' : 'primary', onclick: () => askRides(l) }, icon(Sparkles), list.length ? 'Ask your assistant again' : l.mode === 'ferry' ? 'Find ferries and buses' : l.mode === 'train' ? 'Find trains' : 'Find buses, trains and transfers'),

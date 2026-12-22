@@ -191,6 +191,14 @@ export function stays(trip, env = process.env) {
 const PRICE = z.enum(Object.keys(PRICE_LEVELS));
 const WANTS = z.array(z.enum(Object.keys(HOTEL_WANTS))).max(Object.keys(HOTEL_WANTS).length);
 const wantsLine = (prefs) => (prefs ? `\nThe traveller wants: ${prefsAsk(prefs)}. The Booking.com link is already filtered for what Booking.com can filter; weigh the rest (and reviews) when suggesting where to stay.` : '');
+// Stays to choose where nothing says what the traveller wants from a place to stay (neither the trip's choices nor the
+// place's own): the assistant asks first, place by place, since a beach stop and a city stop seldom want the same
+export function askPrefsLine(list) {
+  const places = [...new Set(list.filter((s) => !s.chosen && !s.prefs && !s.ownPrefs).map((s) => s.place))];
+  if (!places.length) return '';
+  const where = places.length > 4 ? `${places.slice(0, 4).join(', ')} and the other stops` : places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : places[0];
+  return `\nNothing is saved yet about what the traveller wants from a place to stay in ${where}. Unless the chat already answers that or leaves it to you, ask first, in one short question, what they want from a hotel there (price level, which area, breakfast or all-inclusive, pool, quiet, family rooms, free cancellation)${places.length > 1 ? ', place by place where the stops differ (a beach stop and a city stop seldom want the same)' : ''}; save the answer with set_hotel_prefs (place for one stop only; with place and wants [] when they want nothing in particular there, which ends this question), then suggest places to stay.`;
+}
 const MEAL = z.enum(Object.keys(MEALS));
 
 export function registerHotelTools(server, { env, owner, store, mine, noTrip, viewResult }) {
@@ -230,7 +238,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       list.forEach((s, i) => { s.also = also[i]; });
       const lines = list.map((s) => `${s.place}, ${s.checkin} to ${s.checkout} (${s.nights} night${s.nights === 1 ? '' : 's'})${s.chosen ? `, saved: ${s.chosen.name}${s.chosen.meals ? ` (${MEALS[s.chosen.meals].toLowerCase()})` : ''}` : ''}${s.ownPrefs ? `, here the traveller wants ${prefsAsk(s.prefs) || 'nothing in particular'}` : ''}: ${s.link}${s.also.length ? ` (also ${s.also.map((a) => `${a.site}: ${a.url}`).join(' · ')})` : ''}`);
       const prefs = cleanPrefs(t.hotelPrefs);
-      return { content: [text(lines.join('\n') + wantsLine(prefs))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs, also }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, also, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
+      return { content: [text(lines.join('\n') + wantsLine(prefs) + askPrefsLine(list))], structuredContent: { trip_id, stays: list.map(({ key, stop: i, place: p, checkin: a, checkout: b, nights, link, chosen, prefs: sp, ownPrefs, also }) => ({ key, stop: i, place: p, checkin: a, checkout: b, nights, url: link, also, chosen, ...(ownPrefs && { prefs: sp }) })), prefs, partner } };
     }
     if (!place || !checkin || !checkout) return fail('Give trip_id, or place with checkin and checkout.');
     if (checkout <= checkin) return fail('The check-out date must be after the check-in date.');
