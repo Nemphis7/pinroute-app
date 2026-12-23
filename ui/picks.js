@@ -9,7 +9,7 @@ import { adNote } from './newtrip.js';
 import { h, icon, day, dayNo, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
-import { SLOTS, stopPlan } from './days.js';
+import { SLOTS, stopPlan, closedText, isClosed } from './days.js';
 import { eatBlock } from './taste.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
@@ -362,12 +362,13 @@ function planItem(x, p, days, at) {
     h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(p, x.place); C.render(); } },
       h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind])),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'kind', text: [KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
+        p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
       at ? h('div', { class: 'chips' }, days.map((d, i) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
-        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `Day ${i + 1} · ${day(d.date).split(' ')[0]}`))) : null,
+        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `Day ${i + 1} · ${day(d.date).split(' ')[0]}${isClosed(p, d.date) ? ' · closed' : ''}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s, p.suggested) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },

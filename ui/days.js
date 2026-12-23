@@ -23,6 +23,21 @@ export function timeSaid(words) {
   return null;
 }
 
+// The weekdays a pick is closed: as saved with it (closed: ["tue"]; [] says it opens every day), else what its own words
+// say ("closed on Mondays", "closed Sundays and Mondays")
+export const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const DAY_NAMES = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+const DAY_WORD = '(?:sun|mon|tues|wednes|thurs|fri|satur)days?';
+const SAID_CLOSED = new RegExp(`(?<!\\bnot |n't )\\bclosed (?:on |every |each )*(${DAY_WORD}(?:(?:, and |, | and | & )${DAY_WORD})*)`, 'i');
+export function closedDays(p) {
+  if (Array.isArray(p?.closed)) return p.closed.map((d) => WEEKDAYS.indexOf(d)).filter((i) => i >= 0);
+  const said = SAID_CLOSED.exec(String(p?.why || ''));
+  return said ? [...new Set(said[1].toLowerCase().match(new RegExp(DAY_WORD, 'g')).map((w) => WEEKDAYS.indexOf(w.slice(0, 3))))] : [];
+}
+export const isClosed = (p, date) => closedDays(p).includes(new Date(`${date}T00:00:00Z`).getUTCDay());
+// "closed on Mondays and Tuesdays"
+export const closedText = (p) => { const l = closedDays(p).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((i) => DAY_NAMES[i]); return l.length ? `closed on ${l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]}` : ''; };
+
 // The minutes in "HH:MM" (a time said in words works too: "20:15 LIS"), or null
 const mins = (t) => { const m = /([01]?\d|2[0-3])[:.]([0-5]\d)/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
@@ -87,7 +102,9 @@ const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${
 // relaxed: the traveller takes it slow. What they kept is all in, as ever; suggestions are added after it and stop at two
 // things a day (one on the day of arriving or leaving, a day trip counts as two), and the ones over that are left out.
 // Places to eat don't count.
-export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', wholeFirst = false, wholeLast = false, relaxed = false } = {}) {
+// A pick closed on some weekdays goes on a day it is open; where the stay has none, or the traveller put it on a closed
+// day, it is marked shut. weekdays: false for a trip without dates, whose days have no weekday yet.
+export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', wholeFirst = false, wholeLast = false, relaxed = false, weekdays = true } = {}) {
   if (!stop?.nights || !stop.arrive) return null;
   const n = stop.nights;
   const days = Array.from({ length: n + 1 }, (_, i) => {
@@ -117,6 +134,8 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   }
   const most = days.map((d) => (!relaxed ? Infinity : (d.i === 0 && !wholeFirst) || (d.i === n && !wholeLast) ? 1 : CALM));
   const fits = (d, p) => !p.suggested || !isThing(p) || thingsOn(d) + (isDayTrip(p) ? 2 : 1) <= most[d.i];   // a day trip needs a day to itself, wherever it lands
+  const shut = (d, p) => weekdays && isClosed(p, d.date);
+  const mark = (d, p) => (shut(d, p) ? { shut: true } : {});
   const todo = kept.filter((q) => !covered.has(q.name));
   const place = (list) => {
     const rest = [];
@@ -127,12 +146,14 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
       const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
       if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
-      d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}) });
+      d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}), ...mark(d, p) });
     }
     // A day trip takes the morning and the afternoon of one free day, never the day of arrival or leaving when another is free
     const placedTrips = new Set();
+    // The ones with a closed day choose first, while the days they are open still have room
+    if (weekdays) rest.sort((a, b) => (closedDays(b).length > 0) - (closedDays(a).length > 0));
     for (const p of rest.filter(isDayTrip)) {
-      const free = days.filter((d) => d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length && fits(d, p));
+      const free = days.filter((d) => d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length && fits(d, p) && !shut(d, p));
       const d = free.find((x) => x.i > 0 && x.i < n) || free[0];
       if (!d) continue;
       d.slots.morning.push({ ...p, pinned: false, slot: 'morning', wholeDay: true });
@@ -146,7 +167,10 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
       let best = null;
       const near = nearness(p, days);
-      for (const d of days) for (const s of SLOTS) {
+      // The days it is open and has a part it suits: a museum closed on the one full day is not for the evening of landing.
+      // With none, a suggestion at a relaxed pace waits on the cards; anything else takes a day all the same, marked shut
+      const openDays = days.filter((d) => !shut(d, p) && d.open.some((s) => suits.includes(s)));
+      for (const d of openDays.length || (relaxed && p.suggested) ? openDays : days) for (const s of SLOTS) {
         if (!d.open.includes(s) || !fits(d, p)) continue;
         const rank = suits.indexOf(s);
         const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
@@ -155,7 +179,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       }
       if (!best && relaxed && p.suggested) continue;
       if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }   // a day with nothing open still keeps the pick
-      best.d.slots[best.s].push({ ...p, pinned: false, slot: best.s });
+      best.d.slots[best.s].push({ ...p, pinned: false, slot: best.s, ...mark(best.d, p) });
     }
   };
   for (const group of relaxed ? [todo.filter((p) => !p.suggested), todo.filter((p) => p.suggested)] : [todo]) place(group);
@@ -181,7 +205,7 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const und = !!V.trip?.undated;
   const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
-  const days = kept.length || fixed.length || undecided.length ? planDays(x, picks.map((p) => (undecided.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1, relaxed: V.trip?.pace === 'relaxed',
+  const days = kept.length || fixed.length || undecided.length ? planDays(x, picks.map((p) => (undecided.includes(p) ? { ...p, status: 'keep', suggested: true } : p)), { next: nextStop, fixed, arriveAt: lands, leaveAt: leaves, wholeFirst: und && x.index === 0, wholeLast: und && x.index === V.stops.length - 1, weekdays: !und, relaxed: V.trip?.pace === 'relaxed',
     arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' }) : null;
   // At a relaxed pace some suggestions stay out of the days (left); the cards still offer them. A stop without days leaves none out
   const inDays = new Set((days || []).flatMap((d) => SLOTS.flatMap((s) => d.slots[s].filter((p) => p.suggested).map((p) => p.name))));
