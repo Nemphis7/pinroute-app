@@ -1719,6 +1719,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (bad) return cur;
       // A draft that became a trip and is then changed is being used again: a card showing it is no longer a stale one
       if (!restart && d.made && !d.made.edited) d.made = { ...d.made, edited: true };
+      // The country the traveller named is the one to price, also when the screen is given with it. In "I know where" that
+      // holds for a country named earlier too, as when they open the flights in the planner
+      if (a.step && !cmp.ids && target && (d.step === 'where' || d.step === 'flights')) d.compare = [target.id];
+      else if (a.step && !cmp.ids && d.step === 'flights' && d.way === 'where' && d.country && !d.compare.includes(d.country)) d.compare = [d.country];
       // Comparing starts with the four best matches, so the flights step always has countries to price
       if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && (!d.compare.length || (d.widen && d.way === 'when' && d.compare.every((id) => id === d.widen)))) { const top = rankDests(d, homesOf(d)[0]).map((r) => r.d.id); d.compare = (d.widen && destById(d.widen) ? [d.widen, ...top.filter((id) => id !== d.widen)] : top).slice(0, 4); delete d.widen; }
       return d;
