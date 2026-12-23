@@ -123,12 +123,12 @@ export function tagHotelLink(link, env = process.env) {
 // address with nothing to move comes back unchanged.
 const DATE_KEY = /check|chk|arriv|depart|date|start|end|from|^to$|in$|out$/i;
 const NIGHTS_KEY = /^(los|nights|length_?of_?stay)$/i;
+export const nightsOf = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 export function redateLink(link, was, now) {
   let u;
   try { u = new URL(link); } catch { return link; }
   if (!u.search) return link;
-  const nights = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
-  const [n0, n1] = [String(nights(was.checkin, was.checkout)), String(nights(now.checkin, now.checkout))];
+  const [n0, n1] = [String(nightsOf(was.checkin, was.checkout)), String(nightsOf(now.checkin, now.checkout))];
   const split = {};
   for (const side of ['checkin', 'checkout']) {
     const [y, m, d] = was[side].split('-').map(Number), [ny, nm, nd] = now[side].split('-').map(Number);
@@ -352,6 +352,14 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     return viewResult(saved, prefs ? `Hotels for "${t.name}" will look for ${prefsAsk(prefs)}. The Booking.com searches are filtered to match.` : `Cleared the hotel preferences for "${t.name}".`);
   }));
 
+  // A hotel price is the total for the whole stay: said back with its nights and what one night comes to, so a price
+  // looked up for fewer nights stands out
+  const priceSaid = (price, currency, t, s) => {
+    const cur = currency.toUpperCase();
+    if (!(price > 0) || s.nights < 2) return `${cur} ${price}${s.nights === 1 ? ' for the 1 night' : ''}`;
+    return `${cur} ${price} for all ${s.nights} nights${t.rooms > 1 ? ` and ${t.rooms} rooms` : ''}, ${cur} ${Math.round(price / s.nights)} a night`;
+  };
+
   server.registerTool('choose_stay', {
     title: 'Choose a hotel for a stop',
     description: 'Saves the hotel or other place to stay the traveller picked for one stop of a trip, identified by stay_key from the trip\'s stays, with its name, price and booking link, such as a place the traveller found through the stop\'s Booking.com search from hotel_link. Booking itself happens on Booking.com or the hotel\'s own site; set booked when the traveller says it is booked.',
@@ -394,8 +402,12 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
-    const cost = price != null ? ` (${currency.toUpperCase()} ${price})` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
+    // The very total saved for a stay of another length, carried over after the nights changed
+    const was = st ? nightsOf(st.checkin, st.checkout) : null;
+    const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
+      ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
@@ -433,7 +445,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     // Options of stops whose dates moved are dropped
     const kept = Object.fromEntries(Object.entries(t.stayOptions || {}).filter(([k]) => list.some((x) => x.key === k)));
     kept[stay_key] = clean;
-    return viewResult(store.putTrip(owner, { ...t, stayOptions: kept }), `Saved ${clean.length} hotel option${clean.length === 1 ? '' : 's'} for ${s.place}, ${s.checkin} to ${s.checkout}; the planner shows them as cards to pick from.`);
+    const priced = clean.filter((o) => o.price > 0);
+    const prices = priced.length ? ` Prices as saved: ${priced.map((o) => `${o.name} ${priceSaid(o.price, o.currency, t, s)}`).join('; ')}.${s.nights > 1 ? ` One that covers fewer than ${s.nights} nights needs its total for the whole stay: save them again with it.` : ''}` : '';
+    return viewResult(store.putTrip(owner, { ...t, stayOptions: kept }), `Saved ${clean.length} hotel option${clean.length === 1 ? '' : 's'} for ${s.place}, ${s.checkin} to ${s.checkout}; the planner shows them as cards to pick from.${prices}`);
   }));
 
   server.registerTool('clear_stay', {
