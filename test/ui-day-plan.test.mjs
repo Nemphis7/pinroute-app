@@ -33,15 +33,15 @@ async function trip(getting_there) {
   await call('plan_local_picks', { place: 'Paris', choices: [{ name: LONG, date: NIGHT, slot: 'evening' }] });
   return v.trip.id;
 }
-async function days(id, phone) {
+async function days(id, phone, { place = 'Paris', theme = 'light' } = {}) {
   const p = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1280, height: 860 } });
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.goto(`${srv.base}/__host`);
-  await p.evaluate(([u, i, o]) => window.startHost(u, { trip_id: i }, 'light', o), [srv.url, id, phone ? { inline: [390, 800], full: [390, 844] } : { inline: [760, 640], full: [1280, 860] }]);
+  await p.evaluate(([u, i, o, t]) => window.startHost(u, { trip_id: i }, t, o), [srv.url, id, phone ? { inline: [390, 800], full: [390, 844] } : { inline: [760, 640], full: [1280, 860] }, theme]);
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
-  if (phone) await f.locator('#list button', { hasText: 'Paris' }).first().click();
+  if (phone) await f.locator('#list button', { hasText: place }).first().click();
   await f.locator('.plan .days').waitFor();
   return [p, f];
 }
@@ -87,5 +87,32 @@ test('"Take it slow" on a city trip empties the days to one or two ideas each, a
   await card.getByRole('button', { name: 'Culture' }).click();
   await card.getByRole('button', { name: 'Done' }).click();
   assert.match(await f.locator('section.taste.done').textContent(), /By car · Take it slow · Culture/);
+  await p.close();
+});
+
+test('a sight put on a day it is closed says so, and the days to move it to name the closed one', { skip }, async () => {
+  let start = addDays(START, 40);
+  while (new Date(`${start}T00:00:00Z`).getUTCDay() !== 1) start = addDays(start, 1);   // a Monday
+  const v = await call('create_trip', { name: 'Madrid', start, adults: 2, stops: [{ place: 'Madrid', nights: 4, airport: 'MAD', lat: 40.4168, lon: -3.7038 }] });
+  await call('save_local_picks', { place: 'Madrid', picks: [{ name: 'Reina Sofía', kind: 'activity', why: 'Go for Guernica.', source_url: 'https://example.com/a', closed: ['tue'], status: 'keep' }] });
+  for (const phone of [true, false]) {
+    await call('plan_local_picks', { place: 'Madrid', choices: [{ name: 'Reina Sofía', date: null, slot: null }] });
+    const [p, f] = await days(v.trip.id, phone, { place: 'Madrid', theme: phone ? 'light' : 'dark' });
+    const item = f.locator('.plan .plan-item', { hasText: 'Reina Sofía' });
+    assert.equal(await item.locator('.shut').count(), 0, 'left to the planner it is on an open day');
+    await item.locator('.pi-main').click();
+    const tuesday = item.getByRole('button', { name: 'Day 2 · Tue · closed' });
+    assert.equal(await item.getByRole('button', { name: /closed/ }).count(), 1);
+    await tuesday.click();
+    await f.locator('.plan .pday', { hasText: 'Day 2' }).locator('.shut').waitFor();
+    assert.equal(await item.locator('.shut').textContent(), 'Closed on Tuesdays');
+    await p.close();
+  }
+  // Taking it slow, an idea that is closed all through the stay waits on the cards, and the plan says that is why
+  const short = await call('create_trip', { name: 'Toledo', start, adults: 2, pace: 'relaxed', stops: [{ place: 'Toledo', nights: 1, lat: 39.8628, lon: -4.0273 }] });
+  await call('save_local_picks', { place: 'Toledo', picks: ['Old town walk', 'Synagogue'].map((name) => ({ name, kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a', ...(name === 'Synagogue' ? { closed: ['mon', 'tue'] } : {}) })) });
+  const [p, f] = await days(short.trip.id, true, { place: 'Toledo' });
+  assert.match(await f.locator('.plan .calm').textContent(), /^Synagogue is closed on Mondays and Tuesdays, so it waits on the cards\./);
+  assert.equal(await f.locator('.plan .pname', { hasText: 'Synagogue' }).count(), 0);
   await p.close();
 });

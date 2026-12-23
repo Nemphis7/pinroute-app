@@ -361,6 +361,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .pick-t { display: grid; min-width: 0; flex: 1; }
 .pname { font-weight: var(--semibold); }
 .kind { font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.kind.shut { color: var(--warn); }
 .pick-head .icon { margin-left: auto; width: 28px; min-height: 28px; padding: 6px; color: var(--ink-3); align-self: flex-start; }
 .why { color: var(--ink-2); font-size: 13px; max-width: 65ch; }
 .empty { color: var(--ink-3); }
