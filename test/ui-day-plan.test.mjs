@@ -108,4 +108,11 @@ test('a sight put on a day it is closed says so, and the days to move it to name
     assert.equal(await item.locator('.shut').textContent(), 'Closed on Tuesdays');
     await p.close();
   }
+  // Taking it slow, an idea that is closed all through the stay waits on the cards, and the plan says that is why
+  const short = await call('create_trip', { name: 'Toledo', start, adults: 2, pace: 'relaxed', stops: [{ place: 'Toledo', nights: 1, lat: 39.8628, lon: -4.0273 }] });
+  await call('save_local_picks', { place: 'Toledo', picks: ['Old town walk', 'Synagogue'].map((name) => ({ name, kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a', ...(name === 'Synagogue' ? { closed: ['mon', 'tue'] } : {}) })) });
+  const [p, f] = await days(short.trip.id, true, { place: 'Toledo' });
+  assert.match(await f.locator('.plan .calm').textContent(), /^Synagogue is closed on Mondays and Tuesdays, so it waits on the cards\./);
+  assert.equal(await f.locator('.plan .pname', { hasText: 'Synagogue' }).count(), 0);
+  await p.close();
 });

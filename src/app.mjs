@@ -19,7 +19,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
-import { stopPlan, thingsOn, isThing, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -2596,7 +2596,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     lon: z.number().min(-180).max(180).optional().describe('Give both lat and lon, or neither'),
     wiki: z.string().min(1).max(120).optional().describe('Title of the English Wikipedia article about this very place, when it has one ("Hoi An", "Wat Pho"): the planner shows that article\'s photo. Leave it out when unsure; never the article of the town or country it is in'),
     day_trip: z.boolean().optional().describe('True when it is a whole-day outing away from the stop (Sintra, a boat trip), so the day plan gives it a whole day'),
-    closed: z.array(z.enum(WEEKDAYS)).max(6).optional().describe('The weekdays it is closed, such as ["tue"] for the Louvre, when its own page or the source says so: the day plan puts it on another day. Leave it out when it opens every day or you don\'t know'),
+    closed: z.array(z.enum(WEEKDAYS)).max(6).optional().describe('The weekdays it is closed, such as ["tue"] for the Louvre, when its own page or the source says so: the day plan puts it on another day. Leave it out when you don\'t know; [] when a day saved before was wrong and it opens every day'),
     status: z.enum(['keep', 'skip']).optional().describe('Only when the traveller already said: "keep" for one they want to do, "skip" for one they don\'t'),
   }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
@@ -2637,22 +2637,24 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // only: names to speak of, else all of them. Said once each, with what would help
   function shutText(plan, only = null) {
     const shut = (plan?.days || []).flatMap((d) => SLOTS.flatMap((s) => d.slots[s]).filter((p) => p.shut && (!only || only.has(p.name.toLowerCase()))).map((p) => ({ p, d })));
-    return shut.map(({ p, d }) => ` ${p.name} is ${closedText(p)}, and ${p.pinned ? `it is planned for ${transport.dayText(plan.v.trip, d.date)}: offer another day (plan_local_picks with a date, or date null to let the planner place it).`
+    const otherDay = (p) => plan.days.some((d) => d.open.length && !isClosed(p, d.date));
+    return shut.map(({ p, d }) => ` ${p.name} is ${closedText(p)}, and ${p.pinned && otherDay(p) ? `it is planned for ${transport.dayText(plan.v.trip, d.date)}: offer another day (plan_local_picks with a date, or date null to let the planner place it).`
       : 'this stay has no other day for it: tell the traveller, and offer something else or another day for the stay.'}`).join('');
   }
   function dayPlanText(place) {
     const plan = stayPlan(place);
     if (plan?.days) {
-      const { t, v, stop, picks, open, left, days } = plan;
+      const { t, v, stop, picks, open, days, closedOut } = plan, left = plan.left.filter((p) => !closedOut.includes(p));   // left out for the pace alone
       const label = (d) => `${transport.dayText(v.trip, d.date)}${d.tag ? ` (${d.tag.replace(' · ', ', ')})` : ''}`;
       const item = (p) => `${p.name}${p.fixed && p.time ? ` at ${p.time}` : ''}${p.shut ? ' (closed that day)' : ''}`;
       const busy = days.filter((d) => SLOTS.some((s) => d.slots[s].length)), free = days.filter((d) => !busy.includes(d));
       const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s][0]?.wholeDay ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
       const later = picks.filter((p) => !p.status && (p.kind === 'food' || p.kind === 'drink') && !open.includes(p));
-      return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ')}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
+      return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ') || 'nothing in them yet'}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
         + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')
         + (open.length ? ' Picks not kept or skipped yet are in as suggestions.' : '')
         + (left.length ? ` The traveller takes it slow, so one or two things a day are suggested; ${left.slice(0, 5).map((p) => p.name).join(', ')}${left.length > 5 ? ` and ${left.length - 5} more` : ''} ${left.length === 1 ? 'is' : 'are'} on the cards, not in the days, until kept (plan_local_picks, status "keep").` : '')
+        + (closedOut.length ? ` ${closedOut.slice(0, 5).map((p) => `${p.name} is ${closedText(p)}`).join(', ')}: the only days with room are closed ones, so ${closedOut.length === 1 ? 'it waits' : 'they wait'} on the cards, not in the days.` : '')
         + shutText(plan)
         + fullText(t, days, open)
         + (later.length ? ` Places to eat (${later.map((p) => p.name).join(', ')}) join the days once the things to do are kept or skipped.` : '')
@@ -2696,7 +2698,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const { picks, missing } = store.choosePicks(owner, place, choices);
     if (missing.length === choices.length) return fail(`No saved pick${missing.length === 1 ? '' : 's'} named ${missing.map((n) => `"${n}"`).join(', ')} for ${place}. ${picks.length ? `Saved: ${picks.map((p) => p.name).join(', ')}.` : 'save_local_picks saves some first.'}`);
     const kept = picks.filter((p) => p.status === 'keep').length, skipped = picks.filter((p) => p.status === 'skip').length;
-    return { content: [text(`${place}: ${kept} kept, ${skipped} skipped, ${picks.length - kept - skipped} still to decide.${missing.length ? ` Not found: ${missing.join(', ')}.` : ''}${leftOutText(place, choices)}${choices.some((c) => c.date) ? shutText(stayPlan(place), new Set(choices.filter((c) => c.date).map((c) => c.name.toLowerCase()))) : ''}`)], structuredContent: { place, picks } };
+    return { content: [text(`${place}: ${kept} kept, ${skipped} skipped, ${picks.length - kept - skipped} still to decide.${missing.length ? ` Not found: ${missing.join(', ')}.` : ''}${leftOutText(place, choices)}${shutText(stayPlan(place), new Set(choices.map((c) => c.name.toLowerCase())))}`)], structuredContent: { place, picks } };
   }));
 
   server.registerTool('get_local_picks', {

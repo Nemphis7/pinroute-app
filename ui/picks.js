@@ -47,11 +47,11 @@ export function picksSection(x) {
   const picks = V.picks[x.place] || [];
   const queue = toDecide(x);
   const t = C.tourState(x);
-  const { kept, outings, open, left, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
+  const { kept, outings, open, left, closedOut, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
   const skipped = picks.filter((p) => p.status === 'skip');
   const researching = waiting[`picks|${x.place}`];
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
-  const plan = days ? daysBlock(x, days, kept, open, left) : kept.length && !x.nights ? keptList(x, kept) : null;
+  const plan = days ? daysBlock(x, days, kept, open, left, closedOut) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
   const see = [
     undated.length ? ticketsBlock(x, undated) : null,
@@ -315,11 +315,14 @@ function doneBlock(x, kept, skipped) {
 }
 
 // ---- the plan: one card per day, the parts of the day down it
-function daysBlock(x, days, kept, open = [], left = []) {
+function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
   const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
   const placed = items.filter((p) => !p.suggested).length;
-  // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards
-  const calm = left.length ? `One or two things a day, as you take it slow; ${left.length === 1 ? 'one more is' : `${left.length} more are`} on the cards.` : '';
+  // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards; so does one that is closed on
+  // the days with room
+  const over = left.length - closedOut.length;
+  const calm = [over ? `One or two things a day, as you take it slow; ${over === 1 ? 'one more is' : `${over} more are`} on the cards.` : null,
+    closedOut.length === 1 ? `${closedOut[0].name} is ${closedText(closedOut[0])}, so it waits on the cards.` : closedOut.length ? `${closedOut.length} are closed on the days with room and wait on the cards.` : null].filter(Boolean).join(' ');
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
       h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')} · tap one to move it` })),
