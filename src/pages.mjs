@@ -340,7 +340,7 @@ export function roadTripPage(env = process.env) {
 <h2>Doing it in Got a Plan</h2>
 <p>Got a Plan is an AI trip planner that keeps the whole trip in one plan inside your chat, on a real map. Say that you drive, and:</p>
 <ul>
-<li>the legs over land become drives, with about how long each takes and nothing to book, though a very long one may stay a flight;</li>
+<li>the legs over land become drives, with about how long each takes and nothing to book, though a very long one, or one across some borders, may stay a flight;</li>
 <li>for a ferry on the way, your assistant looks for one that takes the car;</li>
 <li>your assistant looks at parking for the hotels it suggests;</li>
 <li>you can fly one long leg and drive the rest.</li>
@@ -612,7 +612,7 @@ ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
 <h2>By car</h2>
-<p>Tell your assistant that you drive, in your own car or a rental one. The legs over land then show as drives with about how long each takes, and there is nothing to book for them; a very long one may stay a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
+<p>Tell your assistant that you drive, in your own car or a rental one. The legs over land then show as drives with about how long each takes, and there is nothing to book for them; a very long one, or one across some borders, may stay a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Your assistant can also search hotels with any hotel tools you have connected, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
 <h2>What Got a Plan can do</h2>

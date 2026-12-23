@@ -135,9 +135,15 @@ test('a car crosses to Sicily by ferry, where the train would cross the sea; wit
   assert.equal(NP(await legsAfter('choose_transport', { leg_key: sea.key, option: 1 })).mode, 'train', 'a train picked');
   await call('choose_transport', { trip_id: id, leg_key: sea.key, option: 0 });
   assert.equal(NP(await legsAfter('mark_leg', { leg_key: sea.key, booked: true })).mode, 'ferry', 'a ferry picked, then booked');
-  await call('update_trip', { trip_id: id, self_drive: false });
+  // The dates move: the booked ferry holds the leg until something is said about the new date
+  const later = NP(await legsAfter('update_trip', { start: '2027-06-03' }));
+  assert.equal(later.mode, 'ferry'); assert.notEqual(later.key, sea.key);
+  await call('save_transport_options', { trip_id: id, leg_key: later.key, options: [{ mode: 'train', operator: 'Trenitalia' }] });
+  assert.equal(NP(await legsAfter('choose_transport', { leg_key: later.key, option: 0 })).mode, 'train', 'a train picked for the new date');
+  assert.equal(NP(await legsAfter('mark_leg', { leg_key: later.key, booked: true })).mode, 'train', 'and booked');
+  assert.equal(NP(await legsAfter('update_trip', { self_drive: false })).mode, 'train');
   assert.equal(off.mode, 'train'); assert.ok(!off.withCar);
-  assert.doesNotMatch((await call('find_transport', { trip_id: id, leg_key: off.key })).content[0].text, /take cars/);
+  assert.doesNotMatch((await call('find_transport', { trip_id: id, leg_key: later.key })).content[0].text, /take cars/);
 });
 
 test('which train legs a car makes by ferry: across the sea only, not over bridges or through the Channel Tunnel', () => {

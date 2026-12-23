@@ -89,11 +89,13 @@ export function legs(trip) {
   const ticket = (key, a, b, way) => saved(trip.marks, key, a, b).some((m) => m.booked && !m.drive && (way !== 'there' || !!m.note || !!m.paid));
 
   // With a car along, a train across the sea is a ferry for the car, unless they hold a ticket or picked a train or a
-  // flight there. A ferry booked for such a leg keeps it a ferry, also when they go without the car after all
+  // flight there. A ferry booked for such a leg keeps it a ferry, also when they go without the car after all. What was
+  // saved for the leg's own date comes before what was saved before the dates moved
   const byFerry = (key, a, b, base, way, car) => {
     if (!carFerry(a, b, base)) return false;
-    const rides = saved(trip.choices, key, a, b).map((c) => c.ride);
-    if (saved(trip.marks, key, a, b).some((m) => m.booked && (m.ferry || rides.includes('ferry')))) return true;
+    const pick = trip.choices?.[key], mark = trip.marks?.[key];
+    const rides = pick ? [pick.ride] : saved(trip.choices, key, a, b).map((c) => c.ride);
+    if (pick?.ride !== 'train' && (mark ? [mark] : pick ? [] : saved(trip.marks, key, a, b)).some((m) => m.booked && (m.ferry || rides.includes('ferry')))) return true;
     return car && !ticket(key, a, b, way) && !rides.some((r) => !r || r === 'train');
   };
 
