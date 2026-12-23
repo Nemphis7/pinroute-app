@@ -354,6 +354,7 @@ test('the privacy page gives the keep times the server really uses, and says wha
   assert.match(html, /are deleted, with their id, a year after you last used them; a connection that never planned anything goes 60 days after its last use\./);
   assert.match(html, /kept until you delete them, or, if never saved to an account, until a year after you last used them;/);
   assert.match(html, /and of the sign-in links and codes you asked for or tried/);
+  assert.match(html, /Only the record of the connection you asked from \(its random id, dates and scrambled cookie key\) and the count of sign-in links and codes stay/);
   assert.match(html, new RegExp(`ends ${REFRESH_TTL / 86400} days after its last renewal\\.`));
   assert.match(html, /It lasts a year from the last time you connected\./);
   assert.match(html, /WorkOS<\/b> runs accounts for Got a Plan, as its processor under WorkOS's data processing terms\./);
