@@ -19,7 +19,7 @@ import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -321,6 +321,7 @@ export function createApp(env = process.env) {
   // Plain answer pages, and what crawlers may read
   app.get('/ai-trip-planner', (req, res) => res.type('html').send(aiPlannerPage(env)));
   app.get('/multi-stop-trip', (req, res) => res.type('html').send(multiStopPage(env)));
+  app.get('/road-trip', (req, res) => res.type('html').send(roadTripPage(env)));
   app.get('/travel-connectors', (req, res) => res.type('html').send(connectorsPage(env)));
   // Trip guides by country; an unknown country gets the site's usual 404
   app.get('/plan', (req, res) => res.type('html').send(planIndexPage(env)));

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect } from './helpers.mjs';
-import { drivable, hopMode, DRIVE_KM } from '../src/hop.mjs';
+import { drivable, carFerry, hopMode, DRIVE_KM } from '../src/hop.mjs';
 import { km } from '../src/geo.mjs';
 import { byLand } from '../src/trips.mjs';
 
@@ -106,6 +106,55 @@ test('driving keeps the sea: a hop to Mallorca stays a flight', async () => {
   assert.ok(r.structuredContent.legs.every((l) => l.mode === 'flight' && !l.selfDrive));
 });
 
+test('a car crosses to Sicily by ferry, where the train would cross the sea; without a car it stays the train', async () => {
+  const t = await call('create_trip', { name: 'Sicily', start: '2027-06-01', adults: 2, getting_there: 'car', getting_around: 'car', stops: [S('Rome', 0, 'FCO', ...ROME), S('Naples', 2, 'NAP', 40.85, 14.27), S('Palermo', 3, 'PMO', 38.12, 13.36), S('Catania', 2, 'CTA', 37.5, 15.09), S('Rome', 0, 'FCO', ...ROME)] });
+  const id = t.structuredContent.trip.id, sea = hop(t.structuredContent.legs, 'Naples', 'Palermo');
+  assert.equal(sea.mode, 'ferry'); assert.ok(sea.withCar && !sea.selfDrive && !sea.drivable);
+  assert.equal(hop(t.structuredContent.legs, 'Catania', 'Rome').mode, 'ferry', 'the way home too');
+  for (const [a, b] of [['Rome', 'Naples'], ['Palermo', 'Catania']]) { const l = hop(t.structuredContent.legs, a, b); assert.equal(l.mode, 'road', `${a} to ${b}`); assert.ok(l.selfDrive && !l.withCar); }
+  const f = await call('find_transport', { trip_id: id, leg_key: sea.key });
+  assert.match(f.content[0].text, /Ferryhopper/); assert.match(f.content[0].text, /ferries that take cars/);
+  const legsAfter = async (name, args) => (await call(name, { trip_id: id, ...args })).structuredContent.legs, NP = (l) => hop(l, 'Naples', 'Palermo');
+  // Booking the ferry, with a bare tick, with a note or after choosing one, keeps it that ferry; the way home the same
+  let l = NP(await legsAfter('mark_leg', { leg_key: sea.key, booked: true }));
+  assert.equal(l.mode, 'ferry', 'a bare tick'); assert.ok(l.booked && l.withCar);
+  assert.equal(NP(await legsAfter('mark_leg', { leg_key: sea.key, booked: true, note: 'GNV 20:00' })).mode, 'ferry', 'with a note');
+  const home = hop(t.structuredContent.legs, 'Catania', 'Rome');
+  assert.equal(hop(await legsAfter('mark_leg', { leg_key: home.key, booked: true, price: 210, currency: 'EUR' }), 'Catania', 'Rome').mode, 'ferry', 'the way home, paid');
+  l = NP(await legsAfter('update_trip', { self_drive: false }));
+  assert.equal(l.mode, 'ferry', 'a booked ferry stays one without the car'); assert.ok(!l.withCar);
+  await call('mark_leg', { trip_id: id, leg_key: sea.key, booked: false });
+  const off = NP(await legsAfter('update_trip', {}));
+  // A train booked while it was a train stays a train when driving starts
+  await call('mark_leg', { trip_id: id, leg_key: off.key, booked: true, note: 'Intercity 723' });
+  assert.equal(NP(await legsAfter('update_trip', { self_drive: true })).mode, 'train', 'a train ticket');
+  await call('mark_leg', { trip_id: id, leg_key: off.key, booked: false });
+  assert.equal(NP(await legsAfter('update_trip', {})).mode, 'ferry');
+  // A train picked there, not booked, stays too
+  await call('save_transport_options', { trip_id: id, leg_key: sea.key, options: [{ mode: 'ferry', operator: 'GNV' }, { mode: 'train', operator: 'Trenitalia' }] });
+  assert.equal(NP(await legsAfter('choose_transport', { leg_key: sea.key, option: 1 })).mode, 'train', 'a train picked');
+  await call('choose_transport', { trip_id: id, leg_key: sea.key, option: 0 });
+  assert.equal(NP(await legsAfter('mark_leg', { leg_key: sea.key, booked: true })).mode, 'ferry', 'a ferry picked, then booked');
+  // The dates move: the booked ferry holds the leg until something is said about the new date
+  const later = NP(await legsAfter('update_trip', { start: '2027-06-03' }));
+  assert.equal(later.mode, 'ferry'); assert.notEqual(later.key, sea.key);
+  await call('save_transport_options', { trip_id: id, leg_key: later.key, options: [{ mode: 'train', operator: 'Trenitalia' }] });
+  assert.equal(NP(await legsAfter('choose_transport', { leg_key: later.key, option: 0 })).mode, 'train', 'a train picked for the new date');
+  assert.equal(NP(await legsAfter('mark_leg', { leg_key: later.key, booked: true })).mode, 'train', 'and booked');
+  assert.equal(NP(await legsAfter('update_trip', { self_drive: false })).mode, 'train');
+  assert.equal(off.mode, 'train'); assert.ok(!off.withCar);
+  assert.doesNotMatch((await call('find_transport', { trip_id: id, leg_key: later.key })).content[0].text, /take cars/);
+});
+
+test('which train legs a car makes by ferry: across the sea only, not over bridges or through the Channel Tunnel', () => {
+  const at = (lat, lon) => ({ lat, lon });
+  const by = (a, b) => carFerry(a, b, hopMode(a, b, km(a, b)));
+  assert.ok(by(at(40.85, 14.27), at(38.12, 13.36)), 'Naples to Palermo');
+  assert.ok(by(at(40.82, 140.75), at(41.77, 140.73)), 'Aomori to Hakodate');
+  for (const [a, b, why] of [[at(51.51, -0.13), at(48.86, 2.35), 'London to Paris'], [at(55.68, 12.57), at(55.6, 13.0), 'Copenhagen to Malmö'],
+    [at(34.69, 135.5), at(33.84, 132.77), 'Osaka to Matsuyama'], [at(38.12, 13.36), at(37.5, 15.09), 'Palermo to Catania'], [at(...KOELN), at(...PARIS), 'Köln to Paris']]) assert.ok(!by(a, b), why);
+});
+
 test('the planner: a train leg offers "I\'ll drive myself", which makes it a drive with nothing to book', { skip }, async () => {
   const id = (await call('create_trip', { name: 'Paris by car', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] })).structuredContent.trip.id;
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
@@ -118,6 +167,22 @@ test('the planner: a train leg offers "I\'ll drive myself", which makes it a dri
   await f.getByRole('button', { name: 'I\'ll drive myself' }).click();
   await f.getByText(/You drive this one: about \d+ km, about 5 h on the road/).waitFor();
   assert.equal(await f.getByRole('button', { name: /Find trains|Mark booked/ }).count(), 0);
+  await page.close();
+});
+
+test('from and back to a home airport by car, Sicily is a ferry away; the planner asks for a ferry that takes the car', { skip }, async () => {
+  const t = await call('create_trip', { name: 'Palermo by car', start: '2027-06-01', adults: 2, home_airport: 'NAP', getting_there: 'car', getting_around: 'car', stops: [S('Palermo', 3, 'PMO', 38.12, 13.36)] });
+  assert.equal(t.structuredContent.legs.length, 2);
+  for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'ferry', l.key); assert.ok(l.withCar); }
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, t.structuredContent.trip.id]);
+  const f = page.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#app[data-layout="app"]').waitFor();
+  await f.locator('.row.leg[data-leg^="leg|NAP|PMO"]').click();
+  await f.getByRole('button', { name: 'Find ferries' }).click();
+  await page.waitForFunction(() => /look for ferries that take it, with the price including the car/.test(window.__messages.at(-1)?.content[0].text || ''));
   await page.close();
 });
 
