@@ -19,15 +19,6 @@ export const SKIES = {
 };
 const SKY_NAMES = Object.keys(SKIES);
 
-// What a stop looks like, from what the trip knows about it
-export function kindOf(x = {}, i = 0, n = 1) {
-  const name = `${x.place || x.name || ''} ${x.region || ''}`;
-  if (x.island) return 'island';
-  if (/\b(bangkok|city|town|kuala lumpur|singapore|tokyo|hanoi|saigon|ho chi minh|seoul|hong kong|taipei|dubai|muscat|lisbon|rome|paris|london|new york|mexico city|delhi|mumbai|colombo|istanbul|cairo|marrakech|barcelona|madrid|berlin|frankfurt|munich|chiang mai)\b/i.test(name)) return 'city';
-  if ((i === 0 || i === n - 1) && !x.nights) return 'city';
-  if (/\b(beach|bay|ao|lak|nang|coast|sands?|shore|cove|lagoon|playa|praia)\b/i.test(name)) return 'beach';
-  return 'nature';
-}
 // A country's picture from its tags: beaches first, then nature, then cities
 export const kindOfTags = (tags = []) => (tags.includes('beach') ? 'beach' : tags.includes('nature') ? 'nature' : tags.includes('city') ? 'city' : 'nature');
 

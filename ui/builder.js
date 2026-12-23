@@ -8,7 +8,7 @@ import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Searc
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
 import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
 import { tracker } from './motion.js';
-import { kindOf } from './scene.js';
+import { kindOf } from '../src/kind.mjs';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
 import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
