@@ -2119,7 +2119,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label:is([data-side="above"], [data-side="below"]) b { left: 50%; translate: -50% 0; }
 .lm-place.label[data-side="above"] b { top: auto; bottom: calc(100% + 5px); }
 .lm-place.label[data-side="below"] b { top: calc(100% + 5px); }
-.lm-place.label.lm-quiet:not(:hover) b { opacity: 0; }
+.lm-place.label.lm-quiet:not(:hover) b { opacity: 0; transition: opacity 100ms var(--ease-in); }
 .lm-place.label:hover { z-index: 5; }
 .stage.town .lm-pin { visibility: hidden; }                    /* the town is in the heading; its places are what the map is for */
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
