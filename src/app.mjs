@@ -1708,19 +1708,27 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // once the countries are shown (they can each be taken out, as always)
       if (a.way === 'when' && cur.way === 'where' && !restart && !target && !cmp.ids && d.country && d.compare.every((id) => id === d.country)) { d.widen = d.country; d.compare = [d.country]; }
       if (cmp.ids || target || (a.way && a.way !== 'when')) delete d.widen;
+      // The last thing said wins. named: true for a country named after the ones compared, so it is the one to price once
+      // the flights open; false for countries to compare given after it, which are kept until a country is named again.
+      // Given together, both stand, and naming that country once more changes nothing
+      if (!target && (cmp.ids || a.way === 'when')) d.named = false;
+      else if (cmp.ids) delete d.named;
+      else if (target && (d.named === false || d.country !== target.id || !d.compare.includes(target.id))) d.named = true;
       if (target) { d.country = target.id; d.way = 'where'; }
       if (a.way) { d.way = a.way; if (!a.step && !target) d.step = { where: 'country', prompt: 'prompt' }[a.way] || 'when'; }
       if (target && !a.step) d.step = 'season';
       if (a.step) { d.step = a.step; if (d.way === 'prompt' && !a.way && a.step !== 'prompt') d.way = a.step === 'country' || a.step === 'season' ? 'where' : 'when'; }
       // A draft started from the traveller's words goes on to the first step they leave open
       if (fromWords) {
-        if (target) { d.way = 'where'; d.step = d.datesSet ? 'flights' : 'season'; if (d.datesSet) d.compare = [target.id]; }
+        if (target) { d.way = 'where'; d.step = d.datesSet ? 'flights' : 'season'; if (d.datesSet && !cmp.ids) d.compare = [target.id]; }
         else if (cmp.ids?.length) { d.way = 'when'; d.step = d.datesSet ? 'flights' : 'when'; }
         else if (d.datesSet) { d.way = 'when'; d.step = 'where'; }
       }
       if (bad) return cur;
       // A draft that became a trip and is then changed is being used again: a card showing it is no longer a stale one
       if (!restart && d.made && !d.made.edited) d.made = { ...d.made, edited: true };
+      // The country the traveller named is the one to price, also when the screen is given in the same call
+      if (a.step && !cmp.ids && d.country && (d.step === 'where' || d.step === 'flights') && (d.named || (d.way === 'where' && !d.compare.length))) { d.compare = [d.country]; delete d.named; }
       // Comparing starts with the four best matches, so the flights step always has countries to price
       if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && (!d.compare.length || (d.widen && d.way === 'when' && d.compare.every((id) => id === d.widen)))) { const top = rankDests(d, homesOf(d)[0]).map((r) => r.d.id); d.compare = (d.widen && destById(d.widen) ? [d.widen, ...top.filter((id) => id !== d.widen)] : top).slice(0, 4); delete d.widen; }
       return d;
