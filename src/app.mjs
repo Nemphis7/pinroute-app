@@ -1203,9 +1203,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const was = t.marks?.[leg_key];
     const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
     // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
-    const drive = booked && all.find((l) => l.key === leg_key).selfDrive;
+    const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
+    // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry
+    const ferry = booked && (leg.withCar || (was?.booked && was.ferry));
     const at = new Date().toISOString();
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(drive && { drive: true }), at } };
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));

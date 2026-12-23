@@ -164,6 +164,8 @@ export function drivable(a, b, dist, mode, byLand = null) {
   const rail = railArea(a);
   return (!!rail && rail === railArea(b)) || !!byLand?.(a, b);
 }
+// A traveller with a car on a hop the train makes by crossing the sea (Naples to Palermo): the car takes the ferry
+export const carFerry = (a, b, mode) => mode === 'train' && !railOnly(a) && !railOnly(b) && has(a) && has(b) && !oneLand(a, b);
 // The way there and back for a traveller who said they go by car or by train and bus: how the hop is made on the ground, or
 // null when it can't be, or only by a long ferry (Mallorca), and stays a flight unless the traveller moves it to the ground
 export function groundThere(a, b, dist, by, byLand = null) {
