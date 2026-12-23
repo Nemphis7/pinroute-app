@@ -351,13 +351,15 @@ test('the privacy page says what Delete my data signs out, and that the WorkOS s
 
 test('the privacy page gives the keep times the server really uses, and says what WorkOS and the host record', async () => {
   const html = await (await fetch(`${srv.base}/privacy`)).text();
-  assert.match(html, /are deleted, with their id, a year after you last used them; a connection that never planned anything goes after 60 days\./);
+  assert.match(html, /are deleted, with their id, a year after you last used them; a connection that never planned anything goes 60 days after its last use\./);
+  assert.match(html, /kept until you delete them, or, if never saved to an account, until a year after you last used them;/);
+  assert.match(html, /and of the sign-in links and codes you asked for or tried/);
   assert.match(html, new RegExp(`ends ${REFRESH_TTL / 86400} days after its last renewal\\.`));
   assert.match(html, /It lasts a year from the last time you connected\./);
   assert.match(html, /WorkOS<\/b> runs accounts for Got a Plan, as its processor under WorkOS's data processing terms\./);
   assert.match(html, /along with the time, IP address and browser of each sign-in/);
   assert.doesNotMatch(html, /under its own privacy policy; of what/);
-  assert.match(html, /technical logs \(time, page address requested, response code, IP address and browser\) for up to 7 days/);
+  assert.match(html, /technical logs \(time, page address requested, which for a shared trip or calendar includes its link, response code, IP address and browser\) for up to 7 days/);
 });
 
 test('a sign-in link ends after 15 minutes, and each ask gives a new one', async () => {

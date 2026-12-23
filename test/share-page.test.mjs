@@ -56,14 +56,16 @@ test('the trip\'s link opens a page to share or print, without confirmation numb
   assert.match(robots, /^Disallow: \/trip\/$/m);
 });
 
-test('booking references on legs and hotels stay off the page, and every saved text is escaped', async () => {
+test('booking references on legs, hotels and activities stay off the page, and every saved text is escaped', async () => {
   const id = (await call('create_trip', { ...THAILAND_TRIP, name: 'Trip <img src=x onerror=alert(1)>' })).structuredContent.trip.id;
   await call('mark_leg', { trip_id: id, leg_key: KBV_BKK, booked: true, note: 'Confirmation PNR-LEG-777' });
   await call('choose_stay', { trip_id: id, stay_key: `stay|Koh Lanta|${addDays(START, 9)}|${addDays(START, 12)}`, name: 'Beach <b>Hut</b>', price: 300, currency: 'EUR', booked: true, note: 'Booking reference HOTEL-4455' });
   await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Kayak "><script>alert(2)</script>', date: addDays(START, 12), note: '"><svg/onload=alert(3)>', link: 'https://x.example/"><svg/onload=alert(4)>' });
+  await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Cave tour', date: addDays(START, 12), booked: true, note: 'Meet at pier 3, code ACT-9911' });
+  await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Sunset cruise', date: addDays(START, 12), note: 'Booking reference ACT-5522' });
   const { links } = (await call('calendar_link', { trip_id: id })).structuredContent;
   const html = await (await fetch(local(links.page))).text();
-  for (const ref of ['PNR-LEG-777', 'HOTEL-4455']) assert.ok(!html.includes(ref), ref);
+  for (const ref of ['PNR-LEG-777', 'HOTEL-4455', 'ACT-9911', 'ACT-5522']) assert.ok(!html.includes(ref), ref);
   assert.match(html, /Booked/);
   assert.equal(html.match(/<script/g).length, 1, 'only the print button\'s script');
   assert.doesNotMatch(html, /<img src=x|<svg\/onload|<b>Hut<\/b>/);
@@ -73,6 +75,7 @@ test('booking references on legs and hotels stay off the page, and every saved t
   const ics = await (await fetch(local(links.ics))).text();
   assert.match(ics, /PNR-LEG-777/);
   assert.match(ics.replace(/\r\n /g, ''), /HOTEL-4455/);
+  assert.match(ics.replace(/\r\n /g, ''), /ACT-9911/);
 });
 
 test('a new link or switching it off ends the old page too', async () => {

@@ -48,7 +48,9 @@ test('the privacy policy lists what a trip holds, the answers kept for the plann
   const { text } = await get('/privacy');
   for (const part of ['the ages of children', 'how you travel and your pace', 'what you want from a hotel', 'with its booking reference if you gave one']) assert.ok(text.includes(part), part);
   assert.match(text, /<b>Answers from your AI assistant<\/b> to questions you asked in the planner/);
-  assert.match(text, /booking links, and the notes you added to anything not marked as booked\. Booking references are left out/);
+  assert.match(text, /booking links, and the notes you added to anything not marked as booked\. The page leaves booking references out, but the calendar behind the same link contains them/);
+  assert.match(text, /how you eat if you said so/);
+  assert.match(text, /Your trips, draft, picks and answers are kept until you delete them;/, 'no keep time without anonymous start');
 });
 
 test('shows bracketed placeholders until the operator and support email are set', async () => {

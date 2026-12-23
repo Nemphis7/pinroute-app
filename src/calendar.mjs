@@ -88,8 +88,8 @@ const REF = /\b(?:booking reference|confirmation|ref(?:erence)?|pnr)\b/i;
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 // share: for the shared trip page (sharepage.mjs), which people other than the traveller read: booking references stay out.
-// They live in confirmation fields and in the free-text notes on booked legs and hotels ("Booking reference X",
-// "Confirmation X", or any other wording), so on the page a booked leg or hotel shows only "Booked", without its note.
+// They live in confirmation fields and in the free-text notes on booked legs, hotels and activities ("Booking reference X",
+// "Confirmation X", or any other wording), so on the page a booked one shows only "Booked", without its note.
 export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const rows = schedule(trip), list = [];
   const stays = trip.stays || {};
@@ -133,7 +133,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
         uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,
         end: t ? at(a.date, [Math.min(23, t.dep[0] + 2), t.dep[1]]) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
         summary: `🎟️ ${a.name}`, location: placeLine(s),
-        description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, a.note, a.link].filter(Boolean).join('\n'),
+        description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, share && (a.booked || REF.test(a.note || '')) ? null : a.note, a.link].filter(Boolean).join('\n'),
         url: a.link || null,
       });
     }
