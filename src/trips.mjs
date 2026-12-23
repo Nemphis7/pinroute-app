@@ -88,8 +88,14 @@ export function legs(trip) {
   // bare tick doesn't, without a note or a price: "we drive there" is said about exactly these two legs
   const ticket = (key, a, b, way) => saved(trip.marks, key, a, b).some((m) => m.booked && !m.drive && (way !== 'there' || !!m.note || !!m.paid));
 
-  // With a car along, a train across the sea is a ferry for the car, unless they hold a ticket or picked a train there
-  const byFerry = (key, a, b, base, way) => carFerry(a, b, base) && !ticket(key, a, b, way) && !saved(trip.choices, key, a, b).some((c) => c.ride === 'train');
+  // With a car along, a train across the sea is a ferry for the car, unless they hold a ticket or picked a train or a
+  // flight there. A ferry booked for such a leg keeps it a ferry, also when they go without the car after all
+  const byFerry = (key, a, b, base, way, car) => {
+    if (!carFerry(a, b, base)) return false;
+    const rides = saved(trip.choices, key, a, b).map((c) => c.ride);
+    if (saved(trip.marks, key, a, b).some((m) => m.booked && (m.ferry || rides.includes('ferry')))) return true;
+    return car && !ticket(key, a, b, way) && !rides.some((r) => !r || r === 'train');
+  };
 
   // From and to the home airport: a flight, unless they drive or take the train there and the hop can be made that way. A
   // fare, and a flight chosen or booked for that leg, stay flights
@@ -106,7 +112,7 @@ export function legs(trip) {
   const homeLeg = (a, b, base, date, after) => {
     const dist = km(a, b), key = `leg|${a.iata || a.place}|${b.iata || b.place}|${date}`;
     const drive = trip.there === 'car' && !ticket(key, a, b, 'there') && drivable(a, b, dist, base, byLand);
-    const mode = drive ? 'road' : trip.there === 'car' && byFerry(key, a, b, base, 'there') ? 'ferry' : base;
+    const mode = drive ? 'road' : byFerry(key, a, b, base, 'there', trip.there === 'car') ? 'ferry' : base;
     return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there',
       ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist, a, b) }), ...(drive && { selfDrive: true }), ...(mode === 'ferry' && trip.there === 'car' && { withCar: true }) };
   };
@@ -138,7 +144,7 @@ export function legs(trip) {
     // Driving themselves (own or rental car): every hop the car can make is a drive, a train or flight leg too (drivable in
     // hop.mjs), except one they fly or hold a ticket for
     const drive = car && pin !== 'fly' && !flies && !ticket(key, a, b, way) && drivable(a, b, dist, base, byLand);
-    const mode = drive ? 'road' : car && byFerry(key, a, b, base, way) ? 'ferry' : base;
+    const mode = drive ? 'road' : byFerry(key, a, b, base, way, car) ? 'ferry' : base;
     const tight = fliesHome && mode !== 'flight' && i === rows.length - 2 && !b.nights && (dist == null || dist >= TIGHT_KM);
     const leg = { key, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(way === 'there' && { way }), ...(tight && { tight: true }), ...(mode === 'flight' && dist != null && dist < SHORT_FLIGHT_KM && !a.island && !b.island && overlandMode(a, b, dist) !== 'ferry' && { shortFlight: true }),
       ...(mode === 'road' && dist != null && { minutes: driveMinutes(dist, a, b) }), ...(drive && { selfDrive: true }),

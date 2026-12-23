@@ -171,7 +171,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const sites = await withPartnerLinks(searchSites(leg), { env });
     const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${legHeader(leg) ? `, ${legHeader(leg)}` : ''}.`,
       ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
-      leg.withCar ? 'They travel by car: look for ferries that take cars, with the price including the car, unless the car stays behind.' : null,
+      leg.withCar ? 'They travel by car: look for ferries that take cars, with the price including the car, unless the car stays behind, and say how long the drives to and from the ports are.' : null,
       rides?.length ? `Options saved for this leg:\n${rides.map(optionText).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };
   }));
