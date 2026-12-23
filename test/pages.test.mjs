@@ -312,7 +312,7 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     const map = await fetch(`${s.base}/sitemap.xml`);
     assert.match(map.headers.get('content-type'), /xml/);
     const locs = [...(await map.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-    assert.ok(locs.includes(`${PUB}/ai-trip-planner`) && locs.includes(`${PUB}/multi-stop-trip`) && locs.includes(`${PUB}/travel-connectors`));
+    assert.ok(locs.includes(`${PUB}/ai-trip-planner`) && locs.includes(`${PUB}/multi-stop-trip`) && locs.includes(`${PUB}/road-trip`) && locs.includes(`${PUB}/travel-connectors`));
     assert.ok(!locs.includes(`${PUB}/impressum`), 'no Impressum in the sitemap until an address is set');
     for (const loc of locs) {
       const path = new URL(loc).pathname;
@@ -331,6 +331,8 @@ test('answer pages, robots.txt and the sitemap are served, and the sitemap lists
     const planner = await (await fetch(`${s.base}/ai-trip-planner`)).text();
     assert.match(planner, /AI trip planner/);
     assert.match(planner, /never books/);
+    // Every page leads to the road trip page and the country guides, so readers and crawlers find them
+    for (const p of ['/', '/help', '/plan/italy']) for (const to of ['/road-trip', '/plan']) assert.ok((await (await fetch(`${s.base}${p}`)).text()).includes(`<a href="${PUB}${to}">`), `${p} links to ${to}`);
     // "no sign-up" is only said where planning starts without one (here: no sign-in service set, so it is not said)
     assert.doesNotMatch(await (await fetch(`${s.base}/add`)).text(), /<meta name="description" content="[^"]*no sign-up/);
   } finally { s.server.close(); }

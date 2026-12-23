@@ -102,7 +102,7 @@ export function page(title, body, env, { description, path, tab = title, head = 
 <title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style>${head}</head><body><main>
 <header><picture><source media="(prefers-color-scheme: dark)" srcset="/icon.svg"><img src="/icon-dark.svg" alt=""></picture><div><div class="brand"><a href="${esc(base)}/">got <b>a</b> plan</a></div><h1>${esc(title)}</h1></div></header>
 ${body}
-<footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
+<footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/road-trip">Road trips</a> · <a href="${esc(base)}/plan">Trip ideas by country</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
 }
 
@@ -258,7 +258,7 @@ ${alsoListed(env)}`, env, { path: '/add', description: `Add the Got a Plan AI tr
 }
 
 // Plain pages that answer what people ask an assistant or a search engine. Each says only what the planner does today.
-const READ_ON = (base, skip) => `<h2>Read on</h2><ul>${[['/ai-trip-planner', 'What an AI trip planner inside your chat does'], ['/multi-stop-trip', 'How to plan a multi-stop trip with AI'], ['/travel-connectors', 'Travel connectors for Claude: what each one does'], ['/add', 'Add Got a Plan to Claude']].filter(([p]) => p !== skip).map(([p, t]) => `<li><a href="${esc(base)}${esc(p)}">${esc(t)}</a></li>`).join('')}</ul>`;
+const READ_ON = (base, skip) => `<h2>Read on</h2><ul>${[['/ai-trip-planner', 'What an AI trip planner inside your chat does'], ['/multi-stop-trip', 'How to plan a multi-stop trip with AI'], ['/road-trip', 'How to plan a road trip with AI'], ['/travel-connectors', 'Travel connectors for Claude: what each one does'], ['/add', 'Add Got a Plan to Claude']].filter(([p]) => p !== skip).map(([p, t]) => `<li><a href="${esc(base)}${esc(p)}">${esc(t)}</a></li>`).join('')}</ul>`;
 
 export function aiPlannerPage(env = process.env) {
   const base = publicUrl(env);
@@ -275,13 +275,14 @@ export function aiPlannerPage(env = process.env) {
 <h2>How planning goes</h2>
 <ol>
 <li><b>Your own words, dates and country.</b> Say what you have in mind; what you said in the chat is filled in. Start from the days you are free or from where you want to go. If you only know when, Got a Plan ranks ${COUNTRY_COUNT} countries by the weather in those months, the flight time and your budget.</li>
-<li><b>Flights.</b> Fares from the flight search sites you have connected to your assistant, side by side.</li>
+<li><b>How you get there and around.</b> By plane, with fares from the flight search sites you have connected to your assistant side by side, by train, or <a href="${esc(base)}/road-trip">in your own or a rental car</a>.</li>
 <li><b>Must-sees on the map.</b> Tap the places you want to keep, and say whether you would rather stay in one place or travel around.</li>
 <li><b>Route and nights.</b> The route is built from what you kept, with two or three options to compare when the trip travels around.</li>
 <li><b>Between stops.</b> The flight, ferry, train, bus or drive for each leg, and where to book it.</li>
-<li><b>Hotels.</b> A hotel search for each stop with its dates and your wishes.</li>
-<li><b>The days, then food.</b> Local favourites arranged day by day, and places to eat last.</li>
+<li><b>Where to stay.</b> What you want to see comes first, then the area that suits it, then a hotel search there with your dates and wishes.</li>
+<li><b>The days, then food.</b> What you kept, arranged day by day and as full or as easy as you like, and places to eat last.</li>
 </ol>
+<p>One list shows what is still to settle, the most urgent first.</p>
 <h2>Common questions</h2>
 <h3>Is it free?</h3>
 <p>Yes. Got a Plan is free${anonOf(env) ? ' and needs no sign-up' : ''}. The thinking is done by your own AI assistant, on your own plan with it.</p>
@@ -318,6 +319,37 @@ export function multiStopPage(env = process.env) {
 <ul class="prompts"><li>${esc(EXAMPLE_PROMPTS[4])}</li><li>I land in Athens on 10 May and fly home on 20 May. Plan an island route in Got a Plan with the nights at each stop.</li></ul>
 <div class="actions"><a class="cta" href="${esc(base)}/add">Add to Claude</a></div>
 ${READ_ON(base, '/multi-stop-trip')}`, env, { path: '/multi-stop-trip', description: 'How to plan a multi-stop trip with an AI assistant: fix the dates, pick places on a map, compare routes, set the nights, check each leg, then hotels and days.' });
+}
+
+export function roadTripPage(env = process.env) {
+  const base = publicUrl(env);
+  return page('How to plan a road trip with AI', `
+<p>A road trip goes wrong in small ways: a day that is all driving, a mountain road that takes twice as long as it looks, a hotel in the old town with nowhere to park. An AI assistant can sort all of this out before you leave, if you tell it a few things first. This is the order that works, with or without Got a Plan.</p>
+<h2>1. Say that you drive, and from where</h2>
+<p>Tell the assistant whether you take your own car from home or fly in and rent one, how many of you there are, and the first and last day. Without that, most plans assume trains and flights. With a rental car, say where you pick it up and where you want to leave it: dropping it off in another city often costs extra, and not every company lets you take the car across a border.</p>
+<h2>2. Set the longest drive you want in a day</h2>
+<p>Four to five hours behind the wheel still leaves time for a stop on the way. More than that is a travel day. Give the assistant your limit and it can put a night in between where a drive is longer.</p>
+<h2>3. Pick what you want to see, then the route</h2>
+<p>Choose the places first and look at them on a map. Then ask for a loop, so you don't drive the same road twice. If you have to go back the way you came, sleep somewhere else on the way home.</p>
+<h2>4. Two nights at most stops</h2>
+<p>One night is fine for breaking a long drive. Everywhere else, two nights give you one full day without packing the car.</p>
+<h2>5. Check each drive on its own</h2>
+<p>Ask how long each leg takes, and add time for mountain and coast roads, breaks and border queues. Where the route crosses water, ask which ferries take cars: they fill up in summer, and the car usually needs its own ticket.</p>
+<h2>6. Ask about parking before you book a hotel</h2>
+<p>In many old towns only residents may drive in. Ask for hotels with parking, what it costs a night, and whether the city wants a sticker or a permit for your car. Ask about motorway tolls and vignettes on the way too.</p>
+<h2>Doing it in Got a Plan</h2>
+<p>Got a Plan is an AI trip planner that keeps the whole trip in one plan inside your chat, on a real map. Say that you drive, and:</p>
+<ul>
+<li>every leg a car can make over land is a drive, with about how long it takes and nothing to book;</li>
+<li>a sea crossing is a ferry, and your assistant looks for one that takes the car, or a flight where the way is long;</li>
+<li>your assistant looks at parking for the hotels it suggests;</li>
+<li>you can fly one long leg and drive the rest.</li>
+</ul>
+<p>The drive times are estimates, for planning the days: on winding mountain roads allow more, and check the route in your navigation app before you set off.</p>
+<p>Say, for example:</p>
+<ul class="prompts"><li>We drive from Munich to Lake Garda on 12 June and home again on 19 June, two adults. Plan it in Got a Plan with a stop in the mountains each way, and no more than four hours of driving a day.</li><li>We land in San Francisco on 4 May and fly home from Las Vegas on 18 May, with a rental car in between. Plan the route in Got a Plan with the nights at each stop.</li></ul>
+<div class="actions"><a class="cta" href="${esc(base)}/add">Add to Claude</a></div>
+${READ_ON(base, '/road-trip')}`, env, { path: '/road-trip', description: 'How to plan a road trip with an AI assistant, in your own or a rental car: how far to drive in a day, the route, nights, ferries that take cars, and hotels with parking.' });
 }
 
 // Other travel connectors, each shortened from its own listing in Claude's directory (claude.com/marketplace, Travel),
@@ -534,7 +566,7 @@ export function planCountryPage(slug, env = process.env) {
 }
 
 // What search engines and AI crawlers may read, and the list of pages worth reading
-export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
+export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
 export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /trip/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
@@ -579,6 +611,8 @@ ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 <p><b>Tours and activities</b> at each stop: Got a Plan gives you search links to GetYourGuide and Klook for the place, and your assistant can research local picks for it. You book on those sites, which show the live price and availability.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and tours are never ranked by commission.' : ''}</p>
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
+<h2>By car</h2>
+<p>Tell your assistant that you drive, in your own car or a rental one. Every leg a car can make over land then shows as a drive with about how long it takes, and there is nothing to book for it; a sea crossing is a ferry or a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Your assistant can also search hotels with any hotel tools you have connected, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
 <h2>What Got a Plan can do</h2>

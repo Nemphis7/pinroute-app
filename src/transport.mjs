@@ -162,7 +162,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
       if (t.undated) return fail(`This trip has no dates yet, and ferries, buses and trains are searched for a day: ask the traveller when they travel and set the first day with update_trip (start). Until then, say how ${l.fromName} → ${l.toName} is usually travelled, without a date.`);
-      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
+      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, ...(l.withCar && { withCar: true }), km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
       rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
@@ -171,6 +171,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const sites = await withPartnerLinks(searchSites(leg), { env });
     const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${legHeader(leg) ? `, ${legHeader(leg)}` : ''}.`,
       ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
+      leg.withCar ? 'They travel by car: look for ferries that take cars, with the price including the car, unless the car stays behind.' : null,
       rides?.length ? `Options saved for this leg:\n${rides.map(optionText).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };
   }));

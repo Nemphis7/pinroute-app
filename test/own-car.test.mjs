@@ -106,6 +106,23 @@ test('driving keeps the sea: a hop to Mallorca stays a flight', async () => {
   assert.ok(r.structuredContent.legs.every((l) => l.mode === 'flight' && !l.selfDrive));
 });
 
+test('a car crosses to Sicily by ferry, where the train would cross the sea; without a car it stays the train', async () => {
+  const t = await call('create_trip', { name: 'Sicily', start: '2027-06-01', adults: 2, getting_there: 'car', getting_around: 'car', stops: [S('Rome', 0, 'FCO', ...ROME), S('Naples', 2, 'NAP', 40.85, 14.27), S('Palermo', 3, 'PMO', 38.12, 13.36), S('Catania', 2, 'CTA', 37.5, 15.09), S('Rome', 0, 'FCO', ...ROME)] });
+  const id = t.structuredContent.trip.id, sea = hop(t.structuredContent.legs, 'Naples', 'Palermo');
+  assert.equal(sea.mode, 'ferry'); assert.ok(sea.withCar && !sea.selfDrive && !sea.drivable);
+  assert.equal(hop(t.structuredContent.legs, 'Catania', 'Rome').mode, 'ferry', 'the way home too');
+  for (const [a, b] of [['Rome', 'Naples'], ['Palermo', 'Catania']]) { const l = hop(t.structuredContent.legs, a, b); assert.equal(l.mode, 'road', `${a} to ${b}`); assert.ok(l.selfDrive && !l.withCar); }
+  const f = await call('find_transport', { trip_id: id, leg_key: sea.key });
+  assert.match(f.content[0].text, /Ferryhopper/); assert.match(f.content[0].text, /ferries that take cars/);
+  // A train ticket already held for the crossing stays a train
+  await call('mark_leg', { trip_id: id, leg_key: sea.key, booked: true, note: 'Intercity 723' });
+  assert.equal(hop((await call('update_trip', { trip_id: id, adults: 3 })).structuredContent.legs, 'Naples', 'Palermo').mode, 'train');
+  await call('mark_leg', { trip_id: id, leg_key: sea.key, booked: false });
+  const off = hop((await call('update_trip', { trip_id: id, self_drive: false })).structuredContent.legs, 'Naples', 'Palermo');
+  assert.equal(off.mode, 'train'); assert.ok(!off.withCar);
+  assert.doesNotMatch((await call('find_transport', { trip_id: id, leg_key: off.key })).content[0].text, /take cars/);
+});
+
 test('the planner: a train leg offers "I\'ll drive myself", which makes it a drive with nothing to book', { skip }, async () => {
   const id = (await call('create_trip', { name: 'Paris by car', start: '2027-12-30', adults: 2, stops: [S('Köln', 0, 'CGN', ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, 'CGN', ...KOELN)] })).structuredContent.trip.id;
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
