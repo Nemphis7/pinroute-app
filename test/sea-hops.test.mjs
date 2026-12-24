@@ -16,6 +16,11 @@ const P = {
   Dublin: [53.35, -6.26, 'DUB'], Liverpool: [53.41, -2.98, 'LPL'], Belfast: [54.6, -5.93, 'BFS'], Glasgow: [55.86, -4.25, 'GLA'], London: [51.51, -0.13, 'LHR'], Bruges: [51.21, 3.22, 'BRU'],
   Rhodes: [36.44, 28.22, 'RHO'], Lindos: [36.09, 28.09, 'RHO'], Kos: [36.89, 27.29, 'KGS'], Bodrum: [37.03, 27.43, 'BJV'],
   Helsinki: [60.17, 24.94, 'HEL'], Turku: [60.45, 22.27, 'TKU'], Tallinn: [59.44, 24.75, 'TLL'], Tartu: [58.38, 26.72, 'TAY'], Stockholm: [59.33, 18.07, 'ARN'], Umea: [63.83, 20.26, 'UME'], Vaasa: [63.1, 21.62, 'VAA'], Lulea: [65.58, 22.15, 'LLA'], Rovaniemi: [66.5, 25.73, 'RVN'],
+  Athens: [37.98, 23.73, 'ATH'], Mykonos: [37.435, 25.348, 'JMK'], 'Mykonos Town': [37.445, 25.328, 'JMK'], Naxos: [37.1, 25.38, 'JNX'], Paros: [37.08, 25.15, 'PAS'], Santorini: [36.4, 25.48, 'JTR'], Oia: [36.461, 25.376, 'JTR'],
+  Corfu: [39.6, 19.91, 'CFU'], Lefkimmi: [39.42, 20.07, 'CFU'], Paleokastritsa: [39.67, 19.71, 'CFU'], Sarande: [39.87, 20.0, null], Ksamil: [39.77, 20.0, null], Fiskardo: [38.46, 20.58, 'EFL'], Skala: [38.07, 20.8, 'EFL'], Vathy: [38.365, 20.72, null],
+  'Rach Gia': [10.0, 105.08, 'VKG'], 'Phu Quoc': [10.17, 103.99, 'PQC'], 'An Thoi': [10.02, 104.01, 'PQC'], Cozumel: [20.52, -86.93, 'CZM'], Cancun: [21.16, -86.85, 'CUN'], 'Playa del Carmen': [20.63, -87.08, 'CUN'],
+  'Alona Beach': [9.549, 123.774, 'TAG'], Tagbilaran: [9.65, 123.85, 'TAG'], Loboc: [9.64, 124.03, 'TAG'], Vasto: [42.11, 14.71, 'PSR'], Pescara: [42.46, 14.21, 'PSR'], 'Caleta de Fuste': [28.4, -13.86, 'FUE'], 'Puerto Lajas': [28.54, -13.838, 'FUE'],
+  Guryongpo: [35.99, 129.56, 'KPO'], Ronne: [55.1, 14.7, 'RNN'], 'Horseshoe Bay': [49.374, -123.273, 'YVR'], Whistler: [50.12, -122.95, 'YVR'], Victoria: [48.43, -123.37, 'YYJ'], Vancouver: [49.28, -123.12, 'YVR'],
   'Buenos Aires': [-34.6, -58.38, 'EZE'], 'La Plata': [-34.92, -57.95, 'EZE'], Colonia: [-34.46, -57.84, 'MVD'], Montevideo: [-34.9, -56.16, 'MVD'], 'Fray Bentos': [-33.13, -58.3, null],
   Rome: [41.9, 12.5, 'FCO'], Bari: [41.12, 16.87, 'BRI'], Durres: [41.32, 19.45, 'TIA'], Tirana: [41.33, 19.82, 'TIA'], Dubrovnik: [42.65, 18.09, 'DBV'], Kotor: [42.42, 18.77, 'TIV'], Split: [43.51, 16.44, 'SPU'], Ancona: [43.62, 13.51, 'AOI'], Trieste: [45.65, 13.77, 'TRS'], Zadar: [44.12, 15.23, 'ZAD'],
   Aarhus: [56.16, 10.2, 'AAR'], Aalborg: [57.05, 9.92, 'AAL'], Kristiansand: [58.15, 8.0, 'KRS'], Gothenburg: [57.71, 11.97, 'GOT'], Copenhagen: [55.68, 12.57, 'CPH'], Malmo: [55.6, 13.0, 'MMX'],
@@ -34,19 +39,26 @@ const all = (pairs, want, f = hopMode) => { for (const [x, y] of pairs) assert.e
 test('onto another big island, or off one, is a ferry though neither stop is marked as an island', () => {
   all([['Wellington', 'Nelson'], ['Wellington', 'Picton'], ['Barcelona', 'Palma'], ['Barcelona', 'Mahon'], ['Alicante', 'Ibiza'], ['Ibiza', 'Palma'], ['Las Palmas', 'Santa Cruz de Tenerife'],
     ['Las Palmas', 'Corralejo'], ['Nice', 'Bastia'], ['Bastia', 'Olbia'], ['Catania', 'Valletta'], ['Dublin', 'Liverpool'], ['Belfast', 'Glasgow'], ['Rhodes', 'Kos'], ['Kos', 'Bodrum'],
-    ['Cebu City', 'Dumaguete'], ['Moalboal', 'Dumaguete'], ['Cebu City', 'Bacolod'], ['Ubud', 'Mataram']], 'ferry');
+    ['Cebu City', 'Dumaguete'], ['Moalboal', 'Dumaguete'], ['Cebu City', 'Bacolod'], ['Cebu City', 'Alona Beach'], ['Ubud', 'Mataram'], ['Athens', 'Mykonos'], ['Naxos', 'Paros'], ['Naxos', 'Santorini'],
+    ['Corfu', 'Sarande'], ['Corfu', 'Ksamil'], ['Fiskardo', 'Vathy'], ['Rach Gia', 'Phu Quoc'], ['Cancun', 'Cozumel'], ['Playa del Carmen', 'Cozumel'], ['Copenhagen', 'Ronne'], ['Vancouver', 'Victoria']], 'ferry');
+});
+
+test('two places on one island are a drive apart, up to its edges', () => {
+  all([['Mykonos', 'Mykonos Town'], ['Santorini', 'Oia'], ['Corfu', 'Lefkimmi'], ['Corfu', 'Paleokastritsa'], ['Fiskardo', 'Skala'], ['Phu Quoc', 'An Thoi'], ['Alona Beach', 'Tagbilaran'], ['Alona Beach', 'Loboc'],
+    ['Caleta de Fuste', 'Puerto Lajas'], ['Corralejo', 'Puerto Lajas'], ['Rhodes', 'Lindos'], ['Cebu City', 'Moalboal'], ['Horseshoe Bay', 'Whistler']], 'road');
 });
 
 test('across a sea people cross by boat is a ferry: the Gulf of Finland, the River Plate, the Adriatic and others', () => {
   all([['Helsinki', 'Tallinn'], ['Turku', 'Tallinn'], ['Umea', 'Vaasa'], ['Buenos Aires', 'Colonia'], ['Buenos Aires', 'Montevideo'], ['La Plata', 'Colonia'], ['Bari', 'Dubrovnik'], ['Bari', 'Durres'],
     ['Bari', 'Kotor'], ['Ancona', 'Split'], ['Ancona', 'Zadar'], ['Aalborg', 'Kristiansand'], ['Aarhus', 'Gothenburg'], ['Bodo', 'Reine'], ['Bodo', 'Svolvaer'], ['Busan', 'Fukuoka'], ['La Paz', 'Los Mochis'],
-    ['Punta Cana', 'San Juan'], ['Iloilo', 'Bacolod'], ['Tangier', 'Faro'], ['Granada', 'Tetouan'], ['Ceuta', 'Tarifa']], 'ferry');
+    ['Iloilo', 'Bacolod'], ['Tangier', 'Faro'], ['Granada', 'Tetouan'], ['Ceuta', 'Tarifa']], 'ferry');
 });
 
 test('each side of those seas stays a drive, and so does the way round where people take it', () => {
   all([['Tallinn', 'Tartu'], ['Buenos Aires', 'La Plata'], ['Colonia', 'Montevideo'], ['Buenos Aires', 'Fray Bentos'], ['Durres', 'Tirana'], ['Split', 'Dubrovnik'], ['Dubrovnik', 'Kotor'], ['Dubrovnik', 'Tirana'],
     ['Trieste', 'Zadar'], ['Aarhus', 'Aalborg'], ['Lulea', 'Rovaniemi'], ['Reine', 'Svolvaer'], ['Svolvaer', 'Narvik'], ['Tangier', 'Tetouan'], ['Iloilo', 'Kalibo'], ['Bacolod', 'Dumaguete'], ['Bacolod', 'San Carlos'],
-    ['Cebu City', 'Moalboal'], ['Dublin', 'Belfast'], ['Nelson', 'Picton'], ['Rhodes', 'Lindos']], 'road');
+    ['Ksamil', 'Sarande'], ['Dublin', 'Belfast'], ['Nelson', 'Picton'], ['Guryongpo', 'Busan']], 'road');
+  all([['Vasto', 'Pescara'], ['Vasto', 'Rome'], ['Vasto', 'Bari']], 'train');
 });
 
 test('a bridge, a tunnel or a ferry the road runs onto keeps it a drive or a train', () => {
@@ -55,7 +67,7 @@ test('a bridge, a tunnel or a ferry the road runs onto keeps it a drive or a tra
 });
 
 test('islands left by plane, and hops long enough to fly, stay flights; overland, the long ones go by ferry', () => {
-  all([['Havana', 'Key West'], ['Larnaca', 'Beirut'], ['Rome', 'Durres'], ['Auckland', 'Christchurch'], ['Stockholm', 'Helsinki'], ['Dublin', 'London']], 'flight');
+  all([['Havana', 'Key West'], ['Larnaca', 'Beirut'], ['Rome', 'Durres'], ['Punta Cana', 'San Juan'], ['Auckland', 'Christchurch'], ['Stockholm', 'Helsinki'], ['Dublin', 'London']], 'flight');
   assert.equal(hopMode(stop('Havana', { iata: null }), stop('Key West'), 170), 'ferry', 'no airport known at one end: nothing to fly from');
   all([['Auckland', 'Christchurch'], ['Stockholm', 'Helsinki'], ['Dublin', 'London'], ['Barcelona', 'Palma']], 'ferry', overlandMode);
   all([['London', 'Bruges'], ['Copenhagen', 'Malmo']], 'train', overlandMode);
@@ -78,14 +90,12 @@ test('by car, one big island is one land, also where the straight line crosses a
   assert.equal(car(kk, { place: 'Gunung Mulu', lat: 4.05, lon: 114.81, iata: 'MZV' }), false);
 });
 
-test('an island Got a Plan knows by name is one also when it comes with its airport or position, unless said otherwise', () => {
-  assert.equal(resolvePlace('Mykonos', 'JMK').island, true);
-  assert.equal(resolvePlace('Santorini Island', 'JTR').island, true);
-  assert.equal(resolvePlace('Mykonos', 'JMK', { lat: 37.45, lon: 25.33 }).island, true);
-  assert.equal(resolvePlace('Mykonos', 'JMK', { island: false }).island, false);
-  assert.equal(resolvePlace('Mykonos', 'JFK').island, false, 'a namesake far away is another place');
-  assert.equal(resolvePlace('Athens', 'ATH').island, false);
-  assert.equal(resolvePlace('Palermo', 'PMO').island, false, 'on a big island: the hop is worked out from the positions, so Naples to Palermo stays the train');
+test('a stop resolved from its airport alone counts too: Mykonos with JMK, and a town typed next to its island', () => {
+  const at = (name, code) => resolvePlace(name, code), hop = (a, b) => hopMode(a, b, km(a, b));
+  assert.equal(hop(at('Athens', 'ATH'), at('Mykonos', 'JMK')), 'ferry');
+  assert.equal(hop(at('Bacolod', 'BCD'), at('Dumaguete', 'DGT')), 'road');
+  assert.equal(hop(at('Santorini', 'JTR'), stop('Oia')), 'road');
+  assert.equal(hop(at('Naples', 'NAP'), at('Palermo', 'PMO')), 'train', 'the train crosses to Sicily');
 });
 
 test('a ferry leg in South America is not sent to a bus site', () => {

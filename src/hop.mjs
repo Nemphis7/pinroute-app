@@ -20,8 +20,8 @@ const RAIL = {
     in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
     // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
     // Islands whose railways don't link the places a traveller goes between: the Balearics (Mallorca's only line runs
-    // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on)
-    out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4], [38.5, 1, 40.2, 4.5], [41.3, 8.5, 43.1, 9.6], [38.8, 8.1, 41.3, 9.9], [34.4, 32, 35.8, 34.8],
+    // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on), Bornholm (none)
+    out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4], [38.5, 1, 40.2, 4.5], [41.3, 8.5, 43.1, 9.6], [38.8, 8.1, 41.3, 9.9], [34.4, 32, 35.8, 34.8], [54.98, 14.65, 55.32, 15.2],
       // Croatia's coast from Zadar to Dubrovnik, and inland Bosnia: no line a traveller rides along it, the bus and the road are the way
       [42, 15.2, 45.25, 19.5]],
   },
@@ -81,16 +81,19 @@ const BIG_ISLANDS = [
   [4.15, 73.45, 4.3, 73.6],
   // La Digue, the Aland islands, Sal, Santiago (Cape Verde), Jeju and Bohol
   [-4.39, 55.815, -4.335, 55.86], [59.95, 19.5, 60.45, 20.35], [16.55, -23.05, 16.9, -22.85], [14.85, -23.85, 15.4, -23.4], [33.15, 126.1, 33.6, 127.0],
-  [9.55, 123.75, 10.2, 124.6],
+  [9.53, 123.72, 10.16, 124.6],
   // Chiloe and Vancouver Island
-  [-43.5, -74.5, -41.8, -73.35], [48.3, -128.5, 50.9, -123.25],
+  [-43.5, -74.5, -41.8, -73.35], [48.3, -128.5, 50.9, -123.28],
   // Tobago, Grand Bahama, Eleuthera, Saaremaa with Muhu, Hiiumaa, Santo Antao, Sao Vicente, Fogo, Lombok, Flores, Vanua Levu, Boa Vista
   [11.1, -60.9, 11.4, -60.45], [26.45, -79.0, 26.8, -77.85], [24.6, -76.9, 25.6, -76.1], [57.9, 21.7, 58.7, 23.4], [58.72, 22.0, 59.1, 23.1],
   [16.93, -25.4, 17.25, -24.95], [16.75, -25.12, 16.92, -24.85], [14.8, -24.55, 15.05, -24.25], [-8.96, 115.8, -8.2, 116.75],
   [-9.0, 119.75, -8.05, 123.0], [-17.05, 178.4, -16.1, 179.8], [15.95, -23.0, 16.25, -22.65],
   // Cebu, Ibiza, Menorca, Gran Canaria, Fuerteventura, Rhodes and Kos
-  [9.4, 123.28, 11.3, 124.1], [38.8, 1.15, 39.15, 1.65], [39.78, 3.75, 40.12, 4.4], [27.7, -15.9, 28.2, -15.3], [28.0, -14.55, 28.78, -13.845],
+  [9.4, 123.28, 11.3, 124.1], [38.8, 1.15, 39.15, 1.65], [39.78, 3.75, 40.12, 4.4], [27.7, -15.9, 28.2, -15.3], [28.0, -14.55, 28.78, -13.8],
   [35.85, 27.65, 36.5, 28.3], [36.65, 26.9, 36.92, 27.37],
+  // Santorini, Mykonos, Naxos, Paros, Milos, Corfu, Zakynthos, Kefalonia, Lesbos, Phu Quoc and Cozumel
+  [36.32, 25.355, 36.49, 25.5], [37.38, 25.28, 37.52, 25.48], [36.95, 25.33, 37.22, 25.62], [36.97, 25.095, 37.16, 25.3], [36.64, 24.32, 36.78, 24.56],
+  [39.34, 19.6, 39.85, 20.12], [37.64, 20.61, 37.94, 21.0], [38.05, 20.33, 38.48, 20.82], [38.96, 25.82, 39.4, 26.62], [9.97, 103.82, 10.46, 104.1], [20.27, -87.03, 20.6, -86.73],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
 // islands, La Maddalena, Mull, Islay, Arran, the Isle of Man, the Isle of Wight, the French coast, Nosy Be, Green and Orchid
@@ -109,16 +112,18 @@ const BOAT_ONLY = [
   [25.485, -76.66, 25.53, -76.62], [-5.95, 110.3, -5.7, 110.6], [66.5, -18.1, 66.6, -17.9], [-6.3, 39.15, -6.26, 39.19], [-5.84, 39.36, -5.8, 39.4],
   [-4.63, 55.48, -4.59, 55.53], [-4.345, 55.65, -4.32, 55.67], [22.31, 120.34, 22.37, 120.4], [21.4, -83.2, 21.95, -82.5], [-43.52, 147.28, -43.1, 147.46],
   [-8.4, 116.0, -8.3, 116.1],
-  // Bantayan and Olango off Cebu, and the north-east coast of Negros
-  [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [10.25, 123.28, 11.0, 123.55],
+  // Bantayan and Olango off Cebu, the north-east coast of Negros, Lobos off Fuerteventura, the Albanian coast by Corfu, and Ithaca
+  [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [10.25, 123.28, 11.0, 123.55], [28.73, -13.84, 28.78, -13.79], [39.6, 19.97, 39.86, 20.13],
+  [38.3, 20.605, 38.51, 20.83],
 ];
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 export const onBigIsland = (p) => bigIsland(p) >= 0;
 export const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
-// Hawaii's islands are one hop apart by plane and have no ferry between them
-const HAWAII = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7]];
-const hawaiiIsland = (p) => (has(p) ? HAWAII.findIndex((b) => inBox(p, b)) : -1);
+// Islands one hop apart by plane, with no ferry between them or one few people take: Hawaii's, and Hispaniola and Puerto Rico
+const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
+  [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2]];
+const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
 const FINLAND = [[59.75, 21, 63.6, 28.5]], ESTONIA = [[57.5, 21.7, 59.72, 28.2]];
@@ -130,19 +135,19 @@ const SEAS = [
   // The Gulf of Finland, and Sweden's east coast (Stockholm, Umea) to Finland and Estonia
   [FINLAND, ESTONIA], [[[58.5, 16.3, 64.2, 20.95]], [...FINLAND, ...ESTONIA]],
   // The Adriatic: Italy from Rimini and Rome down, and the coast from Zadar to Patras. North of that people go round by Trieste
-  [[[37.9, 11.8, 42, 18.6], [42, 11.8, 44.2, 14.4]], [[42.02, 14.5, 44.4, 19.6], [37.9, 19.2, 42.02, 22]]],
+  [[[37.9, 11.8, 42.02, 18.6], [42.02, 11.8, 44.2, 14.78]], [[42.03, 14.8, 44.4, 19.6], [37.9, 19.2, 42.03, 22]]],
   // Northern Jutland, and Norway's south with Sweden's west coast
   [[[56, 8, 57.8, 11]], [[57.85, 4.5, 60.6, 13], [56.9, 11.5, 57.85, 13]]],
   // Bodo and the Lofoten islands: the road round by Narvik takes most of a day
   [[[66.9, 14, 67.45, 15.2]], [[67.48, 11.8, 68.45, 14.65]]],
   // South Korea and Japan
-  [RAIL.kr.in, RAIL.jp.in],
-  // Punta Cana and Santo Domingo, and Puerto Rico
+  [[[34.2, 126, 38.6, 129.65]], [[31, 129.7, 45.6, 146]]],
+  // The Dominican Republic and Puerto Rico (the ferry from Santo Domingo, for a leg moved to the ground)
   [[[17.5, -71.8, 20, -68.3]], [[17.9, -67.3, 18.55, -65.2]]],
   // Iloilo and Bacolod: Panay and Negros in the Philippines
   [[[10.4, 121.8, 12, 122.72]], [[9, 122.3, 10.35, 123.35], [10.35, 122.78, 11, 123.55]]],
   // Baja California Sur and the coast of Sinaloa
-  [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111]], [[22, -109.34, 26.6, -105]]],
+  [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111.2]], [[22, -109.34, 26.6, -105]]],
 ];
 const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(a, x) && inAny(b, y)) || (inAny(b, x) && inAny(a, y)));
@@ -163,8 +168,8 @@ const BY_AIR = [isle(23.1, -82.4), isle(18, -76.8), isle(34.9, 33.6), isle(6.9, 
 const byAir = (a, b) => a.iata && b.iata && a.iata !== b.iata && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i));
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
   if (acrossStrait(a, b)) return fly ? 'flight' : 'ferry';
-  if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return 'flight';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
   if (railLine(a, b, dist)) return 'train';

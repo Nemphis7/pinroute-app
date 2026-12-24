@@ -4,7 +4,6 @@
 // places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 import { creditOk } from './credit.mjs';
-import { onBigIsland } from './hop.mjs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
 const AIR = load('airports.json');
@@ -121,32 +120,19 @@ function placeIn(text, countries) {
 // A name that is a place on Got a Plan's lists outside Thailand (Thailand's own is read by curatedFor), in one
 // country only: its position and airport. A name two countries' lists share is left to the trip's country.
 let known = null;
-const knownKey = (text) => norm(String(text).replace(/\s*\(.*\)/, ''));
-function knownNames() {
+function knownPlace(text) {
   if (!known) {
     known = new Map();
     for (const cc of new Set([...Object.keys(PICKS), ...Object.keys(SIGHTS)])) {
       if (cc === 'TH') continue;
-      for (const p of curatedPlaces(cc)) { const k = knownKey(p.name); if (k) known.set(k, [...(known.get(k) || []), { ...p, cc }]); }
+      for (const p of curatedPlaces(cc)) { const k = norm(String(p.name).replace(/\s*\(.*\)/, '')); if (k) known.set(k, [...(known.get(k) || []), { ...p, cc }]); }
     }
   }
-  return known;
-}
-function knownPlace(text) {
-  const list = knownNames().get(knownKey(text)) || [];
+  const list = known.get(norm(String(text).replace(/\s*\(.*\)/, ''))) || [];
   const p = list[0];
   if (!p || list.some((x) => x.cc !== p.cc)) return null;
   return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
 }
-
-// Whether a stop given with its airport or position is an island Got a Plan knows by that name there: "Mykonos" with JMK is
-// reached by ferry also when nobody said it is an island. A place on a big island (Palermo) is left to hopMode, which
-// knows those by position
-const ISLAND_KM = 60;
-const knownIsland = (text, at) => {
-  const key = knownKey(text);
-  return [key, key.replace(/ island$/, '')].some((k) => (knownNames().get(k) || []).some((p) => p.island && !onBigIsland(p) && (km(p, at) ?? 1e9) < ISLAND_KM));
-};
 
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
@@ -163,7 +149,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   if (p && hint && countryOf(hint.code) !== 'TH') p = null;
   if (at && !p) {
     const a = hint || nearestAirport({ lat, lon });
-    return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: island ?? knownIsland(text, { lat, lon }) };
+    return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
@@ -175,7 +161,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   // and inside the trip's countries when those are known
   if (!hint && !found) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
   const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
-  if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: island ?? knownIsland(text, a) };
+  if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
 
