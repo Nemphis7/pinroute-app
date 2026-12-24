@@ -71,7 +71,7 @@ export function searchSites({ from, to, date, adults, country, toCountry, mode }
     out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
     if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });
   }
-  if (any(LATAM)) out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
+  if (any(LATAM) && mode !== 'ferry') out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
   out.push({ site: 'Rome2Rio', what: 'Every way to get there, with operators and journey times', url: rome2rioSearch({ from, to }), sells: false });
   return out;
 }
