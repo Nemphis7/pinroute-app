@@ -1,11 +1,12 @@
 // How a hop between two stops is travelled, worked out the same way on the server (legs() in trips.mjs) and on the
 // map builder, so a leg shows as soon as a stop is added. Shared, so it has no imports.
 //
-// A flight when the hop is long and has an airport at both ends; a ferry to or from an island; a train between two
-// places on the same fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to
-// about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a
-// place no road reaches (Aguas Calientes, below Machu Picchu); a train along a known line outside those networks (Cusco to
-// Puno, Marrakech to Casablanca: RAIL_LINES); else the road. A traveller can also move a leg to the ground: see overlandMode below.
+// A flight when the hop is long and has an airport at both ends; a ferry to or from an island, or across the sea (SEAS:
+// Helsinki to Tallinn, Buenos Aires to Colonia; seaBetween: Wellington to Nelson); a train between two places on the same
+// fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to about 800 km, even when
+// both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a place no road reaches
+// (Aguas Calientes, below Machu Picchu); a train along a known line outside those networks (Cusco to Puno, Marrakech to
+// Casablanca: RAIL_LINES); else the road. A traveller can also move a leg to the ground: see overlandMode below.
 
 // Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
 const RAIL = {
@@ -87,6 +88,9 @@ const BIG_ISLANDS = [
   [11.1, -60.9, 11.4, -60.45], [26.45, -79.0, 26.8, -77.85], [24.6, -76.9, 25.6, -76.1], [57.9, 21.7, 58.7, 23.4], [58.72, 22.0, 59.1, 23.1],
   [16.93, -25.4, 17.25, -24.95], [16.75, -25.12, 16.92, -24.85], [14.8, -24.55, 15.05, -24.25], [-8.96, 115.8, -8.2, 116.75],
   [-9.0, 119.75, -8.05, 123.0], [-17.05, 178.4, -16.1, 179.8], [15.95, -23.0, 16.25, -22.65],
+  // Cebu, Ibiza, Menorca, Gran Canaria, Fuerteventura, Rhodes and Kos
+  [9.4, 123.28, 11.3, 124.1], [38.8, 1.15, 39.15, 1.65], [39.78, 3.75, 40.12, 4.4], [27.7, -15.9, 28.2, -15.3], [28.0, -14.55, 28.78, -13.845],
+  [35.85, 27.65, 36.5, 28.3], [36.65, 26.9, 36.92, 27.37],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
 // islands, La Maddalena, Mull, Islay, Arran, the Isle of Man, the Isle of Wight, the French coast, Nosy Be, Green and Orchid
@@ -105,36 +109,80 @@ const BOAT_ONLY = [
   [25.485, -76.66, 25.53, -76.62], [-5.95, 110.3, -5.7, 110.6], [66.5, -18.1, 66.6, -17.9], [-6.3, 39.15, -6.26, 39.19], [-5.84, 39.36, -5.8, 39.4],
   [-4.63, 55.48, -4.59, 55.53], [-4.345, 55.65, -4.32, 55.67], [22.31, 120.34, 22.37, 120.4], [21.4, -83.2, 21.95, -82.5], [-43.52, 147.28, -43.1, 147.46],
   [-8.4, 116.0, -8.3, 116.1],
+  // Bantayan and Olango off Cebu, and the north-east coast of Negros
+  [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [10.25, 123.28, 11.0, 123.55],
 ];
 const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
 export const onBigIsland = (p) => bigIsland(p) >= 0;
-const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
+export const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
 // flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
 // Hawaii's islands are one hop apart by plane and have no ferry between them
 const HAWAII = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7]];
 const hawaiiIsland = (p) => (has(p) ? HAWAII.findIndex((b) => inBox(p, b)) : -1);
-// Across the Strait of Gibraltar: northern Morocco (Tangier, Ceuta, Tetouan) and Spain's south coast are a ferry apart, not a road
-const GIBRALTAR_S = [34.9, -6.0, 35.95, -5.1], GIBRALTAR_N = [35.9, -7.6, 37.6, -4.3];
-const acrossStrait = (a, b) => has(a) && has(b) && ((inBox(a, GIBRALTAR_S) && inBox(b, GIBRALTAR_N)) || (inBox(b, GIBRALTAR_S) && inBox(a, GIBRALTAR_N)));
+// Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
+// of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
+const FINLAND = [[59.75, 21, 63.6, 28.5]], ESTONIA = [[57.5, 21.7, 59.72, 28.2]];
+const SEAS = [
+  // Northern Morocco (Larache to Nador) and Spain's south with the Algarve
+  [[[34.9, -6.3, 35.95, -2.6]], [[35.96, -9, 38, -1.5]]],
+  // The River Plate: Buenos Aires and La Plata, and Colonia to Punta del Este. Further up there are bridges
+  [[[-35.4, -59.3, -34.25, -57.89]], [[-35.0, -57.88, -33.9, -53.3]]],
+  // The Gulf of Finland, and Sweden's east coast (Stockholm, Umea) to Finland and Estonia
+  [FINLAND, ESTONIA], [[[58.5, 16.3, 64.2, 20.95]], [...FINLAND, ...ESTONIA]],
+  // The Adriatic: Italy from Rimini and Rome down, and the coast from Zadar to Patras. North of that people go round by Trieste
+  [[[37.9, 11.8, 42, 18.6], [42, 11.8, 44.2, 14.4]], [[42.02, 14.5, 44.4, 19.6], [37.9, 19.2, 42.02, 22]]],
+  // Northern Jutland, and Norway's south with Sweden's west coast
+  [[[56, 8, 57.8, 11]], [[57.85, 4.5, 60.6, 13], [56.9, 11.5, 57.85, 13]]],
+  // Bodo and the Lofoten islands: the road round by Narvik takes most of a day
+  [[[66.9, 14, 67.45, 15.2]], [[67.48, 11.8, 68.45, 14.65]]],
+  // South Korea and Japan
+  [RAIL.kr.in, RAIL.jp.in],
+  // Punta Cana and Santo Domingo, and Puerto Rico
+  [[[17.5, -71.8, 20, -68.3]], [[17.9, -67.3, 18.55, -65.2]]],
+  // Iloilo and Bacolod: Panay and Negros in the Philippines
+  [[[10.4, 121.8, 12, 122.72]], [[9, 122.3, 10.35, 123.35], [10.35, 122.78, 11, 123.55]]],
+  // Baja California Sur and the coast of Sinaloa
+  [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111]], [[22, -109.34, 26.6, -105]]],
+];
+const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
+const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(a, x) && inAny(b, y)) || (inAny(b, x) && inAny(a, y)));
+// Two stops on different big islands, or one on a big island and one off it, have the sea between them, also when neither
+// is marked as an island (a stop named after its airport's city never is: Palma, Bastia, Wellington to Nelson). Not where
+// the road goes on: the Channel Tunnel, Phuket's bridge, and the short ferries buses and cars roll onto all day (Chiloe,
+// Saaremaa, Java to Bali)
+const isle = (lat, lon) => bigIsland({ lat, lon });
+const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX);
+const ROAD_GOES_ON = [[GREAT_BRITAIN, -1], [isle(7.9, 98.35), -1], [isle(-42.47, -73.76), -1], [isle(58.25, 22.5), -1], [isle(-7.8, 110.37), isle(-8.5, 115.26)]];
+function seaBetween(a, b) {
+  if (!has(a) || !has(b)) return false;
+  const ia = bigIsland(a), ib = bigIsland(b);
+  return ia !== ib && !ROAD_GOES_ON.some(([x, y]) => (ia === x && ib === y) || (ia === y && ib === x));
+}
+// Islands left by plane as a rule: Cuba, Jamaica, Cyprus and Sri Lanka have no ferry to the coasts around them, or a rare one
+const BY_AIR = [isle(23.1, -82.4), isle(18, -76.8), isle(34.9, 33.6), isle(6.9, 79.9)];
+const byAir = (a, b) => a.iata && b.iata && a.iata !== b.iata && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i));
 export function hopMode(a, b, dist) {
   const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
-  if (!fly && acrossStrait(a, b)) return 'ferry';
+  if (acrossStrait(a, b)) return fly ? 'flight' : 'ferry';
   if (hawaiiIsland(a) >= 0 && hawaiiIsland(b) >= 0 && hawaiiIsland(a) !== hawaiiIsland(b)) return 'flight';
   if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
   if (!fly && (railOnly(a) || railOnly(b))) return 'train';
   if (railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
   if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
-  return fly ? 'flight' : 'road';
+  if (fly) return 'flight';
+  return !seaBetween(a, b) ? 'road' : byAir(a, b) ? 'flight' : 'ferry';
 }
 
-// A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island, else the road
+// A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island or across the
+// sea, else the road
 export function overlandMode(a, b, dist) {
   if (acrossStrait(a, b)) return 'ferry';
   if ((a.island || b.island) && !sameIsland(a, b)) return 'ferry';
   if (railOnly(a) || railOnly(b) || railLine(a, b, dist)) return 'train';
   const rail = railArea(a);
-  return rail && rail === railArea(b) ? 'train' : 'road';
+  if (rail && rail === railArea(b)) return 'train';
+  return seaBetween(a, b) ? 'ferry' : 'road';
 }
 // Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
 // A train or flight leg can only on one piece of land: never to or from a big island other than the one both ends are
@@ -144,10 +192,10 @@ export function overlandMode(a, b, dist) {
 // the server checks with `byLand(a, b)`, in one country with land all the way between. Beyond that a traveller with a
 // car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
 export const DRIVE_KM = 1500;
-const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX);
 const HOKKAIDO = [41.35, 139.3, 45.6, 146];
-// Towns no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay (by air or rail)
-const NO_ROAD = [{ lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
+// Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
+// (by air or rail), Gunung Mulu in Borneo (by air or river)
+const NO_ROAD = [{ lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
 const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
 function oneLand(a, b) {
   if (!has(a) || !has(b)) return false;
@@ -190,7 +238,6 @@ const GOOD_ROADS = {
   // Mexico's Pacific side and the south of its border states, Namibia, Norway, Albania
   out: [[24.4, -125, 31.3, -106.4], [24.4, -106.4, 25.8, -97.5], [-28.6, 16.4, -22, 20], [57.9, 4.5, 66, 11.8], [39.7, 19, 42, 21]],
 };
-const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 function roadSpeed(p) {
   const rail = railArea(p);
   if (rail) return inAny(p, SLOW) ? WINDING : rail === 'jp' || inBox(p, EAST_ALPS) ? GOOD_ROAD : MOTORWAY;
