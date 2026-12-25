@@ -377,11 +377,11 @@ const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.bo
 // What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
 // A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
-  const open = unplanned() ? 1 : 0;
+  const open = unplanned() ? 1 : 0, from = todo().some((it) => it.what === 'from') ? 1 : 0;   // flights with no airport to leave from yet
   const ready = V.legs.filter(settled).length, legs = V.legs.length;
   // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
   const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
-  const done = ready + slept, all = (legs + stays.length + open) || 1, f = done / all;
+  const done = ready + slept, all = (legs + stays.length + open + from) || 1, f = done / all;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
@@ -409,6 +409,8 @@ function progress() {
 }
 // What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
 const todo = () => todoList(V, today());
+// Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
+const allSet = () => (V.trip.there === 'car' || V.legs.some((l) => l.kind === 'out' || l.kind === 'home' || l.way === 'there') ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
 const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
@@ -421,7 +423,7 @@ function nextCard() {
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
   if (!V.trip.undated && V.trip.end < today()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const it = todo()[0];
-  if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? 'Your way there and every place to stay are settled' : 'Everything is settled' })));
+  if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? allSet() : 'Everything is settled' })));
   const w = todoWords(it);
   return h('button', { class: 'next', onclick: w.go },
     h('span', { class: 'next-ic' }, icon(w.icon)),
@@ -441,6 +443,7 @@ async function showTicket(a) {
 function todoWords(it) {
   const when = it.picked ? 'picked, not marked booked' : day(it.date), to = (s) => () => openAt(s), stop = to(it.stop != null ? { kind: 'stop', index: it.stop } : null);
   if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip); } };
+  if (it.what === 'from') return { icon: Plane, what: 'Add where you fly from', when: 'your flights need it', go: async () => { await openAt(null); openEdit(V.trip, null, { home: true, note: 'Its 3-letter code, or tell your assistant the town. The flights there and back then join your route.' }); } };
   if (it.what === 'leg') {
     const l = it.leg;
     // Places by name, as on every other leg; a flight adds its airport codes, small, after them
@@ -1051,7 +1054,7 @@ function guideRow() {
   if (!nx && todo().length) return null;                       // the one thing left is this stop's own
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
-      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: 'Your way there and every place to stay are settled. Watch the trip on the map, or keep adding local picks.' })),
+      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
       h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => document.querySelector('.stage .stage-btn')?.click() }, icon(Play), 'Play your trip'),
         ns ? h('button', { onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
   }

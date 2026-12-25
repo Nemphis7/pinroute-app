@@ -34,9 +34,10 @@ document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.tr
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
 // fill: { start, note } opens it with another first night filled in (not saved until Save) and a line on what it does;
-// then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight
+// then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight. { home, note } asks for
+// the home airport alone, ready to type
 export function openEdit(trip, onDone, fill = {}) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', only: fill.home ? 'home' : '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
   render();
 }
 function editDialog() {
@@ -74,6 +75,9 @@ function editDialog() {
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
+  const home = () => field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', oninput: set('home'), onkeydown: (e) => { if (e.key === 'Enter' && D.only && !D.busy) save(); } }), 'ed-home');
+  const acts = [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && !D.only && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')];
+  if (D.only === 'home') return box('Where do you fly from?', [home(), h('p', { class: 'small', id: 'ed-note', text: D.note })], acts);
   return box('Rename and details', [
     D.note ? h('p', { class: 'small', id: 'ed-note', text: D.note }) : null,
     field('Name', h('input', { id: 'ed-name', type: 'text', maxlength: 80, value: f.name, oninput: set('name') }), 'ed-name'),
@@ -81,10 +85,10 @@ function editDialog() {
       field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
     detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
-    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', oninput: set('home') }), 'ed-home') : null,
+    detail ? home() : null,
     t.undated ? h('p', { class: 'small', text: 'With a first day, Day 1 and the days after become real dates, and hotel searches and your calendar open up. Leave it empty to keep planning without dates.' }) : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
-  ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')]);
+  ], acts);
 }
 
 // ---------------------------------------------------------------- a question before something that can't be undone

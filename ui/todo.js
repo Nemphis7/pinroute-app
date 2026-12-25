@@ -11,7 +11,7 @@ export const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
 const SOON = 3;                                // days before the start from which the list goes by date
 
 // v: the trip as the planner sees it. now: today (YYYY-MM-DD); a trip without dates is always ahead.
-// Each: { what: 'leg' | 'see' | 'hotel' | 'ticket' | 'dates', date, picked, and leg | stay, stop | activity }; picked: chosen, only the booking is open
+// Each: { what: 'from' | 'leg' | 'see' | 'hotel' | 'ticket' | 'dates', date, picked, and leg | stay, stop | activity }; picked: chosen, only the booking is open
 export function todoList(v, now) {
   if (v.trip.undated) now = '0000-01-01';
   const out = [], start = v.trip.start, days = Math.round((Date.parse(start) - Date.parse(now)) / 864e5);
@@ -22,6 +22,8 @@ export function todoList(v, now) {
   // The flight home of a return fare is bought with the way out: one entry for both
   const pair = (v.legs || []).some((l) => l.chosen?.part === 'out' && !l.booked && l.date >= now);
   const ends = (l) => !flies && ((l.after === 0 && stops[0]?.nights === 0) || (l.after === last - 1 && stops[last]?.nights === 0));
+  // They fly there, but from where is not known yet: no flight can be on the list, so where they fly from comes first
+  if (v.trip.there === 'fly' && !v.trip.home && start >= now && !(v.legs || []).some((l) => l.kind === 'out' || l.kind === 'home' || l.way === 'there')) add(1, { what: 'from', date: start, picked: false });
   for (const leg of v.legs || []) {
     if (leg.booked || leg.date < now || (leg.mode !== 'flight' && noBooking(leg)) || (pair && leg.chosen?.part === 'return')) continue;
     add(leg.mode === 'flight' || leg.way === 'there' || ends(leg) ? 1 : 5, { what: 'leg', leg, date: leg.date, picked: !!leg.chosen });

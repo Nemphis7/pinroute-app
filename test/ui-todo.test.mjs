@@ -117,3 +117,39 @@ test('a place of their own settles a stop: "I have a place"', { skip }, async ()
     await call('clear_stay', { trip_id: id, stay_key: v.stays[0].key });
   }
 });
+
+test('flying there with no airport yet: asked for first, typed in place, and the flights join the route', { skip }, async () => {
+  for (const phone of [false, true]) {
+    const id = (await call('create_trip', { name: 'Rome', start: addDays(START, 40), adults: 2, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }], getting_there: 'fly' })).trip.id;
+    const key = (await call('open_planner', { trip_id: id })).stays[0].key;
+    await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', booked: true });
+    const [p, f] = await open(id, phone);
+    assert.equal(await f.locator('.next').textContent(), 'Next up · your flights need itAdd where you fly from', 'never "All set" without a flight');
+    await f.locator('button.next').click();
+    await f.locator('.dlg #ed-home:focus').waitFor();
+    assert.equal(await f.locator('.dlg input').count(), 1, 'only the airport is asked for');
+    assert.ok((await f.locator('.dlg #ed-note').boundingBox()).y > 0, 'with what it is for, on screen');
+    assert.equal(await f.locator('.plabel b').textContent(), '1 to settle', 'the ring is not full either');
+    await f.locator('#ed-home').fill('XXX');
+    await f.locator('.dlg').getByRole('button', { name: 'Save' }).click();
+    await f.locator('.dlg .note.warn', { hasText: 'No airport with the code XXX.' }).waitFor();
+    await f.locator('#ed-home').fill('cgn');
+    await f.locator('#ed-home').press('Enter');
+    await f.locator('.dlg').waitFor({ state: 'detached' });
+    await f.locator('.plabel b', { hasText: '2 to settle' }).waitFor({ state: 'attached' });
+    const v = await call('open_planner', { trip_id: id });
+    assert.equal(v.trip.home, 'CGN');
+    assert.deepEqual(v.legs.map((l) => [l.kind, l.mode]), [['out', 'flight'], ['home', 'flight']]);
+    await p.close();
+  }
+});
+
+test('"All set" speaks of the way there only when the trip knows it', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Rome', start: addDays(START, 40), adults: 2, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }] })).trip.id;
+  const key = (await call('open_planner', { trip_id: id })).stays[0].key;
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', booked: true });
+  const said = async () => { const [p, f] = await open(id); const t = await f.locator('.next').textContent(); await p.close(); return t; };
+  assert.equal(await said(), 'All setEvery place to stay is settled');
+  await call('update_trip', { trip_id: id, getting_there: 'car' });
+  assert.equal(await said(), 'All setYour way there and every place to stay are settled');
+});

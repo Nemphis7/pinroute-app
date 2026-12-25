@@ -170,8 +170,9 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
       : `no fare saved for these dates; the cheapest nearby leaves ${fare.depart}${fare.arrive && fare.arrive !== fare.depart ? ` (lands ${fare.arrive})` : ''} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
   }
   const legSaid = (l) => `${l.mode === 'flight' ? (l.chosen?.part === 'out' ? 'return flights' : 'flight') : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`;
-  const said = (it) => (it.what === 'leg' ? legSaid(it.leg) : it.what === 'hotel' ? `hotel in ${it.stay.place}` : `ticket for ${it.activity.name} in ${it.activity.place}`);
-  const rest = todo.filter((it) => it.what !== 'see' && !it.picked && !(fare && it.leg && (it.leg === out || it.leg === home)));
+  const said = (it) => (it.what === 'from' ? 'where they fly from (update_trip home_airport puts the flights there and back on the route)' : it.what === 'leg' ? legSaid(it.leg) : it.what === 'hotel' ? `hotel in ${it.stay.place}` : `ticket for ${it.activity.name} in ${it.activity.place}`);
+  // without dates no airport is asked for yet
+  const rest = todo.filter((it) => it.what !== 'see' && !(v.trip.undated && it.what === 'from') && !it.picked && !(fare && it.leg && (it.leg === out || it.leg === home)));
   // On a long route each kind is named once, so the ferries and trains are not lost behind a row of hotels
   const long = list.length + rest.length > 6, grouped = new Set();
   for (const it of rest) {
@@ -915,6 +916,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id, name, start, adults, children, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive, style, interests, diet, pace, getting_there, getting_around, wishes }) => {
     let t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
+    // A code no airport has would leave the trip without flights, and nothing would say so
+    if (home_airport && !airport(home_airport)) return fail(`No airport with the code ${home_airport.toUpperCase()}.`);
     if (t.undated && start && start < earliest()) return fail(`${start} has already passed; the first day has to be today or later.`);
     // The first day of a trip that had none: everything saved on its numbered days moves to the real ones first
     const dated = t.undated && start ? giveDates(t, start) : null;
