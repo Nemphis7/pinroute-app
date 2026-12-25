@@ -30,7 +30,7 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
-import { todoList, noBooking } from './todo.js';
+import { todoList, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
@@ -410,7 +410,7 @@ function progress() {
 // What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
 const todo = () => todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
-const allSet = () => (V.trip.there === 'car' || V.legs.some((l) => l.kind === 'out' || l.kind === 'home' || l.way === 'there') ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
+const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
 const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {

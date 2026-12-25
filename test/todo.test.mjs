@@ -40,7 +40,8 @@ test('a trip by own car: the drives never show, the hotel does', () => {
 });
 
 test('they fly there but from where is not known: that comes first, before any place to stay', () => {
-  const v = trip({ legs: [leg('train', 0, '2027-03-04')] });
+  const at = [{ place: 'Porto', nights: 3, iata: 'OPO' }, { place: 'Lisbon', nights: 5, iata: 'LIS' }];
+  const v = trip({ stops: at, legs: [leg('train', 0, '2027-03-04')] });
   v.trip.there = 'fly';
   assert.deepEqual(said(v), ['from:', 'see:Porto', 'hotel:Porto', 'see:Lisbon', 'hotel:Lisbon', 'leg:train0']);
   assert.match(stillOpen(v, NOW), /^ Still open: where they fly from \(update_trip home_airport puts the flights there and back on the route\), hotel in Porto/);
@@ -50,7 +51,10 @@ test('they fly there but from where is not known: that comes first, before any p
   assert.ok(!said({ ...v, trip: { ...v.trip, home: 'FRA' } }).includes('from:'));
   for (const there of ['car', 'train', null]) assert.ok(!said({ ...v, trip: { ...v.trip, there } }).includes('from:'), String(there));
   assert.ok(!said(trip({ trip: { ...v.trip } })).includes('from:'), 'the flights are on the list themselves');
-  assert.ok(!said({ ...v, legs: [leg('flight', 0, '2027-03-01', { way: 'there' })] }).includes('from:'), 'home is the first stop');
+  assert.ok(!said({ ...v, stops: [{ place: 'Munich', nights: 0, iata: 'MUC' }, ...at], legs: [leg('flight', 0, '2027-03-01', { way: 'there' })] }).includes('from:'), 'home is the first stop');
+  // a route that ends at a stop with no nights still doesn't say how they get there
+  assert.equal(said({ ...v, stops: [at[0], { ...at[1], nights: 0 }], legs: [leg('train', 0, '2027-03-04', { way: 'there' })] })[0], 'from:');
+  assert.ok(!said({ ...v, stops: at.map(({ iata, ...x }) => x) }).includes('from:'), 'no airport on the route: it would add no flight');
 });
 
 test('what to see is asked before a hotel only while there is no answer', () => {

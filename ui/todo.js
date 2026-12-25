@@ -8,6 +8,9 @@
 const NOTHING_TO_BOOK = ['drive', 'walk'];
 export const noBooking = (l) => (l.chosen ? NOTHING_TO_BOOK.includes(l.chosen.ride) : !!l.selfDrive);
 export const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
+// Whether the way there is on the trip: flights from and to a home airport, or a first leg from home (a first stop with no
+// nights). A last stop with no nights says nothing about it: the trip may just end there
+export const wayThere = (v) => (v.legs || []).some((l) => l.kind === 'out' || l.kind === 'home' || (l.way === 'there' && v.stops?.[0]?.nights === 0));
 const SOON = 3;                                // days before the start from which the list goes by date
 
 // v: the trip as the planner sees it. now: today (YYYY-MM-DD); a trip without dates is always ahead.
@@ -23,7 +26,8 @@ export function todoList(v, now) {
   const pair = (v.legs || []).some((l) => l.chosen?.part === 'out' && !l.booked && l.date >= now);
   const ends = (l) => !flies && ((l.after === 0 && stops[0]?.nights === 0) || (l.after === last - 1 && stops[last]?.nights === 0));
   // They fly there, but from where is not known yet: no flight can be on the list, so where they fly from comes first
-  if (v.trip.there === 'fly' && !v.trip.home && start >= now && !(v.legs || []).some((l) => l.kind === 'out' || l.kind === 'home' || l.way === 'there')) add(1, { what: 'from', date: start, picked: false });
+  // (not where neither end of the route has an airport: knowing it would add no flight)
+  if (v.trip.there === 'fly' && !v.trip.home && start >= now && (stops[0]?.iata || stops[last]?.iata) && !wayThere(v)) add(1, { what: 'from', date: start, picked: false });
   for (const leg of v.legs || []) {
     if (leg.booked || leg.date < now || (leg.mode !== 'flight' && noBooking(leg)) || (pair && leg.chosen?.part === 'return')) continue;
     add(leg.mode === 'flight' || leg.way === 'there' || ends(leg) ? 1 : 5, { what: 'leg', leg, date: leg.date, picked: !!leg.chosen });

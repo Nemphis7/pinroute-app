@@ -92,6 +92,8 @@ const AGES = z.array(z.number().int().min(0).max(17)).max(8);
 // it speak up sooner, and the route options the planner asks for follow it
 const PACE = z.enum(['relaxed', 'packed']);
 const PACE_TEXT = 'How fast the traveller likes to travel, set only when they said so: "relaxed" (fewer moves, two nights or more at most stops) or "packed" (one-night stops are fine)';
+// A home airport no airport has (a city's code, such as LON) would leave the trip without flights, and nothing would say so
+const noAirport = (code) => `No airport with the code ${code.toUpperCase()}. Use an airport's own code, such as LHR for London, not a city's.`;
 // How the traveller gets there and around (trip.there, trip.around in trips.mjs), set only when they said so
 const THERE = z.enum(['fly', 'car', 'train']);
 const THERE_TEXT = 'How the traveller gets there and back, set only when they said so: "fly", "car" (own or rental, drives with nothing to book) or "train" (train or bus). The first and last legs follow it';
@@ -877,6 +879,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Create a trip route', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, mine(async ({ name, start, adults, children, home_airport, stops, budget: target, budget_currency, pace, self_drive, getting_there, getting_around, wishes }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
+    if (home_airport && !airport(home_airport)) return fail(noAirport(home_airport));
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, setTravel({ id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), home: home_airport?.toUpperCase() || null, stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), ...(pace && { pace }), ...(wishes?.trim() && { wishes: wishes.trim() }), created: new Date().toISOString() }, { there: getting_there, around: getting_around, selfDrive: self_drive || undefined }));
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
@@ -916,8 +919,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id, name, start, adults, children, home_airport, stops, keep_route, route_done, budget: target, budget_currency, self_drive, style, interests, diet, pace, getting_there, getting_around, wishes }) => {
     let t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    // A code no airport has would leave the trip without flights, and nothing would say so
-    if (home_airport && !airport(home_airport)) return fail(`No airport with the code ${home_airport.toUpperCase()}.`);
+    if (home_airport && !airport(home_airport)) return fail(noAirport(home_airport));
     if (t.undated && start && start < earliest()) return fail(`${start} has already passed; the first day has to be today or later.`);
     // The first day of a trip that had none: everything saved on its numbered days moves to the real ones first
     const dated = t.undated && start ? giveDates(t, start) : null;

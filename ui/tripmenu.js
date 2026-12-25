@@ -75,7 +75,7 @@ function editDialog() {
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
-  const home = () => field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', oninput: set('home'), onkeydown: (e) => { if (e.key === 'Enter' && D.only && !D.busy) save(); } }), 'ed-home');
+  const home = () => field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', autocapitalize: 'characters', autocorrect: 'off', ...(D.only && { 'aria-describedby': 'ed-note' }), oninput: set('home'), onkeydown: (e) => { if (e.key === 'Enter' && D.only && !D.busy) save(); } }), 'ed-home');
   const acts = [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && !D.only && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')];
   if (D.only === 'home') return box('Where do you fly from?', [home(), h('p', { class: 'small', id: 'ed-note', text: D.note })], acts);
   return box('Rename and details', [

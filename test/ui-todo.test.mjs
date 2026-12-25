@@ -128,7 +128,8 @@ test('flying there with no airport yet: asked for first, typed in place, and the
     await f.locator('button.next').click();
     await f.locator('.dlg #ed-home:focus').waitFor();
     assert.equal(await f.locator('.dlg input').count(), 1, 'only the airport is asked for');
-    assert.ok((await f.locator('.dlg #ed-note').boundingBox()).y > 0, 'with what it is for, on screen');
+    const note = await f.locator('.dlg #ed-note').boundingBox();
+    assert.ok(note.y > 0 && note.y + note.height < 844, 'with what it is for, on screen');
     assert.equal(await f.locator('.plabel b').textContent(), '1 to settle', 'the ring is not full either');
     await f.locator('#ed-home').fill('XXX');
     await f.locator('.dlg').getByRole('button', { name: 'Save' }).click();
@@ -150,6 +151,10 @@ test('"All set" speaks of the way there only when the trip knows it', { skip }, 
   await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', booked: true });
   const said = async () => { const [p, f] = await open(id); const t = await f.locator('.next').textContent(); await p.close(); return t; };
   assert.equal(await said(), 'All setEvery place to stay is settled');
+  await call('update_trip', { trip_id: id, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }, { place: 'Naples', nights: 0, airport: 'NAP', lat: 40.85, lon: 14.27 }] });
+  const hop = (await call('open_planner', { trip_id: id })).legs[0];
+  await call('mark_leg', { trip_id: id, leg_key: hop.key, booked: true });
+  assert.equal(await said(), 'All setEvery place to stay is settled', 'the last hop of the route is no way there');
   await call('update_trip', { trip_id: id, getting_there: 'car' });
   assert.equal(await said(), 'All setYour way there and every place to stay are settled');
 });
