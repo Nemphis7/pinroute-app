@@ -2,6 +2,7 @@
 // the leaving day a morning. Each kind goes where it suits (dinner in the evening, a beach in the afternoon), spread
 // over the days; a pick the traveller put on a day stays there. Pure, so the same picks always land the same way.
 import { km } from './musts.js';
+import { flightTimes } from './flightline.js';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
 const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // dinner and a drink after
@@ -54,6 +55,9 @@ export function timesOf(summary) {
   const one = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:h\b|hrs?\b|min|EUR|USD|GBP|€|\$|£))/.exec(t);
   return one ? { dep: `${one[1]}:${one[2]}`, arr: null } : null;
 }
+// The same for a leg of the trip: a flight with a change leaves with its first flight and lands with its last
+const at = (m) => (m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
+const legTimes = (l) => { const f = l?.mode === 'flight' ? flightTimes(l.chosen?.summary, l) : null; return f ? { dep: at(f.dep), arr: at(f.arr) } : timesOf(l?.chosen?.summary); };
 // Where the plans are spread across a city, sights close together share a day, so the traveller isn't crossing town
 // and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it into a part of the day its kind suits,
 // even over a quieter day, and the farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink
@@ -208,7 +212,7 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
   const legs = V.legs || [];
   const inLeg = legs.find((l) => l.after === x.index - 1), outLeg = legs.find((l) => l.after === x.index);
-  const lands = timesOf(inLeg?.chosen?.summary)?.arr || null, leaves = timesOf(outLeg?.chosen?.summary)?.dep || null;
+  const lands = legTimes(inLeg)?.arr || null, leaves = legTimes(outLeg)?.dep || null;
   const und = !!V.trip?.undated;
   const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));

@@ -11,6 +11,7 @@ import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
+import { flightTimes } from '../ui/flightline.js';   // pure: no screen and no imports
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -62,6 +63,34 @@ export function timesIn(s) {
 }
 const at = (iso, [h, m]) => `${ymd(iso)}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
 const hm = ([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+const inMin = ([h, m]) => h * 60 + m, hAndM = (min) => [Math.floor(min / 60), min % 60];
+
+// How many days after it leaves a flight (or ride) lands, by the clocks at each end: with both time zones known the first
+// time that clock shows after the take-off; else the next day when the clock went round. Over the date line the clocks say
+// less than the calendar does: from Asia to the Americas it lands on the day it left, the other way a day later
+function daysOn(h, from, to, date) {
+  const zs = [zoneOf(from), zoneOf(to)], round = h.arr <= h.dep ? 1 : 0;
+  if (zs[0] && zs[1]) {
+    const left = utcFrom(at(date, hAndM(h.dep)), zs[0]);
+    let n = 0;
+    while (n < 2 && utcFrom(at(addDays(date, n), hAndM(h.arr)), zs[1]) <= left) n += 1;
+    return n;
+  }
+  if (from?.lon > 100 && to?.lon < -60) return 0;
+  return from?.lon < -60 && to?.lon > 100 ? 1 + round : round;
+}
+// The day a flight that leaves on `date` lands, over all its hops (flightTimes) for a leg of the trip: a take-off earlier than
+// the landing before it waited past midnight, and a "(+1)" counts from the day the first one left, unless the flight
+// is already that far on
+export function landsOn(date, hops, leg = {}) {
+  let day = 0;
+  hops.forEach((h, i) => {
+    if (i && h.dep < hops[i - 1].arr) day += 1;
+    const from = airport(i ? h.from || hops[i - 1].to : leg.from), to = airport(i < hops.length - 1 ? h.to || hops[i + 1].from : leg.to);
+    day = h.plus > day ? h.plus : day + daysOn(h, from, to, addDays(date, day));
+  });
+  return addDays(date, day);
+}
 
 function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location, description, url, geo }) {
   lines.push('BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${dtstamp}`);
@@ -143,22 +172,15 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const chosen = choices[l.key] || null, mark = marks[l.key] || {};
     // The flight out leaves on the fare's departure day; the trip itself starts the day it lands
     const day = l.kind === 'out' && trip.ticket?.depart ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : l.date;
-    const t = timesIn(chosen?.summary) || timesIn(mark.note);
+    const line = [chosen?.summary, mark.note].find(timesIn), f = l.mode === 'flight' ? flightTimes(line, l) : null;
+    const t = f ? { dep: hAndM(f.dep), arr: f.arr == null ? null : hAndM(f.arr) } : timesIn(line);
     let start = day, fin = null;
     if (t) {
       start = at(day, t.dep);
       if (t.arr) {
-        const depMin = t.dep[0] * 60 + t.dep[1], arrMin = t.arr[0] * 60 + t.arr[1];
-        let arrDay = day;
-        if (t.plus != null) arrDay = addDays(day, t.plus);
-        else if (l.kind === 'out' && trip.ticket?.arrive && trip.ticket.arrive > day) arrDay = trip.ticket.arrive;
-        else {
-          // With both zones known the next day is when the landing would not be after the take-off; else the wall clocks guess
-          const zs = l.mode === 'flight' ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : [];
-          const a = zs[0] && zs[1] ? [utcFrom(at(day, t.dep), zs[0]), utcFrom(at(day, t.arr), zs[1])] : null;
-          if (a && a[0] && a[1]) { if (a[1] <= a[0]) arrDay = addDays(day, 1); } else if (arrMin <= depMin) arrDay = addDays(day, 1);
-        }
-        fin = at(arrDay, t.arr);
+        const hops = f ? f.hops : [{ dep: inMin(t.dep), arr: inMin(t.arr), plus: t.plus }];
+        const lands = hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l.mode === 'flight' ? l : {});
+        fin = at(lands, t.arr);
       } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
     }
     // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
