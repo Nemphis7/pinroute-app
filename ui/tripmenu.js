@@ -92,7 +92,7 @@ function editDialog() {
 // a tap puts the way there and back on the route. onAsk(town) hands a town the list doesn't have to the assistant.
 let homeTimer = null;
 export function openHome(trip, onAsk) {
-  Object.assign(D, { kind: 'home', trip, onAsk, busy: false, err: '', q: '', list: null });
+  Object.assign(D, { kind: 'home', trip, onAsk, busy: false, err: '', q: '', list: null, listFor: '' });
   render();
 }
 function homeDialog() {
@@ -102,15 +102,17 @@ function homeDialog() {
     clearTimeout(homeTimer);
     const q = D.q.trim();
     if (q.length < 2) { D.list = null; render(); return; }
+    const stale = () => D.kind !== 'home' || D.q.trim() !== q;
     homeTimer = setTimeout(async () => {
       try {
         const r = await call('find_airports', { query: q, limit: 8 });
-        if (D.kind !== 'home' || D.q.trim() !== q) return;
+        if (stale()) return;
         const all = r.structuredContent?.airports || [];
         // By train it is the town that counts: each once, and none found only by its airport's name ("Municipal" for "Muni")
         const by = (x) => x.toLowerCase().includes(q.toLowerCase());
         D.list = train ? all.filter((a, i) => (by(city(a)) || !by(a.name)) && all.findIndex((x) => city(x) === city(a) && x.country === a.country) === i) : all;
-      } catch (x) { D.err = x.message || String(x); }
+        D.listFor = q;
+      } catch (x) { if (stale()) return; D.err = x.message || String(x); }
       render();
     }, 220);
   };
@@ -120,16 +122,23 @@ function homeDialog() {
       const r = await call('update_trip', { trip_id: t.id, home_airport: a.code });
       D.kind = null;
       show(r);
-      tell(`the traveller ${train ? `takes the train or bus from ${city(a)}` : `flies from ${city(a)} (${a.code})`} on the trip "${t.name}" (${t.id}): the way there and back is on its route now.`);
+      const first = r.structuredContent.legs.find((l) => l.kind === 'out' || l.after === -1);
+      tell(`the traveller starts the trip "${t.name}" (${t.id}) from ${city(a)} (${a.code})${first ? `; the way there on its route is a ${first.mode === 'road' ? 'drive or bus' : first.mode}` : ''}.${train && first?.mode === 'flight' ? ' They wanted to go by train or bus, which is too far or across the sea from there: say so in one line.' : ''}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
   const ask = () => { D.kind = null; D.onAsk(town); };
-  const list = (D.list || []).slice(0, 5), named = list.some((a) => city(a).toLowerCase() === town.toLowerCase() || a.code === town.toUpperCase());
+  const list = (D.list || []).slice(0, 5), exact = (q) => list.filter((a) => city(a).toLowerCase() === q.toLowerCase() || (!train && a.code === q.toUpperCase())), named = exact(town).length > 0;
+  // Enter takes the one place that is exactly what is typed now: not a list from a shorter word, nor one of two namesakes
+  const enter = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = e.target.value.trim(), hits = D.listFor === q ? exact(q) : [];
+    if (hits.length === 1 && !D.busy) use(hits[0]);
+  };
   const row = (id, ic, title, sub, run) => h('li', {}, h('button', { class: 'row', id, disabled: D.busy, onclick: run }, icon(ic), h('span', { class: 'main' }, h('span', { class: 'place', text: title }), h('span', { class: 'sub', text: sub }))));
   return box(train ? 'Where do you start from?' : 'Where do you fly from?', [
-    field(train ? 'Your town' : 'Town or airport', h('input', { id: 'home-q', type: 'search', maxlength: 60, value: D.q, placeholder: train ? 'e.g. Munich' : 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', 'aria-describedby': 'home-note', oninput: find,
-      onkeydown: (e) => { if (e.key === 'Enter' && named && !D.busy) { e.preventDefault(); use(list.find((a) => city(a).toLowerCase() === town.toLowerCase() || a.code === town.toUpperCase())); } } }), 'home-q'),
+    field(train ? 'Your town' : 'Town or airport', h('input', { id: 'home-q', type: 'search', maxlength: 60, value: D.q, placeholder: train ? 'e.g. Munich' : 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', 'aria-describedby': 'home-note', oninput: find, onkeydown: enter }), 'home-q'),
     D.list ? h('ul', { class: 'bl-found home-found', 'aria-label': train ? 'Towns' : 'Airports' },
       list.map((a) => row(`home-${a.code}`, train ? TrainFront : Plane, train ? city(a) : `${city(a)} (${a.code})`, train ? a.country : `${a.name}, ${a.country}`, () => use(a))),
       named ? null : row('home-ask', MessageSquare, `Start from “${town}”`, train ? 'Your assistant finds it and adds it' : 'Your assistant finds the nearest airport', ask)) : null,

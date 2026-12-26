@@ -194,6 +194,44 @@ test('a town the search does not have goes to the assistant', { skip }, async ()
   await p.close();
 });
 
+test('Enter takes only the one place that is exactly what is typed by then', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Rome', start: addDays(START, 40), adults: 2, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }], getting_there: 'fly' })).trip.id;
+  const [p, f] = await open(id);
+  await f.locator('button.next').click();
+  const q = f.locator('#home-q');
+  await q.pressSequentially('Ham');
+  await f.locator('#home-HAM').waitFor();
+  await q.press('m'); await q.press('Enter');   // the list still shows what "Ham" found
+  await f.locator('#home-ask', { hasText: 'Start from “Hamm”' }).waitFor();
+  assert.equal((await call('open_planner', { trip_id: id })).trip.home, null);
+  await q.fill('Birmingham');
+  await f.locator('#home-BHM').waitFor();
+  await q.press('Enter');
+  await f.locator('#home-BHX').click();   // two of that name: the dialog is still there to choose
+  await f.locator('.dlg').waitFor({ state: 'detached' });
+  assert.equal((await call('open_planner', { trip_id: id })).trip.home, 'BHX');
+  await p.close();
+});
+
+test('with one flight booked, a search for the other says nothing of return fares from elsewhere', { skip }, async () => {
+  const from = addDays(START, 50), until = addDays(from, 10);
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: until, min_nights: 10, max_nights: 10, home_airports: ['CGN', 'DUS'], adults: 2 });
+  const search = async (booked) => {
+    const id = (await call('create_trip', { name: 'Tokyo', start: from, adults: 2, home_airport: 'CGN', stops: [{ place: 'Tokyo', nights: 10, airport: 'HND', lat: 35.68, lon: 139.69 }] })).trip.id;
+    if (booked) await call('add_booked_flight', { trip_id: id, out: { from: 'CGN', to: 'HND', date: from, departs: '08:00', arrives: '20:00' } });
+    await call('update_trip', { trip_id: id, route_done: true });
+    const [p, f] = await open(id);
+    await f.locator('button.next').click();
+    await f.locator('.detail').getByRole('button', { name: 'Find flights' }).click();
+    await p.waitForFunction(() => window.__messages.length > 0);
+    const said = await p.evaluate(() => JSON.stringify(window.__messages));
+    await p.close();
+    return said;
+  };
+  assert.match(await search(false), /I can also leave from Düsseldorf \(DUS\)/);
+  assert.doesNotMatch(await search(true), /Düsseldorf/);
+});
+
 test('a cheaper fare from another of their airports is offered, and one tap flies from there', { skip }, async () => {
   const from = addDays(START, 50), until = addDays(from, 10), fare = (code, price) => ({ from: code, to: 'HND', depart: from, return: until, price, currency: 'EUR', adults: 2, airline: 'ANA', source: 'kiwi' });
   for (const phone of [false, true]) {

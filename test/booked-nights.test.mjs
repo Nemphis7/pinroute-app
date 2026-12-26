@@ -30,7 +30,14 @@ test('with everything booked, the end that moved gives or takes the night, and t
   assert.deepEqual(fitNights([5, 3, 2], { total: 11, stays: set(0, 1, 2) }), [5, 3, 3]);
   assert.deepEqual(fitNights([5, 3, 2], { total: 9, stays: set(0, 1, 2) }), [5, 3, 1]);
   assert.deepEqual(fitNights([2, 3, 5], { total: 9, shift: 1, stays: set(0, 1, 2) }), [1, 3, 5]);
-  assert.deepEqual(fitNights([1, 3, 5], { total: 8, shift: 1, stays: set(0, 1, 2) }).reduce((a, b) => a + b), 8, 'a single night has none to give');
+  assert.deepEqual(fitNights([1, 3, 5], { total: 8, shift: 1, stays: set(0, 1, 2) }), [1, 2, 5], 'a single night has none to give: the next stay does');
+});
+
+test('the airport city at either end, without nights so far, takes the nights that would move a booked stay', () => {
+  assert.deepEqual(fitNights([5, 3, 2, 0], { total: 11, stays: set(0, 1, 2) }), [5, 3, 2, 1], 'home a day later');
+  assert.deepEqual(fitNights([0, 5, 2], { total: 8, shift: -1, stays: set(1, 2), hops: set(0) }), [1, 5, 2], 'out a day earlier');
+  assert.deepEqual(fitNights([5, 3, 2, 0], { total: 11, stays: set(0, 1) }), [5, 3, 3, 0], 'not while an open stay can take them');
+  assert.deepEqual(fitNights([0, 5, 2, 0], { total: 8 }), [0, 6, 2, 0], 'nor with nothing booked');
 });
 
 test('a booked ride between two stops keeps its day, and a trip moved by weeks does not twist around a booking', () => {
@@ -74,4 +81,13 @@ test('a flight home from a far city takes no night from a booked stay', async ()
   assert.deepEqual(v.stops.map((s) => [s.place, s.nights]), [['Barcelona', 5], ['Granada', 3], ['Malaga', 2], ['Seville', 0]]);
   assert.ok(v.stays.find((s) => s.place === 'Malaga').chosen?.booked);
   assert.match(r.content[0].text, /Watch out: Malaga → Seville/);
+});
+
+test('a flight home from a far city a day later: the extra night is spent there, and every booked hotel stays', async () => {
+  const id = await spain(['Barcelona', 'Granada', 'Malaga']);
+  const r = await call('add_booked_flight', { trip_id: id, replace: true, back: { ...FLY.back, from: 'SVQ', date: addDays(D, 11) } });
+  const v = r.structuredContent;
+  assert.deepEqual(v.stops.map((s) => [s.place, s.nights]), [['Barcelona', 5], ['Granada', 3], ['Malaga', 2], ['Seville', 1]]);
+  assert.ok(v.stays.filter((s) => s.place !== 'Seville').every((s) => s.chosen?.booked && !s.stale));
+  assert.doesNotMatch(r.content[0].text, /Watch out: Malaga/);
 });

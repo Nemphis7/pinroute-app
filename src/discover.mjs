@@ -233,13 +233,19 @@ export function cheaperNearby(trip, end, list, today, { days = 3, least = 0.05 }
   return { id: best.id, arrive: lands(best), return: best.return, shift: diffDays(trip.start, lands(best)), pp: dealPP(best), currency: best.currency, saves: less > 0 ? less : null, basis: exact.length ? 'dates' : 'saved', source: best.source || null };
 }
 
+// Whether the flights there and back can still become another return: not once one is booked, or picked on its own
+export const returnOpen = (trip, ls) => {
+  const ends = ls.filter((l) => l.kind === 'out' || l.kind === 'home');
+  return !trip.undated && !trip.ticket?.own && ends.length === 2 && !ends.some((l) => l.booked || (l.chosen && !l.chosen.part));
+};
+
 // The trip's own dates from another airport the traveller can leave from (trip.alsoFrom): a return fare already saved
 // that costs at least 5% less a person than the trip's flights, or than the cheapest one saved from its main airport
-// while the flights are still open. With no fare from there to compare, the only one there is counts too. Not once a
-// flight is booked, or picked on its own. `ls`: the trip's legs as shown, with what is chosen and booked.
+// while the flights are still open. With no fare from there to compare, the only one there is counts too.
+// `ls`: the trip's legs as shown, with what is chosen and booked.
 export function cheaperFrom(trip, ls, list, today, { least = 0.05 } = {}) {
   const t = trip.ticket, out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home');
-  if (!trip.alsoFrom?.length || trip.undated || t?.own || !out || !home || [out, home].some((l) => l.booked || (l.chosen && !l.chosen.part))) return null;
+  if (!trip.alsoFrom?.length || !returnOpen(trip, ls)) return null;
   const lands = (x) => x.arrive || x.depart, onDates = (x) => lands(x) === out.date && x.return === home.date && x.to === out.to && (x.back_from || x.to) === home.from;
   const pool = (list || []).filter((x) => x.id && x.price > 0 && x.depart >= today && onDates(x));
   const cheapest = (l) => l.sort((a, b) => dealPPeur(a) - dealPPeur(b))[0];

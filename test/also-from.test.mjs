@@ -57,6 +57,36 @@ test('flights added later: the others stay on the trip, a search is told of them
   await call('save_flight_deals', { country: 'Japan', deals: [fare('FRA', 900, { to: out.to })] });
   const c = (await planner(made.id)).structuredContent.cheaperFrom;
   assert.deepEqual([c.from, c.pp, c.basis], ['FRA', 450, null]);
+  const said = (await planner(made.id)).content[0].text;
+  assert.match(said, /A fare from another airport they can leave from, the only one saved for these flights: Frankfurt am Main \(FRA\)/);
+  assert.doesNotMatch(said, /Cheaper from another airport/);
+});
+
+test('nothing is said once one of the two flights is booked, or while the trip has no dates', async () => {
+  await draft();
+  const stops = [{ place: 'Tokyo', nights: 10, airport: 'HND' }], about = /also leave from|another airport they can leave from/;
+  const id = (await call('create_trip', { name: 'Tokyo', start: D, adults: 2, home_airport: 'CGN', stops })).structuredContent.trip.id;
+  assert.match((await planner(id)).content[0].text, about);
+  await call('add_booked_flight', { trip_id: id, back: { from: 'HND', to: 'CGN', date: E, departs: '10:00', arrives: '18:00' } });
+  await call('save_flight_deals', { country: 'Japan', deals: [fare('DUS', 200)] });
+  let r = await planner(id);
+  assert.equal(r.structuredContent.cheaperFrom, null);
+  assert.doesNotMatch(r.content[0].text, about);
+  await call('plan_new_trip', { reset: true, country: 'Japan', home_airports: ['CGN', 'DUS'], adults: 2 });
+  const some = (await call('start_trip_without_flights', { country: 'Japan' })).structuredContent.trip;
+  r = await call('update_trip', { trip_id: some.id, getting_there: 'fly', home_airport: 'CGN' });
+  assert.deepEqual([r.structuredContent.trip.undated, also(r.structuredContent)], [true, ['DUS']]);
+  assert.doesNotMatch((await planner(some.id)).content[0].text, about);
+});
+
+test('a fare put on a trip that has its airport takes nothing over from the draft of another trip', async () => {
+  await draft(['CGN']);
+  const stops = [{ place: 'Tokyo', nights: 10, airport: 'HND' }];
+  const id = (await call('create_trip', { name: 'Tokyo', start: D, adults: 2, home_airport: 'CGN', stops })).structuredContent.trip.id;
+  await draft(['JFK', 'EWR']);
+  const mine = (await call('save_flight_deals', { country: 'Japan', deals: [fare('CGN', 1350)] })).structuredContent.deals.find((x) => x.from === 'CGN' && x.price === 1350);
+  const v = (await call('set_trip_fare', { trip_id: id, deal_id: mine.id })).structuredContent;
+  assert.deepEqual([v.trip.home, also(v)], ['CGN', []]);
 });
 
 test('an airport that is none of theirs starts over without the others, and one airport alone keeps none', async () => {
@@ -66,6 +96,10 @@ test('an airport that is none of theirs starts over without the others, and one 
   assert.deepEqual(also(v), ['DUS', 'FRA'], 'the draft names them');
   v = (await call('update_trip', { trip_id: v.trip.id, home_airport: 'FRA' })).structuredContent;
   assert.deepEqual([v.trip.home, also(v)], ['FRA', ['CGN', 'DUS']]);
+  v = (await call('update_trip', { trip_id: v.trip.id, home_airport: 'FRA', start: addDays(D, 1) })).structuredContent;
+  assert.deepEqual(also(v), ['CGN', 'DUS'], 'said along with something else, it changes nothing');
+  v = (await call('update_trip', { trip_id: v.trip.id, home_airport: 'FRA' })).structuredContent;
+  assert.deepEqual([v.trip.home, also(v)], ['FRA', []], 'on its own: only from there');
   v = (await call('update_trip', { trip_id: v.trip.id, home_airport: 'MAD' })).structuredContent;
   assert.deepEqual([v.trip.home, also(v)], ['MAD', []]);
   await draft(['LHR']);
@@ -84,6 +118,9 @@ test('by train: the town in front and behind leaves a route still to plan, and t
   assert.equal(v.trip.routed, false);
   assert.ok(v.legs.every((l) => l.mode === 'train' && l.way === 'there'));
   assert.doesNotMatch((await planner(id)).content[0].text, /the town they start from/);
-  v = (await call('update_trip', { trip_id: id, stops: [osaka, { ...keep, nights: keep.nights - 2 }, { place: 'Kyoto', nights: 2 }, osaka] })).structuredContent;
+  const kobe = { place: 'Kobe', nights: 0, airport: 'UKB', lat: 34.69, lon: 135.2 };
+  v = (await call('update_trip', { trip_id: id, stops: [kobe, keep, kobe] })).structuredContent;
+  assert.equal(v.trip.routed, false, 'the town put right');
+  v = (await call('update_trip', { trip_id: id, stops: [kobe, { ...keep, nights: keep.nights - 2 }, { place: 'Kyoto', nights: 2 }, kobe] })).structuredContent;
   assert.equal(v.trip.routed, true);
 });

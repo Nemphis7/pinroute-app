@@ -35,7 +35,7 @@ import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
-import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
+import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
 // iOS shows :active on a press only once the page listens for touches: presses answer the moment a finger lands
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -445,7 +445,7 @@ function todoWords(it) {
   if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip); } };
   if (it.what === 'from') {
     const train = V.trip.there === 'train';
-    return { icon: train ? TrainFront : Plane, what: train ? 'Add where you start from' : 'Add where you fly from', when: waiting.home ? 'your assistant is adding it' : train ? 'your train there needs it' : 'your flights need it',
+    return { icon: train ? TrainFront : Plane, what: train ? 'Add where you start from' : 'Add where you fly from', when: waiting[`home|${V.trip.id}`] ? 'your assistant is adding it' : train ? 'your train there needs it' : 'your flights need it',
       go: async () => { await openAt(null); openHome(V.trip, askHome); } };
   }
   if (it.what === 'leg') {
@@ -461,7 +461,7 @@ function todoWords(it) {
 // A town the planner's own search doesn't have (one without an airport): the assistant knows where it is
 function askHome(town) {
   const trip = `my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")`;
-  return ask('home', V.trip.there === 'train'
+  return ask(`home|${V.trip.id}`, V.trip.there === 'train'
     ? `I go to ${trip} by train or bus from "${town}". Add that town to its route with update_trip (stops): as the first and the last stop with 0 nights, with its lat, lon and nearest airport, and every other stop as it is, so the way there and back is on my list. If several places have that name, ask me which one first.`
     : `I fly to ${trip} from "${town}" or near it. Set the airport nearest to it with update_trip (home_airport), and tell me in one line which it is and whether another one within reach is worth a look. If several places have that name, ask me which one first.`,
     { answer: false, poll: refresh, done: () => !!V.trip.home || wayThere(V), tries: 45 });
@@ -1432,7 +1432,7 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
 };
 // The other airports they can leave from, for a search of the flights there and back: a fare found from one of them is
 // saved as a return, and shows in the planner when it is cheaper (cheaperBlock)
-const alsoFrom = (l) => (V.trip.alsoFrom?.length && (l.kind === 'out' || l.kind === 'home')
+const alsoFrom = (l) => (V.trip.alsoFrom?.length && (l.kind === 'out' || l.kind === 'home') && returnOpen(V.trip, V.legs)
   ? ` I can also leave from ${V.trip.alsoFrom.map((a) => `${a.city} (${a.code})`).join(' or ')}: look there too, for a return flight on my dates (landing ${longDay(V.trip.start)}, back ${longDay(V.trip.end)}), save the ones cheaper than from ${V.trip.home} with save_flight_deals and tell me in one line; if I take one, set_trip_fare puts the trip on it.` : '');
 // Claude searches the flight-search sites the traveller has in Claude for this leg, and saves the one they pick
 function askLegFlights(l, note = '') {

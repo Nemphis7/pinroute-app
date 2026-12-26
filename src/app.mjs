@@ -12,7 +12,7 @@ import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, the
 import { hopMode, driveMinutes } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -152,9 +152,9 @@ export function oldFareNote(v, now = Date.now()) {
 // fare already saved from one of them, or that a fare search can cover them too. Read only, like the notes around it.
 export function fromNote(v, today = new Date().toISOString().slice(0, 10)) {
   const also = v.trip.alsoFrom || [], c = v.cheaperFrom, out = v.legs.find((l) => l.kind === 'out');
-  if (!also.length || !out || out.date < today) return '';
-  if (c) return ` Cheaper from another airport they can leave from: ${c.city} (${c.from}) for the trip's own dates, ${cash(c.pp, c.currency)} a person${c.source ? ` on ${siteById(c.source)?.name || c.source}` : ''}${c.saves ? `, ${cash(c.saves, c.currency)} less` : ''} (deal id ${c.id}). Mention it once; set_trip_fare puts the trip on it.`;
-  return out.chosen || out.booked ? '' : ` They can also leave from ${andList(also.map((a) => `${a.city} (${a.code})`))}: search fares from there too, and save the ones found with save_flight_deals.`;
+  if (!also.length || !returnOpen(v.trip, v.legs) || out.date < today) return '';
+  if (c) return ` ${c.basis ? 'Cheaper from another airport they can leave from' : 'A fare from another airport they can leave from, the only one saved for these flights'}: ${c.city} (${c.from}) for the trip's own dates, ${cash(c.pp, c.currency)} a person${c.source ? ` on ${siteById(c.source)?.name || c.source}` : ''}${c.saves ? `, ${cash(c.saves, c.currency)} less` : ''} (deal id ${c.id}). Mention it once; set_trip_fare puts the trip on it.`;
+  return out.chosen ? '' : ` They can also leave from ${andList(also.map((a) => `${a.city} (${a.code})`))}: search fares from there too, and save the ones found with save_flight_deals. (Only from ${out.from} after all: update_trip with home_airport ${out.from} drops the others.)`;
 }
 
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
@@ -938,6 +938,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // How they travel: getting there, getting around, or the short form for a car both ways
     const travel = getting_there !== undefined || getting_around !== undefined || self_drive !== undefined;
     const moved = home_airport ? flownFrom(t, home_airport.toUpperCase()) : { ...t };
+    // The airport they fly from already, given again on its own: only from there, without the others
+    if (home_airport?.toUpperCase() === t.home && !stops && !start && !travel) delete moved.alsoFrom;
     const next = { ...(travel ? setTravel(moved, { there: getting_there, around: getting_around, selfDrive: self_drive }) : moved), ...(name && { name }), ...(start && { start }), ...(adults && { adults }) };
     if (children) { if (children.length) next.children = children; else delete next.children; }
     if (wishes !== undefined) { if (wishes.trim()) next.wishes = wishes.trim(); else delete next.wishes; }
@@ -956,9 +958,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     // A hop switched to overland stays so only while the route still has that hop
     if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
-    // The town they start from, added in front or behind with no nights, says nothing about the route being planned
-    const stays = (list) => list.filter((x) => x.nights > 0).map((x) => `${x.place.trim().toLowerCase()}:${x.nights}`).join('>');
-    if (route_done || (stops && (t.routed || next.stops.length <= t.stops.length || stays(next.stops) !== stays(t.stops)))) next.routed = true;
+    // The town they start from, added or put right in front or behind with no nights, says nothing about the route being planned
+    const named = (list, slept) => list.filter((x) => !!x.nights === slept).map((x) => `${x.place.trim().toLowerCase()}:${x.nights}`).join('>');
+    const homeOnly = stops && named(next.stops, true) === named(t.stops, true) && named(next.stops, false) !== named(t.stops, false);
+    if (route_done || (stops && !homeOnly)) next.routed = true;
     if (route_done === false && !stops) delete next.routed;
     if (stops && keep_route) next.options = keepRoute(t);
     // An overnight flight out stays the trip's flight when the first day moves to the day it lands
@@ -1486,8 +1489,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Every fare kept, whatever country it was saved for: a trip's flights are matched to them by airport
   const allDeals = () => Object.values(draftOf().deals || {}).flat();
   // A trip flown from this airport, with the others they can leave from (trip.alsoFrom), so a cheaper fare from one of
-  // them shows (cheaperFrom). They come from the new-trip draft when the airport is one of the draft's, or the fare is
-  // (`drawn`). Flying from one of the others swaps the two; an airport that is none of them starts over without any
+  // them shows (cheaperFrom). They come from the new-trip draft when the airport is one of the draft's, or a new trip's
+  // fare is (`drawn`). Flying from one of the others swaps the two; an airport that is none of them starts over without any
   const flownFrom = (t, code, drawn = false) => {
     const known = [t.home, ...(t.alsoFrom || [])], homes = draftOf().homes || [];
     const also = [...new Set(t.alsoFrom?.length && known.includes(code) ? known : drawn || homes.includes(code) ? homes : [])].filter((c) => c && c !== code);
@@ -2166,7 +2169,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (dist != null && dist >= TIGHT_KM && hopMode(before, end, dist) !== 'flight') { before.nights -= 1; end.nights = 1; }
     }
     const next = {
-      ...flownFrom(trip, x.from, !!x.id), start, stops, adults: trip.adults || x.adults,
+      ...flownFrom(trip, x.from, !!x.id && !trip.home), start, stops, adults: trip.adults || x.adults,
       ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source, ...(x.adults && { adults: x.adults }), ...(x.children && { children: x.children }) },
       choices: Object.fromEntries(Object.entries(trip.choices || {}).filter(([, c]) => !c.part)),
     };

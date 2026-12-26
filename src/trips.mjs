@@ -198,8 +198,8 @@ export const endDate = (trip) => {
 // The nights of a route whose first or last day moved with its flights: `total` nights from the new first day, `shift`
 // days after the old one. Nights are added to the longest stay, or taken from the longest stays first (each keeps at
 // least one). What is booked keeps its days wherever the rest of the route can give or take the nights: `stays` are the
-// indexes of the stops with a booked hotel, `hops` those of the stops a booked ride or flight leaves. Null when there
-// are fewer nights than stays.
+// indexes of the stops with a booked hotel, `hops` those of the stops a booked ride or flight leaves. A first or last
+// stop with no nights (the airport's city) gets some only to keep those days. Null when there are fewer nights than stays.
 const TRIP_MOVED = 2;
 export function fitNights(nights, { total, shift = 0, stays = new Set(), hops = new Set() }) {
   const n = nights.length, out = [...nights], sum = (list) => list.reduce((a, b) => a + b, 0);
@@ -216,7 +216,8 @@ export function fitNights(nights, { total, shift = 0, stays = new Set(), hops = 
   const best = [{ score: 0, kept: 0 }];
   for (let j = 1; j <= n; j++) {
     for (let i = 0; i < j; i++) {
-      if (!best[i] || (need(i, j) ? at[j] - at[i] < need(i, j) : at[j] !== at[i] && !(i === 0 && j === n))) continue;
+      const room = at[j] - at[i], least = need(i, j), end = (i === 0 && (j === 1 || j === n)) || (i === n - 1 && j === n);
+      if (!best[i] || room < least || (room && !least && !end)) continue;
       const same = !whole && j === i + 1 && stays.has(i) && at[i] === was[i] && at[j] === was[j];
       const score = best[i].score + worth(j) + same, kept = best[i].kept + 1;
       if (!best[j] || score > best[j].score || (score === best[j].score && kept < best[j].kept)) best[j] = { score, kept, from: i };
