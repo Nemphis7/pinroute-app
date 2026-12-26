@@ -44,6 +44,15 @@ test('the privacy policy covers collection, use, sharing, retention and contact'
   assert.match(text, /Railway/);
 });
 
+test('the privacy policy lists what a trip holds, the answers kept for the planner, and what the shared page shows', async () => {
+  const { text } = await get('/privacy');
+  for (const part of ['the ages of children', 'how you travel and your pace', 'what you want from a hotel', 'with its booking reference if you gave one']) assert.ok(text.includes(part), part);
+  assert.match(text, /<b>Answers from your AI assistant<\/b> to questions you asked in the planner/);
+  assert.match(text, /its confirmation number and links that open the booking itself are left out, but the calendar behind the same link contains them/);
+  assert.match(text, /how you eat if you said so/);
+  assert.match(text, /Your trips, draft, picks and \(the latest 60\) answers are kept until you delete them;/, 'no keep time without anonymous start');
+});
+
 test('shows bracketed placeholders until the operator and support email are set', async () => {
   const bare = await startServer(null, { SUPPORT_EMAIL: '', OPERATOR_NAME: '' });
   const text = await (await fetch(`${bare.base}/privacy`)).text();
