@@ -2,11 +2,11 @@
 // drives, hotels and activities picked, added up per currency and per person, against the trip's budget), the
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
-import { Wallet, Plane, Ship, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
+import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
 import { h, icon, day, money, plural } from './dom.js';
 import { ui, render } from './core.js';
 
-const KIND = { flight: ['Flights', Plane], transfer: ['Getting around', Ship], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
+const KIND = { flight: ['Flights', Plane], transfer: ['Getting around'], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
 
 // What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place }
@@ -87,7 +87,7 @@ function mixedTotals(b) {
 }
 
 // ---------------------------------------------------------------- the budget screen
-// ctx: { save(name, args, told), pick(sel), tripId, todo }
+// ctx: { save(name, args, told), pick(sel), tripId, todo, legIcon(key): a ferry, train, bus or car }
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
@@ -116,7 +116,7 @@ export function budgetDetail(V, ctx) {
     const sum = b.totals.map((t) => t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]] ? money(t[{ flight: 'flights', transfer: 'transfers', hotel: 'hotels' }[kind]], t.currency) : null).filter(Boolean).join(' + ');
     return h('section', { class: 'block' },
       h('div', { class: 'block-head' }, h('h3', { text: label }), sum ? h('span', { class: 'small', text: sum }) : null),
-      h('ul', { class: 'blines' }, list.map((x) => lineRow(x, ic, () => ctx.pick(kind === 'hotel' ? { kind: 'stop', index: x.stop } : { kind: 'leg', key: x.key })))));
+      h('ul', { class: 'blines' }, list.map((x) => lineRow(x, ic || ctx.legIcon(x.key), () => ctx.pick(kind === 'hotel' ? { kind: 'stop', index: x.stop } : { kind: 'leg', key: x.key })))));
   });
   return [head, todoBlock(V, ctx.todo), ...sections].filter(Boolean);
 }
@@ -138,7 +138,7 @@ function lineRow(x, ic, onclick) {
     h('span', { class: 'leg-ic' }, icon(ic)),
     h('span', { class: 'main' }, h('span', { class: 'bline-t', text: x.label }),
       h('span', { class: `small state ${tone}` }, x.state === 'open' ? null : icon(Check), [x.date ? day(x.date) : null, word].filter(Boolean).join(' · '))),
-    h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.price != null ? money(x.price, x.currency) : x.state === 'open' ? '' : 'no price' })));
+    h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.byCar ? 'by car' : x.price != null ? money(x.price, x.currency) : x.state === 'open' ? '' : 'no price' })));
 }
 
 // The trip's budget, in the currency of the trip: set, changed or cleared

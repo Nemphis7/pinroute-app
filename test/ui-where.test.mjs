@@ -151,6 +151,17 @@ test('once a hotel is chosen the card is about it, not the areas; one named in t
   await p.close();
 });
 
+test('a chosen hotel without a photo or a position still leads the row of hotels found', { skip }, async () => {
+  const { id, key } = await paris();
+  await call('save_stay_options', { trip_id: id, stay_key: key, options: HOTELS });
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hôtel C', price: 500, currency: 'EUR' });
+  const [p, f] = await open(id);
+  assert.equal(await f.locator('.see-head b').textContent(), 'Your hotel in Paris');
+  assert.deepEqual(await f.locator('.see .see-t b').allTextContents(), ['Hôtel C', 'Hôtel A', 'Hôtel B']);
+  assert.deepEqual(await f.locator('.see').evaluateAll((l) => l.map((b) => b.getAttribute('aria-pressed'))), ['true', 'false', 'false']);
+  await p.close();
+});
+
 test('an area they named themselves shows at the stop, with a way back', { skip }, async () => {
   const { id } = await paris();
   await call('set_hotel_prefs', { trip_id: id, place: 'Paris', area: 'Montmartre' });

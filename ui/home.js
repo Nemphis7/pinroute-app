@@ -73,7 +73,7 @@ export function homeScreen() {
     first ? firstUse(!!v.account) : h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), v.trips.length ? h('span', { class: 'small', text: plural(v.trips.length, 'trip') }) : null),
     v.trips.length ? h('ul', { class: 'trips tiles' }, v.trips.map((t, i) => h('li', { class: `trip-li tile ${t.state}`, style: `animation-delay:${i * 60}ms` },
       h('button', { class: `row trip ${t.state}`, onclick: () => openTrip(t.id) },
-        h('span', { class: 'tile-art' }, scene(t.name, 'island', { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
+        h('span', { class: 'tile-art' }, scene(t.name, t.kind, { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
         h('span', { class: `state ${t.state === 'now' ? 'done' : 'todo'}`, text: when(t) }),
         h('span', { class: 'main' }, h('span', { class: 'place', text: t.name }),
           h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${span(t.start, t.end)} · ${nightsTxt(days(t.start, t.end))}` }),
