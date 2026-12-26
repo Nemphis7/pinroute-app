@@ -116,19 +116,35 @@ const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
 const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
 
-// A note that names a booking reference (as the planner and add_booked_flight write them)
-const REF = /\b(?:booking reference|confirmation|ref(?:erence)?|pnr)\b/i;
+// A note that names a booking reference (as the planner and add_booked_flight write them, or in the traveller's own words, in
+// the languages most of them write): the word for it, or a booking word with a number right after it ("Voucher 55123")
+export const REF = new RegExp([
+  String.raw`\b(?:confirmation|conf|ref(?:erence)?|pnr|(?:record\s*)?locator|localizador)\b`,
+  String.raw`\b(?:booking|reservation|order|ticket|voucher)\s*(?:reference|number|no\b|nr\b|code|id\b|#)`,
+  String.raw`(?:buchungs|reservierungs|bestätigungs|bestell|auftrags|ticket|gutschein)-?\s?(?:nummer|code|nr\b|referenz)`,
+  String.raw`(?:n[uú]m[eé]ro|n[°º]|c[oó]d(?:igo|e|ice)|r[eé]f[eé]rence|referencia)\s+(?:de|di)\s+(?:la\s+)?(?:r[eé]servation|reserva|prenotazione|confirma|conferma|commande)`,
+  // Not a day or a price: "Booking 10-12 May", "Ticket 2027-05-10", "Ticket 35000 IDR"
+  String.raw`\b(?:voucher|booking|reservation|order|ticket|code|buchung|bestätigung|reservierung|gutschein|reserva|prenotazione)\s*:?\s*(?!\d{1,2}-\d|\d{4}-\d\d)(?=[a-z-]*\d)[a-z\d-]{5,}\b(?!\s*(?:[€$£¥₩₫₹฿]|(?:eur|usd|gbp|chf|jpy|krw|idr|vnd|lak|khr|mmk|thb|php|inr|lkr|huf|isk|clp|cop|ars|crc|pyg|tzs|ugx|rwf|kes)\b))`,
+].join('|'), 'i');
+
+// A link to the traveller's own booking ("…/manage?ref=ABC", "/bookings/ABC", "/confirmation.html"), told by a whole part of
+// its path or a name in its query. A tour's or hotel's own page is no such link, also with "reservation" among the words of
+// its address or the day of arrival in its query (checkin=), and fellow travellers can use it
+const OWN = /[/?&#](?:(?:my|your|view|manage|guest)[-_]?)?(?:ref(?:erence)?|pnr|conf(?:irm(?:ation)?)?|(?:record[-_]?)?locator|res[-_]?id|token|reservations?|reservas?|prenotazion[ei]|bookings?|buchung(?:en)?|manage|(?<=my[-_]?)trips?|itinerar(?:y|ies)|orders?|vouchers?|e-?tickets?)(?:[-_]?(?:ref(?:erence)?|confirmation|id|code|number|no|details?))?(?=[/.=?&#]|$)|\/(?:online-)?check-?in(?=[/.?#]|$)/i;
+export const ownLink = (url) => OWN.test(String(url).replace(/^https?:\/\/[^/?#]*/i, ''));
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 // share: for the shared trip page (sharepage.mjs), which people other than the traveller read: booking references stay out.
-// They live in confirmation fields and in the free-text notes on booked legs and hotels ("Booking reference X",
-// "Confirmation X", or any other wording), so on the page a booked leg or hotel shows only "Booked", without its note.
+// They live in confirmation fields and in the free-text notes on booked legs, hotels and activities ("Booking reference X",
+// "Confirmation X", or any other wording), so on the page a booked one shows only "Booked", without its
+// note, and without a link that opens the booking itself.
 export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const rows = schedule(trip), list = [];
   const stays = trip.stays || {};
   const marks = trip.marks || {};
   const choices = trip.choices || {};
   const end = rows.length ? rows.at(-1).depart : trip.start;
+  const open = (link, booked) => (link && !(share && booked && ownLink(link)) ? link : null);
 
   for (const s of rows) {
     if (!s.nights) continue;
@@ -136,13 +152,13 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const here = (picks[s.place] || []).filter((p) => p.status !== 'skip');
     const desc = [
       `Stop ${s.i + 1} of ${rows.length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,
-      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note))) ? `. ${hotel.note}` : ''}${hotel.link ? `\n${hotel.link}` : ''}` : null,
-      here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why ? `: ${p.why}` : ''}`).join('\n')}` : null,
+      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note))) ? `. ${hotel.note}` : ''}${open(hotel.link, hotel.booked) ? `\n${hotel.link}` : ''}` : null,
+      here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why && !(share && REF.test(p.why)) ? `: ${p.why}` : ''}`).join('\n')}` : null,
     ].filter(Boolean).join('\n\n');
     list.push({
       uid: uid(trip.id, `stop|${s.i}|${s.place}`), allDay: true, start: s.arrive, end: s.depart, sort: `${s.arrive}T00b`,
       summary: `📍 ${s.place}${hotel ? ` · ${hotel.name}` : ''}`,
-      location: hotel ? `${hotel.name}, ${placeLine(s)}` : placeLine(s), geo: hotel ? null : s, description: desc, url: hotel?.link || null,
+      location: hotel ? `${hotel.name}, ${placeLine(s)}` : placeLine(s), geo: hotel ? null : s, description: desc, url: open(hotel?.link, hotel?.booked),
     });
     // Kept tours and activities with a date during this stay
     for (const p of here) {
@@ -153,7 +169,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       list.push({
         uid: uid(trip.id, `pick|${s.place}|${p.name.toLowerCase()}`), allDay: !t, start, end: fin, sort: t ? `${p.date}T${hm(t.dep)}` : `${p.date}T00`,
         summary: `🎟️ ${p.name}`, location: [p.area, placeLine(s)].filter(Boolean).join(', '),
-        description: [p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book${p.partner ? ' (affiliate link · Anzeige)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
+        description: [share && REF.test(p.why || '') ? null : p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book${p.partner ? ' (affiliate link · Anzeige)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
         url: p.book_url || p.source_url || null,
       });
     }
@@ -166,8 +182,8 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
         uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,
         end: t ? at(a.date, [Math.min(23, t.dep[0] + 2), t.dep[1]]) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
         summary: `🎟️ ${a.name}`, location: placeLine(s),
-        description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, a.note, a.link].filter(Boolean).join('\n'),
-        url: a.link || null,
+        description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, share && (a.booked || REF.test(a.note || '')) ? null : a.note, open(a.link, a.booked)].filter(Boolean).join('\n'),
+        url: open(a.link, a.booked),
       });
     }
   }
@@ -203,11 +219,11 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
       mark.booked ? `Booked${mark.note && !share ? `: ${mark.note}` : ''}` : mark.note && !(share && REF.test(mark.note)) ? mark.note : l.mode === 'flight' || (chosen && !free) ? 'Not booked yet.' : null,
       t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
-      chosen?.link && !free ? chosen.link : null,
+      free ? null : open(chosen?.link, mark.booked),
     ].filter(Boolean).join('\n');
     list.push({
       uid: uid(trip.id, `${l.kind}|${l.after}|${l.fromName}|${l.toName}`), allDay: !t, start, end: fin, sort: t ? `${day}T${hm(t.dep)}` : `${day}T00a`,
-      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : chosen?.link || null,
+      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : open(chosen?.link, mark.booked),
     });
   }
   list.sort((a, b) => a.sort.localeCompare(b.sort));
