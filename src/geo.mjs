@@ -326,3 +326,47 @@ export function curatedPhoto({ name, lat, lon }) {
   const p = Number.isFinite(lat) && Number.isFinite(lon) ? same.find((q) => (km(q, here) ?? 1e9) < 30) : same.length === 1 ? same[0] : null;
   return p ? { photo: p.photo, thumb: p.thumb || p.photo, credit: p.credit } : null;
 }
+
+// ---- what Got a Plan knows of a stop, for its picture (src/kind.mjs)
+// The names a stop may go by: as typed, without what follows a comma or stands in brackets, and as the lists spell it
+const namesOf = (text) => { const q = norm(String(text || '').replace(/\s*\(.*?\)/g, '').split(',')[0]); return q ? [...new Set([q, ALIAS[q] || q])] : []; };
+// An airport's own position stands in for a stop whose position nobody gave: it says nothing about where in the area it is
+const placed = (x) => Number.isFinite(x.lat) && Number.isFinite(x.lon);
+const atAirport = (x) => { const a = airport(x.iata); return !!a && (km(a, x) ?? 1e9) < 0.5; };
+let lists = null;
+function placeLists() {
+  if (lists) return lists;
+  const names = new Map(), regions = new Map(), towns = [];
+  const add = (m, k, p) => { if (k) m.set(k, [...(m.get(k) || []), p]); };
+  for (const cc of pickCountries()) for (const p of placePicks(cc)) {
+    for (const k of namesOf(p.name)) add(names, k, p);
+    add(regions, norm(p.region), p);
+    if (norm(COUNTRY[cc]) !== norm(p.region)) add(regions, norm(COUNTRY[cc]), p);
+    if (p.kind === 'place') towns.push(p);
+  }
+  return (lists = { names, regions, towns });
+}
+// The described place a stop is: by its name, where it is ("Valencia" in Spain, not in Venezuela), or the town it lies in
+export function describedPlace(x) {
+  const { names, regions, towns } = placeLists(), keys = namesOf(x.place || x.name), here = placed(x);
+  for (const k of keys) {
+    const same = names.get(k) || [], p = here ? same.map((q) => [km(q, x), q]).sort((a, b) => a[0] - b[0]).find(([d]) => d < 100)?.[1] : same.length === 1 ? same[0] : null;
+    if (p) return p;
+  }
+  if (!here || atAirport(x) || keys.some((k) => regions.has(k))) return null;
+  let best = null, far = 8;
+  for (const q of towns) { if (Math.abs(q.lat - x.lat) > 0.08) continue; const d = km(q, x); if (d < far) { best = q; far = d; } }
+  return best;
+}
+// The described places in the region or country a stop is named after: "Algarve", "Andalusia"
+export function regionPlaces(name) {
+  for (const k of namesOf(name)) { const l = placeLists().regions.get(k); if (l) return l; }
+  return [];
+}
+// Whether a stop is a city with an airport of its own that serves many places: "Leeds", "Frankfurt", "Graz"
+let busy = null;
+export function busyCity(x, served = 10) {
+  busy ||= AIR.a.filter((r) => r[7] && (r[8] || 0) >= served).map((r) => ({ city: norm(r[1]), lat: r[4], lon: r[5] }));
+  const keys = namesOf(x.place || x.name).filter((k) => k.length > 2);
+  return busy.some((a) => keys.some((k) => a.city === k || a.city.startsWith(`${k} `) || (a.city.startsWith(k) && atAirport(x))) && (!placed(x) || km(a, x) < 80));
+}
