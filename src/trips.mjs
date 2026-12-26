@@ -194,3 +194,42 @@ export const endDate = (trip) => {
   const rows = schedule(trip);
   return rows.length ? rows[rows.length - 1].depart : trip.start;
 };
+
+// The nights of a route whose first or last day moved with its flights: `total` nights from the new first day, `shift`
+// days after the old one. Nights are added to the longest stay, or taken from the longest stays first (each keeps at
+// least one). What is booked keeps its days wherever the rest of the route can give or take the nights: `stays` are the
+// indexes of the stops with a booked hotel, `hops` those of the stops a booked ride or flight leaves. Null when there
+// are fewer nights than stays.
+const TRIP_MOVED = 2;
+export function fitNights(nights, { total, shift = 0, stays = new Set(), hops = new Set() }) {
+  const n = nights.length, out = [...nights], sum = (list) => list.reduce((a, b) => a + b, 0);
+  // Both flights moved the same way by more than a couple of days: the trip itself moved, and bookings move with it
+  const late = shift + total - sum(nights), whole = shift * late > 0 && Math.min(Math.abs(shift), Math.abs(late)) > TRIP_MOVED;
+  // The day each stop begins, counted from the new first day: as it was (`was`), or for both ends as it is now (`at`)
+  const was = [-shift];
+  for (const k of nights) was.push(was.at(-1) + k);
+  const at = was.map((d, j) => (j === 0 ? 0 : j === n ? total : d));
+  const need = (i, j) => nights.slice(i, j).filter((k) => k > 0).length;
+  const worth = (j) => (j === n || whole ? 0 : stays.has(j - 1) + stays.has(j) + 2 * hops.has(j - 1));
+  // Which of those days to keep: the ones worth the most (both ends of a booked stay, the day of a booked ride), and no
+  // more than that brings, so a route with nothing booked is fitted as a whole
+  const best = [{ score: 0, kept: 0 }];
+  for (let j = 1; j <= n; j++) {
+    for (let i = 0; i < j; i++) {
+      if (!best[i] || (need(i, j) ? at[j] - at[i] < need(i, j) : at[j] !== at[i] && !(i === 0 && j === n))) continue;
+      const same = !whole && j === i + 1 && stays.has(i) && at[i] === was[i] && at[j] === was[j];
+      const score = best[i].score + worth(j) + same, kept = best[i].kept + 1;
+      if (!best[j] || score > best[j].score || (score === best[j].score && kept < best[j].kept)) best[j] = { score, kept, from: i };
+    }
+  }
+  if (!best[n]) return null;
+  for (let j = n; j > 0; j = best[j].from) {
+    const i = best[j].from, part = out.slice(i, j);
+    const longest = (least) => part.reduce((top, k, x) => (k > least && (top < 0 || k > part[top]) ? x : top), -1);
+    let diff = at[j] - at[i] - sum(part);
+    if (diff > 0) { part[Math.max(longest(0), 0)] += diff; diff = 0; }
+    for (; diff < 0; diff++) part[longest(1)] -= 1;
+    out.splice(i, j - i, ...part);
+  }
+  return out;
+}

@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces } from './geo.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel } from './trips.mjs';
+import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, driveMinutes } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -2117,7 +2117,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     ? ` The fare is priced for ${x.adults + (x.children || 0)} traveller${x.adults + (x.children || 0) === 1 ? '' : 's'}; the trip has ${whoText(trip.adults, trip.children || [])}, so check the price covers everyone.` : '');
 
   // Fits a trip to a return fare: it starts the day the flight lands and ends the day the flight home leaves. Nights
-  // are added to the longest stay or taken from the longest stays first (each keeps at least one). When the fare lands
+  // are added or taken where nothing is booked, at the longest stay first (fitNights in trips.mjs). When the fare lands
   // or leaves at another airport than the route's first or last stop, that city joins the route with no nights, so
   // the legs still join up. The fare goes on both flights; flights chosen for the legs in between stay.
   function fitToFare(trip, x) {
@@ -2128,22 +2128,18 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!stops.length) stops = [{ ...resolvePlace(cityOf(a), a.code), nights: 0 }];
     if (stops[0].iata !== a.code) stops.unshift({ ...resolvePlace(cityOf(a), a.code), nights: 0 });
     if (b && stops.at(-1).iata !== b.code) stops.push({ ...resolvePlace(cityOf(b), b.code), nights: 0 });
-    let diff = total - stops.reduce((n, st) => n + st.nights, 0);
-    while (diff > 0) {
-      const stays = stops.map((st, i) => [st.nights, i]).filter(([n]) => n > 0).sort((p, q) => q[0] - p[0]);
-      stops[stays.length ? stays[0][1] : 0].nights += diff;
-      diff = 0;
-    }
-    while (diff < 0) {
-      const can = stops.map((st, i) => [st.nights, i]).filter(([n]) => n > 1).sort((p, q) => q[0] - p[0]);
-      if (!can.length) return { error: `This fare gives ${total} night${total === 1 ? '' : 's'}; the route needs at least ${stops.filter((st) => st.nights > 0).length}, one for each stay. Remove a stop first.` };
-      stops[can[0][1]].nights -= 1;
-      diff += 1;
-    }
+    // What is booked keeps its days where it can (fitNights); a stop the flights add in front moves the others up by one
+    const rows = trip.stops?.length ? schedule(trip) : [], up = stops.length > rows.length && rows[0]?.iata !== a.code ? 1 : 0;
+    const bookedStays = new Set(rows.filter((r) => trip.stays?.[hotels.stayKey(r)]?.booked).map((r) => r.i + up));
+    const bookedHops = new Set((rows.length ? legs(trip) : []).filter((l) => l.after >= 0 && l.after < rows.length - 1 && trip.marks?.[l.key]?.booked && !l.selfDrive).map((l) => l.after + up));
+    const nights = fitNights(stops.map((st) => st.nights), { total, shift: rows.length ? diffDays(trip.start, start) : 0, stays: bookedStays, hops: bookedHops });
+    if (!nights) return { error: `This fare gives ${total} night${total === 1 ? '' : 's'}; the route needs at least ${stops.filter((st) => st.nights > 0).length}, one for each stay. Remove a stop first.` };
+    nights.forEach((n, i) => { stops[i].nights = n; });
     // The flight home leaves from a city that is far from the last stay: spend the last night there, so the trip to
-    // the airport isn't on the morning of the flight
-    const end = stops.at(-1), before = stops.at(-2);
-    if (stops.length > 1 && !end.nights && before.nights > 1) {
+    // the airport isn't on the morning of the flight. Not out of a booked stay, or ahead of a booked ride: the reply then
+    // points out the tight day (tightNote)
+    const end = stops.at(-1), before = stops.at(-2), held = stops.length - 2;
+    if (stops.length > 1 && !end.nights && before.nights > 1 && !bookedStays.has(held) && !bookedHops.has(held)) {
       const dist = km(before, end);
       if (dist != null && dist >= TIGHT_KM && hopMode(before, end, dist) !== 'flight') { before.nights -= 1; end.nights = 1; }
     }
