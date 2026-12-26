@@ -6,7 +6,7 @@ import maplibregl from 'maplibre-gl';
 import { BedDouble } from 'lucide';
 import { icon } from './dom.js';
 import { arc } from './arc.js';
-import { placeLabels, labelItems } from './labels.js';
+import { placeLabels, labelItems, placeSides } from './labels.js';
 import { townOf } from './town.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
@@ -187,8 +187,6 @@ export function createLive(host, cb, start = []) {
   function soon() { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; declutter(); }); }
   function declutter() {
     if (L.dead) return;
-    west();
-    if (!L.markers.length) return;
     const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
     // The badge from the pin's own centre and the badge's laid-out size, not its drawn box: the badge drops in and grows
     // when picked, and a box measured mid-animation is smaller and higher than where it settles
@@ -199,15 +197,14 @@ export function createLive(host, cb, start = []) {
     }));
     const shown = placeLabels(items);
     L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
-  }
-
-  // The name of an area or hotel that would run off the right edge goes to the left of its pin
-  function west() {
-    const edge = host.getBoundingClientRect().right - 4;
-    for (const m of L.places.filter((q) => q.node.classList.contains('label'))) {
-      const pin = m.node.getBoundingClientRect();
-      m.node.classList.toggle('west', !!pin.width && pin.right + 5 + m.node.lastChild.offsetWidth > edge);
-    }
+    // The areas, or their hotel, find room among each other and the stops that show (a town's own map hides its stop)
+    const named = L.places.filter((m) => m.node.classList.contains('label')), pins = named.map((m) => box(m.node)), view = box(host);
+    if (!view || !named.length) return;
+    const stops = host.closest('.stage.town') ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
+    const taken = [...stops, box(host.querySelector('.maplibregl-ctrl-attrib'))].filter(Boolean);       // the map's credit stays readable too
+    const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.node.lastChild.offsetWidth, h: m.node.lastChild.offsetHeight, now: m.node.dataset.side,
+      first: ['want', 'home', 'focus'].some((k) => m.node.classList.contains(k)) })), taken, view);
+    named.forEach((m, i) => { if (!pins[i]) return; m.node.classList.toggle('lm-quiet', !sides[i]); if (sides[i]) m.node.dataset.side = sides[i]; });
   }
 
   function pad() { const w = host.clientWidth || 600; if ((host.clientHeight || 600) < 230) return { top: 20, bottom: 36, left: 28, right: 28 }; return { top: 64, bottom: 44, left: Math.min(56, w * 0.1), right: Math.min(56, w * 0.1) }; }
