@@ -22,7 +22,8 @@ import { applyInsets } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
-import { scene, kindOf } from './scene.js';
+import { scene } from './scene.js';
+import { tripKind } from '../src/kind.mjs';
 import { picture, creditsFor, creditEl } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
@@ -255,7 +256,7 @@ function renderTrip(L) {
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
   frame(`trip|${L}`, () => (L === 'card' ? tripCardFrame() : [...cardFrame(), h('main', { id: 'panes', class: 'panes', hidden: true }, h('nav', { id: 'list', class: 'list', 'aria-label': 'Route' }), h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' }), stageEl(), builderMapEl())]));
-  art(`trip|${V.trip.id}|${V.trip.name}|${L}`, () => scene(V.trip.name, tripKind(), { sky: 'golden', ...artSize(L) }));
+  art(`trip|${V.trip.id}|${V.trip.name}|${L}`, () => scene(V.trip.name, tripKind(V.stops), { sky: 'golden', ...artSize(L) }));
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
@@ -359,12 +360,6 @@ function tally() {
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
 }
 
-// The trip's picture: the kind most of its nights are spent in
-function tripKind() {
-  const n = {};
-  V.stops.forEach((x, i) => { const k = kindOf(x, i, V.stops.length); n[k] = (n[k] || 0) + (x.nights || 0); });
-  return Object.entries(n).sort((a, b) => b[1] - a[1])[0]?.[0] || 'island';
-}
 function tripWhen() {
   if (V.trip.undated) return 'No dates yet';
   const t = today();
@@ -381,7 +376,9 @@ function progress() {
   const ready = V.legs.filter(settled).length, legs = V.legs.length;
   // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
   const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
-  const done = ready + slept, all = (legs + stays.length + open) || 1, f = done / all;
+  // So do the tickets still to get, as Next up and the bookings list have them, next to the tours marked booked
+  const got = (V.outings || []).filter((a) => a.booked).length, tickets = got + todo().filter((it) => it.what === 'ticket').length;
+  const done = ready + slept + got, all = (legs + stays.length + tickets + open) || 1, f = done / all;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
@@ -399,8 +396,8 @@ function progress() {
   const stopTo = (i) => (live && i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
   const unslept = stays.find((x) => !x.chosen), nopicks = V.stops.find((x) => x.nights > 0 && !(V.picks[x.place] || []).length);
   const label = open ? 'Route to plan' : done === all ? (todo().some((it) => it.picked) ? 'All picked' : 'All settled') : `${all - done} to settle`;
-  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs and ${slept} of ${stays.length} stays settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays ready` })),
+  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs${tickets ? ',' : ' and'} ${slept} of ${stays.length} stays${tickets ? ` and ${got} of ${tickets} tickets` : ''} settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
+    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays${tickets ? `, ${got} of ${tickets} tickets` : ''} ready` })),
     h('span', { class: 'pchips' },
       fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen', legTo(fl)) : null,
       tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`, legTo(tr)) : null,
@@ -917,7 +914,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, todo: todo().filter((it) => it.what !== 'see').map(todoWords), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().filter((it) => it.what !== 'see').map(todoWords), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
@@ -1365,8 +1362,9 @@ const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
-// A flight between two stops can be made overland instead: the leg becomes a train, bus, boat or drive to book
-const overlandButton = (l) => (l.kind === 'flight' ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: true }, `the traveller would rather not fly ${l.fromName} → ${l.toName} and will go overland (train, bus, boat or drive) instead.`) }, icon(Route), 'Go overland instead')) : null);
+// A flight between two stops can be made overland instead: the leg becomes a train, bus, boat or drive to book. So can one
+// from or to home on a trip they said they don't fly to, with no fare saved
+const overlandButton = (l) => (l.kind === 'flight' || (l.canGround && ['car', 'train'].includes(V.trip.there) && !l.chosen && !l.booked) ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: true }, `the traveller would rather not fly ${l.fromName} → ${l.toName} and will go overland (train, bus, boat or drive) instead.`) }, icon(Route), 'Go overland instead')) : null);
 function flightBlock(l) {
   if (l.chosen) {
     return [ticket(l.chosen),
@@ -1734,7 +1732,7 @@ function askPicks(x) {
   const where = x.region ? `${x.place} (${x.region})` : x.place;
   const likes = (V.trip.interests?.length ? ` The traveller wants: ${V.trip.interests.join(', ')}.` : '') + (V.trip.pace === 'relaxed' ? ' The traveller takes it slow: one or two things a day is enough.' : V.trip.pace === 'packed' ? ' The traveller likes full days.' : '');
   return ask(`picks|${x.place}`,
-    `Find things to do in ${where} for my trip: sights, viewpoints, beaches, activities, markets and experiences that recent Reddit threads, TikTok and Instagram posts and travel blogs recommend.${likes} Search the web for those posts and blogs. Leave out restaurants, cafes and bars: places to eat are planned later, around the days. Choose up to 10, each with its source link and its latitude and longitude, then save them with save_local_picks (place: "${x.place}").`,
+    `Find things to do in ${where} for my trip: sights, viewpoints, beaches, activities, markets and experiences that recent Reddit threads, TikTok and Instagram posts and travel blogs recommend.${likes} Search the web for those posts and blogs. Leave out restaurants, cafes and bars: places to eat are planned later, around the days. Choose up to 10, each with its source link, its latitude and longitude and the weekdays it is closed, if any, then save them with save_local_picks (place: "${x.place}").`,
     { poll: refresh, done: () => (V.picks[x.place] || []).length > before });
 }
 // Food comes once the days have things in them: near what the traveller keeps for the stop, and how they eat
