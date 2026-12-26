@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
 import { PRINT_JS, PRINT_JS_HASH } from '../src/sharepage.mjs';
+import { REF, ownLink } from '../src/calendar.mjs';
 import { INDEXNOW_KEY, KEY_PATH, due, indexNowOn, pingIndexNow } from '../src/indexnow.mjs';
 import { setMeta, getMeta } from '../src/store.mjs';
 import { createHash } from 'node:crypto';
@@ -56,14 +57,17 @@ test('the trip\'s link opens a page to share or print, without confirmation numb
   assert.match(robots, /^Disallow: \/trip\/$/m);
 });
 
-test('booking references on legs and hotels stay off the page, and every saved text is escaped', async () => {
+test('booking references on legs, hotels and activities stay off the page, and every saved text is escaped', async () => {
   const id = (await call('create_trip', { ...THAILAND_TRIP, name: 'Trip <img src=x onerror=alert(1)>' })).structuredContent.trip.id;
   await call('mark_leg', { trip_id: id, leg_key: KBV_BKK, booked: true, note: 'Confirmation PNR-LEG-777' });
-  await call('choose_stay', { trip_id: id, stay_key: `stay|Koh Lanta|${addDays(START, 9)}|${addDays(START, 12)}`, name: 'Beach <b>Hut</b>', price: 300, currency: 'EUR', booked: true, note: 'Booking reference HOTEL-4455' });
+  await call('choose_stay', { trip_id: id, stay_key: `stay|Koh Lanta|${addDays(START, 9)}|${addDays(START, 12)}`, name: 'Beach <b>Hut</b>', price: 300, currency: 'EUR', booked: true, note: 'Booking reference HOTEL-4455', link: 'https://hotel.example/manage?ref=LINK-H1' });
   await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Kayak "><script>alert(2)</script>', date: addDays(START, 12), note: '"><svg/onload=alert(3)>', link: 'https://x.example/"><svg/onload=alert(4)>' });
+  await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Cave tour', date: addDays(START, 12), booked: true, note: 'Meet at pier 3, code ACT-9911', link: 'https://tour.example/bookings/LINK-A1' });
+  await call('save_activity', { trip_id: id, place: 'Ao Nang', name: 'Sunset cruise', date: addDays(START, 12), note: 'Booking number ACT-5522' });
+  await call('save_local_picks', { place: 'Ao Nang', picks: [{ name: 'Night market', kind: 'activity', why: 'Buchungsnummer PICK-3344', source_url: 'https://example.com/market' }] });
   const { links } = (await call('calendar_link', { trip_id: id })).structuredContent;
   const html = await (await fetch(local(links.page))).text();
-  for (const ref of ['PNR-LEG-777', 'HOTEL-4455']) assert.ok(!html.includes(ref), ref);
+  for (const ref of ['PNR-LEG-777', 'HOTEL-4455', 'ACT-9911', 'ACT-5522', 'LINK-H1', 'LINK-A1', 'PICK-3344']) assert.ok(!html.includes(ref), ref);
   assert.match(html, /Booked/);
   assert.equal(html.match(/<script/g).length, 1, 'only the print button\'s script');
   assert.doesNotMatch(html, /<img src=x|<svg\/onload|<b>Hut<\/b>/);
@@ -73,6 +77,15 @@ test('booking references on legs and hotels stay off the page, and every saved t
   const ics = await (await fetch(local(links.ics))).text();
   assert.match(ics, /PNR-LEG-777/);
   assert.match(ics.replace(/\r\n /g, ''), /HOTEL-4455/);
+  for (const ref of ['ACT-9911', 'ACT-5522', 'LINK-H1', 'LINK-A1', 'PICK-3344']) assert.ok(ics.replace(/\r\n /g, '').includes(ref), ref);
+});
+
+test('which notes and links are the traveller\'s own: a reference in any of the usual words, never "refundable" or a tour\'s own page', () => {
+  for (const x of ['Booking reference X', 'Confirmation X1', 'ref 123', 'PNR ABC123', 'reservation #12', 'Ticket no 4', 'Voucher 55123', 'code ACT-9911', 'Buchungsnummer 5', 'Bestätigungsnummer 77812', 'Numéro de réservation 4411', 'Número de reserva 88', 'Codice di prenotazione A1', 'Conf# 8812345', 'Record locator XJ5K2P', 'Bestätigung: 12345', 'Voucher 55123 for two']) assert.match(x, REF);
+  for (const x of ['Fully refundable until 1 June', 'Refreshments included', 'Meet at the refuge at 9:00', 'Ticket 1200 THB', 'Ticket 35000 IDR per person', 'Booking 350000 VND deposit', 'Ticket 2027-05-10', 'Booking 10-12 May', 'Bring the voucher', 'No reservation needed', 'Dress code: smart']) assert.doesNotMatch(x, REF);
+  for (const x of ['/manage?ref=ABC', '/bookings/ABC', '/confirmation.html', '/booking-confirmation/77', '/a?x=1&bookingRef=5', '/a?booking_id=5', '/my-trips/77', '/voucher.pdf?id=1', '/reservation-details?id=1', '/manage-booking/9', '/itinerary/ABC123', '/e-ticket/AB12', '/checkin?lastName=X&recordLocator=Y', '/a?conf=5', '/confirm/abc', '/de/buchung/123', '/reserva/123', '/x?token=abc']) assert.ok(ownLink(`https://tour.example${x}`), x);
+  for (const x of ['/tours/sunset-cruise-reservation', '/skip-the-line-reservation-tickets/', '/activity/cave-tour?lang=en', '/trips/laos', '/referral']) assert.ok(!ownLink(`https://tour.example${x}`), x);
+  assert.ok(!ownLink('https://www.booking.com/hotel/pt/x.html?checkin=2027-05-01&checkout=2027-05-04'));
 });
 
 test('a new link or switching it off ends the old page too', async () => {
