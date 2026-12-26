@@ -824,13 +824,13 @@ function flightWays(rows) {
     h('div', { class: 'fways-grid' },
       way(ExternalLink, 'See flights on Trip.com', tripSub, { disabled: !!trip, onclick: () => (noteWay('tripcom'), openFlightLink({ from, to, depart, return: back, adults: N.d.adults, ...kidsFor(N.d.children, N.d.adults) })) }),
       // Always open: with several countries still in the running, it asks which one, right below
-      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name} without flights` : 'Choose the country next', only
-        ? { disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(only.d)) }
+      way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name}, flights stay on your list` : 'Choose the country next', only
+        ? { disabled: ui.busy, onclick: () => (noteWay('later'), startLater(only.d)) }
         : { 'aria-expanded': String(!!N.laterOpen), ...(N.laterOpen && { 'aria-controls': 'later-pick' }), onclick: () => { N.laterOpen = !N.laterOpen; render(); } }),
       !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
       : way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
-    !only && N.laterOpen ? h('div', { class: 'later-pick', id: 'later-pick', role: 'group', 'aria-label': 'Which country, without flights' },
-      rows.map((r) => h('button', { class: 'chip', type: 'button', disabled: ui.busy, onclick: () => (noteWay('later'), startWithout(r.d)) }, `Start ${r.d.name}`))) : null,
+    !only && N.laterOpen ? h('div', { class: 'later-pick', id: 'later-pick', role: 'group', 'aria-label': 'Which country, flights later' },
+      rows.map((r) => h('button', { class: 'chip', type: 'button', disabled: ui.busy, onclick: () => (noteWay('later'), startLater(r.d)) }, `Start ${r.d.name}`))) : null,
     inClaude() && N.connectOpen ? connectHelp([missing || defaultSites()[0]], { reported: !!missing }) : null);
 }
 // With fares in, the way without a flight stays within reach as one quiet line
@@ -841,6 +841,19 @@ function noFlightLine(rows) {
 async function startWithout(c) {
   const r = await go('start_trip_without_flights', { country: c.id });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
+}
+// Flights later: they will fly, so the airport they typed goes onto the trip and the flights there and back stay on its
+// list, still to choose. Without an airport yet, the trip asks for it first (ui/todo.js)
+async function startLater(c) {
+  const [from, ...more] = N.homes.map((a) => a.code);
+  const made = await go('start_trip_without_flights', { country: c.id });
+  if (!made) return;
+  const { id, name } = made.structuredContent.trip;
+  const r = await go('update_trip', { trip_id: id, getting_there: 'fly', ...(from && { home_airport: from }) });
+  const on = !!r?.structuredContent.legs.some((l) => l.kind === 'out');
+  tell(`the traveller started the trip "${name}" (trip_id "${id}") in ${c.name} and adds the flights later. ${on
+    ? `The flights from ${from} and back are on its route, still to choose${more.length ? `; they can also leave from ${more.join(', ')}` : ''}.`
+    : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.`);
 }
 const ownLine = () => h('p', { class: 'small own-line' }, 'Booked your flights already? ', ownLink('new', 'Start from your flights'));
 const ownTrip = {
