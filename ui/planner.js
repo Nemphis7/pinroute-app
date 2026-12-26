@@ -255,7 +255,7 @@ function renderTrip(L) {
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
   frame(`trip|${L}`, () => (L === 'card' ? tripCardFrame() : [...cardFrame(), h('main', { id: 'panes', class: 'panes', hidden: true }, h('nav', { id: 'list', class: 'list', 'aria-label': 'Route' }), h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' }), stageEl(), builderMapEl())]));
-  art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}|${L}`, () => scene(V.trip.name, V.trip.kind, { sky: 'golden', ...artSize(L) }));
+  art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}|${L}`, () => scene(V.trip.name, V.trip.kind || 'island', { sky: 'golden', ...artSize(L) }));
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { kindOf, tripKind } from '../src/kind.mjs';
-import { resolvePlace } from '../src/geo.mjs';
+import { resolvePlace, regionPlaces } from '../src/geo.mjs';
 import { startServer, connect, START } from './helpers.mjs';
 
 const wrong = (kind, names) => names.map((n) => [n, kindOf(resolvePlace(n))]).filter(([, k]) => k !== kind).map(([n, k]) => `${n}: ${k}`);
@@ -19,6 +19,8 @@ test('mountain villages, parks and small towns are not', () => {
 test('beach towns, also when they call themselves a beach city, and islands, also by the name of their airport', () => {
   assert.deepEqual(wrong('beach', ['Ao Nang', 'El Nido', 'Tulum', 'Cancún', 'Punta Cana', 'Da Nang', 'Algarve', 'Biarritz', 'Cascais']), []);
   assert.deepEqual(wrong('island', ['Bali', 'Mauritius', 'Tenerife', 'Mallorca', 'Kreta', 'Crete', 'Malta', 'Santorini', 'Koh Lanta', 'Boracay', 'Maldives']), []);
+  assert.deepEqual(wrong('island', ['Bali (Ubud)', 'Crete (Chania)', 'Mallorca, Spain', 'Sal', 'Boa Vista', 'Cebu', 'Hawaii']), [], 'with a part of it in brackets, or a busy airport of the same name');
+  assert.equal(kindOf({ place: 'Bali (Ubud)', lat: -8.51, lon: 115.26, iata: 'DPS' }), 'island');
   assert.deepEqual(['Palma', 'Honolulu', 'Palermo'].map((n) => kindOf(resolvePlace(n))), ['city', 'city', 'city'], 'a city on an island is a city');
 });
 
@@ -29,8 +31,15 @@ test('where a stop is counts, not only its name', () => {
   // Only an airport given: its position is a stand-in, and says nothing about the village
   assert.equal(kindOf(resolvePlace('Oberstdorf', 'MUC')), 'nature');
   assert.equal(kindOf(resolvePlace('Zell am See', 'SZG')), 'nature');
+  assert.deepEqual([['Galle', 'CMB'], ['Salamanca', 'MAD'], ['Frankfurt', 'HHN']].map(([n, iata]) => kindOf(resolvePlace(n, iata))), ['city', 'city', 'city'], 'known by its name, however far its airport is');
+  assert.deepEqual(regionPlaces({ place: 'Granada', lat: 37.18, lon: -3.6 }), [], 'not the region of that name in Nicaragua');
   assert.equal(kindOf({ place: 'Somewhere quiet' }), 'nature', 'a place nothing is known of');
   assert.equal(kindOf({}), 'nature');
+});
+
+test('a country or state is not the city its name begins, and a capital of long ago need not be one', () => {
+  assert.deepEqual(wrong('nature', ['Belize', 'Guatemala', 'Panama', 'Kansas', 'Sukhothai', 'Ayutthaya', 'Punakha']), []);
+  assert.deepEqual(wrong('city', ['Panama City', 'Kansas City', 'Cebu City', 'Ho Chi Minh', 'Kyoto', 'La Paz', 'The Hague', 'Phuket Town']), []);
 });
 
 test('a trip has the kind most of its nights are spent in, the same on the start screen and on its own page', async () => {
