@@ -116,3 +116,16 @@ test('a sight put on a day it is closed says so, and the days to move it to name
   assert.equal(await f.locator('.plan .pname', { hasText: 'Synagogue' }).count(), 0);
   await p.close();
 });
+
+test('a flight with a change: its ticket and the first day show where and when the last flight lands', { skip }, async () => {
+  const v = await call('create_trip', { name: 'Saigon', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: [{ place: 'Ho Chi Minh City', nights: 3, airport: 'SGN', lat: 10.7769, lon: 106.7009 }] });
+  await call('choose_flight', { trip_id: v.trip.id, leg_key: v.legs.find((l) => l.kind === 'out').key, summary: 'Qatar Airways QR 70, 21:10 FRA → 06:00 DOH, QR 970, 08:30 DOH → 19:15 SGN (+1)', price: 1480, currency: 'EUR' });
+  await call('save_local_picks', { place: 'Ho Chi Minh City', picks: [{ name: 'War Remnants Museum', kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a', status: 'keep' }] });
+  const [p, f] = await days(v.trip.id, false, { place: 'Ho Chi Minh City' });
+  assert.match(await f.locator('.plan .days').innerText(), /Arrive · lands 19:15/);
+  await f.locator('.row.leg').first().click();
+  const stub = f.locator('.detail .ticket');
+  await stub.waitFor();
+  assert.match((await stub.innerText()).replace(/\s+/g, ' '), /FRA 21:10 SGN 19:15 ?\+1 Qatar Airways QR\u00a0?\s?70 · 1 change/);
+  await p.close();
+});
