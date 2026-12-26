@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces } from './geo.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, driveMinutes } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -333,9 +333,14 @@ export function thereNote(t) {
   if (t.ticket) return ` This trip is made from a return fare, so its flights stay. To go ${by} instead, make a new trip without a flight.`;
   const left = legs(t).filter((l) => l.mode === 'flight' && (l.way === 'there' || l.kind === 'out' || l.kind === 'home'));
   if (!left.length) return '';
-  const kept = left.filter((l) => t.choices?.[l.key] || t.marks?.[l.key]?.booked), names = (list) => list.map((l) => `${l.fromName} → ${l.toName}`).join(' and ');
-  return kept.length ? ` ${names(kept)} ${kept.length > 1 ? 'stay flights' : 'stays a flight'}, as one is saved for it: clear it with clear_flight if they go ${by}.`
-    : ` ${names(left)} ${left.length > 1 ? 'stay flights' : 'stays a flight'}: too far ${by}, or across the sea.${left.some((l) => l.way === 'there') ? ` If they take a ferry${t.there === 'car' ? ' with the car' : ''}, save_transport_options with overland true makes it one.` : ''}`;
+  const names = (list) => list.map((l) => `${l.fromName} → ${l.toName}`).join(' and '), stay = (list) => `${names(list)} ${list.length > 1 ? 'stay flights' : 'stays a flight'}`;
+  const kept = left.filter((l) => t.choices?.[l.key] || t.marks?.[l.key]?.booked), free = left.filter((l) => !kept.includes(l));
+  const set = free.filter((l) => t.modes?.[hopRoute(l)] === 'fly'), far = free.filter((l) => !set.includes(l));
+  const own = t.there === 'car', offer = free.some((l) => l.canGround || l.way === 'there');
+  return [kept.length ? ` ${stay(kept)}, as one is saved for it: clear it with clear_flight if they go ${by}.` : '',
+    set.length ? ` ${stay(set)}: set to fly before.` : '',
+    far.length ? ` ${stay(far)}: too far ${by}, or across the sea.` : '',
+    offer ? ` If they take a ferry${own ? ' with the car' : ''}, save_transport_options with overland true makes it one, or ${own ? 'a drive' : 'a train or bus'} where there is land all the way.` : ''].join('');
 }
 
 // How the traveller pictures the trip, said once when it starts: the parts the trip has no answer for yet. Only the
@@ -958,7 +963,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       next.marks = Object.fromEntries(Object.entries(t.marks).filter(([k, m]) => !m.drive || driven.has(legRoute(k))));
     }
     // A hop switched to overland stays so only while the route still has that hop
-    if (stops && next.modes) { const hops = new Set(legs(next).map((l) => legRoute(l.key))); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
+    if (stops && next.modes) { const hops = new Set(legs(next).map(hopRoute)); const kept = Object.fromEntries(Object.entries(next.modes).filter(([k]) => hops.has(k))); if (Object.keys(kept).length) next.modes = kept; else delete next.modes; }
     // The town they start from, added or put right in front or behind with no nights, says nothing about the route being planned
     const named = (list, slept) => list.filter((x) => !!x.nights === slept).map((x) => `${x.place.trim().toLowerCase()}:${x.nights}`).join('>');
     const homeOnly = stops && named(next.stops, true) === named(t.stops, true) && named(next.stops, false) !== named(t.stops, false);

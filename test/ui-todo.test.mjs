@@ -112,6 +112,26 @@ test('a ticket opens at its own row, ready to mark', { skip }, async () => {
   await p.close();
 });
 
+test('the ring counts tickets still to get, so it says "All settled" only when nothing is left', { skip }, async () => {
+  const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
+  const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 40), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
+  await call('choose_stay', { trip_id: id, stay_key: (await call('open_planner', { trip_id: id })).stays[0].key, name: 'Hôtel A', booked: true });
+  const ring = async (phone) => {
+    const [p, f] = await open(id, phone);
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    const at = f.locator(phone ? '#progress' : '#hero-progress'); await at.locator('.pct').waitFor();
+    const out = [await at.locator('.pct').textContent(), await at.locator('.plabel b').textContent(), await at.locator('.plabel .small').textContent()];
+    await p.close(); return out;
+  };
+  // A tour that is free or has nothing to book counts for nothing
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Walk along the Seine' });
+  assert.deepEqual(await ring(true), ['100%', 'All settled', '2 of 2 legs, 1 of 1 stays ready']);
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Louvre', price: 44, currency: 'EUR', link: 'https://example.com/louvre' });
+  for (const phone of [true, false]) assert.deepEqual(await ring(phone), ['75%', '1 to settle', '2 of 2 legs, 1 of 1 stays, 0 of 1 tickets ready']);
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Louvre', price: 44, currency: 'EUR', link: 'https://example.com/louvre', booked: true });
+  assert.deepEqual(await ring(true), ['100%', 'All settled', '2 of 2 legs, 1 of 1 stays, 1 of 1 tickets ready']);
+});
+
 test('a place of their own settles a stop: "I have a place"', { skip }, async () => {
   const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
   const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
