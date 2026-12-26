@@ -1,7 +1,7 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
 import { overLand } from './map.mjs';
-import { hopMode, railOnly, overlandMode, driveMinutes, drivable, carFerry, groundThere } from './hop.mjs';
+import { hopMode, sameIsland, railOnly, overlandMode, driveMinutes, drivable, carFerry, groundThere } from './hop.mjs';
 
 export const addDays = (iso, n) => {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -43,9 +43,10 @@ const withAccess = (leg, a, b) => {
   const list = [access(a, leg.from, 'from'), access(b, leg.to, 'to')].filter(Boolean);
   return list.length ? { ...leg, access: list } : leg;
 };
-// The country a stop is in, and whether two stops are a drive apart over land in one country (see drivable in hop.mjs)
+// The country a stop is in, and whether two stops are a drive apart over land in one country (see drivable in hop.mjs). On one
+// big island they are, also where the straight line crosses a bay (Auckland to Wellington)
 const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || s.region || null);
-export const byLand = (a, b) => !!nation(a) && nation(a) === nation(b) && overLand(a, b);
+export const byLand = (a, b) => !!nation(a) && nation(a) === nation(b) && (sameIsland(a, b) || overLand(a, b));
 // How the traveller travels (trip.there, trip.around): getting there and back, and getting around between the places
 // they stay. "fly", "car" or "train" there (train or bus); "car" or "public" around. A trip stored with selfDrive alone,
 // before these existed, drives both ways. Unsaid, each leg follows the map (hopMode).
