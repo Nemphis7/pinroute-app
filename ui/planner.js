@@ -17,7 +17,7 @@ import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
-import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit } from './tripmenu.js';
+import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
@@ -32,12 +32,12 @@ import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
-import { todoList, noBooking } from './todo.js';
+import { todoList, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
-import { SHORT_TRIP_NIGHTS } from '../src/discover.mjs';
+import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
 // iOS shows :active on a press only once the page listens for touches: presses answer the moment a finger lands
 document.addEventListener('touchstart', () => {}, { passive: true });
@@ -373,13 +373,13 @@ const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.bo
 // What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
 // A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
-  const open = unplanned() ? 1 : 0;
+  const open = unplanned() ? 1 : 0, from = todo().some((it) => it.what === 'from') ? 1 : 0;   // flights with no airport to leave from yet
   const ready = V.legs.filter(settled).length, legs = V.legs.length;
   // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
   const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
   // So do the tickets still to get, as Next up and the bookings list have them, next to the tours marked booked
   const got = (V.outings || []).filter((a) => a.booked).length, tickets = got + todo().filter((it) => it.what === 'ticket').length;
-  const done = ready + slept + got, all = (legs + stays.length + tickets + open) || 1, f = done / all;
+  const done = ready + slept + got, all = (legs + stays.length + tickets + open + from) || 1, f = done / all;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
@@ -407,6 +407,8 @@ function progress() {
 }
 // What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
 const todo = () => todoList(V, today());
+// Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
+const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
 const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
@@ -419,7 +421,7 @@ function nextCard() {
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
   if (!V.trip.undated && V.trip.end < today()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const it = todo()[0];
-  if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? 'Your way there and every place to stay are settled' : 'Everything is settled' })));
+  if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? allSet() : 'Everything is settled' })));
   const w = todoWords(it);
   return h('button', { class: 'next', onclick: w.go },
     h('span', { class: 'next-ic' }, icon(w.icon)),
@@ -439,6 +441,11 @@ async function showTicket(a) {
 function todoWords(it) {
   const when = it.picked ? 'picked, not marked booked' : day(it.date), to = (s) => () => openAt(s), stop = to(it.stop != null ? { kind: 'stop', index: it.stop } : null);
   if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip); } };
+  if (it.what === 'from') {
+    const train = V.trip.there === 'train';
+    return { icon: train ? TrainFront : Plane, what: train ? 'Add where you start from' : 'Add where you fly from', when: waiting[`home|${V.trip.id}`] ? 'your assistant is adding it' : train ? 'your train there needs it' : 'your flights need it',
+      go: async () => { await openAt(null); openHome(V.trip, askHome); } };
+  }
   if (it.what === 'leg') {
     const l = it.leg;
     // Places by name, as on every other leg; a flight adds its airport codes, small, after them
@@ -447,6 +454,15 @@ function todoWords(it) {
   if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
   if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
   return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: () => showTicket(it.activity) };
+}
+
+// A town the planner's own search doesn't have (one without an airport): the assistant knows where it is
+function askHome(town) {
+  const trip = `my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")`;
+  return ask(`home|${V.trip.id}`, V.trip.there === 'train'
+    ? `I go to ${trip} by train or bus from "${town}". Add that town to its route with update_trip (stops): as the first and the last stop with 0 nights, with its lat, lon and nearest airport, and every other stop as it is, so the way there and back is on my list. If several places have that name, ask me which one first.`
+    : `I fly to ${trip} from "${town}" or near it. Set the airport nearest to it with update_trip (home_airport), and tell me in one line which it is and whether another one within reach is worth a look. If several places have that name, ask me which one first.`,
+    { answer: false, poll: refresh, done: () => !!V.trip.home || wayThere(V), tries: 45 });
 }
 
 // ---------------------------------------------------------------- nights strip: one segment per stay
@@ -646,17 +662,21 @@ async function fixChange(c) {
   const r = await c.run();
   if (r && !changes().length) celebrate('Every change is sorted', sel);
 }
-// After the dates moved: a fare already found for a few days either side is cheaper, same airports and nights. Nothing
-// is searched; the fares are the ones saved before. One tap moves the trip onto them.
+// A fare already found that is cheaper: after the dates moved, one a few days either side (same airports and nights);
+// else one for the trip's own dates from another airport the traveller can leave from. Nothing is searched; the fares are
+// the ones saved before. One tap moves the trip onto it.
 function cheaperBlock() {
-  const c = V.cheaper;
+  const c = V.cheaper || V.cheaperFrom;
   if (!c) return null;
-  const n = Math.abs(c.shift), when = `${n} day${n === 1 ? '' : 's'} ${c.shift < 0 ? 'earlier' : 'later'}`;
-  return h('section', { class: 'changes cheaper', 'aria-label': 'A cheaper date' },
-    h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
-      h('div', { class: 'ch-t' }, h('b', { text: `Going ${when} is cheaper` }),
-        h('span', { class: 'small', text: `${span(c.arrive, c.return)}: ${money(c.pp, c.currency)} per person${c.saves ? `, ${money(c.saves, c.currency)} less than ${c.basis === 'dates' ? 'your dates' : 'the flights you saved'}` : ''}. From fares already found, ${c.source ? `on ${c.source}` : 'not searched again'}.` }))),
-    h('button', { class: 'ch-fix', disabled: ui.busy, onclick: () => save('set_trip_fare', { trip_id: V.trip.id, deal_id: c.id }, `the traveller moved "${V.trip.name}" to the cheaper fare ${c.id}, ${c.arrive} to ${c.return}.`) }, `Use ${span(c.arrive, c.return)}`));
+  const from = c === V.cheaperFrom, n = Math.abs(c.shift), less = c.saves ? `${money(c.saves, c.currency)} less than` : '';
+  const old = from && c.at ? days(c.at.slice(0, 10), today()) : 0, found = `From fares already found${old >= FARE_AGE_DAYS ? ` ${old} days ago` : ''}${c.source ? ` on ${siteById(c.source)?.name || c.source}` : ''}, not searched again.`;
+  const title = !from ? `Going ${n} day${n === 1 ? '' : 's'} ${c.shift < 0 ? 'earlier' : 'later'} is cheaper` : c.basis ? `Flying from ${c.city} is cheaper` : `A fare from ${c.city} fits your dates`;
+  const than = !from ? (c.basis === 'dates' ? 'your dates' : 'the flights you saved') : c.basis === 'trip' ? 'your flights' : `from ${V.legs.find((l) => l.kind === 'out').fromName}`;
+  return h('section', { class: 'changes cheaper', 'aria-label': from ? 'A cheaper airport' : 'A cheaper date' },
+    h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(from ? Plane : CalendarClock)),
+      h('div', { class: 'ch-t' }, h('b', { text: title }),
+        h('span', { class: 'small', text: `${from ? 'Same dates' : span(c.arrive, c.return)}: ${money(c.pp, c.currency)} per person${less ? `, ${less} ${than}` : ''}. ${found}` }))),
+    h('button', { class: 'ch-fix', disabled: ui.busy, onclick: () => save('set_trip_fare', { trip_id: V.trip.id, deal_id: c.id }, `the traveller moved "${V.trip.name}" to the cheaper fare ${c.id}, ${from ? `from ${c.city} (${c.from}) on the same dates` : `${c.arrive} to ${c.return}`}.`) }, from ? `Fly from ${c.city}` : `Use ${span(c.arrive, c.return)}`));
 }
 function changesBlock() {
   const list = changes();
@@ -1049,7 +1069,7 @@ function guideRow() {
   if (!nx && todo().length) return null;                       // the one thing left is this stop's own
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
-      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: 'Your way there and every place to stay are settled. Watch the trip on the map, or keep adding local picks.' })),
+      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
       h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => document.querySelector('.stage .stage-btn')?.click() }, icon(Play), 'Play your trip'),
         ns ? h('button', { onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
   }
@@ -1380,6 +1400,7 @@ function flightBlock(l) {
       ...results(l)].filter(Boolean);
   }
   return [
+    narrow() && l.kind === 'out' && !V.cheaper ? cheaperBlock() : null,      // on a phone the list with it is another page
     l.stale ? h('div', { class: 'note warn' }, `A flight was chosen for ${day(l.stale.date)}, before the dates moved: ${l.stale.summary}, ${money(l.stale.price, l.stale.currency)}. ${l.stale.booked ? 'It was marked booked, so change or cancel it with the airline. ' : ''}Choose one for ${day(l.date)}. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l) }, 'Remove it')) : null,
     h('div', { class: 'acts' }, findButton(l, fares[l.key]?.state === 'done' ? '' : 'primary')),
@@ -1408,11 +1429,15 @@ const legSites = (none = 'Kiwi.com, Expedia, eDreams or lastminute.com, whicheve
   const names = (V.flights.sites || []).map((id) => siteById(id)?.name).filter(Boolean);
   return names.length ? names.join(', ') : none;
 };
+// The other airports they can leave from, for a search of the flights there and back: a fare found from one of them is
+// saved as a return, and shows in the planner when it is cheaper (cheaperBlock)
+const alsoFrom = (l) => (V.trip.alsoFrom?.length && (l.kind === 'out' || l.kind === 'home') && returnOpen(V.trip, V.legs)
+  ? ` I can also leave from ${V.trip.alsoFrom.map((a) => `${a.city} (${a.code})`).join(' or ')}: look there too, for a return flight on my dates (landing ${longDay(V.trip.start)}, back ${longDay(V.trip.end)}), save the ones cheaper than from ${V.trip.home} with save_flight_deals and tell me in one line; if I take one, set_trip_fare puts the trip on it.` : '');
 // Claude searches the flight-search sites the traveller has in Claude for this leg, and saves the one they pick
 function askLegFlights(l, note = '') {
   const before = JSON.stringify(legByKey(l.key)?.chosen || null), own = V.flights.own !== false;
   return ask(`fly|${l.key}`,
-    `${note}Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with ${searchWith(legSites())}${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link). ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so${own ? '' : ' and give me the Trip.com link'}.`,
+    `${note}Find flights from ${l.fromName} (${l.from}) to ${l.toName} (${l.to}) on ${longDay(l.date)} for ${whoTravels()}, for my Got a Plan trip "${V.trip.name}". Search with ${searchWith(legSites())}${own ? '; Got a Plan\'s own airline search already runs in the planner, so don\'t run it again' : ', and Got a Plan\'s flight_link for a Trip.com search'}. Show me the three to five best, cheapest first, each with airline, times, changes, the price for everyone and its booking link${V.trip.children?.length ? ' (search with the children on each site)' : ''}. When I pick one, save it with choose_flight (trip_id "${V.trip.id}", leg_key "${l.key}", with its summary, price, currency, source and link).${alsoFrom(l)} ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so${own ? '' : ' and give me the Trip.com link'}.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 // A flight picked but not booked keeps the price of the day it was found. From the second day on its ticket says how
@@ -1436,7 +1461,7 @@ function checkFare(l, n) {
   if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight ${n} days ago: ${c.summary}, ${money(c.price, c.currency)}${c.source ? ` on ${c.source}` : ''}. Check whether that price still holds, and tell me first what it costs today. `);
   const before = JSON.stringify(c);
   return ask(`fly|${l.key}`,
-    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with ${searchWith(legSites())}${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so and give me Got a Plan's flight_link for a Trip.com search.`,
+    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with ${searchWith(legSites())}${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper${V.trip.alsoFrom?.length ? `, also from ${V.trip.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too` : ''}. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so and give me Got a Plan's flight_link for a Trip.com search.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
