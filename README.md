@@ -287,6 +287,7 @@ src/providers/        amadeus.mjs (live fares, switched off), travelpayouts.mjs 
 src/geo.mjs           airports (OurAirports, public domain), Got a Plan's Thailand places, airports near a point and per country
 src/data/             airports.json, places-th.json, destinations.json (121 countries: seasons, gateway, price level)
 src/trips.mjs         dates and legs of a trip
+ui/flightline.js      when a saved flight leaves and lands, read from its line in either clock, and its changes on the way (day plan, calendar, fare cards, notes)
 src/map.mjs           a trip's coastline map and the map around a point for picking airports; src/world.mjs the world map, drawn at build time
 ui/                   the planner: planner.js (screens, trip), home.js, newtrip.js, nav.js, airmap.js, world.js, core.js, dom.js,
                       planner.css, planner.html → dist/planner.html (npm run build)

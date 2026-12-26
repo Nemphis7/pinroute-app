@@ -24,6 +24,7 @@ test('a line gets "(+N)" only when it gives both times and says nothing yet of a
   assert.equal(withLandingDay('QR 70, 21:10 FRA → 13:40 SGN (+1)', 1), 'QR 70, 21:10 FRA → 13:40 SGN (+1)', 'never twice');
   assert.equal(withLandingDay('21:10 FRA → 13:40+1 SGN', 1), '21:10 FRA → 13:40+1 SGN');
   assert.equal(withLandingDay('21:10 FRA → 13:40 SGN, next day', 1), '21:10 FRA → 13:40 SGN, next day');
+  assert.equal(withLandingDay('9:10pm FRA → 1:40pm SGN', 1), '9:10pm FRA → 1:40pm SGN (+1)');
   assert.equal(withLandingDay('QR 70', 1), 'QR 70', 'no times, nothing to mark');
   assert.equal(withLandingDay('QR 70, 09:10 FRA → 13:40 MCT', 0), 'QR 70, 09:10 FRA → 13:40 MCT', 'same day');
   assert.equal(withLandingDay('QR 70, 21:10 FRA → 13:40 SGN', 12), 'QR 70, 21:10 FRA → 13:40 SGN', 'a landing day no flight takes is not written in');

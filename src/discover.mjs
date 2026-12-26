@@ -3,6 +3,7 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 import RATES from './data/rates.json' with { type: 'json' };
+import { hardChanges, hhmmOf } from '../ui/flightline.js';
 
 // One entry per country. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
@@ -327,7 +328,8 @@ export function catchesWish(d, x, wishes) {
   return want.some((e) => on.includes(e));
 }
 const dayMonth = (md) => `${+md.slice(3)} ${MON[+md.slice(0, 2) - 1]}`;
-// Short notes on a fare for the traveller: the season it catches or misses, a busy holiday, no bag, a long journey
+// Short notes on a fare for the traveller: the season it catches or misses, a busy holiday, no bag, a long journey, a very
+// short change or a night between two flights (when its lines give every flight's times)
 export function fareNotes(d, x, wishes) {
   const notes = [], on = tripEvents(d, x.depart, x.return);
   for (const e of wishedEvents(d, wishes)) {
@@ -338,6 +340,12 @@ export function fareNotes(d, x, wishes) {
   if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
   const exp = flightHours(x.km);
   if (x.hours && exp && x.hours > exp * 1.3) notes.push(['warn', `Up to ${Math.round(x.hours)} h one way, ${Math.round(x.hours - exp)} h more than usual`]);
+  for (const [line, leg, way] of [[x.out, { from: x.from, to: x.to }, 'out'], [x.back, { from: x.back_from || x.to, to: x.from }, 'home']]) {
+    for (const c of hardChanges(line, leg)) {
+      const where = `${c.place ? ` ${/ and /.test(c.place) ? 'between' : 'in'} ${c.place}` : ''} on the way ${way}`;
+      notes.push(['warn', c.night ? `Overnight${where}, ${hhmmOf(c.arr)}–${hhmmOf(c.dep)}` : `Only ${c.wait} min to change${where}`]);
+    }
+  }
   return notes;
 }
 // What a fare is worth per person: its price, plus a checked bag it leaves out and the hours it adds to the usual
