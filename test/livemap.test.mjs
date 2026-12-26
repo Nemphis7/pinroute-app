@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tripMap } from '../src/map.mjs';
 import { arc } from '../ui/arc.js';
-import { placeLabels, labelItems } from '../ui/labels.js';
+import { placeLabels, labelItems, placeSides } from '../ui/labels.js';
 import { townOf } from '../ui/town.js';
 import { startServer, connect } from './helpers.mjs';
 
@@ -104,4 +104,31 @@ test('the map of a town leaves a day trip far out of view, and shows all of them
   assert.deepEqual(townOf([[-9.13, 38.71], [-8.61, 41.15]]), [[-9.13, 38.71], [-8.61, 41.15]], 'two towns apart: both');
   assert.deepEqual(townOf([[-9.13, 38.71], null, [NaN, 1]]), [[-9.13, 38.71]]);
   assert.deepEqual(townOf([]), []);
+});
+
+// The names of the areas to stay in: a 20 px pin at its middle, a name w wide and 18 high, on a map of 390 by 240
+const area = (cx, cy, w = 80, more = {}) => ({ pin: { x: cx - 10, y: cy - 10, w: 20, h: 20 }, w, h: 18, ...more });
+const MAP = { x: 0, y: 0, w: 390, h: 240 };
+
+test('area names go to the right of their pins while there is room, and to the left at the right edge', () => {
+  assert.deepEqual(placeSides([area(60, 60), area(60, 160), area(340, 110)], [], MAP), ['right', 'right', 'left']);
+});
+
+test('of two close areas side by side, neither name covers the other or its pin', () => {
+  assert.deepEqual(placeSides([area(170, 100, 140), area(250, 104)], [], MAP), ['left', 'right']);
+  assert.deepEqual(placeSides([area(70, 100, 120), area(150, 104)], [], MAP), ['above', 'right'], 'no room left of the first either');
+});
+
+test('a name without room gives way; the picked one is placed first and always shows', () => {
+  const tight = { x: 0, y: 0, w: 130, h: 34 };                // one row high, room for one name
+  assert.deepEqual(placeSides([area(20, 17, 70), area(118, 17, 70)], [], tight), ['right', null]);
+  assert.deepEqual(placeSides([area(20, 17, 70), area(118, 17, 70, { first: true })], [], tight), [null, 'left']);
+  assert.deepEqual(placeSides([area(65, 17, 300, { first: true })], [], tight), ['right'], 'also where it fits nowhere');
+});
+
+test('an area name keeps clear of a stop and stays on its side while that side is clear; an area not laid out is left alone', () => {
+  assert.deepEqual(placeSides([area(100, 100)], [{ x: 130, y: 90, w: 60, h: 20 }], MAP), ['left']);
+  assert.deepEqual(placeSides([area(150, 100, 80, { now: 'above' })], [], MAP), ['above']);
+  assert.deepEqual(placeSides([area(150, 20, 80, { now: 'above' })], [], MAP), ['right'], 'not where the map ends');
+  assert.deepEqual(placeSides([{ pin: null, w: 80, h: 18 }], [], MAP), [null]);
 });

@@ -35,12 +35,12 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 const STYLE = { version: 8, sources: { land: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 80], [-179, 80], [-179, -80]]] } } } },
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cdddd8' } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#f4f1e8' } }] };
 
-async function open({ phone = false, tiles = false } = {}) {
+async function open({ phone = false, tiles = false, id = tripId } = {}) {
   const p = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1200, height: 900 } });
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.route('https://tiles.openfreemap.org/**', (r) => (tiles ? r.fulfill({ json: STYLE, headers: { 'access-control-allow-origin': '*' } }) : r.abort()));
   await p.goto(`${srv.base}/__host`);
-  await p.evaluate(([u, id, o]) => window.startHost(u, { trip_id: id }, 'light', o), [srv.url, tripId, phone ? { inline: [390, 800], full: [390, 844] } : { inline: [760, 800], full: [1200, 900] }]);
+  await p.evaluate(([u, id, o]) => window.startHost(u, { trip_id: id }, 'light', o), [srv.url, id, phone ? { inline: [390, 800], full: [390, 844] } : { inline: [760, 800], full: [1200, 900] }]);
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open planner' }).waitFor();
   return [p, f];
@@ -223,4 +223,22 @@ test('arrivals play once: a tap on a photo, on Keep or on a stop leaves the rest
     assert.equal((await seen(f)).fell, 0);
     await p.close();
   }
+});
+
+test('the live map on a phone: the names of close areas keep clear of each other and of the numbers', { skip }, async (t) => {
+  const v = await call('create_trip', { name: 'Paris', start: addDays(START, 40), adults: 2, stops: [{ place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }] });
+  await call('set_hotel_prefs', { trip_id: v.trip.id, place: 'Paris', areas: [['Saint-Germain-des-Prés', 48.8539, 2.3338], ['Le Marais', 48.859, 2.3622], ['Bastille', 48.8532, 2.3692]].map(([name, lat, lon]) => ({ name, why: 'Good food', lat, lon })) });
+  const [p, f] = await open({ phone: true, tiles: true, id: v.trip.id });
+  if (!(await p.evaluate(() => !!document.createElement('canvas').getContext('webgl2')))) { await p.close(); return t.skip('no WebGL here'); }
+  await f.locator('#card-map .stage.live .lm-place.label').first().waitFor();
+  const look = () => f.locator('#card-map .lm-place.label').evaluateAll((l) => l.map((e) => { const b = e.querySelector('b'), r = (x) => { const c = x.getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom].map(Math.round); };
+    return { name: b.textContent, shown: Number(getComputedStyle(b).opacity), label: r(b), pin: r(e) }; }));
+  let was = '', now = await look();
+  assert.ok(await until(p, async () => { was = JSON.stringify(now); await p.waitForTimeout(250); now = await look(); return JSON.stringify(now) === was; }), 'the map has come to rest');
+  assert.deepEqual(now.map((a) => [a.name, a.shown]), [['Saint-Germain-des-Prés', 1], ['Le Marais', 1], ['Bastille', 1]], 'there is room for all three');
+  const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  for (const a of now) for (const b of now) if (a !== b) assert.ok(!hit(a.label, b.label) && !hit(a.label, b.pin), `${a.name} is not over ${b.name}: ${JSON.stringify(now)}`);
+  const map = await f.locator('#card-map').boundingBox();
+  for (const a of now) assert.ok(a.label[0] >= map.x && a.label[2] <= map.x + map.width, `${a.name} is on the map in full`);
+  await p.close();
 });
