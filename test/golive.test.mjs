@@ -73,6 +73,7 @@ test('the terms page says how to send a copyright notice, and to whom', async ()
   const text = await (await fetch(`${off.base}/terms`)).text();
   const part = /<h2 id="copyright">Copyright notices<\/h2>([\s\S]*?)<h2>/.exec(text)?.[1] || '';
   assert.match(part, /mailto:help@pinroute\.example/);
+  assert.match(part, /confirm that we received it[^<]*tell you what we decided/);
   for (const need of ['the work you mean', 'where it appears', 'phone number and email address', 'good faith', 'under penalty of perjury', 'your signature']) assert.match(part, new RegExp(need), need);
 });
 
@@ -83,8 +84,16 @@ test('the privacy page says where the server and the second backup are, and HOST
   try {
     const text = await (await fetch(`${s.base}/privacy`)).text();
     assert.match(text, /its database in Test &lt;Land&gt;\./);
-    assert.match(text, /private storage bucket at Railway in the United States/);
+    assert.match(text, /private storage bucket at Railway in the United States, reached/);
+    assert.match(text, /second daily copy of the database \(see below\) is kept in a storage bucket at Railway in the United States\./, 'said where data outside the EU is explained');
   } finally { s.server.close(); }
+  const moved = await startServer(null, { BACKUP_REGION: 'in <Oslo>', BACKUP_S3_ENDPOINT: 'https://s3.example', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'k', BACKUP_S3_SECRET_ACCESS_KEY: 's' });
+  try {
+    const text = await (await fetch(`${moved.base}/privacy`)).text();
+    assert.equal(text.match(/storage bucket in &lt;Oslo&gt;/g)?.length, 2);
+    assert.doesNotMatch(text, /bucket at Railway/);
+  } finally { moved.server.close(); }
+  assert.doesNotMatch(eu, /second daily copy/, 'no bucket, no such copy');
 });
 
 test('the privacy policy names every partner and the backups', async () => {
