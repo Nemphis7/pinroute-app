@@ -49,7 +49,7 @@ const withAccess = (leg, a, b) => {
 const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || s.region || null);
 // A border left out here (closed, or one a car needs its own permit for: India and Pakistan, Thailand and Cambodia, Israel and
 // Jordan) keeps the flight; a traveller who drives there all the same says so for that leg (overland)
-const OPEN_BORDERS = [
+export const OPEN_BORDERS = [
   ['Albania', 'Andorra', 'Austria', 'Belgium', 'Bosnia and Herzegovina', 'Bulgaria', 'Croatia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Georgia', 'Germany', 'Gibraltar', 'Greece', 'Hungary', 'Ireland', 'Italy',
     'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Moldova', 'Monaco', 'Montenegro', 'Netherlands', 'North Macedonia', 'Norway', 'Poland', 'Portugal', 'Romania', 'San Marino', 'Serbia', 'Slovakia', 'Slovenia',
     'Spain', 'Sweden', 'Switzerland', 'Turkey', 'United Kingdom'],
@@ -68,10 +68,10 @@ const openBorder = (x, y) => !!x && !!y && (x === y || OPEN_BORDERS.some((l) => 
 const roundWay = (a, b) => landWay(a, b, OPEN_BORDERS.filter((l) => l.has(nation(a)) && l.has(nation(b))).flatMap((l) => [...l]));
 export const byLand = (a, b) => openBorder(nation(a), nation(b)) && (sameIsland(a, b) || roundWay(a, b) != null);
 // The minutes of a drive, longer where the road goes round a bay or a sea: driveMinutes knows the straight line only. The way
-// over land is counted from cell to cell, which alone makes it up to a tenth longer than a straight line
+// over land is counted from cell to cell, which alone makes it up to a cell (15 km) and a tenth longer than a straight line
 const roadMinutes = (a, b, dist) => {
   const min = driveMinutes(dist, a, b), round = min == null ? null : roundWay(a, b);
-  return round == null ? min : Math.round((min * Math.max(1, round / dist / 1.12)) / 5) * 5;
+  return round == null ? min : Math.round((min * Math.max(1, (round - 15) / dist / 1.08)) / 5) * 5;
 };
 // How the traveller travels (trip.there, trip.around): getting there and back, and getting around between the places
 // they stay. "fly", "car" or "train" there (train or bus); "car" or "public" around. A trip stored with selfDrive alone,

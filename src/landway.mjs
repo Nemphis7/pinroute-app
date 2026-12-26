@@ -20,6 +20,8 @@ const BRIDGE = 255;
 // Names the map has in another form
 const ON_MAP = { 'Bosnia and Herzegovina': 'Bosnia and Herz.', 'Czech Republic': 'Czechia', 'North Macedonia': 'Macedonia', 'United States': 'United States of America', Eswatini: 'eSwatini' };
 
+// A country's number on the grid, 0 when the map has none by that name
+export const numberOf = (name) => outlines().findIndex((x) => x.properties.name === (ON_MAP[name] || name)) + 1;
 let GRID = null;
 const row = (lat) => Math.min(H - 1, Math.max(0, Math.floor((lat + 90) / CELL)));
 const col = (lon) => (Math.floor((lon + 180) / CELL) + W) % W;
@@ -82,8 +84,8 @@ export function landWay(a, b, through = []) {
 // Dijkstra over the land cells, nearest first in steps of 4 km, leaving out any cell too far off to arrive within `most`
 function search(from, to, goal, most, through) {
   if (!from || !to) return null;
-  const g = grid(), open = new Uint8Array(256), names = outlines().map((x) => x.properties.name);
-  for (const n of [BRIDGE, g[from[0] * W + from[1]], g[to[0] * W + to[1]], ...through.map((x) => names.indexOf(ON_MAP[x] || x) + 1)]) if (n) open[n] = 1;
+  const g = grid(), open = new Uint8Array(256);
+  for (const n of [BRIDGE, g[from[0] * W + from[1]], g[to[0] * W + to[1]], ...through.map(numberOf)]) if (n) open[n] = 1;
   const start = from[0] * W + from[1], end = to[0] * W + to[1], far = new Map([[start, 0]]), queue = [[start]], STEP = 4;
   for (let i = 0; i < queue.length; i++) for (const u of queue[i] || []) {
     const d = far.get(u), r = Math.floor(u / W), c = u % W;

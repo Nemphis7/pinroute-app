@@ -81,11 +81,11 @@ test('booking references on legs, hotels and activities stay off the page, and e
 });
 
 test('which notes and links are the traveller\'s own: a reference in any of the usual words, never "refundable" or a tour\'s own page', () => {
-  for (const x of ['Booking reference X', 'Confirmation X1', 'ref 123', 'PNR ABC123', 'reservation #12', 'Ticket no 4', 'Voucher 55123', 'code ACT-9911', 'Buchungsnummer 5', 'Bestätigungsnummer 77812', 'Numéro de réservation 4411', 'Número de reserva 88', 'Codice di prenotazione A1']) assert.match(x, REF);
-  for (const x of ['Fully refundable until 1 June', 'Refreshments included', 'Meet at the refuge at 9:00', 'Ticket 1200 THB', 'Booking 10-12 May', 'Bring the voucher', 'No reservation needed', 'Dress code: smart']) assert.doesNotMatch(x, REF);
-  for (const x of ['/manage?ref=ABC', '/bookings/ABC', '/confirmation.html', '/booking-confirmation/77', '/a?x=1&bookingRef=5', '/a?booking_id=5', '/my-trips/77', '/voucher.pdf?id=1', '/reservation-details?id=1', '/manage-booking/9']) assert.ok(ownLink(`https://tour.example${x}`), x);
+  for (const x of ['Booking reference X', 'Confirmation X1', 'ref 123', 'PNR ABC123', 'reservation #12', 'Ticket no 4', 'Voucher 55123', 'code ACT-9911', 'Buchungsnummer 5', 'Bestätigungsnummer 77812', 'Numéro de réservation 4411', 'Número de reserva 88', 'Codice di prenotazione A1', 'Conf# 8812345', 'Record locator XJ5K2P', 'Bestätigung: 12345', 'Voucher 55123 for two']) assert.match(x, REF);
+  for (const x of ['Fully refundable until 1 June', 'Refreshments included', 'Meet at the refuge at 9:00', 'Ticket 1200 THB', 'Ticket 35000 IDR per person', 'Booking 350000 VND deposit', 'Ticket 2027-05-10', 'Booking 10-12 May', 'Bring the voucher', 'No reservation needed', 'Dress code: smart']) assert.doesNotMatch(x, REF);
+  for (const x of ['/manage?ref=ABC', '/bookings/ABC', '/confirmation.html', '/booking-confirmation/77', '/a?x=1&bookingRef=5', '/a?booking_id=5', '/my-trips/77', '/voucher.pdf?id=1', '/reservation-details?id=1', '/manage-booking/9', '/itinerary/ABC123', '/e-ticket/AB12', '/checkin?lastName=X&recordLocator=Y', '/a?conf=5', '/confirm/abc', '/de/buchung/123', '/reserva/123', '/x?token=abc']) assert.ok(ownLink(`https://tour.example${x}`), x);
   for (const x of ['/tours/sunset-cruise-reservation', '/skip-the-line-reservation-tickets/', '/activity/cave-tour?lang=en', '/trips/laos', '/referral']) assert.ok(!ownLink(`https://tour.example${x}`), x);
-  assert.ok(!ownLink('https://www.booking.com/hotel/pt/x.html'));
+  assert.ok(!ownLink('https://www.booking.com/hotel/pt/x.html?checkin=2027-05-01&checkout=2027-05-04'));
 });
 
 test('a new link or switching it off ends the old page too', async () => {

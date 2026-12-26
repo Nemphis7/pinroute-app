@@ -8,8 +8,8 @@ import { build } from 'esbuild';
 import { startServer, connect } from './helpers.mjs';
 import { drivable, carFerry, hopMode, DRIVE_KM } from '../src/hop.mjs';
 import { km, airport } from '../src/geo.mjs';
-import { byLand } from '../src/trips.mjs';
-import { landWay } from '../src/landway.mjs';
+import { byLand, legs as legsOf, OPEN_BORDERS } from '../src/trips.mjs';
+import { landWay, numberOf } from '../src/landway.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -82,6 +82,8 @@ test('a car crosses open borders and goes round a bay; not across the sea, a clo
   assert.ok(!can('BOG-PTY'), 'no road through the Darien');
   assert.ok(landWay(at('HAM'), at('OSL'), ['Denmark', 'Sweden']) > 1.2 * km(at('HAM'), at('OSL')), 'round by Denmark and Sweden');
   assert.equal(landWay(at('HAM'), at('OSL')), null, 'only through the countries it is given');
+  // Every country is found on the map by its name there; Gibraltar is too small for it
+  assert.deepEqual([...new Set(OPEN_BORDERS.flatMap((l) => [...l]))].filter((n) => !numberOf(n)), ['Gibraltar']);
   // Riga to Bucharest is driven by Poland, which is longer than straight through Belarus and Ukraine
   assert.ok(can('RIX-OTP'));
   const [r, b] = [at('RIX'), at('OTP')], west = ['Lithuania', 'Poland', 'Czech Republic', 'Slovakia', 'Hungary'];
@@ -97,6 +99,14 @@ test('a drive round the water takes the time of the way round', async () => {
     assert.equal(legs.length, 2);
     for (const l of legs) { assert.equal(l.mode, 'road', l.key); assert.ok(l.selfDrive); near(l.minutes, real, l.key); }
   }
+});
+
+test('a short drive is not made longer by the size of the map\'s cells', () => {
+  const minutes = (a, b) => legsOf({ id: 'x', start: '2027-06-01', there: 'car', around: 'car', selfDrive: true, choices: {}, marks: {}, stops: [{ ...a, nights: 2 }, { ...b, nights: 2 }] })[0].minutes;
+  const M = (place, region, lat, lon) => ({ place, region, lat, lon });
+  assert.ok(minutes(M('Kotor', 'Montenegro', 42.42, 18.77), M('Budva', 'Montenegro', 42.29, 18.84)) <= 25);
+  assert.ok(minutes(M('Albufeira', 'Portugal', 37.09, -8.25), M('Faro', 'Portugal', 37.02, -7.93)) <= 35);
+  assert.ok(minutes(M('Lagos', 'Portugal', 37.1, -8.67), M('Sagres', 'Portugal', 37.01, -8.94)) <= 35);
 });
 
 test('one leg from or to home can be moved to the ground and back: a ferry with the car, a drive Got a Plan would fly', async () => {
