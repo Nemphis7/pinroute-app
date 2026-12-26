@@ -7,10 +7,9 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect } from './helpers.mjs';
 import { drivable, carFerry, hopMode, DRIVE_KM } from '../src/hop.mjs';
-import { km } from '../src/geo.mjs';
+import { km, airport } from '../src/geo.mjs';
 import { byLand } from '../src/trips.mjs';
 import { landWay } from '../src/landway.mjs';
-import { airport } from '../src/geo.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -73,14 +72,20 @@ test('a car crosses open borders and goes round a bay; not across the sea, a clo
   const can = (x) => { const [a, b] = x.split('-').map(at), dist = km(a, b); return drivable(a, b, dist, hopMode(a, b, dist), byLand); };
   // Vienna and Munich to Croatia, Hamburg to Stockholm and Oslo over the bridges, Riga to Tallinn and Athens to Thessaloniki
   // round the water, New York to Montreal, Boston to Halifax, Singapore to Kuala Lumpur and Bangkok, Johannesburg to Maputo,
-  // Dubai to Muscat, Santiago to Bariloche, Istanbul to Sofia, Orlando to Key West, Helsinki to Rovaniemi, Bangkok to Phuket
-  for (const x of ['VIE-ZAD', 'MUC-SPU', 'BUD-DBV', 'HAM-ARN', 'HAM-OSL', 'RIX-TLL', 'ATH-SKG', 'JFK-YUL', 'BOS-YHZ', 'SIN-KUL', 'SIN-BKK', 'JNB-MPM', 'DXB-MCT', 'SCL-BRC', 'IST-SOF', 'MCO-EYW', 'HEL-RVN', 'BKK-HKT']) assert.ok(can(x), x);
+  // Dubai to Muscat, Santiago to Bariloche, Istanbul to Sofia, Orlando to Key West, Helsinki to Rovaniemi, Bangkok to Phuket,
+  // Cork to Belfast
+  for (const x of ['VIE-ZAD', 'MUC-SPU', 'BUD-DBV', 'HAM-ARN', 'HAM-OSL', 'RIX-TLL', 'ATH-SKG', 'JFK-YUL', 'BOS-YHZ', 'SIN-KUL', 'SIN-BKK', 'JNB-MPM', 'DXB-MCT', 'SCL-BRC', 'IST-SOF', 'MCO-EYW', 'HEL-RVN', 'BKK-HKT', 'ORK-BFS']) assert.ok(can(x), x);
   // Stockholm to Gdansk, Riga and Helsinki, Helsinki to Riga and Warsaw (round by Russia), Rome to Athens, Mexico City to Los
   // Cabos, Bangkok to Siem Reap, Delhi to Lahore, Tel Aviv to Aqaba, Madrid to Marrakech, Athens to Samos, Anchorage to
   // Juneau, Miami to Cancun
   for (const x of ['ARN-GDN', 'ARN-RIX', 'ARN-HEL', 'HEL-RIX', 'HEL-WAW', 'FCO-ATH', 'MEX-SJD', 'BKK-SAI', 'DEL-LHE', 'TLV-AQJ', 'MAD-RAK', 'ATH-SMI', 'ANC-JNU', 'MIA-CUN']) assert.ok(!can(x), x);
-  assert.ok(landWay(at('HAM'), at('OSL')) > 1.2 * km(at('HAM'), at('OSL')), 'round by Denmark and Sweden');
-  assert.equal(landWay(at('BOG'), at('PTY')) != null && can('BOG-PTY'), false, 'no road through the Darien');
+  assert.ok(!can('BOG-PTY'), 'no road through the Darien');
+  assert.ok(landWay(at('HAM'), at('OSL'), ['Denmark', 'Sweden']) > 1.2 * km(at('HAM'), at('OSL')), 'round by Denmark and Sweden');
+  assert.equal(landWay(at('HAM'), at('OSL')), null, 'only through the countries it is given');
+  // Riga to Bucharest is driven by Poland, which is longer than straight through Belarus and Ukraine
+  assert.ok(can('RIX-OTP'));
+  const [r, b] = [at('RIX'), at('OTP')], west = ['Lithuania', 'Poland', 'Czech Republic', 'Slovakia', 'Hungary'];
+  assert.ok(landWay(r, b, west) > 1.03 * landWay(r, b, [...west, 'Belarus', 'Ukraine']));
 });
 
 test('a drive round the water takes the time of the way round', async () => {
@@ -134,6 +139,46 @@ test('a fare from and to home is not dropped by moving a leg to the ground, and 
   const far = await call('create_trip', { name: 'New York', start: '2027-06-01', adults: 2, home_airport: 'FRA', getting_there: 'car', stops: [S('New York', 5, 'JFK', 40.71, -74.01)] });
   assert.match(await refused(far.structuredContent.trip.id, far.structuredContent.legs[0]), /too far to go overland, so it stays a flight/);
   assert.doesNotMatch(far.content[0].text, /overland true/);
+});
+
+test('a flight chosen from or to home is never dropped by moving the leg: it has to be cleared first', async () => {
+  const at = (n) => S('Split', n, 'SPU', airport('SPU').lat, airport('SPU').lon);
+  const r = await call('create_trip', { name: 'Split', start: '2027-06-01', adults: 2, home_airport: 'VIE', stops: [at(5)] }), id = r.structuredContent.trip.id, [out, home] = r.structuredContent.legs;
+  const set = (leg, overland) => client.callTool({ name: 'save_transport_options', arguments: { trip_id: id, leg_key: leg.key, overland } });
+  await call('choose_flight', { trip_id: id, leg_key: home.key, summary: 'OS 732 12:00 to 13:05', price: 140, currency: 'EUR' });
+  const no = await set(home, true);
+  assert.ok(no.isError); assert.match(no.content[0].text, /A flight is saved or marked booked for Split → Vienna\. If they go another way, clear it first \(clear_flight/);
+  // "Keep it a flight" keeps the flight chosen for it too
+  const keep = await set(home, false);
+  assert.match(keep.content[0].text, /Split → Vienna stays a flight\./);
+  assert.equal(keep.structuredContent.legs[1].chosen?.price, 140);
+  // Also once a night more has moved its date, and when they go by car after all: the other leg becomes the drive
+  const moved = (await call('update_trip', { trip_id: id, stops: [at(6)], getting_there: 'car' })).structuredContent.legs;
+  assert.deepEqual(moved.map((l) => l.mode), ['road', 'flight']);
+  assert.ok((await set(moved[1], true)).isError);
+  await call('clear_flight', { trip_id: id, leg_key: moved[1].key });
+  assert.equal((await set(moved[1], true)).structuredContent.legs[1].mode, 'road');
+  assert.equal(out.mode, 'flight');
+});
+
+test('a hop between two stops moved to the ground leaves the flight from home between the same airports alone', async () => {
+  const at = (place, n, code) => S(place, n, code, airport(code).lat, airport(code).lon);
+  // Home in Bangkok, and back through it in the middle: out and the second hop both run from BKK to KBV
+  const r = await call('create_trip', { name: 'South and back', start: '2027-02-01', adults: 2, home_airport: 'BKK', stops: [at('Krabi', 3, 'KBV'), at('Bangkok', 2, 'BKK'), at('Ao Nang', 3, 'KBV')] }), id = r.structuredContent.trip.id;
+  const [out, , hop] = r.structuredContent.legs;
+  assert.deepEqual([out.key, hop.key], ['out|BKK|KBV|2027-02-01', 'leg|BKK|KBV|2027-02-06']);
+  await call('choose_flight', { trip_id: id, leg_key: out.key, summary: 'FD 3151 08:00 to 09:20', price: 90, currency: 'EUR' });
+  const move = async (key, overland) => (await call('save_transport_options', { trip_id: id, leg_key: key, overland })).structuredContent.legs;
+  let l = await move(hop.key, true);
+  assert.deepEqual(l.map((x) => x.mode === 'flight'), [true, true, false, true]);
+  assert.equal(l[0].chosen?.price, 90);
+  // And the other way round: the leg from home on the ground, the hop flown again
+  await call('clear_flight', { trip_id: id, leg_key: out.key });
+  await move(out.key, true); l = await move(l[2].key, false);
+  assert.deepEqual(l.map((x) => x.mode === 'flight'), [false, true, true, true]);
+  // Flying there after all takes back what was set for the legs from and to home
+  l = (await call('update_trip', { trip_id: id, getting_there: 'fly' })).structuredContent.legs;
+  assert.deepEqual(l.map((x) => x.mode === 'flight'), [true, true, true, true]);
 });
 
 test('a trip from home by car: the train to Paris becomes a drive, nothing open, and back to a train when not driving', async () => {

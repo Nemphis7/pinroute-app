@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
 import { PRINT_JS, PRINT_JS_HASH } from '../src/sharepage.mjs';
+import { REF, ownLink } from '../src/calendar.mjs';
 import { INDEXNOW_KEY, KEY_PATH, due, indexNowOn, pingIndexNow } from '../src/indexnow.mjs';
 import { setMeta, getMeta } from '../src/store.mjs';
 import { createHash } from 'node:crypto';
@@ -77,6 +78,14 @@ test('booking references on legs, hotels and activities stay off the page, and e
   assert.match(ics, /PNR-LEG-777/);
   assert.match(ics.replace(/\r\n /g, ''), /HOTEL-4455/);
   for (const ref of ['ACT-9911', 'ACT-5522', 'LINK-H1', 'LINK-A1', 'PICK-3344']) assert.ok(ics.replace(/\r\n /g, '').includes(ref), ref);
+});
+
+test('which notes and links are the traveller\'s own: a reference in any of the usual words, never "refundable" or a tour\'s own page', () => {
+  for (const x of ['Booking reference X', 'Confirmation X1', 'ref 123', 'PNR ABC123', 'reservation #12', 'Ticket no 4', 'Voucher 55123', 'code ACT-9911', 'Buchungsnummer 5', 'Bestätigungsnummer 77812', 'Numéro de réservation 4411', 'Número de reserva 88', 'Codice di prenotazione A1']) assert.match(x, REF);
+  for (const x of ['Fully refundable until 1 June', 'Refreshments included', 'Meet at the refuge at 9:00', 'Ticket 1200 THB', 'Booking 10-12 May', 'Bring the voucher', 'No reservation needed', 'Dress code: smart']) assert.doesNotMatch(x, REF);
+  for (const x of ['/manage?ref=ABC', '/bookings/ABC', '/confirmation.html', '/booking-confirmation/77', '/a?x=1&bookingRef=5', '/a?booking_id=5', '/my-trips/77', '/voucher.pdf?id=1', '/reservation-details?id=1', '/manage-booking/9']) assert.ok(ownLink(`https://tour.example${x}`), x);
+  for (const x of ['/tours/sunset-cruise-reservation', '/skip-the-line-reservation-tickets/', '/activity/cave-tour?lang=en', '/trips/laos', '/referral']) assert.ok(!ownLink(`https://tour.example${x}`), x);
+  assert.ok(!ownLink('https://www.booking.com/hotel/pt/x.html'));
 });
 
 test('a new link or switching it off ends the old page too', async () => {

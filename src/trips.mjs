@@ -50,7 +50,7 @@ const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.coun
 // A border left out here (closed, or one a car needs its own permit for: India and Pakistan, Thailand and Cambodia, Israel and
 // Jordan) keeps the flight; a traveller who drives there all the same says so for that leg (overland)
 const OPEN_BORDERS = [
-  ['Albania', 'Andorra', 'Austria', 'Belgium', 'Bosnia and Herzegovina', 'Bulgaria', 'Croatia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Georgia', 'Germany', 'Gibraltar', 'Greece', 'Hungary', 'Italy',
+  ['Albania', 'Andorra', 'Austria', 'Belgium', 'Bosnia and Herzegovina', 'Bulgaria', 'Croatia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Georgia', 'Germany', 'Gibraltar', 'Greece', 'Hungary', 'Ireland', 'Italy',
     'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Moldova', 'Monaco', 'Montenegro', 'Netherlands', 'North Macedonia', 'Norway', 'Poland', 'Portugal', 'Romania', 'San Marino', 'Serbia', 'Slovakia', 'Slovenia',
     'Spain', 'Sweden', 'Switzerland', 'Turkey', 'United Kingdom'],
   ['Armenia', 'Georgia'],
@@ -64,11 +64,13 @@ const OPEN_BORDERS = [
   ['Bahrain', 'Kuwait', 'Oman', 'Qatar', 'Saudi Arabia', 'United Arab Emirates'],
 ].map((l) => new Set(l));
 const openBorder = (x, y) => !!x && !!y && (x === y || OPEN_BORDERS.some((l) => l.has(x) && l.has(y)));
-export const byLand = (a, b) => openBorder(nation(a), nation(b)) && (sameIsland(a, b) || landWay(a, b) != null);
+// The way over land by car keeps to the countries whose borders are open to both: never through Belarus or Ukraine
+const roundWay = (a, b) => landWay(a, b, OPEN_BORDERS.filter((l) => l.has(nation(a)) && l.has(nation(b))).flatMap((l) => [...l]));
+export const byLand = (a, b) => openBorder(nation(a), nation(b)) && (sameIsland(a, b) || roundWay(a, b) != null);
 // The minutes of a drive, longer where the road goes round a bay or a sea: driveMinutes knows the straight line only. The way
 // over land is counted from cell to cell, which alone makes it up to a tenth longer than a straight line
 const roadMinutes = (a, b, dist) => {
-  const min = driveMinutes(dist, a, b), round = min == null ? null : landWay(a, b);
+  const min = driveMinutes(dist, a, b), round = min == null ? null : roundWay(a, b);
   return round == null ? min : Math.round((min * Math.max(1, round / dist / 1.12)) / 5) * 5;
 };
 // How the traveller travels (trip.there, trip.around): getting there and back, and getting around between the places
@@ -88,6 +90,11 @@ export function setTravel(trip, { there, around, selfDrive } = {}) {
   if (selfDrive === false && next.there === 'car') delete next.there;
   if (selfDrive && there === undefined && thereOf(next) !== 'fly') next.there = 'car';
   if (there === 'none') delete next.there; else if (there) next.there = there;
+  // Flying there after all: a leg from or to home they had moved to the ground is a flight again
+  if (there === 'fly' && next.modes) {
+    const kept = Object.entries(next.modes).filter(([k, v]) => !(v === true && /^(?:out|home)\|/.test(k)));
+    if (kept.length) next.modes = Object.fromEntries(kept); else delete next.modes;
+  }
   if (around === 'none') delete next.around; else if (around) next.around = around;
   if (next.around === 'car') next.selfDrive = true; else delete next.selfDrive;
   return next;
@@ -130,29 +137,29 @@ export function legs(trip) {
   // fare, and a flight chosen or booked for that leg, stay flights
   const fromHome = home ? { place: home.city, iata: home.code, lat: home.lat, lon: home.lon } : null;
   const outKey = home && `out|${home.code}|${first?.iata}|${trip.start}`, homeKey = home && `home|${last?.iata}|${home.code}|${last?.depart}`;
-  const homePin = (a, b) => (trip.ticket ? null : trip.modes?.[`leg|${a.iata}|${b.iata}`]);
+  // Set for this leg alone (trip.modes, "out|…" and "home|…", apart from a hop between the same two airports): true moved it
+  // to the ground, also where Got a Plan finds no road; 'fly' keeps the flight
+  const homePin = (end, a, b) => trip.modes?.[`${end}|${a.iata}|${b.iata}`];
   const homeEnd = (s, key, a, b) => {
     if (!home || !s?.iata || s.iata === home.code) return null;
-    // Set for this leg alone: true moved it to the ground, also where Got a Plan finds no road; 'fly' keeps the flight
-    const pin = homePin(a, b);
+    const kept = !!trip.ticket || flown(key, a, b) || saved(trip.marks, key, a, b).some((m) => m.booked), pin = !kept && homePin(legEnd(key), a, b);
     if (pin) return pin === 'fly' ? 'flight' : overlandMode(a, b, km(a, b));
-    const kept = !!trip.ticket || flown(key, a, b) || saved(trip.marks, key, a, b).some((m) => m.booked);
     const dist = km(a, b), ground = trip.there === 'car' || trip.there === 'train';
     if (!kept && !s.nights && dist != null && dist < (ground ? HOME_TOWN_KM : HOME_NEAR_KM)) return null;
     return (!kept && ground && groundThere(a, b, dist, trip.there, byLand)) || 'flight';
   };
   const canGround = (a, b) => (!trip.ticket && km(a, b) != null && km(a, b) <= HOME_GROUND_KM ? { canGround: true } : {});
   const outMode = homeEnd(first, outKey, fromHome, first), homeMode = homeEnd(last, homeKey, last, fromHome);
-  const homeLeg = (a, b, base, date, after) => {
+  const homeLeg = (end, a, b, base, date, after) => {
     const dist = km(a, b), key = `leg|${a.iata || a.place}|${b.iata || b.place}|${date}`;
     const drive = trip.there === 'car' && !ticket(key, a, b, 'there') && drivable(a, b, dist, base, byLand);
     const mode = drive ? 'road' : byFerry(key, a, b, base, 'there', trip.there === 'car') ? 'ferry' : base;
-    return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there',
+    return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there', end,
       ...(mode === 'road' && dist != null && { minutes: roadMinutes(a, b, dist) }), ...(drive && { selfDrive: true }), ...(mode === 'ferry' && trip.there === 'car' && { withCar: true }),
-      ...((homePin(a, b) || hopMode(a, b, dist) === 'flight') && { overland: true }) };
+      ...((homePin(end, a, b) || hopMode(a, b, dist) === 'flight') && { overland: true }) };
   };
   if (outMode === 'flight') out.push(withAccess({ key: outKey, kind: 'out', mode: 'flight', after: -1, from: home.code, to: first.iata, fromName: home.city, toName: first.place, date: trip.start, ...canGround(fromHome, first) }, null, first));
-  else if (outMode) out.push(homeLeg(fromHome, first, outMode, trip.start, -1));
+  else if (outMode) out.push(homeLeg('out', fromHome, first, outMode, trip.start, -1));
   // With no leg from or to a home airport and no fare, a trip that starts or ends at a 0-night place (their home town:
   // Munich 0, Vienna 2, Munich 0) gets there and back on its first and last leg; every other leg is getting around
   const own = !trip.ticket && !outMode && !homeMode;
@@ -192,14 +199,16 @@ export function legs(trip) {
     out.push(mode === 'flight' ? withAccess(leg, a, b) : leg);
   }
   if (homeMode === 'flight') out.push(withAccess({ key: homeKey, kind: 'home', mode: 'flight', after: rows.length - 1, from: last.iata, to: home.code, fromName: last.place, toName: home.city, date: last.depart, ...canGround(last, fromHome) }, last, null));
-  else if (homeMode) out.push(homeLeg({ place: last.place, iata: last.iata, lat: last.lat, lon: last.lon, island: last.island }, fromHome, homeMode, last.depart, rows.length - 1));
+  else if (homeMode) out.push(homeLeg('home', { place: last.place, iata: last.iata, lat: last.lat, lon: last.lon, island: last.island }, fromHome, homeMode, last.depart, rows.length - 1));
   return out;
 }
 
 // A leg without the date: the same hop keeps this when nights change and its date moves
 export const legRoute = (key) => String(key).split('|').slice(0, 3).join('|');
-// The hop whichever way it is made: from home it is "out|HAM|ARN" as a flight and "leg|HAM|ARN" on the ground (trip.modes)
-export const hopRoute = (key) => legRoute(key).replace(/^(out|home)\|/, 'leg|');
+const legEnd = (key) => String(key).split('|')[0];
+// The hop as trip.modes names it, whichever way it is made: from home "out|HAM|ARN", also on the ground, where the leg's own key
+// is "leg|HAM|ARN|…" like that of a hop between two stops
+export const hopRoute = (l) => (l.end ? legRoute(l.key).replace(/^leg/, l.end) : legRoute(l.key));
 
 // What was saved for a leg before its date moved (a flight, a ride or its options, kept by leg key), matched to the leg
 // it belongs to now: current leg key → the old key. Island hops can share airport codes (Koh Phi Phi, Koh Lanta and

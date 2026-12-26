@@ -83,13 +83,21 @@ const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
 const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
 
-// A note that names a booking reference (as the planner and add_booked_flight write them, or in the traveller's own words)
-const REF = /\b(?:confirmation|ref(?:erence)?|pnr|(?:booking|reservation|order|ticket)\s*(?:reference|number|no\b|nr\b|code|id\b|#)|buchungs(?:nummer|code|nr))/i;
+// A note that names a booking reference (as the planner and add_booked_flight write them, or in the traveller's own words, in
+// the languages most of them write): the word for it, or a booking word with a number right after it ("Voucher 55123")
+export const REF = new RegExp([
+  String.raw`\b(?:confirmation|ref(?:erence)?|pnr|localizador)\b`,
+  String.raw`\b(?:booking|reservation|order|ticket|voucher)\s*(?:reference|number|no\b|nr\b|code|id\b|#)`,
+  String.raw`(?:buchungs|reservierungs|bestätigungs|bestell|auftrags|ticket|gutschein)-?\s?(?:nummer|code|nr\b|referenz)`,
+  String.raw`(?:n[uú]m[eé]ro|n[°º]|c[oó]d(?:igo|e|ice)|r[eé]f[eé]rence|referencia)\s+(?:de|di)\s+(?:la\s+)?(?:r[eé]servation|reserva|prenotazione|confirma|conferma|commande)`,
+  String.raw`\b(?:voucher|booking|reservation|order|ticket|code|buchung|reservierung|gutschein|reserva|prenotazione)\s*:?\s*(?!\d{1,2}-\d)(?=[a-z-]*\d)[a-z\d-]{5,}`,
+].join('|'), 'i');
 
-// A link to the traveller's own booking ("…/manage?ref=ABC", "/bookings/ABC"), told by its path and query; a tour's or
-// hotel's own page is no such link, and fellow travellers can use it
-const OWN = /[/?&#_-](?:ref(?:erence)?|pnr|confirmation|reservations?|(?:my-?)?bookings?(?:_?(?:id|ref|code|number))?|manage|my-?trips?|orders?|vouchers?)(?=[/=?&#_-]|$)/i;
-const ownLink = (url) => OWN.test(String(url).replace(/^https?:\/\/[^/?#]*/i, ''));
+// A link to the traveller's own booking ("…/manage?ref=ABC", "/bookings/ABC", "/confirmation.html"), told by a whole part of
+// its path or a name in its query. A tour's or hotel's own page is no such link, also with "reservation" among the words of
+// its address, and fellow travellers can use it
+const OWN = /[/?&#](?:(?:my|your|view|manage|guest)[-_]?)?(?:ref(?:erence)?|pnr|confirmation|reservations?|bookings?|manage|(?<=my[-_]?)trips?|orders?|vouchers?)(?:[-_]?(?:ref(?:erence)?|confirmation|id|code|number|no|details?))?(?=[/.=?&#]|$)/i;
+export const ownLink = (url) => OWN.test(String(url).replace(/^https?:\/\/[^/?#]*/i, ''));
 
 // The events of one trip. picks: { place: [pick] } as saved; stays (the hotels chosen) are read from the trip.
 // share: for the shared trip page (sharepage.mjs), which people other than the traveller read: booking references stay out.

@@ -206,17 +206,19 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (home && t.ticket) return fail('This trip is made from a return fare, so its flights from and to home stay. To go another way, make a new trip without a flight.');
       if (home && overland && !hop.canGround) return fail(`${hop.fromName} → ${hop.toName} is too far to go overland, so it stays a flight.`);
       if (t.marks?.[hop.key]?.booked) return fail(`${hop.fromName} → ${hop.toName} is marked booked: unmark it before changing how it is travelled.`);
-      const modes = { ...(t.modes || {}) }, route = hopRoute(hop.key);
+      const modes = { ...(t.modes || {}) }, route = hopRoute(hop), at = (x) => legs(x).find((l) => hopRoute(l) === route);
       // Back to a flight: 'fly' keeps it one, also on a trip the traveller drives (now or later), where the car could make it
-      const flies = legs({ ...t, modes: { ...modes, [route]: 'fly' } }).find((x) => hopRoute(x.key) === route)?.mode === 'flight';
+      const flies = at({ ...t, modes: { ...modes, [route]: 'fly' } })?.mode === 'flight';
       if (!overland && !flies && modes[route] !== true) return fail(`${hop.fromName} → ${hop.toName} is not a hop Got a Plan would fly, so it can't be made a flight.`);
       if (overland) modes[route] = true; else if (flies) modes[route] = 'fly'; else delete modes[route];
+      const set = { ...t, modes: Object.keys(modes).length ? modes : undefined }, stays = hop.mode === 'flight' && at(set)?.mode === 'flight';
+      if (overland && stays) return fail(`A flight is saved or marked booked for ${hop.fromName} → ${hop.toName}. If they go another way, clear it first (clear_flight, or mark_leg with booked false).`);
       // What was picked for the leg was a flight or a ride: it does not carry over to the other way of travelling
       const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
-      delete choices[hop.key]; delete rides[hop.key];
-      t = store.putTrip(owner, { ...t, choices, rides, ...(Object.keys(modes).length ? { modes } : { modes: undefined }) });
-      const driven = overland && legs(t).find((x) => hopRoute(x.key) === route)?.selfDrive;
-      if (!overland || !options?.length) return viewResult(t, driven ? `${hop.fromName} → ${hop.toName} is now a drive in the traveller's own car, with nothing to book.` : overland ? `${hop.fromName} → ${hop.toName} is now an overland leg; save_transport_options with its options, or find_transport for where to book it.` : flies ? `${hop.fromName} → ${hop.toName} is a flight leg again.` : `${hop.fromName} → ${hop.toName} is back to how Got a Plan travels it, not a flight.`);
+      if (!stays) { delete choices[hop.key]; delete rides[hop.key]; }
+      t = store.putTrip(owner, { ...set, choices, rides });
+      const driven = overland && at(t)?.selfDrive;
+      if (!overland || !options?.length) return viewResult(t, driven ? `${hop.fromName} → ${hop.toName} is now a drive in the traveller's own car, with nothing to book.` : overland ? `${hop.fromName} → ${hop.toName} is now an overland leg; save_transport_options with its options, or find_transport for where to book it.` : stays ? `${hop.fromName} → ${hop.toName} stays a flight.` : flies ? `${hop.fromName} → ${hop.toName} is a flight leg again.` : `${hop.fromName} → ${hop.toName} is back to how Got a Plan travels it, not a flight.`);
     }
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);

@@ -6,7 +6,7 @@ import { feature, mesh } from 'topojson-client';
 import { geoMercator, geoPath } from 'd3-geo';
 
 let LAND = null;
-export const land = () => (LAND ||= (() => {
+const land = () => (LAND ||= (() => {
   const topo = createRequire(import.meta.url)('world-atlas/land-50m.json');
   return feature(topo, topo.objects.land);
 })());
@@ -17,6 +17,9 @@ const countrySet = () => (COUNTRY_SET ||= (() => {
   const topo = createRequire(import.meta.url)('world-atlas/countries-50m.json');
   return { borders: mesh(topo, topo.objects.countries, (a, b) => a !== b), list: feature(topo, topo.objects.countries).features };
 })());
+
+// Every country's outline, also for the way over land (landway.mjs)
+export const outlines = () => countrySet().list;
 
 const round4 = (v) => Math.round(v * 1e4) / 1e4;
 const cache = new Map();                       // stops' coordinates → map, the last 64 kept
