@@ -69,6 +69,24 @@ test('the terms page: no bookings by Got a Plan, prices a guide, partner links n
   assert.match(await (await fetch(`${off.base}/privacy`)).text(), /href="[^"]*\/terms">Terms<\/a>/, 'every page links to the terms');
 });
 
+test('the terms page says how to send a copyright notice, and to whom', async () => {
+  const text = await (await fetch(`${off.base}/terms`)).text();
+  const part = /<h2 id="copyright">Copyright notices<\/h2>([\s\S]*?)<h2>/.exec(text)?.[1] || '';
+  assert.match(part, /mailto:help@pinroute\.example/);
+  for (const need of ['the work you mean', 'where it appears', 'phone number and email address', 'good faith', 'under penalty of perjury', 'your signature']) assert.match(part, new RegExp(need), need);
+});
+
+test('the privacy page says where the server and the second backup are, and HOSTING_REGION changes the first', async () => {
+  const eu = await (await fetch(`${off.base}/privacy`)).text();
+  assert.match(eu, /hosts the Got a Plan server and its database in the European Union \(Amsterdam, the Netherlands\)\./);
+  const s = await startServer(null, { HOSTING_REGION: 'Test <Land>', BACKUP_S3_ENDPOINT: 'https://s3.example', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'k', BACKUP_S3_SECRET_ACCESS_KEY: 's' });
+  try {
+    const text = await (await fetch(`${s.base}/privacy`)).text();
+    assert.match(text, /its database in Test &lt;Land&gt;\./);
+    assert.match(text, /private storage bucket at Railway in the United States/);
+  } finally { s.server.close(); }
+});
+
 test('the privacy policy names every partner and the backups', async () => {
   const text = await (await fetch(`${off.base}/privacy`)).text();
   assert.match(text, /Links to Trip\.com, GetYourGuide, Klook, Airalo, Saily and 12Go carry Got a Plan's partner ID/);

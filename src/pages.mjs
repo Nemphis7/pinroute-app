@@ -627,8 +627,8 @@ ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d
 
 export function privacyPage(env = process.env) {
   const auth = authConfig(env);
-  const region = env.HOSTING_REGION || 'the United States';
-  const updated = env.PRIVACY_UPDATED || '22 December 2026';
+  const region = env.HOSTING_REGION || 'the European Union (Amsterdam, the Netherlands)';
+  const updated = env.PRIVACY_UPDATED || '27 December 2026';
   return page('Got a Plan privacy policy', `
 <p class="muted">Last updated ${esc(updated)}.</p>
 <p>Got a Plan is a trip planner that runs inside your AI assistant, such as Claude, ChatGPT or Grok. This page explains what Got a Plan keeps about you, why, who else is involved and how to delete it. Got a Plan is run by ${operator(env)}; you can reach us at ${contact(env)}.</p>
@@ -663,7 +663,7 @@ ${env.TRAVELPAYOUTS_TOKEN || env.TRAVELPAYOUTS_MARKER ? `<li><b>Travelpayouts</b
 </ul>
 ${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUTE)}</p>\n` : ''}<p><b>Outside the EU:</b> Railway${auth ? ' and WorkOS' : ''}, like Anthropic, OpenAI and xAI, ${auth ? 'are' : 'is a'} compan${auth ? 'ies' : 'y'} in the United States, so your data can be processed there. Railway states that it is certified under the EU-U.S. Data Privacy Framework${auth ? ', and WorkOS\'s data processing terms include the EU standard contractual clauses' : ''}.</p>
 <h2>How long it is kept</h2>
-<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask your AI assistant to delete a trip, or to <i>delete my Got a Plan data</i> to remove everything at once; it is gone from Got a Plan immediately${anonOf(env) ? ', and every other chat that was saved to your account on Got a Plan\'s sign-in page is signed out' : ''}. ${anonOf(env) ? `Your sign-in account at WorkOS (your email address${anonOf(env).google ? ', and with Google your name and picture' : ''}) is not part of that: write to us at ${contact(env)} and we delete it within a month. ` : ''}${keepDays(env) ? `To recover from a fault, Got a Plan keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Got a Plan keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
+<p>Your trips, draft and picks are kept until you delete them; fares in the draft whose departure has passed are dropped when new ones are saved. Ask your AI assistant to delete a trip, or to <i>delete my Got a Plan data</i> to remove everything at once; it is gone from Got a Plan immediately${anonOf(env) ? ', and every other chat that was saved to your account on Got a Plan\'s sign-in page is signed out' : ''}. ${anonOf(env) ? `Your sign-in account at WorkOS (your email address${anonOf(env).google ? ', and with Google your name and picture' : ''}) is not part of that: write to us at ${contact(env)} and we delete it within a month. ` : ''}${keepDays(env) ? `To recover from a fault, Got a Plan keeps a daily copy of its database for ${keepDays(env)} days${offsiteOn(env) ? `, and a second daily copy for ${offsiteDays(env)} days in a private storage bucket at Railway in the United States, reached over an encrypted connection` : ''}, so deleted data also leaves the backups within ${offsiteOn(env) ? Math.max(keepDays(env), offsiteDays(env)) : keepDays(env)} days; backups are used for nothing else.` : 'Got a Plan keeps no backup copy.'} The hosting service keeps technical logs (time, address requested, response code) for a short period; they do not contain your trips.</p>
 <h2>Your rights</h2>
 <p>You can see your data in the planner, change it through your AI assistant, delete it at any time as described above, and ask us for a copy or with any other request at ${contact(env)}. If you are in the EU or UK, you also have the right to complain to your data protection authority.</p>
 <h2>Changes</h2>
@@ -671,7 +671,7 @@ ${env.SUPPORT_EMAIL_ROUTE ? `<p><b>Email to us:</b> ${esc(env.SUPPORT_EMAIL_ROUT
 }
 
 export function termsPage(env = process.env) {
-  const updated = env.TERMS_UPDATED || '7 December 2026';
+  const updated = env.TERMS_UPDATED || '27 December 2026';
   const paid = partners(env);
   return page('Got a Plan terms of use', `
 <p class="muted">Last updated ${esc(updated)}.</p>
@@ -692,6 +692,17 @@ export function termsPage(env = process.env) {
 <li>You are responsible for what you save, and for keeping your calendar and share links private: anyone with a trip's calendar address or shared page can see that trip.</li>
 <li>How your data is handled is set out in the <a href="${esc(publicUrl(env))}/privacy">privacy policy</a>. You can delete everything at any time by asking your AI assistant to <i>delete my Got a Plan data</i>.</li>
 </ul>
+<h2 id="copyright">Copyright notices</h2>
+<p>If something shown on Got a Plan uses your work without permission, such as a photo or a text, write to us at ${contact(env)}. We look at every notice and take down, without undue delay, what should not be there. Send your notice in writing, with:</p>
+<ul>
+<li>the work you mean, and where the original can be seen;</li>
+<li>where it appears on Got a Plan: the page's address, or the place or trip stop it is shown with;</li>
+<li>your name, postal address, phone number and email address;</li>
+<li>a statement that you believe in good faith that this use is not allowed by the copyright owner, its agent or the law;</li>
+<li>a statement that what you write is accurate and, under penalty of perjury, that you own the right or may act for its owner;</li>
+<li>your signature, by hand or electronic (your typed full name is enough).</li>
+</ul>
+<p>If something of yours was taken down by mistake, write to the same address and say why; we look at it again.</p>
 <h2>Availability</h2>
 <p>Got a Plan is free and provided as it is. It may change, be unavailable at times, or stop, and features or partners may come and go. Keep your own record of bookings you make; Got a Plan is not a booking record.</p>
 <h2>Liability</h2>
