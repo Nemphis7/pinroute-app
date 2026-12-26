@@ -704,7 +704,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const stayList = hotels.stays(trip, env).map((st) => (trip.undated ? { ...st, link: null, options: [] } : st)), outings = costs.outings(trip);
     return {
       screen: 'trip',
-      trip: { id: trip.id, name: trip.name, start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, ...(trip.alsoFrom?.length && { alsoFrom: trip.alsoFrom.map((c) => ({ code: c, city: cityOf(airport(c)) })) }), choices, country: d ? d.name : null, countryId: trip.country || null,
+      trip: { id: trip.id, name: trip.name, kind: tripKind(trip.stops), start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, ...(trip.alsoFrom?.length && { alsoFrom: trip.alsoFrom.map((c) => ({ code: c, city: cityOf(airport(c)) })) }), choices, country: d ? d.name : null, countryId: trip.country || null,
         selfDrive: !!trip.selfDrive, there: thereOf(trip), thereSaid: !!trip.there && !trip.ticket, around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
         style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [] },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),

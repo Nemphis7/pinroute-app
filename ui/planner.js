@@ -23,7 +23,6 @@ import { applyInsets } from './keyboard.js';
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
-import { tripKind } from '../src/kind.mjs';
 import { picture, creditsFor, creditEl } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
@@ -256,7 +255,7 @@ function renderTrip(L) {
   if (sel?.kind === 'leg' && !legByKey(sel.key)) { const same = V.legs.find((l) => route(l.key) === route(sel.key)); sel = same ? { kind: 'leg', key: same.key } : null; }
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
   frame(`trip|${L}`, () => (L === 'card' ? tripCardFrame() : [...cardFrame(), h('main', { id: 'panes', class: 'panes', hidden: true }, h('nav', { id: 'list', class: 'list', 'aria-label': 'Route' }), h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' }), stageEl(), builderMapEl())]));
-  art(`trip|${V.trip.id}|${V.trip.name}|${L}`, () => scene(V.trip.name, tripKind(V.stops), { sky: 'golden', ...artSize(L) }));
+  art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}|${L}`, () => scene(V.trip.name, V.trip.kind || 'island', { sky: 'golden', ...artSize(L) }));
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
