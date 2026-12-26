@@ -65,19 +65,23 @@ const at = (iso, [h, m]) => `${ymd(iso)}T${String(h).padStart(2, '0')}${String(m
 const hm = ([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 const inMin = ([h, m]) => h * 60 + m, hAndM = (min) => [Math.floor(min / 60), min % 60];
 
-// How many days after it leaves a flight (or ride) lands, by the clocks at each end: with both time zones known the first
-// time that clock shows after the take-off; else the next day when the clock went round. Over the date line the clocks say
-// less than the calendar does: from Asia to the Americas it lands on the day it left, the other way a day later
+// How many days after it leaves a flight (or ride) lands, by the clocks at each end. With both time zones known: the first
+// time that clock shows after the take-off. Else each airport's clock is taken from how far east it lies (15° an hour), so
+// a flight over the date line can land on the day it left, or the day before; Samoa and Tonga keep Asia's date. Without
+// airports (a night train), the next day when the clock went round
 function daysOn(h, from, to, date) {
-  const zs = [zoneOf(from), zoneOf(to)], round = h.arr <= h.dep ? 1 : 0;
+  const zs = [zoneOf(from), zoneOf(to)];
   if (zs[0] && zs[1]) {
     const left = utcFrom(at(date, hAndM(h.dep)), zs[0]);
     let n = 0;
     while (n < 2 && utcFrom(at(addDays(date, n), hAndM(h.arr)), zs[1]) <= left) n += 1;
     return n;
   }
-  if (from?.lon > 100 && to?.lon < -60) return 0;
-  return from?.lon < -60 && to?.lon > 100 ? 1 + round : round;
+  if (!from || !to) return h.arr <= h.dep ? 1 : 0;
+  const east = (a) => (a.lon < -171 ? a.lon + 360 : a.lon), hours = (h.arr - h.dep) / 60 - (east(to) - east(from)) / 15;
+  let n = -1;
+  while (n < 2 && hours + 24 * n <= 0) n += 1;
+  return n;
 }
 // The day a flight that leaves on `date` lands, over all its hops (flightTimes) for a leg of the trip: a take-off earlier than
 // the landing before it waited past midnight, and a "(+1)" counts from the day the first one left, unless the flight
@@ -187,6 +191,9 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;
     const utc = zf && zf[0] && zf[1] && start && fin ? [utcFrom(start, zf[0]), utcFrom(fin, zf[1])] : null;
     if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
+    // Without the zones the times stay as written, and Tokyo 17:00 to Los Angeles 10:00 the same day would end before it
+    // starts, which a calendar doesn't take: the end goes to the next time that clock shows
+    else if (t?.arr) for (let n = 1; fin <= start; n += 1) fin = at(addDays(day, n), t.arr);
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
     const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';

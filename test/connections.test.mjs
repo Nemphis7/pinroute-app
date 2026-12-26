@@ -2,7 +2,7 @@
 // one does, not at the stopover. The day plan, the calendar, the night-ride note and the lost first night all read it so.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { flightTimes } from '../ui/flightline.js';
+import { flightTimes, hhmmOf } from '../ui/flightline.js';
 import { stopPlan } from '../ui/days.js';
 import { landsOn, tripEvents } from '../src/calendar.mjs';
 import { legs } from '../src/trips.mjs';
@@ -10,8 +10,7 @@ import { clockNote, landsLater } from '../src/app.mjs';
 import { utcFrom } from '../src/tz.mjs';
 
 const SGN = { from: 'FRA', to: 'SGN' };
-const hm = (m) => (m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);
-const times = (line, leg = SGN) => { const t = flightTimes(line, leg); return t && `${hm(t.dep)} ${hm(t.arr)}`; };
+const times = (line, leg = SGN) => { const t = flightTimes(line, leg); return t && `${hhmmOf(t.dep)} ${hhmmOf(t.arr)}`; };
 
 test('a flight with a change leaves with its first flight and lands with its last, however the line is written', () => {
   for (const line of [
@@ -23,6 +22,13 @@ test('a flight with a change leaves with its first flight and lands with its las
     '21:10 FRA → 06:00 DOH – 08:30 DOH → 19:15 SGN',
     '21:10 FRA → 06:00 DOH → 19:15 SGN (+1)',
     '21:10 FRA → 19:15 SGN (+1), 1 change in DOH (2:30 h)',
+    '21:10 FRA → 06:00 (+1) DOH, 08:30 DOH → 19:15 (+1) SGN',
+    '21:10 FRA → 06:00 DOH – 2:30 h layover – 08:30 DOH → 19:15 SGN (+1)',
+    '21:10 FRA → 06:00 DOH + 08:30 DOH → 19:15 SGN',
+    'QR 70 FRA–DOH 21:10–06:00, QR 970 DOH–SGN 08:30–19:15 (+1)',
+    'QR 70 dep 21:10 FRA arr 06:00 DOH, QR 970 dep 08:30 DOH arr 19:15 SGN (+1)',
+    'QR 70, 21:10 → 19:15 (+1), via DOH 06:00–08:30',
+    'KLM 21:10 CET → 23:00 AMS, KLM 00:10 AMS → 19:15 ICT SGN',
   ]) assert.equal(times(line), '21:10 19:15', line);
   // three flights, and a line that gives the way out and the way home: each leg reads its own
   assert.equal(times('07:00 MUC → 08:05 FRA, 10:00 FRA → 06:10 BKK (+1), 07:45 BKK → 09:15 SGN', { from: 'MUC', to: 'SGN' }), '07:00 09:15');
@@ -35,6 +41,13 @@ test('a direct flight reads as before, and a landing the line does not give is n
   assert.equal(times('Vietnam Airlines VN 30, 13:50 FRA → 06:20 SGN (+1)'), '13:50 06:20');
   assert.equal(times('13:50 → 06:20'), '13:50 06:20');
   assert.equal(times('FRA → SGN, 13:50 → 06:20 (+1)'), '13:50 06:20');
+  // time zones, an airline or how long it takes, beside the times
+  assert.equal(times('FRA 21:10 CET → SGN 13:40 ICT (+1)'), '21:10 13:40');
+  assert.equal(times('BA 117, LHR 10:00 GMT → JFK 13:00 EST', { from: 'LHR', to: 'JFK' }), '10:00 13:00');
+  assert.equal(times('FRA → AMS, 06:30 → 07:45 KLM', { from: 'FRA', to: 'AMS' }), '06:30 07:45');
+  assert.equal(times('09:00 ICT → 11:20 ORD', { from: 'ICT', to: 'ORD' }), '09:00 11:20');   // Wichita, not Indochina Time
+  assert.equal(times('LH 772, 21:10 → 13:40 – 11:30 h'), '21:10 13:40');
+  assert.equal(times('LH 716, 13:45 FRA → 08:55 HND – 12:10 h, direct', { from: 'FRA', to: 'NRT' }), '13:45 08:55');
   // another airport of the same city, and a change that ends there
   assert.equal(times('10:00 FRA → 06:00 HND', { from: 'FRA', to: 'NRT' }), '10:00 06:00');
   assert.equal(times('10:00 FRA → 11:20 MUC, 12:30 MUC → 08:30 HND', { from: 'FRA', to: 'NRT' }), '10:00 08:30');
@@ -61,6 +74,14 @@ test('the day it lands is counted over every flight on the way', () => {
   assert.equal(on('17:00 NRT → 10:00 LAX, 13:00 LAX → 19:00 DEN', { from: 'NRT', to: 'DEN' }), '2027-03-01');
   assert.equal(on('23:00 BKK → 07:00 NRT (+1), 17:00 NRT → 10:00 LAX (+1)', { from: 'BKK', to: 'LAX' }), '2027-03-02');
   assert.equal(on('11:00 LAX → 15:30 NRT', { from: 'LAX', to: 'NRT' }), '2027-03-02');
+  assert.equal(on('SQ 24, 23:50 SIN → 05:30 JFK', { from: 'SIN', to: 'JFK' }), '2027-03-02');
+  assert.equal(on('00:10 MNL → 20:00 LAX', { from: 'MNL', to: 'LAX' }), '2027-02-28');
+  assert.equal(on('14:00 APW → 18:00 AKL', { from: 'APW', to: 'AKL' }), '2027-03-01');
+  assert.equal(on('23:00 LAX → 07:20 SYD', { from: 'LAX', to: 'SYD' }), '2027-03-03');
+  // a plus between two flights is no "+1", nor is a wait written with its length
+  assert.equal(on('08:00 FRA → 13:10 IST + 14:30 IST → 23:05 DEL', { from: 'FRA', to: 'DEL' }), '2027-03-01');
+  assert.equal(on('21:10 FRA → 06:00 DOH – 2:30 h layover – 08:30 DOH → 19:15 SGN (+1)'), '2027-03-02');
+  assert.equal(on('14:00 FRA → 22:00 DOH – 01:30 DOH → 12:15 SGN'), '2027-03-02');
   // direct flights as before
   assert.equal(on('13:50 FRA → 06:20 SGN'), '2027-03-02');
   assert.equal(on('21:10 FRA → 06:05 SYD (+2)', { from: 'FRA', to: 'SYD' }), '2027-03-03');
@@ -87,9 +108,12 @@ test('the night-ride note reads the landing after a change', () => {
 });
 
 test('the lost first night counts the landing, not the stopover', () => {
-  assert.equal(landsLater({ summary: '21:10 FRA → 06:00 DOH (+1), 23:30 DOH → 10:15 SGN (+2)' }), 2);
-  assert.equal(landsLater({ summary: '21:10 FRA → 13:40 SGN (+1)' }), 1);
-  assert.equal(landsLater({ summary: '10:00 LIS → 13:10 MUC' }), 0);
+  const l = { ...SGN, date: '2027-03-01' }, late = (summary) => landsLater({ summary }, l);
+  assert.equal(late('21:10 FRA → 06:00 DOH (+1), 23:30 DOH → 10:15 SGN (+2)'), 2);
+  assert.equal(late('21:10 FRA → 06:00 DOH (+1), 23:30 DOH → 10:15 SGN (+1)'), 2, 'each flight with its own (+1)');
+  assert.equal(late('21:10 FRA → 06:00 DOH (+1), 08:30 DOH → 19:15 SGN (+1)'), 1);
+  assert.equal(late('21:10 FRA → 13:40 SGN (+1)'), 1);
+  assert.equal(late('10:00 LIS → 13:10 MUC'), 0);
 });
 
 test('the calendar shows the whole journey, from the first take-off to the last landing', () => {
@@ -109,4 +133,11 @@ test('the calendar shows the whole journey, from the first take-off to the last 
   // when the landing is not in the line, the title gives the take-off alone
   trip.choices[out.key].summary = '21:10 FRA → 06:00 DOH, then QR 970 to SGN';
   assert.ok(event('Flight FRA → SGN · 21:10').summary.endsWith('21:10'));
+});
+
+test('a flight over the date line never ends before it starts in the calendar', () => {
+  const trip = { id: 'trp_west', name: 'Tokyo', start: '2027-03-01', adults: 1, home: 'LAX', stops: [{ place: 'Tokyo', nights: 5, iata: 'NRT', lat: 35.68, lon: 139.69 }], choices: {} };
+  trip.choices[legs(trip)[1].key] = { summary: 'NH 6, 17:00 NRT → 10:00 LAX', price: 500, currency: 'USD' };
+  const e = tripEvents(trip).events.find((x) => x.summary.includes('NRT → LAX'));
+  assert.deepEqual([e.start, e.end], ['20270306T170000', '20270307T100000']);
 });

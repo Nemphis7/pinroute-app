@@ -31,6 +31,7 @@ import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, noBooking } from './todo.js';
+import { flightTimes, hhmmOf } from './flightline.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
@@ -1369,7 +1370,7 @@ const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l
 const overlandButton = (l) => (l.kind === 'flight' ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: true }, `the traveller would rather not fly ${l.fromName} → ${l.toName} and will go overland (train, bus, boat or drive) instead.`) }, icon(Route), 'Go overland instead')) : null);
 function flightBlock(l) {
   if (l.chosen) {
-    return [ticket(l.chosen),
+    return [ticket(l.chosen, l),
       fareAgeNote(l),
       l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
       legBooking(l),
@@ -1450,19 +1451,20 @@ function results(l) {
   ];
 }
 
-// A chosen flight as a stub: codes and times when the summary carries them ("11:40 KBV → 12:55 DMK"), and "+1" when
-// it lands the next day ("21:10 FRA → 13:40 SGN (+1)")
-function ticket(c) {
-  const m = /(\d{1,2}:\d{2})\s*([A-Z]{3})\s*→\s*(\d{1,2}:\d{2})\s*([A-Z]{3})(?:\s*\(?\+\s*(\d)\)?)?/.exec(c.summary || '');
-  const later = m && Number(m[5]) > 0 ? h('sup', { class: 'plus', title: m[5] === '1' ? 'Lands the next day' : `Lands ${m[5]} days later`, 'aria-label': m[5] === '1' ? ', the next day' : `, ${m[5]} days later`, text: `+${m[5]}` }) : null;
+// A chosen flight as a stub: codes and times when the summary carries them ("11:40 KBV → 12:55 DMK"), "+1" when it lands the
+// next day ("21:10 FRA → 13:40 SGN (+1)"), and how often it changes when the summary goes flight by flight
+function ticket(c, l) {
+  const t = flightTimes(c.summary, l), m = t?.arr != null ? t : null, changes = m ? m.hops.length - 1 : 0;
+  const plus = m ? Math.max(0, ...m.hops.map((x) => x.plus || 0)) : 0;
+  const later = plus ? h('sup', { class: 'plus', title: plus === 1 ? 'Lands the next day' : `Lands ${plus} days later`, 'aria-label': plus === 1 ? ', the next day' : `, ${plus} days later`, text: `+${plus}` }) : null;
   const airline = (c.summary || '').split(',')[0].trim().replace(/\b([A-Z0-9]{2}) (\d)/g, '$1\u00a0$2');   // "Thai AirAsia FD 3104": the flight number never breaks
   return h('div', { class: `ticket${c.own ? ' own-ticket' : ''}` },
     h('div', { class: 'tmain' },
       m ? h('div', { class: 'troute' },
-        h('span', { class: 'code' }, h('b', { text: m[2] }), h('span', { class: 'time', text: m[1] })),
+        h('span', { class: 'code' }, h('b', { text: m.from || l.from }), h('span', { class: 'time', text: hhmmOf(m.dep) })),
         h('span', { class: 'line' }, icon(Plane)),
-        h('span', { class: 'code' }, h('b', { text: m[4] }), h('span', { class: 'time' }, m[3], later))) : h('p', { class: 'tsum', text: c.summary }),
-      h('p', { class: 'small', text: [m ? airline : null, c.source && !c.own ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
+        h('span', { class: 'code' }, h('b', { text: m.to || l.to }), h('span', { class: 'time' }, hhmmOf(m.arr), later))) : h('p', { class: 'tsum', text: c.summary }),
+      h('p', { class: 'small', text: [m ? airline : null, changes ? plural(changes, 'change') : null, c.source && !c.own ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
     c.own
       ? h('div', { class: 'tside' }, h('span', { class: 'small', text: 'Your booking' }), c.price ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null)
       : c.part === 'return'

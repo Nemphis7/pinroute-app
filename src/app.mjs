@@ -333,9 +333,14 @@ export function pictureNote(t) {
   return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers.${t.pace || roams ? '' : ' If they say how full the days should be ("not too much", "as much as we can"), save that too (update_trip pace: "relaxed" is one or two things a day, "packed" is full days).'} What they want to see comes next, before any hotel.`;
 }
 
-// A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)"); with a change
-// on the way each flight can carry its own, all counted from the first day, so the largest is the landing's
-export const landsLater = (c) => Math.max(0, ...[...String(c?.summary || '').matchAll(/\(\+\s*(\d)\)/g)].map((m) => Number(m[1])));
+// How many days after it leaves a flight out lands, read from its line when that says so ("21:10 FRA → 13:40 SGN (+1)"). With
+// a change on the way each flight can carry its own "(+1)", so the days are counted as the calendar does
+export function landsLater(c, l) {
+  const said = [...String(c?.summary || '').matchAll(/\(\+\s*(\d)\)/g)].map((m) => Number(m[1]));
+  if (!said.length) return 0;
+  const t = l && flightTimes(c.summary, l);
+  return t?.hops.length > 1 ? diffDays(l.date, cal.landsOn(l.date, t.hops, l)) : said[0];
+}
 // The trip's first day moved to the day the chosen flight out lands: it is still that flight, not one "chosen before
 // the dates moved". Its choice and its booked mark follow to the leg's new day, and the choice keeps the day it leaves.
 export function carryNightFlight(t, next) {
@@ -343,7 +348,7 @@ export function carryNightFlight(t, next) {
   const c = was && t.choices?.[was.key];
   // Not for a flight the traveller added as booked or one from a return fare: their leg is already on the landing day
   if (!c || c.part || c.own || t.ticket || !now || was.key === now.key || legRoute(was.key) !== legRoute(now.key) || next.choices?.[now.key]) return next;
-  const leaves = c.leaves || was.date, n = landsLater(c);
+  const leaves = c.leaves || was.date, n = landsLater(c, was);
   // Forward to the day it lands, or back again to the day it leaves (the tap undone)
   const back = !!c.leaves && now.date === c.leaves;
   if (!n || (!back && addDays(leaves, n) !== now.date)) return next;
@@ -665,7 +670,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
-      const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen) : 0;
+      const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen, l) : 0;
       return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;
@@ -1163,7 +1168,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const choices = withoutLeg(t.choices, all, leg_key);
     choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, at: new Date().toISOString() };
     // A flight out that lands a day later: the first stop's first night is spent in the air, and the planner says so there
-    const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key]) : 0, first = schedule(t)[0];
+    const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key], leg) : 0, first = schedule(t)[0];
     const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed. (This reads the flight as leaving on ${leg.date}, the trip's first day; if it leaves the day before and lands on ${leg.date}, tell the traveller no night is lost.)` : '';
     return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${leg_key}: ${choices[leg_key].summary} (${cur} ${price}).${lost}`);
   }));
