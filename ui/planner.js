@@ -27,7 +27,7 @@ import { picture, creditsFor, creditEl } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay } from './stage.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
-import { flightTimes, hhmmOf } from './flightline.js';
+import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
@@ -1551,7 +1551,7 @@ function rideCard(l, o, i) {
 
 // The chosen ride as a stub: its times when the summary has them ("Ferry, Opal Marine, 08:00–10:30, A → B"), what and where
 function rideTicket(l, c) {
-  const m = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(c.summary || '');
+  const m = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(clock24(c.summary));
   const parts = String(c.summary || '').split(', ').filter((p) => !/\d{1,2}:\d{2}/.test(p));
   return h('div', { class: 'ticket ride-ticket' },
     h('div', { class: 'tmain' },

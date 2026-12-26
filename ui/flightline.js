@@ -9,13 +9,17 @@ const HOP = new RegExp(`(?:\\b(?:([A-Z]{3})\\s*(?:→|->|–|-)\\s*)?([A-Z]{3})\
 // Three letters beside a time that are a time zone or an airline: an airport only when the leg says so
 const NOT_AIRPORT = new Set('CET EET WET GMT UTC BST EST EDT CST CDT MST MDT PST PDT ICT JST KST SGT MSK GST WIB AST KLM SAS TAP LOT ANA JAL ITA'.split(' '));
 
-// "5:30 PM" as 17:30 and "12:10 am" as 00:10, so everything that reads a time reads one clock. "5:30 – 8:15 PM" gives both
-// times the PM, "11:30 – 1:15 PM" leaves in the morning. In "12:30 am Hafen" the am is German for "at the": left as it is
-const HALF = '\\s*([AaPp])\\.?\\s?[Mm]\\b\\.?', TWELVE = '(0?[1-9]|1[0-2])[:.]([0-5]\\d)';
-const BOTH = new RegExp(`\\b${TWELVE}(\\s*(?:→|->|–|—|-|to)\\s*)${TWELVE}${HALF}`, 'g'), ONE = new RegExp(`\\b([01]?\\d|2[0-3])[:.]([0-5]\\d)(?! am \\p{Lu}\\p{Ll})${HALF}`, 'gu');
+// "5:30 PM" as 17:30, "12:10 am" as 00:10 and "9am" as 09:00, so everything that reads a time reads one clock. "5:30 – 8:15 PM"
+// gives both times the PM, "11:30 – 1:15 PM" leaves in the morning. In "12:30 am Hafen" and "12:30 am 3. Juni" the am is
+// German for "at the" or "on the": left as it is, unless an English day or month comes after it. "5–8 PM" is left out whole
+const DAY = '(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)\\b|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?:Janu|Febru)ary|March|April|August|(?:Septem|Octo|Novem|Decem)ber)';
+const HALF = `(?!\\s+am\\s+(?!${DAY})(?:\\p{Lu}\\p{Ll}|\\d{1,2}\\.))\\s*([AaPp])\\.?\\s?[Mm](?![\\p{L}\\d])\\.?`, TWELVE = '(0?[1-9]|1[0-2])[:.]([0-5]\\d)';
+const WHOLE = new RegExp(`(?<![:.\\d]|(?<![:.\\d])\\d{1,2}\\s?(?:[–—-]|to)\\s?)\\b(1[0-2]|[1-9])(?=${HALF})`, 'gu');
+const BOTH = new RegExp(`\\b${TWELVE}(\\s*(?:→|->|–|—|-|to)\\s*)${TWELVE}${HALF}`, 'gu'), ONE = new RegExp(`\\b([01]?\\d|2[0-3])[:.]([0-5]\\d)${HALF}`, 'gu');
 const hourOf = (h, half) => (h > 12 || +h === 0 ? +h : (h % 12) + (/p/i.test(half) ? 12 : 0));
 const clockOf = (h, m, half) => `${String(hourOf(h, half)).padStart(2, '0')}:${m}`;
 export const clock24 = (line) => String(line || '')
+  .replace(WHOLE, '$1:00')
   .replace(BOTH, (_, h1, m1, to, h2, m2, half) => {
     const end = clockOf(h2, m2, half), start = clockOf(h1, m1, half);
     return `${start <= end ? start : clockOf(h1, m1, /p/i.test(half) ? 'a' : 'p')}${to}${end}`;

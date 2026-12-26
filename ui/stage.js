@@ -9,7 +9,7 @@ import { h, s, icon, span, nightsTxt, day } from './dom.js';
 import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
-import { flightTimes, hhmmOf } from './flightline.js';
+import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 
 const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false, away: false };
 // A ferry or road leg moves as the ride chosen for it: a bus, a train, a boat
@@ -452,7 +452,7 @@ function arrival(leg) {
     const lands = hhmmOf(flightTimes(leg.chosen.summary, leg)?.arr);
     return lands || leg.booked ? `By air${lands ? ` · lands ${lands}` : ''}${leg.booked ? ' · booked' : ''}` : null;
   }
-  const t = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(leg.chosen.summary || '');
+  const t = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(clock24(leg.chosen.summary));
   return `By ${RIDE_WORD[leg.chosen.ride] || 'road'}${t ? ` · ${t[1]}–${t[2]}` : ''}${leg.booked ? ' · booked' : ''}`;
 }
 function caption(x, leg) {

@@ -57,14 +57,22 @@ export function timesOf(summary) {
 }
 // The same for a leg of the trip: a flight with a change leaves with its first flight and lands with its last
 const legTimes = (l) => { const f = l?.mode === 'flight' ? flightTimes(l.chosen?.summary, l) : null; return f ? { dep: hhmmOf(f.dep), arr: hhmmOf(f.arr) } : timesOf(l?.chosen?.summary); };
-// The flight that leaves no room for a tour or ticket at stop x: the one in when it starts before the traveller can be in
+// The flight that leaves no room for a tour or ticket: the one into its stop when it starts before the traveller can be in
 // town ({ lands, date }), the one out when it starts once it is time to set off ({ leaves, date }); null when it fits.
-// Without a time it only counts when nothing that day would do. A flight out can land after the stay's first day (l.lands)
-export function flightClash(a, x, legs = []) {
-  if (!a.date) return null;
-  const flight = (after) => legs.find((l) => l.after === after && l.mode === 'flight'), into = flight(x.index - 1), away = flight(x.index);
+// Without a time it only counts when nothing that day would do. A place visited twice in a day has room when either visit has
+export function flightClash(a, V) {
+  if (!a.date || V.trip?.undated) return null;
+  const at = (V.stops || []).filter((x) => x.place === a.place && x.arrive <= a.date && a.date <= x.depart).map((x) => clashAt(a, x, V));
+  return at.length && at.every(Boolean) ? at[0] : null;
+}
+function clashAt(a, x, V) {
+  // The flight into the stop (step -1) or out of it (1); an airport city passed through without a night is looked past
+  const flight = (after, step) => {
+    const l = (V.legs || []).find((y) => y.after === after);
+    return !l || l.mode === 'flight' ? l : V.stops[step < 0 ? after : after + 1]?.nights === 0 ? flight(after + step, step) : null;
+  };
   const on = (date, t) => Date.parse(`${date}T00:00:00Z`) / 60000 + t, starts = mins(a.time);
-  const lands = legTimes(into)?.arr, leaves = legTimes(away)?.dep, first = into?.lands || x.arrive;
+  const into = flight(x.index - 1, -1), lands = legTimes(into)?.arr, leaves = legTimes(flight(x.index, 1))?.dep, first = into?.lands || x.arrive;
   if (lands && on(a.date, starts ?? 1439) < on(first, mins(lands) + FLIGHT_IN)) return { lands, date: first };
   if (leaves && on(a.date, starts ?? 0) >= on(x.depart, mins(leaves) - FLIGHT_OUT)) return { leaves, date: x.depart };
   return null;
@@ -217,13 +225,14 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const kept = picks.filter((p) => p.status === 'keep');
   const nextStop = V.stops[x.index + 1]?.place || null;
   // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
-  const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart)));
+  const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart))).map((a) => ({ ...a, clash: flightClash(a, V) }));
+  const fixed = outings.filter((a) => a.date);
   // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
-  const legs = V.legs || [], und = !!V.trip?.undated;
-  const fixed = outings.filter((a) => a.date).map((a) => ({ ...a, clash: und ? null : flightClash(a, x, legs) }));
+  const legs = V.legs || [];
   const inLeg = legs.find((l) => l.after === x.index - 1), outLeg = legs.find((l) => l.after === x.index);
   const lands = legTimes(inLeg)?.arr || null, leaves = legTimes(outLeg)?.dep || null;
+  const und = !!V.trip?.undated;
   const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
   const shutOut = [];

@@ -272,11 +272,9 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
 // is time to set off for the airport (flightClash in ui/days.js, which the planner's day plan marks them with). A flight
 // chosen, changed or moved to other times shows up here with the next answer, as does a tour saved for such a time.
 export function tourNote(v, today = new Date().toISOString().slice(0, 10)) {
-  if (v.trip.undated) return '';
-  const list = v.stops.flatMap((x) => (v.outings || []).filter((a) => a.place === x.place && !a.moved && a.date >= today && x.arrive <= a.date && a.date <= x.depart)
-    .map((a) => ({ a, c: flightClash(a, x, v.legs) })).filter(({ c }) => c));
+  const list = (v.outings || []).filter((a) => !a.moved && a.date >= today).map((a) => ({ a, c: flightClash(a, v) })).filter(({ c }) => c);
   if (!list.length) return '';
-  const said = ({ a, c }) => `${a.name} in ${a.place} (${a.date}${a.time ? `, ${a.time}` : ''}${a.booked ? ', booked' : ''}): the flight ${c.lands ? `in lands at ${c.lands}` : `on leaves at ${c.leaves}`}${c.date !== a.date ? ` on ${c.date}` : ''}`;
+  const said = ({ a, c }) => `${a.name} in ${a.place} (${a.date}${a.time ? `, ${a.time}` : ''}${a.booked ? ', booked' : ''}): the ${c.lands ? `flight there lands at ${c.lands}` : `next flight leaves at ${c.leaves}`}${c.date !== a.date ? ` on ${c.date}` : ''}`;
   return ` Tours that don't fit the flights, counting 1 h 30 min from landing into town and 3 h before take-off: ${list.map(said).join('; ')}. Name ${list.length === 1 ? 'it' : 'them'} once in the conversation and offer another day or time (save_activity with the new one)${list.some(({ a }) => a.booked) ? '; a booked one has to be changed with its provider first, Got a Plan does not do that' : ''}.`;
 }
 
@@ -348,10 +346,10 @@ export function pictureNote(t) {
 // How many days after it leaves a flight out lands, read from its line when that says so ("21:10 FRA → 13:40 SGN (+1)"). With
 // a change on the way each flight can carry its own "(+1)", so the days are counted as the calendar does
 export function landsLater(c, l) {
-  const said = [...String(c?.summary || '').matchAll(/\(\+\s*(\d)\)/g)].map((m) => Number(m[1]));
-  if (!said.length) return 0;
-  const t = l && flightTimes(c.summary, l);
-  return t?.hops.length > 1 ? diffDays(l.date, cal.landsOn(l.date, t.hops, l)) : said[0];
+  const t = l && flightTimes(c?.summary, l);
+  const said = [...String(c?.summary || '').matchAll(/\(\+\s*(\d)\)/g)].map((m) => Number(m[1])), plus = t?.hops.find((h) => h.plus)?.plus;   // "(+1)", or a bare "13:40+1"
+  if (!said.length && !plus) return 0;
+  return t?.hops.length > 1 ? diffDays(l.date, cal.landsOn(l.date, t.hops, l)) : said[0] ?? plus;
 }
 // The trip's first day moved to the day the chosen flight out lands: it is still that flight, not one "chosen before
 // the dates moved". Its choice and its booked mark follow to the leg's new day, and the choice keeps the day it leaves.
@@ -683,7 +681,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
       const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen, l) : 0;
-      return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
+      // A flight between two stops over midnight lands after the day the next stay starts
+      const over = l.mode === 'flight' && l.kind !== 'out' && l.kind !== 'home' ? flightTimes(chosen?.summary, l) : null;
+      const lands = late ? addDays(l.date, late) : over?.arr != null ? cal.landsOn(l.date, over.hops, l) : null;
+      return { ...l, ...(leaves && { leaves }), ...(lands > l.date && { lands }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const d = trip.country ? destById(trip.country) : null;
     // Without dates there is no hotel search to link to: the stays keep their place and nights, the links wait

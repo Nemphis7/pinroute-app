@@ -151,7 +151,7 @@ function dateChunks(from, last) {
   return Array.from({ length: n }, (_, i) => [addDays(from, i * size), addDays(from, Math.min(total - 1, (i + 1) * size - 1))]).filter(([a, b]) => a <= b);
 }
 // How a fare's lines are written, so a very short or overnight change can be pointed out on its card (hardChanges in flightline.js)
-const EACH_FLIGHT = 'with a change, every flight on the way when it is shown: "21:10 FRA → 06:00 DOH, 08:30 DOH → 19:15 SGN (+1)"';
+const EACH_FLIGHT = 'with a change, every flight on the way when it is shown, in 160 characters at most: "QR 70, 21:10 FRA → 06:00 DOH, QR 970, 08:30 DOH → 19:15 SGN (+1)"';
 const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
