@@ -49,8 +49,13 @@ test('they fly there but from where is not known: that comes first, before any p
   assert.doesNotMatch(stillOpen({ ...v, trip: { ...v.trip, undated: true } }, NOW), /fly from/, 'without dates no airport is asked for');
   // known, or not flying: nothing to ask
   assert.ok(!said({ ...v, trip: { ...v.trip, home: 'FRA' } }).includes('from:'));
-  for (const there of ['car', 'train', null]) assert.ok(!said({ ...v, trip: { ...v.trip, there } }).includes('from:'), String(there));
+  for (const there of ['car', null]) assert.ok(!said({ ...v, trip: { ...v.trip, there } }).includes('from:'), String(there));
   assert.ok(!said(trip({ trip: { ...v.trip } })).includes('from:'), 'the flights are on the list themselves');
+  // by train the same, until the trains there and back are on the route, from a home town or a home airport's city
+  const train = { ...v, trip: { ...v.trip, there: 'train' } };
+  assert.equal(said(train)[0], 'from:');
+  assert.match(stillOpen(train, NOW), /^ Still open: the town they start from \(update_trip with stops/);
+  assert.ok(!said({ ...train, legs: [leg('train', -1, '2027-03-01', { way: 'there' })] }).includes('from:'));
   assert.ok(!said({ ...v, stops: [{ place: 'Munich', nights: 0, iata: 'MUC' }, ...at], legs: [leg('flight', 0, '2027-03-01', { way: 'there' })] }).includes('from:'), 'home is the first stop');
   // a route that ends at a stop with no nights still doesn't say how they get there
   assert.equal(said({ ...v, stops: [at[0], { ...at[1], nights: 0 }], legs: [leg('train', 0, '2027-03-04', { way: 'there' })] })[0], 'from:');

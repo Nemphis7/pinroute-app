@@ -126,16 +126,14 @@ test('flying there with no airport yet: asked for first, typed in place, and the
     const [p, f] = await open(id, phone);
     assert.equal(await f.locator('.next').textContent(), 'Next up · your flights need itAdd where you fly from', 'never "All set" without a flight');
     await f.locator('button.next').click();
-    await f.locator('.dlg #ed-home:focus').waitFor();
+    await f.locator('.dlg #home-q:focus').waitFor();
     assert.equal(await f.locator('.dlg input').count(), 1, 'only the airport is asked for');
-    const note = await f.locator('.dlg #ed-note').boundingBox();
+    const note = await f.locator('.dlg #home-note').boundingBox();
     assert.ok(note.y > 0 && note.y + note.height < 844, 'with what it is for, on screen');
     assert.equal(await f.locator('.plabel b').textContent(), '1 to settle', 'the ring is not full either');
-    await f.locator('#ed-home').fill('XXX');
-    await f.locator('.dlg').getByRole('button', { name: 'Save' }).click();
-    await f.locator('.dlg .note.warn', { hasText: 'No airport with the code XXX.' }).waitFor();
-    await f.locator('#ed-home').fill('cgn');
-    await f.locator('#ed-home').press('Enter');
+    await f.locator('#home-q').pressSequentially(phone ? 'Köln' : 'cgn');
+    await f.locator('#home-CGN', { hasText: 'Cologne (CGN)' }).waitFor();
+    if (phone) await f.locator('#home-CGN').click(); else await f.locator('#home-q').press('Enter');
     await f.locator('.dlg').waitFor({ state: 'detached' });
     await f.locator('.plabel b', { hasText: '2 to settle' }).waitFor({ state: 'attached' });
     const v = await call('open_planner', { trip_id: id });
@@ -157,4 +155,60 @@ test('"All set" speaks of the way there only when the trip knows it', { skip }, 
   assert.equal(await said(), 'All setEvery place to stay is settled', 'the last hop of the route is no way there');
   await call('update_trip', { trip_id: id, getting_there: 'car' });
   assert.equal(await said(), 'All setYour way there and every place to stay are settled');
+});
+
+test('by train with no town yet: the town is asked for, and the train there and back joins the list', { skip }, async () => {
+  for (const phone of [false, true]) {
+    const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 40), adults: 2, stops: [{ place: 'Paris', nights: 4, airport: 'CDG', lat: 48.86, lon: 2.35 }], getting_there: 'train' })).trip.id;
+    const key = (await call('open_planner', { trip_id: id })).stays[0].key;
+    await call('choose_stay', { trip_id: id, stay_key: key, name: 'Chez nous', booked: true });
+    const [p, f] = await open(id, phone);
+    assert.equal(await f.locator('.next').textContent(), 'Next up · your train there needs itAdd where you start from');
+    await f.locator('button.next').click();
+    await f.locator('#home-q').pressSequentially('London');
+    await f.locator('.home-found .place', { hasText: 'London' }).first().waitFor();
+    assert.equal(await f.locator('.home-found .sub', { hasText: 'United Kingdom' }).count(), 1, 'a town once, however many airports it has');
+    await f.locator('#home-q').fill('Munich');
+    await f.locator('#home-MUC').click();
+    await f.locator('.dlg').waitFor({ state: 'detached' });
+    const v = await call('open_planner', { trip_id: id });
+    assert.deepEqual(v.legs.map((l) => [l.mode, l.fromName, l.toName]), [['train', 'Munich', 'Paris'], ['train', 'Paris', 'Munich']]);
+    await f.locator('.plabel b', { hasText: '2 to settle' }).waitFor({ state: 'attached' });
+    for (const l of v.legs) await call('mark_leg', { trip_id: id, leg_key: l.key, booked: true });
+    await p.close();
+    const [q, g] = await open(id, phone);
+    assert.equal(await g.locator('.next').textContent(), 'All setYour way there and every place to stay are settled');
+    await q.close();
+  }
+});
+
+test('a town the search does not have goes to the assistant', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 40), adults: 2, stops: [{ place: 'Paris', nights: 4, airport: 'CDG', lat: 48.86, lon: 2.35 }], getting_there: 'train' })).trip.id;
+  const [p, f] = await open(id);
+  await f.locator('button.next').click();
+  await f.locator('#home-q').fill('Oxford');
+  await f.locator('#home-ask', { hasText: 'Start from “Oxford”' }).click();
+  await f.locator('.dlg').waitFor({ state: 'detached' });
+  const said = await p.evaluate(() => JSON.stringify(window.__messages));
+  assert.match(said, /by train or bus from .{1,3}Oxford/);
+  await p.close();
+});
+
+test('a cheaper fare from another of their airports is offered, and one tap flies from there', { skip }, async () => {
+  const from = addDays(START, 50), until = addDays(from, 10), fare = (code, price) => ({ from: code, to: 'HND', depart: from, return: until, price, currency: 'EUR', adults: 2, airline: 'ANA', source: 'kiwi' });
+  for (const phone of [false, true]) {
+    await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: until, min_nights: 10, max_nights: 10, home_airports: ['CGN', 'DUS'], adults: 2 });
+    const { deals } = await call('save_flight_deals', { country: 'Japan', deals: [fare('CGN', 1400), fare('DUS', 1200)] });
+    const id = (await call('start_trip_from_flight', { deal_id: deals.find((x) => x.from === 'CGN').id })).trip.id;
+    await call('update_trip', { trip_id: id, route_done: true });
+    const [p, f] = await open(id, phone);
+    await f.locator('button.next').click();
+    if (phone) await f.locator('.dhead').getByRole('button', { name: 'Route' }).or(f.getByRole('button', { name: 'Route', exact: true })).first().click();
+    const block = f.locator('.cheaper');
+    assert.equal(await block.locator('.ch-t').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Flying from Düsseldorf is cheaper Same dates: €600 per person, €100 less than your flights. From fares already found on Kiwi.com, not searched again.');
+    await block.getByRole('button', { name: 'Fly from Düsseldorf' }).click();
+    await block.waitFor({ state: 'detached' });
+    assert.equal((await call('open_planner', { trip_id: id })).trip.home, 'DUS');
+    await p.close();
+  }
 });

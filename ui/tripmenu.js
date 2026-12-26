@@ -1,13 +1,13 @@
 // Looking after a trip: rename it and change its details, move it to other flights, or delete it; and a question
 // before anything that can't be undone. Each opens as a dialog over the planner. The trip menu sits in the trip's
 // header full screen; the start screen's trip rows have Rename and Delete.
-import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone, Share2, ExternalLink } from 'lucide';
+import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone, Share2, ExternalLink, TrainFront } from 'lucide';
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { searchWith } from './sources.js';
 import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
-const D = { kind: null };                       // the open dialog: 'edit', 'confirm', 'fares', 'calendar' or 'share'
+const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
 const M = { open: false };                      // the trip menu
 const close = () => { D.kind = null; render(); };
 const busy = (on) => { D.busy = on; render(); };
@@ -34,10 +34,9 @@ document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.tr
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
 // fill: { start, note } opens it with another first night filled in (not saved until Save) and a line on what it does;
-// then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight. { home, note } asks for
-// the home airport alone, ready to type
+// then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight
 export function openEdit(trip, onDone, fill = {}) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', only: fill.home ? 'home' : '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
   render();
 }
 function editDialog() {
@@ -75,9 +74,6 @@ function editDialog() {
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
-  const home = () => field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', autocapitalize: 'characters', autocorrect: 'off', ...(D.only && { 'aria-describedby': 'ed-note' }), oninput: set('home'), onkeydown: (e) => { if (e.key === 'Enter' && D.only && !D.busy) save(); } }), 'ed-home');
-  const acts = [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && !D.only && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')];
-  if (D.only === 'home') return box('Where do you fly from?', [home(), h('p', { class: 'small', id: 'ed-note', text: D.note })], acts);
   return box('Rename and details', [
     D.note ? h('p', { class: 'small', id: 'ed-note', text: D.note }) : null,
     field('Name', h('input', { id: 'ed-name', type: 'text', maxlength: 80, value: f.name, oninput: set('name') }), 'ed-name'),
@@ -85,10 +81,60 @@ function editDialog() {
       field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
     detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
-    detail ? home() : null,
+    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', autocapitalize: 'characters', autocorrect: 'off', oninput: set('home') }), 'ed-home') : null,
     t.undated ? h('p', { class: 'small', text: 'With a first day, Day 1 and the days after become real dates, and hotel searches and your calendar open up. Leave it empty to keep planning without dates.' }) : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
-  ], acts);
+  ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')]);
+}
+
+// ---------------------------------------------------------------- where they start from: one field, the airport or the town
+// Asked when the trip says how they get there but not from where. Typing a town lists its airports (by train, the towns);
+// a tap puts the way there and back on the route. onAsk(town) hands a town the list doesn't have to the assistant.
+let homeTimer = null;
+export function openHome(trip, onAsk) {
+  Object.assign(D, { kind: 'home', trip, onAsk, busy: false, err: '', q: '', list: null });
+  render();
+}
+function homeDialog() {
+  const t = D.trip, train = t.there === 'train', city = (a) => String(a.city).replace(/\s*\(.*\)\s*$/, ''), town = D.q.trim();
+  const find = (e) => {
+    D.q = e.target.value; D.err = '';
+    clearTimeout(homeTimer);
+    const q = D.q.trim();
+    if (q.length < 2) { D.list = null; render(); return; }
+    homeTimer = setTimeout(async () => {
+      try {
+        const r = await call('find_airports', { query: q, limit: 8 });
+        if (D.kind !== 'home' || D.q.trim() !== q) return;
+        const all = r.structuredContent?.airports || [];
+        // By train it is the town that counts: each once, and none found only by its airport's name ("Municipal" for "Muni")
+        const by = (x) => x.toLowerCase().includes(q.toLowerCase());
+        D.list = train ? all.filter((a, i) => (by(city(a)) || !by(a.name)) && all.findIndex((x) => city(x) === city(a) && x.country === a.country) === i) : all;
+      } catch (x) { D.err = x.message || String(x); }
+      render();
+    }, 220);
+  };
+  const use = async (a) => {
+    busy(true);
+    try {
+      const r = await call('update_trip', { trip_id: t.id, home_airport: a.code });
+      D.kind = null;
+      show(r);
+      tell(`the traveller ${train ? `takes the train or bus from ${city(a)}` : `flies from ${city(a)} (${a.code})`} on the trip "${t.name}" (${t.id}): the way there and back is on its route now.`);
+    } catch (e) { D.err = e.message || String(e); }
+    busy(false);
+  };
+  const ask = () => { D.kind = null; D.onAsk(town); };
+  const list = (D.list || []).slice(0, 5), named = list.some((a) => city(a).toLowerCase() === town.toLowerCase() || a.code === town.toUpperCase());
+  const row = (id, ic, title, sub, run) => h('li', {}, h('button', { class: 'row', id, disabled: D.busy, onclick: run }, icon(ic), h('span', { class: 'main' }, h('span', { class: 'place', text: title }), h('span', { class: 'sub', text: sub }))));
+  return box(train ? 'Where do you start from?' : 'Where do you fly from?', [
+    field(train ? 'Your town' : 'Town or airport', h('input', { id: 'home-q', type: 'search', maxlength: 60, value: D.q, placeholder: train ? 'e.g. Munich' : 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', 'aria-describedby': 'home-note', oninput: find,
+      onkeydown: (e) => { if (e.key === 'Enter' && named && !D.busy) { e.preventDefault(); use(list.find((a) => city(a).toLowerCase() === town.toLowerCase() || a.code === town.toUpperCase())); } } }), 'home-q'),
+    D.list ? h('ul', { class: 'bl-found home-found', 'aria-label': train ? 'Towns' : 'Airports' },
+      list.map((a) => row(`home-${a.code}`, train ? TrainFront : Plane, train ? city(a) : `${city(a)} (${a.code})`, train ? a.country : `${a.name}, ${a.country}`, () => use(a))),
+      named ? null : row('home-ask', MessageSquare, `Start from “${town}”`, train ? 'Your assistant finds it and adds it' : 'Your assistant finds the nearest airport', ask)) : null,
+    h('p', { class: 'small', id: 'home-note', text: train ? 'The train or bus there and back then joins your list.' : 'The flights there and back then join your list.' }),
+  ], [h('button', { class: 'ghost', onclick: close }, 'Cancel')]);
 }
 
 // ---------------------------------------------------------------- a question before something that can't be undone
@@ -150,7 +196,7 @@ function faresDialog() {
   };
   const scanSame = async () => {
     D.scanning = true; render();
-    try { await call('scan_flight_deals', { country: t.countryId, origins: [k.from], destinations: [k.to], depart: k.depart, return: k.return, ...(D.flights.recent ? { source: 'recent' } : {}) }); }
+    try { await call('scan_flight_deals', { country: t.countryId, origins: [k.from, ...(t.alsoFrom || []).map((a) => a.code)], destinations: [k.to], depart: k.depart, return: k.return, ...(D.flights.recent ? { source: 'recent' } : {}) }); }
     catch (e) { D.err = e.message || String(e); }
     D.scanning = false;
     await loadFares(true);
@@ -158,7 +204,7 @@ function faresDialog() {
   const askClaude = () => {
     const since = new Date().toISOString();
     const own = D.flights.own !== false;           // Got a Plan's own fare search, or the traveller's flight sites when it is off
-    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
+    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from}${t.alsoFrom?.length ? ` (or ${t.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too)` : ''} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
       ? 'Search only with Got a Plan\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
       : `Search with ${searchWith('Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected')} and save the best fares with Got a Plan's save_flight_deals for country "${t.countryId}", each with its source and booking link. ${inClaude() ? 'If I have none of them connected' : 'If you have no flight search'}, say so.`} Then I can pick one in the planner's Change flights.`,
       { own, poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
@@ -174,7 +220,7 @@ function faresDialog() {
   };
   return box('Change flights', [
     h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${t.adults + (t.children?.length || 0)}` }),
-    h('p', { class: 'small', text: 'The trip moves to the fare you pick: nights go to or come from the longest stays, and a new arrival or departure airport joins the route.' }),
+    h('p', { class: 'small', text: 'The trip moves to the fare you pick: nights change where nothing is booked, and a new arrival or departure airport joins the route.' }),
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
         : h('p', { class: 'meta', text: `No other fares saved for ${t.country} yet.` }),
@@ -323,6 +369,7 @@ function box(title, body, actions) {
 }
 export function tripDialog() {
   if (D.kind === 'edit') return editDialog();
+  if (D.kind === 'home') return homeDialog();
   if (D.kind === 'confirm') return confirmDialog();
   if (D.kind === 'fares') return faresDialog();
   if (D.kind === 'calendar') return calendarDialog();
