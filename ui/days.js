@@ -2,7 +2,7 @@
 // the leaving day a morning. Each kind goes where it suits (dinner in the evening, a beach in the afternoon), spread
 // over the days; a pick the traveller put on a day stays there. Pure, so the same picks always land the same way.
 import { km } from './musts.js';
-import { flightTimes, hhmmOf } from './flightline.js';
+import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
 const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // dinner and a drink after
@@ -49,7 +49,7 @@ const START_BY = { morning: 600, afternoon: 930, evening: 1290 }, END_AT = { mor
 const FLIGHT_IN = 90, FLIGHT_OUT = 180, GROUND_IN = 30, GROUND_OUT = 60;
 // The times in a flight or ride summary: "TAP Air Portugal TP 555, 17:30 MUC → 20:15 LIS" leaves at 17:30 and lands at 20:15
 export function timesOf(summary) {
-  const t = String(summary || '');
+  const t = clock24(summary);
   const pair = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);
   if (pair) return { dep: `${pair[1]}:${pair[2]}`, arr: `${pair[3]}:${pair[4]}` };
   const one = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:h\b|hrs?\b|min|EUR|USD|GBP|€|\$|£))/.exec(t);
@@ -57,6 +57,18 @@ export function timesOf(summary) {
 }
 // The same for a leg of the trip: a flight with a change leaves with its first flight and lands with its last
 const legTimes = (l) => { const f = l?.mode === 'flight' ? flightTimes(l.chosen?.summary, l) : null; return f ? { dep: hhmmOf(f.dep), arr: hhmmOf(f.arr) } : timesOf(l?.chosen?.summary); };
+// The flight that leaves no room for a tour or ticket at stop x: the one in when it starts before the traveller can be in
+// town ({ lands, date }), the one out when it starts once it is time to set off ({ leaves, date }); null when it fits.
+// Without a time it only counts when nothing that day would do. A flight out can land after the stay's first day (l.lands)
+export function flightClash(a, x, legs = []) {
+  if (!a.date) return null;
+  const flight = (after) => legs.find((l) => l.after === after && l.mode === 'flight'), into = flight(x.index - 1), away = flight(x.index);
+  const on = (date, t) => Date.parse(`${date}T00:00:00Z`) / 60000 + t, starts = mins(a.time);
+  const lands = legTimes(into)?.arr, leaves = legTimes(away)?.dep, first = into?.lands || x.arrive;
+  if (lands && on(a.date, starts ?? 1439) < on(first, mins(lands) + FLIGHT_IN)) return { lands, date: first };
+  if (leaves && on(a.date, starts ?? 0) >= on(x.depart, mins(leaves) - FLIGHT_OUT)) return { leaves, date: x.depart };
+  return null;
+}
 // Where the plans are spread across a city, sights close together share a day, so the traveller isn't crossing town
 // and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it into a part of the day its kind suits,
 // even over a quieter day, and the farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink
@@ -206,13 +218,12 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const nextStop = V.stops[x.index + 1]?.place || null;
   // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
   const outings = (V.outings || []).filter((a) => a.place === x.place && !a.moved && (!a.date || (x.arrive <= a.date && a.date <= x.depart)));
-  const fixed = outings.filter((a) => a.date);
   // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no
   // afternoon, and a flight home at 18:55 leaves the leaving day its morning and the early afternoon
-  const legs = V.legs || [];
+  const legs = V.legs || [], und = !!V.trip?.undated;
+  const fixed = outings.filter((a) => a.date).map((a) => ({ ...a, clash: und ? null : flightClash(a, x, legs) }));
   const inLeg = legs.find((l) => l.after === x.index - 1), outLeg = legs.find((l) => l.after === x.index);
   const lands = legTimes(inLeg)?.arr || null, leaves = legTimes(outLeg)?.dep || null;
-  const und = !!V.trip?.undated;
   const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
   const shutOut = [];

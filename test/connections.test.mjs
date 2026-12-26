@@ -55,7 +55,7 @@ test('a direct flight reads as before, and a landing the line does not give is n
   assert.equal(times('21:10 FRA → 06:00 DOH, then QR 970 to SGN'), '21:10 null');
   assert.equal(times('21:10 → 06:00, 08:30 → 19:15'), '21:10 null');
   assert.equal(times('Qatar Airways, FRA → SGN'), null);
-  assert.equal(times('7:15 PM → 11:40 PM'), null);
+  assert.equal(times('7:15 PM → 11:40 PM'), '19:15 23:40');
 });
 
 test('the day it lands is counted over every flight on the way', () => {

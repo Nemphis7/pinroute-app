@@ -121,8 +121,12 @@ test('a flight with a change: its ticket and the first day show where and when t
   const v = await call('create_trip', { name: 'Saigon', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: [{ place: 'Ho Chi Minh City', nights: 3, airport: 'SGN', lat: 10.7769, lon: 106.7009 }] });
   await call('choose_flight', { trip_id: v.trip.id, leg_key: v.legs.find((l) => l.kind === 'out').key, summary: 'Qatar Airways QR 70, 21:10 FRA → 06:00 DOH, QR 970, 08:30 DOH → 19:15 SGN (+1)', price: 1480, currency: 'EUR' });
   await call('save_local_picks', { place: 'Ho Chi Minh City', picks: [{ name: 'War Remnants Museum', kind: 'activity', why: 'Worth it.', source_url: 'https://example.com/a', status: 'keep' }] });
+  // two tickets saved: one for a time still in the air, one that fits
+  for (const [name, n, time] of [['Street food tour', 0, '17:30'], ['Mekong boat', 2, '09:00']]) await call('save_activity', { trip_id: v.trip.id, place: 'Ho Chi Minh City', name, date: addDays(START, 40 + n), time });
   const [p, f] = await days(v.trip.id, false, { place: 'Ho Chi Minh City' });
   assert.match(await f.locator('.plan .days').innerText(), /Arrive · lands 19:15/);
+  assert.match(await f.locator('.plan .k-ticket', { hasText: 'Street food tour' }).innerText(), /Your flight lands at 19:15 on \w{3} \d+ \w{3}/);
+  assert.equal(await f.locator('.plan .k-ticket', { hasText: 'Mekong boat' }).locator('.shut').count(), 0);
   await f.locator('.row.leg').first().click();
   const stub = f.locator('.detail .ticket');
   await stub.waitFor();

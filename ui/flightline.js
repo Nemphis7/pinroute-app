@@ -1,13 +1,26 @@
 // The times in a flight's line, as it is saved: "QR 70, 21:10 FRA → 06:00 DOH, QR 970, 08:30 DOH → 19:15 SGN (+1)". A
 // flight with a change is often written flight by flight, so the first arrival in the line can be the stopover's: read for
 // a leg of the trip (from FRA to SGN) it leaves at 21:10 and lands at 19:15. Pure, so the server and the planner share it.
-const HM = '([01]?\\d|2[0-3]):([0-5]\\d)(?!\\s*[AaPp]\\.?[Mm]\\b)', PLUS = '(?:\\s*\\(?\\+\\s*(\\d)(?![\\d:])\\)?)?', CODE = '(?:\\s*([A-Z]{3})\\b)?';
+const HM = '([01]?\\d|2[0-3]):([0-5]\\d)', PLUS = '(?:\\s*\\(?\\+\\s*(\\d)(?![\\d:])\\)?)?', CODE = '(?:\\s*([A-Z]{3})\\b)?';
 const TO = '\\s*(?:→|->|–|—|-|to|,?\\s*arr(?:ives?)?\\.?)\\s*';
 // "21:10 FRA → 13:40 SGN (+1)", "FRA 21:10 → SGN 13:40" or "FRA–SGN 21:10–13:40", with the airports when it names them. The
 // arrival is only looked at, so in "21:10 FRA → 06:00 DOH → 19:15 SGN" it is read again as where the next flight starts
 const HOP = new RegExp(`(?:\\b(?:([A-Z]{3})\\s*(?:→|->|–|-)\\s*)?([A-Z]{3})\\s+)?\\b${HM}${PLUS}${CODE}${PLUS}${TO}(?=(?:([A-Z]{3})\\s+)?${HM}${PLUS}${CODE}${PLUS}(\\s*(?:h|hrs?|hours?)\\b)?)`, 'g');
 // Three letters beside a time that are a time zone or an airline: an airport only when the leg says so
 const NOT_AIRPORT = new Set('CET EET WET GMT UTC BST EST EDT CST CDT MST MDT PST PDT ICT JST KST SGT MSK GST WIB AST KLM SAS TAP LOT ANA JAL ITA'.split(' '));
+
+// "5:30 PM" as 17:30 and "12:10 am" as 00:10, so everything that reads a time reads one clock. "5:30 – 8:15 PM" gives both
+// times the PM, "11:30 – 1:15 PM" leaves in the morning. In "12:30 am Hafen" the am is German for "at the": left as it is
+const HALF = '\\s*([AaPp])\\.?\\s?[Mm]\\b\\.?', TWELVE = '(0?[1-9]|1[0-2])[:.]([0-5]\\d)';
+const BOTH = new RegExp(`\\b${TWELVE}(\\s*(?:→|->|–|—|-|to)\\s*)${TWELVE}${HALF}`, 'g'), ONE = new RegExp(`\\b([01]?\\d|2[0-3])[:.]([0-5]\\d)(?! am \\p{Lu}\\p{Ll})${HALF}`, 'gu');
+const hourOf = (h, half) => (h > 12 || +h === 0 ? +h : (h % 12) + (/p/i.test(half) ? 12 : 0));
+const clockOf = (h, m, half) => `${String(hourOf(h, half)).padStart(2, '0')}:${m}`;
+export const clock24 = (line) => String(line || '')
+  .replace(BOTH, (_, h1, m1, to, h2, m2, half) => {
+    const end = clockOf(h2, m2, half), start = clockOf(h1, m1, half);
+    return `${start <= end ? start : clockOf(h1, m1, /p/i.test(half) ? 'a' : 'p')}${to}${end}`;
+  })
+  .replace(ONE, (_, h, m, half) => clockOf(h, m, half));
 
 function hopsIn(line, leg) {
   // The airport of a time with letters before and after it: the leg's own, else the one after ("KLM 18:00 FRA")
@@ -30,7 +43,7 @@ function hopsIn(line, leg) {
 // { dep, arr, from, to, hops } in minutes of the day, local at each end; arr is null when the line doesn't say when it lands
 // at the leg's airport, and the whole is null for a line without a take-off and a landing. hops are the flights on the way
 export function flightTimes(summary, leg = {}) {
-  const line = String(summary || ''), all = hopsIn(line, leg);
+  const line = clock24(summary), all = hopsIn(line, leg);
   if (!all.length) return null;
   const first = Math.max(0, all.findIndex((h) => h.from && h.from === leg.from));
   let last = all.findIndex((h, i) => i >= first && h.to && h.to === leg.to);
@@ -44,6 +57,19 @@ export function flightTimes(summary, leg = {}) {
   }
   const hops = all.slice(first, last + 1);
   return { dep: hops[0].dep, from: hops[0].from, arr: hops.at(-1).arr, to: hops.at(-1).to, hops };
+}
+// The changes on the way worth a word when fares are compared: { place, wait, dep, arr, night } for one of under an hour, or
+// one that keeps the traveller at the airport for most of a night (four hours or more between 23:00 and 6:00). Only a line
+// written flight by flight tells; place is null when it names no airport there
+const SHORT = 60, NIGHT = 4 * 60;
+export function hardChanges(summary, leg) {
+  const hops = flightTimes(summary, leg)?.hops || [];
+  return hops.slice(1).flatMap(({ dep, from }, i) => {
+    const { arr, to } = hops[i], wait = (dep - arr + 1440) % 1440;
+    const dark = [-60, 23 * 60].reduce((n, t) => n + Math.max(0, Math.min(arr + wait, t + 7 * 60) - Math.max(arr, t)), 0);
+    if (!wait || (wait >= SHORT && dark < NIGHT)) return [];
+    return [{ place: to && from && to !== from ? `${to} and ${from}` : to || from, wait, arr, dep, night: wait >= SHORT }];
+  });
 }
 // A time in minutes of the day as a clock: 555 → "09:15"
 export const hhmmOf = (m) => (m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);

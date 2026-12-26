@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import * as store from './store.mjs';
 import { schedule, legs, legRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel } from './trips.mjs';
 import { hopMode, driveMinutes } from './hop.mjs';
-import { flightTimes } from '../ui/flightline.js';   // pure, no screen and no imports: when a saved flight leaves and lands
+import { flightTimes, clock24 } from '../ui/flightline.js';   // pure, no screen and no imports: when a saved flight leaves and lands
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -19,7 +19,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
-import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -233,9 +233,9 @@ const RIDE_KM = 400;
 const clock = (m) => { const d = (m % 1440 + 1440) % 1440; return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`; };
 const about = (m) => Math.round(m / 5) * 5;
 const lasts = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
-const DEP = /\b(?:dep(?:arts?|arture)?|leaves?)\.?:?\s*(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?!\s*[AaPp]\.?[Mm]\b)/i;
+const DEP = /\b(?:dep(?:arts?|arture)?|leaves?)\.?:?\s*(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)/i;
 function flightClock(line, l) {
-  const t = flightTimes(line, l), d = t ? null : DEP.exec(String(line || ''));
+  const t = flightTimes(line, l), d = t ? null : DEP.exec(clock24(line));
   return t || (d ? { dep: +d[1] * 60 + +d[2], from: null, arr: null } : null);
 }
 // The day a flight lands: a night flight out is already on the trip's first day, else as the calendar works it out
@@ -266,6 +266,18 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
     }
   }
   return list.length ? ` Night ride: ${list.join('; ')}. Say it once in the conversation; update_trip with the stops makes the change.` : '';
+}
+
+// Tours and tickets the flights leave no room for: at a stop before the traveller can be in town after landing, or once it
+// is time to set off for the airport (flightClash in ui/days.js, which the planner's day plan marks them with). A flight
+// chosen, changed or moved to other times shows up here with the next answer, as does a tour saved for such a time.
+export function tourNote(v, today = new Date().toISOString().slice(0, 10)) {
+  if (v.trip.undated) return '';
+  const list = v.stops.flatMap((x) => (v.outings || []).filter((a) => a.place === x.place && !a.moved && a.date >= today && x.arrive <= a.date && a.date <= x.depart)
+    .map((a) => ({ a, c: flightClash(a, x, v.legs) })).filter(({ c }) => c));
+  if (!list.length) return '';
+  const said = ({ a, c }) => `${a.name} in ${a.place} (${a.date}${a.time ? `, ${a.time}` : ''}${a.booked ? ', booked' : ''}): the flight ${c.lands ? `in lands at ${c.lands}` : `on leaves at ${c.leaves}`}${c.date !== a.date ? ` on ${c.date}` : ''}`;
+  return ` Tours that don't fit the flights, counting 1 h 30 min from landing into town and 3 h before take-off: ${list.map(said).join('; ')}. Name ${list.length === 1 ? 'it' : 'them'} once in the conversation and offer another day or time (save_activity with the new one)${list.some(({ a }) => a.booked) ? '; a booked one has to be changed with its provider first, Got a Plan does not do that' : ''}.`;
 }
 
 // Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options
@@ -524,7 +536,7 @@ const flightNos = (b) => b.flights.map((x) => x.number).filter((n) => !/^XX/.tes
 const laterDay = (departs, arrives) => { const n = diffDays(String(departs).slice(0, 10), String(arrives).slice(0, 10)); return n > 0 ? ` (+${n})` : ''; };
 // A fare's line saved without it gets "(+N)" when it gives the times and says nothing yet of landing on a later day;
 // not for an arrival day more than 3 days on, which no flight takes (the readers take one digit)
-export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (String(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
+export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (clock24(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
 
 function fareLine(f) {
   const b = f.bounds[0];
@@ -737,7 +749,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + clockNote(v) + tourNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old

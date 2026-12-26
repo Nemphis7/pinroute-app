@@ -347,7 +347,8 @@ function ticketItem(p) {
     h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
       h('span', { class: 'kind-ic' }, icon(Ticket)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [p.time || null, p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'kind', text: [p.time || null, p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') }),
+        p.clash ? h('span', { class: 'kind shut', text: `Your flight ${p.clash.lands ? `lands at ${p.clash.lands}` : `leaves at ${p.clash.leaves}`}${p.clash.date !== p.date ? ` on ${day(p.clash.date)}` : ''}` }) : null),
       p.booked ? h('span', { class: 'tick-dot', title: 'Booked' }, icon(Check)) : null));
 }
 function ticketsBlock(x, list) {

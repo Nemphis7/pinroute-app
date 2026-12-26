@@ -11,7 +11,7 @@ import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { flightTimes } from '../ui/flightline.js';   // pure: no screen and no imports
+import { flightTimes, clock24 } from '../ui/flightline.js';   // pure: no screen and no imports
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -55,7 +55,7 @@ const uid = (tripId, what) => `${createHash('sha1').update(`${tripId}|${what}`).
 // "21:10 FRA → 13:40 SGN", "dep 09:30 arr 11:05", "09:30–11:05": the first time is when it leaves, a second one when it arrives
 // "(+1)" after the arrival time or its airport says it lands the next day
 export function timesIn(s) {
-  const t = String(s || '');
+  const t = clock24(s);
   const pair = /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to|arr(?:ives?)?\.?)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3}\b)?(\s*\(?\+\s*(\d)\)?)?/.exec(t);
   if (pair) return { dep: [Number(pair[1]), Number(pair[2])], arr: [Number(pair[3]), Number(pair[4])], plus: pair[6] ? Number(pair[6]) : null };
   const one = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);

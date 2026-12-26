@@ -58,6 +58,10 @@ test('by day, with a short ride, by train, or without times, nothing is said', (
   assert.equal(clockNote(view(), TODAY), '');
   // A booking note with times counts like the flight's own line
   assert.match(clockNote(view({ homeNote: 'Booked, ref XK7P2Q, dep 05:40' }), TODAY), /leaves Lima \(LIM\) at 05:40/);
+  // and so do times with AM and PM
+  assert.match(clockNote(view({ out: '7:15 PM - 11:40 PM' }), TODAY), /lands at 23:40 on 2027-05-26/);
+  assert.match(clockNote(view({ homeNote: 'Booked, dep 5:40 AM' }), TODAY), /leaves Lima \(LIM\) at 05:40/);
+  assert.equal(clockNote(view({ homeNote: 'Booked, dep 5:40 PM' }), TODAY), '');
 });
 
 test('a hotel booked for that night, a day already past or a trip without dates are left alone', () => {
@@ -85,7 +89,6 @@ test('numbers in a booking note, a connection or another airport give no clock',
   assert.equal(clockNote(view({ homeNote: 'Paid 5.40 for seats' }), TODAY), '');
   assert.equal(clockNote(view({ homeNote: 'lands in Madrid 05:30' }), TODAY), '');
   assert.equal(clockNote(view({ out: 'Iberia from 5.30 EUR' }), TODAY), '');
-  assert.equal(clockNote(view({ out: '7:15 PM - 11:40 PM' }), TODAY), '');
   // A connection: its first arrival is the stopover, so the landing is not read; its first take-off still counts
   assert.equal(clockNote(view({ out: 'AV 11, 12:00 MAD → 23:40 BOG, 07:00 BOG → 10:00 LIM (+1)' }), TODAY), '');
   assert.match(clockNote(view({ home: 'AV 12, 06:10 LIM → 14:00 BOG, 16:00 BOG → 09:00 MAD (+1)' }), TODAY), /the flight home leaves Lima \(LIM\) at 06:10/);
