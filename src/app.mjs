@@ -20,6 +20,7 @@ import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
 import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { tripKind } from './kind.mjs';
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -757,7 +758,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const end = endDate(t);
       const rows = schedule(t);
       const here = rows.find((x) => x.arrive <= today && today < x.depart);
-      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
+      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
         ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today < end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null }) };
     });
     const order = { now: 0, ahead: 1, done: 2 };

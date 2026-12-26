@@ -80,11 +80,12 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   for (const l of legs) {
     const c = l.chosen || l.stale, paid = l.paid, moved = !l.chosen && !!l.stale;
     const inFare = !paid && c?.part === 'return';                 // the flight home of a return fare: priced on the way out
+    const byCar = !!l.selfDrive && !c && !paid;                    // they drive: nothing to book or to price
     const price = paid ? paid.price : c ? c.price : null;
     lines.push({
       kind: l.mode === 'flight' ? 'flight' : 'transfer', key: l.key, date: l.leaves || l.date,
       label: l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`,
-      price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare: inFare || (!!l.selfDrive && !c && !paid),
+      price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare, ...(byCar && { byCar }),
       state: l.booked || (moved && l.stale.booked) ? 'booked' : c || l.selfDrive ? 'chosen' : 'open', ...(moved && { moved: true }),
     });
   }
@@ -117,7 +118,7 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     hotels: count('hotel', (x) => x.state === 'open'),
   };
   // Picked but without a price: the total leaves them out, so it says how many
-  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare).length;
+  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar).length;
   // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
   const dominant = [...totals].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
   const currency = (targetCurrency || dominant).toUpperCase();

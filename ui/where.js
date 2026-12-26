@@ -48,8 +48,9 @@ function pickHotel(st, o) {
     : C.save('clear_stay', { trip_id: id, stay_key: st.key }, `the traveller took back ${o.name} in ${st.place}.`)));
 }
 
-// The hotels to show for a stay: the ones found, and the one chosen where it is not among them
-export const hotelsOf = (st) => { const c = st?.chosen, list = st?.options || []; return c && (c.photo || Number.isFinite(c.lat)) && !list.some((o) => o.name === c.name) ? [c, ...list] : list; };
+// The hotels to show for a stay: the ones found, and the one chosen where it is not among them. On its own it needs a
+// photo or a position to be worth a row; beside others it always shows, or the row would hide what they picked
+export const hotelsOf = (st) => { const c = st?.chosen, list = st?.options || []; return c && (list.length || c.photo || Number.isFinite(c.lat)) && !list.some((o) => o.name === c.name) ? [c, ...list] : list; };
 const at = (q) => (Number.isFinite(q?.lat) && Number.isFinite(q?.lon) ? [q.lon, q.lat] : null);
 // "6 of your 9 sights nearby" (about a 20 minute walk), once they said what they want to see and it is on the map
 export function nearText(st, q) {

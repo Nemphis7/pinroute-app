@@ -166,3 +166,20 @@ for (const width of [360, 420, 600]) {
     await page.close();
   });
 }
+
+test('on the start screen a trip has the picture of its own kind: a city for Paris, an island for Koh Lanta', { skip }, async () => {
+  const make = async (place, more) => (await client.callTool({ name: 'create_trip', arguments: { name: 'Same name', start: addDays(START, 90), adults: 2, stops: [{ place, nights: 4, ...more }] } })).structuredContent.trip.id;
+  const ids = [await make('Paris'), await make('Koh Lanta', { island: true })];
+  try {
+    const rows = (await client.callTool({ name: 'open_planner', arguments: {} })).structuredContent.trips;
+    assert.deepEqual(ids.map((id) => rows.find((t) => t.id === id).kind), ['city', 'island']);
+    const { page, f } = await openHost({}, [1100, 800]);
+    await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+    const art = f.locator('.trip-li', { hasText: 'Same name' }).locator('.tile-art svg');
+    await art.first().waitFor();
+    // The name seeds the picture, so two trips of one name differ only by their kind
+    const [a, b] = await art.evaluateAll((l) => l.map((x) => x.innerHTML.replace(/sc\d+/g, '')));
+    assert.notEqual(a, b);
+    await page.close();
+  } finally { for (const id of ids) await client.callTool({ name: 'delete_trip', arguments: { trip_id: id } }); }
+});

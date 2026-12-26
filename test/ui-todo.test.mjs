@@ -54,6 +54,21 @@ test('a trip by own car: what to see, then where to stay, then all set', { skip 
   assert.match(await next(), /^All set/);
 });
 
+test('Budget & bookings: a drive by own car shows a car and "by car", as on the route', { skip }, async () => {
+  const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
+  const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
+  const [p, f] = await open(id);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#budget-open').click();
+  const lines = f.locator('.detail .block', { hasText: 'Getting around' }).locator('.bline');
+  await lines.first().waitFor();
+  assert.deepEqual(await lines.locator('.bline-t').allTextContents(), ['Köln → Paris', 'Paris → Köln']);
+  assert.deepEqual(await lines.locator('.bprice').allTextContents(), ['by car', 'by car']);
+  const car = await f.locator('#list [data-leg] .leg-ic svg').first().innerHTML();
+  assert.deepEqual(await lines.locator('.leg-ic svg').evaluateAll((l) => l.map((x) => x.innerHTML)), [car, car], 'the same picture as on the route');
+  await p.close();
+});
+
 test('the bookings screen lists what is left to book, flights first, and a tap opens it', { skip }, async () => {
   const id = (await call('create_trip', { name: 'Portugal', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: [{ place: 'Porto', nights: 3, airport: 'OPO', lat: 41.15, lon: -8.61 }, { place: 'Lisbon', nights: 4, airport: 'LIS', lat: 38.72, lon: -9.14 }] })).trip.id;
   for (const phone of [false, true]) {
