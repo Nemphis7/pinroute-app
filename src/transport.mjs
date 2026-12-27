@@ -13,6 +13,7 @@ import { schedule, legs, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import { active } from './partners.mjs';
+import { headsOf } from '../ui/heads.js';   // pure: no screen
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -118,6 +119,13 @@ export function groundLeg(trip, key) {
 
 // "Greece to Turkey" for a leg across a border, else the country; null when no stop has one
 export const legHeader = (l) => (l.country ? (l.toCountry && l.toCountry !== l.country ? `${l.country} to ${l.toCountry}` : l.country) : null);
+
+// The travellers changed: a ride chosen at a price per person (`each`) counts for everyone who travels now. One booked keeps
+// what was booked. Returns the trip's choices.
+export function ridesForAll(trip) {
+  const n = headsOf(trip);
+  return Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, c.each != null && !trip.marks?.[k]?.booked ? { ...c, price: c.each * n, heads: n } : c]));
+}
 
 // The saved options of a leg, on its current date only: options for an earlier date of the same hop are not shown
 export const ridesFor = (trip, key) => trip.rides?.[key]?.options || null;
@@ -267,15 +275,15 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const list = ridesFor(t, leg_key) || [];
     const o = list[option];
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
-    const total = o.price == null ? null : o.per_person === false || o.mode === 'drive' ? o.price : o.price * ((t.adults || 1) + (t.children?.length || 0));
+    const single = o.price != null && o.per_person !== false && o.mode !== 'drive', total = o.price == null ? null : single ? o.price * headsOf(t) : o.price;
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    others[leg_key] = { summary: line, price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
     // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
     // chosen yet, the choice says which one they booked
     const mark = t.marks?.[leg_key], was = t.choices?.[leg_key], swapped = !!mark?.booked && !!was && was.summary !== line;
     const marks = (NO_BOOKING.has(o.mode) || swapped) && mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
-    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.${swapped ? ` The leg was marked booked for the ride before (${was.summary}${mark.note ? `; ${mark.note}` : ''}); that mark, its note and the price paid are taken off, so the new ride is not booked. Tell the traveller: Got a Plan cancels nothing, so a ticket they no longer want is changed or cancelled with the company.` : ''}`);
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${headsOf(t)})` : ''}.${swapped ? ` The leg was marked booked for the ride before (${was.summary}${mark.note ? `; ${mark.note}` : ''}); that mark, its note and the price paid are taken off, so the new ride is not booked. Tell the traveller: Got a Plan cancels nothing, so a ticket they no longer want is changed or cancelled with the company.` : ''}`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the

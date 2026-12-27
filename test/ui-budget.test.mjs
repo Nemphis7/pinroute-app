@@ -84,7 +84,7 @@ test('a booked ferry keeps its confirmation and what was paid, in its own curren
   await d.getByRole('button', { name: 'Save details' }).click();
   await d.getByText(/Confirmation 12GO-77/).waitFor();
   const l = (await server()).legs.find((x) => x.key === hop.key);
-  assert.deepEqual([l.booked, l.note, l.paid], [true, 'Confirmation 12GO-77', { price: 1800, currency: 'THB' }]);
+  assert.deepEqual([l.booked, l.note, l.paid], [true, 'Confirmation 12GO-77', { price: 1800, currency: 'THB', heads: 2 }]);
 });
 
 test('activities: a kept tour added, booked with its confirmation, in the total', { skip }, async () => {
@@ -103,8 +103,10 @@ test('activities: a kept tour added, booked with its confirmation, in the total'
   assert.match(await card.textContent(), /Khao Lak.*€190.*Booked.*Confirmation GYG-88A/);
   const a = (await server()).outings[0];
   assert.deepEqual([a.place, a.date, a.price, a.booked, a.confirmation], ['Khao Lak', day, 190, true, 'GYG-88A']);
-  // Two currencies: one headline with both, then what each pays for
-  assert.match(await d.locator('.bmix').textContent(), /€538 \+ (฿1,800|THB)/);
+  // Two currencies: one headline for all of it in the budget's, then what each pays for
+  assert.equal(await d.locator('.bmix').textContent(), 'About €587');
+  assert.equal(await d.locator('.btotals.mixed .meta').textContent(), '€293 per person');
+  assert.match(await d.locator('.btotals.mixed').textContent(), /(฿1,800|THB\s1,800) for getting around · (฿1,800|THB\s1,800) booked/);
   assert.match(await d.locator('.btotals.mixed .small').first().textContent(), /€538 for .*€418 booked/);
   await shot('budget-activities');
   await card.getByRole('button', { name: 'Remove' }).click();

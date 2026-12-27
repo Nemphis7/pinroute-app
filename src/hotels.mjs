@@ -13,6 +13,7 @@ import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight } from '../ui/todo.js';   // pure: no screen and no imports
+import { headsOf, headsFor } from '../ui/heads.js';   // pure too
 import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
@@ -401,7 +402,10 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const own = { photo, ...(lat != null && lon != null && { lat, lon }) };
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
-    kept[stay_key] = { name, price: price ?? null, currency: currency ? currency.toUpperCase() : null, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
+    // How many its price is for: the travellers of now, or, for one kept for new dates or picked from its card, those it was found for
+    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, now = { ...total, booked: !!booked };
+    const heads = before?.name === name ? headsFor(t, now, before) : headsFor(t, now, st?.name === name ? st : card, true);
+    kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
     // The very total saved for a stay of another length, carried over after the nights changed
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
@@ -441,7 +445,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (!s) return fail(`Trip ${trip_id} has no stay ${stay_key}. Its stays are: ${list.map((x) => x.key).join(', ') || 'none'}.`);
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
     const at = new Date().toISOString();
-    const clean = options.map(({ currency, ...o }) => ({ ...o, ...(currency && { currency: currency.toUpperCase() }), ...((o.lat == null || o.lon == null) && { lat: undefined, lon: undefined }), saved: at }));
+    const clean = options.map(({ currency, ...o }) => ({ ...o, ...(currency && { currency: currency.toUpperCase() }), ...((o.lat == null || o.lon == null) && { lat: undefined, lon: undefined }), heads: headsOf(t), saved: at }));
     // Options of stops whose dates moved are dropped
     const kept = Object.fromEntries(Object.entries(t.stayOptions || {}).filter(([k]) => list.some((x) => x.key === k)));
     kept[stay_key] = clean;

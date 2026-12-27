@@ -23,6 +23,7 @@ import { richness } from '../ui/musts.js';   // pure: no screen and no imports o
 import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
+import { headsOf, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -130,7 +131,7 @@ export function savedFare(out, home, deals = [], today = new Date().toISOString(
 
 // A flight price picked some days ago and not booked yet: fares change, so before the traveller books, the assistant
 // offers to check it again. The planner shows the same age on the flight's ticket from the second day, with its own
-// "Check the price again" (fareAgeNote in ui/planner.js); the assistant hears of it from the third, when the trip is
+// "Check the price again" (fareNote in ui/planner.js); the assistant hears of it from the third, when the trip is
 // opened. A return fare counts once, on its flight out, and only while the trip keeps the fare's dates (else its
 // flights are among the changes to sort). Read only: nothing is searched.
 export const OLD_FARE_DAYS = 3;
@@ -142,11 +143,12 @@ export function oldFareNote(v, now = Date.now()) {
     if (l.mode !== 'flight' || !c || l.booked || c.own || c.part === 'return' || c.price == null || l.date < today) continue;
     const at = Date.parse(c.found || c.at || ''), n = Number.isFinite(at) ? Math.floor((now - at) / 864e5) : -1;
     if (n < OLD_FARE_DAYS) continue;
+    const who = otherHeads(c, headsOf(v.trip)) ? `for ${plural(c.heads, 'traveller')}` : 'for everyone';
     if (c.part !== 'out') {
-      list.push({ what: `the flight ${l.fromName} → ${l.toName} on ${l.date} (${c.summary}, ${cash(c.price, c.currency)} for everyone${c.source ? ` on ${c.source}` : ''}), saved ${n} days ago`,
+      list.push({ what: `the flight ${l.fromName} → ${l.toName} on ${l.date} (${c.summary}, ${cash(c.price, c.currency)} ${who}${c.source ? ` on ${c.source}` : ''}), saved ${n} days ago`,
         name: `the flight ${l.fromName} → ${l.toName}`, how: `search that flight again and save today's price with choose_flight (leg_key "${l.key}")` });
     } else if (t && (t.arrive || t.depart) === v.trip.start && t.return === v.trip.end) {
-      list.push({ what: `the return flights ${t.from} → ${t.to} on ${t.depart} and home from ${t.back_from || t.to} on ${t.return} (${cash(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}), found ${n} days ago`,
+      list.push({ what: `the return flights ${t.from} → ${t.to} on ${t.depart} and home from ${t.back_from || t.to} on ${t.return} (${cash(t.price, t.currency)} ${who}${t.source ? ` on ${t.source}` : ''}), found ${n} days ago`,
         name: 'the return flights', how: 'search the same dates again, save today\'s fare with save_flight_deals and put the trip on it with set_trip_fare' });
     }
   }
@@ -518,24 +520,25 @@ export function movedNote(v) {
 
 // The travellers changed (update_trip with adults or children, from the chat or the planner's details): every price
 // saved on a trip is the total for everyone, and a hotel room was chosen for that many, so what was picked or booked
-// before the change is named for the assistant to check again. Nothing records the number a pick was made for (it may
-// come from before an earlier change), so the note says "may be for another number", never which. Only a change in
-// how many travel counts (a child's age corrected does not); a pick waiting for a new one after its dates moved is
-// movedNote's; nothing is searched. v: the trip view after the change; was: { adults, children } before it
+// before the change is named for the assistant to check again, with the number it was saved for (ui/heads.js); one saved
+// before that number was kept "may be for another number", and one that fits the travellers of now isn't named. Only a
+// change in how many travel counts (a child's age corrected does not); a pick waiting for a new one after its dates
+// moved is movedNote's; nothing is searched. v: the trip view after the change; was: { adults, children } before it
 export function partyNote(v, was) {
   const now = { adults: v.trip.adults, children: v.trip.children || [] }, old = { adults: was.adults, children: was.children || [] };
   if (now.adults === old.adults && now.children.length === old.children.length) return '';
-  const picked = [], booked = [];
+  const picked = [], booked = [], heads = headsOf(now);
+  const put = (x, isBooked, text, who) => { if (x?.heads !== heads) (isBooked ? booked : picked).push({ text: `${text}${x?.heads ? ` (for ${x.heads})` : ''}`, with: who }); };
   for (const l of v.legs || []) {
     const c = l.chosen;
     // A drive or walk has no price per traveller, so only one marked booked counts
     if (!l.booked && (!c || transport.NO_BOOKING.has(c.ride))) continue;
     const flight = !l.mode || l.mode === 'flight';
     const word = flight ? 'flight' : c?.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
-    (l.booked ? booked : picked).push({ text: `the ${word} ${l.fromName} → ${l.toName}`, with: flight ? 'airline' : 'transport company' });
+    put(l.booked && l.paid ? l.paid : c, l.booked, `the ${word} ${l.fromName} → ${l.toName}`, flight ? 'airline' : 'transport company');
   }
-  for (const s of v.stays || []) if (s.chosen) (s.chosen.booked ? booked : picked).push({ text: `${s.chosen.name} in ${s.place}`, with: 'hotel' });
-  for (const a of v.outings || []) if (!a.moved) (a.booked ? booked : picked).push({ text: `${a.name} in ${a.place}`, with: 'activity provider' });
+  for (const s of v.stays || []) if (s.chosen) put(s.chosen, s.chosen.booked, `${s.chosen.name} in ${s.place}`, 'hotel');
+  for (const a of v.outings || []) if (!a.moved) put(a, a.booked, `${a.name} in ${a.place}`, 'activity provider');
   if (!picked.length && !booked.length) return '';
   const after = whoText(now.adults, now.children), list = (xs) => xs.map((x) => x.text).join('; ');
   const withWho = [...new Set(booked.map((x) => x.with))].join(', ').replace(/, ([^,]*)$/, ' or $1');
@@ -1030,11 +1033,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
+    const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
+    if (joined) next.choices = transport.ridesForAll(next);
     dated?.commit();
     const saved = store.putTrip(owner, next);
     // Someone joins or drops out: what was picked or booked before is named. The planner's details dialog passes
     // `party` on to the assistant, since a reply to the planner's own call is not read by the model.
-    const joined = saved.adults !== t.adults || (saved.children?.length || 0) !== (t.children?.length || 0);
     const v = joined || gone.dropped.length ? tripView(saved) : null;
     const party = joined ? partyNote(v, t) : '';
     const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party);
@@ -1253,7 +1257,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const cur = currency.toUpperCase();
     // A choice for the same hop on an earlier date gives way to this one
     const choices = withoutLeg(t.choices, all, leg_key);
-    choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, link: link || null, source: source || null, at: new Date().toISOString() };
+    choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, heads: headsOf(t), link: link || null, source: source || null, at: new Date().toISOString() };
     // A flight out that lands a day later: the first stop's first night is spent in the air, and the planner says so there
     const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key]) : 0, first = schedule(t)[0];
     const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed. (This reads the flight as leaving on ${leg.date}, the trip's first day; if it leaves the day before and lands on ${leg.date}, tell the traveller no night is lost.)` : '';
@@ -1291,7 +1295,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
     const was = t.marks?.[leg_key];
-    const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
+    const paid = price != null ? { price, currency: currency.toUpperCase(), heads: headsOf(t) } : booked ? was?.paid || null : null;
     // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
     // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry
@@ -2295,7 +2299,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const ls = legs(next);
     const out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home');
     // `found`: when the fare itself was found, which can be days before it became the trip's flights (the planner says how old the price is)
-    const fare = { currency: x.currency, link: x.link || null, source: x.source, at: new Date().toISOString(), ...(x.at && { found: x.at }) };
+    const fare = { currency: x.currency, heads: x.adults ? dealHeads(x) : headsOf(next), link: x.link || null, source: x.source, at: new Date().toISOString(), ...(x.at && { found: x.at }) };
     if (out) next.choices[out.key] = { ...fare, summary: x.out || `${x.airline}, ${x.from} → ${x.to}`, price: x.price, part: 'out' };
     if (home) next.choices[home.key] = { ...fare, summary: x.back || `${x.airline}, ${x.back_from || x.to} → ${x.from}`, price: 0, part: 'return' };
     // What was picked or booked on the route and is no longer on it; the flights there and back are replaced on purpose
@@ -2454,7 +2458,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       : f.departs ? `${pad(f.departs)} ${f.from.toUpperCase()} → ${f.to.toUpperCase()}` : `${f.from.toUpperCase()} → ${f.to.toUpperCase()}`;
     return withAirlineName(who ? `${who}, ${times}` : times);
   }
-  const ownChoice = (f, extra) => ({ summary: ownLine(f), price: extra.price ?? null, currency: (extra.currency || 'EUR').toUpperCase(), link: null, source: 'Your booking', own: true, at: new Date().toISOString(), ...(extra.part ? { part: extra.part } : {}) });
+  const ownChoice = (f, extra) => ({ summary: ownLine(f), price: extra.price ?? null, currency: (extra.currency || 'EUR').toUpperCase(), heads: extra.heads, link: null, source: 'Your booking', own: true, at: new Date().toISOString(), ...(extra.part ? { part: extra.part } : {}) });
   function checkOwn(f) {
     if (!f) return null;
     if (!airport(f.from) || !airport(f.to)) return `Unknown airport code in ${f.from} → ${f.to}.`;
@@ -2507,7 +2511,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // A side not given keeps the flight it had, when the leg is still the same
     for (const [leg, f, part] of [[outLeg, out, 'out'], [homeLeg, back, 'return']]) {
       if (!leg) continue;
-      if (f) { choices[leg.key] = ownChoice(f, { price: part === 'out' || alone ? price : price == null ? null : 0, currency, ...(!alone && { part }) }); marks[leg.key] = { booked: true, note, at: now }; }
+      if (f) { choices[leg.key] = ownChoice(f, { price: part === 'out' || alone ? price : price == null ? null : 0, currency, heads: headsOf(trip), ...(!alone && { part }) }); marks[leg.key] = { booked: true, note, at: now }; }
       else if (keep[leg.key]) {
         const { part: _p, ...c } = keep[leg.key], fare = alone && part === 'return' && keep[leg.key].part ? was('out')?.c : null;
         choices[leg.key] = !alone ? keep[leg.key] : fare?.part === 'out' && fare.price != null ? { ...c, price: fare.price, currency: fare.currency } : keep[leg.key];

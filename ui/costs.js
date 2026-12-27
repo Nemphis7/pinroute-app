@@ -4,6 +4,7 @@
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
 import { h, icon, day, money, plural } from './dom.js';
+import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { plannedDay } from './todo.js';
@@ -42,13 +43,18 @@ function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.
 }
 const cur = (v) => (/^[A-Za-z]{3}$/.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : null);
 
-// "€2,340" or "€2,340 + ฿1,800"
-export const totalsText = (b, f = (t) => t.total) => (b?.totals || []).map((t) => money(f(t), t.currency)).join(' + ');
+// "€2,340"; prices in several currencies are one approximate sum, "About A$12,400", with any that has no rate beside it,
+// "About A$9,100 + CUP 2,950". each: the same for one person
+function totalText(b, each = false) {
+  const s = b.sum;
+  if (!s) return b.totals.map((t) => money(each ? t.perPerson : t.total, t.currency)).join(' + ');
+  return [`${s.approx && !each ? 'About ' : ''}${money(each ? s.perPerson : s.total, s.currency)}`, ...(s.uncounted || []).map((u) => money(each ? u.total / b.adults : u.total, u.currency))].join(' + ');
+}
+const eachText = (b) => (b.adults > 1 ? ` · ${totalText(b, true)} each` : '');
 // For the card's status line: "€2,340 so far · €1,170 each"
 export function costLine(V) {
   const b = V.budget;
-  if (!b?.totals?.length) return '';
-  return `${totalsText(b)} so far${b.adults > 1 ? ` · ${totalsText(b, (t) => t.perPerson)} each` : ''}`;
+  return b?.totals?.length ? `${totalText(b)} so far${eachText(b)}` : '';
 }
 
 // A place to stay the traveller already has (friends, their own flat, a hotel booked elsewhere): its name is all it needs
@@ -67,7 +73,7 @@ ownPlace.field = (stayKey) => idOf(`own|${stayKey}`, 'name');
 // The row above the route that opens the budget
 export function budgetRow(V, on, onOpen) {
   const b = V.budget;
-  const sub = b?.totals?.length ? `${totalsText(b)}${b.adults > 1 ? ` · ${totalsText(b, (t) => t.perPerson)} each` : ''}` : 'Nothing priced yet';
+  const sub = b?.totals?.length ? `${totalText(b)}${eachText(b)}` : 'Nothing priced yet';
   return h('button', { class: `build-entry budget-entry${on ? ' sel' : ''}`, id: 'budget-open', 'aria-current': on ? 'true' : null, onclick: onOpen },
     icon(Wallet), h('span', { class: 'main' }, h('b', { text: 'Budget & bookings' }), h('span', { class: 'small', text: sub })), icon(ChevronRight));
 }
@@ -99,14 +105,14 @@ export function bookingInfo(key, item, onSave, own = false) {
   if (own) return h('p', { class: 'small booking-info' }, edit('Add a price or confirmation number'));
   return h('p', { class: 'small booking-info' }, icon(Receipt), h('span', { text: bits.length ? bits.join(' · ') : 'No confirmation number saved.' }), edit(bits.length ? 'Edit' : 'Add it'));
 }
-// A trip priced in two currencies: one headline with both sums, and under it what each currency pays for, so
-// "€2,610 + US$9,560" reads as flights in euros and the rest in dollars rather than two rival totals
+// A trip priced in more than one currency: one headline for all of it, and under it what each currency pays for
 const PART = { flights: 'flights', transfers: 'getting around', hotels: 'hotels', activities: 'activities' };
 function mixedTotals(b) {
   return h('div', { class: 'btotals mixed' },
-    h('b', { class: 'bmix', text: b.totals.map((t) => money(t.total, t.currency)).join(' + ') }),
+    h('b', { class: 'bmix', text: totalText(b) }),
+    b.adults > 1 ? h('span', { class: 'meta', text: `${totalText(b, true)} per person` }) : null,
     b.totals.map((t) => h('span', { class: 'small', text: [`${money(t.total, t.currency)} for ${Object.keys(PART).filter((k) => t[k]).map((k) => PART[k]).join(', ') || 'the trip'}`,
-      b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : null].filter(Boolean).join(' · ') })));
+      t.booked ? `${money(t.booked, t.currency)} booked` : null].filter(Boolean).join(' · ') })));
 }
 
 // ---------------------------------------------------------------- the budget screen
@@ -115,7 +121,7 @@ export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
   const spent = goal ? goal.amount - goal.left : 0;   // other currencies counted at approximate rates (goal.approx)
-  const about = goal?.approx ? 'About ' : '';
+  const about = goal?.approx ? 'About ' : '', noRate = (b.sum?.uncounted || goal?.uncounted || []).map((c) => money(c.total, c.currency)).join(' and ');
   const share = goal ? Math.min(1, spent / Math.max(1, goal.amount)) : 0;
   const openN = ctx.over ? 0 : (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
   const head = h('div', { class: 'dhead budget-head' },
@@ -125,11 +131,12 @@ export function budgetDetail(V, ctx) {
         h('b', { text: money(t.total, t.currency) }),
         h('span', { class: 'small', text: [b.adults > 1 ? `${money(t.perPerson, t.currency)} per person` : null, t.booked ? `${money(t.booked, t.currency)} booked` : (b.lines.some((x) => x.state === 'booked') ? `${plural(b.lines.filter((x) => x.state === 'booked').length, 'pick')} booked, no price` : 'nothing booked yet'), t.toPay > 0 && t.booked ? `${money(t.toPay, t.currency)} still to book` : null].filter(Boolean).join(' · ') }))))
       : h('p', { class: 'meta', text: 'Nothing is priced yet. Prices come in as you choose flights, ferries, hotels and activities.' }),
-    b.totals.length > 1 || goal?.approx || goal?.uncounted ? h('p', { class: 'small', text: `Prices stay in the currency they were found in.${goal?.approx ? ' For the budget, other currencies count at fixed approximate rates.' : ''}${goal?.uncounted ? ` ${goal.uncounted.map((c) => c.currency).join(' and ')} ${goal.uncounted.length === 1 ? 'isn\'t' : 'aren\'t'} counted in the budget.` : ''}` }) : null,
+    b.totals.length > 1 || goal?.approx || goal?.uncounted ? h('p', { class: 'small', text: `Prices stay in the currency they were found in.${b.sum?.approx || goal?.approx ? ` For the ${b.sum ? 'sum' : 'budget'}, other currencies count at fixed approximate rates.` : ''}${noRate ? ` ${noRate} can't be converted here.` : ''}` }) : null,
+    otherParty(b),
     openN || b.unpriced ? h('p', { class: 'small', text: [openN ? `Not in the total yet: ${[b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`, b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean).join(', ')} to pick.` : null,
       b.unpriced ? `${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : null].filter(Boolean).join(' ') }) : null,
     goal ? h('div', { class: `bbar${goal.over ? ' over' : ''}`, role: 'img', 'aria-label': `${Math.round(share * 100)}% of the budget` }, h('i', { style: `width:${Math.round(share * 100)}%` })) : null,
-    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: goal.over ? `${about}${money(-goal.left, goal.currency)} over your ${money(goal.amount, goal.currency)} budget` : `${about}${money(goal.left, goal.currency)} left of your ${money(goal.amount, goal.currency)} budget` }) : null,
+    goal ? h('p', { class: `small${goal.over ? ' over-text' : ''}`, text: leftText(goal, about, noRate) }) : null,
     targetForm(V, ctx));
   // What is still to book comes first, the most urgent on top; under it, by kind, what is picked and what it costs
   const sections = Object.entries(KIND).map(([kind, [label, ic]]) => {
@@ -142,6 +149,24 @@ export function budgetDetail(V, ctx) {
       h('ul', { class: 'blines' }, list.map((x) => lineRow(x, ic || ctx.legIcon(x.key), () => ctx.pick(kind === 'hotel' ? { kind: 'stop', index: x.stop } : { kind: 'leg', key: x.key })))));
   });
   return [head, todoBlock(V, ctx.todo), ...sections].filter(Boolean);
+}
+
+// What is left of the budget. While a cost has no rate, that isn't known: only what is spent at least
+function leftText(goal, about, noRate) {
+  const of = `your ${money(goal.amount, goal.currency)} budget`;
+  if (goal.over) return `${about}${money(-goal.left, goal.currency)} over ${of}${noRate ? `, and ${noRate} on top` : ''}`;
+  return noRate ? `At least ${money(goal.amount - goal.left, goal.currency)} of ${of} is spent, and ${noRate} on top` : `${about}${money(goal.left, goal.currency)} left of ${of}`;
+}
+
+// Prices found, and bookings made, before someone joined or dropped out
+function otherParty(b) {
+  const say = (list, what, then) => {
+    const n = list.length, who = list.every((x) => x.heads === list[0].heads) ? plural(list[0]?.heads, 'traveller') : 'another number of travellers';
+    return n ? h('p', { class: 'note warn party', text: `${plural(n, what)} ${n === 1 ? 'is' : 'are'} for ${who}; the trip has ${b.adults}. ${then(n === 1 ? 'it' : 'they', n === 1 ? 'it' : 'them')}` }) : null;
+  };
+  const other = b.lines.filter((x) => x.heads), booked = (x) => x.state === 'booked';
+  return [say(other.filter((x) => !booked(x)), 'price', (_, them) => `Check ${them} before you book.`),
+    say(other.filter(booked), 'booking', (they) => `Check whether ${they} ${they === 'it' ? 'has' : 'have'} to change.`)];
 }
 
 // todo: [{ icon, what, when, go, out, toBook }], the most urgent first (ui/todo.js; out: a tap opens a web page): what is still to settle, and under it what
@@ -161,7 +186,7 @@ function lineRow(x, ic, onclick) {
   return h('li', {}, h('button', { class: `bline ${tone}`, onclick },
     h('span', { class: 'leg-ic' }, icon(ic)),
     h('span', { class: 'main' }, h('span', { class: 'bline-t', text: x.label }),
-      h('span', { class: `small state ${tone}` }, x.state === 'open' ? null : icon(Check), [x.date ? day(x.date) : null, x.own ? 'Settled' : word].filter(Boolean).join(' · '))),
+      h('span', { class: `small state ${tone}` }, x.state === 'open' ? null : icon(Check), [x.date ? day(x.date) : null, x.own ? 'Settled' : word, x.heads ? `price for ${x.heads}` : null].filter(Boolean).join(' · '))),
     h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.byCar ? 'by car' : x.price != null ? money(x.price, x.currency) : x.state === 'open' || x.own ? '' : 'no price' })));
 }
 
@@ -223,7 +248,7 @@ function activitiesBlock(V, ctx, lines) {
 }
 
 function activityCard(V, ctx, a) {
-  const key = `act|${a.key}`;
+  const key = `act|${a.key}`, party = headsNote(a, V.budget.adults, { booked: a.booked, who: 'provider' });
   const stop = V.stops.find((x) => x.place === a.place);
   return h('li', { class: 'pick k-activity', 'data-act': `${a.place}|${a.name}` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
@@ -232,6 +257,7 @@ function activityCard(V, ctx, a) {
       a.moved ? h('span', { class: 'pill warn' }, 'Day moved')
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
     a.moved ? movedDay(V, ctx, a) : a.shifted ? shiftedDay(V, ctx, a) : null,
+    party ? h('p', { class: 'note warn', text: party }) : null,
     a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency }) =>
       ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}) }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
     h('div', { class: 'acts tour-acts' },

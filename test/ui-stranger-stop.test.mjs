@@ -328,6 +328,73 @@ test('a confirmation number is told from the rest of a note', () => {
   assert.equal(withRef('x'.repeat(160), 'new', 120).length, 120, 'never longer than a note may be');
 });
 
+// Two become one: flights, a hotel and a train saved for two
+test('someone drops out: a price keeps the number it was found for, and the trip says once which to check', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Portugal', start: addDays(START, 20), adults: 2, home_airport: 'ORD', stops: PORTUGAL })).trip.id;
+  const v = await view(id), out = v.legs.find((l) => l.kind === 'out').key, hop = v.legs.find((l) => l.kind === 'transfer' || l.mode === 'train').key;
+  await call('choose_flight', { trip_id: id, leg_key: out, summary: 'TAP TP 220, 18:05 ORD → 07:55 LIS (+1)', price: 1180, currency: 'USD', source: 'Kiwi.com' });
+  await call('choose_stay', { trip_id: id, stay_key: v.stays[0].key, name: 'Casa Amora', price: 420, currency: 'USD' });
+  await call('save_transport_options', { trip_id: id, leg_key: hop, options: [{ mode: 'train', operator: 'CP', depart: '09:39', arrive: '12:58', price: 35, currency: 'USD' }] });
+  await call('choose_transport', { trip_id: id, leg_key: hop, option: 0 });
+  for (const phone of [false, true]) {
+    await call('update_trip', { trip_id: id, adults: 2 });
+    const [p, f] = await open(id, { phone, full: true });
+    await f.locator('#trip-menu').click();
+    await f.getByRole('menuitem', { name: 'Rename and details…' }).click();
+    await f.locator('#ed-adults').fill('1');
+    await f.getByRole('button', { name: 'Save', exact: true }).click();
+    const toast = f.locator('.toast');
+    await toast.waitFor();
+    assert.equal(await text(toast), 'Now 1 traveller 2 prices are for 2 See');
+    await toast.getByRole('button', { name: 'See' }).click();
+    const note = f.locator('.budget-head .note.party');
+    await note.waitFor();
+    assert.equal(await text(note), '2 prices are for 2 travellers; the trip has 1. Check them before you book.');
+    assert.match(await text(f.locator('.bline', { hasText: 'Casa Amora' })), /Chosen · price for 2/);
+    assert.doesNotMatch(await text(f.locator('.bline.done', { hasText: 'Lisbon → Porto' })), /price for/, 'the train is counted for one now');
+    // The flight still says it is for two, with one tap to have it checked for one
+    await f.locator('.bline', { hasText: 'ORD → LIS' }).click();
+    await f.locator('.ticket').first().waitFor();
+    assert.match(await text(f.locator('.ticket').first()), /US\$1,180 for 2/);
+    assert.match(await text(f.locator('.fare-age')), /^This price is for 2 travellers; the trip has 1\. Check it before you book\. Check the price again$/);
+    await f.getByRole('button', { name: 'Check the price again' }).click();
+    await p.waitForFunction(() => window.__messages.length);
+    assert.match((await said(p)).at(-1), /I saved this flight: TAP.*US\$1,180 for 2 travellers on Kiwi\.com\. Now we are 1 adult: tell me first what it costs today for everyone\./);
+    await p.close();
+  }
+  // Booked, it is a booking for two: nothing to check before booking, but with the airline
+  await call('mark_leg', { trip_id: id, leg_key: out, booked: true });
+  const [p, f] = await open(id, { full: true });
+  await f.locator('.rl-leg').first().click();
+  assert.equal(await text(f.locator('.note.party')), 'Saved for 2 travellers; the trip has 1. Check with the airline whether the booking has to change.');
+  await p.close();
+});
+
+test('a trip priced in several currencies shows one sum, what each pays for, and never a final "left" while one has no rate', { skip }, async () => {
+  const id = await paris({ name: 'Around the Andes', budget: 16000, budget_currency: 'AUD' }), key = (await view(id)).stays[0].key;
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', price: 2952, currency: 'PEN' });
+  for (const [name, price, currency] of [['Uyuni salt flats', 3690, 'BOB'], ['Atacama stars', 590000, 'CLP'], ['Tango show', 937150, 'ARS'], ['Machu Picchu', 2856, 'USD'], ['Sydney airport hotel', 270, 'AUD']]) await call('save_activity', { trip_id: id, place: 'Paris', name, price, currency });
+  const sum = (await view(id)).budget.sum;
+  assert.ok(sum.total > 6000 && sum.total < 10000 && !sum.uncounted, `every one of them has a rate: ${JSON.stringify(sum)}`);
+  const say = (n) => `A$${n.toLocaleString('en-GB')}`;
+  let [p, f] = await open(id, { full: true });
+  assert.match(await text(f.locator('#status')), new RegExp(`About ${say(sum.total).replace('$', '\\$')} so far · ${say(sum.perPerson).replace('$', '\\$')} each`));
+  assert.equal(await text(f.locator('#budget-open .small')), `About ${say(sum.total)} · ${say(sum.perPerson)} each`);
+  await f.locator('#budget-open').click();
+  assert.equal(await text(f.locator('.bmix')), `About ${say(sum.total)}`);
+  assert.equal(await f.locator('.btotals.mixed .small').count(), 6);
+  assert.match(await text(f.locator('.budget-head')), new RegExp(`About ${say(16000 - sum.total).replace('$', '\\$')} left of your A\\$16,000 budget`));
+  await p.close();
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Havana jazz', price: 9000, currency: 'CUP' });
+  [p, f] = await open(id, { full: true });
+  await f.locator('#budget-open').click();
+  assert.match(await text(f.locator('.bmix')), /^About A\$[\d,]+ \+ CUP\s?9,000$/);
+  const head = await text(f.locator('.budget-head'));
+  assert.match(head, /At least A\$[\d,]+ of your A\$16,000 budget is spent, and CUP\s?9,000 on top/);
+  assert.doesNotMatch(head, / left of your/);
+  await p.close();
+});
+
 test('a trip that is over is a keepsake: nothing to settle, no questions, no new route', { skip }, async () => {
   const today = new Date().toISOString().slice(0, 10);
   const id = (await call('create_trip', { name: 'Portugal last week', start: addDays(today, -9), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
