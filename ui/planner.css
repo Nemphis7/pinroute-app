@@ -202,6 +202,13 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: var(--semibold); font-variant-numeric: tabular-nums; }
 .plabel { display: grid; line-height: 18px; margin-right: auto; }
 .plabel b { font-weight: var(--semibold); font-size: 15px; }
+/* The number still open and the next step, one button that goes there */
+button.plabel { display: flex; align-items: center; gap: var(--s-2); flex: 1 1 200px; min-width: 0; min-height: 44px; padding: 0 var(--s-2); margin-left: calc(-1 * var(--s-2)); border: 0; background: none; box-shadow: none; color: var(--ink); text-align: left; }
+@media (hover: hover) { button.plabel:hover { background: var(--paper-2); } }
+.plabel svg.i { flex: none; color: var(--ink-3); }
+.pl-t { display: grid; flex: 1; min-width: 0; }
+.pl-t b { font-weight: var(--semibold); }
+.pl-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pchips { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .pchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pchip b { color: var(--ink); font-weight: var(--semibold); }
@@ -869,7 +876,23 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 #app[data-layout="app"] .hero { min-height: 120px; padding: var(--s-4) var(--s-5); }
 #app[data-layout="app"] .hero h1 { font-size: 24px; line-height: 30px; }
 .progress.in-hero { position: absolute; right: var(--s-5); bottom: var(--s-4); margin: 0; }
-.in-hero .plabel { display: none; }
+/* On the postcard it is one glass line beside the ring; where the picture is too narrow for all of it, a row of its own */
+.progress.in-hero { flex-wrap: nowrap; max-width: 62%; }
+.in-hero .plabel { color: #fff; margin: 0; }
+.in-hero .plabel b { font-size: 13px; }
+.in-hero button.plabel { flex: 0 1 auto; min-height: 40px; padding: 0 var(--s-2) 0 var(--s-4); border-radius: 999px; background: rgb(255 255 255 / 0.16); border: 1px solid rgb(255 255 255 / 0.28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+@media (hover: hover) { .in-hero button.plabel:hover { background: rgb(255 255 255 / 0.26); } }
+.in-hero .plabel svg.i, .in-hero .plabel .small { color: #fff; }
+.in-hero .pl-t { display: flex; gap: 6px; align-items: baseline; }
+.in-hero .pl-t b { flex: none; }
+.in-hero .pl-t b::after { content: ' ·'; }
+.in-hero .pchips { flex: none; flex-wrap: nowrap; }
+@media (max-width: 1099px) {
+  #app[data-layout="app"][data-narrow="false"] .hero { flex-wrap: wrap; }
+  #app[data-layout="app"][data-narrow="false"] .hero .titles { flex: 1 1 0; }
+  .progress.in-hero { position: static; flex: 1 0 100%; max-width: none; }
+  .in-hero button.plabel { flex: 1 1 0; }
+}
 .in-hero .pring { width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / 0.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .in-hero .ring { width: 40px; height: 40px; }
 .in-hero .ring-bg { stroke: rgb(255 255 255 / 0.3); }
@@ -889,7 +912,6 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 #app[data-layout="app"][data-narrow="true"] :is(.list, .detail) { overflow: visible; }
 #app[data-narrow="true"] .hero { min-height: 104px; padding: var(--s-4); }
 #app[data-narrow="true"] .progress:not(.in-hero) { margin-top: var(--s-3); gap: var(--s-2); }
-#app[data-narrow="true"] .progress .plabel .small { display: none; }
 #app[data-narrow="true"] .pchip { height: 28px; padding: 0 10px; }
 #app[data-narrow="true"] .stop-hero { min-height: 168px; padding: var(--s-4); }
 #app[data-narrow="true"] .stop-hero h2 { font-size: 24px; line-height: 30px; }
@@ -1026,7 +1048,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .toast-ic { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-2); color: var(--on-accent); animation: pop 500ms 150ms var(--spring) both; }
 .toast-t { display: grid; min-width: 0; }
 .toast-t b { font-weight: var(--semibold); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toast-t .small { color: color-mix(in srgb, var(--paper) 70%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-t .small { color: color-mix(in srgb, var(--paper) 70%, transparent); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }   /* the next step in full: a stop's name is what tells it apart */
 .toast button.primary { border-radius: 999px; }
 #app[data-layout="app"][data-narrow="true"] .toast { bottom: calc(72px + var(--safe-bottom)); }
 
@@ -1939,7 +1961,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap { background: var(--paper); }
-  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero .pring, .tile .row-acts .icon,
+  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero button.plabel, .in-hero button.plabel:hover, .in-hero .pring, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }

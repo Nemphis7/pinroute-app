@@ -110,14 +110,14 @@ function mixedTotals(b) {
 }
 
 // ---------------------------------------------------------------- the budget screen
-// ctx: { save(name, args, told), pick(sel), tripId, todo, legIcon(key): a ferry, train, bus or car }
+// ctx: { save(name, args, told), pick(sel), todo, over: the trip is over, legIcon(key): a ferry, train, bus or car }
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
   const spent = goal ? goal.amount - goal.left : 0;   // other currencies counted at approximate rates (goal.approx)
   const about = goal?.approx ? 'About ' : '';
   const share = goal ? Math.min(1, spent / Math.max(1, goal.amount)) : 0;
-  const openN = (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
+  const openN = ctx.over ? 0 : (b.open.flights || 0) + (b.open.transfers || 0) + (b.open.hotels || 0);
   const head = h('div', { class: 'dhead budget-head' },
     h('span', { class: 'eyebrow', text: 'Budget & bookings' }),
     b.totals.length > 1 ? mixedTotals(b) : b.totals.length
@@ -144,15 +144,16 @@ export function budgetDetail(V, ctx) {
   return [head, todoBlock(V, ctx.todo), ...sections].filter(Boolean);
 }
 
-// todo: [{ icon, what, when, go }], the most urgent first (ui/todo.js)
+// todo: [{ icon, what, when, go, toBook }], the most urgent first (ui/todo.js): what is still to settle, and under it what
+// is picked and only to book, each with its number, the ones the header gives
 function todoBlock(V, todo) {
   if (!todo?.length) return null;
-  return h('section', { class: 'block', id: 'todo' },
-    h('div', { class: 'block-head' }, h('h3', { text: V.trip.undated ? 'Before you can book' : 'Still to book' }), todo.length > 1 ? h('span', { class: 'small', text: 'Most urgent first' }) : null),
-    h('ol', { class: 'blines' }, todo.map((w) => h('li', {}, h('button', { class: 'bline todo', onclick: w.go },
-      h('span', { class: 'leg-ic' }, icon(w.icon)),
-      h('span', { class: 'main' }, h('span', { class: 'bline-t', text: w.what }), h('span', { class: 'small state todo', text: w.when })),
-      icon(ChevronRight))))));
+  const rows = (list) => h('ol', { class: 'blines' }, list.map((w) => h('li', {}, h('button', { class: 'bline todo', onclick: w.go },
+    h('span', { class: 'leg-ic' }, icon(w.icon)),
+    h('span', { class: 'main' }, h('span', { class: 'bline-t', text: w.what }), h('span', { class: 'small state todo', text: w.when })),
+    icon(ChevronRight)))));
+  const part = (title, list) => (list.length ? [h('div', { class: 'block-head' }, h('h3', { text: title }), h('span', { class: 'small', text: list.length > 1 ? `${list.length}, most urgent first` : '1' })), rows(list)] : []);
+  return h('section', { class: 'block', id: 'todo' }, part('Still to settle', todo.filter((w) => !w.toBook)), part('Still to book', todo.filter((w) => w.toBook)));
 }
 
 function lineRow(x, ic, onclick) {

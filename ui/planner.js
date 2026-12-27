@@ -30,7 +30,7 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
-import { todoList, noBooking, wayThere } from './todo.js';
+import { todoList, tripProgress, tripOver, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
@@ -261,7 +261,7 @@ function fillTripCard() {
 const autoBuilt = new Set();
 function renderTrip(L) {
   // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
-  if (L !== 'card' && !builderOn() && V && (unplanned() || mustsFirst()) && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
+  if (L !== 'card' && !builderOn() && V && !over() && (unplanned() || mustsFirst()) && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
   // Route options saved while the map was open untouched: the comparison is what to look at now
   if (L !== 'card' && builderIdle() && V?.options?.length && (unplanned() || mustsFirst())) { closeBuilder(); return; }
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
@@ -279,16 +279,16 @@ function renderTrip(L) {
   st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
   st.hidden = !st.textContent;
   const inHero = L !== 'card' && !narrow();
-  $('progress').hidden = inHero || L === 'card';
   const ring = L === 'card' ? [] : progress();
+  $('progress').hidden = inHero || !ring.length;
   $('progress').replaceChildren(...(inHero ? [] : ring));
-  $('hero-progress').hidden = !inHero;
+  $('hero-progress').hidden = !inHero || !ring.length;
   $('hero-progress').replaceChildren(...(inHero ? ring : []));
   arrive($(inHero ? 'hero-progress' : 'progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() || over() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
   // One place has no route to show: the card keeps its room for the place itself
   $('strip').replaceChildren(...[L === 'card' && V.stops.filter((x) => x.nights > 0).length < 2 ? null : strip()].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
   arrive($('strip'), 'strip');
@@ -365,8 +365,9 @@ const groundNoun = (tr) => {
 function tally() {
   const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
   const parts = [];
-  if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
-  if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ${groundNoun(tr)} booked`);
+  if (over()) return costLine(V);
+  if (fl.length) parts.push(`${fl.filter(settled).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
+  if (tr.length) parts.push(`${tr.filter(settled).length} of ${tr.length} ${groundNoun(tr)} chosen`);
   if (car.length) parts.push(`${car.length} drive${car.length === 1 ? '' : 's'} by car`);
   const cost = costLine(V);
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
@@ -375,54 +376,53 @@ function tally() {
 function tripWhen() {
   if (V.trip.undated) return 'No dates yet';
   const t = today();
-  if (t > V.trip.end) return 'Trip done';      // the day they travel home is still the trip
+  if (over()) return 'Trip done';      // the day they travel home is still the trip
   if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-const settled = (l) => !l.clash && (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || noBooking(l)));
-// What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
-// A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
+// Settled is chosen, for a flight and a ride alike (todo.js); a drive has nothing to choose, and a ride that arrives too
+// late for the flight home is to change
+const settled = (l) => !l.clash && !!(l.chosen || l.booked || (l.mode !== 'flight' && noBooking(l)));
+const over = () => tripOver(V, today());
+// What is settled: a ring for the share, the number still open with the next step beside it, and a chip each for flights,
+// rides, places to stay and what to see, all counted from the one list (todo.js). A route still to plan between the
+// flights counts as one more thing to settle, so it never reads as all settled. A trip that is over shows none of it.
 function progress() {
-  const open = unplanned() ? 1 : 0, from = todo().some((it) => it.what === 'from') ? 1 : 0;   // flights with no airport to leave from yet
-  const ready = V.legs.filter(settled).length, legs = V.legs.length;
-  // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
-  const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
-  // So do the tickets still to get, as Next up and the bookings list have them, next to the tours marked booked
-  const got = (V.outings || []).filter((a) => a.booked).length, tickets = got + todo().filter((it) => it.what === 'ticket').length;
-  const done = ready + slept + got, all = (legs + stays.length + tickets + open + from) || 1, f = done / all;
+  if (over()) return [];
+  const n = tripProgress(V, today()), list = todo(), route = unplanned() ? 1 : 0, f = route ? (n.all - n.open) / (n.all + 1) : n.share;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
-  // A chip with something still open is a shortcut to the first such item; a complete one stays still
-  const chip = (ic, a, b, label, to) => {
-    const kids = [icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` })];
-    return a < b && to
-      ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${a} of ${b}. Open the first one still to do`, onclick: () => openAt(to) }, ...kids)
-      : h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, ...kids);
-  };
-  // While the route builder or the route comparison shows, there is no stop or leg to open: the chips stay still
+  // While the route builder or the route comparison shows, there is no stop or leg to open: the line and the chips stay still
   const live = !builderOn() && !choosing();
-  const legTo = (list) => { const l = live && list.find((x) => !settled(x)); return l ? { kind: 'leg', key: l.key } : null; };
-  const stopTo = (i) => (live && i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
-  const unslept = stays.find((x) => !x.chosen), nopicks = V.stops.find((x) => x.nights > 0 && !(V.picks[x.place] || []).length);
-  const label = open ? 'Route to plan' : done === all ? (todo().some((it) => it.picked) ? 'All picked' : 'All settled') : `${all - done} to settle`;
-  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs${tickets ? ',' : ' and'} ${slept} of ${stays.length} stays${tickets ? ` and ${got} of ${tickets} tickets` : ''} settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays${tickets ? `, ${got} of ${tickets} tickets` : ''} ready` })),
+  // A chip with something still open is a shortcut to the first such item; a complete one stays still
+  const chip = (ic, { done, all }, label, is) => {
+    if (!all) return null;
+    const kids = [icon(ic), h('b', { text: String(done) }), h('span', { text: `/${all}` })], to = live && list.find((it) => !it.settled && is(it));
+    return to
+      ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${done} of ${all}. Open the first one still to do`, onclick: todoWords(to).go }, ...kids)
+      : h('span', { class: `pchip${done === all ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${done} of ${all}` }, ...kids);
+  };
+  const tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
+  const label = h('b', { text: route ? 'Route to plan' : n.open ? `${n.open} to settle` : n.book ? `All picked · ${n.book} to book` : 'All settled' });
+  const next = live && !route && list[0] ? todoWords(list[0]) : null;
+  return [h('span', { class: 'pring', title: `${n.all - n.open} of ${n.all + route} settled` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
+    next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), icon(ChevronRight)) : h('span', { class: 'plabel' }, label),
     h('span', { class: 'pchips' },
-      fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen', legTo(fl)) : null,
-      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`, legTo(tr)) : null,
-      stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen', stopTo(unslept?.stop)) : null,
-      chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks', stopTo(nopicks?.index)))];
+      chip(Plane, n.flights, 'Flights chosen', (it) => it.leg?.mode === 'flight'),
+      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, n.rides, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} chosen`, (it) => it.leg && it.leg.mode !== 'flight') : null,
+      chip(BedDouble, n.stays, 'Hotels chosen', (it) => it.what === 'hotel'),
+      chip(MapPin, n.see, 'Stops with something to see', (it) => it.what === 'see'))];
 }
-// What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
+// What is still to settle, the most urgent first (todo.js): every next step is its first, the bookings screen shows all of them
 const todo = () => todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
 const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
 const doWhat = (l) => (l.clash ? `Change your ${groundWord(l).toLowerCase()}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
+  if (over()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const ch = changes();
   if (ch.length) return h('button', { class: 'next warn', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(CalendarClock)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up · your dates moved' }), h('b', { text: `Sort ${ch.length} change${ch.length === 1 ? '' : 's'}: ${ch.map((c) => c.title.split(',')[0]).slice(0, 2).join(', ')}${ch.length > 2 ? '…' : ''}` })), icon(ChevronRight));
@@ -430,7 +430,6 @@ function nextCard() {
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: V.options.length === 1 ? 'Look at the route' : `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
   if (unplanned()) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Route)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
-  if (!V.trip.undated && V.trip.end < today()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const it = todo()[0];
   if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? allSet() : 'Everything is settled' })));
   const w = todoWords(it);
@@ -462,7 +461,7 @@ function todoWords(it) {
     // Places by name, as on every other leg; a flight adds its airport codes, small, after them
     return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when: l.clash ? clashText(l).toLowerCase() : when, go: to({ kind: 'leg', key: l.key }) };
   }
-  if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
+  if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: it.stay.chosen ? span(it.stay.checkin, it.stay.checkout) : 'before the hotel', go: stop };
   if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
   return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: () => showTicket(it.activity) };
 }
@@ -596,7 +595,8 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), cheaperBlock(), tasteCard(), unplanned() ? planCallout() : settledShort() ? null : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  const past = over();
+  return [changesBlock(), cheaperBlock(), past ? null : tasteCard(), past ? null : unplanned() ? planCallout() : settledShort() ? null : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     stopCredits(),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
@@ -608,6 +608,7 @@ function listView() {
 // the row opens it. One booked for the old dates also needs changing with the company, so the row says so.
 function changes() {
   const out = [];
+  if (over()) return out;
   const was = (what, booked) => `${booked ? 'Booked' : 'Saved'} for ${what}`;
   for (const l of V.legs) {
     if (!l.stale || l.chosen) continue;
@@ -667,11 +668,11 @@ async function keepAll() {
   batch = [];
   try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
   finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
-  if (!changes().length) celebrate('Every change is sorted', sel);
+  if (!changes().length) celebrate('Every change is sorted');
 }
 async function fixChange(c) {
   const r = await c.run();
-  if (r && !changes().length) celebrate('Every change is sorted', sel);
+  if (r && !changes().length) celebrate('Every change is sorted');
 }
 // A fare already found that is cheaper: after the dates moved, one a few days either side (same airports and nights);
 // else one for the trip's own dates from another airport the traveller can leave from. Nothing is searched; the fares are
@@ -820,8 +821,7 @@ async function switchRoute(o) {
   if (!r) return;
   comparing = false; previewId = null; sel = null; pane = 'list';
   render();
-  const first = V.legs.find((l) => !settled(l));
-  celebrate(`Route set: ${o.name}`, first ? { kind: 'stop', index: 0 } : null);
+  celebrate(`Route set: ${o.name}`);
 }
 
 // ---------------------------------------------------------------- redo route planning
@@ -915,7 +915,8 @@ const clashText = (l) => `Arrives ${l.clash.arrives}${l.clash.nextDay ? ' the ne
 function legState(l) {
   if (l.clash) return { text: l.clash.late ? 'Too late' : 'Too tight', tone: 'warn' };
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
+  if (over() && !l.chosen && !(l.mode !== 'flight' && l.selfDrive)) return { text: '', tone: '' };      // nothing is to do on a trip that is over
+  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To choose', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
@@ -932,7 +933,7 @@ function legRow(l) {
       l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null,
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
-    h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text)));
+    st.text ? h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null));
 }
 
 // Up and down arrows move along the route, as in a list of messages
@@ -950,7 +951,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().filter((it) => it.what !== 'see').map(todoWords), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), over: over(), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
@@ -1053,8 +1054,6 @@ function order() {
   return out;
 }
 const sameSel = (a, b) => a && b && a.kind === b.kind && (a.kind === 'stop' ? a.index === b.index : a.key === b.key);
-// The first thing still to settle that is not what is on screen (the same list as the card's next step)
-const nextUp = (cur) => todo().find((it) => !sameSel(it.what === 'leg' ? { kind: 'leg', key: it.leg.key } : it.stop != null ? { kind: 'stop', index: it.stop } : null, cur));
 // The next leg still to settle after this point on the route, else the first one left anywhere
 function nextAfter(cur) {
   const all = order(), at = all.findIndex((o) => sameSel(o, cur));
@@ -1073,15 +1072,15 @@ function guide() {
   return el;
 }
 function guideRow() {
-  if (!sel || unplanned() || sel.kind === 'budget') return null;
+  if (!sel || unplanned() || over() || sel.kind === 'budget') return null;
   const cur = sel.kind === 'leg' ? legByKey(sel.key) : null;
   if (cur && !settled(cur)) {                                  // the step on screen comes first; offer only to skip it
     const nx = nextAfter(sel);
     return nx ? h('div', { class: 'guide quiet' }, h('span', { class: 'small', text: 'Not now?' }),
       h('button', { class: 'ghost', onclick: () => pick({ kind: 'leg', key: nx.key }) }, `Skip to: ${legTitle(nx)}`, icon(ArrowRight))) : null;
   }
-  const nx = nextUp(sel), ns = nextStopAfter(sel);
-  if (!nx && todo().length) return null;                       // the one thing left is this stop's own
+  const nx = todo()[0], ns = nextStopAfter(sel);
+  if (nx && cur && nx.leg?.key === cur.key) return null;       // only its booking is left, and that is on screen
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
       h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
@@ -1099,9 +1098,9 @@ function guideRow() {
 
 // A moment when something is settled: a check, what it was, and the one next step
 let toastTimer = 0;
-function celebrate(what, after) {
+function celebrate(what) {
   if (screen !== 'trip') return;                    // a save that lands after the traveller left the trip
-  const nx = nextUp(after), w = nx && todoWords(nx);
+  const nx = todo()[0], w = nx && todoWords(nx);
   const el = h('div', { class: 'toast', role: 'status', 'data-trip': V.trip.id },
     h('span', { class: 'toast-ic' }, icon(Check)),
     h('span', { class: 'toast-t' }, h('b', { text: what }), w ? h('span', { class: 'small', text: `Next: ${w.what}` }) : todo().length ? null : h('span', { class: 'small', text: 'Everything is settled' })),
@@ -1133,6 +1132,7 @@ const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
 function stayState(st) {
   if (st.chosen?.booked) return { text: 'Booked', tone: 'done' };
   if (st.chosen) return { text: 'Chosen', tone: 'done' };
+  if (over()) return { text: '', tone: '' };
   if (st.stale) return { text: 'Dates moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
@@ -1161,7 +1161,7 @@ function hotelBlock(x) {
   const state = stayState(st), c = st.chosen, key = `stay|${st.key}`;
   return h('section', { class: 'block stay' },
     h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }),
-      h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text),
+      state.text ? h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text) : null,
       h('span', { class: 'small', text: `${day(st.checkin)} to ${day(st.checkout)} · ${nightsTxt(st.nights)}` })),
     st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearStay(st, st.stale) }, 'Remove it')) : null,
@@ -1352,7 +1352,7 @@ function legDetail(l) {
       h('span', { class: 'lh-path' }, h('i'), h('span', { class: 'lh-ic' }, icon(legIcon(l))), h('i')),
       h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName, kind: 'stop' }, { small: true, onPhoto: creditsSoon })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
     h('div', { class: 'lh-text' },
-      h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
+      st.text ? h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null,
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight || l.clash ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
@@ -1721,7 +1721,7 @@ function lastNight(l, to) {
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }
-  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key });
+  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`);
   return r;
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too
@@ -1732,10 +1732,10 @@ const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_k
 const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${groundWord(l).toLowerCase()}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
 const takeRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
   `the traveller chose the ${(RIDE_WORD[o.mode] || 'transfer').toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
-  .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key }); return r; });
+  .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`); return r; });
 const choose = (l, f, line) => save('choose_flight', { trip_id: V.trip.id, leg_key: l.key, summary: line, price: f.total, currency: f.currency, source: f.demo ? 'Demo data' : V.flights.provider, ...(f.link ? { link: f.link } : {}) },
   `the traveller chose ${line} for ${l.fromName} → ${l.toName} on ${l.date}, ${money(f.total, f.currency)} for ${V.trip.adults}.`)
-  .then((r) => { if (r) celebrate(`Flight chosen: ${l.from} → ${l.to}, ${money(f.total, f.currency)}`, { kind: 'leg', key: l.key }); return r; });
+  .then((r) => { if (r) celebrate(`Flight chosen: ${l.from} → ${l.to}, ${money(f.total, f.currency)}`); return r; });
 
 // A flight the traveller booked themselves, for one leg: read from a pasted booking by Claude, or filled in
 function ownLeg(l) {
@@ -1746,7 +1746,7 @@ function ownLeg(l) {
     intro: `Paste your booking confirmation, or just the flight number and times. Got a Plan skips the search, marks it booked and puts it in your calendar at its times.${ends ? ' A flight on another day moves the trip to it.' : ''}`,
     save: (args) => save('add_booked_flight', { trip_id: V.trip.id, leg_key: l.key, replace: true, ...args },
       `the traveller added the flight they booked themselves for ${l.from} → ${l.to}: ${args.out.number || ''} ${args.out.date}${args.out.departs ? ` ${args.out.departs}` : ''}, marked booked.`)
-      .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`, { kind: 'leg', key: r.structuredContent.legs.find((x) => x.kind === l.kind && (ends || x.key === l.key))?.key || l.key }); return r; }),
+      .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`); return r; }),
     ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. If it changes a flight already booked on this trip, pass replace true. In the chat, one line is enough; the planner I'm looking at shows it.`,
       { poll: refresh, done: () => !!mine(), answer: false, tries: 45 }),
   };

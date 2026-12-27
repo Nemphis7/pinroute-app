@@ -163,3 +163,65 @@ test('an area picked is followed by its own button for hotels there, on the card
     await p.close();
   }
 });
+
+const PORTUGAL = [{ place: 'Lisbon', nights: 4, airport: 'LIS', lat: 38.72, lon: -9.14 }, { place: 'Porto', nights: 3, airport: 'OPO', lat: 41.15, lon: -8.61 }];
+test('hotels booked first: what to see stays the next step, the same on the card, beside the ring, on the stop and in the toast', { skip }, async () => {
+  const v = await call('create_trip', { name: 'Portugal', start: addDays(START, 40), adults: 2, stops: PORTUGAL }), id = v.trip.id;
+  for (const st of v.stays) await call('choose_stay', { trip_id: id, stay_key: st.key, name: `Hotel ${st.place}`, price: 600, currency: 'EUR', booked: true });
+  for (const phone of [true, false]) {
+    const [p, f] = await open(id, { phone });
+    assert.match(await text(f.locator('.next')), /Find what to see in Lisbon$/);
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    const line = f.locator('#next-line');
+    assert.equal(await text(line), '3 to settle Next: Find what to see in Lisbon');
+    assert.equal(await f.locator('.pct').textContent(), '40%');
+    assert.deepEqual(await f.locator('.pchip').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ''))), ['0/1', '2/2', '0/2']);
+    await line.click();
+    assert.equal(await f.locator('.detail h2').textContent(), 'Lisbon');
+    assert.match(await text(f.locator('.guide')), /Next up .*Find what to see in Lisbon/, 'also on the stop itself');
+    await p.close();
+  }
+  await call('save_transport_options', { trip_id: id, leg_key: v.legs[0].key, options: [{ mode: 'train', operator: 'CP', depart: '09:00', arrive: '12:00', price: 30, currency: 'EUR' }] });
+  const [p, f] = await open(id, { full: true });
+  await f.locator('.row.leg').click();
+  await f.locator('.ride').getByRole('button', { name: 'Choose' }).click();
+  assert.equal(await text(f.locator('.toast .small')), 'Next: Find what to see in Lisbon');
+  await f.locator('#budget-open').click();
+  assert.deepEqual(await f.locator('#todo h3').allTextContents(), ['Still to settle', 'Still to book']);
+  await p.close();
+});
+
+test('after a route is set the toast names the first thing on the list', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Portugal by train', start: addDays(START, 40), adults: 2, stops: PORTUGAL })).trip.id;
+  await call('suggest_routes', { trip_id: id, options: [{ name: 'South first', stops: PORTUGAL }, { name: 'Coast', stops: [PORTUGAL[0], { place: 'Nazaré', nights: 1, airport: 'LIS', lat: 39.6, lon: -9.07 }, { ...PORTUGAL[1], nights: 2 }] }] });
+  const [p, f] = await open(id, { full: true });
+  await f.locator('#redo-open').click(); await f.locator('#redo-options').click();
+  await f.locator('.route-opt').nth(1).click();
+  await f.getByRole('button', { name: 'Use this route' }).click();
+  await f.locator('.toast').waitFor();
+  assert.equal(await text(f.locator('.toast .small')), 'Next: Find what to see in Lisbon');
+  assert.match(await text(f.locator('#next-line')), /Next: Find what to see in Lisbon$/);
+  await p.close();
+});
+
+test('a trip that is over is a keepsake: nothing to settle, no questions, no new route', { skip }, async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const id = (await call('create_trip', { name: 'Portugal last week', start: addDays(today, -9), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
+  for (const phone of [true, false]) {
+    const [p, f] = await open(id, { phone });
+    assert.match(await text(f.locator('.next')), /Nothing left to settle/);
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    await f.locator('.row.leg').first().waitFor({ state: 'attached' });
+    for (const gone of ['.pring', '.plabel', '.pchip', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
+    if (phone) await f.locator('.row.stop').first().click();
+    assert.equal(await f.locator('.detail .stay .pill.todo').count(), 0);
+    await f.locator('.trip-menu > button').last().click();
+    assert.equal(await f.getByText('Redo route planning').count(), 0);
+    await p.close();
+  }
+  // On its last day it is still under way: the flight home comes next
+  const last = (await call('create_trip', { name: 'Portugal until today', start: addDays(today, -7), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
+  const [p, f] = await open(last);
+  assert.match(await text(f.locator('.next')), /Choose flight: Porto → Frankfurt/);
+  await p.close();
+});

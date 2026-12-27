@@ -69,7 +69,7 @@ test('opens full screen: the route on the left, the selected stop on the right',
   assert.equal(await frame().locator('.row.stop').count(), 8);
   assert.equal(await frame().locator('.row.leg').count(), 9, 'out, seven between stops, home');
   assert.match(await leg(KBV_BKK).textContent(), new RegExp(`KBV → BKK · ${shortDay(LAST_DAY)}.*To choose`));
-  assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To book/);
+  assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To choose/);
   assert.equal(await frame().locator('.detail h2').textContent(), 'Bangkok', 'a trip still ahead opens at its first stop');
   assert.equal(await frame().locator('.aside-map svg.map .pin').count(), 7, 'Bangkok twice, one pin');
 });
@@ -337,7 +337,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
   assert.match(await leg(ferry.key).textContent(), /Booked/);
-  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and drives booked/);
+  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and drives chosen/);
 });
 
 test('the open planner follows what Claude saves in the chat', { skip }, async () => {
