@@ -307,11 +307,12 @@ export function createLive(host, cb, start = []) {
     if (hit) { L.found.set(key, hit); if (c.about) draw(); }
     return hit;
   }
-  // The tiles in view are here, or have had their time
+  // The tiles in view are here, or have had their time. Asked after the next frame: a view just jumped to has not even
+  // asked for its tiles yet, and would pass for complete
   const settled = (ms) => new Promise((done) => {
-    if (map.areTilesLoaded() && !map.isMoving()) { done(); return; }
-    const t = setTimeout(() => { map.off('idle', on); done(); }, ms), on = () => { clearTimeout(t); done(); };
-    map.once('idle', on);
+    const end = () => { clearTimeout(t); map.off('idle', end); done(); }, t = setTimeout(end, ms);
+    map.on('idle', end);
+    map.triggerRepaint();
   });
 
   return Object.assign(L, {

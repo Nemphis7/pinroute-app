@@ -15,7 +15,7 @@ const called = (place) => [...new Set([place, ...String(place || '').split(/[(),
 // The kinds of places the map names, the likeliest stop first: how far from its airport one may lie (km), and how close
 // the map looks at it
 const KINDS = { city: [90, 12.2], town: [60, 13], village: [50, 13.6], island: [150, 10.4], hamlet: [20, 14], suburb: [20, 13.4], quarter: [20, 14], neighbourhood: [20, 14] };
-const ORDER = Object.keys(KINDS), HERE = 6;                 // a name this close (km) is the stop's own, whatever its kind
+const ORDER = Object.keys(KINDS), HERE = 6;                 // around a stop with a place of its own (km), the name is its own whatever its kind
 const look = (kind, rank) => (kind !== 'city' ? KINDS[kind][1] : rank && rank <= 3 ? 11.7 : rank > 9 ? 12.8 : KINDS.city[1]);      // Paris takes more room than Coimbra
 
 // labels: the map's place names, [{ properties, lonlat }]; at: the stop's position; about: it is only its airport's, so the
@@ -33,7 +33,7 @@ export function cityOnMap(labels, place, at, about = false) {
       if (i >= 0 && (nth < 0 || i < nth)) nth = i;
     }
     if (nth < 0) continue;
-    const score = (km <= HERE ? 0 : 1000 * (1 + ORDER.indexOf(p.class))) + nth * 200 + km;
+    const score = (about ? 1000 * ORDER.indexOf(p.class) : 0) + nth * 200 + km;
     if (!best || score < best.score) best = { score, at: lonlat, kind: p.class, zoom: look(p.class, p.rank) };
   }
   return best && { at: best.at, kind: best.kind, zoom: best.zoom };
@@ -55,11 +55,12 @@ export function dayStops(d, picks = []) {
 const STEPS = 16;
 export const dayPath = (points) => points.slice(1).flatMap((b, i) => arc(points[i], b, STEPS, 0.14).slice(i ? 1 : 0));
 
-// Which day of the list is being read: the last one whose top is above eye level, a good quarter down what shows of the
-// list; -1 before the first. Near the end of the page the last days can't get up there, so eye level sinks with what is
-// left to scroll, and every day has its turn. view: { top, bottom, left (px still to scroll) }; tops: each day's top edge.
+// Which day of the list is being read: the last one whose top is above eye level, a little down what shows of the list (a
+// free day is no taller than that); -1 before the first. Near the end of the page the last days can't get up there, so eye
+// level sinks with what is left to scroll, and every day has its turn.
+// view: { top, bottom, left (px still to scroll) }; tops: each day's top edge.
 export function dayRead(view, tops) {
-  const tall = view.bottom - view.top, end = Math.max(0, 1 - view.left / (tall * 0.7));
-  const eye = view.top + tall * (0.28 + 0.6 * end);
+  const tall = view.bottom - view.top, end = Math.max(0, 1 - view.left / (tall * 0.7)), high = Math.min(tall * 0.28, 110);
+  const eye = view.top + high + (tall * 0.88 - high) * end;
   return tops.reduce((on, y, i) => (y <= eye ? i : on), -1);
 }

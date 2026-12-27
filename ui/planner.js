@@ -132,30 +132,39 @@ function stagePlaces() {
   return { places, focus: focused, days: days.map(dayChip), day: now?.date || null, way: now ? now.stops.map((p) => p.lonlat) : null, onDay: showDay, onPlace: placeTapped };
 }
 const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
-// A day picked on the map, played there, or read in the list: the map goes to its places. Picked, the list goes there too;
-// played, it does so beside the map only, as on a phone the map would leave the screen
+// A day picked on the map, played there, or read in the list: the map goes to its places. Picked, the list goes there too,
+// the stop's page opening for it; played, it does so beside the map only, as on a phone the map would leave the screen
 function showDay(date, { read = false, played = false } = {}) {
   const x = cityStop() || (sel?.kind === 'stop' ? V.stops[sel.index] : null);
   if (!x) return;
   dayOn = date ? { place: x.place, date } : null;
   focused = null;
-  const here = sel?.kind === 'stop' && sel.index === x.index, along = !read && date && !(played && narrow()) && !(narrow() && lay.map === 'large');
-  if ((along && !(here && pane === 'detail')) || (here && sel.auto && date)) { sel = { kind: 'stop', index: x.index }; if (along) pane = 'detail'; render(); }        // the stop's page first; a stop being read is picked by that
-  else paintStage();
+  const here = sel?.kind === 'stop' && sel.index === x.index;
+  const along = !read && !!date && !(narrow() && (played || lay.map === 'large')), open = along && !(here && pane === 'detail');
+  if (open || (here && sel.auto && date)) {                // a stop shown only because it comes first is picked by reading its days
+    sel = { kind: 'stop', index: x.index };
+    if (open) pane = 'detail';
+    render();
+  } else paintStage();
   for (const li of document.querySelectorAll('#detail .pday')) li.classList.toggle('on', li.dataset.day === dayOn?.date);
   if (along) goTo(`.pday[data-day="${date}"]`);
 }
 // A place tapped on the map: the map goes to it, and the list opens the plan it is part of. Tapped again, it lets go
 function placeTapped(name) {
-  const x = cityStop(), p = x && (V.picks?.[x.place] || []).find((q) => q.name === name);
-  if (!x) return;
+  const x = cityStop(), pin = x && stagePlaces().places.find((q) => q.name === name);
+  if (!pin) return;
   if (focused?.name === name) { focused = null; paintStage(); return; }
-  const days = daysOnMap(x), in_ = (d) => d.stops.find((q) => q.on === name), d = days.find((q) => q.date === dayOn?.date && in_(q)) || days.find(in_);
-  if (!p) { const pin = stagePlaces().places.find((q) => q.name === name); focused = pin ? { name, place: x.place, lonlat: pin.lonlat } : null; paintStage(); return; }       // their hotel, or an area to stay in
-  focusPick(p, x.place, d?.date);
-  if (d) { sel = { kind: 'stop', index: x.index }; pane = 'detail'; openPlan(x.place, in_(d).name); }
+  focused = { name, place: x.place, lonlat: pin.lonlat };
+  // The plan it is on the day shown, else on the first day that goes there; none for their hotel, or a place not planned
+  const plans = daysOnMap(x).flatMap((d) => d.stops.filter((q) => q.on === name).map((q) => ({ date: d.date, name: q.name })));
+  const plan = plans.find((q) => q.date === dayOn?.date) || plans[0];
+  if (!plan) { paintStage(); return; }
+  dayOn = { place: x.place, date: plan.date };
+  sel = { kind: 'stop', index: x.index };
+  pane = 'detail';
+  openPlan(x.place, plan.name);
   render();
-  if (d && !(narrow() && lay.map === 'large')) goTo(`.plan-item[data-plan="${CSS.escape(in_(d).name)}"]`);
+  if (!(narrow() && lay.map === 'large')) goTo(`.plan-item[data-plan="${CSS.escape(plan.name)}"]`);
 }
 initFollow({ phone: () => narrow(), day: () => dayOn?.date || null, read: (date) => showDay(date, { read: true }),
   on: () => screen === 'trip' && !!V && layout() === 'app' && !builderOn() && !choosing() && cityLive() && sel?.kind === 'stop' && lay.map !== 'hidden' && !(narrow() && (pane !== 'detail' || lay.map === 'large')) });
