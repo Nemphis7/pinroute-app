@@ -1,12 +1,13 @@
 // How a hop between two stops is travelled, worked out the same way on the server (legs() in trips.mjs) and on the
 // map builder, so a leg shows as soon as a stop is added. Shared, so it has no imports.
 //
-// A flight when the hop is long and has an airport at both ends; a ferry to or from an island, or across the sea (SEAS:
-// Helsinki to Tallinn, Buenos Aires to Colonia; seaBetween: Wellington to Nelson); a train between two places on the same
-// fast rail network (Japan, South Korea, Taiwan, Western and Central Europe) up to about 800 km, even when
-// both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a place no road reaches
-// (Aguas Calientes, below Machu Picchu); a train along a known line outside those networks (Cusco to Puno, Marrakech to
-// Casablanca: RAIL_LINES); else the road. A traveller can also move a leg to the ground: see overlandMode below.
+// Between two airports a flight where it saves time over land, door to door (`quicker`), and across the sea from about 250 km
+// on; else a ferry to or from an island, or across the sea (SEAS: Helsinki to Tallinn, Buenos Aires to Colonia; seaBetween:
+// Wellington to Nelson); a train between two places on the same fast rail network (Japan, South Korea, Taiwan, China, Western
+// and Central Europe) up to about 800 km, even when both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight),
+// unless one of them has no station near (onRails); a train to or from a place no road reaches (Aguas Calientes, below Machu
+// Picchu); a train along a known line outside those networks (Cusco to Puno, Marrakech to Casablanca: RAIL_LINES); else the
+// road. A traveller can also move a leg to the ground, or to the air: see overlandMode and couldFly below.
 
 // Rail networks as boxes of [south, west, north, east], with the parts to leave out (islands, a coast across the sea)
 const RAIL = {
