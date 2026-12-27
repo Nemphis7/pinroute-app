@@ -1,7 +1,7 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
 import { landWay } from './landway.mjs';
-import { hopMode, sameIsland, railOnly, overlandMode, drivable, carFerry, groundThere, couldFly, worthFlying } from './hop.mjs';
+import { hopMode, sameIsland, railOnly, overlandMode, drivable, carFerry, groundThere, couldFly, worthFlying, LONG_WAY } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 
 export const addDays = (iso, n) => {
@@ -64,10 +64,14 @@ export const OPEN_BORDERS = [
 const openBorder = (x, y) => !!x && !!y && (x === y || OPEN_BORDERS.some((l) => l.has(x) && l.has(y)));
 // The way over land by car keeps to the countries whose borders are open to both: never through Belarus or Ukraine
 const through = (a, b) => OPEN_BORDERS.filter((l) => l.has(nation(a)) && l.has(nation(b))).flatMap((l) => [...l]);
-export const byLand = (a, b) => openBorder(nation(a), nation(b)) && (sameIsland(a, b) || landWay(a, b, through(a, b)) != null);
+export const byLand = (a, b, round) => openBorder(nation(a), nation(b)) && (sameIsland(a, b) || landWay(a, b, through(a, b), round) != null);
 const roadMinutes = (a, b, dist) => driveMinutes(dist, a, b, through(a, b));
 // A stop with what hopMode reads of it: how the roads run there and how far its airport is
 const withTravel = (s) => ({ ...s, travel: travelOf(s) });
+// How a hop is made. hopMode knows the big islands, the seas people take a ferry over and the stops marked as islands; what it
+// takes for a road between two airports far apart has to be land on the map as well, else they fly: Miami to Nassau, saved
+// without saying that it is an island
+const hopOf = (a, b, dist) => { const mode = hopMode(a, b, dist); return mode === 'road' && couldFly(a, b, dist) && landWay(a, b, through(a, b), LONG_WAY) == null ? 'flight' : mode; };
 // How the traveller travels (trip.there, trip.around): getting there and back, and getting around between the places
 // they stay. "fly", "car" or "train" there (train or bus); "car" or "public" around. A trip stored with selfDrive alone,
 // before these existed, drives both ways. Unsaid, each leg follows the map (hopMode).
@@ -154,7 +158,7 @@ export function legs(trip) {
     const mode = drive ? 'road' : byFerry(key, a, b, base, 'there', trip.there === 'car') ? 'ferry' : base;
     return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there', end,
       ...(mode === 'road' && dist != null && { minutes: roadMinutes(a, b, dist) }), ...(drive && { selfDrive: true }), ...(mode === 'ferry' && trip.there === 'car' && { withCar: true }),
-      ...inAir(a, b, dist, hopMode(a, b, dist), !!homePin(end, a, b)) };
+      ...inAir(a, b, dist, hopOf(a, b, dist), !!homePin(end, a, b)) };
   };
   if (outMode === 'flight') out.push(withAccess({ key: outKey, kind: 'out', mode: 'flight', after: -1, from: home.code, to: first.iata, fromName: home.city, toName: first.place, date: trip.start, ...canGround(fromHome, first) }, null, first));
   else if (outMode) out.push(homeLeg('out', fromHome, first, outMode, trip.start, -1));
@@ -176,7 +180,7 @@ export function legs(trip) {
     // What the map gives, or on the way there what the traveller said, where the hop can be made that way (a flight needs
     // an airport at both ends and some distance). A hop set on its own, and a flight chosen for it on any of its dates
     // (one chosen before the dates moved is a flight to move), come first
-    const map = hopMode(a, b, dist), said = way === 'there' && !pin ? trip.there : null;
+    const map = hopOf(a, b, dist), said = way === 'there' && !pin ? trip.there : null;
     const airports = a.iata && b.iata && a.iata !== b.iata, canFly = airports && (dist == null || dist >= FLY_THERE_KM);
     const flies = pin !== true && airports && flown(key, a, b);
     const base = pin === true ? overlandMode(a, b, dist) : flies || (said === 'fly' && canFly) || (pin === 'fly' && couldFly(a, b, dist)) ? 'flight'

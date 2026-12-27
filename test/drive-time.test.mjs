@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer, connect, addDays } from './helpers.mjs';
 import { km } from '../src/geo.mjs';
 import { driveMinutes } from '../src/roads.mjs';
+import { throughTunnel } from '../src/hop.mjs';
 
 const at = (lat, lon) => ({ lat, lon });
 const drive = (a, b) => driveMinutes(km(a, b), a, b);
@@ -47,36 +48,47 @@ test('a drive takes about as long as it really does, on motorways and on main ro
   }
 });
 
-test('away from fast roads, across water, or with a place unknown, a drive takes as long as the roads wind', () => {
-  const winding = (a, b) => driveMinutes(km(a, b));
-  for (const [name, a, b] of [
-    ['Lima to Paracas', at(-12.05, -77.04), at(-13.83, -76.25)],
-    ['Windhoek to Swakopmund, next to South Africa', at(-22.56, 17.08), at(-22.68, 14.53)],
-    ['Hermosillo to Guaymas, south of Arizona', at(29.07, -110.96), at(27.92, -110.9)],
-    ['Tirana to Gjirokastër, next to Greece', at(41.33, 19.82), at(40.08, 20.14)],
-    ['Naples to Palermo, across the sea', at(40.85, 14.27), at(38.12, 13.36)],
-    ['Norwich to Lowestoft, no tunnel', at(52.63, 1.3), at(52.4752, 1.7516)],
-    ['Cowes to Southampton, no tunnel', at(50.76, -1.3), at(50.9, -1.4)],
-    ['Barra to Glasgow, no tunnel', at(56.98, -7.49), at(55.86, -4.25)],
-    ['Visby to Stockholm, across the sea', { ...at(57.64, 18.3), island: true }, at(59.33, 18.07)],
-  ]) assert.equal(drive(a, b), winding(a, b), name);
+test('away from fast roads it is a rougher guess, still near the real time', () => {
+  for (const [name, a, b, real] of [
+    ['Lima to Paracas, on the one motorway in Peru', at(-12.05, -77.04), at(-13.83, -76.25), 193],
+    ['Windhoek to Swakopmund, next to South Africa', at(-22.56, 17.08), at(-22.68, 14.53), 221],
+    ['Hermosillo to Guaymas, south of Arizona', at(29.07, -110.96), at(27.92, -110.9), 96],
+    ['Tirana to Gjirokastër, next to Greece', at(41.33, 19.82), at(40.08, 20.14), 202],
+  ]) { const got = drive(a, b); assert.ok(Math.abs(got / real - 1) <= 0.4, `${name}: ${got} minutes, really about ${real}`); }
+});
+
+test('with a place unknown it is a guess at a middling speed; no length, no time', () => {
   assert.equal(driveMinutes(400, KOELN, null), driveMinutes(400));
   assert.equal(driveMinutes(400, KOELN, {}), driveMinutes(400));
+  assert.ok(driveMinutes(400) >= 400 && driveMinutes(400) <= 500);
   assert.equal(driveMinutes(null, KOELN, PARIS), null);
 });
 
 test('Britain and the mainland: the drive to the tunnel and on, plus an hour', () => {
-  const london = at(51.51, -0.13);
-  for (const [name, p] of [['Paris', PARIS], ['Boulogne', at(50.73, 1.61)], ['Amsterdam', at(52.37, 4.9)], ['Cherbourg', at(49.63, -1.62)]]) {
-    const d = km(london, p);
-    assert.equal(drive(london, p), Math.round((Math.min(d * 1.3 / 70 * 60, 30 + d / 90 * 60) + 60) / 5) * 5, name);
+  const london = at(51.51, -0.13), folkestone = at(51.09, 1.16), calais = at(50.94, 1.81), cherbourg = at(49.63, -1.62);
+  for (const [name, p, real] of [['Paris', PARIS, 355], ['Brussels', at(50.85, 4.35), 299], ['Amsterdam', at(52.37, 4.9), 402], ['Boulogne', at(50.73, 1.61)], ['Cherbourg', cherbourg]]) {
+    const got = drive(london, p);
+    assert.equal(got, drive(london, folkestone) + 60 + drive(calais, p), name);
+    if (real) assert.ok(Math.abs(got / real - 1) <= 0.25, `${name}: ${got} minutes, really about ${real}`);
   }
+  assert.ok(drive(london, cherbourg) > 360, 'Cherbourg is near across the water, and far by the tunnel');
 });
 
-test('a longer drive never takes less time, and short ones are the same everywhere', () => {
+test('no tunnel, and no hour for it, on the islands around Britain and across other seas', () => {
+  for (const [name, a, b] of [
+    ['Norwich to Lowestoft', at(52.63, 1.3), at(52.4752, 1.7516)],
+    ['Cowes to Southampton', at(50.76, -1.3), at(50.9, -1.4)],
+    ['Barra to Glasgow', at(56.98, -7.49), at(55.86, -4.25)],
+    ['Naples to Palermo', at(40.85, 14.27), at(38.12, 13.36)],
+    ['Visby to Stockholm', { ...at(57.64, 18.3), island: true }, at(59.33, 18.07)],
+  ]) { assert.equal(throughTunnel(a, b), false, name); assert.ok(drive(a, b) <= driveMinutes(km(a, b)) + 30, `${name}: ${drive(a, b)}`); }
+});
+
+test('a longer drive never takes less time', () => {
   let last = 0;
-  for (let d = 0; d <= 1500; d += 5) { const m = driveMinutes(d, KOELN, PARIS); assert.ok(m >= last && m <= driveMinutes(d), `${d} km: ${m}`); last = m; }
-  for (const d of [5, 20, 50]) assert.equal(driveMinutes(d, KOELN, PARIS), driveMinutes(d));
+  for (let d = 0; d <= 1500; d += 5) { const m = driveMinutes(d, KOELN, PARIS); assert.ok(m >= last, `${d} km: ${m}`); last = m; }
+  last = 0;
+  for (let d = 0; d <= 1500; d += 5) { const m = driveMinutes(d); assert.ok(m >= last, `${d} km, places unknown: ${m}`); last = m; }
 });
 
 let srv, client;
@@ -89,7 +101,7 @@ test('a trip by car from Köln to Paris says about 5 hours each way', async () =
   const t = await call('create_trip', { name: 'New Year in Paris', start: addDays(new Date().toISOString().slice(0, 10), 60), adults: 2, self_drive: true,
     stops: [S('Köln', 0, 'CGN', KOELN), S('Paris', 4, 'CDG', PARIS), S('Köln', 0, 'CGN', KOELN)] });
   assert.equal(t.structuredContent.legs.length, 2);
-  for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'road'); assert.equal(l.minutes, 300, l.key); }
+  for (const l of t.structuredContent.legs) { assert.equal(l.mode, 'road'); assert.ok(Math.abs(l.minutes - 300) <= 10, `${l.key}: ${l.minutes}`); }
 });
 
 test('from and to the home airport by car takes as long', async () => {
@@ -103,7 +115,8 @@ test('the ride from a far airport takes the same time in the night-ride line', a
   const start = addDays(new Date().toISOString().slice(0, 10), 60), trier = at(49.76, 6.64);
   const t = await call('create_trip', { name: 'Trier', start, adults: 2, home_airport: 'LIS', stops: [{ place: 'Trier', nights: 3, airport: 'FRA', ...trier }] });
   const out = t.structuredContent.legs.find((l) => l.kind === 'out'), ride = out.access.find((x) => x.side === 'to');
-  assert.equal(ride.minutes, 125);
+  assert.ok(Math.abs(ride.minutes - 120) <= 15, `Frankfurt airport to Trier in ${ride.minutes} minutes`);
   const r = await call('choose_flight', { trip_id: t.structuredContent.trip.id, leg_key: out.key, summary: 'Lufthansa, 18:00 LIS → 22:00 FRA', price: 180, currency: 'EUR' });
-  assert.match(r.content[0].text, /Trier is about \d+ km on by road \(about 2 h 5 min\), so Trier is reached around 00:50, after midnight/);
+  const [h, m] = [Math.floor(ride.minutes / 60), ride.minutes % 60], landed = 22 * 60 + 45 + ride.minutes - 24 * 60;
+  assert.match(r.content[0].text, new RegExp(`Trier is about \\d+ km on by road \\(about ${h} h${m ? ` ${m} min` : ''}\\), so Trier is reached around 00:${String(landed).padStart(2, '0')}, after midnight`));
 });

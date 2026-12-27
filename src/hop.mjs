@@ -112,14 +112,14 @@ const BIG_ISLANDS = [
   [16.93, -25.4, 17.25, -24.95], [16.75, -25.12, 16.92, -24.85], [14.8, -24.55, 15.05, -24.25], [-8.96, 115.8, -8.2, 116.75],
   [-9.0, 119.75, -8.05, 123.0], [-17.05, 178.4, -16.1, 179.8], [15.95, -23.0, 16.25, -22.65],
   // Cebu, Ibiza, Menorca, Gran Canaria, Fuerteventura, Rhodes and Kos
-  [9.4, 123.28, 11.3, 124.1], [38.8, 1.15, 39.15, 1.65], [39.78, 3.75, 40.12, 4.4], [27.7, -15.9, 28.2, -15.3], [28.0, -14.55, 28.78, -13.8],
+  [[9.4, 123.3, 10.25, 124.1], [10.25, 123.56, 11.3, 124.1]], [38.8, 1.15, 39.15, 1.65], [39.78, 3.75, 40.12, 4.4], [27.7, -15.9, 28.2, -15.3], [28.0, -14.55, 28.78, -13.8],
   [35.85, 27.65, 36.5, 28.3], [36.65, 26.9, 36.92, 27.37],
   // Santorini, Mykonos, Naxos, Paros, Milos, Corfu, Zakynthos, Kefalonia, Lesbos, Phu Quoc and Cozumel
   [36.32, 25.355, 36.49, 25.5], [37.38, 25.28, 37.52, 25.48], [36.95, 25.33, 37.22, 25.62], [36.97, 25.095, 37.16, 25.3], [36.64, 24.32, 36.78, 24.56],
   [39.34, 19.6, 39.85, 20.12], [37.64, 20.61, 37.94, 21.0], [38.05, 20.33, 38.48, 20.82], [38.96, 25.82, 39.4, 26.62], [9.97, 103.82, 10.46, 104.1], [20.27, -87.03, 20.6, -86.73],
   // Newfoundland, Negros, Panay, Palawan, Mindanao, and Leyte with Samar
   [[46.5, -59.5, 51.35, -52.5], [51.35, -56.3, 51.7, -55.3]],
-  [[9, 122.35, 9.39, 123.34], [9.39, 122.35, 10.98, 123.27]], [[10.4, 121.8, 10.68, 122.45], [10.68, 121.8, 11.02, 122.77], [11.02, 121.8, 11.95, 123.2]], [8.3, 117, 11.42, 119.62],
+  [[9, 122.35, 9.39, 123.34], [9.39, 122.35, 10.25, 123.3], [10.25, 122.78, 11, 123.55]], [[10.4, 121.8, 10.68, 122.45], [10.68, 121.8, 11.02, 122.77], [11.02, 121.8, 11.95, 123.2]], [8.3, 117, 11.42, 119.62],
   [[5.5, 121.8, 8.9, 125.2], [5.5, 125.2, 9.85, 125.75], [5.5, 125.75, 9.3, 126.7]], [[9.95, 124.65, 11, 125.35], [10.8, 124.31, 12.7, 125.9]],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
@@ -139,8 +139,8 @@ const BOAT_ONLY = [
   [25.485, -76.66, 25.53, -76.62], [-5.95, 110.3, -5.7, 110.6], [66.5, -18.1, 66.6, -17.9], [-6.3, 39.15, -6.26, 39.19], [-5.84, 39.36, -5.8, 39.4],
   [-4.63, 55.48, -4.59, 55.53], [-4.345, 55.65, -4.32, 55.67], [22.31, 120.34, 22.37, 120.4], [21.4, -83.2, 21.95, -82.5], [-43.52, 147.28, -43.1, 147.46],
   [-8.4, 116.0, -8.3, 116.1],
-  // Bantayan and Olango off Cebu, the north-east coast of Negros, Lobos off Fuerteventura, the Albanian coast by Corfu, and Ithaca
-  [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [10.25, 123.28, 11.0, 123.55], [28.73, -13.84, 28.78, -13.79], [39.6, 19.97, 39.86, 20.13],
+  // Bantayan and Olango off Cebu, Lobos off Fuerteventura, the Albanian coast by Corfu, and Ithaca
+  [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [28.73, -13.84, 28.78, -13.79], [39.6, 19.97, 39.86, 20.13],
   [38.3, 20.605, 38.51, 20.83],
   // Boracay
   [11.93, 121.9, 12.02, 121.965],
@@ -221,21 +221,27 @@ const OWN_AIRPORT = 45;                          // at most so many minutes from
 const landsThere = (p) => !p.island || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
 // Over land they fly where it saves time: door to door, with the ride to each airport, two and a half hours for check-in,
 // security and getting out again, and as much once more where the two airports hardly have a flight between them without a
-// change, the plane has to be an hour and a half quicker than the road. Nobody flies under 100 km. `travel` on a stop says how
-// far its airport is, and how many minutes a km takes on the roads there, close by and further on (travelOf in roads.mjs); a stop
-// without it is taken to be half an hour from its airport, on middling roads, which makes it a flight from about 315 km on
-const SAVES = 90, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
-function minutesSaved(a, b, dist) {
-  const x = a.travel?.air != null ? a.travel : MIDDLING, y = b.travel?.air != null ? b.travel : MIDDLING;
-  const road = 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2, change = !!x.cc && x.cc === y.cc && x.hub * y.hub < LINKED;
-  return road - (x.air + y.air + AT_AIRPORTS + dist / KM_A_MINUTE + (change ? CHANGE : 0));
+// change, the plane has to be an hour and a half quicker than the road; on a drive of five and a half hours or more, quicker at
+// all. Nobody flies under 100 km. `travel` on a stop says how far its airport is, and how many minutes a km takes on the roads
+// there, close by and further on (travelOf in roads.mjs); a stop without it is taken to be half an hour from its airport, on
+// middling roads, which makes it a flight from about 315 km on
+const SAVES = 90, LONG_DRIVE = 330, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
+const travels = (p) => (p.travel?.air != null ? p.travel : MIDDLING);
+const byRoad = (a, b, dist) => { const x = travels(a), y = travels(b); return 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2; };
+function byPlane(a, b, dist) {
+  const x = travels(a), y = travels(b), change = !!x.cc && x.cc === y.cc && x.hub * y.hub < LINKED;
+  return x.air + y.air + AT_AIRPORTS + dist / KM_A_MINUTE + (change ? CHANGE : 0);
 }
-const quicker = (a, b, dist) => airports(a, b) && (dist == null || (dist >= NEVER_KM && minutesSaved(a, b, dist) >= SAVES));
+function quicker(a, b, dist) {
+  if (!airports(a, b) || dist == null) return airports(a, b);
+  const road = byRoad(a, b, dist);
+  return dist >= NEVER_KM && road - byPlane(a, b, dist) >= (road >= LONG_DRIVE ? 0 : SAVES);
+}
 // Whether a hop that hopMode leaves on the ground can be a flight when the traveller wants one (Athens to Thessaloniki): two
 // airports far enough apart, and not on one fast rail network, where the train is the quicker way. And whether that is worth
 // telling them: door to door it is no slower than the road
 export const couldFly = (a, b, dist) => airports(a, b) && (dist == null || (dist >= FLY_KM && !(dist <= RAIL_KM && railArea(a) && railArea(a) === railArea(b))));
-export const worthFlying = (a, b, dist) => dist != null && couldFly(a, b, dist) && minutesSaved(a, b, dist) >= 0;
+export const worthFlying = (a, b, dist) => dist != null && couldFly(a, b, dist) && byPlane(a, b, dist) <= byRoad(a, b, dist);
 export function hopMode(a, b, dist) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
@@ -255,7 +261,8 @@ export function overlandMode(a, b, dist) {
   if (railOnly(a) || railOnly(b) || railLine(a, b, dist) || onRails(a, b, dist)) return 'train';
   return seaBetween(a, b) ? 'ferry' : 'road';
 }
-// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
+// Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can; between two
+// airports far apart only where the server finds no closed border on the way (Tel Aviv to Aqaba, where people change cars).
 // A train or flight leg can only on one piece of land: never to or from a big island other than the one both ends are
 // on (Great Britain and Phuket excepted: the Channel Tunnel and a bridge take cars), never to Hokkaido, and never to a place
 // no road reaches (Aguas Calientes, Iquitos). A train leg then can (a car goes where the train goes). A flight leg can when it is
@@ -263,6 +270,8 @@ export function overlandMode(a, b, dist) {
 // the server checks with `byLand(a, b)`, with land all the way between and no closed border. Beyond that a traveller with a
 // car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
 export const DRIVE_KM = 1500;
+// How many times the straight line the way over land may be for a hop people make by road in any case
+export const LONG_WAY = 5;
 const HOKKAIDO = [41.35, 139.3, 45.6, 146];
 function oneLand(a, b) {
   if (!has(a) || !has(b)) return false;
@@ -273,7 +282,7 @@ function oneLand(a, b) {
   return [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1) && railArea(a) === 'eu' && railArea(b) === 'eu';
 }
 export function drivable(a, b, dist, mode, byLand = null) {
-  if (mode === 'road') return true;
+  if (mode === 'road') return !airports(a, b) || !(dist >= FLY_KM) || !byLand || !!byLand(a, b, LONG_WAY);
   if (railOnly(a) || railOnly(b) || noRoad(a) || noRoad(b) || !oneLand(a, b)) return false;
   if (mode === 'train') return true;
   if (mode !== 'flight' || dist == null || dist > DRIVE_KM || overlandMode(a, b, dist) === 'ferry') return false;
