@@ -186,3 +186,37 @@ test('the map counts the nights the two flights leave, also after Done with nigh
   await more.click();
   await sum.getByText('1 night more than your flights allow').waitFor();
 });
+
+test('new routes asked for while the map is open: the screen says so, and moves to Compare routes when they are saved', { skip }, async () => {
+  await fresh();
+  await call('plan_new_trip', { reset: true, country: 'Greece' });
+  const { trip } = await call('start_trip_without_flights');
+  await openTrip(trip.id);
+  await frame().locator('.bl-musts .chips [id^="must-"]').first().click();
+  await frame().locator('#musts-build').click();
+  await frame().locator('.bl-save', { hasText: 'Saved' }).waitFor();
+  const redo = async () => { await frame().locator('#trip-menu').click(); await frame().getByRole('menuitem', { name: 'Redo route planning…' }).click(); };
+  await redo();
+  await frame().locator('#redo-ask').click();
+  const line = frame().getByText('Your assistant is suggesting routes; they appear here once saved.');
+  await line.waitFor({ timeout: 5000 });
+  const { stops } = await call('open_planner', { trip_id: trip.id });
+  const total = stops.reduce((n, x) => n + x.nights, 0);
+  await call('suggest_routes', { trip_id: trip.id, options: [
+    { name: 'Athens and Nafplio', stops: [{ place: 'Athens', nights: total - 1 }, { place: 'Nafplio', nights: 1 }] },
+    { name: 'Athens and Delphi', stops: [{ place: 'Athens', nights: total - 1 }, { place: 'Delphi', nights: 1 }] }] });
+  await call('show_answer', { key: `${trip.id}|routes`, answer: 'Two routes to compare.' });
+  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 20000 });
+  assert.equal(await frame().locator('#app').getAttribute('data-build'), 'false');
+  await frame().locator('.answer', { hasText: 'Two routes to compare.' }).waitFor({ timeout: 20000 });
+  // asked again with options there: it waits for new ones, and does not take the ones it has for the answer
+  await frame().getByRole('button', { name: 'Other ideas' }).click();
+  await page.waitForFunction(() => window.__messages.length > 1);
+  assert.doesNotMatch((await messages()).at(-1), /This time|object/);
+  // picking from the options there are, with the map open, shows them too
+  await frame().getByRole('button', { name: 'Back to my route' }).click();
+  await frame().locator('#build-open').click();
+  await redo();
+  await frame().locator('#redo-options').click();
+  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
+});

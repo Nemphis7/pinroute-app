@@ -263,6 +263,7 @@ export function builderList() {
     B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
     backWarning(),
     waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is finding places; they appear on the map as pins.') : null,
+    waiting.plan ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is planning; the route options appear here once saved.') : null,
     h('div', { class: 'acts bl-acts' },
       h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
       h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask your assistant for places'),
