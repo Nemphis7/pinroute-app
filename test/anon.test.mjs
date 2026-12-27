@@ -504,14 +504,14 @@ test('an identity that never planned anything goes after 60 days, one with a tri
   assert.equal(store.getIdentity(f), null, 'until its year is up');
 });
 
-test('limits new anonymous connections per network address', async () => {
+test('limits new anonymous connections per network address', async (t) => {
   const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', ANONYMOUS_PER_ADDRESS_HOUR: '2' });
+  t.after(() => tight.server.close());
   const client = await register(tight.base);
   for (let i = 0; i < 2; i++) assert.ok((await authorize(client, { base: tight.base })).to.searchParams.get('code'));
   const third = await authorize(client, { base: tight.base });
   assert.equal(third.to.searchParams.get('error'), 'temporarily_unavailable');
   assert.match(third.to.searchParams.get('error_description'), /Too many new Got a Plan connections/);
-  tight.server.close();
 });
 
 test('unsaved plans go after the days unused; saved ones stay', async () => {
@@ -526,13 +526,13 @@ test('unsaved plans go after the days unused; saved ones stay', async () => {
   assert.equal((await rpc(srv.url, 'tools/list', {}, keepT.access_token)).status, 401, 'its token is gone too');
 });
 
-test('without the WorkOS keys, sign-in works as before', async () => {
+test('without the WorkOS keys, sign-in works as before', async (t) => {
   const plain = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC });
+  t.after(() => plain.server.close());
   const prm = await (await fetch(`${plain.base}/.well-known/oauth-protected-resource/mcp`)).json();
   assert.deepEqual(prm.authorization_servers, [issuer]);
   assert.equal((await fetch(`${plain.base}/authorize`)).status, 404);
   assert.doesNotMatch((await rpc(plain.url, 'tools/list', {}, await jwt('user_x'))).text, /save_to_account/);
-  plain.server.close();
 });
 
 // ---- What sign-in stores for requests that need no sign-in stays small
@@ -601,8 +601,9 @@ test('a secret given out before secrets stopped ending still works after its old
   assert.equal(wrong.status, 400);
 });
 
-test('each message of an array counts towards the limit of its account too', async () => {
+test('each message of an array counts towards the limit of its account too', async (t) => {
   const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', RATE_LIMIT_PER_MINUTE: '5' });
+  t.after(() => tight.server.close());
   const token = await jwt('user_array'), other = await jwt('user_other');
   const post = (body, tk = token) => fetch(tight.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${tk}` }, body: JSON.stringify(body) });
   const one = (id) => ({ jsonrpc: '2.0', id, method: 'tools/list', params: {} });
@@ -612,7 +613,6 @@ test('each message of an array counts towards the limit of its account too', asy
   assert.equal(r.status, 429);
   assert.ok(Number(r.headers.get('retry-after')) >= 1);
   assert.equal((await post(one(7), other)).status, 200, 'another account is not held up');
-  tight.server.close();
 });
 
 test('the sign-in window opens by a link only: a posted form gets no identity and no cookie', async () => {
@@ -623,4 +623,53 @@ test('the sign-in window opens by a link only: a posted form gets no identity an
   assert.equal(r.status, 405);
   assert.equal(r.headers.get('set-cookie'), null);
   assert.equal(r.headers.get('location'), null);
+});
+
+// ---- limits and checks of the sign-in, each held by a test of its own
+// A second server is closed with t.after, so also when a check fails: left open, it would keep the whole run waiting
+const TIGHT = () => ({ AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}`, ANONYMOUS_PER_ADDRESS_HOUR: '50' });
+const token = (body) => fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(body) });
+
+test('the save page sends six codes a day and takes fifteen tries, then says to come back tomorrow', async (t) => {
+  const own = await startServer(null, TIGHT());   // its own count of posts a minute
+  t.after(() => own.server.close());
+  const c = await connect(srv.url, (await connectAnon(await register())).access_token);
+  const path = new URL((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url).pathname;
+  const post = async (o) => { const r = await fetch(own.base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(o) }); return [r.status, await r.text()]; };
+  const mails = sent.length;
+  for (let i = 0; i < 6; i++) assert.equal((await post({ email: 'lim@example.com' }))[0], 200);
+  const [no, why] = await post({ email: 'lim@example.com' });
+  assert.equal(no, 429); assert.match(why, /most codes for today/);
+  assert.equal(sent.length - mails, 6, 'the seventh sends no email');
+  for (let i = 0; i < 15; i++) assert.equal((await post({ email: 'lim@example.com', code: '000000' }))[0], 400);
+  const [over, text] = await post({ email: 'lim@example.com', code: sent.at(-1).code });
+  assert.equal(over, 429, 'the sixteenth try is refused, the right code too'); assert.match(text, /Too many codes tried today/);
+  await c.close();
+});
+
+test('a refresh token works only for the app it was given to', async () => {
+  const mine = await register(), other = await register(), t = await connectAnon(mine);
+  const r = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: other });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a code works only for the app it was given to', async () => {
+  const mine = await register(), other = await register(), a = await authorize(mine);
+  const r = await token({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: other, redirect_uri: CALLBACK, resource: RESOURCE });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a code is swapped only with the return address it was sent to', async () => {
+  const client = await register(), a = await authorize(client);
+  const r = await token({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: client, redirect_uri: 'https://claude.com/api/mcp/auth_callback', resource: RESOURCE });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a chat saved to an account stays connected however long it is not used', async () => {
+  const t = await connectAnon(await register());
+  const me = store.getGrant(createHash('sha256').update(t.access_token).digest('base64url'), 'access').identity;
+  store.linkIdentity(me, 'user_long');
+  store.sweepIdentities(60, Date.now() + 390 * 864e5);
+  assert.equal(store.getIdentity(me)?.account, 'user_long');
+  assert.equal((await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: store.getGrant(createHash('sha256').update(t.refresh_token).digest('base64url'), 'refresh').client })).status, 200);
 });
