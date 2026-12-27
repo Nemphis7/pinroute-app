@@ -836,7 +836,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // already a stop of the trip there keeps that stop's position and airport, so a route sent again changes nothing.
   const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
-  const resolveStops = (stops, trip) => {
+  const resolveStops = (stops, trip, { change = false } = {}) => {
     const sure = stops.filter((s) => !bare(s)).map((s) => countryOf(s.airport?.toUpperCase()) || countryOf(resolvePlace(s.place, s.airport, s).iata));
     let countries = [...new Set([...(trip ? tripCountries(trip) : []), ...sure].filter(Boolean))];
     if (!countries.length) {
@@ -845,16 +845,22 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const [top, next] = Object.entries(n).sort((a, b) => b[1] - a[1]);
       if (top && top[1] > 1 && top[1] > (next?.[1] || 0)) countries = [top[0]];
     }
+    return pinEnds(stops.map((s) => {
+      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
+      return was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
+        : { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
+    }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
+  };
+  // The first and last stop keep the airports of the flights picked for the trip when those serve the same place: a fare
+  // into Narita stays the trip's flight when the route says "Tokyo", also when it names Haneda as Tokyo's airport. Also
+  // for a stop kept from before, so a trip saved on the other airport is put right when its route is sent again.
+  // `set`: the ends whose airport was changed on purpose (update_trip, for a flight picked on its own and not a fare)
+  const pinEnds = (stops, trip, set = () => false) => {
     const pins = flightPins(trip);
     return stops.map((s, i) => {
-      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
-      const r = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
-        : { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
-      // The first and last stop keep the airports of the flights picked for the trip when those serve the same place:
-      // a fare into Bergamo stays the trip's flight when the route says "Milan" (whose own airport is Malpensa). Also
-      // for a stop kept from before, so a trip saved on the other airport is put right when its route is sent again.
-      const pin = s.airport ? null : [i === 0 && pins.first, i === stops.length - 1 && pins.last].find((c) => c && c !== r.iata && servesPlace(c, r));
-      return pin ? { ...r, iata: pin } : r;
+      const pin = !set(i) && [[i === 0, pins.first, trip?.stops[0]], [i === stops.length - 1, pins.last, trip?.stops.at(-1)]]
+        .find(([end, c, was]) => end && c && c !== s.iata && (servesPlace(c, s) || sameTown(c, s, was)))?.[1];
+      return pin ? { ...s, iata: pin } : s;
     });
   };
   // The airports of the flights picked for a trip: where the flight out lands and where the flight home leaves
@@ -864,6 +870,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const ls = legs(trip), out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home'), c = trip.choices || {};
     return { first: trip.ticket?.to || (out && c[out.key] ? out.to : null), last: trip.ticket?.back_from || (home && c[home.key] ? home.from : null) };
   }
+  // The stop the fare lands at (or leaves from), under the same name: some cities' second airports are further out (Skavsta for Stockholm)
+  const sameTown = (code, r, was) => !!was && was.iata === code && sameName(unaccent(was.place), unaccent(r.place)) && (!r.iata || countryOf(r.iata) === countryOf(code));
   const servesPlace = (code, r) => { const a = airport(code); return !!a && Number.isFinite(r.lat) && !!r.iata && countryOf(r.iata) === countryOf(code) && (km(r, a) ?? 1e9) <= PIN_KM; };
   // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked
   const namesakeNote = (stops, resolved) => {
@@ -956,7 +964,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const words = list.map((w) => w.trim()).filter((w, i, a) => w && a.findIndex((v) => v.toLowerCase() === w.toLowerCase()) === i);
       if (words.length) next[key] = words; else delete next[key];
     }
-    if (stops) next.stops = resolveStops(stops, t);
+    if (stops) next.stops = resolveStops(stops, t, { change: true });
     // Not driving after all: a drive marked booked was no ticket, so the mark goes rather than show on a train or flight
     if (travel && t.marks && Object.values(t.marks).some((m) => m.drive)) {
       const driven = new Set(legs(next).filter((l) => l.selfDrive).map((l) => legRoute(l.key)));
@@ -1033,9 +1041,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const o = (t.options || []).find((x) => x.id === option.toUpperCase());
     if (!o) return fail(`No route option ${option} on "${t.name}". ${t.options?.length ? `Options: ${t.options.map((x) => x.id).join(', ')}.` : 'suggest_routes saves some first.'}`);
     if (t.ticket && totalNights(o.stops) !== totalNights(t.stops)) return fail(`"${o.name}" no longer fits the trip's flights (${plural(totalNights(o.stops), 'night')}, the trip has ${totalNights(t.stops)}). suggest_routes saves options for the new dates.`);
-    const gone = bookedFallout(t, { ...t, stops: o.stops });
+    const stops = pinEnds(o.stops, t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
+    const gone = bookedFallout(t, { ...t, stops });
     if (gone.moves.length) return fail(movesRefusal('choose the route', gone));
-    const f = dropForeignPicks({ ...t, stops: o.stops, routed: true });
+    const f = dropForeignPicks({ ...t, stops, routed: true });
     gone.dropped.push(...f.lost);
     const lost = lostPicks(t, f.trip);
     const saved = store.putTrip(owner, f.trip);
