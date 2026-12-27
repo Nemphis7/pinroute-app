@@ -5,7 +5,7 @@ import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, Ca
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
-import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
+import { h, icon, day, dmy, money, nightsTxt, days, plural, travellers, today } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
@@ -49,7 +49,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.open) 
 // fill: { start, note } opens it with another first night filled in (not saved until Save) and a line on what it does;
 // then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight
 export function openEdit(trip, onDone, fill = {}) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', bad: null, note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', bad: null, past: null, note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
   render();
 }
 function editDialog() {
@@ -62,6 +62,13 @@ function editDialog() {
     if (f.name.trim() && f.name.trim() !== t.name) args.name = f.name.trim();
     if (detail && f.start && (t.undated || f.start !== t.start)) {
       if (t.undated && f.start < today()) { wrong('ed-start', 'The first day has to be today or later.'); return; }
+      // Often a slip in the year: a day in the past is asked about once, and saved when Save is pressed again
+      if (f.start < today() && D.past !== f.start) {
+        D.past = f.start;
+        const next = [0, 1].map((n) => `${Number(today().slice(0, 4)) + n}${f.start.slice(4)}`).find((d) => d >= today());
+        wrong('ed-start', `${dmy(f.start)} is in the past. Did you mean ${next.slice(0, 4)}? To keep ${f.start.slice(0, 4)}, press Save again.`);
+        return;
+      }
       args.start = f.start;
     }
     if (detail && !/^[1-9]$/.test(String(f.adults).trim())) { wrong('ed-adults', 'Adults is a number from 1 to 9.'); return; }

@@ -171,3 +171,29 @@ test('an error of a tool or of the connection reaches the traveller in plain wor
   }
   await page.close();
 });
+
+test('a first night in the past is asked about once, with the year, before it is saved', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  const start = async () => (await call('open_planner', { trip_id: tripId })).trip.start;
+  const slip = `${Number(START.slice(0, 4)) - 2}${START.slice(4)}`, note = f.locator('.field-bad');
+  await fromMenu(f, 'Rename and details…');
+  await f.locator('#ed-start').fill(slip);
+  await f.getByRole('button', { name: 'Save' }).click();
+  assert.match(await note.textContent(), new RegExp(`${slip.slice(0, 4)} is in the past\\. Did you mean ${START.slice(0, 4)}\\? To keep ${slip.slice(0, 4)}, press Save again\\.$`));
+  assert.equal(await start(), START, 'nothing saved yet');
+  // Another past day is a new question; the same one again is the answer
+  await f.locator('#ed-start').fill(addDays(slip, 1));
+  await f.getByRole('button', { name: 'Save' }).click();
+  await note.waitFor();
+  assert.equal(await start(), START);
+  await f.getByRole('button', { name: 'Save' }).click();
+  await gone(f);
+  assert.equal(await start(), addDays(slip, 1));
+  // A day to come is saved at once
+  await fromMenu(f, 'Rename and details…');
+  await f.locator('#ed-start').fill(START);
+  await f.getByRole('button', { name: 'Save' }).click();
+  await gone(f);
+  assert.equal(await start(), START);
+  await page.close();
+});
