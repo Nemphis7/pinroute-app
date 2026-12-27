@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { createApp, defaultHost } from '../src/server.mjs';
 
 const RAILWAY = { RAILWAY_PROJECT_ID: 'p1', RAILWAY_PUBLIC_DOMAIN: 'pinroute-test.up.railway.app', MCP_SECRET: 's3cret-path', FLIGHT_PROVIDER: 'demo' };
@@ -187,4 +188,10 @@ test('trips go to the attached volume', () => {
   delete env.DATA_DIR;
   execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `const s = await import(${JSON.stringify(store)}); s.putTrip(s.LOCAL, { id: 'trp_x', name: 'x', start: '2026-12-01', adults: 1, stops: [] });`], { env });
   assert.ok(existsSync(join(vol, 'pinroute.db')));
+});
+
+// The planner tests skip themselves where Playwright is missing, so that the rest can run anywhere: on GitHub that
+// would be a green check with a fifth of the tests left out
+test('on GitHub the planner tests have their browser package', { skip: !process.env.CI && 'only on GitHub' }, () => {
+  assert.ok(createRequire(import.meta.url)('playwright').chromium);
 });

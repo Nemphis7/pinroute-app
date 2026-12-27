@@ -142,7 +142,8 @@ test('on the last day the planner says under way, on the last stop; the day afte
 });
 
 test('the estimate beside the budget is for everyone travelling, in the budget\'s currency', { skip }, async () => {
-  const draft = { reset: true, way: 'when', free_from: START, free_until: addDays(START, 13), min_nights: 13, max_nights: 13, home_airports: ['JFK'], adults: 2, budget: 5000, budget_currency: 'USD' };
+  const from = `${new Date().getUTCFullYear() + 1}-03-01`;   // March: Mexico is among the twelve countries shown then, whatever day the test runs
+  const draft = { reset: true, way: 'when', free_from: from, free_until: addDays(from, 13), min_nights: 13, max_nights: 13, home_airports: ['JFK'], adults: 2, budget: 5000, budget_currency: 'USD' };
   const estimate = async (args) => {
     await view('plan_new_trip', { ...draft, ...args, step: 'where' });
     const { p, f } = await open({ step: 'where' }, 'plan_new_trip');

@@ -21,7 +21,8 @@ const AT = {
   Anchorage: ['ANC', 61.22, -149.9], 'King Salmon': ['AKN', 58.69, -156.66], Tromso: ['TOS', 69.65, 18.96], 'North Cape': ['ALF', 71.17, 25.78], Vientiane: ['VTE', 17.97, 102.61], 'Luang Prabang': ['LPQ', 19.89, 102.13],
 };
 const stop = (place, nights = 2) => { const [iata, lat, lon] = AT[place]; return { ...resolvePlace(place, iata, { lat, lon }), nights }; };
-const START = '2027-06-01', DAY = '2027-06-03';
+const Y = new Date().getUTCFullYear() + 1;       // next year: always ahead of the server's clock
+const START = `${Y}-06-01`, DAY = `${Y}-06-03`;
 const trip = (a, b, more = {}) => ({ start: START, home: null, adults: 2, children: [], stops: [stop(a, more.there ? 0 : 2), stop(b)], ...more });
 const between = (a, b, more) => legs(trip(a, b, more))[0];
 const keyOf = (a, b, day = DAY) => `leg|${AT[a][0]}|${AT[b][0]}|${day}`;
@@ -32,7 +33,7 @@ test('a flight marked booked stays a flight where the map would drive now', () =
   // Marks made before December 2026 don't say what was booked; every hop this long between two airports was a flight then
   assert.equal(between('Zagreb', 'Split', { marks: { [key]: { booked: true } } }).mode, 'flight');
   assert.equal(between('Zagreb', 'Split', { marks: { [key]: { booked: true, note: 'OU 654' } }, selfDrive: true }).mode, 'flight', 'also with a car: they hold a ticket');
-  assert.equal(between('Zagreb', 'Split', { marks: { [keyOf('Zagreb', 'Split', '2027-05-20')]: { booked: true } } }).mode, 'flight', 'also once the dates have moved');
+  assert.equal(between('Zagreb', 'Split', { marks: { [keyOf('Zagreb', 'Split', `${Y}-05-20`)]: { booked: true } } }).mode, 'flight', 'also once the dates have moved');
   assert.equal(between('Zagreb', 'Split', { marks: { [key]: { booked: false, note: 'maybe' } } }).mode, 'road', 'a note alone books nothing');
   // A mark made since says it
   for (const [mode, is] of [['flight', 'flight'], ['road', 'road'], ['train', 'road']]) assert.equal(between('Zagreb', 'Split', { marks: { [key]: { booked: true, mode } } }).mode, is, mode);
@@ -46,7 +47,7 @@ test('a ride picked, found or booked keeps a hop on the ground where the map wou
   const key = keyOf('Kathmandu', 'Pokhara'), bus = { summary: 'Bus, Greenline, 07:30–15:00, Kathmandu → Pokhara', price: 40, currency: 'USD', ride: 'bus', names: ['Kathmandu', 'Pokhara'] };
   assert.equal(between('Kathmandu', 'Pokhara').mode, 'flight', 'with nothing saved: 25 minutes by air, most of a day by road');
   const held = { picked: { choices: { [key]: bus } }, 'picked and booked': { choices: { [key]: bus }, marks: { [key]: { booked: true } } }, found: { rides: { [key]: { options: [{ mode: 'bus' }], names: bus.names } } },
-    'marked booked': { marks: { [key]: { booked: true, note: 'Greenline 07:30' } } }, 'picked for the old date': { choices: { [keyOf('Kathmandu', 'Pokhara', '2027-05-20')]: bus } } };
+    'marked booked': { marks: { [key]: { booked: true, note: 'Greenline 07:30' } } }, 'picked for the old date': { choices: { [keyOf('Kathmandu', 'Pokhara', `${Y}-05-20`)]: bus } } };
   for (const [what, x] of Object.entries(held)) {
     const l = between('Kathmandu', 'Pokhara', x);
     assert.equal(l.mode, 'road', what);
@@ -54,7 +55,7 @@ test('a ride picked, found or booked keeps a hop on the ground where the map wou
   }
   assert.equal(between('Kathmandu', 'Pokhara', { ...held.picked, modes: { 'leg|KTM|PKR': 'fly' } }).mode, 'flight', 'unless they say so for the hop');
   // Another pair of places with the same two airports holds nothing for this one
-  assert.equal(between('Kathmandu', 'Pokhara', { choices: { [keyOf('Kathmandu', 'Pokhara', '2027-05-20')]: { ...bus, names: ['Bhaktapur', 'Pokhara'] } } }).mode, 'flight');
+  assert.equal(between('Kathmandu', 'Pokhara', { choices: { [keyOf('Kathmandu', 'Pokhara', `${Y}-05-20`)]: { ...bus, names: ['Bhaktapur', 'Pokhara'] } } }).mode, 'flight');
   const ferry = { summary: 'Ferry, Mokpo → Jeju', ride: 'ferry', names: ['Gwangju', 'Jeju'] };
   assert.equal(between('Gwangju', 'Jeju').mode, 'flight');
   assert.equal(between('Gwangju', 'Jeju', { choices: { [keyOf('Gwangju', 'Jeju')]: ferry } }).mode, 'ferry');
