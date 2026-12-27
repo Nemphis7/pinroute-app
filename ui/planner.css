@@ -1481,12 +1481,15 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .own { gap: var(--s-3); }
 .own-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-3); }
 .own-head h3 { margin: 0 0 var(--s-1); font-size: 15px; }
-.own-manual { display: grid; gap: var(--s-3); }
-.own-flight { border: 0; padding: 0; margin: 0 0 var(--s-3); min-width: 0; }
+.own-manual > * + * { margin-top: var(--s-3); }
+.own-flight { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
+.own-flight + .own-flight { margin-top: var(--s-4); }
 .own-flight legend { padding: 0; margin-bottom: var(--s-2); font-size: 13px; }
 .own-flight legend .small { color: var(--ink-3); }
 .own-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--s-2) var(--s-3); }
-.own-ref { max-width: 240px; margin-bottom: var(--s-2); }
+.own .note { margin: 0; }
+.own-flight .note { margin-top: var(--s-2); }
+.own-ref { max-width: 240px; }
 .own input[type="time"], .own select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; font-variant-numeric: tabular-nums; }
 .own .code-in { text-transform: uppercase; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
 .own-grid input, .own-grid select { min-width: 0; max-width: 100%; box-sizing: border-box; }
@@ -2043,14 +2046,13 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (max-width: 640px) { .keep { flex-wrap: wrap; } .keep > button { flex: 1 1 100%; justify-content: center; } }
 .hero .side > button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .hero .side > button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
-.field .code-in, .code-in { font-size: 26px; line-height: 34px; letter-spacing: 0.32em; text-indent: 0.32em; text-align: center; font-variant-numeric: tabular-nums; font-weight: var(--semibold); }
 .saved-mark { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; margin-top: var(--s-2); border-radius: 50%; background: var(--good); color: #fff; animation: pop 360ms var(--spring) both; }
 .saved-mark .i { width: 28px; height: 28px; stroke-width: 2.5; }
 .lead-t { margin: 0; text-align: center; font-size: 21px; line-height: 26px; font-weight: var(--semibold); letter-spacing: -0.015em; }
 .saved-mark ~ .meta { text-align: center; }
 @media (prefers-reduced-motion: reduce) { .saved-mark { animation: fade 200ms var(--ease) both; } }
 @media (prefers-reduced-transparency: reduce) { .hero .side > button.primary { background: var(--accent); color: var(--on-accent); } }
-.dlg-body:has(#acc-wait, .code-in, .saved-mark) { align-content: start; }
+.dlg-body:has(#acc-wait, .saved-mark) { align-content: start; }
 
 /* ---- fingers: small controls get a 44 px touch area without looking bigger */
 @media (pointer: coarse) {

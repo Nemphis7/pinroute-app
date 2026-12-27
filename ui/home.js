@@ -7,7 +7,7 @@ import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
-import { destById } from '../src/discover.mjs';
+import { destById, nightsWanted } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
 export function takeHome(sc) { H.view = sc; }
@@ -68,9 +68,9 @@ export function homeScreen() {
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),
       h('div', { class: 'resume-t' }, h('b', { text: d.country ? `New trip: ${d.country}` : 'New trip in progress' }),
-        h('p', { class: 'small', text: [d.datesSet === false ? 'no dates yet' : `free ${span(d.from, d.until)}`, d.minNights === d.maxNights ? nightsTxt(d.minNights) : `${d.minNights}–${d.maxNights} nights`, d.compare.length && !d.country ? `comparing ${d.compare.join(', ')}` : null, d.deals ? plural(d.deals, 'fare') + ' saved' : null].filter(Boolean).join(' · ') })),
+        h('p', { class: 'small', text: [d.datesSet === false ? 'no dates yet' : `free ${span(d.from, d.until)}`, nightsWanted(d.minNights, d.maxNights), d.compare.length && !d.country ? `comparing ${d.compare.join(', ')}` : null, d.deals ? plural(d.deals, 'fare') + ' saved' : null].filter(Boolean).join(' · ') })),
       h('button', { class: 'primary', onclick: continueDraft }, 'Continue', icon(ArrowRight))) : null,
-    first ? firstUse(!!v.account) : h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), v.trips.length ? h('span', { class: 'small', text: plural(v.trips.length, 'trip') }) : null),
+    first ? firstUse(!!v.account) : v.trips.length ? h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), h('span', { class: 'small', text: plural(v.trips.length, 'trip') })) : null,
     v.trips.length ? h('ul', { class: 'trips tiles' }, v.trips.map((t, i) => h('li', { class: `trip-li tile ${t.state}`, style: `animation-delay:${i * 60}ms` },
       h('button', { class: `row trip ${t.state}`, onclick: () => openTrip(t.id) },
         h('span', { class: 'tile-art' }, scene(t.name, t.kind, { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),

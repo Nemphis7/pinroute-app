@@ -110,6 +110,28 @@ test('other words on Home ask before they replace a new trip with fares saved fo
   assert.equal(destById((await call('plan_new_trip')).draft.country).name, 'Peru');
 });
 
+test('a new trip only looked at is not one in progress, and fares found for it are asked about before starting over', { skip }, async () => {
+  await fresh();
+  // "Plan a new trip" on the chat card, and back Home: still the welcome screen, nothing half begun and no empty list
+  await openHost('open_planner');
+  await frame().getByRole('button', { name: 'Plan a new trip' }).click();
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  await openHome();
+  await frame().getByText('Welcome to Got a Plan').waitFor();
+  assert.equal(await frame().locator('.resume').count(), 0);
+  assert.equal(await frame().getByRole('heading', { name: 'Your trips' }).count(), 0);
+  assert.match((await client.callTool({ name: 'open_planner', arguments: {} })).content[0].text, /No new-trip draft yet/);
+  // Fares alone, before any country is settled: that is a trip under way, and new words ask before they replace it
+  const from = addDays(START, 30);
+  await call('save_flight_deals', { country: 'Peru', deals: [{ from: 'DUB', to: 'LIM', depart: from, return: addDays(from, 14), price: 1980, currency: 'EUR', airline: 'KLM', source: 'Kiwi.com' }] });
+  await openHome();
+  await frame().locator('.resume', { hasText: '1 fare saved' }).waitFor();
+  assert.equal(await frame().getByRole('heading', { name: 'Your trips' }).count(), 0, 'no heading over nothing');
+  await say('Ten days in Morocco in June');
+  await frame().getByRole('dialog', { name: 'Replace your new trip in progress?' }).waitFor();
+  assert.equal(Object.values((await call('plan_new_trip')).deals).flat().length, 1, 'nothing is replaced before the answer');
+});
+
 test('a trip just made leaves nothing to ask about, and a second Enter does not start twice', { skip }, async () => {
   await fresh();
   const from = addDays(START, 30);
@@ -120,7 +142,12 @@ test('a trip just made leaves nothing to ask about, and a second Enter does not 
   await call('plan_new_trip', { fresh: true, way: 'prompt' });
   const kept = await call('plan_new_trip');
   assert.deepEqual([kept.draft.country, Object.values(kept.deals).flat().length], [null, 1]);
-  await openHome();
+  // Nothing of it is begun, so the planner opens on the one trip there is, and Home speaks of no new trip in progress
+  assert.equal((await call('open_planner')).sole, (await trips())[0].id);
+  await openTrip((await trips())[0].id);
+  await frame().getByRole('button', { name: 'Home' }).click();
+  await frame().locator('.home').waitFor();
+  assert.equal(await frame().locator('.resume').count(), 0);
   await frame().locator('#start-words').fill('Somewhere warm, no idea where yet');
   // Enter twice in the same moment, before the first has heard back
   const dimmed = await frame().locator('#start-words').evaluate((el) => {
@@ -326,4 +353,55 @@ test('a place the map does not know: the search says so, and the assistant can p
   await box.fill('Ka');
   await frame().locator('.bl-found .sub', { hasText: /· [A-Z]{3}$/ }).first().waitFor();
   assert.match((await frame().locator('.bl-found .sub').allTextContents()).find((t) => /· [A-Z]{3}$/.test(t)), /^Greece/);
+});
+
+test('flights filled in by hand on a phone: the number is read in full, the way home is the way out turned round, and what is missing is said at its box', { skip }, async () => {
+  await fresh();
+  await openHost('plan_new_trip', {});
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().getByRole('button', { name: 'Start from your flights' }).click();
+  assert.equal(await frame().getByRole('button', { name: 'Read it with AI' }).isDisabled(), true, 'nothing to read yet');
+  await frame().locator('.own textarea').fill('TP 573');
+  assert.equal(await frame().getByRole('button', { name: 'Read it with AI' }).isDisabled(), false);
+  await frame().getByText('Or fill it in yourself').click();
+  const f = (side, k) => frame().locator(`#own-new-${side}-${k}`);
+  await f('out', 'number').fill('TP 573');
+  assert.ok(await f('out', 'number').evaluate((el) => el.scrollWidth <= el.clientWidth && parseFloat(getComputedStyle(el).fontSize) <= 16), 'the whole number fits its box');
+  const plan = frame().getByRole('button', { name: 'Plan around these flights' });
+  await plan.click();
+  const said = (n) => frame().locator('.own-flight').nth(n).getByRole('alert');
+  assert.match(await said(0).textContent(), /Where does it leave from\?/);
+  assert.equal(await f('out', 'from').evaluate((el) => el === document.activeElement && el.getAttribute('aria-invalid')), 'true');
+  await f('out', 'from').pressSequentially('ham');
+  assert.equal(await said(0).count(), 0, 'gone once it is being answered');
+  await f('out', 'to').pressSequentially('lis');
+  assert.deepEqual([await f('back', 'from').inputValue(), await f('back', 'to').inputValue()], ['LIS', 'HAM']);
+  await f('out', 'date').fill(addDays(START, 20));
+  await plan.click();
+  assert.match(await said(1).textContent(), /Fill in the flight home too/, 'airports filled in for them are no flight home yet');
+  await f('back', 'from').fill('OPO');
+  await f('out', 'to').fill('FAO');
+  assert.deepEqual([await f('back', 'from').inputValue(), await f('back', 'to').inputValue()], ['OPO', 'HAM'], 'what they typed themselves stays');
+  await f('back', 'date').fill(addDays(START, 27));
+  await plan.click();
+  await frame().locator('#app[data-screen="trip"]').waitFor();
+});
+
+test('a follow-up on the first screen keeps saying it is being answered until its own answer is there', { skip }, async () => {
+  await fresh();
+  await openHome();
+  await say('I have two weeks off and no idea, surprise me');
+  await page.waitForFunction(() => window.__messages.length > 0);
+  await call('show_answer', { key: 'new|start', answer: 'When are your two weeks?' });
+  await frame().locator('.answer', { hasText: 'When are your two weeks?' }).waitFor({ timeout: 20000 });
+  await frame().locator('.answer-reply textarea').fill('and I like hiking');
+  await frame().locator('.answer-reply').getByRole('button', { name: 'Ask' }).click();
+  const busy = frame().getByText('Your assistant is answering; it shows here.');
+  await busy.waitFor();
+  await page.waitForTimeout(17500);                    // two looks of the first question, whose answer is long there
+  assert.equal(await busy.count(), 1);
+  assert.equal(await frame().locator('.answer-reply').getByRole('button', { name: 'Ask' }).isDisabled(), true);
+  await call('show_answer', { key: 'new|start', answer: 'Then Madeira in spring.' });
+  await frame().locator('.answer', { hasText: 'Then Madeira in spring.' }).waitFor({ timeout: 20000 });
+  await busy.waitFor({ state: 'detached', timeout: 20000 });
 });

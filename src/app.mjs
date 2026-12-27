@@ -13,7 +13,7 @@ import { hopMode, driveMinutes, sameIsland, onBigIsland, islandAndMainland } fro
 import { countryAt } from './landway.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes,
 } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
@@ -820,14 +820,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
     const dr = store.getDraft(owner);
-    const draft = dr && !dr.made ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [],
+    const draft = draftBegun(dr) ? { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [],
       country: dr.country ? destById(dr.country)?.name || null : null, compare: (dr.compare || []).map((id) => destById(id)?.name).filter(Boolean),
       deals: Object.values(dr.deals || {}).reduce((n, l) => n + l.length, 0), updated: dr.updated } : null;
     const lines = [`Got a Plan: ${trips.length} trip${trips.length === 1 ? '' : 's'}.`,
       ...trips.slice(0, 8).map((t) => `${t.name} (${t.undated ? `no dates yet, ${plural(diffDays(t.start, t.end) + 1, 'day')}` : `${t.start} to ${t.end}`}${t.state === 'now' ? `, under way${t.here ? `, today in ${t.here}` : ''}` : t.state === 'done' ? ', done' : ''}): ${t.id}`),
-      draft ? `New-trip draft: ${freeText(dr)}, ${draft.minNights}–${draft.maxNights} nights${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
-    // One trip and no new one being set up (an untouched draft is not one): the planner goes straight to that trip, so the answer says what is open on it
-    const live = trips.filter((t) => t.state !== 'done'), begun = !!draft && (dr.step !== 'prompt' || dr.datesSet === true || !!dr.country || !!dr.compare?.length || !!(dr.wishes || '').trim() || draft.deals > 0), sole = trips.length === 1 && live.length === 1 && !begun ? store.getTrip(owner, live[0].id) : null;
+      draft ? `New-trip draft: ${freeText(dr)}, ${nightsWanted(draft.minNights, draft.maxNights)}${draft.country ? `, ${draft.country}` : draft.compare.length ? `, comparing ${draft.compare.join(', ')}` : ''}.` : 'No new-trip draft yet.'];
+    // One trip and no new one being set up: the planner goes straight to that trip, so the answer says what is open on it
+    const live = trips.filter((t) => t.state !== 'done'), sole = trips.length === 1 && live.length === 1 && !draft ? store.getTrip(owner, live[0].id) : null;
     if (sole) lines.push(`With this one trip and no new trip being set up, the planner shows ${sole.name} directly (the start screen is one tap away under Home).${openNotes(sole)}`);
     const acc = accountState();
     if (acc && !acc.saved) lines.push(`Not saved to an account yet: plans not used for ${keepSpan(acc.keepDays)} are deleted. save_to_account gives the link to the page that keeps them.`);
@@ -1554,6 +1554,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const draftIsAbout = (dr, d) => (dr.country ? !!d && dr.country === d.id : !!dr.updated && Date.now() - Date.parse(dr.updated) < 48 * 36e5);
   const ALL = '*everyone*';                      // the usage row for limits shared by every traveller
   const draftOf = () => store.getDraft(owner) || { ...freshDraft(), updated: null };
+  // Whether a new trip holds anything: a country, dates, an airport or anything else settled, or fares found for it (not
+  // the ones kept from the trip made before it). It is under way with the traveller's words alone too; one only looked at is not
+  const draftHolds = (dr) => !!dr && !dr.made && !!(dr.datesSet === true || dr.nightsSet || dr.country || dr.compare?.length || dr.homes?.length || dr.budget || dr.regions?.length || dr.interests?.length
+    || Object.entries(dr.deals || {}).some(([id, l]) => l.length && id !== dr.keptFares));
+  const draftBegun = (dr) => draftHolds(dr) || (!!dr && !dr.made && (dr.step !== 'prompt' || !!(dr.wishes || '').trim()));
   // Every fare kept, whatever country it was saved for: a trip's flights are matched to them by airport
   const allDeals = () => Object.values(draftOf().deals || {}).flat();
   // A trip flown from this airport, with the others they can leave from (trip.alsoFrom), so a cheaper fare from one of
@@ -1651,7 +1656,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const view = {
       screen: 'new',
       draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, nightsSet: !!dr.nightsSet, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
-        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null, made: dr.made || null,
+        homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null, made: dr.made || null, holds: draftHolds(dr),
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
       usedHomes: usedHomes(dr),
@@ -1672,7 +1677,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
       line,
-      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${dr.minNights}–${dr.maxNights} nights, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
+      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${nightsWanted(dr.minNights, dr.maxNights)}, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
       ...Object.entries(dr.focus || {}).flatMap(([id, f]) => [`Focus for ${name(id)}: ${f.area} (fares to ${f.airports.join(', ')}).`, nearbyLine(f)]),
@@ -1783,7 +1788,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // Change flights can still offer them
       const restart = a.reset || (a.fresh && cur.made);
       const kept = cur.made?.country && cur.deals?.[cur.made.country] ? { [cur.made.country]: cur.deals[cur.made.country] } : {};
-      let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept } : { ...freshDraft(), ...cur };
+      let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept, ...(cur.made?.country && { keptFares: cur.made.country }) } : { ...freshDraft(), ...cur };
       // way "prompt" given again with the words' fields is still a draft from words
       const fromWords = d.way === 'prompt' && (!a.way || a.way === 'prompt') && !a.step;
       if (a.free_from || a.free_until) d.datesSet = true;
@@ -2200,7 +2205,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const outside = saved.filter((x) => !dealFits(x, next));
     const lines = [saved.length ? `Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Got a Plan draft.` : `No fares saved for ${d.name}.`,
       ...saved.slice(0, 5).map(dealLine),
-      outside.length ? `${outside.length} of them ${outside.length === 1 ? 'is' : 'are'} outside the ${next.minNights}–${next.maxNights} nights wanted, counted by the calendar from the day out to the day back; the planner lists them after the ones that fit.` : null,
+      outside.length ? `${outside.length} of them ${outside.length === 1 ? 'is' : 'are'} outside the ${nightsWanted(next.minNights, next.maxNights)} wanted, counted by the calendar from the day out to the day back; the planner lists them after the ones that fit.` : null,
       ...siteLines,
       saved.length ? 'The planner shows these fares as cards, cheapest first, each with a Book button. Don\'t list them in the chat: one short line on the best fare is enough.' : null];
     return { content: [text(lines.filter(Boolean).join('\n'))],

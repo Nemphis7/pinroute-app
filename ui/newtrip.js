@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
@@ -90,7 +90,7 @@ const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);
 const monthNames = () => { const ms = months().map((m) => MONTHS[m]); return ms.length > 2 ? `${ms[0]} to ${ms.at(-1)}` : ms.join(' and '); };
 const home = () => N.homes[0] || null;
-const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` : `${N.d.minNights}–${N.d.maxNights}`);
+const nightsRange = () => nightsWanted(N.d.minNights, N.d.maxNights).replace(/ nights?$/, '');
 
 // Someone new whose first fares are in: the moment to ask them to allow Got a Plan for the whole chat (allowtip.js)
 const firstFares = () => !!N.view?.firstTrip && Object.values(N.view.deals || {}).some((l) => l?.length);
@@ -223,9 +223,9 @@ export async function startFromWords(text, started) {
   starting = true; showStarting();
   try {
     const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
-    const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length);
+    const d = now?.draft;
     const run = () => { started?.(); return beginFromWords(text); };
-    if (!set) await run();
+    if (!d?.holds) await run();
     else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
   } finally { starting = false; render(); }
 }
@@ -255,7 +255,7 @@ async function beginFromWords(text) {
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
 }
-export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: true });
+export const startPrompt = () => go('plan_new_trip', { fresh: true });   // as the New trip tab does: looking at it saves nothing
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
@@ -809,7 +809,7 @@ function askSites(ids, exact = null) {
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
   const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
-  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact }), {
+  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact, currency: draftCurrency(N.d, home()?.country) }), {
     own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
     // outside Claude no site reports: the search is done once new fares are in
     done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
