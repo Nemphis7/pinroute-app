@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays } from './helpers.mjs';
 import { km } from '../src/geo.mjs';
-import { driveMinutes } from '../src/hop.mjs';
+import { driveMinutes } from '../src/roads.mjs';
 
 const at = (lat, lon) => ({ lat, lon });
 const drive = (a, b) => driveMinutes(km(a, b), a, b);

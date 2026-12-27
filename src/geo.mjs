@@ -285,6 +285,17 @@ export function km(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
 
+// How well an airport is linked inside its own country, so that the product of two airports' numbers says how likely a flight
+// without a change is between them: the airports each one flies to there, against all such links of the country. 0.25 and more
+// means there is one, for six pairs in seven (against today's routes, December 2026)
+let INLAND = null;
+export function inlandLinks(code) {
+  const own = (r) => Math.max(0, (r[8] || 0) - (r[9] || 0));
+  INLAND ||= AIR.a.reduce((m, r) => m.set(r[3], (m.get(r[3]) || 0) + own(r)), new Map());
+  const r = BY.get(String(code || '').toUpperCase());
+  return r ? Math.round((own(r) / Math.sqrt(Math.max(1, INLAND.get(r[3])))) * 1000) / 1000 : 0;
+}
+
 // The country an airport is in, as its two-letter code
 export const countryOf = (code) => BY.get(String(code || '').toUpperCase())?.[3] || null;
 export const countryName = (cc) => COUNTRY[cc] || null;

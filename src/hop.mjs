@@ -3,7 +3,7 @@
 //
 // A flight when the hop is long and has an airport at both ends; a ferry to or from an island, or across the sea (SEAS:
 // Helsinki to Tallinn, Buenos Aires to Colonia; seaBetween: Wellington to Nelson); a train between two places on the same
-// fast rail network (Japan, South Korea, Taiwan's west coast, Western and Central Europe) up to about 800 km, even when
+// fast rail network (Japan, South Korea, Taiwan, Western and Central Europe) up to about 800 km, even when
 // both have airports (Tokyo to Osaka is a 2½-hour Shinkansen, not a flight); a train to or from a place no road reaches
 // (Aguas Calientes, below Machu Picchu); a train along a known line outside those networks (Cusco to Puno, Marrakech to
 // Casablanca: RAIL_LINES); else the road. A traveller can also move a leg to the ground: see overlandMode below.
@@ -17,13 +17,14 @@ const RAIL = {
   // Taiwan, Macau and the far north of Vietnam are left out
   cn: { in: [[21, 103.5, 41.5, 122.5]], out: [[21.8, 120, 25.4, 122.1], [22.1, 113.5, 22.25, 113.65], [21, 103.5, 23.4, 107.6]] },
   eu: {
-    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2]],
+    in: [[37.3, -9.6, 56.5, 24], [36, -7.6, 37.3, -1.8], [49.9, -6.5, 58.7, 2], [56.4, 8, 57.8, 10.7]],
     // North Africa's coast, the Balkans east of the Adriatic coast, and Ireland
     // Islands whose railways don't link the places a traveller goes between: the Balearics (Mallorca's only line runs
     // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on), Bornholm (none)
     out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4], [38.5, 1, 40.2, 4.5], [41.3, 8.5, 43.1, 9.6], [38.8, 8.1, 41.3, 9.9], [34.4, 32, 35.8, 34.8], [54.98, 14.65, 55.32, 15.2],
-      // Croatia's coast from Zadar to Dubrovnik, and inland Bosnia: no line a traveller rides along it, the bus and the road are the way
-      [42, 15.2, 45.25, 19.5]],
+      // Croatia's coast from Zadar to Dubrovnik, and inland Bosnia: no line a traveller rides along it, the bus and the road are the way;
+      // nor along the coast of Albania
+      [42, 15.2, 45.25, 19.5], [39.6, 18.9, 42, 19.5]],
   },
 };
 // Lines outside those networks where the train is the way to go between two places, whatever the distance up to `max` km:
@@ -31,15 +32,27 @@ const RAIL = {
 // within the radius of one of its stops.
 const RAIL_LINES = [
   { id: 'cusco-puno', max: 500, stops: [[-13.53, -71.97, 15], [-15.84, -70.02, 30]] }, // PeruRail's Andean Explorer, the Titicaca train
-  { id: 'kandy-ella', max: 150, stops: [[7.29, 80.63, 20], [6.87, 81.05, 20], [6.95, 80.78, 15]] }, // Sri Lanka's hill-country line
+  { id: 'nanu-oya-ella', max: 60, stops: [[6.87, 81.05, 20], [6.95, 80.78, 15]] },     // Sri Lanka's hill-country line; no train has run up from Kandy since the storm of November 2025
+  { id: 'jaffna', max: 320, stops: [[6.93, 79.85, 35], [8.34, 80.4, 15], [9.67, 80.01, 20]] },
   { id: 'morocco', max: 650, stops: [[35.77, -5.8, 20], [34.02, -6.84, 20], [33.57, -7.59, 25], [31.63, -8.0, 20], [34.03, -5.0, 20], [33.89, -5.55, 15]] },
   { id: 'egypt', max: 250, stops: [[30.04, 31.24, 20], [31.2, 29.92, 20], [25.69, 32.64, 15], [24.09, 32.9, 15]] },
   { id: 'vietnam', max: 400, stops: [[21.03, 105.85, 20], [20.25, 105.97, 15], [16.46, 107.59, 15], [16.07, 108.2, 12]] },
-  { id: 'india-north', max: 300, stops: [[28.61, 77.21, 20], [27.18, 78.02, 15], [26.91, 75.79, 20]] },
+  { id: 'india-north', max: 360, stops: [[28.61, 77.21, 20], [27.18, 78.02, 15], [26.91, 75.79, 20], [26.47, 74.6, 15], [26.02, 76.4, 20], [26.28, 73.02, 15]] },
+  { id: 'agra-varanasi', max: 560, stops: [[27.18, 78.02, 15], [25.32, 83.01, 15]] },
+  { id: 'java', max: 450, stops: [[-6.2, 106.85, 25], [-6.92, 107.61, 20], [-6.97, 110.42, 15], [-7.57, 110.82, 12], [-7.8, 110.37, 16], [-7.25, 112.75, 20], [-7.98, 112.63, 15]] },
+  { id: 'bromo', max: 300, stops: [[-7.8, 110.37, 16], [-7.94, 112.95, 15]] },         // by train to Probolinggo; from Surabaya or Malang people drive up
+  { id: 'beijing-shanghai', max: 1200, stops: [[39.9, 116.4, 30], [32.06, 118.8, 25], [31.3, 120.6, 20], [31.23, 121.47, 25], [30.27, 120.16, 25]] },
+  { id: 'beijing-xian', max: 950, stops: [[39.9, 116.4, 30], [34.27, 108.95, 30]] },
+  { id: 'yunnan', max: 500, stops: [[25.04, 102.71, 30], [25.69, 100.16, 25], [26.87, 100.23, 20], [27.83, 99.7, 15]] },
+  { id: 'malaysia-west', max: 350, stops: [[5.41, 100.33, 15], [4.85, 100.74, 10], [4.6, 101.08, 12], [3.14, 101.69, 15], [1.49, 103.74, 15]] },
+  { id: 'malaysia-east', max: 350, stops: [[3.14, 101.69, 15], [3.81, 103.33, 15], [5.33, 103.14, 15], [6.13, 102.24, 15]] },
   { id: 'turkey', max: 500, stops: [[41.01, 28.98, 20], [39.93, 32.86, 25], [37.87, 32.49, 20], [39.78, 30.52, 15]] },
   { id: 'us-northeast', max: 500, stops: [[42.36, -71.06, 20], [40.71, -74.0, 20], [39.95, -75.17, 20], [38.9, -77.04, 20]] },
+  { id: 'lisbon-algarve', max: 260, stops: [[38.72, -9.14, 20], [37.1, -8.16, 48]] },
   { id: 'scandinavia', max: 600, stops: [[59.91, 10.75, 20], [57.71, 11.97, 20], [59.33, 18.07, 20], [55.6, 13.0, 20], [55.68, 12.57, 20]] },
-  { id: 'oslo-bergen', max: 450, stops: [[59.91, 10.75, 20], [60.39, 5.32, 20]] },
+  { id: 'oslo-bergen', max: 450, stops: [[59.91, 10.75, 20], [60.53, 8.2, 12], [60.86, 7.11, 8], [60.63, 6.42, 10], [60.39, 5.32, 20]] },
+  { id: 'oslo-trondheim', max: 260, stops: [[59.91, 10.75, 20], [61.12, 10.47, 10], [62.59, 9.69, 10], [63.43, 10.4, 15]] },
+  { id: 'oslo-stavanger', max: 260, stops: [[59.91, 10.75, 20], [58.15, 7.99, 15], [58.97, 5.73, 15]] },
 ];
 const lineStops = (p) => (has(p) ? RAIL_LINES.flatMap((l) => l.stops.flatMap(([lat, lon, r], i) => (near(p, { lat, lon }, r) ? [[l.id, i]] : []))) : []);
 // Whether the hop runs between two different stops of one line, and is no longer than that line's `max`
@@ -49,12 +62,22 @@ export const railLine = (a, b, dist) => {
   return lineStops(a).some(([id, i]) => sb.some(([jd, j]) => jd === id && j !== i) && dist <= RAIL_LINES.find((l) => l.id === id).max);
 };
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
+const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 // The rail network a place is on, or null
 export function railArea(p) {
   if (!has(p) || p.island) return null;
   for (const [id, r] of Object.entries(RAIL)) if (r.in.some((b) => inBox(p, b)) && !(r.out || []).some((b) => inBox(p, b))) return id;
   return null;
+}
+// Whether the train is the way between two places on one of those networks. Not to or from a place without a station (Pont du
+// Gard, Bastogne), up to the distance where the train and a bus at the end are what people take (Paris to Mont-Saint-Michel);
+// and not where the train goes a long way round (Málaga to Ronda). A stop says both itself, in `travel` (travelOf in roads.mjs)
+const BUS_KM = 220;
+function onRails(a, b, dist) {
+  const rail = railArea(a), x = a.travel, y = b.travel;
+  if (!rail || rail !== railArea(b) || x?.round?.some((i) => y?.round?.includes(i))) return false;
+  return !((x?.noTrain || y?.noTrain) && dist != null && dist <= BUS_KM);
 }
 // Places with no road in: the only way there is the train (Machu Picchu's town is reached from Ollantaytambo or Cusco)
 const RAIL_ONLY = [{ name: 'Aguas Calientes', lat: -13.155, lon: -72.525, km: 12 }];
@@ -66,7 +89,7 @@ export const railOnly = (p) => has(p) && !p.island && RAIL_ONLY.some((q) => near
 export const RAIL_KM = 800;
 // Great Britain, which the Channel Tunnel joins to the mainland for cars (see drivable)
 const GB_BOX = [49.9, -6.4, 58.7, 1.75];
-// Big islands people drive around, as boxes of [south, west, north, east]. Two stops on the same one are never a ferry
+// Big islands people drive around, as boxes of [south, west, north, east], or a list of them for one no box fits. Two stops on the same one are never a ferry
 // apart, even when both are marked as islands (Colombo and Kandy, Heraklion and Chania, Ubud and Uluwatu)
 const BIG_ISLANDS = [
   [34.8, 23.4, 35.7, 26.4], [5.9, 79.6, 9.9, 81.9], [-8.9, 114.4, -8.05, 115.75], [-8.8, 105.1, -5.8, 114.7], [39.25, 2.3, 39.97, 3.5],
@@ -94,6 +117,10 @@ const BIG_ISLANDS = [
   // Santorini, Mykonos, Naxos, Paros, Milos, Corfu, Zakynthos, Kefalonia, Lesbos, Phu Quoc and Cozumel
   [36.32, 25.355, 36.49, 25.5], [37.38, 25.28, 37.52, 25.48], [36.95, 25.33, 37.22, 25.62], [36.97, 25.095, 37.16, 25.3], [36.64, 24.32, 36.78, 24.56],
   [39.34, 19.6, 39.85, 20.12], [37.64, 20.61, 37.94, 21.0], [38.05, 20.33, 38.48, 20.82], [38.96, 25.82, 39.4, 26.62], [9.97, 103.82, 10.46, 104.1], [20.27, -87.03, 20.6, -86.73],
+  // Newfoundland, Negros, Panay, Palawan, Mindanao, and Leyte with Samar
+  [[46.5, -59.5, 51.35, -52.5], [51.35, -56.3, 51.7, -55.3]],
+  [[9, 122.35, 9.39, 123.34], [9.39, 122.35, 10.98, 123.27]], [[10.4, 121.8, 10.68, 122.45], [10.68, 121.8, 11.02, 122.77], [11.02, 121.8, 11.95, 123.2]], [8.3, 117, 11.42, 119.62],
+  [[5.5, 121.8, 8.9, 125.2], [5.5, 125.2, 9.85, 125.75], [5.5, 125.75, 9.3, 126.7]], [[9.95, 124.65, 11, 125.35], [10.8, 124.31, 12.7, 125.9]],
 ];
 // Small islands and coasts inside those boxes that are reached by boat: Nusa Penida and Lembongan, Waiheke, Mindoro, the Egadi
 // islands, La Maddalena, Mull, Islay, Arran, the Isle of Man, the Isle of Wight, the French coast, Nosy Be, Green and Orchid
@@ -115,14 +142,20 @@ const BOAT_ONLY = [
   // Bantayan and Olango off Cebu, the north-east coast of Negros, Lobos off Fuerteventura, the Albanian coast by Corfu, and Ithaca
   [11.05, 123.55, 11.35, 123.85], [10.18, 124.03, 10.3, 124.1], [10.25, 123.28, 11.0, 123.55], [28.73, -13.84, 28.78, -13.79], [39.6, 19.97, 39.86, 20.13],
   [38.3, 20.605, 38.51, 20.83],
+  // Boracay
+  [11.93, 121.9, 12.02, 121.965],
 ];
-const bigIsland = (p) => (has(p) && !BOAT_ONLY.some((b) => inBox(p, b)) ? BIG_ISLANDS.findIndex((b) => inBox(p, b)) : -1);
+const onIsland = (p, b) => (Array.isArray(b[0]) ? inAny(p, b) : inBox(p, b));
+const bigIsland = (p) => (has(p) && !inAny(p, BOAT_ONLY) ? BIG_ISLANDS.findIndex((b) => onIsland(p, b)) : -1);
 export const onBigIsland = (p) => bigIsland(p) >= 0;
 export const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 && i === bigIsland(b); };
-// flight, train, ferry or road; dist is the hop's length in km (null when a stop has no coordinates)
-// Islands one hop apart by plane, with no ferry between them or one few people take: Hawaii's, and Hispaniola and Puerto Rico
+// Coasts and islands one hop apart by plane, with no ferry between them or one few people take: Hawaii's, Hispaniola and
+// Puerto Rico, the two sides of the Red Sea (Hurghada to Luxor, and the south of Sinai), the Azores (Sao Miguel, Santa Maria, Terceira,
+// Graciosa, Flores; Pico, Faial and Sao Jorge have a ferry between them), and Penang and Langkawi
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
-  [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2]];
+  [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
+  [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
+  [5.2, 100.15, 5.5, 100.4], [6.2, 99.6, 6.5, 99.95]];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
@@ -146,10 +179,9 @@ const SEAS = [
   [[[17.5, -71.8, 20, -68.3]], [[17.9, -67.3, 18.55, -65.2]]],
   // Iloilo and Bacolod: Panay and Negros in the Philippines
   [[[10.4, 121.8, 12, 122.72]], [[9, 122.3, 10.35, 123.35], [10.35, 122.78, 11, 123.55]]],
-  // Baja California Sur and the coast of Sinaloa
-  [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111.2]], [[22, -109.34, 26.6, -105]]],
+  // Baja California Sur, and the coast of Sinaloa with the Copper Canyon behind it
+  [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111.2]], [[22, -109.34, 28.5, -105]]],
 ];
-const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(a, x) && inAny(b, y)) || (inAny(b, x) && inAny(a, y)));
 // Two stops on different big islands, or one on a big island and one off it, have the sea between them, also when neither
 // is marked as an island (a stop named after its airport's city never is: Palma, Bastia, Wellington to Nelson). Not where
@@ -170,20 +202,49 @@ function seaBetween(a, b) {
   const ia = bigIsland(a), ib = bigIsland(b);
   return ia !== ib && !ROAD_GOES_ON.some(([x, y]) => (ia === x && ib === y) || (ia === y && ib === x));
 }
-// Islands left by plane as a rule: Cuba, Jamaica, Cyprus and Sri Lanka have no ferry to the coasts around them, or a rare one
+// Islands left by plane as a rule: Cuba, Jamaica, Cyprus and Sri Lanka have no ferry to the coasts around them, or a rare one.
+// To the smaller ones below the plane is what people take from 100 km on, where a boat takes most of a day or doesn't sail:
+// Jeju, Con Dao, Siargao and the Batanes
 const BY_AIR = [isle(23.1, -82.4), isle(18, -76.8), isle(34.9, 33.6), isle(6.9, 79.9)];
-const byAir = (a, b) => a.iata && b.iata && a.iata !== b.iata && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i));
+const FLOWN_TO = [[33.1, 126.1, 33.6, 127], [8.55, 106.5, 8.85, 106.8], [9.55, 125.88, 10.15, 126.25], [20.2, 121.7, 20.95, 122.1]];
+const byAir = (a, b, dist) => airports(a, b) && ([bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)) || (dist >= 100 && has(a) && has(b) && (inAny(a, FLOWN_TO) || inAny(b, FLOWN_TO))));
+// Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
+// (by air or rail), Gunung Mulu in Borneo (by air or river), Juneau, Sitka and Ketchikan in Alaska (by air or sea), and
+// Nakhchivan, cut off from the rest of Azerbaijan by Armenia (by air)
+const NO_ROAD = [{ lat: 39.21, lon: 45.45, km: 32 }, { lat: 38.91, lon: 46.02, km: 15 }, { lat: 58.36, lon: -134.58, km: 40 }, { lat: 57.05, lon: -135.36, km: 30 }, { lat: 55.35, lon: -131.7, km: 30 }, { lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
+const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
+// Two stops with an airport each. Across the sea people fly from about 250 km on, to an island with an airport of its own; one
+// whose airport is on the mainland (Tioman, Ulleungdo) is a flight away only where that saves time over the road to its port
+export const FLY_KM = 250;
+const airports = (a, b) => !!a.iata && !!b.iata && a.iata !== b.iata;
+const OWN_AIRPORT = 45;                          // at most so many minutes from the stop
+const landsThere = (p) => !p.island || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
+// Over land they fly where it saves time: door to door, with the ride to each airport, two and a half hours for check-in,
+// security and getting out again, and as much once more where the two airports hardly have a flight between them without a
+// change, the plane has to be an hour and a half quicker than the road. Nobody flies under 100 km. `travel` on a stop says how
+// far its airport is, and how many minutes a km takes on the roads there, close by and further on (travelOf in roads.mjs); a stop
+// without it is taken to be half an hour from its airport, on middling roads, which makes it a flight from about 315 km on
+const SAVES = 90, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
+function minutesSaved(a, b, dist) {
+  const x = a.travel?.air != null ? a.travel : MIDDLING, y = b.travel?.air != null ? b.travel : MIDDLING;
+  const road = 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2, change = !!x.cc && x.cc === y.cc && x.hub * y.hub < LINKED;
+  return road - (x.air + y.air + AT_AIRPORTS + dist / KM_A_MINUTE + (change ? CHANGE : 0));
+}
+const quicker = (a, b, dist) => airports(a, b) && (dist == null || (dist >= NEVER_KM && minutesSaved(a, b, dist) >= SAVES));
+// Whether a hop that hopMode leaves on the ground can be a flight when the traveller wants one (Athens to Thessaloniki): two
+// airports far enough apart, and not on one fast rail network, where the train is the quicker way. And whether that is worth
+// telling them: door to door it is no slower than the road
+export const couldFly = (a, b, dist) => airports(a, b) && (dist == null || (dist >= FLY_KM && !(dist <= RAIL_KM && railArea(a) && railArea(a) === railArea(b))));
+export const worthFlying = (a, b, dist) => dist != null && couldFly(a, b, dist) && minutesSaved(a, b, dist) >= 0;
 export function hopMode(a, b, dist) {
-  const fly = a.iata && b.iata && a.iata !== b.iata && (dist == null || dist >= 250);
+  const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
-  if (acrossStrait(a, b)) return fly ? 'flight' : 'ferry';
-  if ((a.island || b.island) && !sameIsland(a, b)) return fly ? 'flight' : 'ferry';
-  if (!fly && (railOnly(a) || railOnly(b))) return 'train';
-  if (railLine(a, b, dist)) return 'train';
-  const rail = railArea(a);
-  if (rail && rail === railArea(b) && dist != null && dist <= RAIL_KM) return 'train';
-  if (fly) return 'flight';
-  return !seaBetween(a, b) ? 'road' : byAir(a, b) ? 'flight' : 'ferry';
+  if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
+  if (acrossStrait(a, b) || ((a.island || b.island) && !sameIsland(a, b))) return far || byAir(a, b, dist) ? 'flight' : 'ferry';
+  if (!far && (railOnly(a) || railOnly(b))) return 'train';
+  if (railLine(a, b, dist) || (dist != null && dist <= RAIL_KM && onRails(a, b, dist))) return 'train';
+  if (seaBetween(a, b)) return far || byAir(a, b, dist) ? 'flight' : 'ferry';
+  return quicker(a, b, dist) || railOnly(a) || railOnly(b) ? 'flight' : 'road';
 }
 
 // A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island or across the
@@ -191,9 +252,7 @@ export function hopMode(a, b, dist) {
 export function overlandMode(a, b, dist) {
   if (acrossStrait(a, b)) return 'ferry';
   if ((a.island || b.island) && !sameIsland(a, b)) return 'ferry';
-  if (railOnly(a) || railOnly(b) || railLine(a, b, dist)) return 'train';
-  const rail = railArea(a);
-  if (rail && rail === railArea(b)) return 'train';
+  if (railOnly(a) || railOnly(b) || railLine(a, b, dist) || onRails(a, b, dist)) return 'train';
   return seaBetween(a, b) ? 'ferry' : 'road';
 }
 // Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
@@ -205,10 +264,6 @@ export function overlandMode(a, b, dist) {
 // car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
 export const DRIVE_KM = 1500;
 const HOKKAIDO = [41.35, 139.3, 45.6, 146];
-// Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
-// (by air or rail), Gunung Mulu in Borneo (by air or river), Juneau, Sitka and Ketchikan in Alaska (by air or sea)
-const NO_ROAD = [{ lat: 58.36, lon: -134.58, km: 40 }, { lat: 57.05, lon: -135.36, km: 30 }, { lat: 55.35, lon: -131.7, km: 30 }, { lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
-const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
 function oneLand(a, b) {
   if (!has(a) || !has(b)) return false;
   if (inBox(a, HOKKAIDO) !== inBox(b, HOKKAIDO)) return false;
@@ -236,50 +291,9 @@ export function groundThere(a, b, dist, by, byLand = null) {
   if (over === 'ferry') return null;
   return (by === 'train' && over === 'train') || drivable(a, b, dist, mode, byLand) ? over : null;
 }
-// How fast the roads run at a place, in km/h along the straight line to the next one, bends included. WINDING is the
-// rule; motorways on the rail networks above are faster, and so are main roads in the countries of GOOD_ROADS.
-const WINDING = 70 / 1.3, GOOD_ROAD = 75, MOTORWAY = 90;
-// Mountains inside those networks: the Scottish Highlands, the western Alps (Nice to Mont Blanc and Zermatt), the
-// Carpathians, western Sichuan, Taiwan's mountains and east coast
-const SLOW = [[56.3, -7.6, 58.7, -3], [44, 6, 46.4, 8.3], [46, 22, 48.3, 24], [31.3, 103.5, 34.5, 104.8], [22.5, 120.9, 24.7, 121.7]];
-// The Alps from the Gotthard to Carinthia: motorways, but only through some of the valleys
-const EAST_ALPS = [45.8, 8.3, 47.4, 13.8];
-const GOOD_ROADS = {
-  // The United States and southern Canada, Australia, New Zealand, South Africa, Sweden with Denmark, Finland and the
-  // Baltic states, Ireland, mainland Greece, Turkey
-  in: [[24.4, -125, 55, -60], [-44, 113, -10.5, 154], [-47.4, 166.3, -34.3, 178.6], [-35, 16.4, -22.3, 33], [54.5, 8, 66, 31], [51.4, -10.6, 55.4, -5.4], [36.3, 20, 41.8, 26.6], [36, 26, 42.1, 44]],
-  // Mexico's Pacific side and the south of its border states, Namibia, Norway, Albania
-  out: [[24.4, -125, 31.3, -106.4], [24.4, -106.4, 25.8, -97.5], [-28.6, 16.4, -22, 20], [57.9, 4.5, 66, 11.8], [39.7, 19, 42, 21]],
-};
-function roadSpeed(p) {
-  const rail = railArea(p);
-  if (rail) return inAny(p, SLOW) ? WINDING : rail === 'jp' || inBox(p, EAST_ALPS) ? GOOD_ROAD : MOTORWAY;
-  return inAny(p, GOOD_ROADS.in) && !inAny(p, GOOD_ROADS.out) ? GOOD_ROAD : WINDING;
-}
-// About how long a drive of `dist` km (as the crow flies) takes, in minutes. Without the two places, or from one island to
-// another or the mainland, the roads wind all the way. Between two known places the speed is looked up along the straight
-// line, at 20 points, plus half an hour to get out of one and into the other (Köln to Paris is about 5 hours), and never
-// longer than the winding roads. Britain and the mainland are one drive, with an hour for the Channel Tunnel. Checked in
-// December 2026 against Rome2Rio's drive times on about 60 routes; test/drive-time.test.mjs keeps a sample.
-const TUNNEL = 60, POINTS = 20;
-// Off the big islands and not next to Britain either (the Isle of Wight, Arran, Barra, Lowestoft on the box's edge); the
-// French coast between Dieppe and Boulogne lies in the same box and is the mainland
+// A drive between Great Britain and the mainland goes through the Channel Tunnel (driveMinutes in roads.mjs adds the time it takes).
+// The mainland: off the big islands and not next to Britain either (the Isle of Wight, Arran, Barra, Lowestoft on the box's
+// edge); the French coast between Dieppe and Boulogne lies in the same box and is the mainland
 const BY_BRITAIN = [49.9, -11, 61, 1.8], FRENCH_COAST = [49.9, 0.7, 50.75, 2.2];
 const mainland = (p) => bigIsland(p) < 0 && (!inBox(p, BY_BRITAIN) || inBox(p, FRENCH_COAST));
-export function driveMinutes(dist, a = null, b = null) {
-  if (dist == null) return null;
-  const winding = (dist / WINDING) * 60;
-  if (!has(a) || !has(b)) return Math.round(winding / 5) * 5;
-  let min = winding;
-  const ia = bigIsland(a), ib = bigIsland(b);
-  const tunnel = (ia === GREAT_BRITAIN && mainland(b)) || (ib === GREAT_BRITAIN && mainland(a));
-  if (ia === ib || tunnel) {
-    let perKm = 0;
-    for (let i = 0; i < POINTS; i++) {
-      const t = (i + 0.5) / POINTS;
-      perKm += 60 / roadSpeed({ lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t }) / POINTS;
-    }
-    min = Math.min(winding, 30 + dist * perKm) + (tunnel ? TUNNEL : 0);
-  }
-  return Math.round(min / 5) * 5;
-}
+export const throughTunnel = (a, b) => has(a) && has(b) && ((bigIsland(a) === GREAT_BRITAIN && mainland(b)) || (bigIsland(b) === GREAT_BRITAIN && mainland(a)));

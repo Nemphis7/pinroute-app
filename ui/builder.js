@@ -26,7 +26,8 @@ export function km(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(x)));
 }
-// What the server makes of a hop (legs() in src/trips.mjs), so a leg shows as soon as a stop is added
+// What the server makes of a hop (legs() in src/trips.mjs), so a leg shows as soon as a stop is added. How the roads run at each
+// end and how far the airport is comes along with the stops and the places, as `travel` (travelOf in src/roads.mjs)
 export const modeOf = (a, b) => hopMode(a, b, km(a, b));
 const same = (a, b) => a.place.toLowerCase() === b.name?.toLowerCase() || (has(a) && has(b) && km(a, b) < 12);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -52,7 +53,7 @@ export async function openBuilder(V, hooks = {}) {
   render();
   await loadPlaces();
 }
-const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null });
+const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null, travel: x.travel || null });
 
 async function loadPlaces(quiet) {
   if (!quiet) { B.loading = true; render(); }
@@ -97,8 +98,10 @@ function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 &
 // The trip changed somewhere else (Claude saved a route) while nothing here is waiting to be saved
 export function builderSync(V) {
   if (!B.on || B.timer || B.saving || V.trip.id !== B.trip.id) return;
-  const next = V.stops.map(stopOf);
-  if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
+  const next = V.stops.map(stopOf), route = (l) => JSON.stringify(l.map(({ travel, ...x }) => x));
+  // The same route: what is open on the map stays as it is
+  if (route(next) === route(B.stops)) B.stops.forEach((x, i) => { x.travel = next[i].travel; });
+  else { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
 
 export function closeBuilder() {
@@ -140,7 +143,7 @@ function change(fn, sel) {
 export function addPlace(p) {
   // With flights set, every stop needs one of the nights they leave
   if (B.total != null && B.stops.filter((x) => x.nights > 0).length >= B.total) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
-  const stop = { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null };
+  const stop = { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null, travel: p.travel || null };
   const at = bestSpot(stop);
   change(() => {
     B.stops.splice(at, 0, stop);
@@ -408,7 +411,7 @@ function searchBox() {
   const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
   const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).slice(0, 5 - pins.length);
   const list = [...pins.map((p) => ({ label: p.name, sub: p.region || '', go: () => addPlace(p) })),
-    ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country }) }))];
+    ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country, travel: a.travel }) }))];
   return h('div', { class: 'bl-search' },
     h('label', { class: 'field-ic' }, icon(Search),
       h('input', { id: 'bl-q', type: 'search', placeholder: 'Add a place by name', autocomplete: 'off', value: B.q, 'aria-label': 'Add a place by name',
@@ -421,7 +424,7 @@ function pickFound(x) { B.q = ''; B.found = []; x.go(); }
 async function find() {
   const q = B.q.trim();
   if (q.length < 2) { B.found = []; render(); return; }
-  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; render(); } }
+  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = (r.structuredContent?.airports || []).map((a) => ({ ...a, travel: r._meta?.travel?.[a.code] })); render(); } }
   catch { /* the pins still match */ }
 }
 
