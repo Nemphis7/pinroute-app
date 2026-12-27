@@ -43,7 +43,7 @@ export function homeScreen() {
   const v = H.view, d = v.draft;
   // The other way in, kept small: setting the trip up by hand when the words don't say enough
   const way = (id, ic, title, flow) => h('button', { class: 'way ghost', title: flow, onclick: () => startWay(id) }, icon(ic), h('span', { text: title }));
-  const go = () => { const t = H.words.trim(); if (t) { H.words = ''; startFromWords(t); } };
+  const go = () => { const t = H.words.trim(); if (t) startFromWords(t, () => { H.words = ''; }); };
   const first = !v.trips.length && !d;
   const dc = d?.country ? destById(d.country) : null;
   return h('div', { class: 'home' },
