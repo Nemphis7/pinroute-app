@@ -1004,14 +1004,16 @@ function legState(l) {
   return { text: 'To choose', tone: 'todo' };
 }
 const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${legWord(l)} · ${day(l.date)}`);
+// A line too long for the list breaks before the day, not inside it
+const legLine = (l) => [`${l.mode === 'flight' ? `${l.from} → ${l.to}` : l.selfDrive ? 'Drive' : legWord(l)} · `,
+  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : null];
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
   return h('li', { class: `rl rl-leg ${st.tone}${l.mode === 'flight' ? ' fly' : ''}${up ? ' up' : ''}` }, h('button', { class: `row leg${on ? ' sel' : ''}`, 'aria-current': on ? 'true' : null, 'data-leg': l.key, id: `row-leg-${l.key}`, onclick: () => pick({ kind: 'leg', key: l.key }),
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
-    h('span', { class: 'main' }, h('span', { text: legLine(l) }),
+    h('span', { class: 'main' }, h('span', {}, ...legLine(l)),
       l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${sentence(accessWord(x))} to ${x.code} first` : `Then ${accessWord(x)} to ${x.place}`)).join(' · ') }) : null,
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
