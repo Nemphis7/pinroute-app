@@ -1980,7 +1980,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* The price calendar on the Flights step: the cheapest fare under each day, cheap days in green */
 :root { --good: #23824a; --good-soft: color-mix(in srgb, var(--good) 10%, var(--paper)); }
 :root[data-theme="dark"] { --good: #6fd08f; }
-.pcal { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-1); border: 1px solid var(--line); background: var(--paper); }
+.pcal { container: pcal / inline-size; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-1); border: 1px solid var(--line); background: var(--paper); }
 .pc-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
 .pc-field { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 2px 4px 2px 12px; border-radius: var(--r-2); background: var(--paper-2); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--fast) var(--ease); }
 .pc-field.now { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
@@ -1990,13 +1990,25 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pc-cheap { justify-content: center; min-height: 44px; color: var(--good); font-size: 14px; }
 .pc-cheap-gap { min-height: 44px; }
 .pc-cheap b { font-weight: var(--semibold); }
+.pc-top { white-space: nowrap; }
 .pc-week, .pc-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.pc-week { position: sticky; top: 0; z-index: 1; padding: 4px 0; background: var(--paper); border-bottom: 1px solid var(--line); }
+.pc-week { position: sticky; top: calc(-1 * var(--s-5)); z-index: 1; padding: 4px 0; background: var(--paper); border-bottom: 1px solid var(--line); }
 .pc-week span { text-align: center; font-size: 12px; color: var(--ink-3); }
-.pc-months { display: grid; gap: var(--s-3); max-height: 520px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.pc-months { display: grid; gap: var(--s-3); align-items: start; }   /* as tall as its months: the page is the one thing that scrolls */
+.pc-month .pc-week, .pc-month.beside { display: none; }
+.pc-all { justify-content: center; min-height: 44px; }
+/* On a phone the lines above the days keep their height from one tap to the next, so the days stay where they are */
+@container pcal (max-width: 420px) { .pc-hint { min-height: 32px; } .pc-cheap, .pc-cheap-gap { min-height: 56px; } }
+/* Room for two months side by side: each has its own weekdays, and a single month the next one beside it */
+@container pcal (min-width: 600px) {
+  .pc-months { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); }
+  .pcal > .pc-week { display: none; }
+  .pc-month .pc-week { display: grid; position: static; }
+  .pc-month.beside { display: block; }
+}
 .pc-mname { margin: var(--s-2) 0 var(--s-1); font-size: 15px; font-weight: var(--semibold); letter-spacing: -0.01em; }
 .pc-grid { row-gap: 4px; }
-.pc-day { display: grid; justify-items: center; align-content: center; gap: 0; min-height: 48px; padding: 2px 0; border: 0; border-radius: var(--r-2); background: transparent; color: var(--ink); font-variant-numeric: tabular-nums; cursor: pointer; transition: transform 100ms var(--ease), background var(--fast) var(--ease); }
+.pc-day { margin: 0; display: grid; justify-items: center; align-content: center; gap: 0; min-height: 48px; padding: 2px 0; border: 0; border-radius: var(--r-2); background: transparent; color: var(--ink); font-variant-numeric: tabular-nums; cursor: pointer; transition: transform 100ms var(--ease), background var(--fast) var(--ease); }
 .pc-day b { font-size: 15px; line-height: 20px; font-weight: var(--semibold); }
 .pc-day span { font-size: 11px; line-height: 14px; color: var(--ink-3); }
 .pc-day.low span { color: var(--good); font-weight: var(--semibold); }

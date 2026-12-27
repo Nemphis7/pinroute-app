@@ -220,3 +220,64 @@ test('new routes asked for while the map is open: the screen says so, and moves 
   await frame().locator('#redo-options').click();
   await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
 });
+
+const monthsOn = (n) => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10); };
+const calMonths = () => frame().locator('.pc-month:visible').count();
+// A draft at its Flights step with fares in Canadian dollars, one day out in each of the months given
+async function draftWithFares(from, until, months) {
+  await fresh();
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: until, min_nights: 14, max_nights: 14, home_airports: ['YYZ'], adults: 2, step: 'flights' });
+  await call('save_flight_deals', { country: 'Japan', deals: months.map(([n, day, price]) => ({ from: 'YYZ', to: 'NRT', depart: addDays(monthsOn(n), day), return: addDays(monthsOn(n), day + 14), price, currency: 'CAD', adults: 2, airline: 'Air Canada', stops: 0, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' })) });
+}
+const openFlights = async (size) => { await openHost('plan_new_trip', {}, size); await frame().getByRole('button', { name: 'Open planner' }).click(); await frame().locator('.pcal').waitFor(); };
+
+test('the fare calendar on a phone scrolls with the page, a tapped day stays where it is, and prices fit under their month', { skip }, async () => {
+  await draftWithFares(monthsOn(2), addDays(monthsOn(5), -1), [[2, 5, 2410], [3, 8, 2496], [4, 11, 2204]]);
+  await openFlights();
+  const cal = frame().locator('.pcal'), body = frame().locator('.body');
+  assert.deepEqual(await frame().locator('.mprice').evaluateAll((els) => els.filter((e) => e.textContent).map((e) => [e.textContent, e.scrollWidth <= e.parentElement.clientWidth])), [['1,205', true], ['1,248', true], ['1,102', true]]);
+  await frame().locator('.months .small', { hasText: 'the cheapest return per person in CAD found so far' }).waitFor();
+  assert.equal(await calMonths(), 3);
+  assert.ok(await cal.locator('.pc-months').evaluate((el) => el.scrollHeight <= el.clientHeight + 1 && getComputedStyle(el).overflowY === 'visible'), 'no box in the page that scrolls on its own');
+  // A wheel over the calendar moves the page to the fares, the weekdays stay in sight at the very top
+  await cal.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const at = await body.evaluate((el) => el.scrollTop);
+  await page.mouse.move(195, 450);
+  await page.mouse.wheel(0, 500);
+  await page.waitForTimeout(300);
+  assert.ok(await body.evaluate((el) => el.scrollTop) >= at + 450, 'the page scrolls');
+  const pinned = await cal.locator(':scope > .pc-week').evaluate((el) => el.getBoundingClientRect().top - el.closest('.body').getBoundingClientRect().top);
+  assert.ok(Math.abs(pinned) <= 1, `the weekdays at the top: ${pinned}`);
+  // Out, sooner after all, then back: the day tapped does not move under the finger, and the day picked is not greyed out
+  const day = (n, d) => cal.locator(`[data-day="${addDays(monthsOn(n), d)}"]`), top = (l) => l.evaluate((el) => el.getBoundingClientRect().top);
+  await day(3, 8).scrollIntoViewIfNeeded();
+  const was = await top(day(3, 8));
+  await day(3, 8).click();
+  await cal.locator('.pc-day.sel').waitFor();
+  assert.ok(Math.abs(await top(day(3, 8)) - was) <= 1, 'the day tapped stays put');
+  assert.equal(await day(3, 8).isDisabled(), false);
+  await day(3, 6).click();
+  assert.equal(await day(3, 6).getAttribute('aria-pressed'), 'true', 'a sooner day moves the day out');
+  await day(3, 20).click();
+  assert.equal(await cal.locator('.pc-day[aria-pressed="true"]').count(), 2);
+});
+
+test('a year to choose from starts at the first month with a fare and shows two months, the rest on a tap; a computer has two side by side', { skip }, async () => {
+  await draftWithFares(monthsOn(1), addDays(monthsOn(12), 14), [[4, 5, 2410], [9, 11, 2204]]);
+  await openFlights();
+  const first = () => frame().locator('.pc-month:visible .pc-day').first().getAttribute('data-day');
+  assert.equal(await calMonths(), 2);
+  assert.equal(await first(), monthsOn(4));
+  await frame().locator('.pc-cheap').click();
+  await frame().locator('.pc-field.now', { hasText: 'Back' }).waitFor();
+  assert.equal(await first(), monthsOn(9), 'the cheapest day further on is in sight');
+  assert.equal(await frame().locator('.pc-all').count(), 0);
+  await frame().getByRole('button', { name: 'Clear out' }).click();
+  await frame().getByRole('button', { name: /^Show all \d+ months$/ }).click();
+  assert.ok(await calMonths() >= 12);
+  assert.equal(await first(), monthsOn(1));
+  await openFlights(DESK);
+  const x = await frame().locator('.pc-month:visible').evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), e.querySelector('.pc-week').offsetHeight > 0]));
+  assert.equal(x.length, 2);
+  assert.ok(x[1][0] > x[0][0] && x[1][1] === x[0][1] && x[0][2] && x[1][2], JSON.stringify(x));
+});
