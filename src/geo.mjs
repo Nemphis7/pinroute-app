@@ -414,6 +414,14 @@ export function describedPlace(x) {
   for (const q of towns) { if (Math.abs(q.lat - x.lat) > 0.08) continue; const d = km(q, x); if (d < far) { best = q; far = d; } }
   return best && { place: best, named: false };
 }
+// Where a stop stands on the maps: where it is, and for one that only has its airport's position the place itself, when the
+// lists know it (Porto is on its river, not at the airport 12 km out). One they don't know is marked `about`: the place is
+// somewhere around that airport. For drawing alone; legs and distances keep the position the trip has.
+export function onMap(x) {
+  if (!placed(x) || !atAirport(x)) return x;
+  const found = describedPlace(x);
+  return found?.named ? { ...x, lat: found.place.lat, lon: found.place.lon } : { ...x, about: true };
+}
 // Whether a stop is a city with an airport of its own that serves many places: "Leeds", "Frankfurt" (am Main), "Graz".
 // A country or region is not the city its name begins ("Mexico", "Kansas")
 const MANY = 10;
