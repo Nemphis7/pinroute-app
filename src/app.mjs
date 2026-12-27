@@ -9,7 +9,8 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
-import { hopMode, driveMinutes, onBigIsland, sameIsland } from './hop.mjs';
+import { hopMode, driveMinutes, islandAndMainland } from './hop.mjs';
+import { countryAt } from './landway.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -837,8 +838,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const resolveStops = (stops, trip) => {
-    const sure = stops.filter((s) => !bare(s)).map((s) => countryOf(s.airport?.toUpperCase()) || countryOf(resolvePlace(s.place, s.airport, s).iata));
-    let countries = [...new Set([...(trip ? tripCountries(trip) : []), ...sure].filter(Boolean))];
+    // The country a stop given with a position stands in is read off the map, and its airport is looked for there
+    // first. Right on a border the map is too rough to tell, so there the countries the trip is in for certain decide
+    const given = [...new Set([...(trip ? tripCountries(trip) : []), ...stops.map((s) => countryOf(s.airport?.toUpperCase()))].filter(Boolean))];
+    const landOf = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s, given) : null);
+    const sure = stops.filter((s) => !bare(s)).map((s) => countryOf(s.airport?.toUpperCase()) || landOf(s) || countryOf(resolvePlace(s.place, s.airport, s).iata));
+    let countries = [...new Set([...given, ...sure].filter(Boolean))];
     if (!countries.length) {
       const n = {};
       for (const s of stops) { const cc = countryOf(resolvePlace(s.place).iata); if (cc) n[cc] = (n[cc] || 0) + 1; }
@@ -849,7 +854,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return stops.map((s, i) => {
       const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
       const r = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
-        : { ...resolvePlace(s.place, s.airport, { ...s, countries }), nights: s.nights };
+        : { ...resolvePlace(s.place, s.airport, { ...s, countries, land: landOf(s) }), nights: s.nights };
       // The first and last stop keep the airports of the flights picked for the trip when those serve the same place:
       // a fare into Bergamo stays the trip's flight when the route says "Milan" (whose own airport is Malpensa). Also
       // for a stop kept from before, so a trip saved on the other airport is put right when its route is sent again.
@@ -1150,7 +1155,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id, places, replace }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const fresh = places.map((p) => ({ place: p.place.trim(), lat: p.lat, lon: p.lon, iata: (p.airport || resolvePlace(p.place, null, p).iata || '').toUpperCase() || null, island: !!p.island, why: p.why?.trim() || null, ...(p.wiki ? { wiki: p.wiki.trim() } : {}) }));
+    const fresh = places.map((p) => ({ place: p.place.trim(), lat: p.lat, lon: p.lon, iata: (p.airport || resolvePlace(p.place, null, { ...p, land: countryAt(p, tripCountries(t)) }).iata || '').toUpperCase() || null, island: !!p.island, why: p.why?.trim() || null, ...(p.wiki ? { wiki: p.wiki.trim() } : {}) }));
     const names = new Set(fresh.map((p) => p.place.toLowerCase()));
     const ideas = [...fresh, ...(replace ? [] : (t.ideas || []).filter((p) => !names.has(p.place.toLowerCase())))].slice(0, 40);
     store.putTrip(owner, { ...t, ideas });
@@ -1623,15 +1628,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // Airports with flights abroad close to a focus's airports but not in it: often the area's smaller airports, where
   // low-cost airlines fly cheapest (Trapani and Comiso next to Palermo and Catania). Claude adds the ones in the area.
-  // One across the water from an island's airport is not in its area (Reggio Calabria, 85 km from Catania).
+  // One on the mainland is not in a big island's area, nor the other way round (Reggio Calabria, 85 km from Catania); the
+  // islands of a group stay each other's neighbours (Lefkada for the Ionian Islands, Kos for Rhodes).
   function nearbyLine(f) {
     const cc = (c) => airport(c)?.country;
-    const sameLand = (a, b) => (onBigIsland(a) ? sameIsland(a, b) : !onBigIsland(b));
     const near = new Map();
     for (const c of f.airports) {
       const a = airport(c);
       if (!a) continue;
-      for (const b of airportsNear(a, 110)) if (!f.airports.includes(b.code) && b.country === cc(c) && sameLand(a, b) && (!near.has(b.code) || b.km < near.get(b.code).km)) near.set(b.code, { ...b, by: c });
+      for (const b of airportsNear(a, 110)) if (!f.airports.includes(b.code) && b.country === cc(c) && !islandAndMainland(a, b) && (!near.has(b.code) || b.km < near.get(b.code).km)) near.set(b.code, { ...b, by: c });
     }
     if (!near.size) return null;
     const list = [...near.values()].sort((a, b) => b.served - a.served).slice(0, 6);
@@ -2281,7 +2286,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // Without a focus, a short one-city request ("5 days in Florence") starts in the one place the traveller's words name
     const named = focus || nights > SHORT_TRIP_NIGHTS ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
-    const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon });
+    const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon, land: d.cc });
     const trip = setTravel({ id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${area || d.name} · ${plural(nights + 1, 'day')}` : area || d.name) : `${area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(area && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
       home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() }, { selfDrive: self_drive || undefined });

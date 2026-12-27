@@ -75,7 +75,9 @@ export function findAirports(query, limit = 8, { byCode = true } = {}) {
     if (exact && r[0] === exact.code) continue;
     const city = norm(r[1]), name = norm(r[2]), country = norm(COUNTRY[r[3]] || r[3]), muni = r[10] ? norm(r[10]) : '';
     const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && ` ${muni}`.includes(` ${q}`)) ? 1 : 0;
-    if (score) hits.push([score, r[8] || 0, r[0]]);
+    // Among the airports of one city, the one with most flights first, those abroad counting three times: Tehran is
+    // Imam Khomeini, not Mehrabad with its domestic flights
+    if (score) hits.push([score, (r[8] || 0) + 2 * (r[9] || 0), r[0]]);
   }
   // Airstrips without scheduled flights ("lisb" finding Cape Lisburne LRRS) only show when nothing with flights matches
   const live = hits.filter((h) => BY.get(h[2])[7]);
@@ -139,7 +141,7 @@ function knownPlace(text) {
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
 // A name alone can be a town in several countries (Lagos in the Algarve and in Nigeria, Valencia, San José): with the
 // countries the trip is in (`countries`, their codes), the one there is meant before a busier namesake elsewhere.
-export function resolvePlace(text, airportHint, { lat, lon, island, countries } = {}) {
+export function resolvePlace(text, airportHint, { lat, lon, island, countries, land } = {}) {
   const hint = airportHint ? airport(airportHint) : null;
   const at = Number.isFinite(lat) && Number.isFinite(lon);
   let p = curatedFor(text);
@@ -148,19 +150,21 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   if (p && at && km(p, { lat, lon }) > 150) p = null;
   if (p && hint && countryOf(hint.code) !== 'TH') p = null;
   if (at && !p) {
-    const a = hint || nearestAirport({ lat, lon }, countries || []);
+    const a = hint || nearestAirport({ lat, lon }, land);
     return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
   // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
-  const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
+  // The airport search also finds an airport by its own name or a word behind its city ("Oxford" finds Waterford
+  // Oxford County in the US, "Tikal" the airport at Flores): only one whose city is or starts with the name is the place
+  const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0], own = found && norm(found.city).startsWith(q) ? found : null;
   // A place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An"), unless an airport's own city is the name
   // Only where no airport's city is or starts with the name ("Newcastle" stays Newcastle upon Tyne, not the one in Australia),
   // and inside the trip's countries when those are known
-  if (!hint && !found) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
-  const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
+  if (!hint && !own) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
+  const a = hint || own;
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
@@ -233,16 +237,17 @@ export function cityAirports(code, minServed = 40) {
 // weighed against how many airports it flies to (those abroad count three times: they are the ones most trips arrive
 // on), with the weight on being close: Florence and Venice have their own airports, not Bologna's, which is busier and
 // 85 and 130 km off; Siena has Florence's, not Rome's. The first 25 km all count the same (London is Heathrow, not City).
-// Where the trip's countries are known (`countries`, their codes), an airport in another country counts as twice as far:
-// Ein Gedi is Tel Aviv, not Amman across the border. The weights were set against the airports stored by hand for the
-// 3,700 places on Got a Plan's lists: this picks the same one for three in four, the busiest within 150 km did for 60%.
-export function nearestAirport(p, countries = []) {
+// Where the country the place stands in is known (`land`, its code: the server reads it off the map), an airport in
+// another country counts as twice as far: Ein Gedi is Tel Aviv, not Amman across the border; Petra is Amman, not
+// Tel Aviv. The weights were set against the airports stored by hand for the 3,700 places on Got a Plan's lists: this
+// picks the same one for three in four, the busiest within 150 km did for 60%.
+export function nearestAirport(p, land = null) {
   let best = null;
   for (const r of AIR.a) {
     if (!r[7]) continue;
     const d = km(p, { lat: r[4], lon: r[5] });
     if (d == null || d > 300) continue;
-    const cost = (Math.max(d, 25) / (Math.max(r[8] || 0, 1) + 2 * (r[9] || 0)) ** 0.4) * (countries.length && !countries.includes(r[3]) ? 2 : 1);
+    const cost = (Math.max(d, 25) / (Math.max(r[8] || 0, 1) + 2 * (r[9] || 0)) ** 0.4) * (land && r[3] !== land ? 2 : 1);
     if (!best || cost < best.cost) best = { code: r[0], cost };
   }
   return best ? airport(best.code) : null;
@@ -260,6 +265,7 @@ export function km(a, b) {
 // The country an airport is in, as its two-letter code
 export const countryOf = (code) => BY.get(String(code || '').toUpperCase())?.[3] || null;
 export const countryName = (cc) => COUNTRY[cc] || null;
+export const countryCodes = () => Object.keys(COUNTRY);
 
 // Places to visit in a country that a traveller can reach: one per city with scheduled flights (its busiest airport),
 // busiest first. Used as the pins to tap when building a route on the map, where Got a Plan has no curated list.

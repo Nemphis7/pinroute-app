@@ -4,7 +4,7 @@
 // draws (Natural Earth 1:50m), with the bridges people drive over put in by hand. The way keeps to the countries it is
 // given, so it goes round a closed border (Riga to Bucharest by Poland, not by Belarus).
 import { outlines } from './map.mjs';
-import { km } from './geo.mjs';
+import { km, countryCodes, countryName } from './geo.mjs';
 
 const CELL = 0.1, W = 3600, H = 1800, KM = 111.2 * CELL;
 // Bridges, tunnels and causeways between two coasts, as [lat, lon, lat, lon]
@@ -18,7 +18,10 @@ const BRIDGES = [
 ];
 const BRIDGE = 255;
 // Names the map has in another form
-const ON_MAP = { 'Bosnia and Herzegovina': 'Bosnia and Herz.', 'Czech Republic': 'Czechia', 'North Macedonia': 'Macedonia', 'United States': 'United States of America', Eswatini: 'eSwatini' };
+const ON_MAP = { 'Bosnia and Herzegovina': 'Bosnia and Herz.', 'Czech Republic': 'Czechia', 'North Macedonia': 'Macedonia', 'United States': 'United States of America', Eswatini: 'eSwatini',
+  'Cape Verde': 'Cabo Verde', 'Dominican Republic': 'Dominican Rep.', 'Democratic Republic of the Congo': 'Dem. Rep. Congo', 'Republic of the Congo': 'Congo', 'Central African Republic': 'Central African Rep.',
+  'South Sudan': 'S. Sudan', 'Equatorial Guinea': 'Eq. Guinea', 'Solomon Islands': 'Solomon Is.', 'Antigua and Barbuda': 'Antigua and Barb.', 'Saint Kitts and Nevis': 'St. Kitts and Nevis', Macau: 'Macao',
+  'Cayman Islands': 'Cayman Is.', 'French Polynesia': 'Fr. Polynesia', 'Turks and Caicos Islands': 'Turks and Caicos Is.', 'Cook Islands': 'Cook Is.', 'British Virgin Islands': 'British Virgin Is.', 'U.S. Virgin Islands': 'U.S. Virgin Is.' };
 
 // A country's number on the grid, 0 when the map has none by that name
 export const numberOf = (name) => outlines().findIndex((x) => x.properties.name === (ON_MAP[name] || name)) + 1;
@@ -65,6 +68,22 @@ function cellOf(p) {
   const g = grid(), r0 = row(p.lat), c0 = col(p.lon);
   for (let k = 0; k <= 2; k++) for (let r = Math.max(0, r0 - k); r <= Math.min(H - 1, r0 + k); r++) for (let c = c0 - k; c <= c0 + k; c++) if (g[r * W + ((c + W) % W)]) return [r, (c + W) % W];
   return null;
+}
+
+// The country a place stands in, as the two-letter code the airport list uses: read from the cell it is on (the nearest
+// land for a town on the coast). A cell is some 10 km wide and the outlines are drawn roughly, so right on a border the
+// cell can be the neighbour's: with the countries the trip is known to be in (`among`), one of those in a cell next
+// to it is the answer (Leticia is Colombia on a trip to Colombia). null out at sea, on a bridge, and where the map's
+// country is none the airport list names.
+let CODES = null;
+export function countryAt(p, among = []) {
+  if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon)) return null;
+  const cell = cellOf(p);
+  if (!cell) return null;
+  CODES ||= new Map(countryCodes().map((cc) => [numberOf(countryName(cc)), cc]).filter(([n]) => n));
+  const g = grid(), at = (r, c) => (r < 0 || r >= H ? null : CODES.get(g[r * W + ((c + W) % W)]) || null), here = at(cell[0], cell[1]);
+  if (among.length && !among.includes(here)) for (let r = cell[0] - 1; r <= cell[0] + 1; r++) for (let c = cell[1] - 1; c <= cell[1] + 1; c++) if (among.includes(at(r, c))) return at(r, c);
+  return here;
 }
 
 // Longer than this, against the straight line or in all, and people take a ferry or fly
