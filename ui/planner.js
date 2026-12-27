@@ -1719,9 +1719,16 @@ async function save(name, args, told) {
   ui.busy = true; render();
   try {
     const r = await call(name, args);
+    // New with these dates, in the server's words (seasonNote): a busy holiday the trip now runs into, or a season asked
+    // for that it misses. Kept out of the trip view; it goes to the assistant with what the traveller did. Like every
+    // tell() it is the planner's latest word only: another tap before the traveller writes replaces it, and the server
+    // says it once, so a tap after the one that reached the holiday goes out without it. Kept so rather than carried
+    // along, since a line carried past a tap that moved the trip out again would no longer be true.
+    const season = r?.structuredContent?.season;
+    if (season) delete r.structuredContent.season;
     take(r);
     showError('');
-    if (told) { if (batch) batch.push(told); else await tell(told); }
+    if (told) { const line = season ? `${told} ${season}` : told; if (batch) batch.push(line); else await tell(line); }
     return r;
   } catch (e) { showError(e.message || String(e)); return null; }
   finally { ui.busy = false; render(); }
