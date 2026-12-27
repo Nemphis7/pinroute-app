@@ -225,3 +225,18 @@ test('the focus ring shows on the buttons over a picture and on the map, and no 
   assert.ok((await ring('.list .row')).offset < 0, 'inside the row, whose list scrolls');
   await page.close();
 });
+
+test('in a host without full screen a dialog keeps its height and opens near the button, also in a tall frame', { skip }, async () => {
+  for (const w of [390, 760]) {
+    const { page, f } = await open({ trip_id: tripId }, { modes: ['inline'], full: [w, 1800], inline: [w, 1800] });
+    await page.locator('#planner').evaluate((e) => { e.style.height = '1800px'; });
+    await fromMenu(f, 'Rename and details…');
+    await page.waitForTimeout(400);
+    const box = await f.locator('.am-box').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, height: r.height }; });
+    assert.ok(box.top < 200 && box.height < 600, `${w}: ${JSON.stringify(box)}`);
+    await page.keyboard.press('Escape');
+    await gone(f);
+    assert.equal(await focused(f), 'trip-menu');
+    await page.close();
+  }
+});

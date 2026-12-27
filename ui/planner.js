@@ -132,7 +132,7 @@ let opener = null;      // the control that had focus when the dialog opened
 function render() {
   if (!screen) return;
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const mark = markOf(document.activeElement), caret = document.activeElement?.selectionStart;
+  const mark = markOf(document.activeElement), from = mark ? document.activeElement.getBoundingClientRect().top : 0, caret = document.activeElement?.selectionStart;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -176,7 +176,11 @@ function render() {
   }
   for (const id of ['bar', 'screen', 'tabs']) $(id).inert = !!dialog;      // nothing behind an open dialog can be reached
   // An open dialog has the focus, on the control that had it before the redraw. Once closed, focus is back on what opened it.
-  if (dialog && !shown) opener = mark;
+  if (dialog && !shown) {
+    opener = mark;
+    // A host without full screen shows the whole planner in one tall frame: the dialog opens beside what was pressed, not in the frame's middle
+    overlay.style.setProperty('--dlg-at', `${Math.round(Math.max(16, Math.min(from - 80, window.innerHeight - 640)))}px`);
+  }
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
