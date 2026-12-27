@@ -12,7 +12,9 @@ import {
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt } from './dom.js';
+import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
+import { wholeBox } from './hold.js';
+import { readAmount, signFits, typedAmount } from './amount.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
@@ -146,17 +148,18 @@ function wishBox() {
   return h('section', { class: 'wish' },
     h('label', { class: 'wish-l', for: 'wish' }, h('b', { text: 'What do you have in mind?' }), h('span', { class: 'small', text: ' Optional. Your assistant sets up the planner from it.' })),
     h('textarea', { id: 'wish', rows: 2, maxlength: 500, value: text, placeholder: 'e.g. Indonesia, but only Sulawesi · diving and quiet beaches · no more than two flights inside the country',
-      oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('wish-go'); if (b) b.disabled = !e.target.value.trim(); } }),
+      oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('wish-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.wish; } }),
     focus.length ? h('div', { class: 'chips' }, focus.map(([id, f]) => h('span', { class: 'token' }, h('b', { text: `${destById(id)?.name}: ${f.area}` }), ` ${f.airports.join(', ')}`,
       h('button', { class: 'icon ghost', 'aria-label': `Remove the focus on ${f.area}`, onclick: () => save({ focus: [{ country: id, area: '', airports: [] }] }) }, icon(X))))) : null,
     h('div', { class: 'acts' },
-      h('button', { id: 'wish-go', disabled: !text.trim(), onclick: askWishes }, icon(MessageSquare), 'Ask your assistant to set this up'),
+      h('button', { id: 'wish-go', disabled: !text.trim() || !!waiting.wish, onclick: askWishes }, icon(MessageSquare), 'Ask your assistant to set this up'),
       waiting.wish ? h('span', { class: 'small busy', text: 'Your assistant is setting up your trip; the planner follows.' }) : null),
     answerBlock('wish', { poll: refresh }));
 }
 async function askWishes() {
   const text = (N.wish ?? N.d.wishes ?? '').trim();
-  if (!text) return;
+  if (!text || waiting.wish) return;
+  waiting.wish = true;                    // from the tap on: a second one while the words are saved sends no second message
   await save({ wishes: text });
   N.wish = null;
   const since = N.d.updated;
@@ -177,7 +180,7 @@ function promptStep() {
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
         oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
+        onkeydown: (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
         h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
@@ -212,7 +215,7 @@ function startAnswer() {
 // (no dates, no country) go to Claude, as before.
 // They start a fresh draft, so a new trip already filled in is asked about first; fares alone don't count, since those of
 // the country of the trip made last stay in a fresh draft for its Change flights. started: called once the words are
-// really used (after Keep they stay in their box).
+// really used (after Keep, or when the server did not answer, they stay in their box).
 // One start at a time: the button dims on the press and a second Enter or tap does nothing while the draft is looked up
 // and the words are read. Dimmed, not disabled: a disabled button drops the focus, which Keep has to find again.
 let starting = false;
@@ -224,7 +227,7 @@ export async function startFromWords(text, started) {
   try {
     const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
     const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length);
-    const run = () => { started?.(); return beginFromWords(text); };
+    const run = async () => { const r = await beginFromWords(text); if (r) started?.(); return r; };
     if (!set) await run();
     else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
   } finally { starting = false; render(); }
@@ -254,6 +257,7 @@ async function beginFromWords(text) {
   }
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
+  return r;
 }
 export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: true });
 
@@ -314,15 +318,27 @@ function stepNav(back, next, done) {
     next ? h('button', { class: 'primary', disabled: !!next[2], onclick: next[1] }, next[0], icon(ArrowRight)) : null);
 }
 function dateInput(id, value, min, onSet) {
-  return h('input', { id, type: 'date', value, min, onchange: (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onSet(e.target.value); } });
+  return wholeBox({ id, type: 'date', value, min }, (v, el) => { if (/^2\d{3}-\d{2}-\d{2}$/.test(v)) onSet(v); else el.value = value; });
 }
-function numInput(id, value, min, max, onSet, extra = {}) {
-  return h('input', { id, type: 'number', inputmode: 'numeric', min, max, value: value === '' ? '' : String(value), ...extra,
-    onchange: (e) => { const v = parseInt(e.target.value, 10); onSet(Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min); } });
+function numInput(id, value, min, max, onSet) {
+  return wholeBox({ id, type: 'number', inputmode: 'numeric', min, max, value: String(value) }, (v, el) => { const n = parseInt(v, 10); if (Number.isFinite(n)) onSet(Math.max(min, Math.min(max, n))); else el.value = String(value); });
 }
-// Ages of the children, typed as "6, 9": each is one child, 0 to 17
-const agesInput = (id, ages, onSet) => h('input', { id, type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: (ages || []).join(', '),
-  onchange: (e) => { const typed = String(e.target.value).split(/[,\s]+/).filter(Boolean); e.target.setCustomValidity?.(''); if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number)); else { e.target.value = (ages || []).join(', '); e.target.setCustomValidity?.('Ages from 0 to 17, up to 8 children, like 6, 9'); e.target.reportValidity?.(); } } });
+// What can't be read goes back to what was there, and the browser says why at the box
+const refuse = (el, value, why) => { el.value = value; el.setCustomValidity(why); el.reportValidity(); };
+// Ages of the children, typed as "6, 9": each is one child, 0 to 17. A phone's number pad has a point or a comma, not both.
+const agesInput = (id, ages, onSet) => wholeBox({ id, type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9', value: (ages || []).join(', ') }, (v, el) => {
+  const typed = v.split(/[,.\s]+/).filter(Boolean);
+  el.setCustomValidity('');
+  if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number));
+  else refuse(el, (ages || []).join(', '), 'Ages from 0 to 17, up to 8 children, like 6, 9');
+});
+// What the trip may cost, read as people type it ("4.000", "£3,500"); empty for no budget
+const budgetInput = (id, value, currency, onSet) => wholeBox({ id, type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000', value: typedAmount(value || '') }, (v, el) => {
+  const a = v.trim() ? readAmount(v, currency) : { value: 0 };
+  el.setCustomValidity('');
+  if (a && a.value <= 1e9 && !(a.sign && !signFits(a.sign, currency))) onSet(a.value, a.currency || currency);
+  else refuse(el, typedAmount(value || ''), 'An amount like 4000. For another currency, put its code with it: USD 4000');
+});
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -353,7 +369,7 @@ function whenStep() {
       h('div', { class: 'grid2' },
         field('Adults', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
         field('Children\'s ages (optional)', agesInput('w-kids', d.children, (v) => save({ children: v })), 'w-kids'),
-        field(`Budget for the whole trip, ${draftCurrency(d, home()?.country)} (optional)`, numInput('w-budget', d.budget || '', 0, 1e9, (v) => save({ budget: v, budgetCurrency: draftCurrency(d, home()?.country) }), { step: 100, placeholder: 'e.g. 4000' }), 'w-budget')),
+        field(`Budget for the whole trip, ${draftCurrency(d, home()?.country)} (optional)`, budgetInput('w-budget', d.budget, draftCurrency(d, home()?.country), (v, c) => save({ budget: v, budgetCurrency: c })), 'w-budget')),
       fromField('w')),
     stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
   ];
@@ -371,9 +387,10 @@ function fromField(p, { inline = false } = {}) {
   // On the Flights step's search card the field stays open after an airport is added, for the next one
   const add = (a) => { if (p === 'f') N.fromOpen = true; addHome(a); };
   const list = h('ul', { class: 'ac', id: `${p}-ac`, role: 'listbox', hidden: true });
+  if (N.air.q && N.air.found === N.air.q) fillAir(list, add);      // drawn again while a name is typed: what was found stays
   const input = h('input', { id: `${p}-air`, type: 'search', placeholder: N.homes.length ? 'Add another airport' : inline ? 'Where do you fly from?' : 'City or airport code', autocomplete: 'off',
     'aria-controls': `${p}-ac`, value: N.air.q, disabled: N.homes.length >= 6,
-    oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (e.key === 'Enter' && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') list.hidden = true; } });
+    oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (isEnter(e) && N.air.found === N.air.q && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') { N.air.found = null; list.hidden = true; } } });
   return h('div', { class: `field${inline ? ' inline' : ''}` },
     inline ? null : h('span', { text: 'Flying from' }),
     N.homes.length ? h('div', { class: 'tokens' }, N.homes.map((a, i) => h('span', { class: 'token' }, h('b', { text: a.code }), ` ${a.city}`, i === 0 && N.homes.length > 1 ? h('span', { class: 'small', text: ' · main' }) : null,
@@ -397,6 +414,11 @@ function pickOnMap() {
   });
 }
 let airTimer = null;
+function fillAir(list, add) {
+  list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => add(a) },
+    h('b', { class: 'code', text: a.code }), h('span', { text: `${a.city} · ${a.name}, ${a.country}` })))) : [h('li', { class: 'small', text: 'No airport matches.' })]));
+  list.hidden = false;
+}
 function findAir(q, list, add = addHome) {
   N.air.q = q;
   clearTimeout(airTimer);
@@ -404,10 +426,9 @@ function findAir(q, list, add = addHome) {
   airTimer = setTimeout(async () => {
     try {
       const r = await call('find_airports', { query: q.trim(), limit: 6 });
-      N.air.list = (r.structuredContent?.airports || []).filter((a) => !N.d.homes.includes(a.code));
-      list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => add(a) },
-        h('b', { class: 'code', text: a.code }), h('span', { text: `${a.city} · ${a.name}, ${a.country}` })))) : [h('li', { class: 'small', text: 'No airport matches.' })]));
-      list.hidden = false;
+      if (N.air.q !== q) return;                                     // typed on since: the later answer counts
+      N.air = { q, found: q, list: (r.structuredContent?.airports || []).filter((a) => !N.d.homes.includes(a.code)) };
+      fillAir(document.getElementById(list.id) || list, add);        // the step may have been drawn again meanwhile
     } catch (e) { showError(e.message || String(e)); }
   }, 220);
 }
@@ -448,7 +469,7 @@ function whereStep() {
     ranked.length > 12 ? h('button', { class: 'ghost', onclick: () => { N.all = !N.all; render(); } }, N.all ? 'Show the top 12' : `Show all ${ranked.length}`) : null,
     N.mapLast || null,
     h('div', { class: 'acts' },
-      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask your assistant about these'),
+      h('button', { disabled: !!waiting.take, onclick: askTake }, icon(MessageSquare), 'Ask your assistant about these'),
       h('span', { class: 'small', text: waiting.take ? 'Your assistant is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
     answerBlock('take'),
     stepNav(['When', () => goStep('when')], [`Next: compare flights (${d.compare.length})`, () => goStep('flights'), !d.compare.length],

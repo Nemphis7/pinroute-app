@@ -6,7 +6,7 @@
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
-import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
+import { h, s, icon, nightsTxt, plural, span, day, isEnter } from './dom.js';
 import { tracker } from './motion.js';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
@@ -430,25 +430,36 @@ function wishBox() {
     h('button', { class: 'primary', type: 'submit', disabled: !!waiting.ideas }, 'Ask'));
 }
 
-function searchBox() {
+function found() {
   const q = B.q.trim().toLowerCase();
-  const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
+  if (!q) return [];
+  const pins = B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4);
   const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).slice(0, 5 - pins.length);
-  const list = [...pins.map((p) => ({ label: p.name, sub: p.region || '', go: () => addPlace(p) })),
+  return [...pins.map((p) => ({ label: p.name, sub: p.region || '', go: () => addPlace(p) })),
     ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country }) }))];
+}
+const foundList = (list = found()) => (list.length ? h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
+  icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null);
+// While a name is typed only the list under the box is drawn: a new box would break off what the keyboard is composing
+// (accents, Korean, Japanese)
+function showFound() {
+  const box = document.querySelector('.bl-search');
+  box?.querySelector('.bl-found')?.remove();
+  box?.append(...[foundList()].filter(Boolean));
+}
+function searchBox() {
   return h('div', { class: 'bl-search' },
     h('label', { class: 'field-ic' }, icon(Search),
       h('input', { id: 'bl-q', type: 'search', placeholder: 'Add a place by name', autocomplete: 'off', value: B.q, 'aria-label': 'Add a place by name',
-        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); render(); },
-        onkeydown: (e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); pickFound(list[0]); } } })),
-    q && list.length ? h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
-      icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null);
+        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); showFound(); },
+        onkeydown: (e) => { const first = isEnter(e) && found()[0]; if (first) { e.preventDefault(); pickFound(first); } } })),
+    foundList());
 }
 function pickFound(x) { B.q = ''; B.found = []; x.go(); }
 async function find() {
   const q = B.q.trim();
-  if (q.length < 2) { B.found = []; render(); return; }
-  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; render(); } }
+  if (q.length < 2) { B.found = []; showFound(); return; }
+  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; showFound(); } }
   catch { /* the pins still match */ }
 }
 

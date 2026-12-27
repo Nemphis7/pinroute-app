@@ -2,7 +2,7 @@
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
-import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
+import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
@@ -43,7 +43,7 @@ export function homeScreen() {
   const v = H.view, d = v.draft;
   // The other way in, kept small: setting the trip up by hand when the words don't say enough
   const way = (id, ic, title, flow) => h('button', { class: 'way ghost', title: flow, onclick: () => startWay(id) }, icon(ic), h('span', { text: title }));
-  const go = () => { const t = H.words.trim(); if (t) startFromWords(t, () => { H.words = ''; }); };
+  const go = () => { const t = H.words.trim(); if (t) startFromWords(t, () => { if (H.words.trim() === t) H.words = ''; }); };
   const first = !v.trips.length && !d;
   const dc = d?.country ? destById(d.country) : null;
   return h('div', { class: 'home' },
@@ -58,7 +58,7 @@ export function homeScreen() {
       h('textarea', { id: 'start-words', rows: 2, maxlength: 500, value: H.words,
         placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
         oninput: (e) => { H.words = e.target.value; const b = document.getElementById('start-go'); if (b) b.disabled = !e.target.value.trim(); },
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } } }),
+        onkeydown: (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); go(); } } }),
       h('div', { class: 'prompt-acts' },
         h('button', { id: 'start-go', class: 'primary', disabled: !H.words.trim(), 'aria-disabled': isStarting() ? 'true' : null, 'aria-busy': isStarting() ? 'true' : null, onclick: go }, icon(Sparkles), 'Plan it with AI'),
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),

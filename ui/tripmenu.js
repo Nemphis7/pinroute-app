@@ -5,7 +5,7 @@ import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, Ca
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
-import { h, icon, day, dmy, money, nightsTxt, days, plural, travellers, today } from './dom.js';
+import { h, icon, day, dmy, money, nightsTxt, days, plural, travellers, today, isEnter } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
@@ -102,7 +102,7 @@ function editDialog() {
     if (detail && !/^[1-9]$/.test(String(f.adults).trim())) { wrong('ed-adults', 'Adults is a number from 1 to 9.'); return; }
     if (detail && Number(f.adults) !== t.adults) args.adults = Number(f.adults);
     if (detail) {
-      const typed = String(f.kids).split(/[,\s]+/).filter(Boolean);
+      const typed = String(f.kids).split(/[,.\s]+/).filter(Boolean);
       if (!typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) || typed.length > 8) { wrong('ed-kids', 'Children\'s ages are numbers from 0 to 17, up to 8, like 6, 9.'); return; }
       if (typed.map(Number).join(',') !== (t.children || []).join(',')) args.children = typed.map(Number);
     }
@@ -137,7 +137,7 @@ function editDialog() {
     detail ? h('div', { class: 'grid2' },
       field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
-    detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
+    detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
     detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 60, value: f.home, placeholder: 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', oninput: typeHome }), 'ed-home') : null,
     detail && D.list?.length ? h('ul', { class: 'bl-found home-found', 'aria-label': 'Airports' }, D.list.map((a) => h('li', {}, h('button', { class: 'row', id: `ed-home-${a.code}`, disabled: D.busy, onclick: () => pickHome(a) }, icon(Plane),
       h('span', { class: 'main' }, h('span', { class: 'place', text: `${cityOf(a)} (${a.code})` }), h('span', { class: 'sub', text: `${a.name}, ${a.country}` })))))) : null,
@@ -190,7 +190,7 @@ function homeDialog() {
   const list = (D.list || []).slice(0, 5), exact = (q) => list.filter((a) => city(a).toLowerCase() === q.toLowerCase() || (!train && a.code === q.toUpperCase())), named = exact(town).length > 0;
   // Enter takes the one place that is exactly what is typed now: not a list from a shorter word, nor one of two namesakes
   const enter = (e) => {
-    if (e.key !== 'Enter') return;
+    if (!isEnter(e)) return;
     e.preventDefault();
     const q = e.target.value.trim(), hits = D.listFor === q ? exact(q) : [];
     if (hits.length === 1 && !D.busy) use(hits[0]);

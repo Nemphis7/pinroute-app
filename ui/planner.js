@@ -19,6 +19,7 @@ import { navBar, navTabs } from './nav.js';
 import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
+import { holdRedraw, leaveBox } from './hold.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -187,9 +188,9 @@ function art(key, make) {
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
 function render() {
-  if (!screen) return;
+  if (!screen || holdRedraw(render)) return;
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const mark = markOf(document.activeElement), from = mark ? document.activeElement.getBoundingClientRect().top : 0, caret = document.activeElement?.selectionStart;
+  const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -241,7 +242,12 @@ function render() {
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
-  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) { f.focus({ preventScroll: !dialog && !!shown }); try { if (caret != null && f.id === mark?.id) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) {
+    f.focus({ preventScroll: !dialog && !!shown });
+    // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
+    // what it had selected, so all of it is.
+    if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
+  }
 }
 onRender(render);
 holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
@@ -1927,7 +1933,7 @@ function applyContext(next) {
   applyColours(ui.ctx.styles?.variables);
   if (ui.ctx.styles?.css?.fonts) applyHostFonts(ui.ctx.styles.css.fonts);
   applyInsets(ui.ctx.safeAreaInsets);
-  if (drawn(ui.ctx) !== before) render();
+  if (drawn(ui.ctx) !== before) { leaveBox(); render(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -1982,6 +1988,7 @@ let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;
   lastWidth = window.innerWidth;
+  leaveBox();
   render();
 });
 

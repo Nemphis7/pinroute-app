@@ -3,7 +3,7 @@
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
-import { h, icon, day, money, plural } from './dom.js';
+import { h, icon, day, money, plural, isEnter } from './dom.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 
@@ -56,7 +56,7 @@ export function ownPlace(stayKey, onSave) {
   if (!f?.open) return null;
   const done = async () => { const name = String(f.name || '').trim(); if (name && await onSave(name)) { closeForm(key); render(); } };
   return h('div', { class: 'bform', role: 'group', 'aria-label': 'Your own place to stay' },
-    h('div', { class: 'bform-row' }, input(key, 'name', 'Where are you staying?', { maxlength: '120', placeholder: 'Friends, own flat, a hotel you booked', autocomplete: 'off', onkeydown: (e) => { if (e.key === 'Enter') done(); } })),
+    h('div', { class: 'bform-row' }, input(key, 'name', 'Where are you staying?', { maxlength: '120', placeholder: 'Friends, own flat, a hotel you booked', autocomplete: 'off', onkeydown: (e) => { if (isEnter(e)) done(); } })),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: done }, icon(Check), 'Save'),
       h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Cancel')));
