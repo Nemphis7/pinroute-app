@@ -58,3 +58,14 @@ test('/plan groups countries under regions that fit them, and the planner\'s own
   const { REGIONS, DESTS } = await import('../src/discover.mjs');
   assert.ok(!REGIONS.includes('Western Europe') && DESTS.find((d) => d.cc === 'MX').region === 'Caribbean & Central America');
 });
+
+test('help is titled Help, and the tool table is folded shut for developers', async () => {
+  const { text } = await get('/help');
+  assert.match(text, /<title>Help · Got a Plan<\/title>/);
+  const fold = text.match(/<details class="dev">([\s\S]*?)<\/details>/);
+  assert.ok(fold, 'folded, and not open');
+  assert.match(fold[1], /<summary>For developers: every tool<\/summary>/);
+  assert.match(fold[1], /<code>save_new_trip_draft<\/code>/);
+  assert.match(text, /\.tools code\{overflow-wrap:normal\}/, 'a name never breaks inside a word');
+  assert.doesNotMatch(fold[1], /the traveller/);
+});

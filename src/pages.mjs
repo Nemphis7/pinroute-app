@@ -36,9 +36,9 @@ const TOOLS = [
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes / replaces'],
   ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
   ['save_flight_deals', 'Keeps return fares your assistant found with any flight search, for one country', 'Writes / replaces'],
-  ['add_booked_flight', 'Saves flights the traveller booked themselves (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
+  ['add_booked_flight', 'Saves flights you booked yourself (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
   ['start_trip_from_flight', 'Creates a trip from a saved fare: from landing to the flight home, with the fare on both flights', 'Writes'],
-  ['start_trip_without_flights', 'Creates a trip with no flight or airport for travellers who drive or arrange the way there themselves', 'Writes'],
+  ['start_trip_without_flights', 'Creates a trip with no flight or airport, for when you drive or arrange the way there yourself', 'Writes'],
   ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays that are not booked', 'Changes'],
   ['create_trip', 'Saves a new multi-stop trip; dates and legs are worked out', 'Writes'],
   ['update_trip', 'Changes a trip: name, start, travellers, home airport or route', 'Changes'],
@@ -58,7 +58,7 @@ const TOOLS = [
   ['save_stay_options', 'Saves a few hotels found for a stop, shown in the planner as cards to compare and choose from', 'Writes / replaces'],
   ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / replaces / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
-  ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside the traveller\'s own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
+  ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside your own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
   ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes / replaces'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
@@ -79,6 +79,9 @@ code,.url{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var
 .table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;padding:.55rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
 th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}footer{margin-top:3rem;font-size:.9rem}
+.dev{margin:2.2rem 0 0}.dev summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}.dev summary:active{opacity:.7}.dev h2{margin-top:.6rem}
+.tools code{overflow-wrap:normal}
+@media (max-width:40rem){.tools thead{display:none}.tools tr,.tools td{display:block}.tools tr{padding:.55rem .8rem;border-bottom:1px solid var(--line)}.tools tr:last-child{border-bottom:0}.tools td{border:0;padding:.1rem 0}.tools td:last-child{color:var(--muted);font-size:.85rem}.tools td:last-child::before{content:"Data: "}}
 .cta{display:inline-block;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;padding:.8rem 1.4rem;border-radius:999px;min-height:44px}.cta:active{opacity:.85}
 .actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1.2rem 0 .4rem}
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
@@ -626,14 +629,16 @@ ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own ro
 <p>Tell your assistant that you drive, in your own car or a rental one. The legs over land then show as drives with about how long each takes, and there is nothing to book for them; a very long one, or one across some borders, may stay a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Your assistant can also search hotels with any hotel tools you have connected, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
+<details class="dev"><summary>For developers: every tool</summary>
 <h2>What Got a Plan can do</h2>
-<div class="table"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
+<div class="table tools"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
 ${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
 </tbody></table></div>
+</details>
 <h2>Your data</h2>
 <p>Got a Plan keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask your assistant to <i>delete my Got a Plan data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
 <h2>Support</h2>
-<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', description: 'How the Got a Plan AI trip planner works inside your chat: setup, example prompts, flights, hotels and every tool it has.' });
+<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', tab: 'Help · Got a Plan', description: 'How the Got a Plan AI trip planner works inside your chat: setup, example prompts, flights, hotels and every tool it has.' });
 }
 
 export function privacyPage(env = process.env) {
