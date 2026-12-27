@@ -10,7 +10,7 @@ import {
   addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
+import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt } from './dom.js';
 import { worldSvg, legend } from './world.js';
@@ -42,6 +42,7 @@ const toStep = (id) => {
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 
 export function takeNew(sc) {
+  if (N.d?.made && !sc.draft.made) N.startSince = null;   // a new draft: the last one's answer is not about it
   if (N.d && (sc.draft.from !== N.d.from || sc.draft.until !== N.d.until)) N.dates = {};   // new dates, a fresh calendar
   N.view = sc;
   N.d = { ...sc.draft };
@@ -72,13 +73,17 @@ async function save(patch, line) {
   }
   render();
 }
-// Redraws only when the draft changed; a save made while it looked wins over what it found
+// Redraws only when the draft changed; a save made while it looked wins over what it found. When the draft has become a
+// trip since the last look (the assistant made it), that trip opens, as it does on a card that is opened again.
 export async function refresh(quiet) {
   try {
     const seq = N.seq, was = JSON.stringify(N.view);
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    if (seq !== N.seq || JSON.stringify(sc) === was) return;
-    takeNew(sc); render();
+    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return;
+    const made = sc.draft.made, news = made?.trip && !made.edited && made.at !== N.d?.made?.at;
+    takeNew(sc);
+    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return; }
+    render();
   } catch (e) { if (!quiet) showError(e.message || String(e)); }
 }
 const goStep = (step) => save({ step });
@@ -127,7 +132,7 @@ function startOver() {
     title: 'Start this new trip over?',
     text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
     action: 'Start over',
-    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -186,16 +191,26 @@ function manualWays() {
   return h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
     way('when', CalendarDays, 'I know when', 'When → Where → Flights'), way('where', Globe, 'I know where', 'Country → Best time and flights'));
 }
-function askStart(text) {
+async function askStart(text) {
   N.wish = null;
+  await loadAnswers('new|');              // an answer kept from an earlier trip is not the answer to these words
+  N.startSince = answers[answerKey('start')]?.at || '';
   const since = N.d.updated;
   ask('start', `New trip in Got a Plan: "${text}"`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || '') && N.d.step !== 'prompt', tries: 45 });
+}
+// The answer to the words, on whichever step the planner has moved on to (the prompt step shows it under the words)
+function startAnswer() {
+  if (N.d.step === 'prompt' || N.startSince == null) return null;
+  const here = (answers[answerKey('start')]?.at || '') > N.startSince;
+  return [waiting.start && !here ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    here ? answerBlock('start', { poll: refresh }) : null];
 }
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
 // saved at once, and the planner moves straight on: nothing waits for Claude. Only words that give nothing to go on
 // (no dates, no country) go to Claude, as before.
 export async function startFromWords(text) {
+  N.startSince = null;
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
     const r = await go('plan_new_trip', briefArgs(b, text));
@@ -235,7 +250,7 @@ export function newScreen() {
     allowTip(firstFares()),
     briefLine(),
     mapFirst ? map : null,
-    h('div', { class: 'nt-main', id: 'nt-main' }, body()),
+    h('div', { class: 'nt-main', id: 'nt-main' }, startAnswer(), body()),
     mapFirst || narrow() ? null : map);
 }
 
