@@ -91,7 +91,7 @@ function build(x, list, key) {
     const ok = h('span', { class: 'see-ok', 'aria-hidden': 'true' });
     const el = h('button', { class: 'see', 'aria-label': `I want to see ${p.name}`, title: p.why || null, onclick: () => { const cur = now(p.name); if (cur) want(x, cur); } },
       h('span', { class: 'see-pic' }, picture(q(p), { onPhoto: () => queueMicrotask(credit) }), h('span', { class: 'see-no', 'aria-hidden': 'true', text: String(i + 1) }), ok),
-      h('span', { class: 'see-t' }, h('b', { text: p.name }), h('span', { class: 'small', text: p.area || KIND[p.kind] || '' })));
+      h('span', { class: 'see-t' }, h('b', { text: p.name }), h('span', { class: 'small', text: p.area || (p.kind !== 'other' && KIND[p.kind]) || '' })));
     return { name: p.name, el, ok, on: null };
   });
   const el = h('section', { class: 'see-in', 'aria-label': `What to see in ${x.place}` }, h('div', { class: 'see-head' }, title, count), h('div', { class: 'see-row' }, tiles.map((t) => t.el)), credits);

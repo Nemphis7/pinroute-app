@@ -84,3 +84,43 @@ test('on the screen: one sight moved, the rest stays, and "Let Got a Plan place 
   first.forEach((d, i) => { for (const line of d.split(' | ')) for (const name of line.split(': ')[1].split(', ').filter(Boolean)) assert.match(said, new RegExp(`${addDays(START, i)}[^/]*${name}`)); });
   await p.close();
 });
+
+test('sights, beaches, shops and day trips are never put in the evening, however full the days are', () => {
+  const many = ['other', 'beach', 'shop'].flatMap((kind) => Array.from({ length: 5 }, (_, i) => pick(`${kind} ${i}`, kind, null, null, i ? {} : { why: 'Lovely at sunset' })));
+  const trips = ['One', 'Two', 'Three', 'Four'].map((n) => pick(`${n} day trip`, 'activity', null, null, { day_trip: true }));
+  for (const picks of [TOKYO, ROME, many, trips]) for (const opts of [{}, { arriveAt: '13:00' }, { arriveAt: '20:15' }]) {
+    const w = where(planDays(FIVE, picks, opts));
+    for (const p of picks) if (p.kind !== 'view' && (p.kind !== 'activity' || p.day_trip)) assert.doesNotMatch(w[p.name], /evening$/, p.name);
+  }
+  assert.match(where(planDays(FIVE, TOKYO))['Shibuya Sky'], /evening$/, 'a view may be');
+});
+
+test('after a landing later than 15:00 or a long ride, the first day has at most one place to eat', () => {
+  const picks = [...TOKYO, pick('Izakaya', 'food'), pick('Ramen', 'food'), pick('Sushi', 'food'), pick('Tempura', 'food'), pick('Soba', 'food'), pick('Bar', 'drink')];
+  const first = (opts) => SLOTS.flatMap((s) => planDays(FIVE, picks, opts)[0].slots[s]);
+  for (const opts of [{ arriveAt: '15:05' }, { arriveAt: '19:15' }, { arriveBy: 'ground', rideMinutes: 360 }, { arriveBy: 'ground', rideMinutes: 600, wholeFirst: true }]) {
+    assert.deepEqual(first(opts).map((p) => p.kind), ['food'], JSON.stringify(opts));
+  }
+  for (const opts of [{ arriveAt: '13:00' }, { arriveBy: 'ground', rideMinutes: 210 }]) assert.ok(first(opts).some((p) => p.kind !== 'food'), JSON.stringify(opts));
+  // the ride's length comes from the trip's own leg
+  const x = { index: 1, place: 'Tokyo', ...FIVE };
+  const V = (minutes) => ({ trip: {}, stops: [{ index: 0, place: 'Osaka', nights: 2, arrive: '2027-04-15', depart: FIVE.arrive }, x], picks: { Tokyo: TOKYO }, legs: [{ after: 0, mode: 'road', minutes }] });
+  assert.equal(SLOTS.flatMap((s) => stopPlan(V(380), x).days[0].slots[s]).length, 0);
+  assert.ok(SLOTS.flatMap((s) => stopPlan(V(200), x).days[0].slots[s]).length);
+  const train = { after: 0, mode: 'train', chosen: { ride: 'train', summary: 'Train, 08:10' }, rides: [{ mode: 'train', depart: '06:00', minutes: 150 }, { mode: 'train', depart: '08:10', minutes: 400 }] };
+  assert.equal(SLOTS.flatMap((s) => stopPlan({ ...V(), legs: [train] }, x).days[0].slots[s]).length, 0, 'the train they picked');
+});
+
+test('the word "Other" is on no card and in no day; the part of town stands alone', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Kyoto', start: START, adults: 2, stops: [{ place: 'Kyoto', nights: 3, lat: 35.0116, lon: 135.7681 }] })).structuredContent.trip.id;
+  await call('save_local_picks', { place: 'Kyoto', picks: [pick('Kinkaku-ji', 'other', 35.0394, 135.7292, { area: 'Kita', status: undefined }), pick('Nishiki Market', 'shop', 35.005, 135.7649, { status: undefined }), pick('Ginkaku-ji', 'other', 35.027, 135.7982, { status: undefined })] });
+  const [p, f] = await planner(id, { card: true });
+  assert.equal(await f.locator('.see', { hasText: 'Kinkaku-ji' }).locator('.see-t .small').textContent(), 'Kita');
+  assert.doesNotMatch(await f.locator('.see-row').innerText(), /Other/);
+  await p.close();
+  const [q, g] = await planner(id);
+  assert.equal((await g.locator('.dcard.front .dtags').innerText()).trim(), 'Kita');
+  assert.match(await g.locator('.plan .plan-item', { hasText: 'Kinkaku-ji' }).locator('.kind').innerText(), /^Suggested · Kita$/);
+  assert.doesNotMatch(await g.locator('.plan').first().innerText(), /Other/);
+  await q.close();
+});

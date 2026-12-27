@@ -40,7 +40,7 @@ test('picks that are open the whole stay land where they always did', () => {
   for (const closed of [undefined, [], ['wed']]) {
     const c = closed ? { closed } : {};
     assert.deepEqual(where(planDays(night, [{ ...walk, ...c }], { ...late, relaxed: true })), { 'Old town walk': '2027-06-19 evening' });
-    assert.deepEqual(where(planDays(night, ['A', 'B', 'C'].map((n) => pick(n, 'activity', c)), { arriveAt: '17:00' })), { A: '2027-06-20 morning', B: '2027-06-19 evening', C: '2027-06-19 evening' });
+    assert.deepEqual(where(planDays(night, ['A', 'B', 'C'].map((n) => pick(n, 'activity', c)), { arriveAt: '17:00' })), { A: '2027-06-20 morning', B: '2027-06-20 morning', C: '2027-06-20 morning' });   // nothing but dinner after a landing at 17:00
     assert.deepEqual(where(planDays(night, ['A', 'B', 'C'].map((n) => pick(n, 'drink', c)))), { A: '2027-06-19 evening', B: '2027-06-19 evening', C: '2027-06-20 morning' });
   }
   // One closed on a weekday outside the stay does not go first: at a relaxed pace that would push another idea out
