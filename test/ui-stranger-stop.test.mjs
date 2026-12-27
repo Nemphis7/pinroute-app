@@ -459,3 +459,21 @@ test('a trip that is over is a keepsake: nothing to settle, no questions, no new
   assert.match(await text(f.locator('.next')), /Choose flight: Porto → Frankfurt/);
   await p.close();
 });
+
+test('only a bus was found where the map drew a train: the leg, the step, the toast and the header all speak of a bus', { skip }, async () => {
+  const stops = [{ place: 'Lyon', airport: 'LYS', lat: 45.764, lon: 4.8357, nights: 2 }, { place: 'Annecy', airport: 'GVA', lat: 45.8992, lon: 6.1294, nights: 3 }, { place: 'Geneva', airport: 'GVA', lat: 46.2044, lon: 6.1432, nights: 2 }];
+  const t = await call('create_trip', { name: 'Around the lake', start: addDays(START, 20), adults: 2, stops }), leg = t.legs.find((l) => l.toName === 'Geneva'), id = t.trip.id;
+  assert.equal(leg.mode, 'train');
+  await call('save_transport_options', { trip_id: id, leg_key: leg.key, options: [{ mode: 'bus', operator: 'Transalis T72', depart: '10:00', arrive: '11:15', price: 12, currency: 'CHF', per_person: true }] });
+  const [p, f] = await open(id, { full: true });
+  await f.locator(`button[data-leg="${leg.key}"]`).getByText(/^Bus · /).waitFor();
+  await f.locator(`button[data-leg="${leg.key}"]`).click();
+  await f.getByRole('button', { name: 'Choose', exact: true }).click();
+  await f.locator('.toast', { hasText: 'Bus chosen: Annecy → Geneva' }).waitFor();
+  await f.getByRole('button', { name: 'Mark booked' }).click();
+  await f.locator('.toast', { hasText: 'Bus booked: Annecy → Geneva' }).waitFor();
+  assert.match(await text(f.locator('.leg-hero')), /Bus · /);
+  assert.equal(await f.locator('.pchip[aria-label^="Trains and buses chosen"]').count(), 1, 'a train and a bus, no ship');
+  assert.equal(await f.locator('.pchip[aria-label^="Trains and buses chosen"] .lucide-ship').count(), 0);
+  await p.close();
+});

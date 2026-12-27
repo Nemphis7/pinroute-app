@@ -38,6 +38,7 @@ import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, openKept, ownPlace } from './costs.js';
 import { noteRest, refOf, withRef } from './note.js';
 import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
+import { wayWord, chosenWord, waysOf, legWord, legNoun } from './rides.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
@@ -62,12 +63,9 @@ const rides = {};          // ground leg key → { state, sites, error }: where 
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
-// Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
-const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
-const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
+const legIcon = (l) => (l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
 // How they reach a stop, for its first day: a car for a trip by car, a plane only when they fly in
 const arriveIcon = (x) => { const l = V.legs.find((m) => m.after === x.index - 1); return !l ? null : l.mode === 'flight' ? PlaneLanding : legIcon(l); };
-const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
 const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
@@ -412,16 +410,16 @@ function nowAndNext() {
   const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
   if (!here) return null;
   const next = V.legs.find((l) => l.after === here.index);
-  const what = next ? `${next.mode === 'flight' ? 'flight' : next.mode === 'ferry' ? 'ferry' : next.mode === 'train' ? 'train' : 'drive'} to ${next.toName}, ${day(next.date)}` : null;
+  const what = next ? `${next.mode === 'flight' ? 'flight' : legNoun(next)} to ${next.toName}, ${day(next.date)}` : null;
   return `Today in ${here.place}${what ? ` · Next: ${what}` : ''}`;
 }
 
-// What the ground legs are, in words: "trains", "ferries and drives", "a train, a ferry and a drive". A ride picked
-// for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
-const legKind = (l) => { const m = l.chosen?.ride || l.mode; return m === 'ferry' || m === 'speedboat' ? 'ferry' : m === 'train' ? 'train' : 'road'; };
+// What the ground legs are, in words: "trains", "ferries and buses", "train", "rides" where it is only known that they go
+// by road. A ride picked for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
+const legKind = (l) => { const [m = l.mode, or] = waysOf(l); return or ? 'ride' : m === 'speedboat' ? 'ferry' : m === 'minivan' ? 'bus' : ['ferry', 'train', 'bus'].includes(m) ? m : 'ride'; };
 const groundNoun = (tr) => {
-  const kinds = ['train', 'ferry', 'road'].filter((k) => tr.some((l) => legKind(l) === k));
-  const word = { train: ['train', 'trains'], ferry: ['ferry', 'ferries'], road: ['drive', 'drives'] };
+  const word = { train: ['train', 'trains'], ferry: ['ferry', 'ferries'], bus: ['bus', 'buses'], ride: ['ride', 'rides'] };
+  const kinds = Object.keys(word).filter((k) => tr.some((l) => legKind(l) === k));
   if (tr.length === 1) return word[kinds[0]][0];
   return listed(kinds.map((k) => word[k][1]));
 };
@@ -474,7 +472,7 @@ function progress() {
     next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), goIcon(next)) : h('span', { class: 'plabel' }, label),
     h('span', { class: 'pchips' },
       chip(Plane, n.flights, 'Flights chosen', (it) => it.leg?.mode === 'flight'),
-      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, n.rides, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} chosen`, (it) => it.leg && it.leg.mode !== 'flight') : null,
+      tr.length ? chip(new Set(tr.map(legIcon)).size === 1 ? legIcon(tr[0]) : Route, n.rides, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} chosen`, (it) => it.leg && it.leg.mode !== 'flight') : null,
       chip(BedDouble, n.stays, 'Hotels chosen', (it) => it.what === 'hotel'),
       chip(MapPin, n.see, 'Stops with something to see', (it) => it.what === 'see'))];
 }
@@ -482,8 +480,8 @@ function progress() {
 const todo = () => todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
 const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
-const doWhat = (l) => (l.clash ? `Change your ${groundWord(l).toLowerCase()}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
-  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
+const doWhat = (l) => (l.clash ? `Change your ${legNoun(l)}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
+  : l.chosen ? `Book ${legNoun(l)}` : l.stale ? `Move your ${staleNoun(l)}` : l.rides?.length ? `Choose a ${legNoun(l)}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
   if (over()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const ch = changes();
@@ -686,7 +684,7 @@ function changes() {
         sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: 'Find flights', open: { kind: 'leg', key: l.key },
         run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
     } else {
-      out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${staleWord(l)} ${l.fromName} → ${l.toName}`,
+      out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${sentence(staleNoun(l))} ${l.fromName} → ${l.toName}`,
         sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, keep: true, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
     }
   }
@@ -914,7 +912,7 @@ async function switchRoute(o) {
 const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
 function offRoute(stops, legKeys) {
   const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
-  const ride = (l) => (l.mode === 'flight' ? 'flight' : groundWord(l).toLowerCase());
+  const ride = (l) => (l.mode === 'flight' ? 'flight' : legNoun(l));
   return [
     ...(V.stays || []).filter((x) => x.chosen && !stays.has(x.key)).map((x) => `your stay${x.chosen.name ? ` at ${x.chosen.name}` : ''} in ${x.place}${x.chosen.booked ? ' (marked booked)' : ''}`),
     ...V.legs.filter((l) => (l.chosen || l.booked) && !legs.has(l.key)).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
@@ -1006,7 +1004,7 @@ function legState(l) {
   return { text: 'To choose', tone: 'todo' };
 }
 const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${groundWord(l)} · ${day(l.date)}`);
+const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${legWord(l)} · ${day(l.date)}`);
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
@@ -1449,7 +1447,7 @@ function skeleton(line, rows = 3) {
 }
 
 function legDetail(l) {
-  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
+  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${legWord(l).replace(/^(Road|Drive)$/, l.chosen ? '$1' : 'By road')} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
   const a = l.after >= 0 ? V.stops[l.after] : null, b = V.stops[l.after + 1] || null;
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
@@ -1488,7 +1486,7 @@ function tightNote(l) {
   const a = V.stops[l.after], b = V.stops[l.after + 1];
   const can = a && b && a.nights > 1;
   return h('div', { class: 'note warn tight' },
-    l.clash ? `This ${groundWord(l).toLowerCase()} arrives at ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, and your flight home leaves ${l.toName} at ${l.clash.leaves} on ${day(l.date)}. ${l.clash.late ? 'You would miss it' : 'That leaves too little time to change'}: choose an earlier ride${can ? `, or spend the last night in ${b.place}` : ''}. ` : `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
+    l.clash ? `This ${legNoun(l)} arrives at ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, and your flight home leaves ${l.toName} at ${l.clash.leaves} on ${day(l.date)}. ${l.clash.late ? 'You would miss it' : 'That leaves too little time to change'}: choose an earlier ride${can ? `, or spend the last night in ${b.place}` : ''}. ` : `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
     can ? h('button', { class: 'link', disabled: ui.busy, onclick: () => lastNightAt(a, b) }, `Move a night to ${b.place}`) : null);
 }
 function lastNightAt(a, b) {
@@ -1671,17 +1669,18 @@ function transferBlock(l) {
 }
 
 // A ride chosen for this hop before the trip's dates moved: keep it on the new day in one tap, or choose another
-const staleWord = (l) => RIDE_WORD[l.stale?.ride] || groundWord(l);
+const staleNoun = (l) => (l.stale?.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l));
+const sentence = (s) => s[0].toUpperCase() + s.slice(1);
 function staleRide(l) {
   const o = l.stale;
   return h('div', { class: 'note warn stale-ride' },
-    h('span', { text: `${staleWord(l)} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
+    h('span', { text: `${sentence(staleNoun(l))} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: () => keepRide(l) }, icon(Check), `Keep it on ${day(l.date)}`),
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove it')));
 }
 const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, same_ride: true },
-  `the traveller kept the ${staleWord(l).toLowerCase()} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
+  `the traveller kept the ${staleNoun(l)} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
 
 const mins = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 function rideCard(l, o, i) {
@@ -1689,7 +1688,7 @@ function rideCard(l, o, i) {
   const picked = l.chosen && l.chosen.summary && o.operator && l.chosen.summary.includes(o.operator) && (!o.depart || l.chosen.summary.includes(o.depart));
   return h('li', { class: `pick ride${picked ? ' on' : ''}`, style: `animation-delay:${i * 50}ms` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(RIDE[o.mode] || Car)),
-      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: o.operator ? `${RIDE_WORD[o.mode] || 'Transfer'} · ${o.operator}` : RIDE_WORD[o.mode] || 'Transfer' }),
+      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: [wayWord(o, l), o.operator].filter(Boolean).join(' · ') }),
         h('span', { class: 'kind', text: [o.depart ? `${o.depart}${o.arrive ? ` → ${o.arrive}` : ''}` : null, mins(o.minutes), price].filter(Boolean).join(' · ') || ' ' }))),
     o.from_point || o.to_point || o.note ? h('p', { class: 'why', text: [o.from_point || o.to_point ? `${o.from_point || l.fromName} → ${o.to_point || l.toName}` : null, o.note].filter(Boolean).join(' · ') }) : null,
     h('div', { class: 'acts tour-acts' },
@@ -1847,7 +1846,7 @@ function lastNight(l, to) {
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }
-  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`);
+  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : sentence(legNoun(l))} booked: ${l.fromName} → ${l.toName}`);
   return r;
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too
@@ -1862,10 +1861,10 @@ function oldFare(o) {
 const clearFlight = (l, what = 'flight') => (l.booked || l.stale?.booked ? openConfirm({ title: `Remove this ${what}?`, text: `It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.`, action: 'Remove', run: () => dropFlight(l, what) }) : dropFlight(l, what));
 const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
 // Another ride on a booked leg is asked about first: the booking belongs to the one it replaces
-const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${groundWord(l).toLowerCase()}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
+const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${legNoun(l)}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
 const takeRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
-  `the traveller chose the ${(RIDE_WORD[o.mode] || 'transfer').toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
-  .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`); return r; });
+  `the traveller chose the ${wayWord(o, l).toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
+  .then((r) => { if (r) celebrate(`${wayWord(o, l)} chosen: ${l.fromName} → ${l.toName}`); return r; });
 const choose = (l, f, line) => save('choose_flight', { trip_id: V.trip.id, leg_key: l.key, summary: line, price: f.total, currency: f.currency, source: f.demo ? 'Demo data' : V.flights.provider, ...(f.link ? { link: f.link } : {}) },
   `the traveller chose ${line} for ${l.fromName} → ${l.toName} on ${l.date}, ${money(f.total, f.currency)} for ${headsOf(V.trip)}.`)
   .then((r) => { if (r) celebrate(`Flight chosen: ${l.from} → ${l.to}, ${money(f.total, f.currency)}`); return r; });

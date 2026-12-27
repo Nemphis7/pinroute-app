@@ -338,7 +338,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
   assert.match(await leg(ferry.key).textContent(), /Booked/);
-  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and drives chosen/);
+  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and rides chosen/);
 });
 
 test('the open planner follows what Claude saves in the chat', { skip }, async () => {

@@ -15,6 +15,7 @@ import { nationOf } from './land.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import { active } from './partners.mjs';
 import { headsOf } from '../ui/heads.js';   // pure: no screen
+import { wayWord } from '../ui/rides.js';   // pure too
 
 const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
@@ -40,8 +41,6 @@ const PERU_RAIL = /aguas calientes|machu picchu|ollantaytambo|sacred valley|urub
 export const MODES = ['ferry', 'speedboat', 'bus', 'minivan', 'train', 'taxi', 'combined', 'drive', 'walk', 'flight'];
 // Driving your own car or walking: there is nothing to book, so no booking site, link or "mark booked" goes with it
 export const NO_BOOKING = new Set(['drive', 'walk']);
-const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
-export const modeWord = (m) => MODE_WORD[m] || 'Transfer';
 
 // Which country a stop is in, as the airport data names it
 export const countryOf = nationOf;
@@ -130,13 +129,13 @@ export const ridesFor = (trip, key) => trip.rides?.[key]?.options || null;
 // One line for the chosen ride, with its times where calendar.mjs finds them: "Ferry, Opal Marine, 08:00–10:30, Ao Nang → Koh Lanta"
 export function rideLine(o, l) {
   const times = o.depart ? `${o.depart}${o.arrive ? `–${o.arrive}` : ''}` : null;
-  return [o.operator ? `${modeWord(o.mode)}, ${o.operator}` : modeWord(o.mode), times, `${o.from_point || l.fromName} → ${o.to_point || l.toName}`].filter(Boolean).join(', ');
+  return [wayWord(o, l), o.operator, times, `${o.from_point || l.fromName} → ${o.to_point || l.toName}`].filter(Boolean).join(', ');
 }
 
 const dur = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 const money = (n, c) => `${c} ${Number.isInteger(n) ? n : n.toFixed(2)}`;
-export function optionText(o, i) {
-  return `${i + 1}. ${[o.operator ? `${modeWord(o.mode)} with ${o.operator}` : modeWord(o.mode),
+export function optionText(o, i, l) {
+  return `${i + 1}. ${[`${wayWord(o, l)}${o.operator ? ` with ${o.operator}` : ''}`,
     o.depart ? `${o.depart}${o.arrive ? `–${o.arrive}` : ''}` : null, dur(o.minutes),
     o.price != null ? `${money(o.price, o.currency)}${o.per_person ? ' each' : ''}` : null,
     o.from_point ? `from ${o.from_point}` : null].filter(Boolean).join(', ')}`;
@@ -188,7 +187,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${legHeader(leg) ? `, ${legHeader(leg)}` : ''}.`,
       ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
       leg.withCar ? 'They travel by car: look for ferries that take cars, with the price including the car, unless the car stays behind, and say how long the drives to and from the ports are.' : null,
-      rides?.length ? `Options saved for this leg:\n${rides.map(optionText).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
+      rides?.length ? `Options saved for this leg:\n${rides.map((o, i) => optionText(o, i, leg)).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };
   }));
 
@@ -251,7 +250,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map(optionText).join('\n')}`);
+    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map((o, i) => optionText(o, i, l2)).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {

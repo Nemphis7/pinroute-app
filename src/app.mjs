@@ -25,6 +25,7 @@ import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAY
 import { tripKind } from './kind.mjs';
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { headsOf, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
+import { chosenWord, legNoun } from '../ui/rides.js';   // and what a ride is called
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -223,7 +224,7 @@ export function tightNote(v) {
   const c = v.legs.find((x) => x.clash);
   if (c) {
     const prev = v.stops[c.after], { arrives, leaves, late, nextDay } = c.clash;
-    return ` Watch out: the ${transport.modeWord(c.chosen.ride).toLowerCase()} ${c.fromName} → ${c.toName} on ${transport.dayText(v.trip, c.date)} arrives at ${arrives}${nextDay ? ' the next day' : ''}, and the flight home leaves ${c.toName} at ${leaves}${nextDay ? ` on ${transport.dayText(v.trip, c.date)}` : ' the same day'}: ${late ? 'they would miss it' : 'too little time to change from one to the other'}. Tell the traveller first of all, and offer an earlier ride${prev?.nights > 1 ? ` or the last night in ${c.toName} (one night fewer in ${prev.place}, with update_trip)` : ''}.`;
+    return ` Watch out: the ${legNoun(c)} ${c.fromName} → ${c.toName} on ${transport.dayText(v.trip, c.date)} arrives at ${arrives}${nextDay ? ' the next day' : ''}, and the flight home leaves ${c.toName} at ${leaves}${nextDay ? ` on ${transport.dayText(v.trip, c.date)}` : ' the same day'}: ${late ? 'they would miss it' : 'too little time to change from one to the other'}. Tell the traveller first of all, and offer an earlier ride${prev?.nights > 1 ? ` or the last night in ${c.toName} (one night fewer in ${prev.place}, with update_trip)` : ''}.`;
   }
   const l = v.legs.find((x) => x.tight);
   if (!l) return '';
@@ -475,7 +476,7 @@ export function lostPicks(t, next) {
     const key = t.choices?.[l.key] ? l.key : before.get(l.key), c = key && t.choices[key];
     const moved = now.some((n) => choices[n.key] && legRoute(n.key) === legRoute(key) && choices[n.key].summary === c.summary);
     if (!c || marks[key]?.booked || shown.has(carried.get(key) ?? key) || moved) continue;
-    const word = l.mode === 'flight' ? 'flight' : c.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
+    const word = l.mode === 'flight' ? 'flight' : c.ride ? chosenWord(l, c).toLowerCase() : legNoun(l);
     lost.push(`the ${word} ${l.fromName} → ${l.toName}`);
   }
   const keyOf = (st) => (st.chosen ? st.key : st.stale ? hotels.stayKey({ place: st.place, arrive: st.stale.checkin, depart: st.stale.checkout }) : null);
@@ -504,7 +505,7 @@ export function movedNote(v) {
   const items = [
     ...v.legs.filter((l) => l.stale).map((l) => ({ booked: l.stale.booked, ride: !!l.mode && l.mode !== 'flight',
       text: !l.mode || l.mode === 'flight' ? `the flight ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)})`
-        : `the ${transport.modeWord(l.stale.ride || (l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'bus')).toLowerCase()} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
+        : `the ${l.stale.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => ({ booked: s.stale.booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, s.stale.booked)}${otherLength(s)})` })),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),
@@ -535,7 +536,7 @@ export function partyNote(v, was) {
     // A drive or walk has no price per traveller, so only one marked booked counts
     if (!l.booked && (!c || transport.NO_BOOKING.has(c.ride))) continue;
     const flight = !l.mode || l.mode === 'flight';
-    const word = flight ? 'flight' : c?.ride ? transport.modeWord(c.ride).toLowerCase() : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'ride';
+    const word = flight ? 'flight' : legNoun(l);
     put(l.booked && l.paid ? l.paid : c, l.booked, `the ${word} ${l.fromName} → ${l.toName}`, flight ? 'airline' : 'transport company');
   }
   for (const s of v.stays || []) if (s.chosen) put(s.chosen, s.chosen.booked, `${s.chosen.name} in ${s.place}`, 'hotel');
