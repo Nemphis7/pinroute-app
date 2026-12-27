@@ -106,9 +106,15 @@ test('a place Got a Plan knows by name stays that place, whatever airport has th
   let lost = 0;
   for (const d of DESTS) for (const p of curatedPlaces(d.cc)) { const r = resolvePlace(p.name, null, { countries: [d.cc] }); if (!Number.isFinite(r.lat)) lost += 1; }
   assert.ok(lost < 40, `${lost} places on the lists come out with no position when given by name`);
-  // An airport's own city still wins over a place of the same name elsewhere
+  // A city that only starts with the same letters is not the place: Tamarindo, Tabatinga, Bathinda, Kashgar, Barcelona
+  for (const [name, region] of Object.entries({ Tamarin: 'Mauritius', Taba: 'Egypt', Bath: 'United Kingdom', Kas: 'Turkey', Bar: 'Montenegro', Sur: 'Oman', Spa: 'Belgium', Harar: 'Ethiopia' })) assert.equal(resolvePlace(name).region, region, name);
+  // An airport's own city still wins over a place of the same name elsewhere, also as the first words of a longer name
   assert.equal(resolvePlace('Newcastle').iata, 'NCL');
   assert.equal(resolvePlace('Frankfurt').iata, 'FRA');
+  assert.equal(resolvePlace('Santiago').region, 'Chile');
+  // and the first letters of a city still find it where nothing else is known
+  assert.equal(resolvePlace('Frankf').iata, 'FRA');
+  assert.equal(resolvePlace('Ica').iata, null, 'not Chicago');
   const t = (await call('create_trip', { name: 'England', start: START, adults: 2, stops: [{ place: 'London', nights: 3 }, { place: 'Oxford', nights: 2 }, { place: 'Orkney', nights: 1 }] })).structuredContent;
   assert.deepEqual(t.stops.map((s) => [s.iata, s.region]), [['LHR', 'United Kingdom'], ['LHR', 'United Kingdom'], ['KOI', 'United Kingdom']]);
   assert.ok(t.stops.every((s) => Number.isFinite(s.lat)), 'each stop has its place on the map');

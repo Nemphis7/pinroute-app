@@ -156,15 +156,17 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
-  // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
   // The airport search also finds an airport by its own name or a word behind its city ("Oxford" finds Waterford
-  // Oxford County in the US, "Tikal" the airport at Flores): only one whose city is or starts with the name is the place
-  const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0], own = found && norm(found.city).startsWith(q) ? found : null;
-  // A place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An"), unless an airport's own city is the name
-  // Only where no airport's city is or starts with the name ("Newcastle" stays Newcastle upon Tyne, not the one in Australia),
-  // and inside the trip's countries when those are known
+  // Oxford County in the US, "Tikal" the airport at Flores), and by the first letters of its city ("Taba" finds
+  // Tabatinga, "Tamarin" Tamarindo). Only a city that is the name, or begins with it as whole words ("Newcastle upon
+  // Tyne", "Frankfurt am Main"), is the place for certain
+  const q = asked(text), hits = hint ? [] : findAirports(text, 8, { byCode: false });
+  const own = hits.find((a) => { const c = norm(a.city); return c === q || c.startsWith(`${q} `); }) || null;
+  // Otherwise a place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An", "Oxford"), inside the trip's
+  // countries when those are known ("Newcastle" stays Newcastle upon Tyne, not the one in Australia: its city is the name)
   if (!hint && !own) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
-  const a = hint || own;
+  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley
+  const a = hint || own || (hits[0] && norm(hits[0].city).startsWith(q) ? hits[0] : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
