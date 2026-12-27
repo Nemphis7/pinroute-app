@@ -1,6 +1,7 @@
 // The Health block of the private stats page: counted as things happen or read from disk when the page is opened.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -33,6 +34,17 @@ test('a 500 is counted and a 404 is not', async () => {
   await fetch(`${srv.base}/__boom`);
   assert.equal((week().x_error || 0) - before, 1);
   assert.match(health(await (await fetch(`${srv.base}/stats/${TOKEN}`)).text()), /look at the Railway log/);
+});
+
+test('a picture Wikimedia is too busy to hand out is not counted as a server error', async (t) => {
+  const wikimedia = createServer((q, r) => r.writeHead(429).end()); await new Promise((r) => wikimedia.listen(0, '127.0.0.1', r));
+  const at = `http://127.0.0.1:${wikimedia.address().port}/`, own = await startServer(null, { PLACE_PHOTOS: 'on', WIKIMEDIA_IMAGE_URLS: at });
+  t.after(() => { own.server.close(); wikimedia.close(); });
+  store.putShared('photo|0123456789abcdef', { u: `${at}500px-x.jpg`, s: `${at}120px-x.jpg`, by: 'Ana Example', lic: 'CC BY-SA 4.0', src: 'https://commons.wikimedia.org/wiki/File:X.jpg' });
+  const before = week().x_error || 0;
+  for (let i = 0; i < 3; i++) assert.equal((await fetch(`${own.base}/places/wk-0123456789abcdef.jpg`)).status, 503);
+  await fetch(`${srv.base}/__boom`);
+  assert.equal((week().x_error || 0) - before, 1, 'only the real one');
 });
 
 // It said "is running" while every traveller got an error

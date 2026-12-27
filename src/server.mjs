@@ -95,8 +95,9 @@ export function createApp(env = process.env) {
         : ['Got a Plan could not read this request.', -32600];
     res.status(status).json(rpcError(message, code));
   });
-  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else)
-  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599) countHealth('x_error'); }); next(); });
+  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else). A
+  // picture Wikimedia is too busy to hand out is none: one map asks for dozens, and they would hide the real ones.
+  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599 && !res.locals.busy) countHealth('x_error'); }); next(); });
   const rate = rateLimits(env);
   const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
   const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Got a Plan. Try again in ${wait} seconds.`));
@@ -386,7 +387,7 @@ export function createApp(env = process.env) {
     // A photo found for a place on demand (src/photos.mjs) is passed on from Wikimedia; only ones already found
     if (req.params.file.startsWith('wk-')) {
       const found = await photosFor(env, `${publicUrl(env)}/help`).image(req.params.file).catch(() => null);
-      if (found === 'busy') return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end();
+      if (found === 'busy') { res.locals.busy = true; return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end(); }
       if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
       return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
     }
