@@ -232,7 +232,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 4. Re-add the connector in Claude.
 
 **Data:**
-- Everything lives in `pinroute.db` on the volume.
+- Everything lives in `pinroute.db` on the volume. The newest changes can still be in `pinroute.db-wal` beside it: when you copy by hand, take both files (a daily copy is whole by itself).
 - Version 0.1's `store.json` is imported automatically, then kept as `store.json.imported`.
 - Backups: see below.
 

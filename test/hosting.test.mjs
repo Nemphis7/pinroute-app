@@ -210,6 +210,13 @@ test('trips go to the attached volume', () => {
   assert.ok(existsSync(join(vol, 'pinroute.db')));
 });
 
+// HOST had its explanation behind the value, and taking the # off gave the server an address with a comment in it
+test('a line of .env.example works as it stands once its # is taken off: no comment behind the value', () => {
+  const settings = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').split('\n').filter((l) => /^(# ?)?[A-Z0-9_]+=/.test(l));
+  assert.ok(settings.length > 20);
+  assert.deepEqual(settings.filter((l) => /\s#/.test(l)), []);
+});
+
 // The planner tests skip themselves where Playwright is missing, so that the rest can run anywhere: on GitHub that
 // would be a green check with a fifth of the tests left out
 test('on GitHub the planner tests have their browser package', { skip: !process.env.CI && 'only on GitHub' }, () => {

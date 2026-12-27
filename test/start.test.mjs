@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -26,12 +26,17 @@ test('the server starts as its own process, answers with its database open, and 
   writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore: a start without RESTORE_FROM clears it
   const s = startServer(t, dir), { child, ended } = s, base = await s.listens();
   assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: ok\.\n/);
-  const r = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_trips', arguments: {} } }) });
-  assert.match(await r.text(), /"structuredContent":\{"trips":\[\]/, 'the database is open');
+  const tool = async (name, args = {}) => (await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).text();
+  assert.match(await tool('list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
   assert.ok(!existsSync(join(dir, 'restored-from')), 'the same RESTORE_FROM can restore again later');
+  assert.match(await tool('create_trip', { name: 'Saved last', start: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
   child.kill('SIGTERM');
   assert.deepEqual(await ended, { code: 0, signal: null });
   assert.match(s.log, /SIGTERM: finishing/);
+  // Closed at the end, so pinroute.db copied alone holds everything: the newest changes used to stay in the -wal file
+  const copy = join(folder(), 'pinroute.db'); copyFileSync(join(dir, 'pinroute.db'), copy);
+  const db = new DatabaseSync(copy); t.after(() => db.close());
+  assert.match(db.prepare('SELECT data FROM trips').get().data, /Saved last/);
 });
 
 // It used to start, say "is running" and answer every traveller with an error, and the deploy counted as good

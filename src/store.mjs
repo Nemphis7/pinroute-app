@@ -52,6 +52,9 @@ function open() {
   return db;
 }
 
+// When the server stops: moves what is still in pinroute.db-wal into pinroute.db, which is whole by itself again
+export function closeDb() { const d = db; db = null; d?.close(); }
+
 function tx(fn) {
   const d = open();
   d.exec('BEGIN IMMEDIATE');

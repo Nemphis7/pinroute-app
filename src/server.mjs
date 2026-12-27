@@ -20,7 +20,7 @@ import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLi
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, notFoundPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds, databaseTrouble } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds, databaseTrouble, closeDb } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -468,16 +468,18 @@ export function moveAccount(env = process.env, log = console) {
   return moved;
 }
 
-// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then leave cleanly
+// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then close the database
+// and leave cleanly
 export function onShutdown(server, { log = console, exit = process.exit, signals = ['SIGTERM', 'SIGINT'], graceMs = 10_000 } = {}) {
   let closing = false;
+  const end = () => { try { closeDb(); } catch (e) { log.error('Could not close the database:', e.message); } exit(0); };
   const handler = (sig) => {
     if (closing) return;
     closing = true;
     log.log(`${sig}: finishing the requests under way, then stopping.`);
-    server.close(() => exit(0));
+    server.close(end);
     server.closeIdleConnections?.();
-    setTimeout(() => exit(0), graceMs).unref();
+    setTimeout(end, graceMs).unref();
   };
   for (const sig of signals) process.on(sig, handler);
   return handler;
