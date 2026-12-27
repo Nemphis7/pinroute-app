@@ -126,11 +126,12 @@ export function newSteps() {
       h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'lbl', text: label }))))),
   h('button', { class: `ghost${narrow() ? ' icon' : ''}`, 'aria-label': 'Start over', title: 'Start over', onclick: startOver }, icon(RotateCcw), narrow() ? null : 'Start over')];
 }
+const STARTS_OVER = 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.';
 // A fresh draft: dates, countries, airports, wishes and fares go; the sites picked stay
 function startOver() {
   openConfirm({
     title: 'Start this new trip over?',
-    text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
+    text: STARTS_OVER,
     action: 'Start over',
     run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
@@ -209,7 +210,16 @@ function startAnswer() {
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
 // saved at once, and the planner moves straight on: nothing waits for Claude. Only words that give nothing to go on
 // (no dates, no country) go to Claude, as before.
-export async function startFromWords(text) {
+// They start a fresh draft, so a new trip already filled in or with fares saved is asked about first. started: called
+// once the words are really used (after Keep they stay in their box)
+export async function startFromWords(text, started) {
+  const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
+  const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length || Object.values(now.deals || {}).some((l) => l.length));
+  const run = () => { started?.(); return beginFromWords(text); };
+  if (!set) return run();
+  openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
+}
+async function beginFromWords(text) {
   N.startSince = null;
   const b = readBrief(text, today());
   if (b.dated || b.placed) {

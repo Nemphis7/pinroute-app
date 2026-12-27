@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import { destById } from '../src/discover.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -75,4 +76,34 @@ test('"Plan the days first" right after the assistant made the trip opens that t
   await frame().locator('#days-first').click();
   await frame().locator('#app[data-screen="trip"]').waitFor();
   assert.deepEqual((await trips()).map((t) => t.id), [trip.id]);
+});
+
+test('other words on Home ask before they replace a new trip with fares saved for it; Keep leaves both as they are', { skip }, async () => {
+  await fresh();
+  const from = addDays(START, 30), words = 'A week in Morocco in October';
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: addDays(from, 29), min_nights: 13, max_nights: 16, home_airports: ['DUB'], budget: 6000 });
+  await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'DUB', to: 'HND', depart: from, return: addDays(from, 14), price: 1560, currency: 'EUR', airline: 'KLM', source: 'Kiwi.com' }] });
+  await openHome();
+  await say(words);
+  const dlg = frame().getByRole('dialog', { name: 'Replace your Japan plan?' });
+  await dlg.waitFor();
+  assert.match(await dlg.textContent(), /The dates, countries, airports, wishes and fares saved for it go\. Your trips are not touched\./);
+  await dlg.getByRole('button', { name: 'Keep' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  assert.equal(await frame().locator('#start-words').inputValue(), words, 'the words are still there');
+  let now = await call('plan_new_trip');
+  assert.deepEqual([destById(now.draft.country).name, now.draft.homes, now.deals[now.draft.country].length], ['Japan', ['DUB'], 1]);
+  await frame().locator('#start-go').click();
+  await dlg.getByRole('button', { name: 'Replace' }).click();
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  now = await call('plan_new_trip');
+  assert.equal(destById(now.draft.country).name, 'Morocco');
+  // An empty box again next time, and nothing to ask about on a new trip that holds nothing yet
+  await call('plan_new_trip', { reset: true, way: 'prompt' });
+  await frame().getByRole('button', { name: 'Home' }).click();
+  await frame().locator('.home').waitFor();
+  assert.equal(await frame().locator('#start-words').inputValue(), '');
+  await say('Ten days in Peru in June');
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  assert.equal(destById((await call('plan_new_trip')).draft.country).name, 'Peru');
 });
