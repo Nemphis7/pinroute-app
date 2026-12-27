@@ -188,3 +188,12 @@ test('a trip without flights is as long as the traveller said, not the longest o
   await call('plan_new_trip', { reset: true, country: 'Morocco', min_nights: 6, max_nights: 9 });
   assert.equal((await view('start_trip_without_flights')).stops[0].nights, 7, 'also without dates');
 });
+
+test('the day they fly home is still the trip: done from the day after', async () => {
+  const today = new Date().toISOString().slice(0, 10), stops = [{ place: 'Lisbon', airport: 'LIS', lat: 38.72, lon: -9.14, nights: 5 }];
+  const trip = async (start) => (await view('create_trip', { name: 'Lisbon', start, adults: 2, home_airport: 'MUC', stops })).trip.id;
+  const last = await trip(addDays(today, -5)), past = await trip(addDays(today, -6));
+  const home = await call('open_planner'), state = (id) => home.structuredContent.trips.find((t) => t.id === id).state;
+  assert.deepEqual([state(last), state(past)], ['now', 'done']);
+  assert.match(said(home), new RegExp(`, under way\\): ${last}`));
+});

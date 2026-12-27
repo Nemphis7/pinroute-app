@@ -323,7 +323,7 @@ const mustsFirst = () => !!V.trip.undated && !V.trip.area && !V.trip.routed && V
 // Where the planner opens: the stop the traveller is at today, else the first stop
 function startingPoint() {
   const t = today();
-  const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
+  const here = V.stops.find((x) => x.arrive <= t && t < x.depart) || (t === V.trip.end ? V.stops.at(-1) : null);   // the last day: the stop they leave from
   // A trip that starts from home by train or car opens on its first place to stay, not on home
   const first = V.stops.find((x) => x.nights > 0);
   // `auto`: nobody picked this stop, so the map shows the whole route instead of zooming in on stop 1
@@ -362,7 +362,7 @@ function tally() {
 function tripWhen() {
   if (V.trip.undated) return 'No dates yet';
   const t = today();
-  if (t >= V.trip.end) return 'Trip done';
+  if (t > V.trip.end) return 'Trip done';      // the day they travel home is still the trip
   if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;

@@ -130,3 +130,13 @@ test('the home airport in the details is found by its town, never by the town\'s
   assert.equal(await home(), 'LGW');
   await p.close();
 });
+
+test('on the last day the planner says under way, on the last stop; the day after it says done', { skip }, async () => {
+  const trip_id = (await view('create_trip', { name: 'Portugal', start: START, adults: 2, home_airport: 'MUC', stops: [{ place: 'Lisbon', airport: 'LIS', lat: 38.72, lon: -9.14, nights: 3 }, { place: 'Lagos', airport: 'FAO', lat: 37.1, lon: -8.67, nights: 3 }] })).trip.id;
+  for (const [n, says] of [[6, 'Under way'], [7, 'Trip done']]) {
+    const { p, f } = await open({ trip_id }, 'open_planner', { now: `${addDays(START, n)}T10:00:00Z` });
+    assert.equal((await f.locator('#eyebrow').textContent()).trim(), says);
+    if (n === 6) await f.locator('.row.sel', { hasText: 'Lagos' }).waitFor();
+    await p.close();
+  }
+});
