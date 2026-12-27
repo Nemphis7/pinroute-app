@@ -108,6 +108,32 @@ test('other words on Home ask before they replace a new trip with fares saved fo
   assert.equal(destById((await call('plan_new_trip')).draft.country).name, 'Peru');
 });
 
+test('a trip just made leaves nothing to ask about, and a second Enter does not start twice', { skip }, async () => {
+  await fresh();
+  const from = addDays(START, 30);
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: addDays(from, 29), min_nights: 13, max_nights: 16, home_airports: ['DUB'] });
+  const { deals } = await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'DUB', to: 'HND', depart: from, return: addDays(from, 14), price: 1560, currency: 'EUR', airline: 'KLM', source: 'Kiwi.com' }] });
+  await call('start_trip_from_flight', { deal_id: deals[0].id });
+  // "Plan a new trip" after it: a fresh draft, which keeps Japan's fares for the trip's Change flights
+  await call('plan_new_trip', { fresh: true, way: 'prompt' });
+  const kept = await call('plan_new_trip');
+  assert.deepEqual([kept.draft.country, Object.values(kept.deals).flat().length], [null, 1]);
+  await openHome();
+  await frame().locator('#start-words').fill('Somewhere warm, no idea where yet');
+  // Enter twice in the same moment, before the first has heard back
+  const dimmed = await frame().locator('#start-words').evaluate((el) => {
+    for (let i = 0; i < 2; i += 1) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const b = document.getElementById('start-go');
+    return [b.disabled, b.getAttribute('aria-busy')];
+  });
+  assert.deepEqual(dimmed, [true, 'true'], 'the button answers the press at once');
+  await page.waitForFunction(() => window.__messages.some((m) => m.content[0].text.startsWith('New trip in Got a Plan:')));
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  assert.equal(await frame().getByRole('dialog').count(), 0, 'nothing in progress to replace');
+  assert.equal((await messages()).filter((t) => t.startsWith('New trip in Got a Plan:')).length, 1, 'the words went to the assistant once');
+  assert.equal((await trips()).length, 1, 'the trip made is untouched');
+});
+
 const stopDays = () => frame().locator('.bl-stop .sub').allTextContents();
 test('a trip that gets its dates while the route is being built shows them on every stop', { skip }, async () => {
   await fresh();

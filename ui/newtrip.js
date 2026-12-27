@@ -176,10 +176,10 @@ function promptStep() {
     h('section', { class: 'prompt' },
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
-        oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
+        oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start || starting; },
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
+        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start || starting, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
     waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
@@ -210,14 +210,24 @@ function startAnswer() {
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
 // saved at once, and the planner moves straight on: nothing waits for Claude. Only words that give nothing to go on
 // (no dates, no country) go to Claude, as before.
-// They start a fresh draft, so a new trip already filled in or with fares saved is asked about first. started: called
-// once the words are really used (after Keep they stay in their box)
+// They start a fresh draft, so a new trip already filled in is asked about first; fares alone don't count, since those of
+// the country of the trip made last stay in a fresh draft for its Change flights. started: called once the words are
+// really used (after Keep they stay in their box).
+// One start at a time: the button dims on the press and a second Enter or tap does nothing while the draft is looked up
+// and the words are read.
+let starting = false;
+export const isStarting = () => starting;
+const showStarting = () => { for (const id of ['start-go', 'words-go']) { const b = document.getElementById(id); if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); } } };
 export async function startFromWords(text, started) {
-  const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
-  const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length || Object.values(now.deals || {}).some((l) => l.length));
-  const run = () => { started?.(); return beginFromWords(text); };
-  if (!set) return run();
-  openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
+  if (starting) return;
+  starting = true; showStarting();
+  try {
+    const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
+    const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length);
+    const run = () => { started?.(); return beginFromWords(text); };
+    if (!set) await run();
+    else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
+  } finally { starting = false; render(); }
 }
 async function beginFromWords(text) {
   N.startSince = null;
