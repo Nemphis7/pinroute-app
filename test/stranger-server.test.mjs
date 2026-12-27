@@ -156,3 +156,21 @@ test('a fare to the city\'s other airport changes the airport, not the route', a
   assert.deepEqual(osaka.stops.map((x) => x.place), ['Osaka', 'Tokyo']);
   assert.equal(osaka.stops[1].iata, 'HND');
 });
+
+test('a trip already made from the draft is opened, not made a second time', async () => {
+  const count = async () => (await view('list_trips')).trips.length;
+  await call('plan_new_trip', { reset: true, country: 'Portugal', wishes: 'What should I see in Portugal?' });
+  const n = await count(), start = () => call('start_trip_without_flights', { country: 'Portugal' });
+  const id = (await start()).structuredContent.trip.id;
+  await call('save_new_trip_draft', { step: 'season' });      // moving about in the planner changes nothing of the trip
+  const again = await start();
+  assert.equal(again.structuredContent.trip.id, id);
+  assert.match(said(again), /already made from this draft/);
+  assert.equal(await count(), n + 1);
+  // Changed, or its trip deleted: a new one
+  await call('save_new_trip_draft', { adults: 3 });
+  const three = (await start()).structuredContent.trip.id;
+  assert.notEqual(three, id);
+  await call('delete_trip', { trip_id: three });
+  assert.notEqual((await start()).structuredContent.trip.id, three);
+});

@@ -2291,6 +2291,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return { ...fit(d.trip), commit: d.commit };
   };
 
+  // What of the draft a trip without flights is made from: the screen it is on and the fares found don't matter
+  const draftSig = (dr) => createHash('sha256').update(JSON.stringify([dr.country, dr.compare, dr.from, dr.until, dr.datesSet, dr.minNights, dr.maxNights, dr.nightsSet, dr.adults, dr.children, dr.budget, dr.budgetCurrency, dr.wishes, dr.interests, dr.focus].map((x) => x ?? null))).digest('hex').slice(0, 16);
   registerAppTool(server, 'start_trip_without_flights', {
     title: 'Start a trip without a flight',
     description: 'Creates a trip from the new-trip draft for a traveller who needs no flight (they drive or take the train from home, or arrange the way there themselves): no departure airport and no fare are needed. It starts on the draft\'s first free day with one stop in the country\'s main city (the focus area\'s when the draft has one), for the draft\'s trip length, with the traveller\'s wishes and budget. The route is then planned with update_trip or on the planner\'s map. When the traveller starts from home, add their home town as a 0-night first and last stop with update_trip so the drives to and from home show. Shows the trip in the planner.',
@@ -2299,8 +2301,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Start a trip without a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ country, name, centre, self_drive }) => {
+    const dr = { ...draftOf() }, of = draftSig(dr);
+    // The assistant and the traveller can both start it: a draft unchanged since it made a trip that still exists gives that trip
+    const made = dr.made?.of === of ? store.getTrip(owner, dr.made.trip) : null;
+    if (made && (!country || findDest(country)?.id === made.country) && (!name || name === made.name) && (!self_drive || made.selfDrive)) return viewResult(made, `"${made.name}" (${made.id}) was already made from this draft, so this is that trip, as it is now, and no second one. ${summary(tripView(made))} For another trip, start a new draft with plan_new_trip (reset).`, false);
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
-    const dr = { ...draftOf() };
     if (country && !findDest(country)) return fail(destIds([country]).error);
     const d = country ? findDest(country) : destById(dr.country || (dr.compare?.length === 1 ? dr.compare[0] : null));
     if (!d) return fail('No country chosen yet: choose one with plan_new_trip (country), or give country.');
@@ -2320,7 +2325,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() }, { selfDrive: self_drive || undefined });
     const saved = store.putTrip(owner, trip);
-    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString() } }), freshDraft);
+    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString(), of } }), freshDraft);
     if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${area ? '' : mustSeesNote(saved, d.name)}${pictureNote(saved)}`, false);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.${pictureNote(saved)}`, false);
   }));
