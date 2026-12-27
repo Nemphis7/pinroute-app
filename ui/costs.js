@@ -28,13 +28,13 @@ const input = (key, name, label, attrs = {}) => {
   return err ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: err })) : el;
 };
 // The price typed in a form, as { price, currency }: the currency typed with it, else the form's. Empty is no price
-// (null); one that can't be read says so under the field, and nothing is saved (false).
-function priceOf(key, currency, code = 'Put its code in Currency, such as USD.') {
+// (null); one that can't be read, or is more than can be saved, says so under the field, and nothing is saved (false).
+function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.', most = 1e6 } = {}) {
   const f = forms[key], typed = String(f.price ?? '').trim();
   if (!typed) return { price: null, currency };
-  const a = readAmount(typed), vague = a?.sign && !signFits(a.sign, currency);
-  if (a && !vague) return { price: a.value, currency: a.currency || currency };
-  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : 'This amount can\'t be read. Type it like 1240.50.' };
+  const a = readAmount(typed, currency), vague = a?.sign && !signFits(a.sign, currency), over = a && a.value > most;
+  if (a && !vague && !over) return { price: a.value, currency: a.currency || currency };
+  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${most.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
   render();
   document.getElementById(idOf(key, 'price'))?.focus();
   return false;
@@ -94,7 +94,7 @@ export function bookingInfo(key, item, onSave) {
   }
   const bits = [item.ref ? `Confirmation ${item.ref}` : null, item.price != null ? `paid ${money(item.price, item.currency)}` : null].filter(Boolean);
   return h('p', { class: 'small booking-info' }, icon(Receipt), ' ', bits.length ? bits.join(' · ') : 'No confirmation number saved. ',
-    h('button', { class: 'link', onclick: () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price), currency: item.currency || 'EUR' }); render(); } }, bits.length ? ' Edit' : 'Add it'));
+    h('button', { class: 'link', onclick: () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || 'EUR' }); render(); } }, bits.length ? ' Edit' : 'Add it'));
 }
 // "Booking reference X" / "Confirmation X" in a saved note → X
 export const refOf = (note) => (/^(?:Booking reference|Confirmation)\s+(.+)$/i.exec(String(note || '').trim()) || [])[1] || null;
@@ -169,12 +169,12 @@ function targetForm(V, ctx) {
   const key = 'budget-target';
   const cur = V.budget?.currency || 'EUR';
   const f = forms[key];
-  if (!f?.open) return h('div', { class: 'acts' }, h('button', { class: 'link', id: 'budget-set', onclick: () => { openForm(key, { price: typedAmount(V.trip.budget) }); render(); } }, V.trip.budget ? 'Change budget' : 'Set a budget for the trip'));
+  if (!f?.open) return h('div', { class: 'acts' }, h('button', { class: 'link', id: 'budget-set', onclick: () => { openForm(key, { price: typedAmount(V.trip.budget, cur) }); render(); } }, V.trip.budget ? 'Change budget' : 'Set a budget for the trip'));
   return h('div', { class: 'bform-row target' },
     input(key, 'price', `Trip budget in ${cur}, everyone together`, { inputmode: 'decimal' }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
-        const goal = priceOf(key, cur, 'Type its code, such as USD 3000.');
+        const goal = priceOf(key, cur, { code: 'Type its code, such as USD 3000.', most: 1e9 });
         if (!goal) return;
         const n = goal.price ?? 0;
         const r = await ctx.save('update_trip', { trip_id: V.trip.id, budget: n, budget_currency: goal.currency }, n ? `the traveller set the budget for "${V.trip.name}" to ${money(n, goal.currency)}.` : `the traveller cleared the budget for "${V.trip.name}".`);
@@ -218,7 +218,7 @@ function activityCard(V, ctx, a) {
     h('div', { class: 'acts tour-acts' },
       h('button', { 'aria-pressed': String(!!a.booked), disabled: ui.busy, onclick: async () => {
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, booked: !a.booked }, `the traveller marked ${a.name} in ${a.place} as ${a.booked ? 'not booked yet' : 'booked'}.`);
-        if (r && !a.booked && !a.confirmation) { openForm(key, { price: typedAmount(a.price), currency: a.currency || 'EUR' }); render(); }
+        if (r && !a.booked && !a.confirmation) { openForm(key, { price: typedAmount(a.price, a.currency), currency: a.currency || 'EUR' }); render(); }
       } }, icon(Check), a.booked ? 'Booked' : 'Mark booked'),
       a.link ? h('button', { class: 'ghost', onclick: () => ctx.open(a.link) }, icon(ExternalLink), 'Booking page') : null,
       stop ? h('button', { class: 'ghost', onclick: () => ctx.pick({ kind: 'stop', index: stop.index }) }, a.place) : null,

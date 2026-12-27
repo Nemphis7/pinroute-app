@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { readAmount } from '../ui/amount.js';
+import { readAmount, typedAmount } from '../ui/amount.js';
 import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
 
 let chromium = null;
@@ -71,6 +71,16 @@ test('an amount is read the way people type it', () => {
   for (const t of ['', 'free', '-5', '12 34', '1,2,3', '3k', '2 for 30', '1,240.5000', 'EUR 5 USD']) assert.equal(read(t), null, t);
 });
 
+test('a currency with three decimals: dinars are not read a thousand times too high', () => {
+  const read = (t, c) => readAmount(t, c)?.value ?? null;
+  for (const [t, c, v] of [['35.000 JOD', null, 35], ['KWD 12.500', null, 12.5], ['35.000', 'JOD', 35], ['1,234.500', 'BHD', 1234.5], ['1 234,500', 'TND', 1234.5], ['1200', 'JOD', 1200], ['1,240.50', 'OMR', 1240.5], ['1,234,567', 'LYD', 1234567],
+    // the same digits elsewhere, and Iraq's dinar, which is counted in thousands
+    ['35.000', 'EUR', 35000], ['35.000 EUR', 'JOD', 35000], ['25,000', 'IQD', 25000], ['1,200', 'JPY', 1200]]) assert.equal(read(t, c), v, `${t} ${c}`);
+  for (const c of ['JOD', 'TND']) assert.equal(read('1,200', c), null, `${c}: 1200 or 1.2 is asked again, not guessed`);
+  assert.deepEqual([typedAmount(12.345, 'KWD'), typedAmount(12.345, 'EUR'), typedAmount(35, 'JOD'), typedAmount(null, 'JOD')], ['12.345', '12.35', '35', '']);
+  assert.equal(read(typedAmount(12.345, 'KWD'), 'KWD'), 12.345, 'what a form shows is read back as it was');
+});
+
 test('a price paid typed as money is saved as typed; one that cannot be read says so and keeps the form', { skip }, async () => {
   const id = await paris(), key = (await view(id)).stays[0].key;
   await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', price: 900, currency: 'CHF', booked: true });
@@ -91,6 +101,13 @@ test('a price paid typed as money is saved as typed; one that cannot be read say
   await form.getByRole('button', { name: 'Save details' }).click();
   await form.waitFor({ state: 'detached' });
   assert.deepEqual(await now(), [800, 'USD']);
+  // More than can be saved, as in dong or rupiah: the form says the limit, not that "something" does not fit
+  await type('VND 3,500,000');
+  assert.equal(await text(form.locator('.field-err')), 'Amounts up to 1,000,000 can be saved. Type this one in another currency, such as USD or EUR.');
+  await price.fill('€120');
+  await form.getByRole('button', { name: 'Save details' }).click();
+  await form.waitFor({ state: 'detached' });
+  assert.deepEqual(await now(), [120, 'EUR']);
   // The trip's budget reads the same way, and never clears itself over a sign
   await f.locator('#budget-open').click();
   const goal = async (t) => { await f.locator('#budget-set').click(); await f.locator('.target input').fill(t); await f.locator('.target').getByRole('button', { name: 'Save' }).click(); };
