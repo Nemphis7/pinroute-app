@@ -18,7 +18,7 @@ import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, 
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
-import { applyInsets } from './keyboard.js';
+import { applyInsets, markOf, findMark } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -128,10 +128,11 @@ function art(key, make) {
 
 // A trip without dates is never under way or done: for it, today is before every day
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
+let opener = null;      // the control that had focus when the dialog opened
 function render() {
   if (!screen) return;
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
+  const mark = markOf(document.activeElement), caret = document.activeElement?.selectionStart;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -173,9 +174,12 @@ function render() {
     if (reduced()) shown.remove();
     else { shown.classList.replace('opening', 'closing') || shown.classList.add('closing'); shown.inert = true; setTimeout(() => shown.remove(), 160); }
   }
-  if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
-  const f = focus && document.getElementById(focus);
-  if (f && f !== document.activeElement) { f.focus(); try { if (caret != null) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
+  // An open dialog has the focus, on the control that had it before the redraw. Once closed, focus is back on what opened it.
+  if (dialog && !shown) opener = mark;
+  let f = findMark(mark);
+  if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
+  else if (!dialog && shown) { f = findMark(opener); opener = null; }
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) { f.focus({ preventScroll: !dialog && !!shown }); try { if (caret != null && f.id === mark?.id) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
 }
 onRender(render);
 

@@ -51,3 +51,20 @@ keyboard();
 export function applyInsets(inset = {}) {
   for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--safe-${side}`, `${Math.max(0, Math.round(inset[side] || 0))}px`);
 }
+
+// ---- the keyboard in dialogs
+// Every redraw builds the screen anew. A mark finds the same control again afterwards: by its id, else by its name among
+// the controls of its part (nth, when several share a name).
+const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+const alike = (part, tag, name) => [...document.querySelectorAll(`${part} ${tag}`)].filter((x) => !x.closest('.closing') && nameOf(x) === name);
+export function markOf(el) {
+  if (!el || el === document.body || !root()?.contains(el)) return null;
+  if (el.id) return { id: el.id };
+  const part = el.closest('#overlay') ? '#overlay' : '#app', tag = el.localName, name = nameOf(el);
+  return { part, tag, name, nth: Math.max(0, alike(part, tag, name).indexOf(el)) };
+}
+export function findMark(m) {
+  if (!m) return null;
+  const el = m.id ? document.getElementById(m.id) : alike(m.part, m.tag, m.name)[m.nth];
+  return el && !el.closest('.closing') ? el : null;
+}

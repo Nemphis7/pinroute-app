@@ -1,0 +1,60 @@
+// The planner with a keyboard: dialogs and menus take the focus, hold it and give it back; what the details form and
+// the planner say when something is not right. Runs in the stand-in host; skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser, hostJs, tripId;
+const call = async (name, args = {}) => (await client.callTool({ name, arguments: args })).structuredContent;
+
+async function open(args = {}, { theme = 'light', full = [1200, 860], reducedMotion = 'no-preference', ...more } = {}) {
+  const page = await browser.newPage({ viewport: { width: Math.max(760, full[0]), height: 900 }, reducedMotion, colorScheme: theme });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, a, t, o]) => window.startHost(u, a, t, o), [srv.url, args, theme, { inline: [Math.min(760, full[0]), 700], full, ...more }]);
+  const f = page.frameLocator('#planner');
+  await f.locator('#app[data-screen]').waitFor();
+  if (!more.modes) {
+    await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
+    await f.locator('#app[data-layout="app"]').waitFor();
+  }
+  return { page, f };
+}
+// What has the focus: its id, else its name; "" when nothing has it
+const focused = (f) => f.locator('body').evaluate(() => { const e = document.activeElement; return !e || e === document.body ? '' : e.id || e.getAttribute('aria-label') || e.textContent.trim(); });
+const inDialog = (f) => f.locator('body').evaluate(() => document.hasFocus() && !!document.activeElement?.closest('[role="dialog"]'));
+const gone = (f) => f.getByRole('dialog').waitFor({ state: 'detached', timeout: 3000 });
+
+before(async () => {
+  if (!chromium) return;
+  hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><button id="chat">Chat</button><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  const make = async (name) => (await call('create_trip', { name, start: START, adults: 2, home_airport: 'MUC', stops: [{ place: 'Athens', nights: 3 }, { place: 'Naxos', nights: 2 }, { place: 'Santorini', nights: 3 }] })).trip.id;
+  tripId = await make('Greek islands');
+  await make('Another one');
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('the header\'s calendar button: the dialog takes the focus, Escape closes it and the button has it again', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  for (const way of ['mouse', 'keyboard']) {
+    if (way === 'mouse') await f.locator('#trip-cal').click(); else await f.locator('#trip-cal').press('Enter');
+    await f.getByRole('dialog', { name: 'Add to your calendar' }).waitFor();
+    assert.equal(await inDialog(f), true, `${way}: focus is in the dialog`);
+    await page.keyboard.press('Escape');
+    await gone(f);
+    assert.equal(await focused(f), 'trip-cal', `${way}: focus is back on the button`);
+  }
+  await page.close();
+});
