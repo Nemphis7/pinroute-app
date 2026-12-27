@@ -9,16 +9,16 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
-import { airMapDialog } from './airmap.js';
+import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
-import { applyInsets } from './keyboard.js';
+import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -128,10 +128,11 @@ function art(key, make) {
 
 // A trip without dates is never under way or done: for it, today is before every day
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
+let opener = null;      // the control that had focus when the dialog opened
 function render() {
   if (!screen) return;
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const focus = document.activeElement?.id, caret = document.activeElement?.selectionStart;
+  const mark = markOf(document.activeElement), from = mark ? document.activeElement.getBoundingClientRect().top : 0, caret = document.activeElement?.selectionStart;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -173,11 +174,20 @@ function render() {
     if (reduced()) shown.remove();
     else { shown.classList.replace('opening', 'closing') || shown.classList.add('closing'); shown.inert = true; setTimeout(() => shown.remove(), 160); }
   }
-  if (dialog && !dialog.contains(document.getElementById(focus))) (dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close'))?.focus();
-  const f = focus && document.getElementById(focus);
-  if (f && f !== document.activeElement) { f.focus(); try { if (caret != null) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
+  for (const id of ['bar', 'screen', 'tabs']) $(id).inert = !!dialog;      // nothing behind an open dialog can be reached
+  // An open dialog has the focus, on the control that had it before the redraw. Once closed, focus is back on what opened it.
+  if (dialog && !shown) {
+    opener = mark;
+    // A host without full screen shows the whole planner in one tall frame: the dialog opens beside what was pressed, not in the frame's middle
+    overlay.style.setProperty('--dlg-at', `${Math.round(Math.max(16, Math.min(from - 80, window.innerHeight - 640)))}px`);
+  }
+  let f = findMark(mark);
+  if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
+  else if (!dialog && shown) { f = findMark(opener); opener = null; }
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) { f.focus({ preventScroll: !dialog && !!shown }); try { if (caret != null && f.id === mark?.id) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
 }
 onRender(render);
+holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
 
 // Full screen and in hosts without it: Back, Home, Planner, New trip and the way back to the chat (nav.js). On a phone
 // full screen, Home, Planner and New trip are tabs along the bottom.
@@ -1883,7 +1893,7 @@ function noteShown() {
 }
 app.ontoolresult = async (r) => {
   noteShown();
-  if (r.isError) { $('screen').replaceChildren(); showError(textOf(r)); return; }
+  if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
   showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
@@ -1901,7 +1911,7 @@ window.addEventListener('resize', () => {
 
 app.connect()
   .then(() => { app.setupSizeChangedNotifications(); applyContext(app.getHostContext()); })
-  .catch((e) => showError(`Could not connect to the chat: ${e.message || e}`));
+  .catch(() => showError('Got a Plan could not connect to the chat. Close it and open it again.'));
 
 // For tests: let a harness look at the state
 window.__pinroute = { get screen() { return screen; }, get view() { return V; }, get map() { return MAP; }, get selection() { return sel; }, fares, rides };

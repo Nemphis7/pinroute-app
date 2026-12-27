@@ -31,7 +31,7 @@ export function openAirMap(have, onAdd) {
   P.pin = first ? { lat: first.lat, lon: first.lon } : { lat: 50.1, lon: 8.7 };
   load(true);
 }
-const close = () => { P.open = false; render(); document.getElementById('w-air')?.focus() || document.getElementById('s-air')?.focus(); };
+export const closeAirMap = () => { P.open = false; render(); document.getElementById('w-air')?.focus() || document.getElementById('s-air')?.focus(); };
 
 async function load(preselect) {
   P.busy = true; render();
@@ -101,11 +101,11 @@ export function airMapDialog() {
       if (P.map) document.getElementById('am-circle')?.setAttribute('d', circlePath(P.map));
     },
     onchange: () => load(false) });
-  return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
-    h('section', { class: 'am-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'am-title', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } },
+  return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget) closeAirMap(); } },
+    h('section', { class: 'am-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'am-title' },
       h('header', { class: 'am-head' },
         h('div', {}, h('h2', { id: 'am-title', text: 'Departure airports' }), h('p', { class: 'meta', text: 'Tap the map to move the pin, then set how far you would travel to an airport.' })),
-        h('button', { class: 'ghost icon', id: 'am-close', 'aria-label': 'Close', onclick: close }, icon(X))),
+        h('button', { class: 'ghost icon', id: 'am-close', 'aria-label': 'Close', onclick: closeAirMap }, icon(X))),
       mapSvg(),
       h('div', { class: 'am-ctl' },
         h('label', { class: 'am-range', for: 'am-km' }, h('span', {}, 'Range ', h('b', { class: 'num', id: 'am-kmv', text: `${P.km} km` })), range),

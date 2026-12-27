@@ -578,7 +578,7 @@ function layers() {
     inner.append(s('circle', { class: 'pulse', r: 12 }), s('circle', { class: 'dot', r: 12 }), s('text', { class: 'num', 'text-anchor': 'middle', dy: '0.35em' }, nums.join('·')),
       s('text', { class: 'label', x: 18, y: -1 }, x.place), s('text', { class: 'label sub', x: 18, y: 13 }, x.nights ? nightsTxt(x.nights) : 'end'));
     g.append(inner);
-    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); };
+    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); };
     g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); choose(); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
     return g;
