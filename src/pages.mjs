@@ -17,7 +17,7 @@ import { esimOn } from './esim.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const EXAMPLE_PROMPTS = [
   'I\'m free from 1 to 24 March 2027 for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.',

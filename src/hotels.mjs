@@ -9,17 +9,13 @@
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
 import { webLink } from './links.mjs';
+import { DATE, text, fail } from './fields.mjs';
 import { schedule, stayKey, stopsNamed, noStopAt } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
 import { headsOf, headsFor } from '../ui/heads.js';   // pure too
 import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
-
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
-const text = (t) => ({ type: 'text', text: t });
-const fail = (msg) => ({ isError: true, content: [text(msg)] });
 
 const template = (env) => {
   const t = String(env.BOOKING_LINK_TEMPLATE || '').trim();

@@ -9,6 +9,7 @@
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
 // - the one the traveller picks (choose_transport), saved like a chosen flight, so the calendar gets its times.
 import { z } from 'zod';
+import { DATE, text, fail } from './fields.mjs';
 import { schedule, legs, legDay, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { nationOf } from './land.mjs';
@@ -18,11 +19,7 @@ import { active } from './partners.mjs';
 import { headsOf } from '../ui/heads.js';   // pure: no screen
 import { wayWord } from '../ui/rides.js';   // pure too
 
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
 const TIME = z.string().regex(/^([01]?\d|2[0-3]):[0-5]\d$/, 'a time as HH:MM');
-const text = (t) => ({ type: 'text', text: t });
-const fail = (msg) => ({ isError: true, content: [text(msg)] });
 
 // Where 12Go sells ferries, buses, minivans and trains, and where Omio sells trains and buses
 const ASIA = new Set(['Thailand', 'Vietnam', 'Viet Nam', 'Cambodia', 'Laos', "Lao People's Democratic Republic", 'Malaysia', 'Singapore', 'Indonesia', 'Philippines',

@@ -44,6 +44,7 @@ import { applyFilters, sortFares, dedupe, facets } from './flightfilter.mjs';
 import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
 import { webLink } from './links.mjs';
+import { DATE, CURRENCY, text, fail } from './fields.mjs';
 import { saveLink, SAVE_TTL } from './oauth.mjs';
 import { publicUrl } from './auth.mjs';
 import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
@@ -62,15 +63,10 @@ export const PLANNER_URI = 'ui://pinroute/planner';
 // Photo lookups of everyone together are counted under this name, which is nobody's
 const PHOTOS_ALL = 'all:photos';
 
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
 const IATA = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter airport or city code');
-const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 
 // The draft's free days, as the traveller said them, or as Got a Plan's placeholder until they say when
 const freeText = (dr) => (dr.datesSet === false ? `no dates from the traveller yet (Got a Plan's placeholder window ${dr.from} to ${dr.until}; ask them when they can travel before relying on it)` : `free ${dr.from} to ${dr.until}${dr.until < earliest() ? ' (these days have passed; ask them when they can travel now)' : ''}`);
-const text = (t) => ({ type: 'text', text: t });
-const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
 const earliest = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 // A trip saved with dates that are already over, most often a day and month heard without its year ("from 14 November")
