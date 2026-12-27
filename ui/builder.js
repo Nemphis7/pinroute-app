@@ -39,8 +39,8 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
-  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; }
-  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
+  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
+  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
@@ -219,18 +219,33 @@ function queueSave() {
 async function save() {
   if (!B.stops.length) return;
   B.saving = true; render();
+  const id = B.trip.id;
   const stops = B.stops.map((x) => ({ place: x.place, nights: x.nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(has(x) ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) }));
   try {
-    const r = await call('update_trip', { trip_id: B.trip.id, stops });
+    const r = await call('update_trip', { trip_id: id, stops });
+    // New with this route, in the server's words (seasonNote): a busy holiday the trip now runs into, or a season asked
+    // for that it misses. Kept out of the trip view; it goes to the assistant with the route, the last save's only.
+    const season = r?.structuredContent?.season || '';
+    if (season) delete r.structuredContent.season;
     B.err = ''; B.saved = !B.timer;
     B.hooks.onSaved?.(r);
+    // A route already sent goes again when this save brings a line, and when the one sent carried a line this save no
+    // longer does (the night taken back), so the assistant isn't left with a holiday the trip has moved out of
+    if (B.trip.id === id) { B.season = season; if (!told && (season || B.said)) tellRoute(); }
   } catch (e) { B.err = e.message || String(e); showError(B.err); }
   B.saving = false; render();
 }
 let told = 0;
+// B.said: the last route sent to the assistant carried a season line
+function tellRoute() {
+  told = 0;
+  const { season } = B;
+  B.season = ''; B.said = !!season;
+  tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.${season ? ` ${season}` : ''}`);
+}
 function tellLater() {
   clearTimeout(told);
-  told = setTimeout(() => tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.`), 2500);
+  told = setTimeout(tellRoute, 2500);
 }
 
 // ---------------------------------------------------------------- the list beside the map
