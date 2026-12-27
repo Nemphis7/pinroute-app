@@ -34,3 +34,7 @@ test('a country guide is found in any letter case, and /favicon.ico is the icon'
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');
 });
+
+test('"How it works" on the home page leads to the page that explains it', async () => {
+  assert.match((await get('/')).text, new RegExp(`<a href="${PUB}/ai-trip-planner">How it works</a>`));
+});

@@ -219,7 +219,7 @@ export function welcomePage(env = process.env) {
   const cta = target ? `${base}/go/add` : `${base}/add`;   // /go/add counts the tap, then goes on to Claude
   return page('Plan your trip inside your AI chat', `
 <p>Got a Plan is an AI trip planner. Tell your AI assistant where or when you want to travel, and a planner opens right in the conversation, with the map, your route, flights, hotels and days. Planning inside your chat, all in one place. It works in Claude today.</p>
-<div class="actions"><a class="cta" href="${esc(cta)}"${target ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
+<div class="actions"><a class="cta" href="${esc(cta)}"${target ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/ai-trip-planner">How it works</a></div>
 <p class="muted">${directoryUrl(env) ? 'Opens Got a Plan in Claude\'s connector directory; choose Connect there.' : target ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
 <h2>What you get</h2>
