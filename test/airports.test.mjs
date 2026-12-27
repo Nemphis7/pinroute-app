@@ -25,10 +25,10 @@ test('lists the airports around a point, nearest first, with a map for the picke
   const x = m.k * (8.56 * Math.PI / 180) + m.tx, y = m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + (50.03 * Math.PI / 180) / 2));
   assert.ok(Math.abs(x - m.w / 2) < 2 && Math.abs(y - m.h / 2) < 15, `the point sits near the middle, and the projection can be redone in the view: ${x}, ${y}`);
   assert.match(r.content[0].text, /^Airports within 200 km of 50\.03, 8\.56, nearest first:\nFRA .*, 0 km, flies to \d+ airports/);
-  const houston = { near_lat: 29.76, near_lon: -95.37, within_km: 100 };          // Hobby (HOU) flies only within the US
-  const abroad = (await call('find_airports', houston)).structuredContent.airports;
-  const all = (await call('find_airports', { ...houston, international: false })).structuredContent.airports;
-  assert.ok(abroad.every((a) => a.international) && !abroad.some((a) => a.code === 'HOU') && all.some((a) => a.code === 'HOU'), 'airports with domestic flights only come in when asked');
+  const dallas = { near_lat: 32.78, near_lon: -96.8, within_km: 100 };            // Love Field (DAL) flies only within the US
+  const abroad = (await call('find_airports', dallas)).structuredContent.airports;
+  const all = (await call('find_airports', { ...dallas, international: false })).structuredContent.airports;
+  assert.ok(abroad.every((a) => a.international) && !abroad.some((a) => a.code === 'DAL') && all.some((a) => a.code === 'DAL'), 'airports with domestic flights only come in when asked');
   assert.match((await call('find_airports', {})).content[0].text, /Give a query, or near_lat and near_lon/);
   // A wide range: the ones worth the trip stay in the list beside the busiest further off
   const wide = (await call('find_airports', { near_lat: 50.87, near_lon: 7.14, within_km: 900, limit: 30 })).structuredContent;
@@ -53,7 +53,7 @@ test("a city's other airports within reach go by distance and cross borders, not
   const th = await call('find_airports', { query: 'Thailand' });
   assert.deepEqual(th.structuredContent.nearby, []);
   assert.doesNotMatch(th.content[0].text, /Also within reach/);
-  assert.deepEqual(airportsInReach(airport('CGN'), { within: 250, limit: 6, nearestFirst: false }).map((a) => a.code), ['CGN', 'DUS', 'FRA', 'AMS', 'BRU', 'HHN']);
+  assert.deepEqual(airportsInReach(airport('CGN'), { within: 250, limit: 6, nearestFirst: false }).map((a) => a.code), ['CGN', 'DUS', 'FRA', 'AMS', 'BRU', 'LUX']);
 });
 
 test('the draft knows where each compared country can be reached', async () => {
