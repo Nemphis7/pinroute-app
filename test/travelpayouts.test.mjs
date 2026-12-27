@@ -193,3 +193,14 @@ test('a return Trip.com search asks for the currency of the country it starts in
   assert.match(tp.tripSearchUrl({ from: 'FRA', to: 'LIS', depart: d, ret: back }), /&curr=EUR$/);
   assert.match(tp.tripSearchUrl({ from: 'KBV', to: 'BKK', depart: d }), /&curr=EUR$/);
 });
+
+test('only a web address is taken as a partner link, and a wrong answer is not kept for the next traveller', async () => {
+  tp._forget();
+  const env = { TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_TRS: '987' };
+  const page = 'https://www.trip.com/flights/showfarefirst?dcity=fra&acity=bkk';
+  const answer = (partner_url) => async (u, init) => new Response(JSON.stringify({ result: { links: JSON.parse(init.body).links.map((l) => ({ url: l.url, code: 'success', partner_url })) } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  for (const junk of ['javascript:alert(document.domain)', 'data:text/html,<script>1</script>', 'tp.st/abc', '', 7, null, 'https://tp.st/a b']) {
+    assert.deepEqual(await tp.partnerLinks([page], { env, fallback: 'plain', fetchImpl: answer(junk), log: () => {} }), [page], JSON.stringify(junk));
+  }
+  assert.deepEqual(await tp.partnerLinks([page], { env, fallback: 'plain', fetchImpl: answer('https://tp.st/good') }), ['https://tp.st/good'], 'the next right answer is used');
+});
