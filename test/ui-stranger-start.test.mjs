@@ -65,3 +65,14 @@ test('must-sees asked for on the start screen: the answer shows on the step that
   await page.waitForTimeout(16500);
   assert.equal(await frame().locator('#app').getAttribute('data-screen'), 'new');
 });
+
+test('"Plan the days first" right after the assistant made the trip opens that trip, not a second one', { skip }, async () => {
+  await fresh();
+  await openHome();
+  await say('What are the must-see places in Portugal?');
+  await frame().locator('#days-first').waitFor();
+  const { trip } = await call('start_trip_without_flights', { country: 'Portugal' });
+  await frame().locator('#days-first').click();
+  await frame().locator('#app[data-screen="trip"]').waitFor();
+  assert.deepEqual((await trips()).map((t) => t.id), [trip.id]);
+});

@@ -923,6 +923,9 @@ function daysFirst(d) {
     h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${N.d.maxNights + 1} days` : ''}. Dates and flights come later.` }));
 }
 async function startUndated(d, where) {
+  // The assistant may have made this trip already, since the planner last looked: then that one opens, not a second
+  const made = await call('plan_new_trip', {}).then((r) => r.structuredContent?.draft?.made, () => null);
+  if (made?.trip && !made.edited && made.country === d.id) return go('open_planner', { trip_id: made.trip });
   const r = await go('start_trip_without_flights', { country: d.id });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
