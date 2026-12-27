@@ -66,11 +66,11 @@ function editDialog() {
       // Someone joined or dropped out: the server's word on what was picked or booked before goes along to the
       // assistant (kept out of the trip view). Like every tell(), it is the planner's latest word only: a later change
       // in the planner before the traveller writes replaces it, an accepted limit of the host's model context.
-      const party = r?.structuredContent?.party;
-      if (party) delete r.structuredContent.party;
+      // New dates: a busy holiday the trip now runs into, or a season asked for that it misses (`season`), the same way
+      const said = ['party', 'season'].map((k) => { const s = r?.structuredContent?.[k]; if (s) delete r.structuredContent[k]; return s; }).filter(Boolean);
       D.kind = null;
       await D.onDone(r);
-      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${party ? ` ${party}` : ''}`);
+      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${said.map((s) => ` ${s}`).join('')}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
@@ -197,9 +197,11 @@ function faresDialog() {
     busy(true);
     try {
       const r = await call('set_trip_fare', { trip_id: t.id, deal_id: x.id });
+      const season = r?.structuredContent?.season;
+      if (season) delete r.structuredContent.season;
       D.kind = null;
       show(r);
-      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).`);
+      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).${season ? ` ${season}` : ''}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
