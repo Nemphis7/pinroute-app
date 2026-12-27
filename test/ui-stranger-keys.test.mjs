@@ -197,3 +197,20 @@ test('a first night in the past is asked about once, with the year, before it is
   assert.equal(await start(), START);
   await page.close();
 });
+
+test('on the route map in dark, the buttons of a place\'s card keep their colours under the pointer', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId }, { theme: 'dark' });
+  await f.getByRole('button', { name: /^Change the route on the map/ }).click();
+  await f.locator('.bm .cand').first().dispatchEvent('click');
+  for (const sel of ['.pc-add', '.pc-x']) {
+    const b = f.locator(sel), bg = () => b.evaluate((e) => getComputedStyle(e).backgroundColor.match(/[\d.]+/g).slice(0, 3).join());
+    await b.waitFor();
+    await page.mouse.move(2, 2);
+    const away = await bg();
+    await b.hover();
+    await page.waitForTimeout(300);
+    assert.equal(await b.evaluate((e) => e.matches(':hover')), true);
+    assert.equal(await bg(), away, sel);
+  }
+  await page.close();
+});

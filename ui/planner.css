@@ -1361,6 +1361,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-art { position: relative; height: 120px; background: var(--wash, #e9e4d6); }
 .pc-art > svg.scene, .pc-art > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pc-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(255 255 255 / 0.85); color: #14392c; cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-x:hover { background: #fff; }
 .pc-x:active { transform: scale(0.92); }
 .pc-x svg { width: 15px; height: 15px; }
 .pc-body { padding: var(--s-3) var(--s-4) var(--s-4); display: grid; gap: var(--s-2); }
@@ -1371,6 +1372,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-do li { padding-left: 16px; position: relative; }
 .pc-do li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--sun); }
 .pc-add { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: var(--s-1); border: 0; border-radius: 14px; font: inherit; font-weight: var(--semibold, 600); background: var(--sun); color: var(--on-sun); cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-add:hover { background: var(--sun); filter: brightness(1.06); }
 .pc-add:active { transform: scale(0.98); }
 .pc-add svg { width: 16px; height: 16px; }
 .bm:has(.bm-card:not([hidden])) .bm-tip { display: none; }
