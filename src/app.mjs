@@ -11,7 +11,7 @@ import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, driveMinutes, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { countryAt } from './landway.mjs';
-import { landOf, landCode } from './land.mjs';
+import { landOf, landCode, nationOf } from './land.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes,
@@ -24,7 +24,7 @@ import { richness } from '../ui/musts.js';   // pure: no screen and no imports o
 import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
-import { headsOf, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
+import { headsOf, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
 import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -890,6 +890,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // already a stop of the trip there keeps that stop's position and airport, so a route sent again changes nothing.
   const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  const BESIDE_KM = 600;
   const resolveStops = (stops, trip, { change = false } = {}) => {
     // The country a stop given with a position stands in is read off the map: its airport is looked for there first
     const landAt = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s) : null);
@@ -901,8 +902,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const [top, next] = Object.entries(n).sort((a, b) => b[1] - a[1]);
       if (top && top[1] > 1 && top[1] > (next?.[1] || 0)) countries = [top[0]];
     }
+    // A stop already on the trip stays as it is where it fits the trip: in one of its countries, or beside another stop (Kotor
+    // from Dubrovnik on a trip named for Croatia). One read on the other side of the world is read again (Lagos, for Portugal)
+    const known = (x) => countries.includes(landCode(x)) || countries.includes(countryOf(x.iata)) || trip.stops.some((y) => y !== x && (km(x, y) ?? 1e9) <= BESIDE_KM);
     return pinEnds(stops.map((s) => {
-      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(landCode(x)));
+      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && known(x));
       return was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
         : { ...resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) }), nights: s.nights };
     }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
@@ -920,7 +924,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     });
   };
   // The airports of the flights picked for a trip: where the flight out lands and where the flight home leaves
-  const PIN_KM = 80;
+  const PIN_KM = 80, SAME_KM = 80;
   function flightPins(trip) {
     if (!trip) return {};
     const ls = legs(trip), out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home'), c = trip.choices || {};
@@ -936,11 +940,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       .map(([i, c]) => `${resolved[i].place} keeps ${c}, the airport of the trip's flights, not ${stops[i].airport.toUpperCase()}`))];
     return kept.length ? ` ${kept.join('; ')}.` : '';
   };
-  // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked
+  // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked.
+  // The same place by another airport is no namesake (Kotor by Dubrovnik or by Tivat)
   const namesakeNote = (stops, resolved) => {
     const read = [...new Set(stops.map((s, i) => {
-      const far = bare(s) && resolved[i].iata ? resolvePlace(s.place) : null;
-      return far?.iata && countryOf(far.iata) !== countryOf(resolved[i].iata) ? `${resolved[i].place} as the one in ${resolved[i].region} (${resolved[i].iata}), not ${far.region}` : null;
+      const r = resolved[i], far = bare(s) && r.iata ? resolvePlace(s.place) : null, land = r.placeId ? r.region : nationOf(r);
+      return far?.iata && land !== far.region && (km(far, r) ?? 1e9) > SAME_KM ? `${r.place} as the one in ${land} (${r.iata}), not ${far.region}` : null;
     }).filter(Boolean))];
     return read.length ? ` Read by the trip's country: ${read.join('; ')}. If another was meant, give that stop's lat, lon and airport.` : '';
   };
@@ -1315,7 +1320,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
     const was = t.marks?.[leg_key];
-    const paid = price != null ? { price, currency: currency.toUpperCase(), heads: headsOf(t) } : booked ? was?.paid || null : null;
+    // What was paid is for who travels when it is typed; sent again with a confirmation number added, for as many as before
+    const sum = price != null ? { price, currency: currency.toUpperCase() } : null;
+    const paid = sum ? { ...sum, ...headsFor(t, { ...sum, booked, note: note ?? was?.note }, was?.paid && { ...was.paid, booked: was.booked, note: was.note }) } : booked ? was?.paid || null : null;
     // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
     // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry

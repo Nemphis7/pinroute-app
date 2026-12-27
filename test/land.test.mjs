@@ -2,8 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { airport } from '../src/geo.mjs';
-import { startServer, connect, START } from './helpers.mjs';
-import { landOf, nationOf, landCode, overWater } from '../src/land.mjs';
+import { startServer, connect, START, addDays } from './helpers.mjs';
+import { landOf, nationOf, landCode, overWater, pieceOf } from '../src/land.mjs';
 import { placeQuery } from '../src/hotels.mjs';
 
 const at = (place, lat, lon, iata) => ({ place, lat, lon, iata });
@@ -47,6 +47,11 @@ test('water between a stop and its airport: an island across from it, not one th
     ['Isla Mujeres', 21.2311, -86.731, 'CUN'], ['Maafushi', 3.94, 73.49, 'MLE'], ['Ometepe', 11.54, -85.698, 'MGA'], ['Formentera', 38.7, 1.43, 'IBZ'], ['Magnetic Island', -19.13, 146.84, 'TSV'], ['Burano', 45.4853, 12.4167, 'VCE']]) assert.equal(isle(...x), true, x[0]);
   for (const x of [['Grand Baie', -20.0135, 57.5796, 'MRU'], ['Karlovasi', 37.79, 26.7, 'SMI'], ['Chania', 35.51, 24.02, 'CHQ'], ['Lefkada', 38.8333, 20.7069, 'PVK'], ['Phuket', 7.88, 98.39, 'KBV'], ['Portree', 57.4125, -6.196, 'INV'],
     ['General Luna', 9.78, 126.16, 'IAO'], ['Venice', 45.4408, 12.3155, 'VCE'], ['Suva', -18.1416, 178.4419, 'NAN']]) assert.equal(isle(...x), false, x[0]);
+  // Two islands too small for the map are two when they are far enough apart; one the airport is named after is its own
+  for (const x of [['Fuvahmulah', -0.3, 73.42, 'GAN'], ['Little Corn', 12.29, -82.98, 'RNI'], ['Bora Bora', -16.54, -151.74, 'PPT'], ['Ocracoke', 35.11, -75.98, 'ORF'], ['Orcas Island', 48.65, -122.94, 'SEA'], ['Aero', 54.89, 10.41, 'ODE']]) assert.equal(isle(...x), true, x[0]);
+  for (const x of [['Exuma', 23.55, -75.95, 'GGT'], ['Lampedusa', 35.5, 12.61, 'LMP'], ['Key Largo', 25.087, -80.447, 'MIA'], ['Galveston', 29.3, -94.8, 'HOU'], ['Charlottetown', 46.238, -63.13, 'YHZ'], ['T\u00f3rshavn', 62.01, -6.77, 'FAE'],
+    ['Odense', 55.4, 10.39, 'CPH'], ['Eretria', 38.39, 23.79, 'ATH'], ['Awaji', 34.34, 134.85, 'KIX']]) assert.equal(isle(...x), false, x[0]);
+  assert.equal(pieceOf({ lat: -16.5, lon: -151.7 }, 8), null, "Fiji's coast ends at the edge of the map, it does not run on round the world");
   assert.equal(overWater({ place: 'Sorrento', lat: 40.6263, lon: 14.3758 }, airport('NAP')), false, 'on the mainland, nobody said island');
   assert.equal(overWater({ place: 'Messina', lat: 38.19, lon: 15.55 }, airport('REG')), true, 'Sicily and Calabria, whether or not anybody says island');
 });
@@ -65,4 +70,16 @@ test('the stop, its hotel search and a route sent again all know that Annecy is 
   // By name alone, as the assistant sends a route it knows: the stop keeps its place on the map and its airport
   const again = (await call('update_trip', { trip_id: made.trip.id, stops: [{ place: 'Lyon', nights: 2 }, { place: 'Annecy', nights: 4 }] })).structuredContent;
   assert.deepEqual(again.stops.map((s) => [s.place, s.iata, s.lat, s.nights]).at(-1), ['Annecy', 'GVA', 45.8992, 4]);
+});
+
+test('a trip named for one country keeps its stops across the border when its route is sent again by name', async () => {
+  const country = 'Croatia', stops = [{ place: 'Dubrovnik', airport: 'DBV', nights: 3 }, { place: 'Kotor', airport: 'DBV', lat: 42.424, lon: 18.771, nights: 2 }, { place: 'Mostar', airport: 'DBV', lat: 43.343, lon: 17.808, nights: 2 }, { place: 'Ksamil', airport: 'CFU', lat: 39.767, lon: 20, nights: 1 }];
+  await call('plan_new_trip', { country, home_airports: ['FRA'], adults: 2, free_from: START, free_until: addDays(START, 20), min_nights: 7, max_nights: 9 });
+  const id = (await call('start_trip_without_flights', { country, name: country, start: START, nights: 8 })).structuredContent.trip.id;
+  const spots = (v) => v.stops.map((s) => [s.place, s.iata, s.lat, s.region]);
+  const before = spots((await call('update_trip', { trip_id: id, stops })).structuredContent);
+  assert.deepEqual(before.map((s) => s[3]), ['Croatia', 'Montenegro', 'Bosnia and Herzegovina', 'Albania']);
+  const r = await call('update_trip', { trip_id: id, stops: stops.map(({ place, nights }) => ({ place, nights: nights + 1 })) });
+  assert.deepEqual(spots(r.structuredContent), before);
+  assert.doesNotMatch(r.content[0].text, /Read by the trip's country/, 'the same Kotor by another airport is no namesake');
 });

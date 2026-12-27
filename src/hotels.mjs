@@ -403,7 +403,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     // How many its price is for: the travellers of now, or, for one kept for new dates or picked from its card, those it was found for
-    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, now = { ...total, booked: !!booked };
+    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, now = { ...total, booked: !!booked, note };
     const heads = before?.name === name ? headsFor(t, now, before) : headsFor(t, now, st?.name === name ? st : card, true);
     kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
@@ -411,7 +411,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
     const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
       ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null ? ' No price is saved with it, so it is missing from the cost: ask what they paid, unless it is a place of their own (friends, their own flat).' : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {

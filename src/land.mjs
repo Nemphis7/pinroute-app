@@ -45,6 +45,7 @@ function kmTo(polygon, p) {
   const east = 111.2 * Math.cos((p.lat * Math.PI) / 180);
   let best = Infinity;
   for (const ring of polygon) for (let i = 1; i < ring.length; i++) {
+    if (Math.abs(ring[i][0] - ring[i - 1][0]) > 180) continue;   // from one edge of the map to the other (Fiji, Chukotka), not a coast
     const x = (ring[i - 1][0] - p.lon) * east, y = (ring[i - 1][1] - p.lat) * 111.2, dx = (ring[i][0] - p.lon) * east - x, dy = (ring[i][1] - p.lat) * 111.2 - y;
     const t = Math.max(0, Math.min(1, -(x * dx + y * dy) / (dx * dx + dy * dy || 1)));
     best = Math.min(best, Math.hypot(x + t * dx, y + t * dy));
@@ -99,26 +100,42 @@ export const nationOf = (s) => landOf(s) || (s?.iata && airport(s.iata)?.country
 let CODES = null;
 export const landCode = (s) => (CODES ||= new Map(countryCodes().map((cc) => [countryName(cc), cc]))).get(nationOf(s)) || countryOf(s?.iata);
 
-// Islands with a road to the mainland, which nobody takes a boat to: Lefkada, Skye, Phuket, Guadeloupe's two halves, Penang,
-// Krk, Pag, Florianopolis, Re, Oleron, Noirmoutier, Rugen, Usedom, Fehmarn, Oland, the Lofoten, Key West, Sylt with its
-// train, and Venice itself. [lat, lon, km across]
-const BRIDGED = [[38.72, 20.65, 22], [57.3, -6.2, 45], [7.95, 98.34, 25], [16.2, -61.6, 30], [5.36, 100.25, 15], [45.05, 14.6, 16], [44.45, 15.05, 20], [-27.6, -48.48, 28],
-  [46.2, -1.42, 15], [45.93, -1.28, 14], [47, -2.25, 10], [54.42, 13.4, 22], [53.95, 14.05, 22], [54.46, 11.14, 10], [56.8, 16.7, 60], [68.2, 14, 90], [24.6, -81.6, 40], [54.9, 8.34, 18], [45.4375, 12.335, 3.5]];
+// Islands with a bridge, a causeway or a tunnel, which nobody needs a boat to. name: [lat, lon, km across]. Those the map
+// draws on one piece with the land beside them (Djerba, Hilton Head) need no entry
+const BRIDGED = {
+  // Europe
+  Lefkada: [38.72, 20.65, 22], 'Evia, north': [38.6, 23.6, 45], 'Evia, south': [38.15, 24.2, 35], Krk: [45.05, 14.6, 16], Pag: [44.45, 15.05, 20], Ciovo: [43.5, 16.28, 8], Murter: [43.81, 15.6, 7],
+  Venice: [45.4375, 12.335, 3.5], "Sant'Antioco": [39.05, 8.43, 11], Re: [46.2, -1.42, 15], Oleron: [45.93, -1.28, 14], Noirmoutier: [47, -2.25, 10], Skye: [57.3, -6.2, 45], Anglesey: [53.28, -4.4, 25], Achill: [53.97, -10.05, 13],
+  Rugen: [54.42, 13.4, 22], Usedom: [53.95, 14.05, 22], Fehmarn: [54.46, 11.14, 10], 'Sylt, by train': [54.9, 8.34, 18], Romo: [55.13, 8.53, 9], Funen: [55.35, 10.4, 42], 'Langeland, north': [55.05, 10.85, 14], 'Langeland, south': [54.85, 10.75, 13],
+  'Lolland and Falster': [54.8, 11.55, 42], Mon: [55, 12.35, 17], Als: [54.97, 9.9, 17], Oland: [56.8, 16.7, 60], 'Orust and Tjorn': [58.13, 11.63, 22], Lofoten: [68.2, 14, 90], Vesteralen: [68.95, 15.3, 60], Senja: [69.3, 17.3, 42], Tromso: [69.7, 18.7, 36],
+  Mageroya: [71.03, 25.8, 26], 'Alesund and Runde': [62.42, 5.95, 28], 'Hitra and Froya': [63.6, 8.7, 40], 'the main Faroe islands': [62.12, -6.9, 27],
+  // The Americas
+  'the upper Florida Keys': [24.92, -80.72, 45], 'Key West': [24.6, -81.6, 40], 'Sanibel and Captiva': [26.47, -82.13, 12], 'Anna Maria': [27.47, -82.7, 13], 'Tybee Island': [32, -80.85, 6], 'Jekyll and St Simons': [31.12, -81.4, 13],
+  'Galveston': [29.25, -94.87, 25], 'South Padre': [26.15, -97.18, 20], 'Mustang Island': [27.7, -97.17, 30], 'the Outer Banks': [35.58, -75.55, 46], 'Chincoteague and Assateague': [38, -75.3, 20], 'Long Beach Island': [39.65, -74.18, 16],
+  Newport: [41.53, -71.3, 14], 'Mount Desert': [44.35, -68.3, 15], 'Dauphin Island': [30.25, -88.12, 10], 'Grand Isle': [29.23, -90, 8], Whidbey: [48.2, -122.65, 26], 'Prince Edward Island': [46.35, -63.2, 105], 'Cape Breton': [46.2, -60.8, 75],
+  "the Ile d'Orleans": [46.92, -70.97, 16], Twillingate: [49.65, -54.76, 10], 'Isla del Carmen': [18.66, -91.75, 20], "Guadeloupe's two halves": [16.2, -61.6, 30], Florianopolis: [-27.6, -48.48, 28], Guaruja: [-23.97, -46.25, 13], Itamaraca: [-7.75, -34.84, 9],
+  // Asia, Africa and Australia
+  Phuket: [7.95, 98.34, 25], Penang: [5.36, 100.25, 15], Sentosa: [1.25, 103.83, 3], 'Cat Hai': [20.8, 106.9, 7], Awaji: [34.35, 134.85, 28], Amakusa: [32.4, 130.1, 30], 'the Shimanami islands': [34.25, 133.08, 16], Irabu: [24.83, 125.18, 7],
+  Kouri: [26.7, 128.02, 4], Sesoko: [26.65, 127.86, 4], Geoje: [34.88, 128.62, 20], Namhae: [34.82, 127.9, 17], Ganghwa: [37.72, 126.46, 14], Jindo: [34.45, 126.25, 18], Wando: [34.35, 126.7, 12], Zhoushan: [30.05, 122.1, 24], Chongming: [31.65, 121.5, 45],
+  Diu: [20.71, 70.98, 8], 'the Palm in Dubai': [25.115, 55.14, 6], 'Mozambique Island': [-15.036, 40.734, 4], 'Phillip Island': [-38.48, 145.23, 14], 'Bribie Island': [-27.03, 153.13, 16], Koror: [7.4, 134.53, 20],
+};
 // Islands in a lake, which the map draws as land: Ometepe, the Isla del Sol, Taquile and Amantani, Samosir, Mackinac
 const IN_A_LAKE = [[11.5, -85.6, 20], [-16.02, -69.16, 8], [-15.72, -69.69, 10], [2.62, 98.8, 22], [45.865, -84.62, 4]];
-const among = (list, p) => list.some(([lat, lon, wide]) => km(p, { lat, lon }) <= wide);
+const among = (list, p) => Object.values(list).some(([lat, lon, wide]) => km(p, { lat, lon }) <= wide);
 // Whether the way on from an airport to a stop is a boat: known seas and big islands by hop.mjs; a stop said to be an island
 // where the map draws the two on different pieces of land (Hvar and Split), or the stop on none (Capri). An island with its
-// own airport is on one piece with it, also when it is said to be one "reached by boat" (Mauritius)
-const crossed = new Map();
+// own airport is on one piece with it, also when it is said to be one "reached by boat" (Mauritius); one too small for the
+// map has it where the airport is named after it, or within a few km (Exuma, Lampedusa)
+const crossed = new Map(), SMALL_KM = 10;
 export function overWater(stop, ap) {
   if (![stop?.lat, stop?.lon, ap?.lat, ap?.lon].every(Number.isFinite) || sameIsland(stop, ap)) return false;
   if (islandAndMainland(stop, ap) || overlandMode({ ...stop, island: false }, ap, km(stop, ap)) === 'ferry') return true;
   if (!stop.island) return false;
-  const key = `${stop.lat},${stop.lon},${ap.lat},${ap.lon}`;
+  const key = `${stop.lat},${stop.lon},${ap.lat},${ap.lon},${stop.place}`;
   if (!crossed.has(key)) {
     if (crossed.size >= 2000) crossed.delete(crossed.keys().next().value);
-    crossed.set(key, among(IN_A_LAKE, stop) || (!among(BRIDGED, stop) && pieceOf(stop, 2) !== pieceOf(ap, 8)));
+    const its = plain(ap.city) === plain(stop.place), here = pieceOf(stop, 2), there = pieceOf(ap, 8);
+    crossed.set(key, among(IN_A_LAKE, stop) || (!its && !among(BRIDGED, stop) && (here || there ? here !== there : km(stop, ap) > SMALL_KM)));
   }
   return crossed.get(key);
 }

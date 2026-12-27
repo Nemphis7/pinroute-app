@@ -148,6 +148,32 @@ test('a price keeps the number of travellers it was found for; a ride at a price
   assert.deepEqual([x.ferry.chosen.price, x.ferry.chosen.heads], [24, 1]);
 });
 
+test('a confirmation number typed after somebody joined does not make the price one for all of them', async () => {
+  const trip = (await call('create_trip', { ...THAILAND_TRIP, name: 'Number later' })).structuredContent;
+  const id = trip.trip.id, out = trip.legs.find((l) => l.kind === 'out').key, bkk = trip.stays[0].key, room = { trip_id: id, stay_key: bkk, name: 'Riva Surya', price: 140, currency: 'EUR', booked: true };
+  await call('choose_stay', room);
+  await call('choose_flight', { trip_id: id, leg_key: out, summary: 'Thai Airways TG 921', price: 1240, currency: 'EUR' });
+  await call('mark_leg', { trip_id: id, leg_key: out, booked: true, price: 1240, currency: 'EUR' });
+  await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Snorkel day', price: 190, currency: 'EUR', booked: true });
+  await call('update_trip', { trip_id: id, adults: 3 });
+  // The planner's form sends the price it shows along with the number
+  await call('choose_stay', { ...room, note: 'Confirmation 4711' });
+  await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Snorkel day', price: 190, currency: 'EUR', confirmation: 'X9' });
+  const now = (v) => [v.stays[0].chosen.heads, v.legs.find((l) => l.key === out).paid.heads, v.outings[0].heads];
+  let v = (await call('mark_leg', { trip_id: id, leg_key: out, booked: true, price: 1240, currency: 'EUR', note: 'ABC123' })).structuredContent;
+  assert.deepEqual(now(v), [2, 2, 2]);
+  assert.equal(v.budget.lines.filter((l) => l.heads === 2).length, 3);
+  // Saved once more as it stands, now for the three of them at the same price: the hotel had room for one more
+  v = (await call('choose_stay', { ...room, note: 'Confirmation 4711' })).structuredContent;
+  assert.deepEqual(now(v), [3, 2, 2]);
+});
+
+test('a hotel booked with no price is said to be missing from the cost, a card or a price is not', async () => {
+  const trip = (await call('create_trip', { ...THAILAND_TRIP, name: 'No price' })).structuredContent, id = trip.trip.id, bkk = trip.stays[0].key;
+  assert.match((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', booked: true })).content[0].text, /, booked\. No price is saved with it, so it is missing from the cost: ask what they paid, unless it is a place of their own/);
+  for (const x of [{ booked: true, price: 140, currency: 'EUR' }, {}]) assert.doesNotMatch((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', ...x })).content[0].text, /missing from the cost/);
+});
+
 test('a hotel picked from its card, or kept for new dates, is for as many as it was found for', async () => {
   const trip = (await call('create_trip', { ...THAILAND_TRIP, name: 'Cards' })).structuredContent;
   const id = trip.trip.id, stay = trip.stays.find((s) => s.place === 'Khao Lak');
