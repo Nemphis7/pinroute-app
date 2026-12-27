@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { todoList, tripProgress } from '../ui/todo.js';
+import { stopPlan } from '../ui/days.js';
 import { stillOpen } from '../src/app.mjs';
 
 const NOW = '2027-01-01';
@@ -91,6 +92,27 @@ test('at a place visited twice a tour without a day belongs to the visit still a
   const at = (now) => todoList(v, now).map((it) => [it.activity.name, it.stop, it.date]);
   assert.deepEqual(at(NOW), [['Cruise', 0, '2027-03-01']]);
   assert.deepEqual(at('2027-03-04'), [['Cruise', 2, '2027-03-06']]);
+});
+
+test('a ticket shows the day the plan of its stop has it on, or no day, never just the day they arrive', () => {
+  const booked = { chosen: { name: 'H', booked: true } }, at = (place, index, arrive, depart, nights) => ({ place, index, arrive, depart, nights });
+  const sky = { name: 'Shibuya Sky', kind: 'other', status: 'keep', book_url: 'https://example.com/sky' };
+  const more = ['Senso-ji', 'Meiji Shrine', 'Ueno Park', 'Yanaka'].map((name) => ({ name, kind: 'other', status: 'keep' }));
+  const v = trip({ legs: [], stops: [at('Tokyo', 0, '2027-03-01', '2027-03-05', 4)], stays: [stay('Tokyo', 0, '2027-03-01', 4, booked)], picks: { Tokyo: [...more, sky] },
+    outings: [{ name: 'Sumo', place: 'Tokyo', price: 40, link: 'https://example.com/sumo' }, { name: 'Tea', place: 'Tokyo', price: 9, date: '2027-03-03' }] });
+  v.trip.end = '2027-03-05';
+  const plan = stopPlan(v, v.stops[0]).days.find((d) => Object.values(d.slots).flat().some((p) => p.name === 'Shibuya Sky')).date;
+  assert.notEqual(plan, '2027-03-01', 'the plan has it on a later day than the arrival');
+  const on = (now) => Object.fromEntries(todoList(v, now).map((it) => [it.activity.name, it.on]));
+  assert.deepEqual(on(NOW), { Sumo: null, Tea: '2027-03-03', 'Shibuya Sky': plan });
+  sky.date = '2027-03-04';
+  assert.equal(on(NOW)['Shibuya Sky'], '2027-03-04', 'their own day');
+  // Under way: a planned day already past is no day to book for; one they chose is over with its day
+  delete sky.date;
+  assert.equal(on('2027-03-05')['Shibuya Sky'], undefined, 'on the day they leave the stay is over');
+  v.stays[0].checkout = v.stops[0].depart = v.trip.end = '2027-03-07'; v.stops[0].nights = v.stays[0].nights = 6;
+  const day = stopPlan(v, v.stops[0]).days.find((d) => Object.values(d.slots).flat().some((p) => p.name === 'Shibuya Sky')).date;
+  assert.equal(on('2027-03-06')['Shibuya Sky'], day >= '2027-03-06' ? day : null);
 });
 
 test('from three days before the start the list goes by date, and what is over is gone', () => {

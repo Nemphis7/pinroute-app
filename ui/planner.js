@@ -34,7 +34,7 @@ import { todoList, tripProgress, tripOver, noBooking, wayThere } from './todo.js
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
-import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
+import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, openKept, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
@@ -408,7 +408,7 @@ function progress() {
   const label = h('b', { text: route ? 'Route to plan' : n.open ? `${n.open} to settle` : n.book ? `All picked · ${n.book} to book` : 'All settled' });
   const next = live && !route && list[0] ? todoWords(list[0]) : null;
   return [h('span', { class: 'pring', title: `${n.all - n.open} of ${n.all + route} settled` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), icon(ChevronRight)) : h('span', { class: 'plabel' }, label),
+    next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), goIcon(next)) : h('span', { class: 'plabel' }, label),
     h('span', { class: 'pchips' },
       chip(Plane, n.flights, 'Flights chosen', (it) => it.leg?.mode === 'flight'),
       tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, n.rides, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} chosen`, (it) => it.leg && it.leg.mode !== 'flight') : null,
@@ -436,15 +436,18 @@ function nextCard() {
   return h('button', { class: 'next', onclick: w.go },
     h('span', { class: 'next-ic' }, icon(w.icon)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${w.when}` }), h('b', {}, w.what, w.codes ? h('span', { class: 'codes', text: ` ${w.codes}` }) : null)),
-    icon(ChevronRight));
+    goIcon(w));
 }
-// A ticket is settled on the bookings screen: open it at that activity (or the tour kept for it), ready to mark or add
-async function showTicket(a) {
+// A ticket: its page opens, and the bookings screen waits behind it at that activity, ready to mark it booked, or to add
+// it with its day and price filled in when it is one kept in the day plan
+async function showTicket({ activity: a, kept }) {
+  if (a.link) app.openLink({ kind: 'tour', url: a.link }).catch(() => {});
+  const form = kept && openKept(V, a);
   await openAt({ kind: 'budget' });
   requestAnimationFrame(() => {
-    const row = [...document.querySelectorAll('[data-act]')].find((el) => el.dataset.act === `${a.place}|${a.name}`);
+    const row = form ? document.getElementById(openKept.field())?.closest('.bform') : [...document.querySelectorAll('[data-act]')].find((el) => el.dataset.act === `${a.place}|${a.name}`);
     row?.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
-    row?.querySelector('button')?.focus({ preventScroll: true });
+    row?.querySelector(form ? 'input[type="checkbox"]' : 'button')?.focus({ preventScroll: true });
   });
 }
 // One thing to settle in words: what to do, when it is for, and where a tap leads
@@ -463,8 +466,10 @@ function todoWords(it) {
   }
   if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: it.stay.chosen ? span(it.stay.checkin, it.stay.checkout) : 'before the hotel', go: stop };
   if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
-  return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: () => showTicket(it.activity) };
+  return { icon: Ticket, what: `Book ${it.activity.name}`, when: [it.activity.place, it.on && day(it.on)].filter(Boolean).join(' · '), out: !!it.activity.link, go: () => showTicket(it) };
 }
+// The mark at the end of a next step: an arrow into the planner, or the sign of a page that opens on the web
+const goIcon = (w) => icon(w.out ? ExternalLink : ChevronRight);
 
 // A town the planner's own search doesn't have (one without an airport): the assistant knows where it is
 function askHome(town) {
@@ -1092,7 +1097,7 @@ function guideRow() {
     h('span', { class: 'guide-ic' }, icon(cur ? CircleCheck : w.icon)),
     h('div', { class: 'guide-t' }, h('span', { class: 'small', text: `${cur ? 'Settled. ' : ''}Next up · ${w.when}` }), h('b', { text: w.what })),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary', onclick: w.go }, 'Go to it', icon(ArrowRight)),
+      h('button', { class: 'primary', onclick: w.go }, w.out ? 'Open the ticket page' : 'Go to it', icon(w.out ? ExternalLink : ArrowRight)),
       ns && sel.kind === 'stop' ? h('button', { class: 'ghost', onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
 }
 
@@ -1104,7 +1109,7 @@ function celebrate(what) {
   const el = h('div', { class: 'toast', role: 'status', 'data-trip': V.trip.id },
     h('span', { class: 'toast-ic' }, icon(Check)),
     h('span', { class: 'toast-t' }, h('b', { text: what }), w ? h('span', { class: 'small', text: `Next: ${w.what}` }) : todo().length ? null : h('span', { class: 'small', text: 'Everything is settled' })),
-    w ? h('button', { class: 'primary', onclick: () => { el.remove(); w.go(); } }, 'Next', icon(ArrowRight)) : null);
+    w ? h('button', { class: 'primary', onclick: () => { el.remove(); w.go(); } }, 'Next', icon(w.out ? ExternalLink : ArrowRight)) : null);
   document.querySelector('.toast')?.remove();
   $('app').append(el);
   clearTimeout(toastTimer);

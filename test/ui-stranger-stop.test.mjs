@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { readAmount, typedAmount } from '../ui/amount.js';
+import { stopPlan } from '../ui/days.js';
 import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
 
 let chromium = null;
@@ -216,6 +217,38 @@ test('a long trip name never runs under the line that says what comes next, and 
     if (b) assert.ok(a.x >= b.x + b.width || a.y >= b.y + b.height || a.y + a.height <= b.y, `${width}: ${JSON.stringify([a, b])}`);
     assert.match(await text(line), /^7 to settle.*Next: Choose flight: Frankfurt am Main → Lisbon$/);
     if (width === 390) assert.ok(await line.locator('.small').evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), 'read in full on a phone');
+    await p.close();
+  }
+});
+
+test('"Book the Louvre" shows the day the plan has it on, opens its ticket page, and the way back is a form with that day filled in', { skip }, async () => {
+  const id = await paris();
+  await call('save_local_picks', { place: 'Paris', picks: [{ name: 'Sainte-Chapelle', kind: 'other' }, { name: 'Le Marais', kind: 'shop' }, { name: 'Louvre Museum', kind: 'other', book_url: 'https://www.ticketlouvre.fr/', price_from: 22, currency: 'EUR' }].map((p) => ({ why: 'Worth it', source_url: 'https://example.com/paris', ...p })) });
+  await call('plan_local_picks', { place: 'Paris', choices: ['Sainte-Chapelle', 'Le Marais', 'Louvre Museum'].map((name) => ({ name, status: 'keep' })) });
+  await call('choose_stay', { trip_id: id, stay_key: (await view(id)).stays[0].key, name: 'Hôtel A', price: 600, currency: 'EUR', booked: true });
+  const v = await view(id), x = v.stops[1], days = stopPlan(v, x).days, on = days.find((d) => Object.values(d.slots).flat().some((p) => p.name === 'Louvre Museum')).date;
+  assert.notEqual(on, x.arrive);
+  for (const phone of [true, false]) {
+    const [p, f] = await open(id, { phone });
+    assert.equal(await text(f.locator('.next .next-t')), `Next up · Paris · ${shortDay(on)} Book Louvre Museum`);
+    await f.locator('.next').click();
+    const form = f.locator('.acts-block .bform');
+    await form.waitFor();
+    assert.deepEqual(await p.evaluate(() => window.__links), ['https://www.ticketlouvre.fr/'], 'its ticket page');
+    assert.equal(await form.getByLabel('Day').inputValue(), on);
+    assert.equal(await form.getByLabel('What').inputValue(), 'Louvre Museum');
+    assert.equal(await form.getByLabel('Price, everyone').inputValue(), '44', 'for both of them');
+    await p.waitForTimeout(500);
+    assert.ok(await inView(p, form), 'the form is on screen');
+    assert.match(await text(f.locator('#todo')), new RegExp(`Book Louvre Museum Paris · ${shortDay(on)}`));
+    assert.match(await text(f.locator('.kept-tours')), new RegExp(`Louvre Museum Paris · ${shortDay(on)} · from €22 each`));
+    if (!phone) {
+      await form.getByLabel('Booked already').check();
+      await form.getByRole('button', { name: 'Save activity' }).click();
+      await f.locator('[data-act="Paris|Louvre Museum"]', { hasText: 'Booked' }).waitFor();
+      assert.equal(await f.locator('#todo').count(), 0, 'nothing left to book');
+      assert.equal((await view(id)).outings[0].date, on);
+    }
     await p.close();
   }
 });
