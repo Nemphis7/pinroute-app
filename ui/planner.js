@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
+import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -24,11 +24,12 @@ const whoTravels = () => { const kids = V.trip.children || []; return `${plural(
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
-import { stageEl, updateStage, watchStage, stopPlay } from './stage.js';
+import { stageEl, updateStage, watchStage, stopPlay, cityLive } from './stage.js';
+import { initFollow, look, goTo } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
-import { initPicks, picksSection } from './picks.js';
+import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -100,8 +101,9 @@ const cardFrame = () => [
 // A plan item the traveller tapped, shown on the map: the kept picks of the picked stop that have a position are small
 // markers, the tapped one is picked out and the camera flies to it. Tapping it again, or another stop, lets go.
 let focused = null;                      // { name, place, lonlat }
-function focusPick(p, place) {
-  focused = focused && focused.name === p.name && focused.place === place ? null : Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
+function focusPick(p, place, date) {
+  focused = p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
+  if (focused && date) dayOn = { place, date };
 }
 const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat] }));
 // Where they could stay, or will: the hotel chosen; else the hotels found, numbered as their cards; else the areas suggested
@@ -110,13 +112,53 @@ function stayPins(st) {
   if (st.chosen) return hotelPins(st).filter((p) => p.want).map((p) => ({ ...p, n: null, home: true, label: true }));
   return st.options?.length ? hotelPins(st) : areaPins(st);
 }
+// What the map is about: what is picked. Nothing (the route) while nobody has picked anything, and on a phone's route page
+const mapSel = () => (sel?.kind === 'budget' || sel?.auto || (narrow() && pane === 'list') ? null : sel);
+const onlyPlace = () => (new Set(V.stops.map((x) => x.place)).size === 1 ? V.stops.find((x) => x.nights > 0) || V.stops[0] : null);
+// The stop whose city the map shows: the one picked, or the only place of a trip that has just one
+const cityStop = () => { const at = mapSel(); return at ? (at.kind === 'stop' ? V.stops[at.index] : null) : onlyPlace(); };
+// The day of that stop the map shows, picked on the map or read in the list: { place, date }; null for all of them
+let dayOn = null;
+const dayChip = (d) => { const n = dayNo(d.date), [wd, num] = day(d.date).split(' '), at = d.stops.length; return { date: d.date, top: n ? 'Day' : wd, text: n ? String(n) : num, name: `${longDay(d.date)}, ${at ? `${plural(at, 'place')} on the map` : 'nothing on the map'}`, stops: at }; };
 function stagePlaces() {
-  const x = sel?.kind === 'stop' ? V.stops[sel.index] : null;
+  const x = cityStop();
   if (!x) { focused = null; return {}; }
-  const st = stayOf(x), places = [...placesAt(x), ...stayPins(st)];
+  const st = stayOf(x), all = placesAt(x), plan = all.length ? daysOnMap(x) : [], days = plan.some((d) => d.stops.length) ? plan : [];
+  if (dayOn && (dayOn.place !== x.place || !days.some((d) => d.date === dayOn.date))) dayOn = null;
+  // On a day its places carry their number and name, the hotel stays, and the rest of the city steps back
+  const now = dayOn && days.find((d) => d.date === dayOn.date), nth = new Map(now?.stops.map((p) => [p.on, p.n]));
+  const places = now ? [...all.map((p) => (nth.has(p.name) ? { ...p, n: nth.get(p.name), label: true } : { ...p, faint: true })), ...stayPins(st).filter((p) => p.home)] : [...all, ...stayPins(st)];
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
-  return { places, focus: focused };
+  return { places, focus: focused, days: days.map(dayChip), day: now?.date || null, way: now ? now.stops.map((p) => p.lonlat) : null, onDay: showDay, onPlace: placeTapped };
 }
+const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
+// A day picked on the map, played there, or read in the list: the map goes to its places. Picked, the list goes there too;
+// played, it does so beside the map only, as on a phone the map would leave the screen
+function showDay(date, { read = false, played = false } = {}) {
+  const x = cityStop() || (sel?.kind === 'stop' ? V.stops[sel.index] : null);
+  if (!x) return;
+  dayOn = date ? { place: x.place, date } : null;
+  focused = null;
+  const here = sel?.kind === 'stop' && sel.index === x.index, along = !read && date && !(played && narrow()) && !(narrow() && lay.map === 'large');
+  if ((along && !(here && pane === 'detail')) || (here && sel.auto && date)) { sel = { kind: 'stop', index: x.index }; if (along) pane = 'detail'; render(); }        // the stop's page first; a stop being read is picked by that
+  else paintStage();
+  for (const li of document.querySelectorAll('#detail .pday')) li.classList.toggle('on', li.dataset.day === dayOn?.date);
+  if (along) goTo(`.pday[data-day="${date}"]`);
+}
+// A place tapped on the map: the map goes to it, and the list opens the plan it is part of. Tapped again, it lets go
+function placeTapped(name) {
+  const x = cityStop(), p = x && (V.picks?.[x.place] || []).find((q) => q.name === name);
+  if (!x) return;
+  if (focused?.name === name) { focused = null; paintStage(); return; }
+  const days = daysOnMap(x), in_ = (d) => d.stops.find((q) => q.on === name), d = days.find((q) => q.date === dayOn?.date && in_(q)) || days.find(in_);
+  if (!p) { const pin = stagePlaces().places.find((q) => q.name === name); focused = pin ? { name, place: x.place, lonlat: pin.lonlat } : null; paintStage(); return; }       // their hotel, or an area to stay in
+  focusPick(p, x.place, d?.date);
+  if (d) { sel = { kind: 'stop', index: x.index }; pane = 'detail'; openPlan(x.place, in_(d).name); }
+  render();
+  if (d && !(narrow() && lay.map === 'large')) goTo(`.plan-item[data-plan="${CSS.escape(in_(d).name)}"]`);
+}
+initFollow({ phone: () => narrow(), day: () => dayOn?.date || null, read: (date) => showDay(date, { read: true }),
+  on: () => screen === 'trip' && !!V && layout() === 'app' && !builderOn() && !choosing() && cityLive() && sel?.kind === 'stop' && lay.map !== 'hidden' && !(narrow() && (pane !== 'detail' || lay.map === 'large')) });
 // The banner's own button for the map: away and back, for when the plan needs the whole width
 const mapButton = () => h('button', { class: 'map-toggle', id: 'map-toggle', title: lay.map === 'hidden' ? 'Show the map' : 'Hide the map', onclick: () => { stopPlay(); lay.map = lay.map === 'hidden' ? 'normal' : 'hidden'; render(); } }, icon(MapIcon), lay.map === 'hidden' ? 'Show map' : 'Hide map');
 const artSize = (L) => (L === 'card' ? { w: 760, h: 112 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
@@ -232,13 +274,13 @@ function tripCardFrame() {
   return f;
 }
 function fillTripCard() {
-  const f = cardFocus(V), x = f?.x || null, wrap = $('card-map');
+  const f = cardFocus(V), x = f?.x || null, wrap = $('card-map'), only = x ? null : onlyPlace();       // a trip to one place shows that city from the start
   wrap.hidden = !cardMap();
   // Numbered as the photos under it, so a place on the map and its photo are found from each other
   const nth = x ? shown(V, x.place).map((p) => p.name) : [];
   if (!wrap.hidden) {
     $('card-map-open').onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
-    updateStage({ V, M: MAP, sel: x ? { kind: 'stop', index: x.index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: !x ? [] : f.kind === 'see' ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [...placesAt(x).filter((p) => p.want).map((p) => ({ ...p, faint: true })), ...(f.kind === 'area' ? areaPins(f.st) : hotelPins(f.st))], focus: null });
+    updateStage({ V, M: MAP, sel: x || only ? { kind: 'stop', index: (x || only).index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: only ? [...placesAt(only).filter((p) => p.want), ...stayPins(stayOf(only)).filter((p) => p.home)] : !x ? [] : f.kind === 'see' ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [...placesAt(x).filter((p) => p.want).map((p) => ({ ...p, faint: true })), ...(f.kind === 'area' ? areaPins(f.st) : hotelPins(f.st))], focus: null });
   }
   $('see').hidden = !x;
   const row = x && (f.kind === 'see' ? seeRow(x) : whereRow(f.st, f.kind));
@@ -300,7 +342,7 @@ function renderTrip(L) {
     const det = $('detail'), fresh = arrive(det, 'detail', JSON.stringify(sel && { ...sel, auto: undefined }));
     if (fresh) arrivals.delete('guide');           // comes in with its stop or leg
     det.replaceChildren(...detailView());
-    updateStage({ V, M: MAP, sel: sel?.kind === 'budget' || sel?.auto ? null : sel, settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
+    paintStage();
     if (fresh) det.scrollTop = 0;
     // Phone full screen scrolls as one page: a stop or leg opens at its top, the route comes back where it was
     const scr = $('screen');
@@ -309,6 +351,7 @@ function renderTrip(L) {
       else scr.scrollTop = Number(scr.dataset.listAt || 0);
       scr.dataset.pane = pane;
     }
+    look();
   }
 }
 
@@ -993,7 +1036,7 @@ const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }) });
-initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.

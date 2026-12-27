@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces } from './geo.mjs';
+import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces, onMap } from './geo.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
@@ -712,7 +712,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       trip: { id: trip.id, name: trip.name, kind: tripKind(trip.stops), start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, ...(trip.alsoFrom?.length && { alsoFrom: trip.alsoFrom.map((c) => ({ code: c, city: cityOf(airport(c)) })) }), choices, country: d ? d.name : null, countryId: trip.country || null,
         selfDrive: !!trip.selfDrive, there: thereOf(trip), thereSaid: !!trip.there && !trip.ticket, around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
         style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [] },
-      stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null })),
+      stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null, ...(onMap(s).about && { about: true }) })),
       legs: legList,
       stays: stayList,
       outings,

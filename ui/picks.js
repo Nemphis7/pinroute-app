@@ -10,6 +10,7 @@ import { h, icon, day, dayNo, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, stopPlan, closedText, isClosed } from './days.js';
+import { dayStops } from './city.js';
 import { eatBlock } from './taste.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
@@ -41,13 +42,19 @@ function toDecide(x) {
     ...open.filter(eat).map((p) => ({ type: 'pick', name: p.name, p }))];
 }
 
+const planOf = (x, queue = toDecide(x)) => stopPlan(C.view(), x, { toursOpen: queue.some((it) => it.type === 'tour') });
+// The same days for the city map: each with its places that have a position, in order (ui/city.js)
+export const daysOnMap = (x) => { const { days, picks } = planOf(x); return (days || []).map((d) => ({ date: d.date, stops: dayStops(d, picks) })); };
+// A plan tapped on the map opens in the list, as if it were tapped there
+export const openPlan = (place, name) => { editing = `${place}|${lc(name)}`; };
+
 // In two parts, as one plans: what there is to see and do, then (after where to stay, ui/planner.js) the days and where to eat
 export function picksSection(x) {
   const V = C.view();
   const picks = V.picks[x.place] || [];
   const queue = toDecide(x);
   const t = C.tourState(x);
-  const { kept, outings, open, left, closedOut, eatReady, days } = stopPlan(V, x, { toursOpen: queue.some((it) => it.type === 'tour') });
+  const { kept, outings, open, left, closedOut, eatReady, days } = planOf(x, queue);
   const skipped = picks.filter((p) => p.status === 'skip');
   const researching = waiting[`picks|${x.place}`];
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
@@ -318,6 +325,7 @@ function doneBlock(x, kept, skipped) {
 function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
   const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
   const placed = items.filter((p) => !p.suggested).length;
+  const all = C.view().picks[x.place] || [], shown = C.day?.(x) || null;
   // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards; so does one that is closed on
   // the days with room
   const over = left.length - closedOut.length;
@@ -329,7 +337,7 @@ function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
     open.length ? h('div', { class: 'acts suggest-acts' },
       h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
       h('span', { class: calm ? 'small calm' : 'small', text: `${calm || 'A first plan from what was found.'} Keep or skip each one ${calm ? 'there' : 'on the cards'}, or tap one here.` })) : calm ? h('p', { class: 'small calm', text: calm }) : null,
-    h('ol', { class: 'days' }, days.map((d, i) => h('li', { class: 'pday', style: `--delay:${i * 60}ms` },
+    h('ol', { class: 'days' }, days.map((d, i) => { const nth = new Map(dayStops(d, all).map((p) => [p.name, p.n])); return h('li', { class: `pday${d.date === shown ? ' on' : ''}`, 'data-day': d.date, style: `--delay:${i * 60}ms` },
       dayNo(d.date) ? h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: 'Day' }), h('b', { text: String(dayNo(d.date)) }))
         : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
       h('div', { class: 'pday-body' },
@@ -337,15 +345,17 @@ function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
           d.tag ? h('span', { class: `daytag${i ? ' out' : ''}` }, icon(i ? Luggage : C.arriveIcon?.(x) || MapPin), d.tag) : null),
         SLOTS.filter((s) => d.open.includes(s) || d.slots[s].length).map((s) => h('div', { class: `slot s-${s}${d.slots[s].length ? '' : ' empty'}` },
           h('span', { class: 'slot-l' }, icon(SLOT_ICON[s]), SLOT[s]),
-          d.slots[s].length ? h('div', { class: 'slot-items' }, d.slots[s].map((p) => planItem(x, p, days, d.date)))
-            : h('span', { class: 'slot-free', text: d.open.includes(s) ? 'Free time' : '' }))))))));
+          d.slots[s].length ? h('div', { class: 'slot-items' }, d.slots[s].map((p) => planItem(x, p, days, d.date, nth.get(p.name))))
+            : h('span', { class: 'slot-free', text: d.open.includes(s) ? 'Free time' : '' }))))); })));
 }
+// The number a plan has on the city map, on its icon; planner.css shows it only while that map is there
+const onMap = (n) => (n ? h('i', { class: 'pi-n', 'aria-hidden': 'true', text: String(n) }) : null);
 
 // A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed
-function ticketItem(p) {
-  return h('div', { class: 'plan-item k-ticket' },
+function ticketItem(p, n) {
+  return h('div', { class: 'plan-item k-ticket', 'data-plan': p.name },
     h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
-      h('span', { class: 'kind-ic' }, icon(Ticket)),
+      h('span', { class: 'kind-ic' }, icon(Ticket), onMap(n)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
         h('span', { class: 'kind', text: [p.time || null, p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') })),
       p.booked ? h('span', { class: 'tick-dot', title: 'Booked' }, icon(Check)) : null));
@@ -356,14 +366,14 @@ function ticketsBlock(x, list) {
     h('div', { class: 'slot-items' }, list.map((a) => ticketItem(a))));
 }
 
-function planItem(x, p, days, at) {
-  if (p.fixed) return ticketItem(p);
+function planItem(x, p, days, at, n) {
+  if (p.fixed) return ticketItem(p, n);
   const kind = KIND[p.kind] ? p.kind : 'other';
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
-  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}` },
-    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(p, x.place); C.render(); } },
-      h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind])),
+  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name },
+    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at); C.render(); } },
+      h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind]), onMap(n)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
         h('span', { class: 'kind', text: [KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
         p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
