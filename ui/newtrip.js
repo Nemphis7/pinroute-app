@@ -905,7 +905,7 @@ function daysFirst(d) {
   const where = N.d.focus?.[d.id]?.area || d.name;
   return h('div', { class: 'acts days-first' },
     h('button', { id: 'days-first', disabled: ui.busy, onclick: () => startUndated(d, where) }, icon(ArrowRight), 'Plan the days first'),
-    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${N.d.maxNights + 1} days` : ''}. Dates and flights come later.` }));
+    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${Math.floor((N.d.minNights + N.d.maxNights) / 2) + 1} days` : ''}. Dates and flights come later.` }));
 }
 async function startUndated(d, where) {
   const r = await go('start_trip_without_flights', { country: d.id });

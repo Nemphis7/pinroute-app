@@ -2313,9 +2313,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // a stand-in a month ahead, so stays and legs keep their keys; nothing dated is shown or linked until update_trip sets a start
     const undated = dr.datesSet === false;
     const focus = dr.focus?.[d.id];
-    if (undated) { dr.from = addDays(new Date().toISOString().slice(0, 10), 30); dr.until = addDays(dr.from, dr.nightsSet ? dr.maxNights : UNDATED_NIGHTS); }
+    // The range is for comparing fares ("a week" is 6 to 9 nights): the trip takes the middle of it, rounded down
+    const middle = Math.floor(((dr.minNights || 14) + (dr.maxNights || 14)) / 2);
+    if (undated) { dr.from = addDays(new Date().toISOString().slice(0, 10), 30); dr.until = addDays(dr.from, dr.nightsSet ? middle : UNDATED_NIGHTS); }
     if (dr.from < earliest()) return fail(`The draft's dates start ${dr.from}, which has passed; set new ones with plan_new_trip (free_from, free_until).`);
-    const nights = Math.max(1, Math.min(diffDays(dr.from, dr.until), undated ? 60 : dr.maxNights || 14));
+    // Free days no longer than the longest trip wanted are the trip itself
+    const free = diffDays(dr.from, dr.until), nights = Math.max(1, undated || free <= (dr.maxNights || 14) ? free : middle);
     if (!undated && centre && diffDays(dr.from, dr.until) > nights) dr.from = addDays(dr.from, Math.floor((diffDays(dr.from, dr.until) - nights) / 2));   // a whole month stays open: mid-month, not the 1st
     // Without a focus, a short one-city request ("5 days in Florence") starts in the one place the traveller's words name
     const named = focus || nights > SHORT_TRIP_NIGHTS ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;

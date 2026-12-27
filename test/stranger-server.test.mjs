@@ -174,3 +174,17 @@ test('a trip already made from the draft is opened, not made a second time', asy
   await call('delete_trip', { trip_id: three });
   assert.notEqual((await start()).structuredContent.trip.id, three);
 });
+
+test('a trip without flights is as long as the traveller said, not the longest of the range', async () => {
+  const nights = async (min_nights, max_nights, days = 30) => {
+    await call('plan_new_trip', { reset: true, country: 'Morocco', free_from: START, free_until: addDays(START, days), min_nights, max_nights });
+    return (await view('start_trip_without_flights')).stops[0].nights;
+  };
+  assert.equal(await nights(6, 9), 7, 'a week');
+  assert.equal(await nights(9, 11), 10, 'ten days');
+  assert.equal(await nights(2, 3), 2);
+  assert.equal(await nights(12, 12), 12);
+  assert.equal(await nights(2, 3, 3), 3, 'exactly the days they are free');
+  await call('plan_new_trip', { reset: true, country: 'Morocco', min_nights: 6, max_nights: 9 });
+  assert.equal((await view('start_trip_without_flights')).stops[0].nights, 7, 'also without dates');
+});
