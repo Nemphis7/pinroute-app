@@ -27,6 +27,20 @@ export function stopsNamed(stops, name) {
   const low = (x) => String(x).trim().toLowerCase(), key = placeKey(name), same = stops.filter((s) => low(s.place) === low(name));
   return same.length || !key ? same : stops.filter((s) => placeKey(s.place) === key);
 }
+// What is kept on a trip under a place's name as it is written: hotels, hotel options, tours, hotel wishes, the area to stay in
+const keptUnder = (trip, place) => [trip.stays, trip.stayOptions].some((o) => Object.keys(o || {}).some((k) => k.split('|')[1] === place))
+  || Object.values(trip.activities || {}).some((a) => a.place === place) || [trip.placePrefs, trip.stayAreas].some((o) => Object.hasOwn(o || {}, place));
+// The name a stop of a new route goes by. A place already on the trip keeps the trip's spelling of it ("hoi an" and "Hội An"
+// are its stop Hoi An), as what is kept there is kept under that name. The spelling sent is taken only where nothing is:
+// for the one that does have something (a trip respelled before this), and for other letters that come with the place's own
+// position or airport (`given`). A namesake far off is another place: San José in Costa Rica is not San Jose in California
+const NAMESAKE_KM = 150;
+export function nameOnTrip(trip, stop, given) {
+  const key = placeKey(stop.place), near = (x) => (x.iata && x.iata === stop.iata) || (km(x, stop) ?? 0) <= NAMESAKE_KM;
+  const was = [...stopsNamed(trip.stops, stop.place), ...trip.stops.filter((x) => key && placeKey(x.place) === key)].find(near)?.place;
+  if (!was || keptUnder(trip, was)) return was || stop.place;
+  return keptUnder(trip, stop.place) || (given && was.toLowerCase() !== stop.place.toLowerCase()) ? stop.place : was;
+}
 export const noStopAt = (trip, name) => `"${trip.name}" has no stop at ${name}. Its stops are: ${[...new Set(trip.stops.map((s) => s.place))].join(', ')}.`;
 // The key a hotel is saved under: the place and the dates of the stop it is for
 export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;

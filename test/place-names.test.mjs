@@ -198,11 +198,86 @@ test('two places whose names differ by an accent alone stay two stops, each with
   }
   const t = store.getTrip(store.LOCAL, trip.id);
   assert.deepEqual([Object.keys(t.activities), Object.keys(t.placePrefs)], [['San José|coffee tour', 'San José|walk', 'San Jose|walk'], ['San José', 'San Jose']]);
+  // The route sent again leaves them two, whatever the capitals; where a position comes along it says which one is meant
+  const names = async (sent) => { const r = await call('update_trip', { trip_id: trip.id, stops: sent }); return [r.structuredContent.stops.map((x) => `${x.place} ${x.iata}`), r.content[0].text]; };
+  await call('choose_stay', { trip_id: trip.id, stay_key: `stay|San José|${START}|${addDays(START, 2)}`, name: 'Coffee Inn', price: 90, currency: 'EUR', booked: true });
+  for (const sent of [[{ place: 'san josé', nights: 2 }, { place: 'SAN JOSE', nights: 2 }], [{ ...stops[0], place: 'San Jose' }, { ...stops[1], place: 'San José' }], [{ ...stops[0], place: 'san jose', lat: undefined, lon: undefined }, stops[1]]]) {
+    const [now, said] = await names(sent);
+    assert.deepEqual(now, ['San José SJO', 'San Jose SJC'], JSON.stringify(sent));
+    assert.doesNotMatch(said, /no longer on the route/);
+  }
+  assert.match((await names([{ place: 'San Jose', nights: 2, airport: 'SJC' }]))[1], /no longer on the route.*Coffee Inn in San José/, 'the one in California is not the one the hotel is in');
   // A tour left from a place that is off the route by now is still found, with its accent or without
   await call('update_trip', { trip_id: trip.id, stops: [stops[1]] });
   assert.match((await call('clear_activity', { trip_id: trip.id, place: 'San José', name: 'coffee tour' })).content[0].text, /Removed Coffee tour from San José\./);
   await call('update_trip', { trip_id: trip.id, stops: [{ place: 'Lima', nights: 2, airport: 'LIM', lat: -12.05, lon: -77.04 }] });
   assert.match((await call('clear_activity', { trip_id: trip.id, place: 'SAN JOSÉ', name: 'walk' })).content[0].text, /Removed Walk from San José\./);
+});
+
+// Hanoi and Hoi An, with where each is, for a route sent by name alone or with its positions and airports
+const VN = { Hanoi: { airport: 'HAN', lat: 21.03, lon: 105.85 }, 'Hoi An': { airport: 'DAD', lat: 15.88, lon: 108.33 } };
+const toHoiAn = (as, at) => [{ place: 'Hanoi', nights: 2, ...(at && VN.Hanoi) }, { place: as, nights: 3, ...(at && VN['Hoi An']) }];
+const hoiAn = `stay|Hoi An|${addDays(START, 2)}|${addDays(START, 5)}`;
+const vietnam = async () => (await call('create_trip', { name: 'Vietnam', start: START, adults: 2, stops: toHoiAn('Hoi An', true) })).structuredContent.trip.id;
+
+test('a stop sent in another spelling is the stop it was: its hotel, tour, wishes and area stay, and nothing is to cancel', async () => {
+  const trip_id = await vietnam(), ok = (r) => { assert.ok(!r.isError, r.content[0].text); return r; };
+  ok(await call('choose_stay', { trip_id, stay_key: hoiAn, name: 'Lantern House', price: 600, currency: 'EUR', booked: true }));
+  ok(await call('save_activity', { trip_id, place: 'Hoi An', name: 'Boat trip', date: addDays(START, 3), booked: true }));
+  ok(await call('set_hotel_prefs', { trip_id, place: 'Hoi An', price: 'luxury', area: 'Old Town' }));
+  const kept = (r) => ({ stops: r.structuredContent.stops.map((x) => [x.place, x.iata, x.lat, x.nights]), stays: r.structuredContent.stays, outings: r.structuredContent.outings });
+  const same = ok(await call('update_trip', { trip_id, stops: toHoiAn('Hoi An') })), was = kept(same);
+  assert.deepEqual([was.stays[1].chosen.name, was.stays[1].prefs.price, was.stays[1].areas.pick, was.outings[0].name], ['Lantern House', 'luxury', 'Old Town', 'Boat trip']);
+  for (const at of [false, true]) for (const as of ['hoi an', 'HOI AN', 'Hội An']) {
+    const r = ok(await call('update_trip', { trip_id, stops: toHoiAn(as, at) })), said = `${as}${at ? ', with its position' : ''}`;
+    assert.deepEqual(kept(r), was, said);
+    // The answer is the one to the route sent again as it is, and says the name is as it was
+    assert.equal(r.content[0].text.replace(' Names kept as the trip has them: Hoi An.', ''), same.content[0].text, said);
+    assert.notEqual(r.content[0].text, same.content[0].text, said);
+  }
+  // A place on no list of Got a Plan's stays where it was put
+  const north = (as, at) => [{ place: 'Hanoi', nights: 1 }, { place: as, nights: 2, ...at }];
+  const far = ok(await call('create_trip', { name: 'North', start: START, adults: 2, stops: north('Đồng Văn', { airport: 'HAN', lat: 23.28, lon: 105.36 }) })).structuredContent;
+  assert.deepEqual(ok(await call('update_trip', { trip_id: far.trip.id, stops: north('Dong Van') })).structuredContent.stops, far.stops);
+  // and its airport names it too, though it is 230 km away
+  ok(await call('set_hotel_prefs', { trip_id: far.trip.id, place: 'Dong Van', price: 'mid' }));
+  assert.equal(ok(await call('update_trip', { trip_id: far.trip.id, stops: north('Dong Van', { airport: 'HAN' }) })).structuredContent.stays[1].ownPrefs, true);
+  // A route that writes one place two ways itself is left as it is too
+  const twice = [...toHoiAn('Hoi An'), ...toHoiAn('Hội An')], both = ok(await call('create_trip', { name: 'Twice', start: START, adults: 2, stops: twice })).structuredContent;
+  assert.deepEqual(ok(await call('update_trip', { trip_id: both.trip.id, stops: twice })).structuredContent.stops, both.stops);
+  // Any one of the things saved there is enough
+  for (const [tool, args] of [['choose_stay', { stay_key: hoiAn, name: 'Lantern House' }], ['save_stay_options', { stay_key: hoiAn, options: [{ name: 'Lantern House', price: 600, currency: 'EUR' }] }],
+    ['save_activity', { place: 'Hoi An', name: 'Boat trip' }], ['set_hotel_prefs', { place: 'Hoi An', price: 'mid' }], ['set_hotel_prefs', { place: 'Hoi An', area: 'Old Town' }]]) {
+    const id = await vietnam();
+    ok(await call(tool, { trip_id: id, ...args }));
+    assert.equal(ok(await call('update_trip', { trip_id: id, stops: toHoiAn('Hội An', true) })).structuredContent.stops[1].place, 'Hoi An', `${tool} ${Object.keys(args)}`);
+  }
+});
+
+test('a stop takes the spelling sent only where nothing is lost by it: what a trip respelled before has under it comes back', async () => {
+  const trip_id = await vietnam(), sent = async (as, at) => (await call('update_trip', { trip_id, stops: toHoiAn(as, at) })).structuredContent;
+  for (const [as, at, now] of [['hoi an', true, 'Hoi An'], ['Hội An', false, 'Hoi An'], ['Hội An', true, 'Hội An'], ['Hoi An', true, 'Hoi An']]) assert.equal((await sent(as, at)).stops[1].place, now, `${as} ${at}`);
+  await call('choose_stay', { trip_id, stay_key: hoiAn, name: 'Lantern House', price: 600, currency: 'EUR', booked: true });
+  const t = store.getTrip(store.LOCAL, trip_id);
+  store.putTrip(store.LOCAL, { ...t, stops: t.stops.map((x) => ({ ...x, place: x.place.toLowerCase() })) });   // as such a route was saved until now
+  assert.equal((await sent('hoi an')).stays[1].chosen, null);
+  const back = await sent('Hoi An');
+  assert.deepEqual([back.stops[1].place, back.stays[1].chosen?.name], ['Hoi An', 'Lantern House']);
+});
+
+test('a route option written in another spelling than the trip has the trip\'s names, and a booked hotel stays when it is chosen', async () => {
+  const trip_id = await vietnam(), places = (o) => o.stops.map((x) => x.place), ok = (r) => { assert.ok(!r.isError, r.content[0].text); return r; };
+  const both = [{ name: 'Lanterns', stops: toHoiAn('Hội An', true) }, { name: 'North', stops: [{ place: 'Hanoi', nights: 2 }, { place: 'Sapa', nights: 3 }] }];
+  assert.deepEqual(places(ok(await call('suggest_routes', { trip_id, options: both })).structuredContent.options[0]), ['Hanoi', 'Hoi An']);
+  // Suggested while the place was not on the trip, which has it by now, with a hotel booked there
+  ok(await call('update_trip', { trip_id, stops: both[1].stops }));
+  assert.deepEqual(places(ok(await call('suggest_routes', { trip_id, options: both })).structuredContent.options[0]), ['Hanoi', 'Hội An']);
+  ok(await call('update_trip', { trip_id, stops: toHoiAn('Hoi An') }));
+  ok(await call('choose_stay', { trip_id, stay_key: hoiAn, name: 'Lantern House', price: 600, currency: 'EUR', booked: true }));
+  const r = ok(await call('choose_route', { trip_id, option: 'A' })), v = r.structuredContent;
+  assert.match(r.content[0].text, /now follows option A, "Lanterns": Hanoi \(2n\) → Hoi An \(3n\)\./);
+  assert.doesNotMatch(r.content[0].text, /no longer on the route|Hội An/);
+  assert.deepEqual([v.stays[1].chosen?.name, v.options.map((o) => o.current), places(v.options[0])], ['Lantern House', [true, false], ['Hanoi', 'Hoi An']]);
 });
 
 test('tours for a stop named by its place are for that stop, not the first one, on the visit the day is in', async () => {

@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, stopsNamed, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -907,7 +907,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // A stop given by name alone is looked for first in the countries the trip is in: the one it was planned for or
   // where its stops are, and those of the stops in this route that came with an airport or a position. With nothing
   // else to go by, the country most of the names are in on their own (Lisbon, Lagos, Porto: Portugal). A name that is
-  // already a stop of the trip there keeps that stop's position and airport, so a route sent again changes nothing.
+  // already a stop of the trip there, in whatever spelling, keeps that stop's position and airport, and its name as the
+  // trip has it (nameOnTrip), so a route sent again changes nothing.
   const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const BESIDE_KM = 600;
@@ -926,9 +927,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // from Dubrovnik on a trip named for Croatia). One read on the other side of the world is read again (Lagos, for Portugal)
     const known = (x) => countries.includes(landCode(x)) || countries.includes(countryOf(x.iata)) || trip.stops.some((y) => y !== x && (km(x, y) ?? 1e9) <= BESIDE_KM);
     return pinEnds(stops.map((s) => {
-      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && known(x));
-      return was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
-        : { ...resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) }), nights: s.nights };
+      const was = bare(s) && trip && stopsNamed(trip.stops, s.place).find((x) => x.iata && known(x));
+      const at = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island }
+        : resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) });
+      return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights };
     }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
   };
   // The first and last stop keep the airports of the flights picked for the trip when those serve the same place: a fare
@@ -959,6 +961,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const kept = [...new Set([[0, pins.first], [last, pins.last]].filter(([i, c]) => c && stops[i]?.airport && resolved[i]?.iata === c && stops[i].airport.toUpperCase() !== c)
       .map(([i, c]) => `${resolved[i].place} keeps ${c}, the airport of the trip's flights, not ${stops[i].airport.toUpperCase()}`))];
     return kept.length ? ` ${kept.join('; ')}.` : '';
+  };
+  // A stop sent in another spelling than the trip's keeps its name (nameOnTrip): said, so nobody takes it for renamed
+  const spelledNote = (stops, resolved) => {
+    const kept = [...new Set(resolved.map((x) => x.place).filter((place, i) => place !== stops[i].place.trim()))];
+    return kept.length ? ` Names kept as the trip has them: ${kept.join(', ')}.` : '';
   };
   // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked.
   // The same place by another airport is no namesake (Kotor by Dubrovnik or by Tivat)
@@ -1085,7 +1092,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const party = joined ? partyNote(v, t) : '';
     // Other dates or places: a busy holiday the trip now runs into, or a season asked for that it no longer catches
     const season = start || stops ? seasonNote(dated ? null : t, saved) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
     return withSeason(party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r, season);
   }));
 
@@ -1132,14 +1139,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const o = (t.options || []).find((x) => x.id === option.toUpperCase());
     if (!o) return fail(`No route option ${option} on "${t.name}". ${t.options?.length ? `Options: ${t.options.map((x) => x.id).join(', ')}.` : 'suggest_routes saves some first.'}`);
     if (t.ticket && totalNights(o.stops) !== totalNights(t.stops)) return fail(`"${o.name}" no longer fits the trip's flights (${plural(totalNights(o.stops), 'night')}, the trip has ${totalNights(t.stops)}). suggest_routes saves options for the new dates.`);
-    const stops = pinEnds(o.stops, t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
-    const next = carryHops(t, { ...t, stops, routed: true }), gone = bookedFallout(t, next);
+    const named = o.stops.map((s) => ({ ...s, place: nameOnTrip(t, s) }));   // a place the trip has by now keeps its name there, on the option too
+    const stops = pinEnds(named, t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
+    const next = carryHops(t, { ...t, stops, options: t.options.map((x) => (x === o ? { ...o, stops: named } : x)), routed: true }), gone = bookedFallout(t, next);
     if (gone.moves.length) return fail(movesRefusal('choose the route', gone));
     const f = dropForeignPicks(next);
     gone.dropped.push(...f.lost);
     const lost = lostPicks(t, f.trip);
     const saved = store.putTrip(owner, f.trip), season = seasonNote(t, saved);
-    return withSeason(viewResult(saved, `"${saved.name}" now follows option ${o.id}, "${o.name}": ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}.${movedNote(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
+    return withSeason(viewResult(saved, `"${saved.name}" now follows option ${o.id}, "${o.name}": ${stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}.${movedNote(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
   }));
 
   server.registerTool('set_nights', {
