@@ -73,8 +73,9 @@ export function budgetRow(V, on, onOpen) {
 }
 
 // A booked leg, hotel or activity: its confirmation and price paid, or the form to add them.
-// item: { ref, price, currency } as saved; onSave({ ref, price, currency }) saves.
-export function bookingInfo(key, item, onSave) {
+// item: { ref, price, currency } as saved; onSave({ ref, price, currency }) saves. own: a place of their own, which needs
+// neither, so nothing is called missing.
+export function bookingInfo(key, item, onSave, own = false) {
   const f = forms[key];
   if (f?.open) {
     return h('div', { class: 'bform', role: 'group', 'aria-label': 'Booking details' },
@@ -94,12 +95,10 @@ export function bookingInfo(key, item, onSave) {
         h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Not now')));
   }
   const bits = [item.ref ? `Confirmation ${item.ref}` : null, item.price != null ? `paid ${money(item.price, item.currency)}` : null].filter(Boolean);
-  return h('p', { class: 'small booking-info' }, icon(Receipt), ' ', bits.length ? bits.join(' · ') : 'No confirmation number saved. ',
-    h('button', { class: 'link', onclick: () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || 'EUR' }); render(); } }, bits.length ? ' Edit' : 'Add it'));
+  const edit = (text) => h('button', { class: 'link', onclick: () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || 'EUR' }); render(); } }, text);
+  if (own) return h('p', { class: 'small booking-info' }, edit('Add a price or confirmation number'));
+  return h('p', { class: 'small booking-info' }, icon(Receipt), h('span', { text: bits.length ? bits.join(' · ') : 'No confirmation number saved.' }), edit(bits.length ? 'Edit' : 'Add it'));
 }
-// "Booking reference X" / "Confirmation X" in a saved note → X
-export const refOf = (note) => (/^(?:Booking reference|Confirmation)\s+(.+)$/i.exec(String(note || '').trim()) || [])[1] || null;
-
 // A trip priced in two currencies: one headline with both sums, and under it what each currency pays for, so
 // "€2,610 + US$9,560" reads as flights in euros and the rest in dollars rather than two rival totals
 const PART = { flights: 'flights', transfers: 'getting around', hotels: 'hotels', activities: 'activities' };
@@ -162,8 +161,8 @@ function lineRow(x, ic, onclick) {
   return h('li', {}, h('button', { class: `bline ${tone}`, onclick },
     h('span', { class: 'leg-ic' }, icon(ic)),
     h('span', { class: 'main' }, h('span', { class: 'bline-t', text: x.label }),
-      h('span', { class: `small state ${tone}` }, x.state === 'open' ? null : icon(Check), [x.date ? day(x.date) : null, word].filter(Boolean).join(' · '))),
-    h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.byCar ? 'by car' : x.price != null ? money(x.price, x.currency) : x.state === 'open' ? '' : 'no price' })));
+      h('span', { class: `small state ${tone}` }, x.state === 'open' ? null : icon(Check), [x.date ? day(x.date) : null, x.own ? 'Settled' : word].filter(Boolean).join(' · '))),
+    h('span', { class: 'bprice', text: x.inFare ? 'in the return fare' : x.byCar ? 'by car' : x.price != null ? money(x.price, x.currency) : x.state === 'open' || x.own ? '' : 'no price' })));
 }
 
 // The trip's budget, in the currency of the trip: set, changed or cleared

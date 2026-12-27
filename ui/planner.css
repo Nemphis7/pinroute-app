@@ -1118,6 +1118,9 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 #app[data-layout="app"][data-narrow="false"] .panes { transition: grid-template-columns 420ms var(--ease); }
 #app[data-layout="app"][data-narrow="false"][data-fares="true"] .panes { grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(240px, 30%); }
 .detail > *, .detail .block { min-width: 0; }
+/* A next step lands on the section it is about: a little room above it, and its heading takes the focus */
+[data-part] { scroll-margin-top: var(--s-3); }
+[data-part] h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .fresults { gap: var(--s-4); }
 .fresults .eyebrow, .quotes .eyebrow { font-size: 11px; line-height: 16px; font-weight: var(--medium); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
 
@@ -1807,7 +1810,7 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .bform-row.target:has(.field-err) .acts { margin-top: 20px; }            /* the buttons stay beside the field, not under its message */
 .bform input.cur { text-transform: uppercase; }
 .bform select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
-.booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); }
+.booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--ink-2); }
 .booking-info svg.i { width: 14px; height: 14px; }
 .kept-tours { display: grid; gap: var(--s-2); }
 @media (max-width: 480px) { .bprice { min-width: 0; } }

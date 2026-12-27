@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { readAmount, typedAmount } from '../ui/amount.js';
 import { stopPlan } from '../ui/days.js';
+import { noteRest, refOf, withRef } from '../ui/note.js';
 import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
 
 let chromium = null;
@@ -251,6 +252,80 @@ test('"Book the Louvre" shows the day the plan has it on, opens its ticket page,
     }
     await p.close();
   }
+});
+
+test('the step "where to stay" lands on that section, and the hotel chosen there has its buttons and its booking right under it', { skip }, async () => {
+  const id = await paris();
+  await call('save_local_picks', { place: 'Paris', picks: ['Sainte-Chapelle', 'Le Marais', 'Louvre', 'Montmartre', 'Orsay', 'Latin Quarter'].map((name) => ({ name, kind: 'other', why: 'Worth it', source_url: 'https://example.com/paris' })) });
+  await call('plan_local_picks', { place: 'Paris', choices: [{ name: 'Louvre', status: 'keep' }] });
+  const key = (await view(id)).stays[0].key;
+  await call('show_answer', { key: `${id}|stay|${key}`, answer: `Le Marais suits you. ${'It is close to most of what you want to see, and quiet at night. '.repeat(12)}` });
+  for (const phone of [true, false]) {
+    await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hôtel Caron', price: 640, currency: 'EUR', link: 'https://www.booking.com/hotel/fr/caron.html', note: 'free cancellation until 1 May' });
+    const [p, f] = await open(id, { phone });
+    await f.locator('.next', { hasText: 'Book your place to stay in Paris' }).click();
+    const stay = f.locator('.detail .stay');
+    await stay.locator('h3:focus').waitFor();
+    await p.waitForTimeout(300);
+    const top = async (l) => (await l.boundingBox()).y;
+    assert.ok(await top(stay) >= 0 && await top(stay) < 330, `the section is at the top of the screen: ${await top(stay)}`);
+    // The hotel, then its buttons, on one screen; how to look for a hotel is put away while there is one
+    const card = await stay.locator('.stay-ticket').boundingBox(), buttons = await stay.getByRole('button', { name: 'Mark booked' }).boundingBox();
+    assert.ok(buttons.y - (card.y + card.height) < 40, 'the buttons are right under the hotel');
+    assert.equal(await stay.locator('.hprefs').count(), 0);
+    assert.equal(await stay.getByRole('button', { name: 'Ask your assistant where to stay' }).count(), 0);
+    assert.ok(await top(stay.locator('.answer')) > buttons.y, 'the answer comes after');
+    // Booked: the form opens under the buttons, in view; the number goes beside what the note already said
+    await stay.getByRole('button', { name: 'Mark booked' }).click();
+    const form = stay.locator('.bform');
+    await form.waitFor();
+    assert.ok(await inView(p, form), 'the form is on screen');
+    await form.getByLabel('Confirmation number').fill('4471.220.918');
+    await form.getByRole('button', { name: 'Save details' }).click();
+    await stay.locator('.booking-info').waitFor();
+    assert.equal((await view(id)).stays[0].chosen.note, 'Confirmation 4471.220.918, free cancellation until 1 May');
+    assert.equal(await text(stay.locator('.booking-info')), 'Confirmation 4471.220.918 · paid €640 Edit');
+    assert.match(await text(stay.locator('.stay-ticket')), /free cancellation until 1 May/);
+    assert.doesNotMatch(await text(stay.locator('.stay-ticket')), /4471/, 'the number is said once');
+    // Another hotel: asked first, as it is booked
+    await stay.getByRole('button', { name: 'Choose another hotel' }).click();
+    const ask = f.locator('.dlg');
+    assert.match(await text(ask), /It is marked booked\. Its confirmation number and the price you paid go too\. This does not cancel the booking itself\./);
+    await ask.getByRole('button', { name: 'Keep' }).click();
+    await ask.waitFor({ state: 'detached' });
+    assert.equal((await view(id)).stays[0].chosen.name, 'Hôtel Caron');
+    await stay.getByRole('button', { name: 'Choose another hotel' }).click();
+    await ask.getByRole('button', { name: 'Take it off' }).click();
+    await stay.locator('.hprefs').waitFor();
+    assert.equal((await view(id)).stays[0].chosen, null);
+    await p.close();
+  }
+});
+
+test('a place of their own is settled as it is: nothing booked, no number or price missing, no hotel wishes', { skip }, async () => {
+  const id = await paris();
+  const key = (await view(id)).stays[0].key;
+  const r = await client.callTool({ name: 'choose_stay', arguments: { trip_id: id, stay_key: key, name: "At Claire and Tom's", booked: true } });
+  assert.doesNotMatch(r.content[0].text, /no price/);
+  const [p, f] = await open(id, { full: true });
+  await f.locator('.row.stop', { hasText: 'Paris' }).click();
+  const stay = f.locator('.detail .stay'), said = await text(stay);
+  assert.match(said, /^Where to stay Settled .*At Claire and Tom's Change Add a price or confirmation number$/);
+  await f.locator('#budget-open').click();
+  assert.match(await text(f.locator('.detail')), /At Claire and Tom's, Paris [A-Z][a-z]{2} \d+ [A-Z][a-z]{2} · Settled/);
+  assert.doesNotMatch(await text(f.locator('.detail')), /no price|has no price/);
+  await f.locator('.row.stop', { hasText: 'Paris' }).click();
+  await stay.getByRole('button', { name: 'Change' }).click();
+  await stay.getByRole('button', { name: 'I have a place' }).waitFor();
+  await p.close();
+});
+
+test('a confirmation number is told from the rest of a note', () => {
+  assert.deepEqual(['Confirmation 4471.220.918, free cancellation until 6 Mar', 'Booking reference 12GO-77', 'free cancellation until 6 Mar', '', null].map((n) => [refOf(n), noteRest(n)]),
+    [['4471.220.918', 'free cancellation until 6 Mar'], ['12GO-77', null], [null, 'free cancellation until 6 Mar'], [null, null], [null, null]]);
+  assert.equal(withRef('On the canal, free cancellation until 21 May', 'AB 12', 160), 'Confirmation AB 12, On the canal, free cancellation until 21 May');
+  assert.equal(withRef('Confirmation old, breakfast', 'new', 160), 'Confirmation new, breakfast');
+  assert.equal(withRef('x'.repeat(160), 'new', 120).length, 120, 'never longer than a note may be');
 });
 
 test('a trip that is over is a keepsake: nothing to settle, no questions, no new route', { skip }, async () => {

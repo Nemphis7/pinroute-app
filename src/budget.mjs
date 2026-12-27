@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
+import { ownStay } from '../ui/todo.js';   // pure: no screen
 import RATES from './data/rates.json' with { type: 'json' };
 
 // A sum in another currency, in the budget's, at the fixed approximate rates in data/rates.json (nothing is fetched);
@@ -92,7 +93,7 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   for (const s of stays) {
     const c = s.chosen || s.stale, moved = !s.chosen && !!s.stale;
     lines.push({ kind: 'hotel', key: s.key, stop: s.stop, date: s.checkin, label: c ? `${c.name}, ${s.place}` : s.place,
-      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open', ...(moved && { moved: true }) });
+      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open', ...(moved && { moved: true }), ...(ownStay(c) && { own: true }) });
   }
   for (const a of acts) {
     lines.push({ kind: 'activity', key: a.key, date: a.date || null, label: `${a.name}, ${a.place}`,
@@ -118,7 +119,7 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     hotels: count('hotel', (x) => x.state === 'open'),
   };
   // Picked but without a price: the total leaves them out, so it says how many
-  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar).length;
+  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar && !x.own).length;
   // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
   const dominant = [...totals].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
   const currency = (targetCurrency || dominant).toUpperCase();

@@ -12,6 +12,8 @@ import { SLOTS, stopPlan } from './days.js';
 
 const NOTHING_TO_BOOK = ['drive', 'walk'];
 export const noBooking = (l) => (l.chosen ? NOTHING_TO_BOOK.includes(l.chosen.ride) : !!l.selfDrive);
+// A place to stay of their own (friends, their flat): only a name, settled as it is. Nothing to book, and no price missing
+export const ownStay = (c) => !!c?.booked && c.price == null && !c.link && !c.note && !c.source;
 export const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
 // Whether the way there is on the trip: flights, trains or drives from and to a home airport's city, or a first leg from
 // home (a first stop with no nights). A last stop with no nights says nothing about it: the trip may just end there
