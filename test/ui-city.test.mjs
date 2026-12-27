@@ -13,12 +13,20 @@ let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
 let skip = !chromium && 'Playwright not installed';
 
-let srv, client, browser, lisbon;
+let srv, client, browser, lisbon, longer;
 const call = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
 const thing = (name, lat, lon, kind = 'activity') => ({ name, kind, area: 'Centre', why: `${name}, worth it.`, source_url: 'https://example.com/a', lat, lon });
 const until = async (p, ok) => { for (let i = 0; i < 60 && !(await ok()); i++) await p.waitForTimeout(100); return ok(); };
 const PLACES = [thing('Alfama', 38.7118, -9.1300), thing('Belém Tower', 38.6916, -9.2160, 'view'), thing('LX Factory', 38.7035, -9.1786), thing('Graça', 38.7190, -9.1310, 'view'), thing('Chiado', 38.7107, -9.1424), thing('Estrela', 38.7139, -9.1600), { ...thing('Sintra', 38.7876, -9.3906), day_trip: true }];
 const trip = async (name, stops, more = {}) => (await call('create_trip', { name, start: addDays(START, 20), adults: 2, stops, ...more })).trip.id;
+const keep = async (id, place, picks) => {
+  await call('save_local_picks', { trip_id: id, place, picks });
+  await call('plan_local_picks', { trip_id: id, place, choices: picks.map((x) => ({ name: x.name, status: 'keep' })) });
+};
+const LISBON = { airport: 'LIS', lat: 38.7223, lon: -9.1393 }, PORTO = { place: 'Porto', nights: 2, airport: 'OPO' }, ON_MAP = { class: 'city', name: 'Porto', rank: 5, lat: 41.1494, lon: -8.6108 };
+// An old town: a few steps from one to the next
+const OLD = [thing('Castle', 38.7139, -9.1335), thing('Cathedral', 38.7098, -9.1334), thing('Santa Luzia', 38.7116, -9.1303), thing('Portas do Sol', 38.7123, -9.1301), thing('Square', 38.7075, -9.1364), thing('Lift', 38.7121, -9.1394), thing('Convent', 38.7120, -9.1407),
+  thing('Market', 38.7070, -9.1459, 'food'), thing('Bookshop', 38.7108, -9.1417), thing('Monastery', 38.6979, -9.2068), thing('Pastry shop', 38.6975, -9.2033)];
 
 before(async () => {
   if (skip) return;
@@ -32,15 +40,17 @@ before(async () => {
   const p = await browser.newPage();
   if (!(await p.evaluate(() => !!document.createElement('canvas').getContext('webgl2')))) skip = 'no WebGL here';
   await p.close();
-  lisbon = await trip('Lisbon', [{ place: 'Lisbon', nights: 3, airport: 'LIS', lat: 38.7223, lon: -9.1393 }]);
-  await call('save_local_picks', { trip_id: lisbon, place: 'Lisbon', picks: PLACES });
-  await call('plan_local_picks', { trip_id: lisbon, place: 'Lisbon', choices: PLACES.map((x) => ({ name: x.name, status: 'keep' })) });
+  lisbon = await trip('Lisbon', [{ place: 'Lisbon', nights: 3, ...LISBON }]);
+  await keep(lisbon, 'Lisbon', PLACES);
+  longer = await trip('A week and Porto', [{ place: 'Old town', nights: 6, ...LISBON }, PORTO]);       // its days are more than a phone's map is wide
+  await keep(longer, 'Old town', OLD);
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
 // A map of land, with the names of the places given to it as vector tiles, like OpenFreeMap's own
+const CREDIT = '<a href="https://openfreemap.org">OpenFreeMap</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const STYLE = { version: 8, sources: { land: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 80], [-179, 80], [-179, -80]]] } } },
-  omt: { type: 'vector', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], maxzoom: 14 } },
+  omt: { type: 'vector', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'], maxzoom: 14, attribution: CREDIT } },
 layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cdddd8' } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#f4f1e8' } }, { id: 'names', type: 'circle', source: 'omt', 'source-layer': 'place', paint: { 'circle-radius': 2 } }] };
 function tile(url, names) {
   const [z, x, y] = url.match(/(\d+)\/(\d+)\/(\d+)\.pbf/).slice(1).map(Number), n = 2 ** z;
@@ -51,14 +61,15 @@ function tile(url, names) {
   return Buffer.from(fromGeojsonVt({ place: { features } }, { version: 2, extent: 4096 }));
 }
 
-// names: the places on the map; tiles: false refuses them all, and the drawn map stands in
+// names: the places on the map; tiles: false refuses them all, and the drawn map stands in; phone: true, or its size
 async function open({ id = lisbon, phone = false, tiles = true, names = [], still = true, card = false } = {}) {
-  const p = await browser.newPage({ ...(phone ? { viewport: { width: 390, height: 780 }, hasTouch: true } : { viewport: { width: 1280, height: 860 } }), reducedMotion: still ? 'reduce' : 'no-preference' });
+  const [w, h] = Array.isArray(phone) ? phone : phone ? [390, 780] : [1280, 860];
+  const p = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: !!phone, reducedMotion: still ? 'reduce' : 'no-preference' });
   p.on('pageerror', (e) => { console.error('page error:', e.message); p.failed = e.message; });
   const headers = { 'access-control-allow-origin': '*' };
   await p.route('https://tiles.openfreemap.org/**', (r) => (!tiles ? r.abort() : /\.pbf/.test(r.request().url()) ? r.fulfill({ body: tile(r.request().url(), names), contentType: 'application/x-protobuf', headers }) : r.fulfill({ json: STYLE, headers })));
   await p.goto(`${srv.base}/__host`);
-  await p.evaluate(([u, trip, o]) => window.startHost(u, { trip_id: trip }, 'light', o), [srv.url, id, phone ? { inline: [390, 700], full: [390, 780] } : { inline: [760, 700], full: [1280, 860] }]);
+  await p.evaluate(([u, trip, o]) => window.startHost(u, { trip_id: trip }, 'light', o), [srv.url, id, phone ? { inline: [w, 700], full: [w, h] } : { inline: [760, 700], full: [w, h] }]);
   const f = p.frameLocator('#planner');
   if (card) { await f.locator('#card-map .stage.live').waitFor(); return [p, f]; }
   await f.getByRole('button', { name: 'Open planner' }).click();
@@ -152,8 +163,8 @@ test('a place tapped on the map opens its plan in the list; tapped again, the ma
 
 test('a stop with nothing planned shows its city too, also one the trip only knows by its airport', { skip }, async (t) => {
   if (skip) return t.skip(skip);
-  const id = await trip('Two towns', [{ place: 'Porto', nights: 2, airport: 'OPO' }, { place: 'Dortmund', nights: 2, airport: 'DTM' }]);
-  const names = [{ class: 'city', name: 'Dortmund', rank: 6, lat: 51.5142, lon: 7.4653 }];
+  const id = await trip('Two towns', [PORTO, { place: 'Dortmund', nights: 2, airport: 'DTM' }]);
+  const names = [ON_MAP, { class: 'city', name: 'Dortmund', rank: 6, lat: 51.5142, lon: 7.4653 }];
   let [p, f] = await open({ id, names });
   assert.equal(await f.locator('.stage-days').isHidden(), true, 'no days to choose from');
   assert.ok((await view(f)).zoom < 8, 'the route first');
@@ -167,13 +178,13 @@ test('a stop with nothing planned shows its city too, also one the trip only kno
   await p.close();
   [p, f] = await open({ id });                              // a map without that name: the country around the airport stays in view
   await row('Dortmund').click();
-  assert.ok(await until(p, async () => near((await view(f)).at, [7.612, 51.518], 0.1)));
+  assert.ok(await until(p, async () => { const v = await view(f); return near(v.at, [7.612, 51.518], 0.1) && v.zoom < 10; }));
   await p.close();
 });
 
 test('the card in the chat shows the city of a trip to one place, before anything is found there', { skip }, async (t) => {
   if (skip) return t.skip(skip);
-  const [p, f] = await open({ id: await trip('Weekend in Porto', [{ place: 'Porto', nights: 2, airport: 'OPO' }]), card: true });
+  const [p, f] = await open({ id: await trip('Weekend in Porto', [PORTO]), names: [ON_MAP], card: true });
   assert.ok(await until(p, async () => { const v = await view(f); return v.zoom > 11 && near(v.at, [-8.61, 41.15]); }));
   await p.close();
 });
@@ -191,6 +202,131 @@ test('"Play your days" goes from day to day and ends on the whole city; a hand o
   const m = await f.locator('.stage:not(.bm)').boundingBox();
   await p.mouse.move(m.x + 60, m.y + 200); await p.mouse.down(); await p.mouse.move(m.x + 160, m.y + 240, { steps: 5 }); await p.mouse.up();
   assert.equal(await f.locator('.stage.playing').count(), 0);
+  await p.close();
+});
+
+const row = (f, name) => f.locator('.row.stop', { hasText: name });
+const click = (l) => l.evaluate((e) => e.click());          // also one scrolled out of the strip
+const focus = (f) => f.locator('.lm-place.focus b').allTextContents();
+// The list scrolled until a day stands right under the map, or at the top beside it
+const read = (f, date) => f.locator(`.pday[data-day="${date}"]`).evaluate((e) => {
+  const phone = document.getElementById('app').dataset.narrow === 'true', page = document.getElementById(phone ? 'screen' : 'detail');
+  page.scrollTop += e.getBoundingClientRect().top - page.getBoundingClientRect().top - (phone ? document.querySelector('.stage:not(.bm)').offsetHeight + 20 : 12);
+});
+
+test('in a long stay the days on the map scroll too, which is not reading: all days, or a plan tapped, stay until the list is moved on', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer, phone: true });
+  await row(f, 'Old town').tap();
+  const days = await f.locator('.stage-day').evaluateAll((l) => l.slice(1).map((e) => e.dataset.day));
+  assert.ok(await f.locator('.stage-days').evaluate((e) => e.scrollWidth > e.clientWidth), 'more days than the map is wide');
+  await read(f, days[4]);
+  assert.ok(await until(p, async () => (await onDay(f)) === days[4]));
+  await click(chip(f, 0));
+  await p.waitForTimeout(700);
+  assert.equal(await onDay(f), '', 'the whole city, though the list is at a day');
+  await f.locator('#screen').evaluate((e) => { e.scrollTop += 40; });
+  assert.ok(await until(p, async () => (await onDay(f)) === days[4]), 'read again once the list is moved');
+  await read(f, days[2]);
+  assert.ok(await until(p, async () => (await onDay(f)) === days[2]));
+  const next = f.locator(`.pday[data-day="${days[3]}"] .plan-item`).first(), name = await next.getAttribute('data-plan');
+  await click(next.locator('.pi-main'));
+  await p.waitForTimeout(700);
+  assert.deepEqual([await onDay(f), await focus(f)], [days[3], [name]], 'the plan tapped, on its own day');
+  await p.close();
+});
+
+test('"Play your days" goes through a long stay on a phone, and ends with a hand on the list or another stop picked', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer, phone: true }), seen = [], playing = () => f.locator('.stage.playing').count();
+  await row(f, 'Old town').tap();
+  const days = await f.locator('.stage-day').evaluateAll((l) => l.slice(1).map((e) => e.dataset.day)), play = f.locator('.stage-ctl .stage-btn').first();
+  await play.tap();
+  for (let i = 0; i < 160 && seen.length < 5; i++) { const d = await onDay(f); if (d !== seen.at(-1)) seen.push(d); await p.waitForTimeout(100); }
+  assert.deepEqual(seen, days.slice(0, 5), 'one after the other, though the list stays where it is');
+  await f.locator('#detail').dispatchEvent('wheel', { deltaY: 40 });
+  assert.equal(await playing(), 0);
+  await p.close();
+  const [q, g] = await open({ id: longer });
+  await row(g, 'Old town').click();
+  await g.locator('.stage-ctl .stage-btn').first().click();
+  assert.equal(await g.locator('.stage.playing').count(), 1);
+  await row(g, 'Porto').click();
+  assert.equal(await g.locator('.stage.playing').count(), 0);
+  await q.close();
+});
+
+test('a finger in an old town gets the place under it, not the one next to it', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer, phone: true });
+  await row(f, 'Old town').tap();
+  assert.ok(await until(p, async () => (await view(f)).zoom > 10.4));
+  for (const { name } of OLD) {
+    const pin = f.locator('.lm-place', { hasText: name }), b = await pin.locator('i').boundingBox();
+    await p.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    assert.deepEqual(await focus(f), [name]);
+    await click(chip(f, 0));
+    assert.deepEqual(await focus(f), []);
+  }
+  await p.close();
+});
+
+test('"Whole route" lets go of the day, and zoomed out from one the route is there as well', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer }), pin = f.locator('.lm-pin').first();
+  await row(f, 'Old town').click();
+  await chip(f, 2).click();
+  assert.ok(await until(p, async () => !(await pin.isVisible())), 'on a day the numbers are its places');
+  await f.locator('.stage-live').evaluate((e) => e.__map.jumpTo({ zoom: 6 }));
+  assert.ok(await until(p, () => pin.isVisible()));
+  await chip(f, 3).click();
+  await f.getByRole('button', { name: 'Show the whole route' }).click();
+  assert.ok(await until(p, async () => (await view(f)).zoom < 8 && (await onDay(f)) === '' && pin.isVisible()));
+  await p.close();
+});
+
+test('a region is looked at as a whole; with places in it, its days go straight to them', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const id = await trip('South and Tuscany', [{ place: 'Algarve', nights: 3, airport: 'FAO' }, { place: 'Tuscany', nights: 3, airport: 'FLR', lat: 43.45, lon: 11.1 }, PORTO]);
+  await keep(id, 'Algarve', [thing('Lagos', 37.1028, -8.6730), thing('Faro', 37.0134, -7.9349), thing('Tavira', 37.1254, -7.6506)]);
+  const [p, f] = await open({ id, names: [{ class: 'village', name: 'Casole', lat: 43.44, lon: 11.05 }, { class: 'town', name: 'Faro', lat: 37.0194, lon: -7.9322 }] });
+  await row(f, 'Tuscany').click();
+  assert.ok(await until(p, async () => { const v = await view(f); return near(v.at, [11.1, 43.45]) && Math.abs(v.zoom - 9.2) < 0.1; }), 'not the streets of whatever is in its middle');
+  await row(f, 'Algarve').click();
+  const zooms = [];
+  for (const i of [1, 2, 3]) { await chip(f, i).click(); for (let k = 0; k < 6; k++) { zooms.push((await view(f)).zoom); await p.waitForTimeout(100); } }
+  assert.ok(Math.min(...zooms) > 9, `no look around for its name first: ${zooms.map((z) => z.toFixed(1)).join(' ')}`);
+  await p.close();
+});
+
+test('two stops around one airport are a route, not a city', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: await trip('Ruhr', [{ place: 'Unna', nights: 2, airport: 'DTM' }, { place: 'Schwerte', nights: 2, airport: 'DTM' }]) });
+  assert.equal(await f.getByRole('button', { name: 'Show the whole route' }).count(), 1);
+  assert.ok((await view(f)).zoom <= 9.01);
+  await p.close();
+});
+
+test('on a phone on its side the map stays where it is, and the list too', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer, phone: [667, 375] });
+  await click(row(f, 'Old town'));
+  const at = () => f.locator('#screen').evaluate((e) => e.scrollTop), was = await at();
+  await click(chip(f, 2));
+  await p.waitForTimeout(400);
+  assert.equal(await onDay(f), await chip(f, 2).getAttribute('data-day'));
+  assert.deepEqual([await at(), await f.locator('.stage.docked').count()], [was, 0]);
+  await read(f, await onDay(f));
+  await p.waitForTimeout(300);
+  assert.equal(await f.locator('.stage.docked').count(), 0, 'nor over the days when they are read');
+  await p.close();
+});
+
+test('the map\'s credit stays open on the card in the chat, where the button for it can\'t be pressed', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ card: true });
+  await p.waitForTimeout(6800);
+  assert.equal(await f.locator('.maplibregl-ctrl-attrib-inner', { hasText: 'OpenStreetMap' }).isVisible(), true);
   await p.close();
 });
 

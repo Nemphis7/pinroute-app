@@ -3,7 +3,7 @@
 // its days and the list beside it are in ui-city.test.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cityOnMap, dayStops, dayPath, dayRead } from '../ui/city.js';
+import { cityOnMap, inTown, dayStops, dayPath, dayRead } from '../ui/city.js';
 import { onMap, resolvePlace, airport, km } from '../src/geo.mjs';
 import { tripMap } from '../src/map.mjs';
 
@@ -34,6 +34,14 @@ test('the map looks closer at a village than at a town, and closer at a town tha
   assert.ok(zoom('village') > zoom('town') && zoom('town') > zoom('city', 7) && zoom('city', 7) > zoom('city', 1) && zoom('city', 1) > zoom('island'));
 });
 
+test('a stop is in a town when one, or a part of one, is right there; the middle of a region is not', () => {
+  const here = [11.1, 43.45];
+  assert.equal(inTown([label('village', 'Casole', here), label('town', 'Siena', [11.33, 43.32]), label('state', 'Tuscany', here)], here), false);
+  assert.equal(inTown([label('town', 'Colle', [11.12, 43.44])], here), true);
+  assert.equal(inTown([label('suburb', 'Mitte', [13.4, 52.52])], [13.405, 52.525]), true, 'Berlin, though its own name is not on the map in view');
+  assert.equal(inTown([], here), false);
+});
+
 const at = (name, lat, lon, more = {}) => ({ name, lat, lon, ...more });
 test('a day\'s places are numbered in the order of the day; a ticket stands where the place it is for does', () => {
   const picks = [at('Louvre', 48.86, 2.33), at('Bistro', 48.85, 2.35), at('Seine walk')];
@@ -56,6 +64,8 @@ test('the day being read is the last one that has reached eye level, and at the 
   assert.equal(dayRead(view(2000), [112, 244, 900]), 0, 'a free day at the top, though the next one starts soon after');
   assert.equal(dayRead(view(2000), [-300, 200, 640]), 1);
   assert.equal(dayRead(view(0), [-300, 200, 600]), 2, 'nothing left to scroll: the last one on screen');
+  assert.equal(dayRead(view(260), [-100, 120, 310, 620]), 1, 'the one at the top, though the page ends soon');
+  assert.equal(dayRead(view(260), [-600, -200, 120]), 2);
   let was = -1;
   for (let left = 900; left >= 0; left -= 50) { const i = dayRead(view(left), [150, 400, 600].map((y) => y + left)); assert.ok(i >= was && i - was <= 1, `one after the other: ${was}, ${i}`); was = i; }
   assert.equal(was, 2);

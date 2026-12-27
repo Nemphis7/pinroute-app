@@ -39,6 +39,11 @@ export function cityOnMap(labels, place, at, about = false) {
   return best && { at: best.at, kind: best.kind, zoom: best.zoom };
 }
 
+// Whether a town is where a stop stands: its own name, or a part of one, is close by. In the middle of a region there are
+// only villages, or nothing
+const TOWN = new Set(['city', 'town', 'suburb', 'quarter', 'neighbourhood']), BLOCKS = 4;       // km
+export const inTown = (labels, at) => labels.some(({ properties: p, lonlat }) => TOWN.has(p.class) && apart(at, lonlat) < BLOCKS);
+
 // ---- the days on the map
 // The places a day visits, in the order of the day and numbered so, on the map and in the list: [{ name, on, n, lonlat }].
 // on is the pick it is on the map: a ticket for a kept pick ("Louvre, 10:00") stands where that pick is. What has no
@@ -57,10 +62,11 @@ export const dayPath = (points) => points.slice(1).flatMap((b, i) => arc(points[
 
 // Which day of the list is being read: the last one whose top is above eye level, a little down what shows of the list (a
 // free day is no taller than that); -1 before the first. Near the end of the page the last days can't get up there, so eye
-// level sinks with what is left to scroll, and every day has its turn.
+// level sinks with what is left to scroll to where the last one comes to rest, and every day has its turn.
 // view: { top, bottom, left (px still to scroll) }; tops: each day's top edge.
 export function dayRead(view, tops) {
   const tall = view.bottom - view.top, end = Math.max(0, 1 - view.left / (tall * 0.7)), high = Math.min(tall * 0.28, 110);
-  const eye = view.top + high + (tall * 0.88 - high) * end;
+  const low = Math.min(tall * 0.88, tops.at(-1) - view.left - view.top + 2);
+  const eye = view.top + high + Math.max(0, low - high) * end;
   return tops.reduce((on, y, i) => (y <= eye ? i : on), -1);
 }

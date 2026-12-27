@@ -24,8 +24,8 @@ const whoTravels = () => { const kids = V.trip.children || []; return `${plural(
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
-import { stageEl, updateStage, watchStage, stopPlay, cityLive } from './stage.js';
-import { initFollow, look, goTo } from './follow.js';
+import { stageEl, updateStage, watchStage, stopPlay, playing, playRoute, cityLive } from './stage.js';
+import { initFollow, look, goTo, stay, fits } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
@@ -102,8 +102,10 @@ const cardFrame = () => [
 // markers, the tapped one is picked out and the camera flies to it. Tapping it again, or another stop, lets go.
 let focused = null;                      // { name, place, lonlat }
 function focusPick(p, place, date) {
+  stopPlay();
   focused = p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
   if (focused && date) dayOn = { place, date };
+  stay();
 }
 const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat] }));
 // Where they could stay, or will: the hotel chosen; else the hotels found, numbered as their cards; else the areas suggested
@@ -140,34 +142,36 @@ function showDay(date, { read = false, played = false } = {}) {
   dayOn = date ? { place: x.place, date } : null;
   focused = null;
   const here = sel?.kind === 'stop' && sel.index === x.index;
-  const along = !read && !!date && !(narrow() && (played || lay.map === 'large')), open = along && !(here && pane === 'detail');
+  const along = !read && !!date && !(narrow() && (played || lay.map === 'large' || !fits())), open = along && !(here && pane === 'detail');
   if (open || (here && sel.auto && date)) {                // a stop shown only because it comes first is picked by reading its days
     sel = { kind: 'stop', index: x.index };
     if (open) pane = 'detail';
     render();
   } else paintStage();
   for (const li of document.querySelectorAll('#detail .pday')) li.classList.toggle('on', li.dataset.day === dayOn?.date);
-  if (along) goTo(`.pday[data-day="${date}"]`);
+  if (along) goTo(`.pday[data-day="${date}"]`); else if (!read) stay();
 }
 // A place tapped on the map: the map goes to it, and the list opens the plan it is part of. Tapped again, it lets go
 function placeTapped(name) {
   const x = cityStop(), pin = x && stagePlaces().places.find((q) => q.name === name);
   if (!pin) return;
-  if (focused?.name === name) { focused = null; paintStage(); return; }
+  if (focused?.name === name) { focused = null; paintStage(); stay(); return; }
   focused = { name, place: x.place, lonlat: pin.lonlat };
   // The plan it is on the day shown, else on the first day that goes there; none for their hotel, or a place not planned
   const plans = daysOnMap(x).flatMap((d) => d.stops.filter((q) => q.on === name).map((q) => ({ date: d.date, name: q.name })));
   const plan = plans.find((q) => q.date === dayOn?.date) || plans[0];
-  if (!plan) { paintStage(); return; }
+  if (!plan) { paintStage(); stay(); return; }
   dayOn = { place: x.place, date: plan.date };
   sel = { kind: 'stop', index: x.index };
   pane = 'detail';
   openPlan(x.place, plan.name);
   render();
-  if (!(narrow() && lay.map === 'large')) goTo(`.plan-item[data-plan="${CSS.escape(plan.name)}"]`);
+  if (narrow() && (lay.map === 'large' || !fits())) stay(); else goTo(`.plan-item[data-plan="${CSS.escape(plan.name)}"]`);
 }
-initFollow({ phone: () => narrow(), day: () => dayOn?.date || null, read: (date) => showDay(date, { read: true }),
-  on: () => screen === 'trip' && !!V && layout() === 'app' && !builderOn() && !choosing() && cityLive() && sel?.kind === 'stop' && lay.map !== 'hidden' && !(narrow() && (pane !== 'detail' || lay.map === 'large')) });
+// The traveller's own hand on the list ends "Play your days", as one on the map does
+const endDays = () => { if (playing() === 'days') stopPlay(); };
+initFollow({ phone: () => narrow(), day: () => dayOn?.date || null, read: (date) => { endDays(); showDay(date, { read: true }); }, hand: endDays,
+  on: () => screen === 'trip' && !!V && layout() === 'app' && !builderOn() && !choosing() && cityLive() && playing() !== 'trip' && sel?.kind === 'stop' && lay.map !== 'hidden' && !(narrow() && (pane !== 'detail' || lay.map === 'large')) });
 // The banner's own button for the map: away and back, for when the plan needs the whole width
 const mapButton = () => h('button', { class: 'map-toggle', id: 'map-toggle', title: lay.map === 'hidden' ? 'Show the map' : 'Hide the map', onclick: () => { stopPlay(); lay.map = lay.map === 'hidden' ? 'normal' : 'hidden'; render(); } }, icon(MapIcon), lay.map === 'hidden' ? 'Show map' : 'Hide map');
 const artSize = (L) => (L === 'card' ? { w: 760, h: 112 } : narrow() ? { w: 480, h: 150 } : { w: 1200, h: 130 });
@@ -1120,7 +1124,7 @@ function guideRow() {
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
       h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
-      h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: () => document.querySelector('.stage .stage-btn')?.click() }, icon(Play), 'Play your trip'),
+      h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: playRoute }, icon(Play), 'Play your trip'),
         ns ? h('button', { onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
   }
   const w = todoWords(nx);
@@ -1677,6 +1681,7 @@ function faresBlock(l, st) {
 
 // ---------------------------------------------------------------- actions
 function pick(next) {
+  stopPlay();
   if (lay.map === 'large' && !narrow() && window.innerWidth >= 1200) lay.map = 'normal';       // a larger map hides the plan: picking something brings it back
   sel = next;
   pane = 'detail';

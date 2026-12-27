@@ -8,7 +8,7 @@ import { icon } from './dom.js';
 import { arc } from './arc.js';
 import { placeLabels, labelItems, placeSides } from './labels.js';
 import { townOf } from './town.js';
-import { cityOnMap, dayPath } from './city.js';
+import { cityOnMap, inTown, dayPath } from './city.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
 const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
@@ -16,8 +16,11 @@ const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 const dark = () => document.documentElement.dataset.theme === 'dark';
 const TIMEOUT = 9000;
 const CLOSE = 10.4;                                        // from this zoom on the map shows a city, not a route
+const FAR = 8;                                             // below it the country around: a city's places are one spot there
+const WIDE = 9.2;                                          // how close a stop is looked at that is a whole region
 const CREDIT = 6000;                                       // how long the map's credit is read out before it folds into its (i)
 
+const OWN = ['ghosts', 'legs', 'way'];                      // the sources drawn on top of the map's own
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const TINT = {
   light: { land: '#f4f1e8', water: '#cdddd8', green: '#dce6cd', town: '#f0ebdd', house: '#e9e1cf', wall: '#ddd2ba', road: '#ffffff', lane: '#fffdf8', path: '#e6dcc6', edge: '#e2d8c3', name: '#46534c', sea: '#5a7d80' },
@@ -28,7 +31,7 @@ const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFi
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '' };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null };
   let timer = 0, credit = 0, ro = null, mo = null, frame = 0, walk = 0;
   const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); clearTimeout(credit); cancelAnimationFrame(frame); cancelAnimationFrame(walk); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
@@ -59,11 +62,10 @@ export function createLive(host, cb, start = []) {
   const settle = () => {
     if (L.dead || L.ready) return;
     let drawn = false;
-    try { drawn = map.queryRenderedFeatures().some((f) => f.source !== 'legs' && f.source !== 'ghosts'); } catch { /* not drawn yet */ }
-    if (drawn) { L.ready = true; clearTimeout(timer); credit = setTimeout(foldCredit, CREDIT); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
+    try { drawn = map.queryRenderedFeatures().some((f) => !OWN.includes(f.source)); } catch { /* not drawn yet */ }
+    if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
   };
-  // OpenStreetMap's credit stays open for a few seconds, then folds into the (i) in the corner that opens it again
-  const foldCredit = () => { const c = host.querySelector('.maplibregl-ctrl-attrib'); c?.removeAttribute('open'); c?.classList.remove('maplibregl-compact-show'); };
+  const showCredit = (open) => { const c = host.querySelector('.maplibregl-ctrl-attrib'); c?.toggleAttribute('open', open); c?.classList.toggle('maplibregl-compact-show', open); };
   map.once('idle', settle);
   // The theme changed: the other style, then the route layers again
   mo = new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
@@ -90,7 +92,7 @@ export function createLive(host, cb, start = []) {
   }
 
   function layers() {
-    for (const id of ['ghosts', 'legs', 'way']) if (map.getSource(id)) { for (const l of map.getStyle().layers.filter((x) => x.source === id)) map.removeLayer(l.id); map.removeSource(id); }
+    for (const id of OWN) if (map.getSource(id)) { for (const l of map.getStyle().layers.filter((x) => x.source === id)) map.removeLayer(l.id); map.removeSource(id); }
     const empty = { type: 'FeatureCollection', features: [] };
     map.addSource('ghosts', { type: 'geojson', data: empty });
     map.addSource('legs', { type: 'geojson', data: empty });
@@ -169,7 +171,7 @@ export function createLive(host, cb, start = []) {
     for (const [id, q] of wanted) {
       if (L.places.some((m) => m.id === id)) continue;
       const node = el('button', 'lm-place'); node.type = 'button'; node.tabIndex = -1; node.append(el('i'), el('b', null, q.name));      // the list beside the map has them all for the keyboard
-      node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPlace?.(q.name); });
+      node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPlace?.(e.pointerType === 'mouse' || !e.detail ? q.name : under(e)); });
       L.places.push({ id, name: q.name, node, dot: node.firstChild, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
     }
     // Wanted ones stand out; in the chat card each carries the number of its photo
@@ -188,13 +190,23 @@ export function createLive(host, cb, start = []) {
     near();
     mark();
   }
+  // A finger's targets are larger than the pins and lie over each other in an old town: it means the pin nearest to it, one
+  // of the day's own before one that steps back
+  function under(e) {
+    let best = null, least = Infinity;
+    for (const m of L.places) {
+      const b = m.node.getBoundingClientRect(), far = Math.hypot(b.left + b.width / 2 - e.clientX, b.top + b.height / 2 - e.clientY) + (m.node.classList.contains('faint') ? 8 : 0);
+      if (far < least) { least = far; best = m.name; }
+    }
+    return best;
+  }
   // Where a stop is on the map: a place that only had its airport's position stands where the map found it
   const known = (place, at) => `${place}|${at}`;
   const spot = (i) => { const at = (L.o.M.lonlat || [])[i], x = L.o.V.stops[i]; return (x?.about && L.found.get(known(x.place, at))?.at) || at; };
   // Close in on a city its own pin and the route's lines give way to its places and streets; zoomed out they are back
   function near() {
-    const on = map.getZoom() >= CLOSE;
-    if (host.dataset.near !== String(on)) host.dataset.near = String(on);
+    const z = map.getZoom(), at = z >= CLOSE ? 'city' : z >= FAR ? 'around' : 'far';
+    if (host.dataset.near !== at) host.dataset.near = at;
   }
   // The day's way draws itself once from place to place, then stays
   function way() {
@@ -233,8 +245,9 @@ export function createLive(host, cb, start = []) {
     const o = L.o;
     if (!o || !L.loaded) return;
     map.getSource('legs')?.setData(legsData());
-    // In a city the lines to the other stops fade as the streets come near
-    for (const [id, full] of [['leg-halo', 0.85], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', !o.city ? full : o.day ? 0 : ['interpolate', ['linear'], ['zoom'], CLOSE - 1, full, CLOSE + 0.4, 0]);
+    // In a city the lines to the other stops fade as the streets come near, on a day already in the country around it
+    const gone = o.day ? FAR : CLOSE + 0.4;
+    for (const [id, full] of [['leg-halo', 0.85], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', o.city ? ['interpolate', ['linear'], ['zoom'], gone - 1.4, full, gone, 0] : full);
     for (const m of L.places) m.node.classList.toggle('focus', o.focus?.name === m.name);
     for (const m of L.markers) {
       m.node.classList.toggle('sel', o.sel?.kind === 'stop' && o.sel.index === m.index);
@@ -264,7 +277,7 @@ export function createLive(host, cb, start = []) {
     const stage = host.closest('.stage'), oneDay = !!stage?.matches('.one-day'), view = box(host), named = L.places.filter((m) => m.node.classList.contains('label'));
     if (!view || !named.length) return;
     if (oneDay) named.sort((a, b) => (a.n || 99) - (b.n || 99));
-    const pins = named.map((m) => box(m.node)), stops = oneDay || (stage?.matches('.town') && (stage.matches('.still') || host.dataset.near === 'true')) ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
+    const pins = named.map((m) => box(m.node)), stops = L.markers.length && getComputedStyle(L.markers[0].node).visibility === 'hidden' ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
     const taken = [...stops, ...['.maplibregl-ctrl-attrib', '.stage-days', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
     const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.node.lastChild.offsetWidth, h: m.node.lastChild.offsetHeight, now: m.node.dataset.side,
       first: (oneDay ? ['focus'] : ['want', 'home', 'focus']).some((k) => m.node.classList.contains(k)) })), taken, view, oneDay ? L.places.filter((m) => m.node.classList.contains('home')).map((m) => box(m.node)).filter(Boolean) : []);
@@ -294,23 +307,26 @@ export function createLive(host, cb, start = []) {
     });
   }
   const all = () => { const o = L.o; return [...o.V.stops.map((x, i) => spot(i)), ...(o.ghosts || []).flatMap((g) => g.lonlat || [])]; };
-  // The city by its name on the map as far as the map has loaded; kept once found
-  function locate(c) {
-    const key = known(c.place, c.at);
-    if (L.found.has(key)) return L.found.get(key);
-    let labels = [];
+  // The place names on the map as far as it has loaded
+  function names() {
     try {
       const source = map.getStyle().layers.find((l) => l['source-layer'] === 'place')?.source;
-      labels = map.querySourceFeatures(source, { sourceLayer: 'place' }).filter((f) => f.geometry.type === 'Point').map((f) => ({ properties: f.properties, lonlat: f.geometry.coordinates }));
-    } catch { /* another style without them */ }
-    const hit = cityOnMap(labels, c.place, c.at, c.about);
+      return map.querySourceFeatures(source, { sourceLayer: 'place' }).filter((f) => f.geometry.type === 'Point').map((f) => ({ properties: f.properties, lonlat: f.geometry.coordinates }));
+    } catch { return []; /* another style without them */ }
+  }
+  // The city by its name on the map; kept once found. last: every name around it is there, so a stop none of them has, and
+  // no town stands at, is a region ("Tuscany") and looked at from further away
+  function locate(c, last = false) {
+    const key = known(c.place, c.at);
+    if (L.found.has(key)) return L.found.get(key);
+    const labels = names(), hit = cityOnMap(labels, c.place, c.at, c.about) || (last && (c.about || !inTown(labels, c.at)) ? { at: c.at, kind: 'region', zoom: WIDE } : null);
     if (hit) { L.found.set(key, hit); if (c.about) draw(); }
     return hit;
   }
-  // The tiles in view are here, or have had their time. Asked after the next frame: a view just jumped to has not even
-  // asked for its tiles yet, and would pass for complete
+  // The tiles in view are here (true), or have had their time. Asked after the next frame: a view just jumped to has not
+  // even asked for its tiles yet, and would pass for complete
   const settled = (ms) => new Promise((done) => {
-    const end = () => { clearTimeout(t); map.off('idle', end); done(); }, t = setTimeout(end, ms);
+    const end = (e) => { clearTimeout(t); map.off('idle', end); done(!!e); }, t = setTimeout(end, ms);
     map.on('idle', end);
     map.triggerRepaint();
   });
@@ -335,16 +351,28 @@ export function createLive(host, cb, start = []) {
       if (!L.loaded) { L.pending = () => L.city(c, list, ms, { all: far }); return; }
       const run = ++L.seek, still = () => run === L.seek && !L.dead && L.loaded;
       let hit = locate(c);
+      if (list.length) {                                    // its places say where to look, one or two together with the town they are in
+        const town = far ? list : townOf(list), mid = c.about && !hit ? null : hit && c.about ? hit.at : c.at;
+        return fly(far || town.length > 2 || !mid || hit?.kind === 'region' ? town : [...town, mid], ms, 14);
+      }
       // A stop known only by its airport: a look around it first, until the map names the place
-      if (!hit && c.about) { await fly([c.at], Math.min(ms, 600), 8); await settled(1800); if (!still()) return; hit = locate(c); }
-      const mid = (c.about && hit?.at) || c.at;
-      const go = (t) => (!list.length ? fly([mid], t, hit?.zoom || (c.island ? 10.4 : 12)) : fly(far ? list : (() => { const p = townOf(list); return p.length > 2 ? p : [...p, mid]; })(), t, 14));
+      if (!hit && c.about) { await fly([c.at], Math.min(ms, 600), 8); const there = await settled(1800); if (!still()) return; hit = locate(c, there); }
+      const go = (t) => fly([(c.about && hit?.at) || c.at], t, hit?.zoom || (c.about ? WIDE : c.island ? CLOSE : 12));
       await go(ms);
       // Its size is known once the names around it are there: a village is looked at closer than a city
-      if (!hit && !list.length && still()) { await settled(1500); if (!still()) return; hit = locate(c); if (hit && Math.abs(hit.zoom - map.getZoom()) > 0.5) await go(600); }
+      if (!hit && still()) { const there = await settled(1500); if (!still()) return; hit = locate(c, there && !c.island); if (hit && Math.abs(hit.zoom - map.getZoom()) > 0.5) await go(600); }
     },
     focus(f, ms = 1100) { L.seek += 1; return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
+    // OpenStreetMap's credit is read out for a few seconds, then folds into the (i) in the corner that opens it again. On the
+    // card in the chat, which can't be pressed, it stays open
+    credit(still) {
+      if (!L.ready || L.still === still) return;
+      L.still = still;
+      clearTimeout(credit);
+      showCredit(true);
+      if (!still) credit = setTimeout(() => showCredit(false), CREDIT);
+    },
     mark,
     declutter,
     destroy() { L.dead = true; clearTimeout(credit); cancelAnimationFrame(frame); cancelAnimationFrame(walk); ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },

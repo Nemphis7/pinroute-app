@@ -102,6 +102,8 @@ test('the map of a town leaves a day trip far out of view, and shows all of them
   const lisbon = [[-9.13, 38.71], [-9.216, 38.69], [-9.178, 38.70]], sintra = [-9.39, 38.79];
   assert.deepEqual(townOf([...lisbon, sintra]), lisbon);
   assert.deepEqual(townOf([[-9.13, 38.71], [-8.61, 41.15]]), [[-9.13, 38.71], [-8.61, 41.15]], 'two towns apart: both');
+  const algarve = [[-8.669, 37.092], [-8.673, 37.103], [-7.651, 37.125], [-7.935, 37.013], [-7.993, 37.006]];
+  assert.deepEqual(townOf(algarve), algarve, 'a region has no town in its middle: all of it');
   assert.deepEqual(townOf([[-9.13, 38.71], null, [NaN, 1]]), [[-9.13, 38.71]]);
   assert.deepEqual(townOf([]), []);
 });

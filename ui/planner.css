@@ -2104,11 +2104,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* kept places of the picked stop, on the real map */
 .lm-place { width: 12px; height: 12px; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .lm-place:hover { background: none; }
-.lm-place::before { content: ''; position: absolute; inset: -16px; }
+.lm-place::before { content: ''; position: absolute; inset: -16px; }        /* a finger's target; where they overlap the nearest pin counts (live.js) */
+@media (hover: hover) and (pointer: fine) { .lm-place::before { inset: -6px; } }
 .lm-place i { position: absolute; inset: 0; border-radius: 50%; background: var(--sun); border: 2px solid var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transition: transform 140ms var(--ease); animation: lm-drop 360ms var(--spring) backwards; }
 .lm-place b { position: absolute; left: 16px; top: 50%; translate: 0 -50%; max-width: 156px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 12px var(--font); color: var(--ink); opacity: 0; transition: opacity 140ms var(--ease); pointer-events: none; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 5px var(--paper); }
 .lm-place:hover b, .lm-place.focus b { opacity: 1; }
 .lm-place.focus i { transform: scale(1.6); background: var(--accent); }
+.lm-place:active i { transform: scale(0.84); }
+.lm-place.focus:active i { transform: scale(1.4); }
 .lm-place.want i { background: var(--accent); }
 .lm-place.want { z-index: 2; }
 .lm-place.n { width: 20px; height: 20px; }
@@ -2129,7 +2132,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label[data-side="below"] b { top: calc(100% + 5px); }
 .lm-place.label.lm-quiet:not(:hover) b { opacity: 0; transition: opacity 100ms var(--ease-in); }
 .lm-place.label:hover { z-index: 5; }
-.stage.still.town .lm-pin, .stage.town .stage-live[data-near="true"] .lm-pin, .stage.one-day .lm-pin { visibility: hidden; }        /* the town is in the heading; its places are what the map is for, and on a day the numbers are theirs */
+/* The town is in the heading; its places are what the map is for, and on a day the numbers are theirs. Zoomed out to the
+   whole country the route is back, on top of them */
+.stage.still.town .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
+.stage .stage-live[data-near="far"] .lm-place.lm-place { z-index: 0; }
 
 /* ---- a city's map (stage.js, city.js): the days along the bottom as leaves of a calendar, and a day's places numbered in
    their order, on the map and on their plan in the list */
