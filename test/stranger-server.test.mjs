@@ -137,3 +137,22 @@ test('another ride chosen on a booked leg is not booked; the one booked keeps it
   assert.deepEqual([l.chosen.ride, l.booked, l.note, l.paid], ['bus', false, null, null]);
   assert.match(said(r), /was marked booked for the ride before \(Train, Eurostar, 09:31–12:57, London → Paris; Confirmation QWERTY\); that mark, its note and the price paid are taken off/);
 });
+
+test('a fare to the city\'s other airport changes the airport, not the route', async () => {
+  const to = (code, back_from, depart) => ({ from: 'DUB', to: code, back_from, depart, return: addDays(depart, 14) });
+  const { id, more } = await fromFare('Japan', to('HND', 'HND', START), [to('NRT', 'NRT', addDays(START, 3)), to('HND', 'NRT', addDays(START, 5)), to('KIX', 'HND', addDays(START, 7))]);
+  const places = (v) => v.stops.map((x) => `${x.place} ${x.nights} ${x.iata}`);
+  const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] });
+  assert.deepEqual(places(v), ['Tokyo 14 NRT']);
+  assert.ok(leg(v, 'out').chosen && leg(v, 'home').chosen);
+  // In at one airport of the city and home from the other: still one Tokyo, and each flight has its own airport
+  const two = await view('set_trip_fare', { trip_id: id, deal_id: more[1] });
+  assert.deepEqual(places(two), ['Tokyo 14 HND']);
+  assert.deepEqual([leg(two, 'out').to, leg(two, 'home').from], ['HND', 'NRT']);
+  assert.ok(leg(two, 'home').chosen);
+  assert.equal(two.legs.length, 2);
+  // Another city still joins the route, once
+  const osaka = await view('set_trip_fare', { trip_id: id, deal_id: more[2] });
+  assert.deepEqual(osaka.stops.map((x) => x.place), ['Osaka', 'Tokyo']);
+  assert.equal(osaka.stops[1].iata, 'HND');
+});

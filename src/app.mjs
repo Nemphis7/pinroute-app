@@ -2182,17 +2182,21 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Fits a trip to a return fare: it starts the day the flight lands and ends the day the flight home leaves. Nights
   // are added or taken where nothing is booked, at the longest stay first (fitNights in trips.mjs). When the fare lands
   // or leaves at another airport than the route's first or last stop, that city joins the route with no nights, so
-  // the legs still join up. The fare goes on both flights; flights chosen for the legs in between stay.
+  // the legs still join up; another airport of the same city (Haneda for Narita) only takes that stop's place as its airport. The fare goes on both flights; flights chosen for the legs in between stay.
   function fitToFare(trip, x) {
     const start = x.arrive || x.depart, total = diffDays(start, x.return);
     if (total < 1) return { error: 'This fare leaves no night at the destination.' };
     const a = airport(x.to), b = airport(x.back_from || x.to);
     let stops = (trip.stops || []).map((s) => ({ ...s }));
     if (!stops.length) stops = [{ ...resolvePlace(cityOf(a), a.code), nights: 0 }];
-    if (stops[0].iata !== a.code) stops.unshift({ ...resolvePlace(cityOf(a), a.code), nights: 0 });
-    if (b && stops.at(-1).iata !== b.code) stops.push({ ...resolvePlace(cityOf(b), b.code), nights: 0 });
+    const sameCity = (st, x) => servesPlace(x.code, st) || (!!st.iata && countryOf(st.iata) === countryOf(x.code) && sameName(unaccent(st.place), unaccent(cityOf(x))));
+    const joins = stops[0].iata !== a.code && !sameCity(stops[0], a);
+    if (!joins) stops[0].iata = a.code;
+    // One stop with two airports keeps the one they land at: the flight home leaves from the fare's own (homeFrom in trips.mjs)
+    if (b && stops.at(-1).iata !== b.code && sameCity(stops.at(-1), b)) { if (stops.length > 1) stops.at(-1).iata = b.code; } else if (b && stops.at(-1).iata !== b.code) stops.push({ ...resolvePlace(cityOf(b), b.code), nights: 0 });
+    if (joins) stops.unshift({ ...resolvePlace(cityOf(a), a.code), nights: 0 });
     // What is booked keeps its days where it can (fitNights); a stop the flights add in front moves the others up by one
-    const rows = trip.stops?.length ? schedule(trip) : [], up = stops.length > rows.length && rows[0]?.iata !== a.code ? 1 : 0;
+    const rows = trip.stops?.length ? schedule(trip) : [], up = rows.length && joins ? 1 : 0;
     const bookedStays = new Set(rows.filter((r) => trip.stays?.[hotels.stayKey(r)]?.booked).map((r) => r.i + up));
     const bookedHops = new Set((rows.length ? legs(trip) : []).filter((l) => l.after >= 0 && l.after < rows.length - 1 && trip.marks?.[l.key]?.booked && !l.selfDrive).map((l) => l.after + up));
     const nights = fitNights(stops.map((st) => st.nights), { total, shift: rows.length ? diffDays(trip.start, start) : 0, stays: bookedStays, hops: bookedHops });

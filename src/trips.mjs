@@ -107,10 +107,17 @@ const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
 const HOME_GROUND_KM = 2500;
 // Shorter than this the way there stays on the ground, also for a traveller who flies there
 const FLY_THERE_KM = 250;
+// Where the flight home leaves from: the last stop's airport. A trip of one stop whose fare lands at one airport of the city
+// and leaves from another (Narita and Haneda) has two, so the fare's own counts
+const CITY_KM = 80;
+function homeFrom(trip, rows) {
+  const last = rows[rows.length - 1], code = rows.length === 1 && last.iata && trip.ticket?.to === last.iata ? trip.ticket.back_from : null, ap = code && code !== last.iata && airport(code);
+  return ap && ((km(last, ap) ?? 1e9) <= CITY_KM || airport(last.iata)?.city === ap.city) ? { ...last, iata: ap.code } : last;
+}
 export function legs(trip) {
   const rows = schedule(trip), out = [];
   const home = trip.home ? airport(trip.home) : null;
-  const first = rows[0], last = rows[rows.length - 1];
+  const first = rows[0], last = homeFrom(trip, rows);
   const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
   // What was saved for a leg, on any date of the hop (an entry on a key no longer on the route, between the same two
   // places: stops can share an airport code)
