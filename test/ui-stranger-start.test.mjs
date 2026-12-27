@@ -246,6 +246,12 @@ test('new routes asked for while the map is open: the screen says so, and moves 
   await redo();
   await frame().locator('#redo-options').click();
   await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
+  // A night more at a stop while it still waits is not the answer: the route stays on screen
+  await frame().getByRole('button', { name: 'Back to my route' }).click();
+  await call('set_nights', { trip_id: trip.id, stop: 0, nights: stops[0].nights + 1 });
+  await frame().locator('#screen').getByText(new RegExp(`\\b${stops[0].nights + 1} nights`)).first().waitFor({ timeout: 25000 });
+  await page.waitForTimeout(300);
+  assert.equal(await frame().getByRole('heading', { name: 'Compare routes' }).count(), 0);
 });
 
 const monthsOn = (n) => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10); };

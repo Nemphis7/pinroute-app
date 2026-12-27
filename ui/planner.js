@@ -208,7 +208,10 @@ function render() {
   // A toast belongs to its trip: its Next goes nowhere on another screen or trip
   const said = document.querySelector('.toast');
   if (said && (screen !== 'trip' || said.dataset.trip !== V?.trip.id)) said.remove();
-  if (screen === 'trip') renderTrip(L);
+  if (screen === 'trip') {
+    drawn = V && todoList(V, today());
+    try { renderTrip(L); } finally { drawn = null; }
+  }
   else if (L === 'card') fillCard(screen === 'home' ? homeCard() : newCard());
   else {
     frame(`${screen}|${L}`, () => [h('div', { id: 'body', class: 'body' })]);
@@ -476,8 +479,10 @@ function progress() {
       chip(BedDouble, n.stays, 'Hotels chosen', (it) => it.what === 'hotel'),
       chip(MapPin, n.see, 'Stops with something to see', (it) => it.what === 'see'))];
 }
-// What is still to settle, the most urgent first (todo.js): every next step is its first, the bookings screen shows all of them
-const todo = () => todoList(V, today());
+// What is still to settle, the most urgent first (todo.js): every next step is its first, the bookings screen shows all of
+// them. Every leg's row asks for it, so a draw of the screen works it out once
+let drawn = null;
+const todo = () => drawn || todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
 const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
 const doWhat = (l) => (l.clash ? `Change your ${legNoun(l)}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
@@ -840,6 +845,8 @@ function compareRoutes() {
   comparing = true; previewId = null; pane = 'list';
   render();
 }
+// The routes as the assistant saved them, to tell new ones by: their days, and which one is the route now, change with the trip
+const routesSaved = () => JSON.stringify((V.options || []).map((o) => [o.name, o.why, o.stops.map((x) => [x.place, x.nights])]));
 // On the map the route list, where these routes are asked for and answered, is out of sight: said above the map instead
 let routesAsked = null;            // { trip, at }: the trip, and the answer it had before this was asked
 function routesNote() {
@@ -849,12 +856,12 @@ function routesNote() {
 }
 function askRoutes(note = '') {
   if (typeof note !== 'string') note = '';   // as in askPlan
-  const id = V.trip.id, had = JSON.stringify(V.options || []);
+  const id = V.trip.id, had = routesSaved();
   routesAsked = { trip: id, at: answers[answerKey('routes')]?.at || '' };
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
   return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${V.trip.style === 'base' ? '' : V.trip.pace === 'packed' ? ' I like a brisk pace: one-night stops are fine where they help.' : V.trip.pace === 'relaxed' ? ' I like a relaxed pace: two nights or more at most stops.' : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with ${V.trip.ticket ? 'its lat and lon, island true for islands, and the stops in between with their nearest airport code (the first and last keep the airports of my flights)' : 'its nearest airport code, its lat and lon, and island true for islands'}.`,
-    { poll: refresh, done: () => V.trip.id === id && !!V.options?.length && JSON.stringify(V.options) !== had, then: compareRoutes, tries: 60 });
+    { poll: refresh, done: () => V.trip.id === id && !!V.options?.length && routesSaved() !== had, then: compareRoutes, tries: 60 });
 }
 function routesList(shown) {
   return [
