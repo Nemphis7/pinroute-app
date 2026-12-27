@@ -14,7 +14,7 @@ import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
 import { PROGRAMMES, withKind } from './partners.mjs';
 import { esimOn } from './esim.mjs';
-import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
+import { trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
