@@ -58,3 +58,38 @@ test('the header\'s calendar button: the dialog takes the focus, Escape closes i
   }
   await page.close();
 });
+
+const fromMenu = async (f, name) => { await f.locator('#trip-menu').click(); await f.getByRole('menuitem', { name }).click(); await f.getByRole('dialog').waitFor(); };
+const DIALOGS = ['Rename and details…', 'Add to calendar…', 'Share or print…', 'Delete trip…'];
+
+test('a dialog holds Tab both ways, the page behind is out of reach, and Escape closes it from anywhere', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  for (const name of DIALOGS) {
+    await fromMenu(f, name);
+    for (const [key, times] of [['Tab', 12], ['Shift+Tab', 3]]) {
+      const seen = new Set();
+      for (let i = 0; i < times; i++) { await page.keyboard.press(key); assert.equal(await inDialog(f), true, `${name}: ${key} ${i + 1} stays in the dialog`); seen.add(await focused(f)); }
+      assert.ok(seen.size > 1 && (key !== 'Tab' || seen.has('dlg-close')), `${name}: ${key} goes round the whole dialog (${[...seen]})`);
+    }
+    assert.deepEqual(await f.locator('#bar, #screen, #tabs').evaluateAll((all) => all.map((e) => e.inert)), [true, true, true]);
+    // A press on the dialog's own text leaves the focus on nothing: Escape still closes
+    await f.locator('#dlg-title').click();
+    await page.keyboard.press('Escape');
+    await gone(f);
+    assert.deepEqual(await f.locator('#bar, #screen, #tabs').evaluateAll((all) => all.map((e) => e.inert)), [false, false, false], 'the page is back');
+  }
+  await page.close();
+});
+
+test('the map of departure airports holds the keyboard too', { skip }, async () => {
+  const { page, f } = await open({}, { tool: 'plan_new_trip' });
+  await f.getByRole('button', { name: 'I know when' }).first().click();
+  await f.getByRole('button', { name: /map/i }).first().click();
+  await f.getByRole('dialog', { name: 'Departure airports' }).waitFor();
+  await f.locator('.am-row').first().waitFor();
+  for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab'); assert.equal(await inDialog(f), true, `Tab ${i + 1}`); }
+  await f.locator('#am-title').click();
+  await page.keyboard.press('Escape');
+  await gone(f);
+  await page.close();
+});

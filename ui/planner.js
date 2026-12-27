@@ -16,9 +16,9 @@ import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
-import { airMapDialog } from './airmap.js';
+import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
-import { applyInsets, markOf, findMark } from './keyboard.js';
+import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -174,6 +174,7 @@ function render() {
     if (reduced()) shown.remove();
     else { shown.classList.replace('opening', 'closing') || shown.classList.add('closing'); shown.inert = true; setTimeout(() => shown.remove(), 160); }
   }
+  for (const id of ['bar', 'screen', 'tabs']) $(id).inert = !!dialog;      // nothing behind an open dialog can be reached
   // An open dialog has the focus, on the control that had it before the redraw. Once closed, focus is back on what opened it.
   if (dialog && !shown) opener = mark;
   let f = findMark(mark);
@@ -182,6 +183,7 @@ function render() {
   if (f && f !== document.activeElement && (mark?.id || dialog || shown)) { f.focus({ preventScroll: !dialog && !!shown }); try { if (caret != null && f.id === mark?.id) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
 }
 onRender(render);
+holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
 
 // Full screen and in hosts without it: Back, Home, Planner, New trip and the way back to the chat (nav.js). On a phone
 // full screen, Home, Planner and New trip are tabs along the bottom.

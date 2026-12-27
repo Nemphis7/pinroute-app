@@ -68,3 +68,17 @@ export function findMark(m) {
   const el = m.id ? document.getElementById(m.id) : alike(m.part, m.tag, m.name)[m.nth];
   return el && !el.closest('.closing') ? el : null;
 }
+// While a dialog is open Tab goes round inside it and Escape closes it, wherever the focus is (a press on its text leaves
+// the focus on nothing). close() closes the dialog that is up.
+const FOCUS = 'button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])';
+export function holdKeys(close) {
+  document.addEventListener('keydown', (e) => {
+    const box = document.querySelector('#overlay > :not(.closing) [role="dialog"]');
+    if (!box) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const all = [...box.querySelectorAll(FOCUS)].filter((x) => !x.disabled && x.getClientRects().length), at = document.activeElement;
+    const edge = e.shiftKey ? all[0] : all.at(-1);
+    if (all.length && (at === edge || !box.contains(at))) { e.preventDefault(); (e.shiftKey ? all.at(-1) : all[0]).focus(); }
+  });
+}

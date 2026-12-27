@@ -370,7 +370,7 @@ export const closeDialog = () => { if (D.kind) close(); };
 const field = (label, control, id) => h('label', { class: 'field', for: id }, h('span', { text: label }), control);
 function box(title, body, actions) {
   return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget && !D.busy) close(); } },
-    h('section', { class: 'am-box dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } },
+    h('section', { class: 'am-box dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title' },
       h('header', { class: 'am-head' }, h('h2', { id: 'dlg-title', text: title }), h('button', { class: 'ghost icon', id: 'dlg-close', 'aria-label': 'Close', onclick: close }, icon(X))),
       h('div', { class: 'dlg-body' }, ...body.filter(Boolean)),
       D.err ? h('p', { class: 'note warn', text: D.err }) : null,

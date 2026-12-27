@@ -111,5 +111,5 @@ export const navTabs = ({ where, tripName, tripId }) => places(where, tripName, 
 document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.trips-wrap')) closeTrips(false); });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && M.open) { e.preventDefault(); closeTrips(true); }
-  if (e.altKey && e.key === 'ArrowLeft' && nav.back.length && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); goBack(); }
+  if (e.altKey && e.key === 'ArrowLeft' && nav.back.length && !document.getElementById('bar')?.inert && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) { e.preventDefault(); goBack(); }
 });
