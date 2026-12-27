@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays } from './helpers.mjs';
 import { cheaperNearby } from '../src/discover.mjs';
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let srv, client;
 const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
@@ -23,14 +24,14 @@ test('a nearby fare with the same nights and airports that costs 5% less or more
 });
 
 test('the planner view carries it once the dates move', async () => {
-  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: '2027-04-01', free_until: '2027-04-30', min_nights: 13, max_nights: 15, home_airports: ['LHR'], adults: 2 });
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: Y + '-04-01', free_until: Y + '-04-30', min_nights: 13, max_nights: 15, home_airports: ['LHR'], adults: 2 });
   const saved = (await call('save_flight_deals', { country: 'Japan', deals: [
-    { from: 'LHR', to: 'HND', depart: '2027-04-06', return: '2027-04-20', price: 1180, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals;
-  const dear = saved.find((x) => x.depart === '2027-04-06');
+    { from: 'LHR', to: 'HND', depart: Y + '-04-06', return: Y + '-04-20', price: 1180, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals;
+  const dear = saved.find((x) => x.depart === Y + '-04-06');
   const trip = (await call('start_trip_from_flight', { deal_id: dear.id })).structuredContent.trip;
   let v = (await call('open_planner', { trip_id: trip.id })).structuredContent;
   assert.equal(v.cheaper, null, 'dates not moved: no offer');
-  await call('update_trip', { trip_id: trip.id, start: '2027-04-09' });
+  await call('update_trip', { trip_id: trip.id, start: Y + '-04-09' });
   v = (await call('open_planner', { trip_id: trip.id })).structuredContent;
   const { start, end } = v.trip, nights = (await import('../src/discover.mjs')).diffDays(start, end);
   const near = (await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'LHR', to: 'HND', depart: addDays(start, -2), return: addDays(addDays(start, -2), nights), price: 900, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals[0];

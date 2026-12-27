@@ -135,11 +135,11 @@ test('Flights: every fare is a card, cheapest first, each with a Book button, an
 test('fares Claude saves show up on the Flights step', { skip }, async () => {
   const d = await draft();
   const first = d.draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 300, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 100, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
   await frame().locator('.stepnav button').first().click();               // back to Where and on again: the step loads the draft afresh
   await frame().locator('.results').waitFor({ state: 'detached' });
   await frame().locator('.stepnav button.primary').click();
-  await frame().locator('.banner', { hasText: '€150 per person' }).waitFor({ timeout: 15000 });
+  await frame().locator('.banner', { hasText: '€50 per person' }).waitFor({ timeout: 15000 });
   assert.match(await frame().locator('.banner').textContent(), /Exceptional deal.*via LetsFG/);
 });
 
@@ -199,7 +199,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
   const first = (await draft()).draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 320, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 120, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await frame().locator('.sprog', { hasText: '1 of 2 sites done' }).waitFor({ timeout: 20000 });
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'not_connected' }] } });
@@ -215,7 +215,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   const rows = await cmp.locator('.sc-who .sc-name').allTextContents();
   assert.equal(rows[0], 'LetsFG', 'the cheapest site first, a source Claude used before by its own name');
   assert.ok(rows.includes('Kiwi.com'));
-  assert.match(await cmp.locator('.sc-row.sc-win').textContent(), /LetsFG€\d+ less.*€150$/);
+  assert.match(await cmp.locator('.sc-row.sc-win').textContent(), /LetsFG€\d+ less.*€50$/);
   await cmp.locator('.sc-row').nth(1).click();
   await cmp.locator('.sc-row.sc-picked').waitFor();
   const only = await cmp.locator('.sc-row.sc-picked .sc-name').textContent();

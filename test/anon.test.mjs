@@ -624,3 +624,44 @@ test('the sign-in window opens by a link only: a posted form gets no identity an
   assert.equal(r.headers.get('set-cookie'), null);
   assert.equal(r.headers.get('location'), null);
 });
+
+// ---- limits and checks of the sign-in, each held by a test of its own
+const TIGHT = () => ({ AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}`, ANONYMOUS_PER_ADDRESS_HOUR: '50' });
+const token = (body) => fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(body) });
+
+test('the save page sends six codes a day and takes fifteen tries, then says to come back tomorrow', async () => {
+  const own = await startServer(null, TIGHT());   // its own count of posts a minute
+  const c = await connect(srv.url, (await connectAnon(await register())).access_token);
+  const path = new URL((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url).pathname;
+  const post = async (o) => { const r = await fetch(own.base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(o) }); return [r.status, await r.text()]; };
+  const mails = sent.length;
+  for (let i = 0; i < 6; i++) assert.equal((await post({ email: 'lim@example.com' }))[0], 200);
+  const [no, why] = await post({ email: 'lim@example.com' });
+  assert.equal(no, 429); assert.match(why, /most codes for today/);
+  assert.equal(sent.length - mails, 6, 'the seventh sends no email');
+  for (let i = 0; i < 15; i++) assert.equal((await post({ email: 'lim@example.com', code: '000000' }))[0], 400);
+  const [over, text] = await post({ email: 'lim@example.com', code: sent.at(-1).code });
+  assert.equal(over, 429, 'the sixteenth try is refused, the right code too'); assert.match(text, /Too many codes tried today/);
+  await c.close(); own.server.close();
+});
+
+test('a refresh token works only for the app it was given to', async () => {
+  const mine = await register(), other = await register(), t = await connectAnon(mine);
+  const r = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: other });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a code is swapped only with the return address it was sent to', async () => {
+  const client = await register(), a = await authorize(client);
+  const r = await token({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: client, redirect_uri: 'https://claude.com/api/mcp/auth_callback', resource: RESOURCE });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a chat saved to an account stays connected however long it is not used', async () => {
+  const t = await connectAnon(await register());
+  const me = store.getGrant(createHash('sha256').update(t.access_token).digest('base64url'), 'access').identity;
+  store.linkIdentity(me, 'user_long');
+  store.sweepIdentities(60, Date.now() + 390 * 864e5);
+  assert.equal(store.getIdentity(me)?.account, 'user_long');
+  assert.equal((await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: store.getGrant(createHash('sha256').update(t.refresh_token).digest('base64url'), 'refresh').client })).status, 200);
+});

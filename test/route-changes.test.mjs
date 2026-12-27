@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import { savedFare, stillOpen } from '../src/app.mjs';
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -107,11 +108,11 @@ test('a night flight out carried to the day it lands is not named as lost when t
 });
 
 test('a returning traveller with one trip whose dates moved hears the cheapest fare saved near them', async () => {
-  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: '2027-04-01', free_until: '2027-04-30', min_nights: 13, max_nights: 15, home_airports: ['LHR'], adults: 2 });
-  const deals = (await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'LHR', to: 'HND', depart: '2027-04-06', return: '2027-04-20', price: 1180, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals;
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: Y + '-04-01', free_until: Y + '-04-30', min_nights: 13, max_nights: 15, home_airports: ['LHR'], adults: 2 });
+  const deals = (await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'LHR', to: 'HND', depart: Y + '-04-06', return: Y + '-04-20', price: 1180, currency: 'GBP', adults: 2, airline: 'ANA', source: 'Kiwi.com' }] })).structuredContent.deals;
   const trip = (await call('start_trip_from_flight', { deal_id: deals[0].id })).structuredContent.trip;
-  await call('update_trip', { trip_id: trip.id, start: '2027-04-08' });
+  await call('update_trip', { trip_id: trip.id, start: Y + '-04-08' });
   const home = await call('open_planner', {});
-  assert.match(home.content[0].text, new RegExp(`With this one trip.*Still open: the route, flights London[^(]* → Tokyo[^(]*on 2027-04-08 and home from Tokyo[^(]*on 2027-04-22 \\(no fare saved for these dates; the cheapest nearby leaves 2027-04-06 and comes back 2027-04-20: £590 a person on Kiwi\\.com, deal id ${deals[0].id}; set_trip_fare moves the trip to its dates\\)`));
+  assert.match(home.content[0].text, new RegExp(`With this one trip.*Still open: the route, flights London[^(]* → Tokyo[^(]*on ${Y}-04-08 and home from Tokyo[^(]*on ${Y}-04-22 \\(no fare saved for these dates; the cheapest nearby leaves ${Y}-04-06 and comes back ${Y}-04-20: £590 a person on Kiwi\\.com, deal id ${deals[0].id}; set_trip_fare moves the trip to its dates\\)`));
   await call('delete_trip', { trip_id: trip.id });
 });
