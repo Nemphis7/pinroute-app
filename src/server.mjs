@@ -493,7 +493,7 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
-  if (process.env.RESTORE_FROM) await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });
+  await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing unless RESTORE_FROM is set
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();

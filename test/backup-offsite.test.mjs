@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { restoreAtStart } from '../src/restore.mjs';
-import { existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
 import { backupOffsite, offsiteDays, offsiteOn } from '../src/backup.mjs';
 import { s3Client, s3FromEnv } from '../src/s3.mjs';
 
@@ -105,3 +105,52 @@ test('RESTORE_FROM: keeps the old database with its recent writes, and runs once
     assert.ok(existsSync(live), 'live database untouched by a failed restore');
   } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 });
+
+// A data folder, a bucket of its own, and the server's start as far as the restore goes
+async function restoring(fn) {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-rl-')), data = join(dir, 'data'), live = join(data, 'pinroute.db');
+  mkdirSync(data); objects.clear();
+  const make = (file, ids) => { const d = new DatabaseSync(file); d.exec(`CREATE TABLE IF NOT EXISTS trips (id TEXT); DELETE FROM trips; INSERT INTO trips VALUES ${ids.map((i) => `('${i}')`)}`); d.close(); };
+  const bucket = (day, ...ids) => { const f = join(dir, `${day}.db`); make(f, ids); objects.set(`pinroute-${day}.db.gz`, gzipSync(readFileSync(f))); };
+  const save = (...ids) => make(live, ids);
+  const trips = () => { const d = new DatabaseSync(live, { readOnly: true }); try { return d.prepare('SELECT id FROM trips ORDER BY id').all().map((r) => r.id).join(' '); } finally { d.close(); } };
+  const start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK', ...more }, { log() {} });
+  const prev = process.env.DATA_DIR; process.env.DATA_DIR = data;
+  try { await fn({ bucket, save, trips, start, live, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
+}
+
+test('RESTORE_FROM=latest left set: the next day\'s copy is not put over what was saved since, and the bucket is not needed', () => restoring(async ({ bucket, save, trips, start, live, marker }) => {
+  bucket('2026-12-01', 'first');
+  assert.equal(await start('latest'), true);
+  assert.equal(trips(), 'first');
+  bucket('2026-12-02', 'first', 'second'); save('first', 'second', 'third');   // a day later: that day's copy, then more is saved
+  const asked = signed.length;
+  assert.equal(await start('latest'), false, 'a deploy starts the server again');
+  assert.equal(await start(' latest ', { BACKUP_S3_BUCKET: '' }), false, 'with the bucket switched off too');
+  assert.equal(trips(), 'first second third');
+  assert.equal(signed.length, asked, 'the bucket is not asked');
+  // A start without it ends that wish: the same can be asked for again
+  assert.equal(await start(' '), false);
+  assert.ok(!existsSync(marker));
+  assert.equal(await start('latest'), true);
+  assert.equal(trips(), 'first second');
+  // With the database gone there is nothing to protect
+  rmSync(live);
+  assert.equal(await start('latest'), true);
+}));
+
+test('a restore marker that holds only the copy, as they used to, still counts; another copy by name is a new wish', () => restoring(async ({ bucket, save, trips, start, marker }) => {
+  bucket('2026-12-01', 'first'); bucket('2026-12-02', 'second'); save('today');
+  writeFileSync(marker, 'pinroute-2026-12-01.db.gz');
+  assert.equal(await start('latest'), false);
+  assert.equal(await start('pinroute-2026-12-01.db.gz'), false);
+  assert.equal(trips(), 'today');
+  assert.equal(await start('pinroute-2026-12-02.db.gz'), true);
+  assert.equal(trips(), 'second');
+  // "latest" while that copy is the newest is the same copy, and stays answered when the bucket gets a newer one
+  save('later');
+  assert.equal(await start('latest'), false);
+  bucket('2026-12-03', 'third');
+  assert.equal(await start('latest'), false);
+  assert.equal(trips(), 'later');
+}));
