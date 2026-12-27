@@ -1715,7 +1715,9 @@ const setBooked = async (l, booked) => {
 // One that is booked is asked about first: its confirmation number goes too
 const clearFlight = (l, what = 'flight') => (l.booked || l.stale?.booked ? openConfirm({ title: `Remove this ${what}?`, text: `It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.`, action: 'Remove', run: () => dropFlight(l, what) }) : dropFlight(l, what));
 const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
-const chooseRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
+// Another ride on a booked leg is asked about first: the booking belongs to the one it replaces
+const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${groundWord(l).toLowerCase()}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
+const takeRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
   `the traveller chose the ${(RIDE_WORD[o.mode] || 'transfer').toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
   .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key }); return r; });
 const choose = (l, f, line) => save('choose_flight', { trip_id: V.trip.id, leg_key: l.key, summary: line, price: f.total, currency: f.currency, source: f.demo ? 'Demo data' : V.flights.provider, ...(f.link ? { link: f.link } : {}) },

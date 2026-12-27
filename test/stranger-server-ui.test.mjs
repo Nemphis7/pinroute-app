@@ -74,3 +74,22 @@ test('Remove on a booked flight asks first, and leaves a leg without a booked ma
   assert.match(await f.locator('.pill').first().textContent(), /To choose/);
   await p.close();
 });
+
+test('Choose at another ride on a booked leg asks first', { skip }, async () => {
+  const v = await view('create_trip', { name: 'Paris', start: START, adults: 2, stops: [{ place: 'London', airport: 'LHR', lat: 51.51, lon: -0.13, nights: 2 }, { place: 'Paris', airport: 'CDG', lat: 48.86, lon: 2.35, nights: 3 }] }), leg_key = v.legs[0].key, trip_id = v.trip.id;
+  await view('save_transport_options', { trip_id, leg_key, options: [{ mode: 'train', operator: 'Eurostar', depart: '09:31', arrive: '12:57' }, { mode: 'bus', operator: 'FlixBus', depart: '08:00', arrive: '17:30' }] });
+  await view('choose_transport', { trip_id, leg_key, option: 0 });
+  await view('mark_leg', { trip_id, leg_key, booked: true, note: 'Confirmation QWERTY' });
+  const { p, f } = await open({ trip_id });
+  await f.locator(`.row[data-leg="${leg_key}"]`).click();
+  await f.getByRole('button', { name: 'Choose', exact: true }).click();
+  const dlg = f.getByRole('dialog');
+  assert.match(await dlg.textContent(), /Change your booked train\?/);
+  await dlg.getByRole('button', { name: 'Keep' }).click();
+  assert.equal((await view('open_planner', { trip_id })).legs[0].booked, true);
+  await f.getByRole('button', { name: 'Choose', exact: true }).click();
+  await dlg.getByRole('button', { name: 'Change it' }).click();
+  await f.locator('.ticket').getByText('08:00 → 17:30').waitFor();
+  assert.match(await f.locator('.pill').first().textContent(), /Chosen/);
+  await p.close();
+});

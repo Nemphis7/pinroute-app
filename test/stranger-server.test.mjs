@@ -119,3 +119,21 @@ test('removing a booked flight takes its booked mark along: the leg is open agai
   // Another flight home can be saved without a word about replacing one
   await call('add_booked_flight', { trip_id: id, back: { ...HOME, number: 'TK 42' }, price: 9870, currency: 'ZAR' });
 });
+
+// London to Paris by train, with the ways there saved
+async function toParis(options) {
+  const v = await view('create_trip', { name: 'Paris', start: START, adults: 2, stops: [{ place: 'London', airport: 'LHR', lat: 51.51, lon: -0.13, nights: 2 }, { place: 'Paris', airport: 'CDG', lat: 48.86, lon: 2.35, nights: 3 }] }), key = v.legs[0].key;
+  await call('save_transport_options', { trip_id: v.trip.id, leg_key: key, options });
+  return { id: v.trip.id, key };
+}
+test('another ride chosen on a booked leg is not booked; the one booked keeps its mark', async () => {
+  const { id, key } = await toParis([{ mode: 'train', operator: 'Eurostar', depart: '09:31', arrive: '12:57', price: 80, currency: 'GBP' }, { mode: 'bus', operator: 'FlixBus', depart: '08:00', arrive: '17:30', price: 32, currency: 'GBP' }]);
+  // Marked booked before the ride was picked: the pick says which one they booked
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true, note: 'Confirmation QWERTY', price: 165, currency: 'GBP' });
+  const kept = await view('choose_transport', { trip_id: id, leg_key: key, option: 0 });
+  assert.equal(kept.legs[0].booked, true);
+  assert.equal((await view('choose_transport', { trip_id: id, leg_key: key, option: 0 })).legs[0].booked, true, 'the same ride again');
+  const r = await call('choose_transport', { trip_id: id, leg_key: key, option: 1 }), l = r.structuredContent.legs[0];
+  assert.deepEqual([l.chosen.ride, l.booked, l.note, l.paid], ['bus', false, null, null]);
+  assert.match(said(r), /was marked booked for the ride before \(Train, Eurostar, 09:31–12:57, London → Paris; Confirmation QWERTY\); that mark, its note and the price paid are taken off/);
+});
