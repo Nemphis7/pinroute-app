@@ -207,3 +207,50 @@ test('on the screen and in the reply a booked ticket and its sight are one plan'
   assert.equal(said.match(/Louvre Museum/g).length, 1);
   assert.match(said, new RegExp(`${addDays(START, 2)}[^/]*morning [^;/]*Louvre Museum at 09:30`));
 });
+
+// Istanbul 5 nights · Cappadocia 3 · Istanbul 2
+const IST = [pick('Hagia Sophia', 'other', 41.0086, 28.9802), pick('Topkapi Palace', 'activity', 41.0115, 28.9834), pick("Princes' Islands", 'activity', 40.8747, 29.1291, { day_trip: true }), pick('Balat and Fener streets', 'other', 41.0297, 28.9482),
+  pick('Kadikoy market', 'shop', 40.9903, 29.0257), pick('Galata Tower', 'view', 41.0256, 28.9741), pick('Grand Bazaar', 'shop', 41.0106, 28.968), pick('Süleymaniye', 'other', 41.0162, 28.9640)];
+const twice = (picks, { outings = [], pace = null, nights = [5, 3, 2] } = {}) => {
+  let day = '2027-03-07';
+  const stops = ['Istanbul', 'Göreme', 'Istanbul'].map((place, index) => { const s = { index, place, nights: nights[index], arrive: day, depart: addDays(day, nights[index]) }; day = s.depart; return s; });
+  const V = { trip: { pace }, stops, legs: [], picks: { Istanbul: picks }, outings };
+  return [0, 2].map((i) => stopPlan(V, stops[i]));
+};
+test('a city at both ends of the trip: each thing is planned once, in the first visit with room', () => {
+  for (const suggested of [false, true]) {
+    const [a, b] = twice(suggested ? IST.map((p) => ({ ...p, status: undefined })) : IST);
+    assert.deepEqual(Object.keys(where(a.days)).sort(), IST.map((p) => p.name).sort());
+    assert.deepEqual([where(b.days), b.days.length, b.open.length, b.left.length], [{}, 3, 0, 0]);
+    assert.equal(a.open.length, suggested ? IST.length : 0);
+  }
+  // more than the first holds: the rest is in the second, and nothing twice or lost, however much there is
+  for (const n of [6, 16, 40]) for (const nights of [[2, 3, 5], [5, 3, 1]]) {
+    const many = [...IST, ...Array.from({ length: n }, (_, i) => pick(`Sight ${i}`, 'other'))], [a, b] = twice(many, { nights });
+    const names = [...Object.keys(where(a.days)), ...Object.keys(where(b.days))];
+    assert.equal(names.length, many.length);
+    assert.deepEqual(names.sort(), many.map((p) => p.name).sort());
+    if (nights[0] === 2) assert.ok(Object.keys(where(b.days)).length, 'the later visit plans what is left');
+  }
+  // taken slow, the ideas over two a day in both visits wait on the cards
+  const ideas = Array.from({ length: 30 }, (_, i) => pick(`Sight ${i}`, 'other', null, null, { status: undefined })), slow = twice(ideas, { pace: 'relaxed' });
+  assert.equal(slow[0].open.length + slow[1].open.length + slow[0].left.length, 30);
+  assert.ok(slow[1].open.length && slow[0].left.length);
+});
+
+test('a thing put on a day by hand, or with a ticket, is in the visit that holds the day, and nothing else moves', () => {
+  const [a, b] = twice(IST).map((p) => where(p.days)), day = '2027-03-16';
+  const { 'Grand Bazaar': gone, ...rest } = a;
+  assert.ok(gone);
+  assert.deepEqual(twice(IST.map((p) => (p.name === 'Grand Bazaar' ? { ...p, date: day, slot: 'morning' } : p))).map((p) => where(p.days)), [rest, { ...b, 'Grand Bazaar': `${day} morning` }]);
+  assert.deepEqual(twice(IST, { outings: [{ place: 'Istanbul', name: 'Grand Bazaar ticket', date: day, time: '15:00' }] }).map((p) => where(p.days)), [rest, { ...b, 'Grand Bazaar': `${day} afternoon` }]);
+  const trips = twice(IST, { outings: [{ place: 'Istanbul', name: "Princes' Islands boat tour", date: day, time: '09:00' }] });
+  assert.ok(!where(trips[0].days)["Princes' Islands"] && !where(trips[1].days)["Princes' Islands"]);
+});
+
+test('the reply for a city visited twice names each sight once, with the days of both visits', async () => {
+  await call('create_trip', { name: 'Turkey', start: START, adults: 2, stops: [{ place: 'Istanbul', nights: 2, lat: 41.0082, lon: 28.9784 }, { place: 'Göreme', nights: 3, lat: 38.643, lon: 34.829 }, { place: 'Istanbul', nights: 3, lat: 41.0082, lon: 28.9784 }] });
+  const said = (await call('save_local_picks', { place: 'Istanbul', picks: IST })).content[0].text.split('Suggested days')[1];
+  for (const p of IST) assert.equal(said.split(p.name).length, 2, p.name);
+  assert.match(said, new RegExp(`(${[1, 2].map((i) => addDays(START, i)).join('|')})[\\s\\S]*(${[5, 6, 7].map((i) => addDays(START, i)).join('|')})`));
+});

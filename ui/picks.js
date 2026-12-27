@@ -334,7 +334,7 @@ function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
     closedOut.length === 1 ? `${closedOut[0].name} is ${closedText(closedOut[0])}, so it waits on the cards.` : closedOut.length ? `${closedOut.length} are closed on the days with room and wait on the cards.` : null].filter(Boolean).join(' ');
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
-      h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')} · tap one to move it` })),
+      h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')}${items.length ? ' · tap one to move it' : ''}` })),
     open.length ? h('div', { class: 'acts suggest-acts' },
       h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
       h('span', { class: calm ? 'small calm' : 'small', text: `${calm || 'A first plan from what was found.'} Keep or skip each one ${calm ? 'there' : 'on the cards'}, or tap one here.` })) : calm ? h('p', { class: 'small calm', text: calm }) : null,

@@ -2829,13 +2829,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (t.pace === 'relaxed') return ` ${said}, more than the traveller's relaxed pace: offer to move or drop one.`;
     return open.length ? ` ${said}. If the traveller wants calmer days ("not too much"), update_trip (trip_id "${t.id}") with pace "relaxed" keeps the suggestions to one or two a day; "packed" when they like full days.` : '';
   }
+  // A place the trip comes back to is said as one plan, with the days of each stay: every pick is planned once
   function stayPlan(place) {
     const key = store.placeKey(place);
     for (const t of store.listTrips(owner)) {
-      const x = schedule(t).find((r) => r.nights > 0 && store.placeKey(r.place) === key);
-      if (!x) continue;
-      const v = tripView(t), stop = v.stops[x.i];
-      return { t, v, stop, ...stopPlan(v, stop) };
+      const all = schedule(t).filter((r) => r.nights > 0 && store.placeKey(r.place) === key);
+      if (!all.length) continue;
+      const v = tripView(t), plans = all.map((x) => stopPlan(v, v.stops[x.i])), days = plans.flatMap((p) => p.days || []);
+      return { t, v, stop: v.stops[all[0].i], ...plans[0], open: plans.flatMap((p) => p.open), days: days.length ? days : null };
     }
     return null;
   }
