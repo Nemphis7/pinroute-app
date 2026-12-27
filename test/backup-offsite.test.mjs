@@ -35,6 +35,7 @@ before(async () => {
 after(() => srv.close());
 
 const client = () => s3Client({ endpoint, bucket: 'bkt', accessKeyId: 'AK', secretAccessKey: 'SK' });
+const BUCKET = () => ({ BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK' });
 
 test('off-volume: today\'s copy is uploaded gzipped once, and only the last N are kept', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-off-')), file = join(dir, 'x.db');
@@ -110,7 +111,7 @@ test('off-volume: a local copy that cannot be read is not uploaded, costs no goo
   const prev = process.env.DATA_DIR; process.env.DATA_DIR = dir;
   try {
     const said = [], say = (...a) => said.push(a.join(' ')), late = Date.now() + 10_000;
-    const run = scheduleBackups({ env: { BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK', BACKUP_OFFSITE_DAYS: '1' }, log: { log: say, error: say } });
+    const run = scheduleBackups({ env: { ...BUCKET(), BACKUP_OFFSITE_DAYS: '1' }, log: { log: say, error: say } });
     t.after(() => run.stop());
     t.mock.timers.tick(60_000);
     while (!said.length && Date.now() < late) await new Promise((r) => setImmediate(r));
@@ -150,7 +151,7 @@ async function restoring(fn) {
   const bucket = (day, ...ids) => { const f = join(dir, `${day}.db`); make(f, ids); objects.set(`pinroute-${day}.db.gz`, gzipSync(readFileSync(f))); };
   const save = (...ids) => make(live, ids);
   const trips = () => { const d = new DatabaseSync(live, { readOnly: true }); try { return d.prepare('SELECT id FROM trips ORDER BY id').all().map((r) => r.id).join(' '); } finally { d.close(); } };
-  const start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK', ...more }, { log() {} });
+  const start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, ...BUCKET(), ...more }, { log() {} });
   const prev = process.env.DATA_DIR; process.env.DATA_DIR = data;
   try { await fn({ bucket, save, trips, start, live, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 }

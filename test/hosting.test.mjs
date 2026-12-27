@@ -189,7 +189,10 @@ test('the post-deploy check goes red when the live server cannot use its databas
   assert.ok(script, 'the step has a script');
   const dir = mkdtempSync(join(tmpdir(), 'deploy-check-'));
   writeFileSync(join(dir, 'curl'), '#!/bin/sh\necho "$FAKE_STATUS"\n'); chmodSync(join(dir, 'curl'), 0o755);
-  const run = (FAKE_STATUS) => { const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, BASE: 'https://x', SHA: 'abc1234def5678', FAKE_STATUS } }); return { code: r.status, text: r.stdout }; };
+  const run = (FAKE_STATUS) => {
+    const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, BASE: 'https://x', SHA: 'abc1234def5678', FAKE_STATUS } });
+    return { code: r.status, text: r.stdout };
+  };
   const { app } = createApp({ ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const { text } = await call(srv.address().port, '/status', RAILWAY.RAILWAY_PUBLIC_DOMAIN).finally(() => srv.close());

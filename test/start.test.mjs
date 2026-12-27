@@ -29,7 +29,8 @@ test('the server starts as its own process, answers with its database open, and 
   const tool = async (name, args = {}) => (await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).text();
   assert.match(await tool('list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
   assert.ok(!existsSync(join(dir, 'restored-from')), 'the same RESTORE_FROM can restore again later');
-  assert.match(await tool('create_trip', { name: 'Saved last', start: new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10), adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
+  const soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+  assert.match(await tool('create_trip', { name: 'Saved last', start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
   child.kill('SIGTERM');
   assert.deepEqual(await ended, { code: 0, signal: null });
   assert.match(s.log, /SIGTERM: finishing/);

@@ -172,8 +172,8 @@ test('when nothing can be saved, someone back after an hour still reads their tr
   const mine = await connectAnon(await register());
   const c = await connect(srv.url, mine.access_token);
   await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Still here' } });
-  const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
-  db.prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(Date.now() - 5 * 3600_000).toISOString(), store.getGrant(createHash('sha256').update(mine.access_token).digest('base64url'), 'access').identity);
+  const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db')), me = store.getGrant(createHash('sha256').update(mine.access_token).digest('base64url'), 'access').identity;
+  db.prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(Date.now() - 5 * 3600_000).toISOString(), me);
   db.exec("CREATE TRIGGER full BEFORE UPDATE ON identities BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
   t.after(() => { db.exec('DROP TRIGGER full'); db.close(); });
   assert.deepEqual((await trips(c)).map((x) => x.name), ['Still here']);
