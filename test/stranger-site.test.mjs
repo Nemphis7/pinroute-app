@@ -38,3 +38,12 @@ test('a country guide is found in any letter case, and /favicon.ico is the icon'
 test('"How it works" on the home page leads to the page that explains it', async () => {
   assert.match((await get('/')).text, new RegExp(`<a href="${PUB}/ai-trip-planner">How it works</a>`));
 });
+
+test('a country guide\'s "A week covers" example is the first three places of its own list', async () => {
+  for (const [slug, three] of [['jordan', 'Petra, Wadi Rum and Amman'], ['peru', 'Lima, Cusco and Sacred Valley'], ['france', 'Paris, Versailles and Reims']]) {
+    const { text } = await get(`/plan/${slug}`);
+    assert.ok(text.includes(`A week covers three places, such as ${three};`), slug);
+    const listed = [...text.matchAll(/<section class="place"><h3>([^<]*)<\/h3>/g)].slice(0, 3).map((m) => m[1]);
+    assert.equal(`${listed[0]}, ${listed[1]} and ${listed[2]}`, three, slug);
+  }
+});

@@ -493,16 +493,9 @@ export function howLongHtml(c, places) {
   const all = towns.length >= 2 ? widest(towns) : null;
   const small = all != null && all < 150;
   const far = spread >= 900;
-  // The example names places worth a stay of their own: the best known first, each at least 80 km from those before
-  // (Sintra and Cascais are day trips from Lisbon, not stops after it), and in a spread-out country all within 500 km
-  // of each other, so a week's example doesn't cross the country
-  const picked = [];
-  for (const p of towns) {
-    if (picked.length >= 3) break;
-    if (picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 500); })) picked.push(p);
-  }
+  // The example is the first three of the list below it, which is in order of importance
   const short = (p) => p.name.replace(/\s*\(.*\)/, '');
-  const three = picked.map(short);
+  const three = places.slice(0, 3).map(short);
   const example = three.length === 3 ? `, such as ${three[0]}, ${three[1]} and ${three[2]}` : '';
   const round = (n) => (n >= 1000 ? Math.round(n / 100) * 100 : Math.round(n / 50) * 50).toLocaleString('en-GB');
   const the = /^(United |Philippines|Netherlands|Bahamas|Maldives|Dominican Republic|Czech Republic|Gambia)/.test(c.name) ? `the ${c.name}` : c.name;
