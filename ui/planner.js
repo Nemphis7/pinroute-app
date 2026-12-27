@@ -30,6 +30,7 @@ import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builder
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
+import { driveTime } from './days.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -1012,7 +1013,6 @@ function legState(l) {
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
 // A line too long for the list breaks before the day, not inside it
 const legLine = (l) => [`${l.mode === 'flight' ? `${l.from} → ${l.to}` : l.selfDrive ? 'Drive' : legWord(l)} · `,
   h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : null];

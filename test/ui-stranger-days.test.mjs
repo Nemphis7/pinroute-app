@@ -274,3 +274,21 @@ test('on holiday the card shows the sights of the town they are in today, and to
   assert.equal(await f.locator('.plan .days', { hasText: 'Today' }).count(), 0);
   await p.close();
 });
+
+test('the days of driving on say so, with how long: on the chips and in the reply', { skip }, async () => {
+  const V = await call('create_trip', { name: 'Utah', start: START, adults: 2, getting_around: 'car', stops: [{ place: 'Las Vegas', nights: 2, lat: 36.1699, lon: -115.1398 }, { place: 'Zion', nights: 2, lat: 37.2002, lon: -112.9869 }, { place: 'Bryce Canyon', nights: 1, lat: 37.593, lon: -112.1871 }] });
+  const id = V.structuredContent.trip.id, legs = V.structuredContent.legs.filter((l) => l.mode === 'road'), time = (l) => `about ${Math.floor(l.minutes / 60)} h${l.minutes % 60 ? ` ${l.minutes % 60}` : ''}`;
+  assert.equal(legs.length, 2);
+  const said = (await call('save_local_picks', { place: 'Zion', picks: [pick('Angels Landing', 'activity', 37.269, -112.948), pick('The Narrows', 'activity', 37.285, -112.9478), pick('Emerald Pools', 'activity', 37.2525, -112.9587), pick('Riverside Walk', 'activity', 37.2853, -112.9476), pick('Canyon Overlook', 'view', 37.2134, -112.9407)] })).content[0].text;
+  assert.ok(said.includes(`(Arrive, ${time(legs[0])} drive from Las Vegas)`), said);
+  assert.ok(said.includes(`(Leave for Bryce Canyon, ${time(legs[1])} drive)`), said);
+  const [p, f] = await planner(id, { stop: 1 });
+  assert.deepEqual(await f.locator('.plan .daytag').allInnerTexts(), [`Arrive · ${time(legs[0])} drive from Las Vegas`, `Leave for Bryce Canyon · ${time(legs[1])} drive`]);
+  assert.ok(await f.locator('.plan .daytag').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().right <= e.closest('.pday').getBoundingClientRect().right && e.scrollWidth <= e.clientWidth + 1)), 'inside its day');
+  await p.close();
+  // no word of a drive where they don't drive, and an hour that is known comes first
+  const x = { index: 1, place: 'Rome', ...FIVE }, tags = (leg) => stopPlan({ trip: {}, stops: [{ index: 0, place: 'Naples', nights: 1, arrive: '2027-04-16', depart: FIVE.arrive }, x], picks: { Rome: ROME }, legs: [{ after: 0, minutes: 140, fromName: 'Naples', ...leg }] }, x).days[0].tag;
+  assert.equal(tags({ mode: 'road', selfDrive: true }), 'Arrive · about 2 h 20 drive from Naples');
+  assert.equal(tags({ mode: 'road' }), 'Arrive');
+  assert.equal(tags({ mode: 'train', chosen: { ride: 'train', summary: 'Train 09:00 → 10:10' } }), 'Arrive · arrives 10:10');
+});

@@ -67,6 +67,9 @@ export function timesOf(summary) {
 const legTimes = (l) => timesOf(l?.chosen?.summary);
 // How long a leg on the ground takes, in minutes: the ride picked for it when its length is known, else the leg's own time
 const rideTime = (l) => (!l || l.mode === 'flight' ? null : l.rides?.find((o) => o.mode === l.chosen?.ride && (!o.depart || String(l.chosen.summary).includes(o.depart)))?.minutes ?? l.minutes ?? null);
+export const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
+// "about 3 h 30 drive" for a leg they drive, else null
+const driveOf = (l) => (l?.mode === 'road' && (l.selfDrive || l.chosen?.ride === 'drive') && rideTime(l) ? `${driveTime(rideTime(l))} drive` : null);
 // Sights close together share a day, so the traveller isn't crossing town and back. Neighbours are first gathered in groups,
 // the closest first: up to three things next door to each other (NEXT_KM), or two a short walk apart (CLOSE_KM). A group looks
 // for a day with room for it and stays together, two in one part of the day if need be. Beyond that a day whose plans are a
@@ -121,6 +124,7 @@ const isTicketOf = (a, p) => !p.suggested && p.status === 'keep' && p.kind !== '
 // arriveAt / leaveAt: when the way in lands and the way out leaves ("20:15"), with arriveBy / leaveBy 'flight' or
 // 'ground': the arrival day and the leaving day have as much of them as is left (a 20:15 landing has no afternoon).
 // rideMinutes: how long the ride in takes, when it isn't a flight.
+// driveIn / driveOut: the drive there and on, in words, for a day whose hour isn't known.
 // wholeFirst / wholeLast: a trip without dates has no way in or out yet, so its first and last day are whole days.
 // relaxed: the traveller takes it slow. What they kept is all in, as ever; suggestions are added after it and stop at two
 // things a day (one on the day of arriving or leaving, a day trip counts as two), and the ones over that are left out.
@@ -134,7 +138,7 @@ const isTicketOf = (a, p) => !p.suggested && p.status === 'keep' && p.kind !== '
 // spare: for a stay with a later one at the same place, an array that takes what has no room here, for that one. There a pick
 // may be marked away (by hand it is on a day of the other stay: laid out here, then taken out, so nothing else moves) or
 // guest (laid out in the other stay, on a day of this one by hand).
-export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', rideMinutes = null, wholeFirst = false, wholeLast = false, relaxed = false, weekdays = true, shutOut = null, spare = null } = {}) {
+export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt = null, leaveAt = null, arriveBy = 'flight', leaveBy = 'flight', rideMinutes = null, driveIn = null, driveOut = null, wholeFirst = false, wholeLast = false, relaxed = false, weekdays = true, shutOut = null, spare = null } = {}) {
   if (!stop?.nights || !stop.arrive) return null;
   const n = stop.nights;
   const days = Array.from({ length: n + 1 }, (_, i) => {
@@ -145,8 +149,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     if (lands != null) { const ready = lands + (arriveBy === 'flight' ? FLIGHT_IN : GROUND_IN); open = SLOTS.filter((s) => ready <= START_BY[s]); }
     if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = SLOTS.filter((s) => by >= END_AT[s]); }
     const at = i === 0 ? hhmm(arriveAt) : i === n ? hhmm(leaveAt) : null;
-    const tag = whole && !at ? null : i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : 'Arrive')
-      : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : ''}` : null;
+    const drive = i === 0 ? driveIn : i === n ? driveOut : null;
+    const tag = whole && !at && !drive ? null : i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : `Arrive${drive ? ` · ${drive}` : ''}`)
+      : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : drive ? ` · ${drive}` : ''}` : null;
     const eatOnly = i === 0 && (arriveBy === 'flight' ? lands > LATE_LANDING : rideMinutes >= LONG_RIDE);
     return { date, i, open, tag, eatOnly, slots: { morning: [], afternoon: [], evening: [] } };
   });
@@ -301,7 +306,7 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
     const inLeg = legs.find((l) => l.after === v.index - 1), outLeg = legs.find((l) => l.after === v.index);
     return planDays(v, list, { next: V.stops[v.index + 1]?.place || null, fixed: outingsOf(v).filter((a) => a.date), arriveAt: legTimes(inLeg)?.arr || null, leaveAt: legTimes(outLeg)?.dep || null,
       wholeFirst: und && v.index === 0, wholeLast: und && v.index === V.stops.length - 1, weekdays: !und, shutOut, spare, relaxed: V.trip?.pace === 'relaxed',
-      rideMinutes: rideTime(inLeg), arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' });
+      rideMinutes: rideTime(inLeg), driveIn: driveOf(inLeg) && `${driveOf(inLeg)} from ${inLeg.fromName}`, driveOut: driveOf(outLeg), arriveBy: inLeg?.mode === 'flight' ? 'flight' : 'ground', leaveBy: outLeg?.mode === 'flight' ? 'flight' : 'ground' });
   };
   const eatReady = !!picks.length && (kept.some(isThing) || (!toursOpen && !picks.some((p) => !p.status && isThing(p))));
   const undecided = picks.filter((p) => !p.status && p.kind !== 'stay' && (isThing(p) || eatReady));
