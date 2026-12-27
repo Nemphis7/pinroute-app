@@ -88,7 +88,7 @@ function repairTrip(t) {
 function row2trip(r) {
   if (!r) return null;
   let data;
-  try { data = JSON.parse(r.data); } catch (e) { console.error(`Trip ${r.id} cannot be read: ${e.message}`); return null; }
+  try { data = JSON.parse(r.data); } catch { console.error(`Trip ${r.id} cannot be read: its saved data is damaged.`); return null; }
   return repairTrip({ ...data, id: r.id, updated: r.updated });
 }
 

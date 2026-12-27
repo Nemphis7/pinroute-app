@@ -577,7 +577,42 @@ test('a code keeps a PKCE challenge and a few short scopes, nothing longer; a re
   assert.ok(t.scope.startsWith('openid offline_access x0'));
   const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client, scope: `openid admin ${'z'.repeat(3000)}` }) });
   assert.equal(r.status, 200);
-  assert.equal((await r.json()).scope, 'openid');
+  const narrow = await r.json();
+  assert.equal(narrow.scope, 'openid');
+  // ... and the refresh token keeps what the sign-in gave: asking for nothing in particular gives all of it again
+  const again = await (await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: narrow.refresh_token, client_id: client }) })).json();
+  assert.equal(again.scope, t.scope);
+});
+
+test('a secret given out before secrets stopped ending still works after its old end date', async () => {
+  const old = store.putClient({ client_id: `old_${randomBytes(6).toString('hex')}`, client_secret: 'sec_' + 'k'.repeat(40), client_id_issued_at: 1790000000, client_secret_expires_at: 1792592000,
+    redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] });
+  const a = await authorize(old.client_id);
+  assert.equal(a.r.status, 302);
+  const swap = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: old.client_id, client_secret: old.client_secret, redirect_uri: CALLBACK }) });
+  assert.equal(swap.status, 200);
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await swap.json()).refresh_token, client_id: old.client_id, client_secret: old.client_secret }) });
+  assert.equal(r.status, 200);
+  // the secret itself is still checked
+  const wrong = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await r.json()).refresh_token, client_id: old.client_id, client_secret: 'sec_wrong' }) });
+  assert.equal(wrong.status, 400);
+});
+
+test('each message of an array counts towards the limit of its account too', async () => {
+  const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', RATE_LIMIT_PER_MINUTE: '5' });
+  const token = await jwt('user_array'), other = await jwt('user_other');
+  const post = (body, tk = token) => fetch(tight.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${tk}` }, body: JSON.stringify(body) });
+  const one = (id) => ({ jsonrpc: '2.0', id, method: 'tools/list', params: {} });
+  assert.equal((await post([one(1), one(2), one(3)])).status, 200);     // 3 of 5
+  assert.equal((await post(one(4))).status, 200);                       // 4 of 5
+  const r = await post([one(5), one(6)]);                               // 6 of 5
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get('retry-after')) >= 1);
+  assert.equal((await post(one(7), other)).status, 200, 'another account is not held up');
+  tight.server.close();
 });
 
 test('the sign-in window opens by a link only: a posted form gets no identity and no cookie', async () => {

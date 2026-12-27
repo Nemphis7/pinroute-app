@@ -111,7 +111,9 @@ export function createApp(env = process.env) {
       // One request is one message, as MCP has asked since 2025-06-18. A JSON-RPC array is still read for older
       // clients, but only a short one, and every message in it counts towards the limits: a hundred "send the
       // planner" in one 9 KB request were 246 MB of answer, counted as one request.
-      const messages = Array.isArray(req.body) ? Math.max(1, req.body.length) : 1;
+      // An array that is too long counts as one message more than is read, not as its length: it is refused anyway,
+      // and must not use up the minute of everyone else behind the same address.
+      const messages = Array.isArray(req.body) ? Math.min(Math.max(1, req.body.length), MAX_BATCH + 1) : 1;
       const busy = perAddress(req.ip || 'unknown', messages);
       if (busy) return tooMany(res, busy);
       if (messages > MAX_BATCH) return res.status(400).json(rpcError(`Got a Plan reads at most ${MAX_BATCH} messages in one request. Send them one at a time.`, -32600));

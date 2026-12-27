@@ -96,12 +96,23 @@ test('each message of an array counts towards the limit of its address', async (
   assert.ok(Number(r.headers.get('retry-after')) >= 1);
 });
 
+test('an array far too long is refused as one request too many, and does not use up its address\'s minute', async () => {
+  const s = await startServer(null, { RATE_LIMIT_ADDRESS_PER_MINUTE: '20' }); servers.push(s);
+  const r = await batch(s.url, Array.from({ length: 4000 }, (_, i) => i));          // 8 KB of numbers
+  assert.equal(r.status, 400);
+  assert.match(await r.text(), /at most 4 messages/);
+  for (let i = 0; i < 3; i++) assert.equal((await rpc(s.url, 'tools/list')).status, 200, 'others behind the same address still get through');
+});
+
 test('an answer to a request that cannot be read names no file of the server and keeps the security headers', async () => {
   const s = await startServer(); servers.push(s);
   const post = (body) => fetch(s.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   const broken = await post('{"a":');
   assert.equal(broken.status, 400);
   assert.equal(broken.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(broken.headers.get('x-frame-options'), 'DENY');
+  assert.match(broken.headers.get('content-security-policy'), /default-src 'none'.*frame-ancestors 'none'/);
+  assert.equal(broken.headers.get('referrer-policy'), 'no-referrer');
   assert.deepEqual(JSON.parse(await broken.text()), { jsonrpc: '2.0', error: { code: -32700, message: 'Got a Plan could not read this request: it is not valid JSON.' }, id: null });
   const big = await post(JSON.stringify({ x: 'y'.repeat(200_000) }));
   assert.equal(big.status, 413);

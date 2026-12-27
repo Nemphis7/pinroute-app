@@ -103,17 +103,20 @@ function newLimiter(cfg, now = () => Date.now()) {
 
 export function makeProvider(cfg) {
   const allowNew = newLimiter(cfg);
-  const issue = (client, identity, scopes) => {
+  // scopes: what this access token carries; given: what the sign-in gave, which the refresh token keeps (a refresh
+  // that asked for fewer can ask for all of them again next time)
+  const issue = (client, identity, scopes, given = scopes) => {
     const access = secret('pra_'), refresh = secret('prr_'), now = Date.now();
     store.putGrant(hash(access), 'access', client, identity, { scopes }, now + ACCESS_TTL * 1000);
-    store.putGrant(hash(refresh), 'refresh', client, identity, { scopes }, now + REFRESH_TTL * 1000);
+    store.putGrant(hash(refresh), 'refresh', client, identity, { scopes: given }, now + REFRESH_TTL * 1000);
     return { access_token: access, token_type: 'Bearer', expires_in: ACCESS_TTL, refresh_token: refresh, scope: scopes.join(' ') };
   };
   return {
     clientsStore: {
       // Only the allowed return addresses of a client count, so one that listed others too (before this rule, or after
       // it was narrowed) keeps working through the allowed ones, and never through the rest
-      getClient: (id) => { const c = store.getClient(id); const ok = (c?.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow)); return ok.length ? { ...c, redirect_uris: ok } : undefined; },
+      // A secret never ends, also not one given out while the library still wrote an end date 30 days on
+      getClient: (id) => { const c = store.getClient(id); const ok = (c?.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow)); return ok.length ? { ...c, redirect_uris: ok, ...(c.client_secret && { client_secret_expires_at: 0 }) } : undefined; },
       registerClient: (client) => {
         const ok = (client.redirect_uris || []).filter((u) => String(u).length <= MAX_URI && redirectAllowed(u, cfg.redirectAllow)).slice(0, MAX_URIS);
         if (!ok.length) {
@@ -177,7 +180,7 @@ export function makeProvider(cfg) {
       // A refresh can ask for fewer scopes than the sign-in gave, never for others (RFC 6749, section 6)
       const given = Array.isArray(g.data.scopes) ? g.data.scopes : ['openid'];
       const asked = (Array.isArray(scopes) ? scopes : []).filter((s) => given.includes(s));
-      return issue(client.client_id, g.identity, asked.length ? asked : given);
+      return issue(client.client_id, g.identity, asked.length ? asked : given, given);
     },
 
     async verifyAccessToken(token) {
