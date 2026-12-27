@@ -100,6 +100,7 @@ a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4
 // a title, text and picture for the preview shown when someone shares the link.
 export function page(title, body, env, { description, path, tab = title, head = '' } = {}) {
   const base = publicUrl(env);
+  if (!tab.includes('Got a Plan')) tab = `${tab} · Got a Plan`;
   const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(tab)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style>${head}</head><body><main>

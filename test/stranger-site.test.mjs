@@ -1,7 +1,7 @@
 // What strangers tripped over on the website and the shared trip page (stranger test, December 2026)
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer } from './helpers.mjs';
+import { startServer, connect, addDays, START } from './helpers.mjs';
 
 const PUB = 'https://gotaplan.example';
 let srv;
@@ -68,4 +68,33 @@ test('help is titled Help, and the tool table is folded shut for developers', as
   assert.match(fold[1], /<code>save_new_trip_draft<\/code>/);
   assert.match(text, /\.tools code\{overflow-wrap:normal\}/, 'a name never breaks inside a word');
   assert.doesNotMatch(fold[1], /the traveller/);
+});
+
+// A trip with a flight out that lands the next day, and its shared page
+let shared;
+async function sharedTrip() {
+  if (shared) return shared;
+  const client = await connect(srv.url);
+  const call = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
+  const { trip } = await call('create_trip', { name: 'Thailand in March', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Khao Sok', nights: 2 }, { place: 'Koh Lanta', nights: 5 }, { place: 'Ao Nang', nights: 3 }] });
+  await call('choose_flight', { trip_id: trip.id, leg_key: `out|FRA|BKK|${START}`, summary: '14:45 → 06:30 +1' });
+  const { links } = await call('calendar_link', { trip_id: trip.id });
+  await client.close();
+  const at = (url) => `${srv.base}${new URL(url).pathname}`;
+  return (shared = { page: await (await fetch(at(links.page))).text(), ics: (await (await fetch(at(links.ics))).text()).replace(/\r\n /g, '') });
+}
+
+test('a shared trip\'s link previews with its name, dates and stops, and stays out of search', async () => {
+  const { page } = await sharedTrip();
+  assert.match(page, /<meta property="og:title" content="Thailand in March · Got a Plan">/);
+  const description = page.match(/<meta property="og:description" content="([^"]*)">/)?.[1];
+  assert.match(description, /^\w{3}, \d.* to .*\d{4} · Bangkok, Khao Sok, Koh Lanta and Ao Nang$/);
+  assert.match(page, /<meta name="robots" content="noindex,nofollow">/);
+  assert.doesNotMatch(page, /og:url|rel="canonical"/, 'the secret address is not repeated in the page');
+});
+
+test('every page\'s title carries Got a Plan', async () => {
+  for (const p of ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', '/plan/japan', '/add', '/help', '/impressum', '/privacy', '/terms', '/nope']) {
+    assert.match((await get(p)).text.match(/<title>([^<]*)<\/title>/)[1], /Got a Plan/, p);
+  }
 });
