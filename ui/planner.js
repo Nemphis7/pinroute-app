@@ -32,7 +32,7 @@ import { initPicks, picksSection } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
-import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
+import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
@@ -244,6 +244,8 @@ function fillTripCard() {
   $('see').hidden = !x;
   const row = x && (f.kind === 'see' ? seeRow(x) : whereRow(f.st, f.kind));
   if (row !== $('see').firstChild) $('see').replaceChildren(...[row].filter(Boolean));
+  else while (row?.nextSibling) row.nextSibling.remove();             // the row itself stays put, so it keeps where it was scrolled to
+  if (row && f.kind === 'area') $('see').append(findHotels(f.st) || '');
 }
 
 const autoBuilt = new Set();
@@ -993,7 +995,7 @@ function lostNight(x) {
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
-initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }) });
+initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
 initPicks({ view: () => V, render: () => render(), focusPick, refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
@@ -1166,9 +1168,9 @@ function hotelBlock(x) {
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     h('div', { class: 'acts' },
-      c?.booked && !c.link ? null : h('button', { class: c || st.options?.length ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
+      c?.booked && !c.link ? null : h('button', { class: c || st.options?.length || areaPicked(st) ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
       c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
-      h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), !c && areaPicked(st) ? `Ask your assistant for hotels in ${areaPicked(st)}` : 'Ask your assistant where to stay'),
+      !c && areaPicked(st) ? null : h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),       // an area picked has its own button, under it
       c ? null : h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => { openForm(`own|${key}`, { name: '' }); render(); document.getElementById(ownPlace.field(key))?.focus(); } }, icon(House), 'I have a place'),
       c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
@@ -1179,7 +1181,7 @@ function areasBlock(st) {
   const row = whereRow(st, 'area', 'stop'), named = areaPicked(st);
   // An area they named themselves is on no photo: it says so, with a way back
   const line = named && !st.areas?.list.some((a) => a.name === named) ? h('p', { class: 'small area-named' }, icon(MapPin), ` Looking in ${named}. `, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('set_hotel_prefs', { trip_id: V.trip.id, place: st.place, area: null }, `the traveller no longer wants to stay in ${named} in ${st.place}.`) }, 'Look everywhere')) : null;
-  return row || line ? h('div', { class: 'see-wrap areas' }, row, line) : null;
+  return row || line ? h('div', { class: 'see-wrap areas' }, row, line, findHotels(st)) : null;
 }
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there

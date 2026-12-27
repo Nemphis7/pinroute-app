@@ -1854,7 +1854,9 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see-t b { font-size: 13px; line-height: 17px; font-weight: var(--medium); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .see-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .see.wide { flex-basis: 168px; }                                      /* an area or a hotel: fewer of them, with more to say */
-.see-t .why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.see-t .why { white-space: normal; }                                   /* why an area suits them is what they choose by: all of it */
+.find-hotels { margin-top: var(--s-2); }
+.find-hotels button { min-height: 44px; max-width: 100%; white-space: normal; }
 .areas { margin: 0 0 var(--s-3); }
 .areas .see-row { margin-inline: 0; padding-inline: 0; }
 .area-named { margin: 0; }

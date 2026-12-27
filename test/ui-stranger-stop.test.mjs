@@ -112,3 +112,37 @@ test('a price paid typed as money is saved as typed; one that cannot be read say
   assert.equal((await view(id)).outings[0].price, 1240);
   await p.close();
 });
+
+const AREAS = [{ name: 'Le Marais', why: 'Small shops and cafés, a short walk from the islands and the Pompidou, lively in the evening and quiet by midnight on most of its streets', lat: 48.859, lon: 2.3622 }, { name: 'Saint-Germain', why: 'Calm streets and good food', lat: 48.853, lon: 2.3338 }];
+const HOTELS = [{ name: 'Hôtel A', price: 600, currency: 'EUR', score: 8.9, area: 'Le Marais', lat: 48.8601, lon: 2.3611 }, { name: 'Hôtel B', price: 640, currency: 'EUR', score: 8.4 }];
+
+test('an area picked is followed by its own button for hotels there, on the card and at the stop', { skip }, async () => {
+  for (const phone of [true, false]) for (const full of [false, true]) {
+    const id = await paris(), key = (await view(id)).stays[0].key;
+    await call('set_hotel_prefs', { trip_id: id, place: 'Paris', areas: AREAS });
+    let [p, f] = await open(id, { phone });
+    if (full) await f.locator('button.next').click();
+    const box = full ? f.locator('.detail .areas') : f.locator('#see');
+    if (full) await box.waitFor();
+    assert.equal(await box.getByRole('button', { name: /^Find hotels/ }).count(), 0, 'not before one is picked');
+    const why = box.locator('.see .why').first();
+    assert.ok(await why.evaluate((e) => e.scrollHeight <= e.clientHeight + 1), 'the whole reason shows');
+    await box.getByRole('button', { name: 'Stay in Le Marais' }).click();
+    const find = box.getByRole('button', { name: 'Find hotels in Le Marais' });
+    await find.waitFor();
+    assert.equal(await text(box.locator('.see-head')), "You're staying in Le Marais Picked");
+    const [a, b] = [await box.locator('.see-row').boundingBox(), await find.boundingBox()];
+    assert.ok(b.y - (a.y + a.height) < 40, 'right under the areas');
+    assert.equal(await f.getByRole('button', { name: 'Ask your assistant for hotels' }).count(), 0, 'and nowhere else');
+    await find.click();
+    await box.getByRole('button', { name: 'Looking for hotels in Le Marais…' }).waitFor();
+    assert.match((await said(p)).at(-1), /^Where should I stay in Le Marais, Paris/);
+    await p.close();
+    await call('save_stay_options', { trip_id: id, stay_key: key, options: HOTELS });
+    [p, f] = await open(id, { phone });
+    await f.locator('button.next').click();
+    await f.locator('.stay-opt').first().waitFor();
+    assert.doesNotMatch(await text(f.locator('.detail .stay')), /come next/);
+    await p.close();
+  }
+});
