@@ -254,3 +254,23 @@ test('the reply for a city visited twice names each sight once, with the days of
   for (const p of IST) assert.equal(said.split(p.name).length, 2, p.name);
   assert.match(said, new RegExp(`(${[1, 2].map((i) => addDays(START, i)).join('|')})[\\s\\S]*(${[5, 6, 7].map((i) => addDays(START, i)).join('|')})`));
 });
+
+test('on holiday the card shows the sights of the town they are in today, and today is marked in its days', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Portugal', start: START, adults: 2, stops: [{ place: 'Lisbon', nights: 2, lat: 38.7223, lon: -9.1393 }, { place: 'Évora', nights: 3, lat: 38.5714, lon: -7.9135 }, { place: 'Lagos', nights: 3, lat: 37.1028, lon: -8.6730 }] })).structuredContent.trip.id;
+  await call('save_local_picks', { place: 'Évora', picks: [pick('Chapel of Bones', 'other', 38.5688, -7.9089), pick('Roman Temple', 'other', 38.5726, -7.9073)] });
+  await call('save_local_picks', { place: 'Lagos', picks: [pick('Ponta da Piedade', 'view', 37.0803, -8.6695)] });
+  const title = async (n) => { const [p, f] = await planner(id, { card: true, now: `${addDays(START, n)}T09:00:00Z` }); const t = await f.locator('.see-head b').allTextContents(); await p.close(); return t.join(); };
+  assert.equal(await title(-20), 'What you want to see in Lagos', 'before the trip, what was found last');
+  assert.equal(await title(3), 'What you want to see in Évora');
+  assert.equal(await title(2), 'What you want to see in Évora', 'on the day of moving on, the town they go to');
+  assert.equal(await title(8), 'What you want to see in Lagos', 'on the last day too');
+  assert.equal(await title(0), '', 'nothing found for today\'s town: not another town\'s sights');
+  for (const phone of [true, false]) {
+    const [p, f] = await planner(id, { phone, now: `${addDays(START, 3)}T09:00:00Z`, stop: 1 });
+    assert.deepEqual(await f.locator('.plan .pday').evaluateAll((els) => els.map((e) => /Today/.test(e.textContent))), [false, true, false, false]);
+    await p.close();
+  }
+  const [p, f] = await planner(id, { now: `${addDays(START, -20)}T09:00:00Z`, stop: 1 });
+  assert.equal(await f.locator('.plan .days', { hasText: 'Today' }).count(), 0);
+  await p.close();
+});
