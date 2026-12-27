@@ -20,7 +20,6 @@ const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.i
 const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
 const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
-const nightsBetween = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
 
 const template = (env) => {
   const t = String(env.BOOKING_LINK_TEMPLATE || '').trim();

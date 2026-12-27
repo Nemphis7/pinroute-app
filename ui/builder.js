@@ -853,6 +853,3 @@ function focusStop(i) {
   const [px, py] = pt(x), v = B.vb;
   if (px < v.x + v.w * 0.1 || px > v.x + v.w * 0.9 || py < v.y + v.h * 0.1 || py > v.y + v.h * 0.9) apply({ ...v, x: px - v.w / 2, y: py - v.h / 2 });
 }
-
-// For tests and screenshots
-export const builderState = () => B;

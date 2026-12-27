@@ -52,7 +52,6 @@ export function takeNew(sc) {
   N.flights = sc.flights || {};
   setOwnSearch(N.flights.own);
 }
-export const newState = N;
 
 // ---------------------------------------------------------------- saving the draft
 const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',

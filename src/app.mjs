@@ -55,7 +55,6 @@ import { stillBooked, calledOffNote } from './stillbooked.mjs';
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
 const LIVE_TTL = 20 * 60_000, RECENT_TTL = 3 * 3600_000;   // live fares move; Aviasales's recent prices are days old anyway
-export const _clearFareCache = () => { liveCache.clear(); recentCache.clear(); };
 const keyOf = (secret) => createHash('sha256').update(String(secret || '')).digest('hex').slice(0, 12);   // which account, never the key
 
 export const VERSION = '0.8.2';
@@ -585,7 +584,6 @@ export function nightsNote(before = [], after = [], left = []) {
   return changes.length ? ` To fit the flights the route changed: ${changes.join('; ')}. Tell the traveller in one line; set_nights with swap_with_next moves a night to the next stay and keeps the flight dates.` : '';
 }
 
-const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;
 // An amount in its own currency (£147, US$589, €118), never assumed to be euros
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cash = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
@@ -687,7 +685,6 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
 export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
   ? 'live airline fares with a Trip.com search to compare (search_flights, scan_flight_deals)'
   : 'a Trip.com search for any flight (flight_link), fares found with any flight search kept per country to compare (save_flight_deals)');
-export const INSTRUCTIONS = instructions({});
 
 // The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
 // Where the planner may load images from: the tour photos' host, this server's own address for the place photos, and

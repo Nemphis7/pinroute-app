@@ -417,7 +417,6 @@ export function touchIdentity(identity, now = Date.now()) {
   if (now - Date.parse(identity.seen) < 3600_000) return;
   open().prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(now).toISOString(), identity.id);
 }
-export function setDevice(id, device) { open().prepare('UPDATE identities SET device = ? WHERE id = ?').run(device, id); }
 // Saves the identity to an account: what it planned joins the account, and from now on it stands for the account
 export function linkIdentity(id, account) {
   const who = getIdentity(id);
@@ -507,9 +506,6 @@ export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min
     return { identities: gone.length, grants, clients };
   });
 }
-
-// For tests: start from an empty store
-export function _reset() { open().exec('DELETE FROM trips; DELETE FROM picks; DELETE FROM usage; DELETE FROM drafts; DELETE FROM answers; DELETE FROM identities; DELETE FROM oauth_clients; DELETE FROM oauth_grants;'); }
 
 // ---- backups
 // A consistent copy of the whole database in one file, taken while it is in use (SQLite's VACUUM INTO)

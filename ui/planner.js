@@ -37,7 +37,7 @@ import { driveTime } from './days.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
-import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
+import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
 import { noteRest, refOf, withRef } from './note.js';
