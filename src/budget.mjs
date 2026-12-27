@@ -4,7 +4,7 @@
 // follows every change.
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule } from './trips.mjs';
+import { schedule, stopsNamed, noStopAt } from './trips.mjs';
 import { ownStay } from '../ui/todo.js';   // pure: no screen
 import { headsFor, otherHeads } from '../ui/heads.js';   // pure too
 import RATES from './data/rates.json' with { type: 'json' };
@@ -186,9 +186,8 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
   }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const rows = schedule(t);
-    const at = rows.filter((s) => s.place.toLowerCase() === place.trim().toLowerCase());
-    if (!at.length) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(rows.map((s) => s.place))].join(', ')}.`);
+    const rows = schedule(t), at = stopsNamed(rows, place);   // saved under the stop's own spelling, whichever way it was typed
+    if (!at.length) return fail(noStopAt(t, place));
     if (price != null && !currency) return fail('Give the currency with the price.');
     if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(t.undated ? `This trip has no dates yet, so ${at[0].place} has no day ${date}: leave date out, or set the trip's first day with update_trip (start) first.` : `${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
     const key = activityKey(at[0].place, name);
@@ -220,7 +219,9 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
   }, mine(async ({ trip_id, place, name }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const key = Object.keys(t.activities || {}).find((k) => k.toLowerCase() === activityKey(place.trim(), name).toLowerCase());
+    // also one saved for a place no longer on the route
+    const all = t.activities || {}, there = stopsNamed([...t.stops, ...Object.values(all)], place);
+    const key = Object.keys(all).find((k) => there.includes(all[k]) && all[k].name.toLowerCase() === name.trim().toLowerCase());
     if (!key) return fail(`No activity "${name}" is saved for ${place} on this trip.`);
     const { [key]: gone, ...rest } = t.activities;
     return viewResult(store.putTrip(owner, { ...t, activities: rest }), `Removed ${gone.name} from ${gone.place}.${gone.booked ? ' It was marked booked: cancel it with the activity\'s site if needed.' : ''}`);

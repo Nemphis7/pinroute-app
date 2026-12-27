@@ -9,7 +9,7 @@
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule, stayKey } from './trips.mjs';
+import { schedule, stayKey, stopsNamed, noStopAt } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
@@ -327,8 +327,8 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (!t) return noTrip(trip_id);
     if (!place && (areas || area !== undefined)) return fail('Areas belong to one stop: give place with them.');
     if (place) {
-      const at = t.stops.find((x) => String(x.place).toLowerCase() === place.toLowerCase());
-      if (!at) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(t.stops.map((x) => x.place))].join(', ')}.`);
+      const [at] = stopsNamed(t.stops, place);
+      if (!at) return fail(noStopAt(t, place));
       let said = '';
       if (areas || area !== undefined) {
         const { [at.place]: _was, ...rest } = t.stayAreas || {}, had = ownOf(t.stayAreas, at.place);

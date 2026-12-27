@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -2684,14 +2684,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       title: 'Find tours and activities',
       description: (search ? 'Finds tours, activities and attraction tickets at a place: the most popular ones, or ones matching interests, a budget, the kind of traveller or the travel date. '
         : 'Gives links to search tours, activities and attraction tickets at a place on GetYourGuide and Klook (it does not list tours itself; for what is worth doing there, use get_local_picks and plan_local_picks). ')
-        + 'Give a stop of a saved trip (trip_id and stop, its number from 0) or a place: an English city name, or coordinates for a small town. '
+        + 'Give a stop of a saved trip (trip_id and stop, its number from 0, or its name as place) or a place: an English city name, or coordinates for a small town. '
         + (search ? `Each result has a price from, rating, duration and links to find and book it on GetYourGuide and Klook (and Viator when it is set up)${tp.linksOn(env) ? ', which carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}. `
           + 'Prices are a guide; the booking site shows the live price and availability. To keep one for a stop, save it with save_local_picks (kind "activity", with its booking link as book_url and source_url). Each person has a daily search limit.'
           : `The links open each site's own search${tp.linksOn(env) ? ', and carry Got a Plan\'s Travelpayouts partner ID, so Got a Plan may earn a commission on a booking; the price is the same either way' : ''}.`),
       inputSchema: {
-        trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; with stop, the search is for that stop of the trip'),
+        trip_id: z.string().max(40).optional().describe('Trip id from create_trip or list_trips; with stop or place, the search is for that stop of the trip'),
         stop: z.number().int().min(0).max(19).optional().describe('The stop\'s number in the trip, from 0'),
-        place: z.string().min(1).max(80).optional().describe('English city or area name, e.g. "Chiang Mai"; not needed with trip_id and stop'),
+        place: z.string().min(1).max(80).optional().describe('English city or area name, e.g. "Chiang Mai"; with trip_id, the name of one of its stops, not needed when stop is given'),
         lat: z.number().min(-90).max(90).optional().describe('Latitude of the place, for a small town; give it with lon'),
         lon: z.number().min(-180).max(180).optional().describe('Longitude of the place, for a small town; give it with lat'),
         radius_km: z.number().min(1).max(100).optional().describe('How far around the place to look; default 15 km around coordinates'),
@@ -2707,10 +2707,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (trip_id) {
         const trip = store.getTrip(owner, trip_id);
         if (!trip) return noTrip(trip_id);
-        const rows = schedule(trip);
-        const s = rows[stop ?? 0];
+        const rows = schedule(trip), named = stop == null && place ? stopsNamed(rows, place) : [];
+        if (stop == null && place && !named.length) return fail(noStopAt(trip, place));
+        // A place is the stop of that name: the visit the day is in, or the first
+        const s = named.find((r) => day && r.arrive <= day && day <= r.depart) || named[0] || rows[stop ?? 0];
         if (!s) return fail(`"${trip.name}" has ${rows.length} stop${rows.length === 1 ? '' : 's'}, numbered 0 to ${rows.length - 1}.`);
-        label = s.place;
+        label = s.place; stop = rows.indexOf(s);
         if (s.lat != null && s.lon != null) at = { lat: s.lat, lon: s.lon };
         if (!day && !trip.undated && s.arrive >= earliest()) day = s.arrive;
         if (!traveller_type) traveller_type = trip.adults === 1 ? 'solo' : trip.adults === 2 ? 'couple' : undefined;

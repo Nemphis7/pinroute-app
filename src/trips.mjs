@@ -1,5 +1,5 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
-import { airport, km } from './geo.mjs';
+import { airport, km, placeKey } from './geo.mjs';
 import { plainLetters } from './letters.mjs';
 import { landWay } from './landway.mjs';
 import { nationOf as nation, overWater } from './land.mjs';
@@ -21,6 +21,13 @@ export function schedule(trip) {
     return row;
   });
 }
+// The stops a place named in words is: the ones written so (capitals and outer spaces don't count), else the ones with the
+// same key ("Zurich" is the stop Zürich, as it is for picks). San José and San Jose on one trip stay two
+export function stopsNamed(stops, name) {
+  const low = (x) => String(x).trim().toLowerCase(), key = placeKey(name), same = stops.filter((s) => low(s.place) === low(name));
+  return same.length || !key ? same : stops.filter((s) => placeKey(s.place) === key);
+}
+export const noStopAt = (trip, name) => `"${trip.name}" has no stop at ${name}. Its stops are: ${[...new Set(trip.stops.map((s) => s.place))].join(', ')}.`;
 // The key a hotel is saved under: the place and the dates of the stop it is for
 export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
 // Which visit of its place a saved hotel is for, noted with it while its dates are on the route: `visit` (0 the first) of

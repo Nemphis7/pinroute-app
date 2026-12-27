@@ -164,6 +164,58 @@ test('a booked ride stays with its stop when the stop is written without its let
   assert.equal(later.structuredContent.legs.find((l) => l.toName === 'Lyngseidet').stale?.date, addDays(START, 2), later.content[0].text);
 });
 
+test('a stop named without its accent is that stop for its tours and hotel wishes, which are saved once, under its own name', async () => {
+  const names = { Zurich: 'Zürich', 'Hoi An': 'Hội An', Tromso: 'Tromsø', Lodz: 'Łódź', ' ROME ': 'Rome' }, stops = Object.values(names);
+  const { trip } = (await call('create_trip', { name: 'Accents', start: START, adults: 2, stops: stops.map((place) => ({ place, nights: 2 })) })).structuredContent;
+  const saved = () => store.getTrip(store.LOCAL, trip.id), ok = (r) => { assert.ok(!r.isError, r.content[0].text); return r.content[0].text; };
+  for (const [i, [plain, place]] of Object.entries(names).entries()) {
+    const day = addDays(START, 2 * i + 1);
+    // the first time as it is typed, then as the trip has it: one tour and one set of wishes
+    for (const said of [plain, place]) {
+      ok(await call('save_activity', { trip_id: trip.id, place: said, name: 'Food tour', date: day, note: said }));
+      ok(await call('set_hotel_prefs', { trip_id: trip.id, place: said, price: 'mid', area: 'Old Town' }));
+    }
+    ok(await call('save_activity', { trip_id: trip.id, place, name: 'Boat trip' }));
+    assert.match(ok(await call('clear_activity', { trip_id: trip.id, place: plain, name: 'boat trip' })), new RegExp(`Removed Boat trip from ${place}\\.`));
+  }
+  assert.deepEqual(Object.entries(saved().activities).map(([k, a]) => [k, a.place, a.note]), stops.map((x) => [`${x}|food tour`, x, x]));
+  assert.deepEqual([Object.keys(saved().placePrefs), Object.keys(saved().stayAreas)], [stops, stops]);
+  for (const [tool, args] of [['save_activity', { name: 'Food tour' }], ['set_hotel_prefs', { price: 'mid' }], ['find_activities', {}]]) {
+    const r = await call(tool, { trip_id: trip.id, place: 'Oslo', ...args });
+    assert.ok(r.isError, tool);
+    assert.equal(r.content[0].text, `"Accents" has no stop at Oslo. Its stops are: ${stops.join(', ')}.`, tool);
+  }
+});
+
+test('two places whose names differ by an accent alone stay two stops, each with its own tours and wishes', async () => {
+  const stops = [{ place: 'San José', nights: 2, airport: 'SJO', lat: 9.93, lon: -84.08 }, { place: 'San Jose', nights: 2, airport: 'SJC', lat: 37.34, lon: -121.89 }];
+  const { trip } = (await call('create_trip', { name: 'Two', start: START, adults: 2, stops })).structuredContent;
+  await call('save_activity', { trip_id: trip.id, place: 'San José', name: 'Coffee tour' });
+  assert.ok((await call('clear_activity', { trip_id: trip.id, place: 'San Jose', name: 'Coffee tour' })).isError, 'the other one has no coffee tour');
+  for (const place of ['san josé', 'SAN JOSE']) {
+    await call('save_activity', { trip_id: trip.id, place, name: 'Walk' });
+    await call('set_hotel_prefs', { trip_id: trip.id, place, price: 'mid' });
+  }
+  const t = store.getTrip(store.LOCAL, trip.id);
+  assert.deepEqual([Object.keys(t.activities), Object.keys(t.placePrefs)], [['San José|coffee tour', 'San José|walk', 'San Jose|walk'], ['San José', 'San Jose']]);
+  // A tour left from a place that is off the route by now is still found, with its accent or without
+  await call('update_trip', { trip_id: trip.id, stops: [stops[1]] });
+  assert.match((await call('clear_activity', { trip_id: trip.id, place: 'San José', name: 'coffee tour' })).content[0].text, /Removed Coffee tour from San José\./);
+  await call('update_trip', { trip_id: trip.id, stops: [{ place: 'Lima', nights: 2, airport: 'LIM', lat: -12.05, lon: -77.04 }] });
+  assert.match((await call('clear_activity', { trip_id: trip.id, place: 'SAN JOSÉ', name: 'walk' })).content[0].text, /Removed Walk from San José\./);
+});
+
+test('tours for a stop named by its place are for that stop, not the first one, on the visit the day is in', async () => {
+  const { trip } = (await call('create_trip', { name: 'Italy', start: START, adults: 2, stops: ['Rome', 'Florence', 'Forlì', 'Rome'].map((place) => ({ place, nights: 2 })) })).structuredContent;
+  const found = async (args) => { const r = await call('find_activities', { trip_id: trip.id, ...args }); assert.ok(!r.isError, r.content[0].text); return r; };
+  for (const [args, place, stop] of [[{}, 'Rome', 0], [{ place: 'Florence' }, 'Florence', 1], [{ place: 'forli' }, 'Forlì', 2], [{ place: 'Rome' }, 'Rome', 0], [{ place: 'Rome', date: addDays(START, 7) }, 'Rome', 3], [{ place: 'Florence', stop: 2 }, 'Forlì', 2]]) {
+    const r = await found(args), s = r.structuredContent, said = JSON.stringify(args);
+    assert.deepEqual([s.place, s.stop, s.date], [place, stop, args.date || addDays(START, 2 * stop)], said);
+    assert.ok(r.content[0].text.startsWith(`Search tours and activities in ${place}: `), said);
+    assert.ok(s.more.every((l) => decodeURIComponent(l.url).includes(place)), said);
+  }
+});
+
 test('local picks saved for Tokyo in Japanese do not show under Kyoto, nor in its days', async () => {
   const trip = (await call('create_trip', { name: '日本', start: START, adults: 2, stops: [{ place: '東京', nights: 3, lat: 35.68, lon: 139.76, airport: 'HND' }, { place: '京都', nights: 2, lat: 35.01, lon: 135.77, airport: 'KIX' }] })).structuredContent.trip;
   assert.ok(trip?.id, 'the trip is saved');
