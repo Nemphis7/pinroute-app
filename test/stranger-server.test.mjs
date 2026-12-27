@@ -82,3 +82,29 @@ test('nothing is said about the clock when a time is not known', async () => {
   const { id, key } = await ferryDay([['17:25', '19:20']], 'LOT Polish Airlines, direct');
   assert.equal((await view('choose_transport', { trip_id: id, leg_key: key, option: 0 })).legs.find((x) => x.key === key).clash, undefined);
 });
+
+const OUT = { from: 'JNB', to: 'IST', date: START, number: 'QR 1368', airline: 'Qatar Airways', departs: '10:00', arrives: '22:00' }, HOME = { from: 'IST', to: 'JNB', date: addDays(START, 8), number: 'QR 240', airline: 'Qatar Airways', departs: '15:00', arrives: '23:30' };
+const booked = (args = {}) => view('add_booked_flight', { out: OUT, back: HOME, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR', adults: 2, ...args });
+const line = (v, kind) => v.budget.lines.find((x) => x.key === leg(v, kind).key);
+
+test('a flight home changed to a ticket of its own keeps its price beside the first booking', async () => {
+  const id = (await booked()).trip.id, TK = { from: 'IST', to: 'JNB', date: addDays(START, 11), departs: '01:35', arrives: '10:30', number: 'TK 42', airline: 'Turkish Airlines' };
+  const r = await call('add_booked_flight', { trip_id: id, replace: true, back: TK, booking_ref: 'U4XW9P', price: 9870, currency: 'ZAR' }), v = r.structuredContent;
+  assert.equal(v.budget.totals[0].total, 41350);
+  assert.deepEqual([line(v, 'home').price, line(v, 'home').inFare], [9870, false]);
+  assert.equal(line(v, 'out').price, 31480);
+  // Changed once more: the last one counts, and nothing of the one before is left
+  const again = await view('add_booked_flight', { trip_id: id, replace: true, back: { ...TK, date: addDays(START, 12) }, booking_ref: 'U4XW9P', price: 10000, currency: 'ZAR' });
+  assert.equal(again.budget.totals[0].total, 41480);
+  assert.equal(Object.keys(again.trip.choices).length, 2);
+});
+
+test('a flight out on its own ticket leaves the return fare with the flight home; the same booking stays one fare', async () => {
+  const id = (await booked()).trip.id;
+  const v = await view('add_booked_flight', { trip_id: id, replace: true, out: { ...OUT, number: 'TK 43', airline: 'Turkish Airlines' }, booking_ref: 'U4XW9P', price: 9870, currency: 'ZAR' });
+  assert.deepEqual([line(v, 'out').price, line(v, 'home').price, v.budget.totals[0].total], [9870, 31480, 41350]);
+  const two = (await booked()).trip.id;
+  const same = await view('add_booked_flight', { trip_id: two, replace: true, back: { ...HOME, departs: '16:00' }, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR' });
+  assert.equal(same.budget.totals[0].total, 31480);
+  assert.equal(line(same, 'home').inFare, true);
+});

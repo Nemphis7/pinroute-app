@@ -2204,7 +2204,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = {
       ...flownFrom(trip, x.from, !!x.id && !trip.home), start, stops, adults: trip.adults || x.adults,
       ticket: { from: x.from, to: x.to, back_from: x.back_from || x.to, depart: x.depart, arrive: start, return: x.return, price: x.price, currency: x.currency, airline: x.airline, out: x.out || null, back: x.back || null, link: x.link || null, source: x.source, ...(x.adults && { adults: x.adults }), ...(x.children && { children: x.children }) },
-      choices: Object.fromEntries(Object.entries(trip.choices || {}).filter(([, c]) => !c.part)),
+      choices: Object.fromEntries(Object.entries(trip.choices || {}).filter(([k, c]) => !c.part && !(c.own && /^(?:out|home)\|/.test(k)))),
     };
     const ls = legs(next);
     const out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home');
@@ -2401,11 +2401,19 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const marks = { ...(trip.marks || {}) };
     const now = new Date().toISOString();
     const note = booking_ref ? `Booking reference ${booking_ref}` : null;
+    // One flight saved alone with a price, unless it is of the booking the other one is in, is a ticket of its own: it
+    // keeps that price, and what the return fare cost stays with the flight that is left of it
+    const was = (kind) => { const l = trip.stops?.length ? legs(trip).find((y) => y.kind === kind) : null; return l && keep[l.key] ? { c: keep[l.key], note: trip.marks?.[l.key]?.note } : null; };
+    const other = out && back ? null : was(out ? 'home' : 'out');
+    const alone = !!other && price != null && !(note && other.note === note);
     // A side not given keeps the flight it had, when the leg is still the same
     for (const [leg, f, part] of [[outLeg, out, 'out'], [homeLeg, back, 'return']]) {
       if (!leg) continue;
-      if (f) { choices[leg.key] = ownChoice(f, { price: part === 'out' ? price : price == null ? null : 0, currency, part }); marks[leg.key] = { booked: true, note, at: now }; }
-      else if (keep[leg.key]) choices[leg.key] = keep[leg.key];
+      if (f) { choices[leg.key] = ownChoice(f, { price: part === 'out' || alone ? price : price == null ? null : 0, currency, ...(!alone && { part }) }); marks[leg.key] = { booked: true, note, at: now }; }
+      else if (keep[leg.key]) {
+        const { part: _p, ...c } = keep[leg.key], fare = alone && part === 'return' && keep[leg.key].part ? was('out')?.c : null;
+        choices[leg.key] = !alone ? keep[leg.key] : fare?.part === 'out' && fare.price != null ? { ...c, price: fare.price, currency: fare.currency } : keep[leg.key];
+      }
     }
     return { trip: { ...next, choices, marks }, total: fit.total, outLeg, homeLeg };
   }
