@@ -39,13 +39,16 @@ test('"How it works" on the home page leads to the page that explains it', async
   assert.match((await get('/')).text, new RegExp(`<a href="${PUB}/ai-trip-planner">How it works</a>`));
 });
 
-test('a country guide\'s "A week covers" example is the first three places of its own list', async () => {
-  for (const [slug, three] of [['jordan', 'Petra, Wadi Rum and Amman'], ['peru', 'Lima, Cusco and Sacred Valley'], ['france', 'Paris, Versailles and Reims']]) {
+test('a country guide\'s "A week covers" example follows its own list, sights far from a town too, each a real stop apart', async () => {
+  for (const [slug, three] of [['jordan', ['Petra', 'Wadi Rum', 'Amman']], ['kenya', ['Nairobi', 'Maasai Mara', 'Amboseli']], ['france', ['Paris', 'Reims', 'Mont-Saint-Michel']]]) {
     const { text } = await get(`/plan/${slug}`);
-    assert.ok(text.includes(`A week covers three places, such as ${three};`), slug);
-    const listed = [...text.matchAll(/<section class="place"><h3>([^<]*)<\/h3>/g)].slice(0, 3).map((m) => m[1]);
-    assert.equal(`${listed[0]}, ${listed[1]} and ${listed[2]}`, three, slug);
+    assert.ok(text.includes(`A week covers three places, such as ${three[0]}, ${three[1]} and ${three[2]};`), slug);
+    const listed = [...text.matchAll(/<section class="place"><h3>([^<]*)<\/h3>/g)].map((m) => m[1].replace(/\s*\(.*\)/, ''));
+    const at = three.map((name) => listed.indexOf(name));
+    assert.ok(at.every((i) => i >= 0) && at[0] < at[1] && at[1] < at[2], `${slug}: in the order of the list below`);
   }
+  // Versailles is a day trip from Paris, not a stop after it
+  assert.doesNotMatch((await get('/plan/france')).text.match(/A week covers three places[^<]*/)[0], /Versailles/);
 });
 
 test('/plan groups countries under regions that fit them, and the planner\'s own regions stay', async () => {
