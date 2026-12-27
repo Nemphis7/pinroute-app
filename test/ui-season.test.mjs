@@ -98,7 +98,7 @@ test('Change flights to a fare over Songkran: the same line goes on with the far
   await told(/moved the trip ".*" to the fare FRA → BKK on \d{4}-04-04, back \d{4}-04-19 \(Qatar Airways, .*\)\. The trip now runs into a busy time: Songkran, 12 Apr – 16 Apr, during the stay in Bangkok \(trains, buses and flights inside Thailand sell out over Thai New Year\)\. Say it once, so the traveller can book early or move the dates\.$/);
 });
 
-test('nights changed on the map: the line goes on with the route', { skip }, async () => {
+test('nights changed on the map: the line goes on with the route, and goes again without it once the night is taken back', { skip }, async () => {
   const id = (await client.callTool({ name: 'create_trip', arguments: { name: 'Tokyo and Kyoto', start: `${Y}-04-21`, adults: 2, home_airport: 'FRA',
     stops: [{ place: 'Tokyo', nights: 4, airport: 'HND', lat: 35.68, lon: 139.76 }, { place: 'Kyoto', nights: 3, airport: 'KIX', lat: 35.01, lon: 135.77 }] } })).structuredContent.trip.id;
   await page.evaluate(([u, t]) => { document.querySelector('#planner')?.remove(); return window.startHost(u, { trip_id: t }, 'light', { inline: [760, 420], full: [1100, 900] }); }, [srv.url, id]);
@@ -109,4 +109,26 @@ test('nights changed on the map: the line goes on with the route', { skip }, asy
   // Kyoto is 25 to 28 April; a night more reaches the 29th
   await frame().getByRole('button', { name: 'One night more in Kyoto' }).click();
   await told(/changed the route of "Tokyo and Kyoto" \(trp_[\w-]+\) on the map: Tokyo \(4 nights\) → Kyoto \(4 nights\)\. The trip now runs into a busy time: Golden Week, 29 Apr – 5 May, during the stay in Kyoto \(/);
+  // The night taken back: the trip ends on 28 April, so the holiday must not stay the assistant's last word
+  await frame().getByRole('button', { name: 'One night fewer in Kyoto' }).click();
+  await told(/changed the route of "Tokyo and Kyoto" \(trp_[\w-]+\) on the map: Tokyo \(4 nights\) → Kyoto \(3 nights\)\.$/);
+  // Undo brings the night and the holiday back
+  await frame().getByRole('button', { name: 'Undo' }).click();
+  await told(/Kyoto \(4 nights\)\. The trip now runs into a busy time: Golden Week/);
+});
+
+test('a place taken off on the map, told a little later: the line goes with that message, once', { skip }, async () => {
+  const at = (place, airport, lat, lon, nights) => ({ place, nights, airport, lat, lon });
+  const id = (await client.callTool({ name: 'create_trip', arguments: { name: 'Japan and Seoul', start: `${Y}-04-21`, adults: 2, home_airport: 'FRA',
+    stops: [at('Tokyo', 'HND', 35.68, 139.76, 4), at('Seoul', 'ICN', 37.57, 126.98, 14), at('Kyoto', 'KIX', 35.01, 135.77, 5)] } })).structuredContent.trip.id;
+  await page.evaluate(([u, t]) => { document.querySelector('#planner')?.remove(); return window.startHost(u, { trip_id: t }, 'light', { inline: [760, 420], full: [1100, 900] }); }, [srv.url, id]);
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#app[data-layout="app"]').waitFor();
+  await frame().locator('#build-open').click();
+  await frame().locator('#app[data-build="true"]').waitFor();
+  // Kyoto is 9 to 14 May; without Seoul it is 25 to 30 April
+  await frame().locator('.bl-stop', { hasText: 'Seoul' }).locator('.bl-name').click();
+  await frame().locator('.bl-stop.sel').getByRole('button', { name: 'Remove' }).click();
+  await told(/changed the route of "Japan and Seoul" \(trp_[\w-]+\) on the map: Tokyo \(4 nights\) → Kyoto \(5 nights\)\. The trip now runs into a busy time: Golden Week, 29 Apr – 5 May, during the stay in Kyoto \(/);
+  assert.equal(await page.evaluate(() => window.__context.filter((c) => /Japan and Seoul/.test(c.content?.[0]?.text || '')).length), 1, 'one message for the change');
 });
