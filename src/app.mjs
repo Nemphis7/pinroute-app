@@ -181,7 +181,7 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
       ? `cheapest return saved for these dates: ${price}; set_trip_fare puts the trip on it`
       : `no fare saved for these dates; the cheapest nearby leaves ${fare.depart}${fare.arrive && fare.arrive !== fare.depart ? ` (lands ${fare.arrive})` : ''} and comes back ${fare.return}: ${price}; set_trip_fare moves the trip to its dates`})`);
   }
-  const legSaid = (l) => `${l.mode === 'flight' ? (l.chosen?.part === 'out' ? 'return flights' : 'flight') : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`;
+  const legSaid = (l) => l.clash ? `another way ${l.fromName} → ${l.toName}${on(l.date)} (the ride chosen arrives at ${l.clash.arrives}, the flight home leaves at ${l.clash.leaves})` : `${l.mode === 'flight' ? (l.chosen?.part === 'out' ? 'return flights' : 'flight') : l.mode === 'ferry' ? 'ferry' : l.mode === 'train' ? 'train' : 'transfer'} ${l.fromName} → ${l.toName}${on(l.date)}`;
   const said = (it) => (it.what === 'from' ? (v.trip.there === 'train' ? 'the town they start from (update_trip with stops: that town as the first and last stop with 0 nights puts the trains there and back on the route)' : 'where they fly from (update_trip home_airport puts the flights there and back on the route)') : it.what === 'leg' ? legSaid(it.leg) : it.what === 'hotel' ? `hotel in ${it.stay.place}` : `ticket for ${it.activity.name} in ${it.activity.place}`);
   // without dates no airport is asked for yet
   const rest = todo.filter((it) => it.what !== 'see' && !(v.trip.undated && it.what === 'from') && !it.picked && !(fare && it.leg && (it.leg === out || it.leg === home)));
@@ -211,10 +211,26 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
 // last night there
 export function tightNote(v) {
+  const c = v.legs.find((x) => x.clash);
+  if (c) {
+    const prev = v.stops[c.after], { arrives, leaves, late, nextDay } = c.clash;
+    return ` Watch out: the ${transport.modeWord(c.chosen.ride).toLowerCase()} ${c.fromName} → ${c.toName} on ${transport.dayText(v.trip, c.date)} arrives at ${arrives}${nextDay ? ' the next day' : ''}, and the flight home leaves ${c.toName} at ${leaves}${nextDay ? ` on ${transport.dayText(v.trip, c.date)}` : ' the same day'}: ${late ? 'they would miss it' : 'too little time to change from one to the other'}. Tell the traveller first of all, and offer an earlier ride${prev?.nights > 1 ? ` or the last night in ${c.toName} (one night fewer in ${prev.place}, with update_trip)` : ''}.`;
+  }
   const l = v.legs.find((x) => x.tight);
   if (!l) return '';
   const prev = v.stops[l.after];
   return ` Watch out: ${l.fromName} → ${l.toName}${l.km ? ` (about ${l.km} km)` : ''} is on ${transport.dayText(v.trip, l.date)}, the same day the flight home leaves from ${l.toName}. Offer to move the last night to ${l.toName} (one night fewer in ${prev?.place || l.fromName}) with update_trip, so the trip to the airport doesn't take the morning of the flight.`;
+}
+
+// The ride chosen into the place the flight home leaves from, by the clock: it arrives less than two hours before the
+// flight leaves, or after it. Both times have to be known, from the ride's and the flight's own lines.
+export const CLASH_MIN = 120;
+export function clashOf(l, home) {
+  if (!home || l.mode === 'flight' || l.date !== home.date || l.after !== home.after - 1 || !l.chosen) return null;
+  const t = flightClock(l.chosen.summary), f = flightClock(home.chosen?.summary) || flightClock(home.note);
+  if (t?.arr == null || !f || (f.from && f.from !== home.from)) return null;
+  const nextDay = t.arr < t.dep, at = t.arr + (nextDay ? 1440 : 0);
+  return f.dep - at < CLASH_MIN ? { arrives: clock(t.arr), leaves: clock(f.dep), late: at >= f.dep, ...(nextDay && { nextDay }) } : null;
 }
 
 // Flights of about an hour between two stops: with the rides to and from the airports, the ground way is often as quick
@@ -698,6 +714,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen) : 0;
       return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
+    const flyHome = legList.find((l) => l.kind === 'home');
+    for (const l of legList) { const clash = clashOf(l, flyHome); if (clash) l.clash = clash; }
     const d = trip.country ? destById(trip.country) : null;
     // Without dates there is no hotel search to link to: the stays keep their place and nights, the links wait
     const elsewhere = cheaperFrom(trip, legList, allDeals(), earliest());

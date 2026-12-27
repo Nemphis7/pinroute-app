@@ -1,0 +1,58 @@
+// The planner's side of what strangers ran into in December 2026 (test/stranger-server.test.mjs has the server's).
+// Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser;
+before(async () => {
+  if (!chromium) return;
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+const view = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r.structuredContent; };
+async function open(args = {}, tool = 'open_planner', { now } = {}) {
+  const p = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+  if (now) await p.clock.setFixedTime(new Date(now));
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, a, t]) => window.startHost(u, a, 'light', { inline: [760, 420], full: [1100, 900], tool: t }), [srv.url, args, tool]);
+  const f = p.frameLocator('#planner');
+  await f.locator('#app[data-screen]').waitFor();
+  if (args.trip_id) await f.getByRole('button', { name: 'Open planner' }).click();
+  return { p, f };
+}
+async function fromFare(country, x) {
+  await view('plan_new_trip', { reset: true, country, free_from: START, free_until: addDays(START, 40), min_nights: 5, max_nights: 20, home_airports: [x.from], adults: 2 });
+  const { deals } = await view('save_flight_deals', { country, deals: [{ airline: 'Test Air', currency: 'EUR', source: 'Kiwi.com', depart: START, return: addDays(START, 14), price: 1500, ...x }] });
+  return (await view('start_trip_from_flight', { deal_id: deals[0].id })).trip.id;
+}
+
+test('a ferry that lands after the flight home: amber with both times, and the crossing is flagged on the map', { skip }, async () => {
+  const id = await fromFare('Greece', { from: 'WAW', to: 'ATH', back_from: 'HER', back: 'LO 6226, 12:40 HER → 14:55 WAW' });
+  const v = await view('update_trip', { trip_id: id, stops: [{ place: 'Athens', airport: 'ATH', lat: 37.98, lon: 23.73, nights: 5 }, { place: 'Santorini', airport: 'JTR', lat: 36.42, lon: 25.43, island: true, nights: 9 }, { place: 'Heraklion', airport: 'HER', lat: 35.34, lon: 25.13, island: true, nights: 0 }] });
+  const key = v.legs.find((l) => l.toName === 'Heraklion').key;
+  await view('save_transport_options', { trip_id: id, leg_key: key, options: [{ mode: 'ferry', operator: 'SeaJets', depart: '17:25', arrive: '19:20' }] });
+  await view('choose_transport', { trip_id: id, leg_key: key, option: 0 });
+  const { p, f } = await open({ trip_id: id });
+  const row = f.locator(`.row[data-leg="${key}"]`);
+  assert.match(await row.textContent(), /Arrives 19:20, your flight leaves 12:40.*Next/);
+  assert.doesNotMatch(await row.textContent(), /Chosen/);
+  await row.click();
+  assert.match(await f.locator('.note.tight').textContent(), /arrives at 19:20, and your flight home leaves Heraklion at 12:40 .* You would miss it/);
+  await f.getByRole('button', { name: /Change the route on the map/ }).click();
+  await f.getByText('The way back to Heraklion is about 120 km by sea, on the morning of your flight home.').waitFor();
+  await p.close();
+});

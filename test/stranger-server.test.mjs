@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import { todoList } from '../ui/todo.js';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -47,4 +48,37 @@ test('a flight picked on its own gives way when the traveller changes the stop\'
   await call('choose_flight', { trip_id: v.trip.id, leg_key: leg(v, 'out').key, summary: 'LH 1, 10:00 FRA → 06:00 NRT (+1)', price: 900, currency: 'EUR' });
   const u = await view('update_trip', { trip_id: v.trip.id, stops: [{ ...stops[0], airport: 'HND' }] });
   assert.equal(u.stops[0].iata, 'HND');
+});
+
+// Santorini by ferry into Heraklion on the day the flight home leaves from there
+const GREECE = [{ place: 'Athens', airport: 'ATH', lat: 37.98, lon: 23.73, nights: 5 }, { place: 'Santorini', airport: 'JTR', lat: 36.42, lon: 25.43, island: true, nights: 9 }, { place: 'Heraklion', airport: 'HER', lat: 35.34, lon: 25.13, island: true, nights: 0 }];
+async function ferryDay(rides, back = 'LO 6226, 12:40 HER → 14:55 WAW') {
+  const { id } = await fromFare('Greece', { from: 'WAW', to: 'ATH', back_from: 'HER', price: 3120, currency: 'PLN', out: 'LO 601, 07:00 WAW → 10:40 ATH', back });
+  const v = await view('update_trip', { trip_id: id, stops: GREECE }), key = v.legs.find((l) => l.toName === 'Heraklion').key;
+  await call('save_transport_options', { trip_id: id, leg_key: key, options: rides.map(([depart, arrive]) => ({ mode: 'speedboat', operator: 'SeaJets', depart, arrive })) });
+  return { id, key };
+}
+
+test('a ferry that lands after the flight home leaves is the first thing to settle, with both times', async () => {
+  const { id, key } = await ferryDay([['17:25', '19:20'], ['09:10', '11:05'], ['06:30', '08:25'], ['23:00', '05:10']]);
+  const at = async (option) => { const r = await call('choose_transport', { trip_id: id, leg_key: key, option }); return { r, l: r.structuredContent.legs.find((x) => x.key === key), first: todoList(r.structuredContent, START)[0] }; };
+  const late = await at(0);
+  assert.deepEqual(late.l.clash, { arrives: '19:20', leaves: '12:40', late: true });
+  assert.match(said(late.r), /Watch out: the speedboat Santorini → Heraklion on \S+ arrives at 19:20, and the flight home leaves Heraklion at 12:40 the same day: they would miss it/);
+  assert.equal(said(late.r).match(/Watch out/g).length, 1);
+  assert.equal(late.first.leg.key, key);
+  assert.match(said(await call('open_planner', { trip_id: id })), /Still open: another way Santorini → Heraklion/);
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true });
+  assert.equal(todoList(await view('open_planner', { trip_id: id }), START)[0].leg.key, key, 'also when it is booked');
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: false });
+  assert.equal((await at(1)).l.clash.late, false, 'an hour and a half before is too tight');
+  const fine = await at(2);
+  assert.equal(fine.l.clash, undefined);
+  assert.notEqual(fine.first.leg?.key, key);
+  assert.equal((await at(3)).l.clash.nextDay, true, 'a night boat arrives the day after');
+});
+
+test('nothing is said about the clock when a time is not known', async () => {
+  const { id, key } = await ferryDay([['17:25', '19:20']], 'LOT Polish Airlines, direct');
+  assert.equal((await view('choose_transport', { trip_id: id, leg_key: key, option: 0 })).legs.find((x) => x.key === key).clash, undefined);
 });
