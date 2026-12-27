@@ -109,7 +109,14 @@ test('activities: a kept tour added, booked with its confirmation, in the total'
   assert.match(await d.locator('.btotals.mixed').textContent(), /(฿1,800|THB\s1,800) for getting around · (฿1,800|THB\s1,800) booked/);
   assert.match(await d.locator('.btotals.mixed .small').first().textContent(), /€538 for .*€418 booked/);
   await shot('budget-activities');
+  // Booked: its confirmation number goes with it, so it asks first; Keep leaves everything as it is
   await card.getByRole('button', { name: 'Remove' }).click();
+  const ask = frame().getByRole('dialog');
+  assert.match(await ask.textContent(), /Remove Similan Islands snorkel day\?.*marked booked.*does not cancel the booking/);
+  await ask.getByRole('button', { name: 'Keep' }).click();
+  assert.equal((await server()).outings.length, 1);
+  await card.getByRole('button', { name: 'Remove' }).click();
+  await ask.getByRole('button', { name: 'Remove' }).click();
   await d.locator('.kept-tours').waitFor();
   assert.deepEqual((await server()).outings, []);
 });

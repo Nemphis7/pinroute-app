@@ -410,7 +410,7 @@ function progress() {
   const tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
   const label = h('b', { text: route ? 'Route to plan' : n.open ? `${n.open} to settle` : n.book ? `All picked · ${n.book} to book` : 'All settled' });
   const next = live && !route && list[0] ? todoWords(list[0]) : null;
-  return [h('span', { class: 'pring', title: `${n.all - n.open} of ${n.all + route} settled` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
+  return [h('span', { class: 'pring', title: `${n.all - n.open} of ${n.all + route} settled` }, ring, h('span', { class: `pct${f === 1 ? ' full' : ''}`, text: `${Math.round(f * 100)}%` })),
     next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), goIcon(next)) : h('span', { class: 'plabel' }, label),
     h('span', { class: 'pchips' },
       chip(Plane, n.flights, 'Flights chosen', (it) => it.leg?.mode === 'flight'),
@@ -959,14 +959,16 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), over: over(), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), over: over(), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
 
 function stopDetail(x) {
-  // The nearest airport only matters to a trip that flies: a car or train trip doesn't need it on every stop
-  const flies = V.trip.there === 'fly' || V.legs.some((l) => l.mode === 'flight');
+  // The nearest airport only matters where they fly from or to: a stop between two drives or ferries doesn't need it, and
+  // the first and the last one do while the home airport of a trip they fly to isn't known
+  const flies = V.legs.some((l) => l.mode === 'flight' && (l.after === x.index || l.after === x.index - 1))
+    || (V.trip.there === 'fly' && !V.legs.some((l) => l.kind === 'out') && (x.index === 0 || x.index === V.stops.length - 1));
   const where = [x.region, flies && x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
   // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted

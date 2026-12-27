@@ -395,6 +395,49 @@ test('a trip priced in several currencies shows one sum, what each pays for, and
   await p.close();
 });
 
+test('an airport is named only at the stops a flight of the trip uses', { skip }, async () => {
+  const VEGAS = { place: 'Las Vegas', nights: 2, airport: 'LAS', lat: 36.17, lon: -115.14 }, ZION = { place: 'Zion National Park', nights: 2, airport: 'SGU', lat: 37.3, lon: -113.03 };
+  const id = (await call('create_trip', { name: 'Desert loop', start: addDays(START, 20), adults: 2, home_airport: 'ORD', getting_there: 'fly', getting_around: 'car', stops: [VEGAS, ZION, { ...VEGAS, nights: 1 }] })).trip.id;
+  const [p, f] = await open(id, { full: true });
+  await f.locator('.row.stop', { hasText: 'Las Vegas' }).first().click();
+  await f.locator('.detail h2', { hasText: 'Las Vegas' }).waitFor();
+  assert.match(await text(f.locator('.detail')), /nearest airport LAS/);
+  await f.locator('.row.stop', { hasText: 'Zion' }).click();
+  await f.locator('.detail h2', { hasText: 'Zion' }).waitFor();
+  assert.doesNotMatch(await text(f.locator('.detail')), /nearest airport/);
+  await p.close();
+});
+
+test('a hotel on the card says what its price covers, a ring at 100% holds its number, and a date to sort is read in full', { skip }, async () => {
+  const id = await paris({ name: 'Paris settled' }), v = await view(id), st = v.stays[0];
+  await call('save_local_picks', { place: 'Paris', picks: [{ name: 'Louvre Museum', kind: 'view', why: 'x', source_url: 'https://www.louvre.fr', lat: 48.8606, lon: 2.3376 }] });
+  await call('plan_local_picks', { trip_id: id, place: 'Paris', choices: [{ name: 'Louvre Museum', status: 'keep' }] });
+  await call('save_stay_options', { trip_id: id, stay_key: st.key, options: [{ name: 'Hôtel Caron', price: 640, currency: 'EUR', score: 8.6, lat: 48.8559, lon: 2.3585 }, { name: 'Hôtel Jeanne d\'Arc', price: 720, currency: 'EUR', score: 8.9, lat: 48.855, lon: 2.362 }] });
+  let [p, f] = await open(id);
+  assert.match(await text(f.locator('.see', { hasText: 'Hôtel Caron' })), /€640 for 4 nights · rated\s8\.6/);
+  await p.close();
+  await call('choose_stay', { trip_id: id, stay_key: st.key, name: 'Hôtel Caron', price: 640, currency: 'EUR' });
+  for (const phone of [false, true]) {
+    [p, f] = await open(id, { phone, full: true });
+    const ring = await f.locator('.pring').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el.querySelector('.pct')); const t = r.getBoundingClientRect(), b = el.getBoundingClientRect(), half = b.width / 2 - 4; return { text: el.textContent, corner: Math.hypot(t.width / 2, 4), half }; });
+    assert.equal(ring.text, '100%');
+    assert.ok(ring.corner <= ring.half - 1, `the number stays inside the ring: ${JSON.stringify(ring)}`);
+    await p.close();
+  }
+  // The dates move: the row is about the new one
+  await call('update_trip', { trip_id: id, start: addDays(v.trip.start, 3) });
+  p = await browser.newPage({ viewport: { width: 820, height: 1180 } });
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [760, 420], full: [820, 1180] }), [srv.url, { trip_id: id }]);
+  f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  const sub = f.locator('.ch-main .small').first();
+  await sub.waitFor();
+  assert.match(await text(sub), /^Saved for .* · now /);
+  assert.ok(await sub.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1), 'nothing of it is cut off');
+  await p.close();
+});
+
 test('a trip that is over is a keepsake: nothing to settle, no questions, no new route', { skip }, async () => {
   const today = new Date().toISOString().slice(0, 10);
   const id = (await call('create_trip', { name: 'Portugal last week', start: addDays(today, -9), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;

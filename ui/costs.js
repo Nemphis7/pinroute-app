@@ -116,7 +116,8 @@ function mixedTotals(b) {
 }
 
 // ---------------------------------------------------------------- the budget screen
-// ctx: { save(name, args, told), pick(sel), todo, over: the trip is over, legIcon(key): a ferry, train, bus or car }
+// ctx: { save(name, args, told), pick(sel), open(url), confirm({ title, text, action, run }), todo, over: the trip is over,
+// legIcon(key): a ferry, train, bus or car }
 export function budgetDetail(V, ctx) {
   const b = V.budget || { totals: [], lines: [], open: {}, adults: V.trip.adults };
   const goal = b.target;
@@ -250,6 +251,7 @@ function activitiesBlock(V, ctx, lines) {
 function activityCard(V, ctx, a) {
   const key = `act|${a.key}`, party = headsNote(a, V.budget.adults, { booked: a.booked, who: 'provider' });
   const stop = V.stops.find((x) => x.place === a.place);
+  const drop = () => ctx.save('clear_activity', { trip_id: V.trip.id, place: a.place, name: a.name }, `the traveller removed ${a.name} from ${a.place}.`);
   return h('li', { class: 'pick k-activity', 'data-act': `${a.place}|${a.name}` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: a.name }),
@@ -267,7 +269,7 @@ function activityCard(V, ctx, a) {
       } }, icon(Check), a.booked ? 'Booked' : 'Mark booked'),
       a.link ? h('button', { class: 'ghost', onclick: () => ctx.open(a.link) }, icon(ExternalLink), 'Booking page') : null,
       stop ? h('button', { class: 'ghost', onclick: () => ctx.pick({ kind: 'stop', index: stop.index }) }, a.place) : null,
-      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => ctx.save('clear_activity', { trip_id: V.trip.id, place: a.place, name: a.name }, `the traveller removed ${a.name} from ${a.place}.`) }, 'Remove')));
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => (a.booked ? ctx.confirm({ title: `Remove ${a.name}?`, text: 'It is marked booked. Its confirmation number, its day and the price you paid go too. This does not cancel the booking itself.', action: 'Remove', run: drop }) : drop()) }, 'Remove')));
 }
 
 // An activity whose day is no longer during its stay, because the trip's dates or nights moved: pick a day in the new stay
