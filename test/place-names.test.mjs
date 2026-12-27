@@ -2,21 +2,31 @@
 // for one such place must not land on another, and an answer asked for in the planner must reach its key.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { startServer, connect, START } from './helpers.mjs';
 import * as store from '../src/store.mjs';
 import * as transport from '../src/transport.mjs';
 import { photoKey } from '../src/photos.mjs';
 import { routePlaces } from '../src/places.mjs';
+import { findAirports, curatedPhoto, curatedPlaces, pickCountries } from '../src/geo.mjs';
+import { plainLetters } from '../src/letters.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
 after(async () => { await client.close(); srv.server.close(); });
 const call = (name, args = {}) => client.callTool({ name, arguments: args });
+// The rows of picks as the database has them, and one put there as an earlier version of Got a Plan left it
+const db = (fn) => { const d = new DatabaseSync(join(process.env.DATA_DIR, 'pinroute.db')); try { d.exec('PRAGMA busy_timeout = 3000'); return fn(d); } finally { d.close(); } };
+const said = (list) => list.map((p) => `${p.name}${p.status ? ` ${p.status}` : ''}`);
+const rows = (owner) => db((d) => d.prepare('SELECT place, data FROM picks WHERE owner = ? ORDER BY place').all(owner)).map((r) => `${r.place}: ${said(JSON.parse(r.data)).join(', ')}`);
+const leftFrom = (owner, place, list, updated = '2026-12-01T00:00:00.000Z') => { store.getPicks(owner, place); db((d) => d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?)').run(owner, place, JSON.stringify(list), updated)); };
 
 test('a place keeps the key it always had; a name with no Latin letter gets one of its own', () => {
-  // Rows saved under these keys are found again: none of them may change
-  const same = { 'Koh Phi Phi (Tonsai)': 'koh-phi-phi-tonsai', 'São Paulo': 'sao-paulo', 'Xi\'an': 'xi-an', 'Ao Nang & Railay': 'ao-nang-railay', 'Tromsø': 'troms', 'Đà Nẵng': 'a-nang',
-    'Łódź': 'odz', 'Saint-Malo': 'saint-malo', 1770: '1770', 'Kyoto 京都': 'kyoto', '  Hoi An ': 'hoi-an', '': '' };
+  // Rows saved under these keys are found again: none of them may change without oldPlaceKey giving the one before. Those
+  // with an ø, đ or ł did on 27 Dec 2026 ("troms", "a-nang", "odz"), so that Tromso is Tromsø
+  const same = { 'Koh Phi Phi (Tonsai)': 'koh-phi-phi-tonsai', 'São Paulo': 'sao-paulo', 'Xi\'an': 'xi-an', 'Ao Nang & Railay': 'ao-nang-railay', 'Tromsø': 'tromso', 'Đà Nẵng': 'da-nang',
+    'Łódź': 'lodz', 'Saint-Malo': 'saint-malo', 1770: '1770', 'Kyoto 京都': 'kyoto', '  Hoi An ': 'hoi-an', '': '' };
   for (const [name, key] of Object.entries(same)) assert.equal(store.placeKey(name), key, name);
   const own = ['京都', '東京', 'Αθήνα', 'Москва', '서울', 'กรุงเทพ', 'مراكش', 'Αθήνα 2'].map(store.placeKey);
   assert.deepEqual(own, ['京都', '東京', 'αθηνα', 'москва', '서울', 'กรุงเทพ', 'مراكش', 'αθηνα-2']);
@@ -42,6 +52,88 @@ test('picks saved while all names in another script shared one row still show, a
   store.mergePicks('anon_chat', '大阪', [{ name: 'Dotonbori' }]);
   store.claimOwner('anon_chat', o);
   assert.deepEqual(names('大阪'), ['Senso-ji', 'Kinkaku-ji', 'Dotonbori']);
+});
+
+test('picks saved while a place\'s key was without its ø or đ still show, and move to its key with the next change', () => {
+  const o = 'acct_letters', names = (place) => said(store.getPicks(o, place));
+  leftFrom(o, 'troms', [{ name: 'Cable car', status: 'keep' }, { name: 'Polaria' }]);
+  leftFrom(o, 'a-nang', [{ name: 'Marble Mountains' }]);
+  assert.deepEqual(names('Tromsø'), ['Cable car keep', 'Polaria']);
+  assert.deepEqual(rows(o), ['a-nang: Marble Mountains', 'troms: Cable car keep, Polaria'], 'reading moves nothing');
+  // A choice and a new pick each move the list, and leave no second copy
+  assert.deepEqual(store.choosePicks(o, 'Tromsø', [{ name: 'Polaria', status: 'skip' }]).missing, []);
+  store.mergePicks(o, 'Đà Nẵng', [{ name: 'Dragon Bridge' }]);
+  assert.deepEqual(rows(o), ['da-nang: Marble Mountains, Dragon Bridge', 'tromso: Cable car keep, Polaria skip']);
+  for (const [plain, name] of [['Tromso', 'Tromsø'], ['Da Nang', 'Đà Nẵng']]) assert.deepEqual(names(plain), names(name), `${plain} is ${name}`);
+  assert.equal(store.deleteOwner(o).picks, 2);
+});
+
+test('picks saved for one place under both of its names are one list, and what the traveller chose stays', () => {
+  const o = 'acct_both', names = (place) => said(store.getPicks(o, place));
+  // Claude had written "Tromso", whose picks never showed at the stop; then "Tromsø", where the traveller chose
+  leftFrom(o, 'tromso', [{ name: 'Cable car', why: 'The view' }, { name: 'Polaria', status: 'keep' }], '2026-12-01T00:00:00.000Z');
+  leftFrom(o, 'troms', [{ name: 'Cable car', why: 'Go at dusk', status: 'keep' }, { name: 'Polaria', status: 'skip' }, { name: 'Whale watching' }], '2026-12-02T00:00:00.000Z');
+  assert.deepEqual(names('Tromsø'), ['Cable car keep', 'Polaria skip', 'Whale watching'], 'the later row counts');
+  assert.equal(store.getPicks(o, 'Tromsø')[0].why, 'Go at dusk');
+  store.mergePicks(o, 'Tromsø', [{ name: 'Fjord cruise' }]);
+  assert.deepEqual(rows(o), ['tromso: Cable car keep, Polaria skip, Whale watching, Fjord cruise']);
+  // The other way round: picks saved again later, with nothing chosen, take no choice away
+  leftFrom(o, 'odz', [{ name: 'Manufaktura', status: 'keep' }], '2026-12-01T00:00:00.000Z');
+  leftFrom(o, 'lodz', [{ name: 'Manufaktura', why: 'The old mills' }, { name: 'Księży Młyn' }], '2026-12-02T00:00:00.000Z');
+  assert.deepEqual(names('Łódź'), ['Manufaktura keep', 'Księży Młyn']);
+  assert.equal(store.getPicks(o, 'Łódź')[0].why, 'The old mills');
+  // A chat saved to the account brings a row under the other key: both show, whichever side has which
+  leftFrom('anon_letters', 'troms', [{ name: 'Arctic Cathedral', status: 'keep' }]);
+  leftFrom('anon_letters', 'lodz', [{ name: 'Manufaktura' }, { name: 'Piotrkowska' }]);
+  store.claimOwner('anon_letters', o);
+  assert.deepEqual(names('Tromsø').sort(), ['Arctic Cathedral keep', 'Cable car keep', 'Fjord cruise', 'Polaria skip', 'Whale watching']);
+  assert.deepEqual(names('Łódź').sort(), ['Księży Młyn', 'Manufaktura keep', 'Piotrkowska']);
+  // Deleting everything takes the rows under old keys along
+  store.deleteOwner(o);
+  assert.deepEqual([rows(o), names('Tromsø'), names('Łódź')], [[], [], []]);
+});
+
+test('two stops that shared a row by their old key both keep what was saved there', () => {
+  const o = 'acct_two', names = (place) => said(store.getPicks(o, place));
+  store.putTrip(o, { id: 'trp_two', name: 'Denmark', start: START, adults: 2, stops: [{ place: 'Søby', nights: 2 }, { place: 'Sæby', nights: 2 }, { place: 'Tromsø', nights: 2 }, { place: 'Troms', nights: 1 }] });
+  leftFrom(o, 's-by', [{ name: 'Harbour walk' }]);
+  leftFrom(o, 'troms', [{ name: 'Cable car' }]);
+  store.mergePicks(o, 'Søby', [{ name: 'Castle' }]);
+  store.mergePicks(o, 'Tromsø', [{ name: 'Polaria' }]);
+  assert.deepEqual([names('Søby'), names('Sæby'), names('Tromsø'), names('Troms')], [['Harbour walk', 'Castle'], ['Harbour walk'], ['Cable car', 'Polaria'], ['Cable car']]);
+});
+
+test('the picks tools take a stop typed without its letter, and find what was saved there before', async () => {
+  const t = (await call('create_trip', { name: 'North', start: START, adults: 2, stops: [{ place: 'Tromsø', nights: 3 }, { place: 'Oslo', nights: 2 }] })).structuredContent.trip;
+  leftFrom(store.LOCAL, 'troms', [{ name: 'Cable car', kind: 'view', why: 'The view', source_url: 'https://example.com/a' }]);
+  assert.deepEqual((await call('get_local_picks', { place: 'Tromso' })).structuredContent.picks.map((p) => p.name), ['Cable car']);
+  const kept = await call('plan_local_picks', { place: 'Tromso', choices: [{ name: 'Cable car', status: 'keep' }] });
+  assert.ok(!kept.isError, kept.content[0].text);
+  await call('save_local_picks', { place: 'Tromso', picks: [{ name: 'Polaria', kind: 'view', why: 'Seals', source_url: 'https://example.com/b' }] });
+  assert.deepEqual(rows(store.LOCAL).filter((r) => r.startsWith('trom')), ['tromso: Cable car keep, Polaria']);
+  const view = (await call('open_planner', { trip_id: t.id })).structuredContent;
+  assert.deepEqual(said(view.picks['Tromsø']), ['Cable car keep', 'Polaria']);
+});
+
+test('a place typed without its letter has the same airport, position, legs and photo as with it', async () => {
+  for (const [plain, name] of [['Wroclaw', 'Wrocław'], ['Lodz', 'Łódź'], ['Diyarbakir', 'Diyarbakır'], ['Egilsstadir', 'Egilsstaðir'], ['Tromso', 'Tromsø']]) {
+    assert.ok(findAirports(plain).length, plain);
+    assert.deepEqual(findAirports(plain), findAirports(name), `${plain} is ${name}`);
+  }
+  const route = async (stops) => {
+    const { trip, legs } = (await call('create_trip', { name: 'Plain', start: START, adults: 2, home_airport: 'LHR', stops: stops.map((place) => ({ place, nights: 2 })) })).structuredContent;
+    return { stops: store.getTrip(store.LOCAL, trip.id).stops.map((s) => [s.iata, s.region, s.lat, s.lon]), legs: legs.map((l) => [l.from, l.to, l.mode, l.km]) };
+  };
+  for (const [typed, written] of [[['Berlin', 'Wroclaw', 'Krakow'], ['Berlin', 'Wrocław', 'Kraków']], [['Istanbul', 'Diyarbakir'], ['Istanbul', 'Diyarbakır']]]) {
+    const plain = await route(typed);
+    assert.deepEqual(plain, await route(written), typed.join(', '));
+    assert.ok(plain.stops.every(([iata]) => iata), `${typed.join(', ')}: every stop has its airport`);
+  }
+  // The photo of every place on the lists, by its name in plain letters
+  const bare = (s) => plainLetters(s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+  const accented = pickCountries().flatMap((cc) => curatedPlaces(cc)).filter((p) => p.photo && bare(p.name) !== p.name);
+  assert.ok(accented.length > 100, `${accented.length} places with a photo and an accent`);
+  assert.deepEqual(accented.filter((p) => !curatedPhoto({ name: bare(p.name), lat: p.lat, lon: p.lon })).map((p) => p.name), []);
 });
 
 test('local picks saved for Tokyo in Japanese do not show under Kyoto, nor in its days', async () => {

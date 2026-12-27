@@ -2889,13 +2889,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     inputSchema: { place: z.string().min(1).max(80).describe('The place the picks are for, such as a city or town name'), picks: z.array(pick).min(1).max(15).describe('The picks to save for this place') },
     annotations: { title: 'Save local picks', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ place, picks }) => {
-    const have = store.getPicks(owner, place);
+    const at = store.picksPlace(owner, place), have = store.getPicks(owner, at);
     const names = new Set([...have, ...picks].map((p) => p.name.toLowerCase()));
     if (names.size > limits.picksPerPlace) return fail(`${place} would have ${names.size} saved picks; Got a Plan keeps up to ${limits.picksPerPlace} per place.`);
     // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the affiliate note;
     // the page as it was saved is kept beside it (book_raw), so it can be put back
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
-    const saved = store.mergePicks(owner, place, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
+    const saved = store.mergePicks(owner, at, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
     const sights = aheadStay(place) && picks.some((p) => !['food', 'drink', 'stay'].includes(p.kind)) ? ` The planner in the chat shows the things to see as photos on the map of ${place}, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat.` : '';
     return { content: [text(`${saved.length} local picks saved for ${place}.${sights}${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
   }));
@@ -2915,7 +2915,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     },
     annotations: { title: 'Keep, skip or schedule local picks', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ place, choices }) => {
-    const { picks, missing } = store.choosePicks(owner, place, choices);
+    const { picks, missing } = store.choosePicks(owner, store.picksPlace(owner, place), choices);
     if (missing.length === choices.length) return fail(`No saved pick${missing.length === 1 ? '' : 's'} named ${missing.map((n) => `"${n}"`).join(', ')} for ${place}. ${picks.length ? `Saved: ${picks.map((p) => p.name).join(', ')}.` : 'save_local_picks saves some first.'}`);
     const kept = picks.filter((p) => p.status === 'keep').length, skipped = picks.filter((p) => p.status === 'skip').length;
     return { content: [text(`${place}: ${kept} kept, ${skipped} skipped, ${picks.length - kept - skipped} still to decide.${missing.length ? ` Not found: ${missing.join(', ')}.` : ''}${leftOutText(place, choices)}${shutText(stayPlan(place), new Set(choices.map((c) => c.name.toLowerCase())))}`)], structuredContent: { place, picks } };
@@ -2927,7 +2927,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     inputSchema: { place: z.string().min(1).max(80).describe('The place to read the saved picks of') },
     annotations: { title: 'Get local picks', readOnlyHint: true, openWorldHint: false },
   }, mine(async ({ place }) => {
-    const picks = store.getPicks(owner, place);
+    const picks = store.getPicks(owner, store.picksPlace(owner, place));
     // A pick pinned to a day of a trip without dates is said as that trip's "Day N": the stored date is only a stand-in
     // the traveller never gave. A trip with real dates that covers the same day wins, and the date is said as it is.
     // Picks are kept per place, not per trip: of two trips without dates on the same day, the one changed last counts.
