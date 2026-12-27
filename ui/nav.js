@@ -5,6 +5,7 @@
 // under way first.
 import { House, Plus, Signpost, ChevronLeft, ChevronDown, Minimize2, Pin } from 'lucide';
 import { nav, go, goBack, setMode, canPip, call, render } from './core.js';
+import { menuKeys } from './keyboard.js';
 import { h, icon, dateSpan, today, days, plural } from './dom.js';
 
 const M = { open: false, trips: null, error: '' };
@@ -57,10 +58,7 @@ function tripsMenu(tripId) {
         h('span', { class: 'small', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · No dates yet` : `${dateSpan(t.start, t.end)} · ${STATE[t.state]}` })))
       : [h('p', { class: 'meta', text: 'No trips yet. Plan one from New trip.' })];
   return h('div', { class: `menu${M.fresh ? ' opening' : ''}`, id: 'trips-menu', role: 'menu', 'aria-label': 'Your trips',
-    onkeydown: (e) => {
-      const all = [...e.currentTarget.querySelectorAll('[role="menuitem"]')], i = all.indexOf(document.activeElement);
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); all[(i + (e.key === 'ArrowDown' ? 1 : all.length - 1)) % all.length]?.focus(); }
-    } },
+    onkeydown: (e) => menuKeys(e, () => closeTrips(true)) },
   M.error ? h('p', { class: 'note warn', text: M.error }) : null, ...items);
 }
 

@@ -93,3 +93,34 @@ test('the map of departure airports holds the keyboard too', { skip }, async () 
   await gone(f);
   await page.close();
 });
+
+test('the Trip menu works with the keyboard like the trips list: focus in, arrows, Escape, and Tab leaves it closed', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  const menu = f.getByRole('menu', { name: 'Trip', exact: true }), shut = () => menu.waitFor({ state: 'detached', timeout: 3000 });
+  await f.locator('#trip-menu').press('Enter');
+  const items = await menu.getByRole('menuitem').allTextContents();
+  assert.equal(await focused(f), items[0], 'opening goes to the first item');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focused(f), items[1]);
+  await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp');
+  assert.equal(await focused(f), items.at(-1), 'up from the first goes round to the last');
+  await page.keyboard.press('Escape');
+  await shut();
+  assert.equal(await focused(f), 'trip-menu');
+  for (const [button, list] of [['#trip-menu', menu], ['#trips-tab', f.locator('#trips-menu')]]) {
+    await f.locator(button).press('Enter');
+    await list.getByRole('menuitem').first().waitFor();
+    await page.keyboard.press('Tab');
+    await list.waitFor({ state: 'detached', timeout: 3000 });
+    const at = await focused(f);
+    assert.ok(at && `#${at}` !== button, `${button}: Tab goes on to the next control (${at})`);
+  }
+  // A dialog it opened gives the focus back to the menu's button
+  for (const name of ['Rename and details…', 'Delete trip…']) {
+    await fromMenu(f, name);
+    await page.keyboard.press('Escape');
+    await gone(f);
+    assert.equal(await focused(f), 'trip-menu', name);
+  }
+  await page.close();
+});

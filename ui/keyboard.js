@@ -82,3 +82,11 @@ export function holdKeys(close) {
     if (all.length && (at === edge || !box.contains(at))) { e.preventDefault(); (e.shiftKey ? all.at(-1) : all[0]).focus(); }
   });
 }
+// The keys of an open menu: up and down go round its items, Home and End to its ends. Tab leaves it: close() puts the focus
+// on the menu's button first, so the browser's own Tab goes on from there.
+export function menuKeys(e, close) {
+  const all = [...e.currentTarget.querySelectorAll('[role="menuitem"]')], i = all.indexOf(document.activeElement);
+  const to = { ArrowDown: (i + 1) % all.length, ArrowUp: (i <= 0 ? all.length : i) - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to != null) { e.preventDefault(); all[to]?.focus(); }
+  else if (e.key === 'Tab') close();
+}

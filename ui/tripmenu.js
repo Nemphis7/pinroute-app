@@ -3,6 +3,7 @@
 // header full screen; the start screen's trip rows have Rename and Delete.
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone, Share2, ExternalLink, TrainFront } from 'lucide';
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
+import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
 import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
@@ -13,14 +14,23 @@ const close = () => { D.kind = null; render(); };
 const busy = (on) => { D.busy = on; render(); };
 
 // ---------------------------------------------------------------- the trip menu, in the trip's header
+// It works like the list of trips in the top row (nav.js): opening it goes to its first item, the arrows move through it,
+// Escape and Tab close it, and the focus is back on its button, also when a dialog it opened is closed
+const menuButton = () => document.getElementById('trip-menu');
+const closeMenu = () => { M.open = false; render(); menuButton()?.focus(); };
+function toggleMenu() {
+  if (M.open) { closeMenu(); return; }
+  M.open = M.fresh = true; render(); M.fresh = false;
+  document.querySelector('.trip-menu [role="menuitem"]')?.focus();
+}
 // more: extra items from the planner, [{ icon, label, run }], listed first
 export function tripMenu(trip, more = []) {
-  const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; fn(); } }, icon(ic), label);
+  const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; menuButton()?.focus(); fn(); } }, icon(ic), label);
   return h('div', { class: 'trips-wrap trip-menu' },
     trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip) }, icon(CalendarPlus), 'Add dates')
       : h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
-    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: () => { M.open = !M.open; M.fresh = M.open; render(); M.fresh = false; } }, icon(MoreHorizontal), 'Trip'),
-    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip' },
+    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: toggleMenu }, icon(MoreHorizontal), 'Trip'),
+    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip', onkeydown: (e) => menuKeys(e, closeMenu) },
       ...more.map((x) => item(x.icon, x.label, x.run)),
       item(Pencil, 'Rename and details…', () => openEdit(trip)),
       trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
@@ -30,6 +40,7 @@ export function tripMenu(trip, more = []) {
 }
 // A tap anywhere else closes the menu, on click so the button tapped still gets it (see nav.js)
 document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.trip-menu')) { M.open = false; render(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.open) { e.preventDefault(); closeMenu(); } });
 
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
