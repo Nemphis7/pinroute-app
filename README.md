@@ -256,7 +256,7 @@ Copies older than the retention are deleted from the bucket as new ones arrive, 
 | Path | What it is |
 | --- | --- |
 | `/` | The welcome page: what Got a Plan does, the "Add to Claude" install link, example prompts |
-| `/status` | The plain-text status note: version, fares, sign-in, the address for Claude |
+| `/status` | The plain-text status note: version, database, fares, sign-in, the address for Claude |
 | `/help` | Setup, example prompts, tools, support contact: the directory's documentation URL |
 | `/ai-trip-planner`, `/multi-stop-trip`, `/road-trip`, `/travel-connectors` | Plain answer pages for people and AI search: what the planner does, how to plan a multi-stop trip or a road trip, and what each travel connector for Claude does (re-check the list and its date in `src/pages.mjs` now and then) |
 | `/plan`, `/plan/<country>` | Trip guides by country for people and AI search (`/plan/japan`, `/plan/united-kingdom`): the best months to visit, the must-see places with what to do there, and example requests for the planner, built on first request and kept, from `src/data/places.json` and `destinations.json` only; `/plan` lists them by region |

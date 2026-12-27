@@ -2,22 +2,55 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { mkdtempSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('the server starts as its own process, answers with its database open, and stops cleanly on SIGTERM', { timeout: 30000 }, async (t) => {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', new URL('../src/server.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR: mkdtempSync(join(tmpdir(), 'pinroute-')), FLIGHT_PROVIDER: 'demo', AUTH_ISSUER: '', RESTORE_FROM: '' } });   // set, so a .env in this folder cannot switch them on
+const folder = () => mkdtempSync(join(tmpdir(), 'pinroute-'));
+function startServer(t, DATA_DIR) {
+  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', new URL('../src/server.mjs', import.meta.url).pathname], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', DATA_DIR, FLIGHT_PROVIDER: 'demo', AUTH_ISSUER: '', RESTORE_FROM: '' } });   // set, so a .env in this folder cannot switch them on
   t.after(() => child.kill('SIGKILL'));   // also when the time is up: a server left running would keep the whole run waiting
-  let log = ''; for (const s of [child.stdout, child.stderr]) s.on('data', (d) => { log += d; });
-  const ended = new Promise((r) => child.on('exit', (code, signal) => r({ code, signal })));
-  const late = Date.now() + 20000;
-  while (!/ on (http:\S+)/.test(log)) { assert.ok(child.exitCode === null && !child.signalCode && Date.now() < late, `the server did not start: ${log}`); await new Promise((r) => setTimeout(r, 50)); }
-  const base = / on (http:\S+)\/mcp/.exec(log)[1];
-  assert.match(await (await fetch(`${base}/status`)).text(), /is running/);
+  const s = { child, log: '' }; for (const p of [child.stdout, child.stderr]) p.on('data', (d) => { s.log += d; });
+  s.ended = new Promise((r) => child.on('close', (code, signal) => r({ code, signal })));   // close, not exit: all of the log is in by then
+  s.listens = async () => {
+    const late = Date.now() + 20000;
+    while (!/ on (http:\S+)/.test(s.log)) { assert.ok(child.exitCode === null && !child.signalCode && Date.now() < late, `the server did not start: ${s.log}`); await new Promise((r) => setTimeout(r, 50)); }
+    return / on (http:\S+)\/mcp/.exec(s.log)[1];
+  };
+  return s;
+}
+
+test('the server starts as its own process, answers with its database open, and stops cleanly on SIGTERM', { timeout: 30000 }, async (t) => {
+  const dir = folder();
+  writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore: a start without RESTORE_FROM clears it
+  const s = startServer(t, dir), { child, ended } = s, base = await s.listens();
+  assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: ok\.\n/);
   const r = await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_trips', arguments: {} } }) });
   assert.match(await r.text(), /"structuredContent":\{"trips":\[\]/, 'the database is open');
+  assert.ok(!existsSync(join(dir, 'restored-from')), 'the same RESTORE_FROM can restore again later');
   child.kill('SIGTERM');
   assert.deepEqual(await ended, { code: 0, signal: null });
-  assert.match(log, /SIGTERM: finishing/);
+  assert.match(s.log, /SIGTERM: finishing/);
+});
+
+// It used to start, say "is running" and answer every traveller with an error, and the deploy counted as good
+test('a server that cannot open its database ends with code 1 and says why, before it listens', { timeout: 30000 }, async (t) => {
+  const damaged = folder(), noVolume = join(folder(), 'volume');
+  writeFileSync(join(damaged, 'pinroute.db'), Buffer.alloc(8192, 7));
+  writeFileSync(noVolume, 'a file where the folder should be');
+  for (const [dir, why] of [[damaged, /^The database cannot be opened: file is not a database$/m], [join(noVolume, 'data'), /^The database cannot be opened: ENOTDIR/m]]) {
+    const s = startServer(t, dir);
+    assert.deepEqual(await s.ended, { code: 1, signal: null }, s.log);
+    assert.match(s.log, why);
+    assert.doesNotMatch(s.log, / on http:/);
+  }
+});
+
+test('a start waits for a passing lock on the database, such as the server before it closing, instead of ending', { timeout: 30000 }, async (t) => {
+  const dir = folder(), before = new DatabaseSync(join(dir, 'pinroute.db'));
+  before.exec('PRAGMA journal_mode = WAL; PRAGMA locking_mode = EXCLUSIVE; CREATE TABLE held (n)');
+  const s = startServer(t, dir);
+  setTimeout(() => before.close(), 1000);
+  await s.listens();
 });

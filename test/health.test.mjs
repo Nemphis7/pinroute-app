@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startServer } from './helpers.mjs';
 import * as store from '../src/store.mjs';
 import { weekOf, countHealth, statsPage, STEPS, ORIGINAL } from '../src/stats.mjs';
@@ -32,6 +33,21 @@ test('a 500 is counted and a 404 is not', async () => {
   await fetch(`${srv.base}/__boom`);
   assert.equal((week().x_error || 0) - before, 1);
   assert.match(health(await (await fetch(`${srv.base}/stats/${TOKEN}`)).text()), /look at the Railway log/);
+});
+
+// It said "is running" while every traveller got an error
+test('the status page says whether the database opens and saves, and asks it at most every ten seconds', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const own = await startServer(), db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));   // a second connection, to break things under the server
+  t.after(() => { own.server.close(); db.exec('DROP TRIGGER IF EXISTS full'); db.close(); });
+  const status = async (later) => { t.mock.timers.tick(later * 1000); const r = await fetch(`${own.base}/status`); return [r.status, (await r.text()).split('\n')[1]]; };
+  assert.deepEqual(await status(0), [200, 'Database: ok.']);
+  db.exec("CREATE TRIGGER full BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
+  assert.deepEqual(await status(9), [200, 'Database: ok.'], 'the last answer is good for ten seconds');
+  assert.deepEqual(await status(2), [200, 'Database: cannot save (database or disk is full).'], 'people can still read, so it is no outage');
+  db.exec('DROP TRIGGER full; ALTER TABLE trips RENAME TO away');
+  try { assert.deepEqual(await status(11), [503, 'Database: cannot be opened (no such table: trips).']); } finally { db.exec('ALTER TABLE away RENAME TO trips'); }
+  assert.deepEqual(await status(11), [200, 'Database: ok.']);
 });
 
 test('a refused connection is counted as turned away', async () => {

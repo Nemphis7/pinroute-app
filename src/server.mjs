@@ -20,7 +20,7 @@ import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLi
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, notFoundPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds, databaseTrouble } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -126,7 +126,7 @@ export function createApp(env = process.env) {
           if (!found) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
           identity = found.identity;
           if (Date.now() - Date.parse(identity.seen) >= 3600_000) noteReturn(identity);   // before touchIdentity moves "seen"; at most once an hour
-          touchIdentity(identity);
+          try { touchIdentity(identity); } catch (e) { console.error('Could not note the visit:', e.message); }   // a full disk must not stop anyone from reading
           owner = ownerOf(identity);
         } else if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
@@ -417,12 +417,16 @@ export function createApp(env = process.env) {
   // The welcome page for travellers
   app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
   app.get('/pip-and-wren.jpg', (req, res) => res.type('image/jpeg').set(cache).send(PIP_AND_WREN));
-  // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
+  // A status page to check a deployment from a phone: says whether the database works and live fares and sign-in are on,
+  // never shows a key. The database is asked at most every ten seconds, however often the page is opened.
+  let asked = 0, trouble = null;
+  const troubleNow = () => { if (Date.now() - asked > 10_000) { trouble = databaseTrouble(); asked = Date.now(); } return trouble; };
   app.get('/status', (req, res) => {
-    const p = flightProvider(env);
+    const p = flightProvider(env), bad = troubleNow();
     const site = `https://${req.headers.host || '<this domain>'}`;
-    res.set('X-Robots-Tag', 'noindex').type('text').send([
+    res.status(bad?.read ? 503 : 200).set('X-Robots-Tag', 'noindex').type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
+      `Database: ${!bad ? 'ok' : `${bad.read ? 'cannot be opened' : 'cannot save'} (${bad.what})`}.`,
       `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
@@ -494,6 +498,12 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
   await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing unless RESTORE_FROM is set
+  // Without its database the server would answer every traveller with an error and still look live: end here instead, so
+  // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) people can still
+  // read their plans: the server starts, /status says so and the deploy check goes red.
+  const bad = databaseTrouble();
+  if (bad) console.error(`The database ${bad.read ? 'cannot be opened' : 'cannot save'}: ${bad.what}`);
+  if (bad?.read) process.exit(1);
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();

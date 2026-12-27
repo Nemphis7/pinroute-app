@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createApp, defaultHost } from '../src/server.mjs';
 
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'pinroute-'));   // the status page opens the database: never the one in data/
 const RAILWAY = { RAILWAY_PROJECT_ID: 'p1', RAILWAY_PUBLIC_DOMAIN: 'pinroute-test.up.railway.app', MCP_SECRET: 's3cret-path', FLIGHT_PROVIDER: 'demo' };
 
 function call(port, path, host, body) {
@@ -179,6 +180,25 @@ test('the post-deploy check tells a replaced build from a failed deploy', () => 
   assert.match(failed.text, /::error::.*abc1234 failed/);
   assert.equal(run('error', 'error in_progress').code, 1);
   assert.deepEqual([run('success', '', 'some-project / restore-drill').code, run('success', '', 'some-project / restore-drill').live], [0, false], 'a test copy is not checked against the live address');
+});
+
+// Seen in a review: with a database that could not be opened, every step of the check passed
+test('the post-deploy check goes red when the live server cannot use its database, and counts each tool once', async () => {
+  const yml = readFileSync(new URL('../.github/workflows/deploy-check.yml', import.meta.url), 'utf8');
+  const script = yml.match(/name: This build is live\n.*\n {8}run: \|\n((?: {10}.*\n)+)/)?.[1].replace(/^ {10}/gm, '');
+  assert.ok(script, 'the step has a script');
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-check-'));
+  writeFileSync(join(dir, 'curl'), '#!/bin/sh\necho "$FAKE_STATUS"\n'); chmodSync(join(dir, 'curl'), 0o755);
+  const run = (FAKE_STATUS) => { const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, BASE: 'https://x', SHA: 'abc1234def5678', FAKE_STATUS } }); return { code: r.status, text: r.stdout }; };
+  const { app } = createApp({ ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const { text } = await call(srv.address().port, '/status', RAILWAY.RAILWAY_PUBLIC_DOMAIN).finally(() => srv.close());
+  assert.equal(run(text).code, 0, 'green on what a healthy server says');
+  const full = run(text.replace('Database: ok.', 'Database: cannot save (database or disk is full).'));
+  assert.equal(full.code, 1);
+  assert.match(full.text, /::error::.*\/status says Database: cannot save \(database or disk is full\)\./);
+  const one = yml.match(/sed -n '([^']+)' \| jq/)[1];
+  for (const answer of ['event: message\ndata: {"id":2}\n\n', '{"id":2}\n']) assert.equal(spawnSync('sed', ['-n', one], { input: answer, encoding: 'utf8' }).stdout, '{"id":2}\n');
 });
 
 test('trips go to the attached volume', () => {
