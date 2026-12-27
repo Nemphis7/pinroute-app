@@ -20,8 +20,8 @@ const CREDIT = 6000;                                       // how long the map's
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const TINT = {
-  light: { land: '#f4f1e8', water: '#cdddd8', green: '#dce6cd', town: '#f0ebdd', house: '#e9e1cf', wall: '#ddd2ba', road: '#ffffff', lane: '#fffdf8', path: '#e6dcc6', edge: '#e2d8c3' },
-  dark: { land: '#171b19', water: '#22343b', green: '#1f2f26', town: '#1b201d', house: '#262c29', wall: '#323a36', road: '#46504a', lane: '#2f3733', path: '#2a312d', edge: '#262d29' },
+  light: { land: '#f4f1e8', water: '#cdddd8', green: '#dce6cd', town: '#f0ebdd', house: '#e9e1cf', wall: '#ddd2ba', road: '#ffffff', lane: '#fffdf8', path: '#e6dcc6', edge: '#e2d8c3', name: '#46534c', sea: '#5a7d80' },
+  dark: { land: '#171b19', water: '#22343b', green: '#1f2f26', town: '#1b201d', house: '#262c29', wall: '#323a36', road: '#46504a', lane: '#2f3733', path: '#2a312d', edge: '#262d29', name: '#a9b4ad', sea: '#76929c', street: '#828e87' },
 };
 const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
@@ -71,14 +71,17 @@ export function createLive(host, cb, start = []) {
   const after = () => { L.loaded = true; L.base.clear(); L.key = L.way = ''; tint(); layers(); draw(); const go = L.pending; L.pending = null; go?.(); };
 
   // The sea and land in the planner's own colours, so the map belongs to the page around it; in a city its parks are
-  // green, its houses warm and its streets stand out
+  // green, its houses warm and its streets stand out. Its names are quieter than the stops and places on top of it by day,
+  // and light enough to read by night
   function tint() {
     const night = dark(), c = night ? TINT.dark : TINT.light;
     for (const l of map.getStyle().layers) {
       const to = l.type === 'background' ? c.land : l.id === 'water' ? c.water : l.id === 'waterway' ? c.water : l.id === 'building' ? c.house
         : /park|wood/.test(l.id) && l.type === 'fill' ? c.green : l.id === 'landuse_residential' ? c.town : /^(highway|tunnel)_/.test(l.id) && l.type === 'line' ? (/casing/.test(l.id) ? c.edge : /path/.test(l.id) ? c.path : /minor/.test(l.id) ? c.lane : /subtle/.test(l.id) ? c.edge : c.road) : null;
-      if (!to) continue;
       try {
+        const text = l.type === 'symbol' && l.paint?.['text-color'] && { place: c.name, water_name: c.sea, waterway: c.sea, transportation_name: c.street }[l['source-layer']];
+        if (text) { map.setPaintProperty(l.id, 'text-color', text); if (night) map.setPaintProperty(l.id, 'text-halo-color', c.land); }
+        if (!to) continue;
         map.setPaintProperty(l.id, `${l.type}-color`, to);
         if (l.id === 'building') map.setPaintProperty(l.id, 'fill-outline-color', c.wall);
         if (l.type === 'fill' && l.paint?.['fill-pattern']) map.setPaintProperty(l.id, 'fill-pattern', undefined);
@@ -172,6 +175,7 @@ export function createLive(host, cb, start = []) {
     // Wanted ones stand out; in the chat card each carries the number of its photo
     for (const m of L.places) {
       const q = wanted.get(m.id);
+      m.n = q.n || 0;
       m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
       for (const k of ['label', 'stay', 'home', 'faint']) m.node.classList.toggle(k, !!q[k]);
       if (q.home) m.dot.replaceChildren(icon(BedDouble)); else m.dot.textContent = q.n ? String(q.n) : '';
@@ -230,7 +234,7 @@ export function createLive(host, cb, start = []) {
     if (!o || !L.loaded) return;
     map.getSource('legs')?.setData(legsData());
     // In a city the lines to the other stops fade as the streets come near
-    for (const [id, full] of [['leg-halo', 0.85], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', o.city ? ['interpolate', ['linear'], ['zoom'], CLOSE - 1, full, CLOSE + 0.4, 0] : full);
+    for (const [id, full] of [['leg-halo', 0.85], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', !o.city ? full : o.day ? 0 : ['interpolate', ['linear'], ['zoom'], CLOSE - 1, full, CLOSE + 0.4, 0]);
     for (const m of L.places) m.node.classList.toggle('focus', o.focus?.name === m.name);
     for (const m of L.markers) {
       m.node.classList.toggle('sel', o.sel?.kind === 'stop' && o.sel.index === m.index);
@@ -255,21 +259,24 @@ export function createLive(host, cb, start = []) {
     }));
     const shown = placeLabels(items);
     L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
-    // The areas, or their hotel, find room among each other and the stops that show (a town's own map hides its stop)
-    const named = L.places.filter((m) => m.node.classList.contains('label')), pins = named.map((m) => box(m.node)), view = box(host);
+    // The areas, or their hotel, find room among each other and the stops that show (a town's own map hides its stop). On a
+    // day its places do so in their order; one without room keeps its number, which the list explains
+    const stage = host.closest('.stage'), oneDay = !!stage?.matches('.one-day'), view = box(host), named = L.places.filter((m) => m.node.classList.contains('label'));
     if (!view || !named.length) return;
-    const stage = host.closest('.stage'), stops = stage?.matches('.town') && (stage.matches('.still') || host.dataset.near === 'true') ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
-    const taken = [...stops, box(host.querySelector('.maplibregl-ctrl-attrib')), box(stage?.querySelector('.stage-days'))].filter(Boolean);       // the map's credit and the days stay readable too
+    if (oneDay) named.sort((a, b) => (a.n || 99) - (b.n || 99));
+    const pins = named.map((m) => box(m.node)), stops = oneDay || (stage?.matches('.town') && (stage.matches('.still') || host.dataset.near === 'true')) ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
+    const taken = [...stops, ...['.maplibregl-ctrl-attrib', '.stage-days', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
     const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.node.lastChild.offsetWidth, h: m.node.lastChild.offsetHeight, now: m.node.dataset.side,
-      first: ['want', 'home', 'focus'].some((k) => m.node.classList.contains(k)) })), taken, view);
+      first: (oneDay ? ['focus'] : ['want', 'home', 'focus']).some((k) => m.node.classList.contains(k)) })), taken, view, oneDay ? L.places.filter((m) => m.node.classList.contains('home')).map((m) => box(m.node)).filter(Boolean) : []);
     named.forEach((m, i) => { if (!pins[i]) return; m.node.classList.toggle('lm-quiet', !sides[i]); if (sides[i]) m.node.dataset.side = sides[i]; });
   }
 
-  // Room for what lies over the map: its buttons at the top (none while it is docked over the days), its credit or the days at the bottom
+  // Room for what lies over the map: its buttons at the top (none while it is docked over the days) or, on a low and wide
+  // map, beside the places; its credit or the days at the bottom
   function pad() {
-    const w = host.clientWidth || 600, stage = host.closest('.stage'), side = Math.min(56, w * 0.1);
-    if ((host.clientHeight || 600) < 230) return { top: 20, bottom: 36, left: 28, right: 28 };
-    return { top: stage?.matches('.docked') ? 30 : 64, bottom: stage?.matches('.has-days') ? 76 : 44, left: side, right: side };
+    const w = host.clientWidth || 600, low = (host.clientHeight || 600) < 230, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
+    const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 : 0;
+    return { top: low ? 20 : stage?.matches('.docked') ? 30 : 64, bottom: stage?.matches('.has-days') ? 76 : low ? 36 : 44, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }
   function fly(points, ms, maxZoom = 12) {
     const p = points.filter(lonlatOk);

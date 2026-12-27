@@ -51,6 +51,7 @@ export function updateStage(o) {
   o.city = o.M ? cityOf(o) : null;
   S.el.classList.toggle('still', still);
   S.el.classList.toggle('town', !!o.city && !!o.places?.length);
+  S.el.classList.toggle('one-day', !!o.city && !!o.day);
   S.el.inert = still;
   if (!still) S.away = false;
   const large = lay.map === 'large';
@@ -157,6 +158,9 @@ function dayStrip(o) {
 }
 // In a city with days the button plays those, day by day; on the route it plays the trip, stop by stop
 function playName() {
+  S.fit.title = S.o?.city?.one ? 'Whole city' : 'Whole route';
+  S.fit.ariaLabel = `Show the ${S.fit.title.toLowerCase()}`;
+  S.play.hidden = !!S.o?.city?.one && !inDays();          // one place and no days yet: nowhere to fly to
   if (S.playing) return;
   S.play.title = S.play.ariaLabel = S.play.lastChild.textContent = inDays() ? 'Play your days' : 'Play your trip';
 }

@@ -6,7 +6,7 @@ import { reduced } from './motion.js';
 
 let C = null;                  // the planner's hooks: { on(), phone(), day(), read(date or null) }
 let frame = 0, hold = 0, timer = 0;
-const REST = 90;               // ms a day stays at eye level before the map sets off, so a quick scroll past five days is one flight
+const REST = 90, EDGE = 8;     // ms a day stays at eye level before the map sets off, so a quick scroll past five days is one flight
 const TRAVEL = 1200;           // ms the list may take to get to a day that was picked on the map; no day it passes counts as read
 
 export function initFollow(ctx) {
@@ -18,7 +18,7 @@ export function initFollow(ctx) {
 
 const box = (e) => e.getBoundingClientRect();
 const parts = () => {
-  const plan = C.on() ? document.querySelector('#detail .plan:has(.pday)') : null;
+  const plan = C.on() ? document.querySelector('#detail .pday')?.closest('.plan') : null;
   return { plan, stage: document.querySelector('.stage:not(.bm)'), page: document.getElementById(C.phone() ? 'screen' : 'detail') };
 };
 
@@ -27,7 +27,7 @@ export function look(read = false) {
   const { plan, stage, page } = parts();
   if (!stage) return;
   if (!plan || !page) { stage.classList.remove('docked'); return; }
-  const v = box(page), p = box(plan), tall = stage.offsetHeight, was = stage.classList.contains('docked');
+  const v = box(page), p = box(plan), tall = EDGE + stage.offsetHeight, was = stage.classList.contains('docked');
   // It takes the room above the days' heading, which has been read by then; a little slack keeps it from flickering at the edge
   const docked = C.phone() && p.top <= v.top + tall + (was ? 48 : 12) && p.bottom > v.top + tall + 96;
   if (was !== docked) stage.classList.toggle('docked', docked);
@@ -45,5 +45,5 @@ export function goTo(selector) {
   if (!el || !page) return;
   clearTimeout(timer);
   hold = performance.now() + TRAVEL;
-  page.scrollTo({ top: page.scrollTop + box(el).top - box(page).top - (C.phone() ? stage.offsetHeight : 0) - 12, behavior: reduced() ? 'auto' : 'smooth' });
+  page.scrollTo({ top: page.scrollTop + box(el).top - box(page).top - (C.phone() ? EDGE + stage.offsetHeight : 0) - 12, behavior: reduced() ? 'auto' : 'smooth' });
 }

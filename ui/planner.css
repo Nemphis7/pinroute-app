@@ -929,7 +929,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 #app[data-narrow="false"] .detail { display: block; padding-right: var(--s-5); }
 .stage { position: relative; overflow: hidden; border-radius: var(--r-0); background: color-mix(in srgb, var(--accent) 18%, var(--paper-2)); box-shadow: var(--sh-2); isolation: isolate; }
 #app[data-layout="app"][data-narrow="false"] .stage { margin: var(--s-3) 0 var(--s-4); }
-#app[data-narrow="true"] .stage { height: 240px; margin: var(--s-3) 0 var(--s-2); order: -1; }
+#app[data-narrow="true"] .stage { height: clamp(220px, 40vh, 276px); margin: var(--s-3) 0 var(--s-2); order: -1; }
 #app[data-narrow="true"] .panes { display: flex; flex-direction: column; }
 .stage-map { touch-action: none; cursor: grab; }
 .stage-map.drag { cursor: grabbing; }
@@ -997,6 +997,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stage-rose .r1 { fill: color-mix(in srgb, var(--ink-3) 60%, transparent); }
 .stage-rose .r2 { fill: var(--sun); }
 .stage-rose .r3 { font: var(--semibold) 6px var(--font); fill: var(--ink); }
+:root[data-theme="dark"] .stage-rose .r0 { fill: color-mix(in srgb, var(--paper) 80%, transparent); }
 #app[data-narrow="true"] .stage-btn span { display: none; }
 #app[data-narrow="true"] .stage-btn { width: 36px; padding: 6px; justify-content: center; }
 .map.mini .mini-mover circle { fill: var(--sun); stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -2034,6 +2035,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage-live .maplibregl-ctrl-attrib { font: var(--medium) 10px var(--font); background: color-mix(in srgb, var(--paper) 78%, transparent); border-radius: 8px 0 0 0; }
 .stage-live .maplibregl-ctrl-attrib { color: var(--ink-3); }
 .stage-live .maplibregl-ctrl-attrib a { color: var(--ink-3); }
+.stage-live .maplibregl-ctrl-attrib-button { background-color: transparent; opacity: 0.6; }
+:root[data-theme="dark"] .stage-live .maplibregl-ctrl-attrib-button { filter: invert(1); }
 /* On the chat card's map the line stays open and small: the map itself can't be pressed there, only opened */
 .stage.still .maplibregl-ctrl-attrib { margin: 0; padding: 1px 6px; min-height: 0; line-height: 16px; }
 .stage.still .maplibregl-ctrl-attrib-button { display: none; }
@@ -2110,7 +2113,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.want { z-index: 2; }
 .lm-place.n { width: 20px; height: 20px; }
 .lm-place.n i { display: grid; place-items: center; font: var(--semibold) 11px/1 var(--font); font-style: normal; color: var(--on-sun); }
-.lm-place.n.want i { color: var(--on-accent); }
+.lm-place.n:is(.want, .focus) i { color: var(--on-accent); }
 .lm-place.label b { opacity: 1; padding: 1px 7px; border-radius: 999px; background: var(--paper); box-shadow: var(--sh-1); text-shadow: none; }   /* an area, or their hotel, says its name */
 .lm-place.label { z-index: 3; }
 .lm-place.faint { width: 9px; height: 9px; }
@@ -2126,11 +2129,11 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label[data-side="below"] b { top: calc(100% + 5px); }
 .lm-place.label.lm-quiet:not(:hover) b { opacity: 0; transition: opacity 100ms var(--ease-in); }
 .lm-place.label:hover { z-index: 5; }
-.stage.still.town .lm-pin, .stage.town .stage-live[data-near="true"] .lm-pin { visibility: hidden; }        /* the town is in the heading; its places are what the map is for */
+.stage.still.town .lm-pin, .stage.town .stage-live[data-near="true"] .lm-pin, .stage.one-day .lm-pin { visibility: hidden; }        /* the town is in the heading; its places are what the map is for, and on a day the numbers are theirs */
 
 /* ---- a city's map (stage.js, city.js): the days along the bottom as leaves of a calendar, and a day's places numbered in
    their order, on the map and on their plan in the list */
-.stage-days { position: absolute; left: var(--s-3); bottom: var(--s-3); z-index: 2; max-width: calc(100% - 2 * var(--s-3)); display: flex; gap: 2px; padding: 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+.stage-days { position: absolute; left: var(--s-3); bottom: var(--s-3); z-index: 2; max-width: calc(100% - 2 * var(--s-3) - 36px); display: flex; gap: 2px; padding: 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
   border-radius: 14px; background: rgb(255 255 255 / 0.85); border: 1px solid rgb(255 255 255 / 0.9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--sh-2); animation: days-in 320ms var(--ease) backwards; }
 .stage-days::-webkit-scrollbar { display: none; }
 :root[data-theme="dark"] .stage-days { background: color-mix(in srgb, var(--paper) 80%, transparent); border-color: rgb(255 255 255 / 0.12); }
@@ -2143,8 +2146,12 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage-day[aria-pressed="true"] span { color: inherit; opacity: 0.8; }
 @media (hover: hover) { .stage-day:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 10%, transparent); } }
 @keyframes days-in { from { opacity: 0; transform: translateY(12px); } }
-.stage.has-days.live .maplibregl-ctrl-bottom-right { bottom: 64px; }     /* the map's credit sits above the days */
-.stage.has-days.live .maplibregl-ctrl-attrib { border-radius: 8px 0 0 8px; }
+.stage.has-days .maplibregl-ctrl-attrib { margin: 0 var(--s-2) 22px 0; border-radius: 999px; }     /* the map's credit: folded beside the days, read out above them */
+.stage.has-days .maplibregl-ctrl-attrib.maplibregl-compact-show { margin-bottom: 70px; }
+#app[data-narrow="true"] .stage.town .stage-rose { display: none; }      /* a city's street names need the room */
+.stage.one-day .lm-place.home { z-index: 2; width: 22px; height: 22px; }      /* the hotel steps back behind the day's places */
+.stage.one-day .lm-place.home i svg { width: 12px; height: 12px; }
+.stage.one-day .lm-place.n { z-index: 4; }
 .pi-main .kind-ic { position: relative; }
 .pi-n { position: absolute; right: -5px; bottom: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-accent);
   border: 1.5px solid var(--paper); font: var(--semibold) 10px/1 var(--font); font-style: normal; font-variant-numeric: tabular-nums; }
@@ -2152,11 +2159,13 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .panes:not(:has(.stage.live)) .pi-n { visibility: hidden; }              /* no pins to match on the drawn map */
 .pday { transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 .panes:has(.stage.live) .pday.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--sh-1); }
-/* phone: while the days are read the map comes back over the top of the page, and leaves the same way, quicker */
-#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage:not(.bm) { position: sticky; z-index: 4; top: -260px; transition: height 220ms var(--ease), top 160ms var(--ease-in); }
-#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage:not(.bm).docked { top: var(--s-2); transition: height 220ms var(--ease), top 300ms var(--ease); box-shadow: 0 -10px 0 10px var(--paper), 0 10px 24px 6px var(--paper), var(--sh-2); }
+/* phone: while the days are read in the list the map comes back over the top of the page, and leaves the same way,
+   quicker (top is counted from inside the page's padding) */
+#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm) { position: sticky; z-index: 4; top: -310px; transition: height 220ms var(--ease), top 160ms var(--ease-in); }
+#app[data-layout="app"][data-narrow="true"][data-build="false"][data-map="large"] .stage.has-days:not(.bm) { top: -520px; }
+#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm).docked { top: calc(var(--s-2) - var(--s-4)); transition: height 220ms var(--ease), top 300ms var(--ease); box-shadow: 0 -8px 0 8px var(--paper), 0 6px 14px 4px var(--paper), var(--sh-2); }
 .stage.docked .stage-ctl > :not(.stage-hide) { display: none; }
-@media (prefers-reduced-motion: reduce) { .stage-days { animation: none; } .pday { transition: none; } #app[data-layout="app"][data-narrow="true"][data-build="false"] .stage:not(.bm) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .stage-days { animation: none; } .pday { transition: none; } #app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm) { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
 
 /* Your trip: one inline card at the top of the route (how you travel, what you want), and the way you eat before places to eat */

@@ -24,8 +24,8 @@ export function cityOnMap(labels, place, at, about = false) {
   const names = called(place), sizes = names.map((n) => n.length), least = Math.min(...sizes) - 2, most = Math.max(...sizes) + 4;
   let best = null;
   for (const { properties: p, lonlat } of labels) {
-    const kind = KINDS[p.class], km = kind ? apart(at, lonlat) : Infinity;
-    if (km > (about ? kind[0] : HERE)) continue;
+    const kind = KINDS[p.class], km = apart(at, lonlat);
+    if (!kind || km > (about ? kind[0] : HERE)) continue;
     let nth = -1;
     for (const k in p) {
       if (!k.startsWith('name') || typeof p[k] !== 'string' || p[k].length < least || p[k].length > most) continue;

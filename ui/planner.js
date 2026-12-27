@@ -125,9 +125,9 @@ function stagePlaces() {
   if (!x) { focused = null; return {}; }
   const st = stayOf(x), all = placesAt(x), plan = all.length ? daysOnMap(x) : [], days = plan.some((d) => d.stops.length) ? plan : [];
   if (dayOn && (dayOn.place !== x.place || !days.some((d) => d.date === dayOn.date))) dayOn = null;
-  // On a day its places carry their number and name, the hotel stays, and the rest of the city steps back
+  // On a day its places carry their number and name, the hotel stays as a pin, and the rest of the city steps back
   const now = dayOn && days.find((d) => d.date === dayOn.date), nth = new Map(now?.stops.map((p) => [p.on, p.n]));
-  const places = now ? [...all.map((p) => (nth.has(p.name) ? { ...p, n: nth.get(p.name), label: true } : { ...p, faint: true })), ...stayPins(st).filter((p) => p.home)] : [...all, ...stayPins(st)];
+  const places = now ? [...all.map((p) => (nth.has(p.name) ? { ...p, n: nth.get(p.name), label: true } : { ...p, faint: true })), ...stayPins(st).filter((p) => p.home).map((p) => ({ ...p, label: false }))] : [...all, ...stayPins(st)];
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused, days: days.map(dayChip), day: now?.date || null, way: now ? now.stops.map((p) => p.lonlat) : null, onDay: showDay, onPlace: placeTapped };
 }
