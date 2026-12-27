@@ -7,8 +7,10 @@ import { reduced } from './motion.js';
 let C = null;                  // the planner's hooks: { on(), phone(), day(), read(date or null), hand() }
 let frame = 0, timer = 0;
 let hold = 0, rest = null;     // a day chosen another way than by reading: until when the list is on the way to it, and where the list rests
+let halt = false;              // the list was stopped on its way: it rests where it comes to a stop
 const REST = 90;               // ms a day stays at eye level before the map sets off, so a quick scroll past five days is one flight
 const TRAVEL = 1200;           // ms the list may take to get to a picked day; no day it passes counts as read
+const STOP = 200;              // ms it may take to stop on its way
 const MOVED = 24, EDGE = 8;    // px the list is moved from where it rests before it is read again; px above the map on a phone
 const ROOM = 180;              // px of the list that must show under the map on a phone, or the map stays where it is (a phone on its side)
 const SCROLLS = /^(Arrow(Up|Down)|Page(Up|Down)|Home|End| )$/;
@@ -18,12 +20,17 @@ export function initFollow(ctx) {
   // Only the page the days are on counts: the strip of days on the map scrolls too
   const own = (e) => e.target === parts().page;
   document.addEventListener('scroll', (e) => { if (own(e)) frame ||= requestAnimationFrame(() => { frame = 0; look(true); }); }, { capture: true, passive: true });
-  document.addEventListener('scrollend', (e) => { if (own(e)) hold = 0; }, { capture: true, passive: true });      // there
+  // There, or stopped. The jump to the top of a stop's page that has just opened ends too, but is not the way to the day
+  document.addEventListener('scrollend', (e) => {
+    if (!own(e)) return;
+    if (halt) rest = e.target.scrollTop;
+    if (rest === null || Math.abs(e.target.scrollTop - rest) < MOVED) { hold = 0; halt = false; }
+  }, { capture: true, passive: true });
   // The traveller's own hand on the list, not on the map over it
   const hand = (e) => {
     const { stage, page } = parts();
     if (stage?.contains(e.target) || !(page?.contains(e.target) || e.target === document.body) || (e.key && !SCROLLS.test(e.key))) return;
-    hold = 0;
+    hold = 0; halt = false;
     C.hand();
   };
   for (const ev of ['wheel', 'touchmove', 'keydown']) document.addEventListener(ev, hand, { capture: true, passive: true });
@@ -51,7 +58,10 @@ export function look(read = false) {
   const docked = C.phone() && fits() && p.top <= v.top + high + (was ? 48 : 12) && p.bottom > v.top + high + 96;
   if (was !== docked) stage.classList.toggle('docked', docked);
   // A chosen day stays the one shown until the list is moved on, also a short one or one of the last, which can't get to the top
-  if (!read || performance.now() < hold || (rest !== null && Math.abs(page.scrollTop - rest) < MOVED)) return;
+  if (!read) return;
+  if (performance.now() < hold) { if (halt) rest = page.scrollTop; return; }
+  halt = false;
+  if (rest !== null && Math.abs(page.scrollTop - rest) < MOVED) return;
   rest = null;
   const days = [...plan.querySelectorAll('.pday')], i = page.scrollTop < 8 ? -1
     : dayRead({ top: v.top + (docked ? high : 0), bottom: v.bottom, left: page.scrollHeight - page.clientHeight - page.scrollTop }, days.map((d) => box(d).top));
@@ -66,7 +76,7 @@ export function goTo(selector) {
   if (!el || !page) return;
   clearTimeout(timer);
   const top = page.scrollTop + box(el).top - box(page).top - (C.phone() && fits() ? tall(stage) : 0) - 12;
-  hold = performance.now() + TRAVEL;
+  hold = performance.now() + TRAVEL; halt = false;
   rest = Math.max(0, Math.min(top, page.scrollHeight - page.clientHeight));
   page.scrollTo({ top: rest, behavior: reduced() ? 'auto' : 'smooth' });
 }
@@ -75,7 +85,8 @@ export function goTo(selector) {
 export function stay() {
   const { page } = parts();
   clearTimeout(timer);
-  if (page && performance.now() < hold) page.scrollTo({ top: page.scrollTop, behavior: 'auto' });      // it was on its way to another day
-  hold = 0;
+  halt = !!page && performance.now() < hold;
+  if (halt) page.scrollTo({ top: page.scrollTop, behavior: 'auto' });      // it was on its way to another day
+  hold = halt ? performance.now() + STOP : 0;
   rest = page ? page.scrollTop : null;
 }

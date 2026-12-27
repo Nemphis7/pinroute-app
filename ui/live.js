@@ -31,7 +31,7 @@ const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFi
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, night: dark(), holes: false };
   let timer = 0, credit = 0, ro = null, mo = null, frame = 0, walk = 0;
   const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); clearTimeout(credit); cancelAnimationFrame(frame); cancelAnimationFrame(walk); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
@@ -51,7 +51,7 @@ export function createLive(host, cb, start = []) {
   const wait = () => { timer = setTimeout(() => { if (L.ready || L.dead) return; if (document.hidden) wait(); else fail(); }, TIMEOUT); };
   wait();
   // A style that won't load, before or after the map was shown, ends the real map; a tile that fails is left to the wait
-  map.on('error', (e) => { if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
+  map.on('error', (e) => { if (e.tile) L.holes = true; if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
   for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) { L.seek += 1; cb.onGrab?.(); } });
   // While the map moves or zooms, and after a resize, the stop names make room for each other again (once a frame)
   for (const ev of ['move', 'moveend', 'resize']) map.on(ev, () => soon());
@@ -67,8 +67,8 @@ export function createLive(host, cb, start = []) {
   };
   const showCredit = (open) => { const c = host.querySelector('.maplibregl-ctrl-attrib'); c?.toggleAttribute('open', open); c?.classList.toggle('maplibregl-compact-show', open); };
   map.once('idle', settle);
-  // The theme changed: the other style, then the route layers again
-  mo = new MutationObserver(() => { if (L.dead) return; L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
+  // The theme changed (not just set again, as with every word from the host): the other style, then the route layers again
+  mo = new MutationObserver(() => { if (L.dead || L.night === dark()) return; L.night = dark(); L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   const after = () => { L.loaded = true; L.base.clear(); L.key = L.way = ''; tint(); layers(); draw(); const go = L.pending; L.pending = null; go?.(); };
 
@@ -323,10 +323,10 @@ export function createLive(host, cb, start = []) {
     if (hit) { L.found.set(key, hit); if (c.about) draw(); }
     return hit;
   }
-  // The tiles in view are here (true), or have had their time. Asked after the next frame: a view just jumped to has not
-  // even asked for its tiles yet, and would pass for complete
+  // The tiles in view are all here (true), or one failed or they have had their time. Asked after the next frame: a view
+  // just jumped to has not even asked for its tiles yet, and would pass for complete
   const settled = (ms) => new Promise((done) => {
-    const end = (e) => { clearTimeout(t); map.off('idle', end); done(!!e); }, t = setTimeout(end, ms);
+    const end = (e) => { clearTimeout(t); map.off('idle', end); done(!!e && !L.holes); }, t = setTimeout(end, ms);
     map.on('idle', end);
     map.triggerRepaint();
   });
@@ -348,9 +348,11 @@ export function createLive(host, cb, start = []) {
     // Into a stop's city: its places close enough to tell streets apart, or the city itself while none are found.
     // c: { place, at, about, island }; list: the places to show ([lon, lat]); all: also the ones far out (a day trip)
     async city(c, list = [], ms = 1100, { all: far = false } = {}) {
-      if (!L.loaded) { L.pending = () => L.city(c, list, ms, { all: far }); return; }
-      const run = ++L.seek, still = () => run === L.seek && !L.dead && L.loaded;
+      const again = () => L.city(c, list, ms, { all: far });
+      if (!L.loaded) { L.pending = again; return; }
+      const run = ++L.seek, still = () => { if (run !== L.seek || L.dead) return false; if (!L.loaded) L.pending = again; return L.loaded; };      // the style changing meanwhile starts it over
       let hit = locate(c);
+      L.holes = false;
       if (list.length) {                                    // its places say where to look, one or two together with the town they are in
         const town = far ? list : townOf(list), mid = c.about && !hit ? null : hit && c.about ? hit.at : c.at;
         return fly(far || town.length > 2 || !mid || hit?.kind === 'region' ? town : [...town, mid], ms, 14);

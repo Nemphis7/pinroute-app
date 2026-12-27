@@ -72,12 +72,23 @@ test('booking references on legs, hotels and activities stay off the page, and e
   assert.equal(html.match(/<script/g).length, 1, 'only the print button\'s script');
   assert.doesNotMatch(html, /<img src=x|<svg\/onload|<b>Hut<\/b>/);
   assert.match(html, /Trip &lt;img src=x onerror=alert\(1\)&gt;/);
+  // What a messenger shows for the link: the names escaped too, and no way out of the attribute
+  assert.match(html, /<meta property="og:title" content="Trip &lt;img src=x onerror=alert\(1\)&gt; · Got a Plan">/);
   assert.match(html, /Beach &lt;b&gt;Hut&lt;\/b&gt;/);
   // The traveller's own calendar keeps the references
   const ics = await (await fetch(local(links.ics))).text();
   assert.match(ics, /PNR-LEG-777/);
   assert.match(ics.replace(/\r\n /g, ''), /HOTEL-4455/);
   for (const ref of ['ACT-9911', 'ACT-5522', 'LINK-H1', 'LINK-A1', 'PICK-3344']) assert.ok(ics.replace(/\r\n /g, '').includes(ref), ref);
+});
+
+test('a trip or a place named with quotes stays inside the link\'s preview', async () => {
+  const id = (await call('create_trip', { name: '"><script>alert(5)</script>', start: START, adults: 2, stops: [{ place: 'Porto" onload="alert(6)', airport: 'OPO', lat: 41.15, lon: -8.61, nights: 3 }] })).structuredContent.trip.id;
+  const html = await (await fetch(local((await call('calendar_link', { trip_id: id })).structuredContent.links.page))).text();
+  const tags = html.match(/<meta property="og:[^>]*>/g);
+  assert.equal(tags.length, 4);
+  for (const t of tags) assert.match(t, /^<meta property="og:[a-z_]+" content="[^"<>]*">$/, t);
+  assert.equal(html.match(/<script/g).length, 1, 'only the print button\'s script');
 });
 
 test('which notes and links are the traveller\'s own: a reference in any of the usual words, never "refundable" or a tour\'s own page', () => {

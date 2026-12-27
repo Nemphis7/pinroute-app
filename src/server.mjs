@@ -19,7 +19,7 @@ import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, notFoundPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
 import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
@@ -306,6 +306,8 @@ export function createApp(env = process.env) {
     });
   }
 
+  const notFound = (res, why) => res.status(404).type('html').send(notFoundPage(env, why));
+
   // A trip's calendar, for the calendar apps subscribed to it. The secret token in the address is the key, as with
   // a private calendar address in Google Calendar: calendar apps can't sign in. calendar_link makes, renews or stops it.
   app.get('/calendar/:file', (req, res) => {
@@ -323,7 +325,7 @@ export function createApp(env = process.env) {
   app.get('/trip/:token', (req, res) => {
     const found = TOKEN.test(req.params.token) ? tripByCalendar(req.params.token) : null;
     res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, max-age=60' });
-    if (!found) return res.status(404).type('text').send('No trip at this address. The link may have been renewed or switched off in Got a Plan.');
+    if (!found) return notFound(res, 'No trip at this address. The link may have been renewed or switched off in Got a Plan.');
     const { owner, trip } = found;
     const picks = Object.fromEntries(schedule(trip).map((s) => [s.place, getPicks(owner, s.place)]));
     res.set('Content-Security-Policy', `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src '${PRINT_JS_HASH}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`);
@@ -353,8 +355,10 @@ export function createApp(env = process.env) {
   // Trip guides by country; an unknown country gets the site's usual 404
   app.get('/plan', (req, res) => res.type('html').send(planIndexPage(env)));
   app.get('/plan/:country', (req, res, next) => {
-    const html = planCountryPage(req.params.country, env);
-    return html ? res.type('html').send(html) : next();
+    const slug = req.params.country.toLowerCase(), html = planCountryPage(slug, env);
+    if (!html) return next();
+    const ask = req.url.indexOf('?');
+    return slug === req.params.country ? res.type('html').send(html) : res.redirect(301, `/plan/${slug}${ask < 0 ? '' : req.url.slice(ask)}`);
   });
   // IndexNow's key file: the search engines read it to check that the pings about our pages come from us (src/indexnow.mjs)
   app.get(KEY_PATH, (req, res) => res.type('text').send(INDEXNOW_KEY));
@@ -365,7 +369,7 @@ export function createApp(env = process.env) {
     const want = Buffer.from(String(env.STATS_TOKEN));
     app.get('/stats/:token', (req, res) => {
       const got = Buffer.from(String(req.params.token));
-      if (got.length !== want.length || !timingSafeEqual(got, want)) return res.status(404).type('text').send('Not found');
+      if (got.length !== want.length || !timingSafeEqual(got, want)) return notFound(res);
       res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(statsPage(12, { env }));
     });
   }
@@ -391,7 +395,7 @@ export function createApp(env = process.env) {
     res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(img);
   });
   // PNG copies for places that do not take SVG: the connector and directory listing (512) and iPhone home screens (180)
-  for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png']]) {
+  for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png'], ['/favicon.ico', 'icon-180.png']]) {
     const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
     app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
   }
@@ -428,6 +432,9 @@ export function createApp(env = process.env) {
       `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
   });
+  // Any other address a person opens: a page of the site, not Express's bare "Cannot GET". Addresses under /__ are left
+  // for the tests and screenshot scripts, which add their stand-in pages after this.
+  app.use((req, res, next) => ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/__') ? notFound(res) : next()));
   return { app, path, auth, anon };
 }
 

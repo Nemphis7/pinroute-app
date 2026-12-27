@@ -54,20 +54,26 @@ const STYLE = { version: 8, sources: { land: { type: 'geojson', data: { type: 'F
 layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cdddd8' } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#f4f1e8' } }, { id: 'names', type: 'circle', source: 'omt', 'source-layer': 'place', paint: { 'circle-radius': 2 } }] };
 function tile(url, names) {
   const [z, x, y] = url.match(/(\d+)\/(\d+)\/(\d+)\.pbf/).slice(1).map(Number), n = 2 ** z;
-  const features = names.flatMap(({ lat, lon, ...tags }) => {
+  const features = names.flatMap(({ lat, lon, from = 0, ...tags }) => {
+    if (z < from) return [];
     const r = (lat * Math.PI) / 180, px = (((lon + 180) / 360) * n - x) * 4096, py = (((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n - y) * 4096;
     return px >= 0 && px < 4096 && py >= 0 && py < 4096 ? [{ type: 1, geometry: [[Math.round(px), Math.round(py)]], tags }] : [];
   });
   return Buffer.from(fromGeojsonVt({ place: { features } }, { version: 2, extent: 4096 }));
 }
 
-// names: the places on the map; tiles: false refuses them all, and the drawn map stands in; phone: true, or its size
-async function open({ id = lisbon, phone = false, tiles = true, names = [], still = true, card = false } = {}) {
+// names: the places on the map (from: the zoom they show at); tiles: false refuses them all, and the drawn map stands in;
+// phone: true, or its size; before: what happens to a request first, given its url (false: refused)
+async function open({ id = lisbon, phone = false, tiles = true, names = [], still = true, card = false, before = () => true } = {}) {
   const [w, h] = Array.isArray(phone) ? phone : phone ? [390, 780] : [1280, 860];
   const p = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: !!phone, reducedMotion: still ? 'reduce' : 'no-preference' });
   p.on('pageerror', (e) => { console.error('page error:', e.message); p.failed = e.message; });
   const headers = { 'access-control-allow-origin': '*' };
-  await p.route('https://tiles.openfreemap.org/**', (r) => (!tiles ? r.abort() : /\.pbf/.test(r.request().url()) ? r.fulfill({ body: tile(r.request().url(), names), contentType: 'application/x-protobuf', headers }) : r.fulfill({ json: STYLE, headers })));
+  await p.route('https://tiles.openfreemap.org/**', async (r) => {
+    const url = r.request().url();
+    if (!tiles || (await before(url)) === false) return r.abort();
+    return /\.pbf/.test(url) ? r.fulfill({ body: tile(url, names), contentType: 'application/x-protobuf', headers }) : r.fulfill({ json: STYLE, headers });
+  });
   await p.goto(`${srv.base}/__host`);
   await p.evaluate(([u, trip, o]) => window.startHost(u, { trip_id: trip }, 'light', o), [srv.url, id, phone ? { inline: [w, 700], full: [w, h] } : { inline: [760, 700], full: [w, h] }]);
   const f = p.frameLocator('#planner');
@@ -256,6 +262,32 @@ test('"Play your days" goes through a long stay on a phone, and ends with a hand
   await q.close();
 });
 
+test('the list on its way to a day reads no other, whether it gets there or is stopped by "All"', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: await trip('A week there', [{ place: 'Old town', nights: 6, ...LISBON }]), phone: [600, 1200], still: false });
+  const date = await chip(f, 5).getAttribute('data-day');
+  await chip(f, 5).tap();                                   // from the route page: the stop's page opens first
+  await p.waitForTimeout(2000);
+  assert.equal(await onDay(f), date);
+  for (const [i, ms] of [[7, 120], [1, 210], [6, 300], [2, 390]]) {
+    await click(chip(f, i));
+    await p.waitForTimeout(ms);
+    await click(chip(f, 0));
+    await p.waitForTimeout(900);
+    assert.equal(await onDay(f), '', `all days, ${ms} ms after day ${i}`);
+  }
+  await p.close();
+});
+
+test('a plan tapped at the stop a trip opens on takes the map there, though nobody has picked that stop', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open({ id: longer }), plan = f.locator('.pday .plan-item').first(), name = await plan.getAttribute('data-plan');
+  assert.ok((await view(f)).zoom < 8, 'the route');
+  await click(plan.locator('.pi-main'));
+  assert.ok(await until(p, async () => (await view(f)).zoom > 14 && (await focus(f))[0] === name));
+  await p.close();
+});
+
 test('a finger in an old town gets the place under it, not the one next to it', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f] = await open({ id: longer, phone: true });
@@ -296,6 +328,42 @@ test('a region is looked at as a whole; with places in it, its days go straight 
   const zooms = [];
   for (const i of [1, 2, 3]) { await chip(f, i).click(); for (let k = 0; k < 6; k++) { zooms.push((await view(f)).zoom); await p.waitForTimeout(100); } }
   assert.ok(Math.min(...zooms) > 9, `no look around for its name first: ${zooms.map((z) => z.toFixed(1)).join(' ')}`);
+  await p.close();
+});
+
+test('a city whose tiles fail for a moment is not taken for a region from then on', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  let broken = false;
+  const id = await trip('Berlin and Porto', [{ place: 'Berlin', nights: 3, airport: 'BER', lat: 52.52, lon: 13.405 }, PORTO]);
+  const [p, f] = await open({ id, names: [ON_MAP, { class: 'city', name: 'Berlin', rank: 2, lat: 52.5174, lon: 13.3951, from: 9 }], before: (url) => !(broken && /\/t\/(9|1\d)\//.test(url)) });
+  broken = true;
+  await row(f, 'Berlin').click();
+  await p.waitForTimeout(2500);
+  assert.ok((await view(f)).zoom > 11.5, 'no names there, but not for sure');
+  broken = false;
+  await row(f, 'Porto').click();
+  assert.ok(await until(p, async () => near((await view(f)).at, [-8.61, 41.15])));
+  await row(f, 'Berlin').click();
+  assert.ok(await until(p, async () => { const v = await view(f); return v.zoom > 11.5 && near(v.at, [13.405, 52.52]); }));
+  await p.close();
+});
+
+test('the theme changing while the map looks for a city by its name starts the search over; the host saying anything else leaves the map alone', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  let slow = false, styles = 0;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const [p, f] = await open({ id: await trip('Two towns by day and night', [PORTO, { place: 'Dortmund', nights: 2, airport: 'DTM' }]), still: false, names: [ON_MAP, { class: 'city', name: 'Dortmund', rank: 6, lat: 51.5142, lon: 7.4653, from: 7 }],
+    before: async (url) => { if (/\.pbf/.test(url)) return; styles += 1; if (slow) await wait(700); } });
+  const was = styles;
+  await p.evaluate(() => window.__bridge.sendHostContextChange({ containerDimensions: { width: 1280, height: 850 } }));
+  await p.waitForTimeout(500);
+  assert.equal(styles, was);
+  slow = true;
+  await row(f, 'Dortmund').click();
+  await p.waitForTimeout(200);
+  await f.locator('html').evaluate((e) => { e.dataset.theme = 'dark'; });
+  assert.ok(await until(p, async () => { const v = await view(f); return v.zoom > 11 && near(v.at, [7.4653, 51.5142]); }), 'found all the same');
+  assert.equal(styles, was + 1);
   await p.close();
 });
 

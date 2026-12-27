@@ -7,10 +7,10 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
+import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt } from './dom.js';
 import { worldSvg, legend } from './world.js';
@@ -42,6 +42,7 @@ const toStep = (id) => {
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 
 export function takeNew(sc) {
+  if (N.d?.made && !sc.draft.made) N.startSince = null;   // a new draft: the last one's answer is not about it
   if (N.d && (sc.draft.from !== N.d.from || sc.draft.until !== N.d.until)) N.dates = {};   // new dates, a fresh calendar
   N.view = sc;
   N.d = { ...sc.draft };
@@ -72,13 +73,17 @@ async function save(patch, line) {
   }
   render();
 }
-// Redraws only when the draft changed; a save made while it looked wins over what it found
+// Redraws only when the draft changed; a save made while it looked wins over what it found. When the draft has become a
+// trip since the last look (the assistant made it), that trip opens, as it does on a card that is opened again.
 export async function refresh(quiet) {
   try {
     const seq = N.seq, was = JSON.stringify(N.view);
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    if (seq !== N.seq || JSON.stringify(sc) === was) return;
-    takeNew(sc); render();
+    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return;
+    const made = sc.draft.made, news = made?.trip && !made.edited && made.at !== N.d?.made?.at;
+    takeNew(sc);
+    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return; }
+    render();
   } catch (e) { if (!quiet) showError(e.message || String(e)); }
 }
 const goStep = (step) => save({ step });
@@ -121,13 +126,14 @@ export function newSteps() {
       h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'lbl', text: label }))))),
   h('button', { class: `ghost${narrow() ? ' icon' : ''}`, 'aria-label': 'Start over', title: 'Start over', onclick: startOver }, icon(RotateCcw), narrow() ? null : 'Start over')];
 }
+const STARTS_OVER = 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.';
 // A fresh draft: dates, countries, airports, wishes and fares go; the sites picked stay
 function startOver() {
   openConfirm({
     title: 'Start this new trip over?',
-    text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
+    text: STARTS_OVER,
     action: 'Start over',
-    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -173,7 +179,7 @@ function promptStep() {
         oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
+        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
     waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
@@ -186,16 +192,45 @@ function manualWays() {
   return h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
     way('when', CalendarDays, 'I know when', 'When → Where → Flights'), way('where', Globe, 'I know where', 'Country → Best time and flights'));
 }
-function askStart(text) {
+async function askStart(text) {
   N.wish = null;
+  await loadAnswers('new|');              // an answer kept from an earlier trip is not the answer to these words
+  N.startSince = answers[answerKey('start')]?.at || '';
   const since = N.d.updated;
   ask('start', `New trip in Got a Plan: "${text}"`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || '') && N.d.step !== 'prompt', tries: 45 });
 }
+// The answer to the words, on whichever step the planner has moved on to (the prompt step shows it under the words)
+function startAnswer() {
+  if (N.d.step === 'prompt' || N.startSince == null) return null;
+  const here = (answers[answerKey('start')]?.at || '') > N.startSince;
+  return [waiting.start && !here ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    here ? answerBlock('start', { poll: refresh }) : null];
+}
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
 // saved at once, and the planner moves straight on: nothing waits for Claude. Only words that give nothing to go on
 // (no dates, no country) go to Claude, as before.
-export async function startFromWords(text) {
+// They start a fresh draft, so a new trip already filled in is asked about first; fares alone don't count, since those of
+// the country of the trip made last stay in a fresh draft for its Change flights. started: called once the words are
+// really used (after Keep they stay in their box).
+// One start at a time: the button dims on the press and a second Enter or tap does nothing while the draft is looked up
+// and the words are read. Dimmed, not disabled: a disabled button drops the focus, which Keep has to find again.
+let starting = false;
+export const isStarting = () => starting;
+const showStarting = () => { for (const id of ['start-go', 'words-go']) { const b = document.getElementById(id); b?.setAttribute('aria-disabled', 'true'); b?.setAttribute('aria-busy', 'true'); } };
+export async function startFromWords(text, started) {
+  if (starting) return;
+  starting = true; showStarting();
+  try {
+    const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
+    const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length);
+    const run = () => { started?.(); return beginFromWords(text); };
+    if (!set) await run();
+    else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
+  } finally { starting = false; render(); }
+}
+async function beginFromWords(text) {
+  N.startSince = null;
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
     const r = await go('plan_new_trip', briefArgs(b, text));
@@ -235,7 +270,7 @@ export function newScreen() {
     allowTip(firstFares()),
     briefLine(),
     mapFirst ? map : null,
-    h('div', { class: 'nt-main', id: 'nt-main' }, body()),
+    h('div', { class: 'nt-main', id: 'nt-main' }, startAnswer(), body()),
     mapFirst || narrow() ? null : map);
 }
 
@@ -432,10 +467,12 @@ function destRow({ d, fit, hours, cost }, i, ms) {
       h('div', { class: 'meta-row' },
         h('span', { class: 'fit' }, h('i', { class: `sw f${level(fit)}` }), fl),
         hours ? h('span', { text: `about ${hours} h flight` }) : null,
-        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${money(cost.flights)} and ${money(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${money(cost.total)}` }) : null,
+        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null,
         h('span', { class: 'tags' }, d.tags.map((t) => h('span', { title: INTEREST_NAME[t] }, icon(ICON[t])))))),
     monthStrip(d, ms)));
 }
+// A rough cost in the currency the budget is in
+const rough = (eur) => { const c = inBudgetCurrency(eur, N.d, home()?.country); return money(c.amount, c.currency); };
 function monthStrip(d, ms) {
   return h('span', { class: 'mstrip', role: 'img', 'aria-label': `${d.name}: best ${bestMonthsText(d)}` },
     d.months.split('').map((c, m) => h('i', { class: `w${c}${ms.includes(m) ? ' in' : ''}`, title: `${MONTHS[m]}: ${c === 'G' ? 'good' : c === 'o' ? 'mixed' : 'poor'} weather` })));
@@ -724,7 +761,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     x.out ? h('p', { class: 'small fc-leg', text: `Out: ${x.out}` }) : null,
     x.back ? h('p', { class: 'small fc-leg', text: `Back: ${x.back}` }) : null,
     fareFacts(d, x),
-    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
+    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${rough(cost.total)}, with about ${rough(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
@@ -905,9 +942,12 @@ function daysFirst(d) {
   const where = N.d.focus?.[d.id]?.area || d.name;
   return h('div', { class: 'acts days-first' },
     h('button', { id: 'days-first', disabled: ui.busy, onclick: () => startUndated(d, where) }, icon(ArrowRight), 'Plan the days first'),
-    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${N.d.maxNights + 1} days` : ''}. Dates and flights come later.` }));
+    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${Math.floor((N.d.minNights + N.d.maxNights) / 2) + 1} days` : ''}. Dates and flights come later.` }));
 }
 async function startUndated(d, where) {
+  // The assistant may have made this trip already, since the planner last looked: then that one opens, not a second
+  const made = await call('plan_new_trip', {}).then((r) => r.structuredContent?.draft?.made, () => null);
+  if (made?.trip && !made.edited && made.country === d.id) return go('open_planner', { trip_id: made.trip });
   const r = await go('start_trip_without_flights', { country: d.id });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
