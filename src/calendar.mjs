@@ -79,6 +79,12 @@ const countryOf = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.c
 const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
+// A flight's end on the shared page: the town, and where its airport is another town's, that airport and the town
+const plain = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function flightEnd(town, code, way) {
+  const a = airport(code);
+  return !a || plain(town).includes(plain(a.city)) || plain(a.city).includes(plain(town)) ? town : `${a.city} airport (${a.code}), ${way} ${town}`;
+}
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
 const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
@@ -104,7 +110,8 @@ export const ownLink = (url) => OWN.test(String(url).replace(/^https?:\/\/[^/?#]
 // share: for the shared trip page (sharepage.mjs), which people other than the traveller read: booking references stay out.
 // They live in confirmation fields and in the free-text notes on booked legs, hotels and activities ("Booking reference X",
 // "Confirmation X", or any other wording), so on the page a booked one shows only "Booked", without its
-// note, and without a link that opens the booking itself.
+// note, and without a link that opens the booking itself. A flight there reads town to town instead of by airport codes,
+// and on the day of arrival it stands above the stay it leads to.
 export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const rows = schedule(trip), list = [];
   const stays = trip.stays || {};
@@ -123,7 +130,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why && !(share && REF.test(p.why)) ? `: ${p.why}` : ''}`).join('\n')}` : null,
     ].filter(Boolean).join('\n\n');
     list.push({
-      uid: uid(trip.id, `stop|${s.i}|${s.place}`), allDay: true, start: s.arrive, end: s.depart, sort: `${s.arrive}T00b`,
+      uid: uid(trip.id, `stop|${s.i}|${s.place}`), stop: s.i, allDay: true, start: s.arrive, end: s.depart, sort: `${s.arrive}T00b`,
       summary: `📍 ${s.place}${hotel ? ` · ${hotel.name}` : ''}`,
       location: hotel ? `${hotel.name}, ${placeLine(s)}` : placeLine(s), geo: hotel ? null : s, description: desc, url: open(hotel?.link, hotel?.booked),
     });
@@ -184,16 +191,21 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
     const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';
-    const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${fromName} → ${toName}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
+    const towns = share && l.mode === 'flight';
+    const route = towns ? `${flightEnd(l.fromName, l.from, 'from')} → ${flightEnd(l.toName, l.to, 'for')}` : `${fromName} → ${toName}`;
+    const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${route}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
-      l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
+      towns ? null : l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
-      mark.booked ? `Booked${mark.note && !share ? `: ${mark.note}` : ''}` : mark.note && !(share && REF.test(mark.note)) ? mark.note : l.mode === 'flight' || (chosen && !free) ? 'Not booked yet.' : null,
-      t ? (utc && utc[0] ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
+      mark.booked ? `Booked${mark.note && !share ? `: ${mark.note}` : ''}` : mark.note && !(share && REF.test(mark.note)) ? mark.note : (l.mode === 'flight' && !(share && !chosen)) || (chosen && !free) ? 'Not booked yet.' : null,   // "No flight chosen yet." says it on the shared page
+      t ? (utc && utc[0] && !share ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
       free ? null : open(chosen?.link, mark.booked),
     ].filter(Boolean).join('\n');
+    const sort = t ? `${day}T${hm(t.dep)}` : `${day}T00a`;
+    const stay = share && rows.slice(l.after + 1).find((s) => s.nights);
+    if (stay && stay.arrive === day) { const card = list.find((e) => e.stop === stay.i); if (card.sort < sort) card.sort = `${sort}z`; }
     list.push({
-      uid: uid(trip.id, `${l.kind}|${l.after}|${l.fromName}|${l.toName}`), allDay: !t, start, end: fin, sort: t ? `${day}T${hm(t.dep)}` : `${day}T00a`,
+      uid: uid(trip.id, `${l.kind}|${l.after}|${l.fromName}|${l.toName}`), allDay: !t, start, end: fin, sort,
       summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : open(chosen?.link, mark.booked),
     });
   }

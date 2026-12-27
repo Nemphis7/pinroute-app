@@ -1,11 +1,22 @@
 {
-  "note": "Units of each currency per euro: the ECB reference rates of 7 December 2026 (as published by the Banque de France), plus the fixed pegs of AED, SAR, QAR, OMR, BHD, JOD, XOF and XAF. Only for an approximate budget: nothing fetches or updates them. Refresh by hand now and then.",
-  "asOf": "2026-12-07",
+  "note": "Units of each currency per euro, from December 2026: the ECB reference rates of 7 December (as published by the Banque de France), plus the fixed pegs of AED, SAR, QAR, OMR, BHD, JOD, XOF and XAF. Other currencies (from VND on): mid-market rates of 26 December from open.er-api.com. Left out on purpose, so a budget names them instead of counting them: CUP, MMK and MWK, whose official rate is far from what a visitor pays. Only for an approximate budget: nothing fetches or updates them. Refresh by hand now and then.",
+  "asOf": "2026-12",
   "perEuro": {
     "EUR": 1, "USD": 1.0865, "JPY": 174.31, "DKK": 7.4734, "GBP": 0.8367, "SEK": 11.214, "CHF": 0.9259, "NOK": 10.744,
     "CZK": 24.387, "HUF": 369.35, "PLN": 4.43, "RON": 5.3491, "TRY": 55.4345, "AUD": 1.6482, "CAD": 1.5447, "HKD": 8.5116,
     "NZD": 2.0119, "SGD": 1.4051, "KRW": 1425.84, "ZAR": 18.9007, "CNY": 7.2423, "PHP": 69.724, "MYR": 4.5231, "THB": 36.783,
     "IDR": 19963.79, "BRL": 6.1798, "MXN": 21.5174, "INR": 100.751, "ILS": 3.582,
-    "AED": 3.990, "SAR": 4.074, "QAR": 3.955, "OMR": 0.4178, "BHD": 0.4085, "JOD": 0.7703, "XOF": 655.957, "XAF": 655.957
+    "AED": 3.990, "SAR": 4.074, "QAR": 3.955, "OMR": 0.4178, "BHD": 0.4085, "JOD": 0.7703, "XOF": 655.957, "XAF": 655.957,
+    "VND": 27790, "LKR": 356.7, "NPR": 159, "KHR": 4362, "LAK": 23870, "TWD": 35.3, "BDT": 133.7,
+    "PKR": 295.7, "MVR": 16.51, "BTN": 99.38, "MNT": 3867, "KZT": 491.7, "UZS": 12910, "KGS": 93.53, "GEL": 2.766,
+    "AMD": 382.7, "AZN": 1.818, "EGP": 57.67, "MAD": 11.01, "TND": 3.337, "DZD": 149.8, "KES": 139.1, "TZS": 2994,
+    "UGX": 4586, "RWF": 1591, "ETB": 185.9, "GHS": 12.92, "NGN": 1488, "NAD": 18.99, "BWP": 15.99, "MUR": 50.52,
+    "SCR": 15.64, "MGA": 4940, "ZMW": 24.3, "MZN": 68.48, "CVE": 110.3, "ARS": 1744, "CLP": 1084, "COP": 3646,
+    "PEN": 3.731, "BOB": 12.48, "UYU": 44.28, "PYG": 6619, "CRC": 473.8, "GTQ": 8.177, "HNL": 28.68, "NIO": 39.31,
+    "PAB": 1.07, "DOP": 64.93, "JMD": 169.8, "BSD": 1.07, "BBD": 2.14, "TTD": 7.365, "XCD": 2.889,
+    "BZD": 2.14, "FJD": 2.481, "XPF": 119.3, "WST": 3.029, "ISK": 135.8, "RSD": 117.8, "BAM": 1.956, "MKD": 61.36,
+    "ALL": 89.7, "MDL": 20.07, "UAH": 48.02, "KWD": 0.3326, "LBP": 95760, "BND": 1.391, "MOP": 8.643, "TOP": 2.595,
+    "VUV": 131.4, "PGK": 4.834, "SBD": 8.762, "AOA": 1017, "GMD": 80.08, "SLE": 25.1, "STN": 24.5,
+    "KMF": 492, "DJF": 190.2, "SZL": 18.99, "LSL": 18.99
   }
 }

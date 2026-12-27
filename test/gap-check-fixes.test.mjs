@@ -33,12 +33,12 @@ for (const [to, country, names] of [['BGY', 'Italy', ['Milan', 'Venice']], ['HND
   });
 }
 
-test('an airport given with the stop wins over the fare\'s', async () => {
+test('the fare\'s airport stays, also when the stop is given the city\'s other airport', async () => {
   await call('plan_new_trip', { reset: true });
   const r = await call('save_flight_deals', { country: 'Italy', deals: [{ from: 'FRA', to: 'BGY', depart: addDays(START, 40), return: addDays(START, 50), price: 900, currency: 'EUR', airline: 'Ryanair', source: 'Kiwi.com' }] });
   const id = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent.trip.id;
   const v = (await call('update_trip', { trip_id: id, stops: [{ place: 'Milan', nights: 10, airport: 'MXP' }] })).structuredContent;
-  assert.equal(v.stops[0].iata, 'MXP');
+  assert.equal(v.stops[0].iata, 'BGY');
 });
 
 test('places Got a Plan knows in one country get their position by name alone', async () => {

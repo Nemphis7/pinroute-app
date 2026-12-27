@@ -106,16 +106,25 @@ const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
 const HOME_GROUND_KM = 2500;
 // Shorter than this the way there stays on the ground, also for a traveller who flies there
 const FLY_THERE_KM = 250;
+// Two names for one place: accents, capitals and outer spaces don't count (Kyōto, Kyoto)
+const foldPlace = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const samePlace = (a, b) => foldPlace(a) === foldPlace(b);
+// Where the flight home leaves from: the last stop's airport. A trip of one stop whose fare lands at one airport of the city
+// and leaves from another (Narita and Haneda) has two, so the fare's own counts
+const CITY_KM = 80;
+function homeFrom(trip, rows) {
+  const last = rows[rows.length - 1], code = rows.length === 1 && last.iata && trip.ticket?.to === last.iata ? trip.ticket.back_from : null, ap = code && code !== last.iata && airport(code);
+  return ap && ((km(last, ap) ?? 1e9) <= CITY_KM || airport(last.iata)?.city === ap.city) ? withTravel({ ...last, iata: ap.code }) : last;
+}
 export function legs(trip) {
   const rows = schedule(trip).map(withTravel), out = [];
   const home = trip.home ? airport(trip.home) : null;
-  const first = rows[0], last = rows[rows.length - 1];
+  const first = rows[0], last = homeFrom(trip, rows);
   const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
   // What was saved for a leg, on any date of the hop (an entry on a key no longer on the route, between the same two
   // places: stops can share an airport code)
-  const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
   const saved = (m, key, a, b) => Object.entries(m || {}).filter(([k]) => k === key || (!now.has(k) && legRoute(k) === legRoute(key)
-    && (!trip.choices?.[k]?.names || (fold(trip.choices[k].names[0]) === fold(a.place) && fold(trip.choices[k].names[1]) === fold(b.place))))).map(([, v]) => v);
+    && (!trip.choices?.[k]?.names || (samePlace(trip.choices[k].names[0], a.place) && samePlace(trip.choices[k].names[1], b.place))))).map(([, v]) => v);
   const flown = (key, a, b) => saved(trip.choices, key, a, b).some((c) => !c.ride);
   // A booking marked for a leg while it wasn't a drive keeps it as it is: they hold a ticket. On the way there and back a
   // bare tick doesn't, without a note or a price: "we drive there" is said about exactly these two legs
@@ -221,12 +230,76 @@ export function movedKeys(saved, list) {
   const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => a.split('|')[3].localeCompare(b.split('|')[3]));
   for (const k of old) {
     // Islands share airport codes, so a pick that knows its two places only follows a leg between those places
-    const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(), same = (a, b) => fold(a) === fold(b), nm = saved[k]?.names;
-    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (same(nm[0], l.fromName) && same(nm[1], l.toName))));
+    const nm = saved[k]?.names;
+    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (samePlace(nm[0], l.fromName) && samePlace(nm[1], l.toName))));
     const near = free.sort((a, b) => days(a.date, k.split('|')[3]) - days(b.date, k.split('|')[3]))[0];
     if (near) out.set(near.key, k);
   }
   return out;
+}
+// A stop can take another airport of its city: the fare's, or one given for it. The keys of the hops beside it change then,
+// though the train between the two cities is the same one. Hops between two stops, matched by the places they join: the leg
+// as it was and the one it is now, only where the airports changed. Two places joined more than once (Tokyo, Kyoto, Tokyo,
+// Kyoto) are matched in travel order; when the route now has more or fewer of these hops, by the nearest day
+function hopTwins(was, next) {
+  if (!was.stops?.length || !next.stops?.length) return [];
+  const groups = (t) => {
+    const by = new Map();
+    for (const l of legs(t)) {
+      if (l.kind === 'out' || l.kind === 'home') continue;   // a flight from or to home; by train or car it is a hop like the others
+      const k = `${l.end || ''}|${foldPlace(l.fromName)}|${foldPlace(l.toName)}`;
+      by.set(k, [...(by.get(k) || []), l]);
+    }
+    return by;
+  };
+  const now = groups(next), pairs = [], same = ([l, n]) => legRoute(l.key) === legRoute(n.key);
+  const apart = ([l, n]) => Math.abs(Date.parse(`${l.date}T00:00:00Z`) - Date.parse(`${n.date}T00:00:00Z`));
+  for (const [k, olds] of groups(was)) {
+    const news = now.get(k) || [];
+    if (olds.length === news.length) { pairs.push(...olds.map((l, i) => [l, news[i]])); continue; }
+    const used = new Set();
+    for (const p of olds.flatMap((l) => news.map((n) => [l, n])).sort((x, y) => apart(x) - apart(y) || same(y) - same(x))) {
+      if (!used.has(p[0]) && !used.has(p[1])) { pairs.push(p); used.add(p[0]).add(p[1]); }
+    }
+  }
+  return pairs.filter((p) => !same(p));
+}
+// What was saved for such a hop on the ground (the ride chosen, its booked mark, the rides to choose from): old key → the
+// hop's new key, with the day it was saved for. A flight belongs to its own airports and is never moved. A pick left under
+// the new key from before gives way; one of a hop that was on the route all along does not.
+export function hopKeys(was, next) {
+  const before = legs(was), live = new Set(before.map((l) => l.key)), stale = movedKeys(was.choices || {}, before), out = new Map();
+  const has = (k) => !!(was.choices?.[k] || was.marks?.[k] || was.rides?.[k]);
+  for (const [l, n] of hopTwins(was, next)) {
+    if (l.mode === 'flight') continue;
+    for (const k of [l.key, stale.get(l.key)]) {
+      if (!k || !has(k) || (was.choices?.[k] && !was.choices[k].ride)) continue;
+      const to = `${legRoute(n.key)}|${k.split('|')[3]}`;
+      if (!live.has(to) || !has(to)) out.set(k, to);
+    }
+  }
+  return out;
+}
+// The trip after such a change with what was saved for those hops under their new keys. The way set for a hop (trip.modes)
+// goes along, and stays where another hop between the old airports is still on the route. A ride chosen or booked keeps its
+// hop on the ground, also where the new airports would make it a flight (the ferry from Milos to Rhodes)
+export function carryHops(was, next) {
+  const twins = hopTwins(was, next);
+  if (!twins.length) return next;
+  const trip = { ...next }, keys = hopKeys(was, next), taken = new Set(keys.values());
+  for (const m of ['choices', 'marks', 'rides']) {
+    if (next[m]) trip[m] = Object.fromEntries(Object.entries(next[m]).filter(([k]) => keys.has(k) || !taken.has(k)).map(([k, v]) => [keys.get(k) ?? k, v]));
+  }
+  const ridden = new Set([...keys].filter(([k]) => was.choices?.[k] || was.marks?.[k]?.booked).map(([, to]) => legRoute(to)));
+  const modes = { ...next.modes }, old = new Set(legs(was).map(hopRoute)), now = new Set(legs(next).map(hopRoute));
+  for (const [l, n] of twins) {
+    const from = hopRoute(l), to = hopRoute(n), way = next.modes?.[from];
+    if (n.mode === 'flight' && ridden.has(legRoute(n.key))) modes[to] = true;
+    else if (way != null && (modes[to] == null || !old.has(to))) modes[to] = way;
+    if (!now.has(from)) delete modes[from];
+  }
+  if (next.modes || Object.keys(modes).length) trip.modes = modes;
+  return trip;
 }
 // Saved entries without the one for this leg and the one left on its old date, the others kept
 export function withoutLeg(saved, list, key) {

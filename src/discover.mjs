@@ -150,7 +150,7 @@ export function scoreDest(d, draft, home) {
     const near = Math.max(0, Math.min(1, (hours - 2.5) / 1.5));
     travel = Math.max(travel, w ** 3 * 0.7 * near * near * (3 - 2 * near));
   }
-  const cost = roughCost(d, { adults: draft.adults, nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
+  const cost = roughCost(d, { adults: draft.adults + (draft.children?.length || 0), nights: Math.round((draft.minNights + draft.maxNights) / 2), dist });
   let money = 0;
   const budget = budgetEur(draft, home?.country);
   if (budget && cost.total != null && cost.total > budget) money = Math.min(0.35, (0.35 * (cost.total - budget)) / budget + 0.1);
@@ -181,6 +181,12 @@ const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: '
 export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || (draft?.budget ? 'EUR' : CURRENCY_OF[homeCountry] || 'EUR');
 // The draft's budget in euros, the unit the rough costs are in; 0 (no verdict) for a currency that is not priced
 export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? 0 : 0);
+// A rough cost, worked out in euros, in the currency of the budget it stands beside: { amount, currency }; euros without a
+// budget, or for a currency that is not priced
+export function inBudgetCurrency(eur, draft, homeCountry) {
+  const cur = draft?.budget ? draftCurrency(draft, homeCountry) : 'EUR', rate = toEur(1, cur);
+  return rate == null ? { amount: eur, currency: 'EUR' } : { amount: Math.round(eur / rate), currency: String(cur).toUpperCase() };
+}
 export const dealPPeur = (x) => toEur(dealPP(x), x.currency) ?? dealPP(x);
 // Prices per person ({ pp, currency }) to draw side by side, as the price calendar does: all in one currency, so the
 // cheapest day really is the cheapest. Fares that share one currency stay as they are; mixed ones go into the
