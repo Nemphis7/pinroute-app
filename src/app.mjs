@@ -1752,7 +1752,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     return out;
   }
-  function draftResult(dr, line) {
+  function draftResult(dr) {
     const homes = homesOf(dr);
     const ranked = rankDests(dr, homes[0]);
     const months = windowMonths(dr.from, dr.until);
@@ -1784,7 +1784,6 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const best = Object.entries(deals).map(([id, l]) => [id, dealsFor(l, dr)[0]]).filter(([, x]) => x);
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
-      line,
       `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${nightsWanted(dr.minNights, dr.maxNights)}, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
