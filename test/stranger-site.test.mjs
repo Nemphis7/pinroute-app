@@ -77,7 +77,7 @@ async function sharedTrip() {
   const client = await connect(srv.url);
   const call = async (name, args) => (await client.callTool({ name, arguments: args })).structuredContent;
   const { trip } = await call('create_trip', { name: 'Thailand in March', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Khao Sok', nights: 2 }, { place: 'Koh Lanta', nights: 5 }, { place: 'Ao Nang', nights: 3 }] });
-  await call('choose_flight', { trip_id: trip.id, leg_key: `out|FRA|BKK|${START}`, summary: '14:45 → 06:30 +1' });
+  await call('choose_flight', { trip_id: trip.id, leg_key: `out|FRA|BKK|${START}`, summary: '14:45 → 06:30 +1', price: 900, currency: 'EUR' });
   const { links } = await call('calendar_link', { trip_id: trip.id });
   await client.close();
   const at = (url) => `${srv.base}${new URL(url).pathname}`;
@@ -97,4 +97,29 @@ test('every page\'s title carries Got a Plan', async () => {
   for (const p of ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', '/plan/japan', '/add', '/help', '/impressum', '/privacy', '/terms', '/nope']) {
     assert.match((await get(p)).text.match(/<title>([^<]*)<\/title>/)[1], /Got a Plan/, p);
   }
+});
+
+test('the shared page reads a flight town to town, above the hotel it leads to, with no calendar sentence', async () => {
+  const { page, ics } = await sharedTrip();
+  assert.match(page, /Flight Frankfurt am Main → Bangkok · 14:45–06:30/);
+  assert.match(page, /Flight Krabi airport \(KBV\), from Ao Nang → Frankfurt/);
+  assert.doesNotMatch(page, /\(BKK\)|\(FRA\)|FRA → |calendar shows/);
+  assert.match(page, /Times are local at each end\./);
+  const first = page.match(/<section class="day">[\s\S]*?<\/section>/)[0];
+  assert.ok(first.indexOf('Flight Frankfurt') < first.indexOf('📍 Bangkok'), 'the flight stands above the hotel');
+  assert.equal(first.match(/📍 Bangkok/g).length, 1);
+  assert.doesNotMatch(page, /No flight chosen yet\.\s*Not booked yet/);
+  assert.match(page, /No flight chosen yet\./);
+  // The calendar keeps the airports and says how its times show
+  assert.match(ics, /Flight FRA → BKK/);
+  assert.match(ics, /Bangkok \(BKK\)|Frankfurt[^\\]*\(FRA\) → Bangkok \(BKK\)/);
+  assert.match(ics, /the calendar shows it in your own time zone/);
+});
+
+test('a place with another town\'s airport says whose airport it is', async () => {
+  const { tripEvents } = await import('../src/calendar.mjs');
+  const trip = { id: 't', name: 'T', start: START, adults: 2, stops: [{ place: 'Bangkok', iata: 'BKK', nights: 2 }, { place: 'Khao Sok', iata: 'URT', nights: 2 }], modes: { 'leg|BKK|URT': 'fly' } };
+  const flight = tripEvents(trip, {}, { share: true }).events.find((e) => e.summary.includes('Flight'));
+  assert.ok(flight, 'the flight between the stops');
+  assert.equal(flight.summary, '✈️ Flight Bangkok → Surat Thani airport (URT), for Khao Sok');
 });
