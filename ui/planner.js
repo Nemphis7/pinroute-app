@@ -1446,7 +1446,7 @@ function flightBlock(l) {
   }
   return [
     narrow() && l.kind === 'out' && !V.cheaper ? cheaperBlock() : null,      // on a phone the list with it is another page
-    l.stale ? h('div', { class: 'note warn' }, `A flight was chosen for ${day(l.stale.date)}, before the dates moved: ${l.stale.summary}, ${money(l.stale.price, l.stale.currency)}. ${l.stale.booked ? 'It was marked booked, so change or cancel it with the airline. ' : ''}Choose one for ${day(l.date)}. `,
+    l.stale ? h('div', { class: 'note warn' }, `A flight was chosen for ${day(l.stale.date)}, before the dates moved: ${l.stale.summary}${oldFare(l.stale)}. ${l.stale.booked ? 'It was marked booked, so change or cancel it with the airline. ' : ''}Choose one for ${day(l.date)}. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l) }, 'Remove it')) : null,
     h('div', { class: 'acts' }, findButton(l, fares[l.key]?.state === 'done' ? '' : 'primary')),
     h('p', { class: 'small own-line' }, 'Booked it already? ', ownLink(`leg|${l.key}`, 'I already have this flight')),
@@ -1775,6 +1775,13 @@ const setBooked = async (l, booked) => {
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too
 // One that is booked is asked about first: its confirmation number goes too
+// What a flight chosen for the old dates cost, after its times: the flight home of a return fare has no price of its own
+// (the fare is on the flight out), and nothing is said when no price is known
+function oldFare(o) {
+  if (o.part !== 'return') return o.price > 0 ? `, ${money(o.price, o.currency)}` : '';
+  const out = V.legs.find((x) => x.kind === 'out'), fare = [out?.chosen, out?.stale].find((c) => c?.part === 'out' && c.price > 0);
+  return `, in the return fare${fare ? ` (${money(fare.price, fare.currency)} for both ways)` : ''}`;
+}
 const clearFlight = (l, what = 'flight') => (l.booked || l.stale?.booked ? openConfirm({ title: `Remove this ${what}?`, text: `It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.`, action: 'Remove', run: () => dropFlight(l, what) }) : dropFlight(l, what));
 const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
 // Another ride on a booked leg is asked about first: the booking belongs to the one it replaces

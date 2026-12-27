@@ -159,3 +159,15 @@ test('the estimate beside the budget is for everyone travelling, in the budget\'
   const n = (e) => +e.title.match(/Flights about US\$([\d,]+)/)[1].replace(/,/g, '');
   assert.ok(Math.abs(n(four) / n(two) - 2) < 0.01, `${two.title} / ${four.title}`);
 });
+
+test('a flight home of a return fare whose day moved is in the return fare, never a price of zero', { skip }, async () => {
+  const trip_id = await fromFare('Greece', { from: 'WAW', to: 'ATH', price: 3120, currency: 'PLN', back: 'LO 6226, 12:40 ATH → 14:55 WAW' });
+  const v = await view('update_trip', { trip_id, stops: [{ place: 'Athens', airport: 'ATH', lat: 37.98, lon: 23.73, nights: 12 }] });
+  const home = v.legs.find((l) => l.kind === 'home');
+  assert.equal(home.stale?.part, 'return');
+  const { p, f } = await open({ trip_id });
+  await f.locator(`.row[data-leg="${home.key}"]`).click();
+  const note = f.locator('.note.warn', { hasText: 'A flight was chosen for' });
+  assert.match(await note.textContent(), /14:55 WAW, in the return fare \(PLN\s3,120 for both ways\)\. /);
+  await p.close();
+});
