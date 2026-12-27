@@ -331,6 +331,47 @@ test('changing the flights again takes the airport stops of the old ones away, u
   assert.match(route(await view('set_trip_fare', { trip_id: kept, deal_id: jp.more[1] })), /^Tokyo 6, Kyoto 7, Tokyo 1, Osaka 0$/);
 });
 
+test('flights changed twice leave the trip as the last ones alone would', async () => {
+  const LISBON = { place: 'Lisbon', airport: 'LIS', lat: 38.72, lon: -9.14 }, PORTO = { place: 'Porto', airport: 'OPO', lat: 41.15, lon: -8.61 };
+  const day = (n) => addDays(START, n), route = (v) => v.stops.map((x) => `${x.place} ${x.iata} ${x.nights}`).join(', ');
+  const make = async (stops, start = day(2)) => (await view('create_trip', { name: 'T', start, adults: 2, home_airport: 'DUB', stops })).trip.id;
+  const hotel = async (id, i, name, booked = true) => call('choose_stay', { trip_id: id, stay_key: (await view('open_planner', { trip_id: id })).stays[i].key, name, booked });
+  const fare = (to, back_from, out, back) => ({ from: 'DUB', to, back_from, depart: day(out), return: day(back) });
+  const pt = await fromFare('Portugal', fare('LIS', 'LIS', 0, 9), [fare('FAO', 'OPO', 1, 9), fare('LIS', 'OPO', 2, 10), fare('OPO', 'OPO', 1, 7), fare('OPO', 'FAO', 2, 7)]);
+  // In at Faro a day early, for the booked days in Lisbon; then the flights land in Lisbon after all
+  const a = await make([{ ...LISBON, nights: 4 }, { ...PORTO, nights: 3 }]);
+  await hotel(a, 0, 'Hotel Lisboa');
+  assert.equal(route(await view('set_trip_fare', { trip_id: a, deal_id: pt.more[0] })), 'Faro FAO 1, Lisbon LIS 4, Porto OPO 3');
+  const back = (await call('set_trip_fare', { trip_id: a, deal_id: pt.more[1] }));
+  assert.equal(route(back.structuredContent), 'Lisbon LIS 4, Porto OPO 4');
+  assert.deepEqual([back.structuredContent.stays[0].chosen?.name, back.structuredContent.stays[0].checkin], ['Hotel Lisboa', day(2)]);
+  assert.match(said(back), /\(Faro\) is gone; Porto 3 → 4 nights\./);
+  assert.doesNotMatch(said(back), /dates moved|no longer on/);
+  // In at the same airport a day later: the night in front goes, and the train and the hotel after it keep their day
+  const b = await make([{ ...LISBON, nights: 3 }]);
+  await hotel(b, 0, 'Hotel Lisboa');
+  const early = await view('set_trip_fare', { trip_id: b, deal_id: pt.more[2] });
+  assert.equal(route(early), 'Porto OPO 1, Lisbon LIS 3, Porto OPO 2');
+  await booksTrain(b, early.legs[1].key);
+  const later = await view('set_trip_fare', { trip_id: b, deal_id: pt.more[3] });
+  assert.equal(route(later), 'Porto OPO 0, Lisbon LIS 3, Faro FAO 2');
+  assert.deepEqual([trainOf(later.legs[1]), later.legs[1].date, later.stays[0].chosen?.name], [BOOKED, day(2), 'Hotel Lisboa']);
+  // The stop is named for the airport the flights use now, also when both are near each other
+  const it = await fromFare('Italy', fare('BGY', 'BGY', 0, 5), [fare('BGY', 'BGY', 2, 6), fare('MXP', 'MXP', 2, 6)]);
+  const c = await make([{ place: 'Venice', airport: 'VCE', lat: 45.44, lon: 12.33, nights: 4 }]);
+  assert.match(route(await view('set_trip_fare', { trip_id: c, deal_id: it.more[0] })), /^Bergamo BGY 0, Venice VCE 3, Bergamo BGY 1$/);
+  assert.match(route(await view('set_trip_fare', { trip_id: c, deal_id: it.more[1] })), /^Milan MXP 0, Venice VCE 3, Milan MXP 1$/);
+  // What was only picked for the airport stop is named when it goes, and so is a hotel booked for a night outside the new dates
+  const jp = await fromFare('Japan', fare('HND', 'HND', 0, 14), [fare('NRT', 'KIX', 2, 12), fare('NRT', 'NRT', 2, 12), fare('NRT', 'NRT', 1, 11)]);
+  const osaka = async (booked) => { const id = await make([{ ...TOKYO, nights: 10 }]); assert.equal(route(await view('set_trip_fare', { trip_id: id, deal_id: jp.more[0] })), 'Tokyo NRT 9, Osaka KIX 1'); await hotel(id, 1, 'Hotel Osaka', booked); return id; };
+  const gone = await call('set_trip_fare', { trip_id: await osaka(false), deal_id: jp.more[1] });
+  assert.equal(route(gone.structuredContent), 'Tokyo NRT 10');
+  assert.match(said(gone), /Picked for the old route, not booked, and no longer on it: Hotel Osaka in Osaka\./);
+  const paid = await call('set_trip_fare', { trip_id: await osaka(true), deal_id: jp.more[2] });
+  assert.equal(route(paid.structuredContent), 'Tokyo NRT 10');
+  assert.match(said(paid), new RegExp(`These were booked and are no longer on the route[^:]*: Hotel Osaka in Osaka \\(${day(11)} to ${day(12)}\\)\\.`));
+});
+
 test('removing a booked flight takes its booked mark along: the leg is open again', async () => {
   const id = (await booked()).trip.id, key = `home|IST|JNB|${HOME.date}`;
   const r = await call('clear_flight', { trip_id: id, leg_key: key }), h = leg(r.structuredContent, 'home');
