@@ -9,7 +9,7 @@
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
 // - the one the traveller picks (choose_transport), saved like a chosen flight, so the calendar gets its times.
 import { z } from 'zod';
-import { DATE, text, fail } from './fields.mjs';
+import { DATE, CURRENCY, text, fail } from './fields.mjs';
 import { schedule, legs, legDay, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { nationOf } from './land.mjs';
@@ -233,7 +233,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     arrive: TIME.optional().describe('Usual arrival, local time'),
     minutes: z.number().int().min(5).max(4320).optional().describe('Journey length'),
     price: z.number().nonnegative().max(1e9).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
-    currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
+    currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
     per_person: z.boolean().optional().describe('True when the price is per person, false for the whole group or vehicle'),
     from_point: z.string().max(80).optional().describe('Pier, station or pick-up, e.g. "Nopparat Thara pier"'),
     to_point: z.string().max(80).optional().describe('Pier, station or drop-off where it arrives, e.g. "Saladan pier"'),

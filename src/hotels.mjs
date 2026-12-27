@@ -9,7 +9,7 @@
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { DATE, text, fail } from './fields.mjs';
+import { DATE, CURRENCY, text, fail } from './fields.mjs';
 import { schedule, stayKey, stopsNamed, noStopAt } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
@@ -390,7 +390,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"'),
       name: z.string().min(1).max(120).describe('Name of the hotel or other place to stay'),
       price: z.number().nonnegative().max(1e9).optional().describe('Total for all nights and rooms'),
-      currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
+      currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
       link: webLink().optional().describe('Web address of the place\'s page where it can be booked'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. Booking.com'),
       booked: z.boolean().optional().describe('True once the traveller says it is booked; left out, it is saved as not booked'),
@@ -457,7 +457,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         score: z.number().min(0).max(10).optional().describe('Review score out of 10'),
         reviews: z.number().int().min(0).max(1e6).optional().describe('Number of guest reviews behind the score'),
         price: z.number().nonnegative().max(1e9).optional().describe('Total for all nights and rooms'),
-        currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
+        currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
         meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
         note: z.string().max(160).optional().describe('Why it fits: area, pool, free cancellation'),
         area: z.string().max(60).optional().describe('Part of town it is in, such as "Le Marais"'),
