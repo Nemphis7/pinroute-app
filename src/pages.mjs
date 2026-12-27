@@ -39,7 +39,7 @@ const TOOLS = [
   ['add_booked_flight', 'Saves flights the traveller booked themselves (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
   ['start_trip_from_flight', 'Creates a trip from a saved fare: from landing to the flight home, with the fare on both flights', 'Writes'],
   ['start_trip_without_flights', 'Creates a trip with no flight or airport for travellers who drive or arrange the way there themselves', 'Writes'],
-  ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays', 'Changes'],
+  ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays that are not booked', 'Changes'],
   ['create_trip', 'Saves a new multi-stop trip; dates and legs are worked out', 'Writes'],
   ['update_trip', 'Changes a trip: name, start, travellers, home airport or route', 'Changes'],
   ['show_answer', 'Shows your assistant\'s answer inside the planner, next to the question you asked there', 'Writes / replaces'],

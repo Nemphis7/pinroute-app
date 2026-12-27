@@ -534,3 +534,93 @@ test('without the WorkOS keys, sign-in works as before', async () => {
   assert.doesNotMatch((await rpc(plain.url, 'tools/list', {}, await jwt('user_x'))).text, /save_to_account/);
   plain.server.close();
 });
+
+// ---- What sign-in stores for requests that need no sign-in stays small
+test('a registration keeps only what sign-in uses, however much the client sends', async () => {
+  const junk = 'x'.repeat(20_000);
+  const r = await fetch(`${srv.base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_name: `Claude ${junk}`, redirect_uris: [CALLBACK, `http://localhost:7777/${junk}`, 'http://127.0.0.1:8123/cb'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+      software_statement: junk, jwks: { keys: [{ kty: 'RSA', n: junk, e: 'AQAB' }] }, contacts: [`${junk}@example.com`], scope: 'openid offline_access', software_id: 'claude', software_version: '1' }) });
+  assert.equal(r.status, 201);
+  const c = await r.json(), kept = store.getClient(c.client_id);
+  assert.ok(JSON.stringify(kept).length < 1200, `${JSON.stringify(kept).length} bytes kept`);
+  assert.deepEqual(kept.redirect_uris, [CALLBACK, 'http://127.0.0.1:8123/cb']);
+  assert.equal(kept.client_name.length, 120);
+  assert.deepEqual([kept.scope, kept.software_id, kept.token_endpoint_auth_method, kept.grant_types.join(' ')], ['openid offline_access', 'claude', 'none', 'authorization_code refresh_token']);
+  for (const gone of ['software_statement', 'jwks', 'contacts']) assert.ok(!(gone in kept) && !(gone in c), gone);
+  // and it connects as before
+  const t = await connectAnon(c.client_id);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 200);
+});
+
+test('a client that registers with a secret keeps it for good', async () => {
+  const r = await fetch(`${srv.base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_name: 'App', redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) });
+  const c = await r.json();
+  assert.ok(c.client_secret);
+  assert.equal(c.client_secret_expires_at, 0);
+  assert.equal(store.getClient(c.client_id).client_secret_expires_at, 0);
+});
+
+test('a code keeps a PKCE challenge and a few short scopes, nothing longer; a refresh cannot ask for other scopes', async () => {
+  const client = await register();
+  const open = (o) => fetch(`${srv.base}/authorize?${form({ response_type: 'code', client_id: client, redirect_uri: CALLBACK, code_challenge_method: 'S256', state: 's', resource: RESOURCE, ...o })}`, { redirect: 'manual' });
+  const long = await open({ code_challenge: 'c'.repeat(5000), scope: 'openid' });
+  assert.equal(long.status, 302);
+  assert.equal(new URL(long.headers.get('location')).searchParams.get('error'), 'invalid_request');
+  assert.equal(new URL(long.headers.get('location')).searchParams.get('code'), null);
+  const verifier = randomBytes(32).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
+  const a = await open({ code_challenge: challenge, scope: `openid offline_access ${'s'.repeat(3000)} ${Array.from({ length: 40 }, (_, i) => `x${i}`).join(' ')}` });
+  const code = new URL(a.headers.get('location')).searchParams.get('code');
+  const t = await (await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client, redirect_uri: CALLBACK }) })).json();
+  assert.equal(t.scope.split(' ').length, 8);
+  assert.ok(t.scope.startsWith('openid offline_access x0'));
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client, scope: `openid admin ${'z'.repeat(3000)}` }) });
+  assert.equal(r.status, 200);
+  const narrow = await r.json();
+  assert.equal(narrow.scope, 'openid');
+  // ... and the refresh token keeps what the sign-in gave: asking for nothing in particular gives all of it again
+  const again = await (await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: narrow.refresh_token, client_id: client }) })).json();
+  assert.equal(again.scope, t.scope);
+});
+
+test('a secret given out before secrets stopped ending still works after its old end date', async () => {
+  const old = store.putClient({ client_id: `old_${randomBytes(6).toString('hex')}`, client_secret: 'sec_' + 'k'.repeat(40), client_id_issued_at: 1790000000, client_secret_expires_at: 1792592000,
+    redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] });
+  const a = await authorize(old.client_id);
+  assert.equal(a.r.status, 302);
+  const swap = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: old.client_id, client_secret: old.client_secret, redirect_uri: CALLBACK }) });
+  assert.equal(swap.status, 200);
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await swap.json()).refresh_token, client_id: old.client_id, client_secret: old.client_secret }) });
+  assert.equal(r.status, 200);
+  // the secret itself is still checked
+  const wrong = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await r.json()).refresh_token, client_id: old.client_id, client_secret: 'sec_wrong' }) });
+  assert.equal(wrong.status, 400);
+});
+
+test('each message of an array counts towards the limit of its account too', async () => {
+  const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', RATE_LIMIT_PER_MINUTE: '5' });
+  const token = await jwt('user_array'), other = await jwt('user_other');
+  const post = (body, tk = token) => fetch(tight.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${tk}` }, body: JSON.stringify(body) });
+  const one = (id) => ({ jsonrpc: '2.0', id, method: 'tools/list', params: {} });
+  assert.equal((await post([one(1), one(2), one(3)])).status, 200);     // 3 of 5
+  assert.equal((await post(one(4))).status, 200);                       // 4 of 5
+  const r = await post([one(5), one(6)]);                               // 6 of 5
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get('retry-after')) >= 1);
+  assert.equal((await post(one(7), other)).status, 200, 'another account is not held up');
+  tight.server.close();
+});
+
+test('the sign-in window opens by a link only: a posted form gets no identity and no cookie', async () => {
+  const client = await register();
+  const verifier = randomBytes(32).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
+  const r = await fetch(`${srv.base}/authorize`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ response_type: 'code', client_id: client, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: 'S256', state: 's', scope: 'openid', resource: RESOURCE }) });
+  assert.equal(r.status, 405);
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal(r.headers.get('location'), null);
+});

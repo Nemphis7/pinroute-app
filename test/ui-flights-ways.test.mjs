@@ -86,20 +86,20 @@ test('a not_connected report names the site in the head; Connect shows how, with
   await p.close();
 });
 
-test('"Plan the trip now, add flights later" starts the trip with no flight legs; the ways go once fares are in', { skip }, async () => {
+test('"Plan the trip now, add flights later" keeps the airport: the flights there and back stay on the list; the ways go once fares are in', { skip }, async () => {
   const p = await openHost();
   const f = frame(p);
   const later = f.locator('.fway', { hasText: 'Plan the trip now, add flights later' });
   await later.waitFor();
-  assert.match(await later.textContent(), /Start Thailand without flights/);
+  assert.match(await later.textContent(), /Start Thailand, flights stay on your list/);
   await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 14), price: 700, currency: 'EUR', adults: 2, airline: 'Kiwi Air', source: 'Kiwi.com' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await f.locator('.fare-card').first().waitFor({ timeout: 20000 });
   assert.equal(await f.locator('.fways').count(), 0, 'gone once fares exist');
   await p.close();
 
-  // fares gone again (a fresh draft): start without flights
-  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA'], compare: ['Thailand'], step: 'flights' });
+  // fares gone again (a fresh draft): start now, flights later
+  await plan({ reset: true, free_from: FROM, free_until: UNTIL, min_nights: 10, max_nights: 12, adults: 2, home_airports: ['FRA', 'CGN'], compare: ['Thailand'], step: 'flights' });
   const q = await openHost();
   const waysBefore = store.funnelTotals().way_later || 0;
   await frame(q).locator('.fway', { hasText: 'Plan the trip now, add flights later' }).click();
@@ -109,7 +109,13 @@ test('"Plan the trip now, add flights later" starts the trip with no flight legs
   assert.equal(trips.length, 1);
   const view = (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips[0].id } })).structuredContent;
   assert.ok(Array.isArray(view.legs), 'the trip\'s legs are in the view');
-  assert.equal(view.legs.filter((l) => l.mode === 'flight').length, 0, 'no flight legs');
+  const flights = view.legs.filter((l) => l.mode === 'flight');
+  assert.deepEqual(flights.map((l) => [l.kind, l.from, l.to, !!l.chosen]), [['out', 'FRA', 'BKK', false], ['home', 'BKK', 'FRA', false]], 'both flights are open on the trip');
+  assert.equal(view.trip.home, 'FRA');
+  await frame(q).getByText('FRA → BKK').first().waitFor();
+  await q.waitForFunction(() => /adds the flights later/.test(JSON.stringify(window.__context.at(-1) || '')));
+  const told = await q.evaluate(() => window.__context.at(-1).content.map((x) => x.text).join(' '));
+  assert.match(told, /adds the flights later\. The flights from FRA and back are on its route, still to choose; they can also leave from CGN\./);
   await q.close();
 });
 
@@ -130,7 +136,12 @@ test('comparing countries: "Plan the trip now, add flights later" still works, a
   await f.locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
   assert.equal((store.funnelTotals().way_later || 0) - waysBefore, 1);
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
-  assert.ok(trips.some((t) => /Vietnam/i.test(t.name)), trips.map((t) => t.name).join(', '));
+  const made = trips.find((t) => /Vietnam/i.test(t.name));
+  assert.ok(made, trips.map((t) => t.name).join(', '));
+  // No airport typed yet: the trip knows they fly, and asks from where (ui-todo.test.mjs)
+  const view = (await client.callTool({ name: 'open_planner', arguments: { trip_id: made.id } })).structuredContent;
+  assert.equal(view.trip.there, 'fly');
+  assert.equal(view.trip.home, null);
   await p.close();
 });
 

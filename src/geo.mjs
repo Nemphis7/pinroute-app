@@ -38,7 +38,7 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toL
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
 // "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
 const ALIAS = {
-  marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
+  marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', 'ho chi minh': 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
   rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
@@ -325,4 +325,55 @@ export function curatedPhoto({ name, lat, lon }) {
   const same = byName.get(pickKey(name)) || [], here = { lat, lon };
   const p = Number.isFinite(lat) && Number.isFinite(lon) ? same.find((q) => (km(q, here) ?? 1e9) < 30) : same.length === 1 ? same[0] : null;
   return p ? { photo: p.photo, thumb: p.thumb || p.photo, credit: p.credit } : null;
+}
+
+// ---- what Got a Plan knows of a stop, for its picture (src/kind.mjs)
+// A stop's name without what follows a comma or stands in brackets: "Paris, France", "Bali (Ubud)"
+export const bareName = (x) => String(x?.place || x?.name || '').replace(/\s*\(.*?\)/g, '').split(',')[0].trim();
+// The names it may go by: as typed, and as the lists spell it
+const namesOf = (x) => { const q = norm(bareName(x)); return q ? [...new Set([q, ALIAS[q] || q])] : []; };
+const placed = (x) => Number.isFinite(x.lat) && Number.isFinite(x.lon);
+// An airport's own position stands in for a stop whose position nobody gave: the stop is somewhere around it, not there
+const atAirport = (x) => { const a = airport(x.iata); return !!a && (km(a, x) ?? 1e9) < 0.5; };
+const within = (x, reach) => (q) => !placed(x) || km(q, x) < (atAirport(x) ? 300 : reach);
+let lists = null;
+function placeLists() {
+  if (lists) return lists;
+  const names = new Map(), regions = new Map(), towns = [];
+  const add = (m, k, p) => { if (k) m.set(k, [...(m.get(k) || []), p]); };
+  for (const cc of pickCountries()) for (const p of placePicks(cc)) {
+    for (const k of namesOf(p)) add(names, k, p);
+    for (const k of new Set([norm(p.region), norm(COUNTRY[cc])])) add(regions, k, p);
+    if (p.kind === 'place') towns.push(p);
+  }
+  return (lists = { names, regions, towns });
+}
+// The described places in the region or country a stop is named after ("Algarve", "Andalusia"); a region of that name
+// on the other side of the world is another one
+export function regionPlaces(x) {
+  for (const k of namesOf(x)) { const l = (placeLists().regions.get(k) || []).filter(within(x, 1000)); if (l.length) return l; }
+  return [];
+}
+// The described place a stop is, by its name ("Valencia" in Spain, not in Venezuela): { place, named: true }; or the town
+// it lies in, by where it is: { place, named: false }
+export function describedPlace(x) {
+  const { names, towns } = placeLists();
+  for (const k of namesOf(x)) {
+    const same = (names.get(k) || []).filter(within(x, 100));
+    if (placed(x)) same.sort((a, b) => km(a, x) - km(b, x)); else if (same.length > 1) continue;
+    if (same.length) return { place: same[0], named: true };
+  }
+  if (!placed(x) || atAirport(x) || regionPlaces(x).length) return null;
+  let best = null, far = 8;
+  for (const q of towns) { if (Math.abs(q.lat - x.lat) > 0.08) continue; const d = km(q, x); if (d < far) { best = q; far = d; } }
+  return best && { place: best, named: false };
+}
+// Whether a stop is a city with an airport of its own that serves many places: "Leeds", "Frankfurt" (am Main), "Graz".
+// A country or region is not the city its name begins ("Mexico", "Kansas")
+const MANY = 10;
+let busy = null;
+export function busyCity(x) {
+  busy ||= AIR.a.filter((r) => r[7] && (r[8] || 0) >= MANY).map((r) => ({ city: norm(r[1]), lat: r[4], lon: r[5] }));
+  const keys = namesOf(x), starts = placed(x) ? keys.filter((k) => k.length > 2 && !busy.some((a) => a.city === `${k} city`)) : [];
+  return busy.some((a) => (keys.includes(a.city) || starts.some((k) => a.city.startsWith(`${k} `) || (atAirport(x) && a.city.startsWith(k)))) && within(x, 80)(a));
 }

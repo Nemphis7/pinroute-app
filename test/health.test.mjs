@@ -39,8 +39,9 @@ test('a refused connection is counted as turned away', async () => {
   const p = makeProvider(cfg), client = { client_id: 'c' };
   const res = () => { const r = { req: { headers: {}, ip: '9.9.9.9' }, cookie() {}, redirect() {} }; return r; };
   const before = week().x_turned_away || 0;
-  await p.authorize(client, { redirectUri: 'http://localhost/cb', scopes: [] }, res());
-  await assert.rejects(p.authorize(client, { redirectUri: 'http://localhost/cb', scopes: [] }, res()));
+  const ask = { redirectUri: 'http://localhost/cb', scopes: [], codeChallenge: 'c'.repeat(43) };
+  await p.authorize(client, ask, res());
+  await assert.rejects(p.authorize(client, ask, res()), /Too many new Got a Plan connections/);
   assert.equal((week().x_turned_away || 0) - before, 1);
 });
 

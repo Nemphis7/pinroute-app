@@ -156,8 +156,8 @@ const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(
 // the road goes on: the Channel Tunnel, Phuket's bridge, and the short ferries buses and cars roll onto all day (Chiloe,
 // Saaremaa, Java to Bali)
 const isle = (lat, lon) => bigIsland({ lat, lon });
-const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX);
-const ROAD_GOES_ON = [[GREAT_BRITAIN, -1], [isle(7.9, 98.35), -1], [isle(-42.47, -73.76), -1], [isle(58.25, 22.5), -1], [isle(-7.8, 110.37), isle(-8.5, 115.26)]];
+const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX), PHUKET = isle(7.9, 98.35);
+const ROAD_GOES_ON = [[GREAT_BRITAIN, -1], [PHUKET, -1], [isle(-42.47, -73.76), -1], [isle(58.25, 22.5), -1], [isle(-7.8, 110.37), isle(-8.5, 115.26)]];
 function seaBetween(a, b) {
   if (!has(a) || !has(b)) return false;
   const ia = bigIsland(a), ib = bigIsland(b);
@@ -191,22 +191,23 @@ export function overlandMode(a, b, dist) {
 }
 // Driving yourself (own or rental car): whether the car can make a hop worked out as `mode`. A road leg can, as before.
 // A train or flight leg can only on one piece of land: never to or from a big island other than the one both ends are
-// on (Great Britain and the mainland excepted: the Channel Tunnel takes cars), never to Hokkaido, and never to a place
+// on (Great Britain and Phuket excepted: the Channel Tunnel and a bridge take cars), never to Hokkaido, and never to a place
 // no road reaches (Aguas Calientes, Iquitos). A train leg then can (a car goes where the train goes). A flight leg can when it is
 // no longer than DRIVE_KM, about two long days on the road, and runs over land: both ends on one rail network, or, as
-// the server checks with `byLand(a, b)`, in one country with land all the way between. Beyond that a traveller with a
+// the server checks with `byLand(a, b)`, with land all the way between and no closed border. Beyond that a traveller with a
 // car usually still flies, and moving the leg overland drives it all the same. Ferries stay ferries.
 export const DRIVE_KM = 1500;
 const HOKKAIDO = [41.35, 139.3, 45.6, 146];
 // Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
-// (by air or rail), Gunung Mulu in Borneo (by air or river)
-const NO_ROAD = [{ lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
+// (by air or rail), Gunung Mulu in Borneo (by air or river), Juneau, Sitka and Ketchikan in Alaska (by air or sea)
+const NO_ROAD = [{ lat: 58.36, lon: -134.58, km: 40 }, { lat: 57.05, lon: -135.36, km: 30 }, { lat: 55.35, lon: -131.7, km: 30 }, { lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
 const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
 function oneLand(a, b) {
   if (!has(a) || !has(b)) return false;
   if (inBox(a, HOKKAIDO) !== inBox(b, HOKKAIDO)) return false;
   const ia = bigIsland(a), ib = bigIsland(b);
   if (ia === ib) return true;
+  if ([ia, ib].includes(PHUKET) && [ia, ib].includes(-1)) return true;
   return [ia, ib].includes(GREAT_BRITAIN) && [ia, ib].includes(-1) && railArea(a) === 'eu' && railArea(b) === 'eu';
 }
 export function drivable(a, b, dist, mode, byLand = null) {
