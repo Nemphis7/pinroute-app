@@ -140,3 +140,22 @@ test('on the last day the planner says under way, on the last stop; the day afte
     await p.close();
   }
 });
+
+test('the estimate beside the budget is for everyone travelling, in the budget\'s currency', { skip }, async () => {
+  const draft = { reset: true, way: 'when', free_from: START, free_until: addDays(START, 13), min_nights: 13, max_nights: 13, home_airports: ['JFK'], adults: 2, budget: 5000, budget_currency: 'USD' };
+  const estimate = async (args) => {
+    await view('plan_new_trip', { ...draft, ...args, step: 'where' });
+    const { p, f } = await open({ step: 'where' }, 'plan_new_trip');
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    const bud = f.locator('.dest', { hasText: 'Mexico' }).locator('.bud').first(), text = await bud.textContent(), title = await bud.getAttribute('title');
+    await p.close();
+    return { text, title };
+  };
+  const two = await estimate({ children: [] }), four = await estimate({ children: [8, 11] });
+  for (const e of [two, four]) {
+    assert.match(e.text, /· about US\$[\d,]+$/);
+    assert.match(e.title, /^Flights about US\$[\d,]+ and about US\$[\d,]+ on the ground/);
+  }
+  const n = (e) => +e.title.match(/Flights about US\$([\d,]+)/)[1].replace(/,/g, '');
+  assert.ok(Math.abs(n(four) / n(two) - 2) < 0.01, `${two.title} / ${four.title}`);
+});

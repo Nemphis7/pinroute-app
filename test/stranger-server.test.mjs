@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import { inBudgetCurrency, toEur } from '../src/discover.mjs';
 import { todoList } from '../ui/todo.js';
 
 let srv, client;
@@ -196,4 +197,13 @@ test('the day they fly home is still the trip: done from the day after', async (
   const home = await call('open_planner'), state = (id) => home.structuredContent.trips.find((t) => t.id === id).state;
   assert.deepEqual([state(last), state(past)], ['now', 'done']);
   assert.match(said(home), new RegExp(`, under way\\): ${last}`));
+});
+
+test('a rough cost is said in the currency of the budget, and in euros without one', () => {
+  assert.deepEqual(inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'EUR' }), { amount: 1000, currency: 'EUR' });
+  const usd = inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'USD' });
+  assert.equal(usd.currency, 'USD');
+  assert.ok(Math.abs(toEur(usd.amount, 'USD') - 1000) < 1);
+  assert.deepEqual(inBudgetCurrency(1000, { budgetCurrency: 'USD' }), { amount: 1000, currency: 'EUR' });
+  assert.deepEqual(inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'XXX' }), { amount: 1000, currency: 'EUR' });
 });

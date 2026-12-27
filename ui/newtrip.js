@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
@@ -432,10 +432,12 @@ function destRow({ d, fit, hours, cost }, i, ms) {
       h('div', { class: 'meta-row' },
         h('span', { class: 'fit' }, h('i', { class: `sw f${level(fit)}` }), fl),
         hours ? h('span', { text: `about ${hours} h flight` }) : null,
-        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${money(cost.flights)} and ${money(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${money(cost.total)}` }) : null,
+        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null,
         h('span', { class: 'tags' }, d.tags.map((t) => h('span', { title: INTEREST_NAME[t] }, icon(ICON[t])))))),
     monthStrip(d, ms)));
 }
+// A rough cost in the currency the budget is in
+const rough = (eur) => { const c = inBudgetCurrency(eur, N.d, home()?.country); return money(c.amount, c.currency); };
 function monthStrip(d, ms) {
   return h('span', { class: 'mstrip', role: 'img', 'aria-label': `${d.name}: best ${bestMonthsText(d)}` },
     d.months.split('').map((c, m) => h('i', { class: `w${c}${ms.includes(m) ? ' in' : ''}`, title: `${MONTHS[m]}: ${c === 'G' ? 'good' : c === 'o' ? 'mixed' : 'poor'} weather` })));
@@ -724,7 +726,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     x.out ? h('p', { class: 'small fc-leg', text: `Out: ${x.out}` }) : null,
     x.back ? h('p', { class: 'small fc-leg', text: `Back: ${x.back}` }) : null,
     fareFacts(d, x),
-    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
+    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${rough(cost.total)}, with about ${rough(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
