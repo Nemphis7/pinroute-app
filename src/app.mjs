@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
-import { hopMode, driveMinutes } from './hop.mjs';
+import { hopMode, driveMinutes, onBigIsland, sameIsland } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -1623,13 +1623,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // Airports with flights abroad close to a focus's airports but not in it: often the area's smaller airports, where
   // low-cost airlines fly cheapest (Trapani and Comiso next to Palermo and Catania). Claude adds the ones in the area.
+  // One across the water from an island's airport is not in its area (Reggio Calabria, 85 km from Catania).
   function nearbyLine(f) {
     const cc = (c) => airport(c)?.country;
+    const sameLand = (a, b) => (onBigIsland(a) ? sameIsland(a, b) : !onBigIsland(b));
     const near = new Map();
     for (const c of f.airports) {
       const a = airport(c);
       if (!a) continue;
-      for (const b of airportsNear(a, 110)) if (!f.airports.includes(b.code) && b.country === cc(c) && (!near.has(b.code) || b.km < near.get(b.code).km)) near.set(b.code, { ...b, by: c });
+      for (const b of airportsNear(a, 110)) if (!f.airports.includes(b.code) && b.country === cc(c) && sameLand(a, b) && (!near.has(b.code) || b.km < near.get(b.code).km)) near.set(b.code, { ...b, by: c });
     }
     if (!near.size) return null;
     const list = [...near.values()].sort((a, b) => b.served - a.served).slice(0, 6);

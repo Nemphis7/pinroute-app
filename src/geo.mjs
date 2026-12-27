@@ -1,6 +1,6 @@
 // Airports and places: the lists Got a Plan already uses.
 // airports.json rows: [iata, city, name, countryCode, lat, lon, large, scheduled, airportsServed, foreignServed]
-// (OurAirports, public domain; the route counts say how busy an airport is)
+// (OurAirports, public domain; the route counts say how busy an airport is today; scripts/build-airports.mjs rebuilds it)
 // places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 import { creditOk } from './credit.mjs';
@@ -13,7 +13,7 @@ const PLACES = load('places-th.json').places;
 // many gateways is a suburb or a district ("Narita", "Sepang", "Kuta, Badung", "Ferno (VA)"): a trip that lands at
 // NRT should start in Tokyo, not Narita. The few big ones are named here; elsewhere a region or district after the
 // town is left out ("Manchester, Greater Manchester", "Pisa (PI)", "Toulouse/Blagnac"). The municipality stays
-// searchable.
+// searchable, and so do the words in brackets ("Gran Canaria (Las Palmas)", "Goa (Mopa)").
 const CITY = {
   NRT: 'Tokyo', KIX: 'Osaka', NGO: 'Nagoya', CTS: 'Sapporo', ICN: 'Seoul', TPE: 'Taipei', KUL: 'Kuala Lumpur', DPS: 'Bali',
   CXR: 'Nha Trang', PQC: 'Phu Quoc', USM: 'Koh Samui', CEB: 'Cebu', GOI: 'Goa', GOX: 'Goa', ISB: 'Islamabad', MFM: 'Macau',
@@ -74,7 +74,7 @@ export function findAirports(query, limit = 8, { byCode = true } = {}) {
   for (const r of AIR.a) {
     if (exact && r[0] === exact.code) continue;
     const city = norm(r[1]), name = norm(r[2]), country = norm(COUNTRY[r[3]] || r[3]), muni = r[10] ? norm(r[10]) : '';
-    const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && muni.startsWith(q)) ? 1 : 0;
+    const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && ` ${muni}`.includes(` ${q}`)) ? 1 : 0;
     if (score) hits.push([score, r[8] || 0, r[0]]);
   }
   // Airstrips without scheduled flights ("lisb" finding Cape Lisburne LRRS) only show when nothing with flights matches
@@ -148,7 +148,7 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   if (p && at && km(p, { lat, lon }) > 150) p = null;
   if (p && hint && countryOf(hint.code) !== 'TH') p = null;
   if (at && !p) {
-    const a = hint || nearestAirport({ lat, lon });
+    const a = hint || nearestAirport({ lat, lon }, countries || []);
     return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
@@ -229,15 +229,21 @@ export function cityAirports(code, minServed = 40) {
     && String(r[1]).replace(/\s*\(.*\)\s*$/, '') === city).sort((a, b) => (b[8] || 0) - (a[8] || 0)).map((r) => airport(r[0]));
 }
 
-// The busiest airport with scheduled flights within 150 km, else the closest one that has them
-export function nearestAirport(p) {
+// The airport a traveller would use for a place, within 300 km: close to it, and with flights to many places. Distance is
+// weighed against how many airports it flies to (those abroad count three times: they are the ones most trips arrive
+// on), with the weight on being close: Florence and Venice have their own airports, not Bologna's, which is busier and
+// 85 and 130 km off; Siena has Florence's, not Rome's. The first 25 km all count the same (London is Heathrow, not City).
+// Where the trip's countries are known (`countries`, their codes), an airport in another country counts as twice as far:
+// Ein Gedi is Tel Aviv, not Amman across the border. The weights were set against the airports stored by hand for the
+// 3,700 places on Got a Plan's lists: this picks the same one for three in four, the busiest within 150 km did for 60%.
+export function nearestAirport(p, countries = []) {
   let best = null;
   for (const r of AIR.a) {
     if (!r[7]) continue;
     const d = km(p, { lat: r[4], lon: r[5] });
-    if (d > 300) continue;
-    const near = d <= 150;
-    if (!best || (near && !best.near) || (near === best.near && (near ? (r[8] || 0) > best.served : d < best.d))) best = { code: r[0], d, near, served: r[8] || 0 };
+    if (d == null || d > 300) continue;
+    const cost = (Math.max(d, 25) / (Math.max(r[8] || 0, 1) + 2 * (r[9] || 0)) ** 0.4) * (countries.length && !countries.includes(r[3]) ? 2 : 1);
+    if (!best || cost < best.cost) best = { code: r[0], cost };
   }
   return best ? airport(best.code) : null;
 }
