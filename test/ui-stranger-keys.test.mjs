@@ -143,9 +143,11 @@ test('Rename and details checks before it saves and says under the field what to
   await f.locator('#ed-kids').fill('');
   await f.locator('#ed-home').fill('QQQ');
   await save.click();
-  await f.locator('.dlg > .note.warn').waitFor();
-  assert.equal(await f.locator('.dlg > .note.warn').textContent(), 'No airport with the code QQQ. Use an airport\'s own code, such as LHR for London, not a city\'s.');
-  assert.equal(await note.count(), 0);
+  // The airport is looked up by town or code before anything is saved, so this too is said under its field
+  await f.locator('.field:has(#ed-home) > .field-bad').waitFor();
+  assert.equal(await note.textContent(), 'No airport found with that name. Try the nearest bigger town.');
+  assert.equal(await focused(f), 'ed-home');
+  assert.equal(await f.locator('.dlg > .note.warn').count(), 0, 'no error from the server is shown');
   await page.close();
 });
 
