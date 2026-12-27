@@ -107,3 +107,20 @@ test('other words on Home ask before they replace a new trip with fares saved fo
   await frame().locator('#app[data-screen="new"]').waitFor();
   assert.equal(destById((await call('plan_new_trip')).draft.country).name, 'Peru');
 });
+
+const stopDays = () => frame().locator('.bl-stop .sub').allTextContents();
+test('a trip that gets its dates while the route is being built shows them on every stop', { skip }, async () => {
+  await fresh();
+  await call('plan_new_trip', { reset: true, country: 'Portugal' });
+  const { trip } = await call('start_trip_without_flights');
+  await openTrip(trip.id);              // not routed yet: it opens on the map
+  await frame().locator('.bl-stop').first().waitFor();
+  assert.match((await stopDays())[0], /Day 1/);
+  await frame().locator('#trip-dates').click();
+  await frame().getByRole('dialog').locator('input[type="date"]').first().fill('2027-05-10');
+  await frame().getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await frame().locator('.bl-stop .sub', { hasText: '10–13 May' }).waitFor({ timeout: 5000 });
+  // and when the assistant moves them
+  await call('update_trip', { trip_id: trip.id, start: '2027-06-01' });
+  await frame().locator('.bl-stop .sub', { hasText: '1–4 Jun' }).waitFor({ timeout: 20000 });
+});

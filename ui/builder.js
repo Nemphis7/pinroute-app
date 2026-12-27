@@ -94,9 +94,12 @@ function pinCredits(open) {
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
-// The trip changed somewhere else (Claude saved a route) while nothing here is waiting to be saved
+// The trip changed somewhere else: Claude saved a route, or it got its dates. The stops follow only while nothing here is
+// waiting to be saved
 export function builderSync(V) {
-  if (!B.on || B.timer || B.saving || V.trip.id !== B.trip.id) return;
+  if (!B.on || V.trip.id !== B.trip.id) return;
+  B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
+  if (B.timer || B.saving) return;
   const next = V.stops.map(stopOf);
   if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
