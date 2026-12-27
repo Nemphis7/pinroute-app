@@ -431,7 +431,7 @@ input[type="date"], input[type="number"], input[type="search"] {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2);
   min-height: 36px; padding: 6px 10px; width: 100%; font-variant-numeric: tabular-nums;
 }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .chip { border-radius: 999px; padding: 2px 12px; min-height: 30px; color: var(--ink-2); }
 .chip .num { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -738,7 +738,7 @@ span.mx-c { color: var(--ink-3); }
 
 /* ---- dialogs for a trip: rename and details, change flights, confirm */
 .am-box.dlg { width: min(560px, 100%); }
-.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; }
+.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }   /* room for a field's focus ring, which the scrolling body would cut */
 .am-box.dlg > .dlg-body { flex: 1 1 auto; }
 .am-foot .grow { flex: 1; }
 input[type="text"], textarea { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
@@ -2037,6 +2037,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage.live .stage-map { visibility: hidden; pointer-events: none; transition: visibility 0s 400ms; }
 .stage.live .stage-map * { animation-play-state: paused !important; }      /* the drawn map keeps still behind the real one */
 .stage-live .maplibregl-canvas { outline: none; }
+.stage-live .maplibregl-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .stage-live .maplibregl-ctrl-attrib { font: var(--medium) 10px var(--font); background: color-mix(in srgb, var(--paper) 78%, transparent); border-radius: 8px 0 0 0; }
 .stage-live .maplibregl-ctrl-attrib { color: var(--ink-3); }
 .stage-live .maplibregl-ctrl-attrib a { color: var(--ink-3); }
@@ -2238,3 +2239,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @keyframes allow-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes allow-out { to { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .allow-tip.enter, .allow-tip.closing { animation: none; } }
+
+/* ---- the focus ring where the plain one does not show. Over a picture (the trip's banner, a stop's photo, a trip's tile)
+   it is white with a dark edge, whatever is under it; in a pane that scrolls it sits inside the control, or the pane cuts it */
+.hero button:focus-visible, .stop-hero button:focus-visible, .home .tile button:focus-visible { outline-color: #fff; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.55); }
+.hero .menu button:focus-visible { outline-color: var(--accent); box-shadow: none; }
+.list .row:focus-visible, .list .build-entry:focus-visible, .steps .step:focus-visible, .hero .menu .mi:focus-visible { outline-offset: -2px; }
+.pc-credit .link:focus-visible, .pic-by .link:focus-visible, .pic-credit .link:focus-visible { outline-width: 1px; outline-offset: -1px; }

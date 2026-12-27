@@ -214,3 +214,14 @@ test('on the route map in dark, the buttons of a place\'s card keep their colour
   }
   await page.close();
 });
+
+test('the focus ring shows on the buttons over a picture and on the map, and no pane cuts it', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  const ring = (sel) => f.locator(sel).first().evaluate((e) => { e.focus(); const s = getComputedStyle(e); return { style: s.outlineStyle, color: s.outlineColor, offset: parseFloat(s.outlineOffset) }; });
+  await page.keyboard.press('Tab');
+  await f.locator('#trip-menu').focus();
+  await page.keyboard.press('Tab');
+  for (const sel of ['#trip-cal', '.stop-hero .stepper button:not(:disabled)']) assert.deepEqual(await ring(sel), { style: 'solid', color: 'rgb(255, 255, 255)', offset: 2 }, sel);
+  assert.ok((await ring('.list .row')).offset < 0, 'inside the row, whose list scrolls');
+  await page.close();
+});
