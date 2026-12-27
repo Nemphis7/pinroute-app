@@ -36,8 +36,35 @@ document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.tr
 // fill: { start, note } opens it with another first night filled in (not saved until Save) and a line on what it does;
 // then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight
 export function openEdit(trip, onDone, fill = {}) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' }, list: null, listFor: '', picked: null });
   render();
+}
+// The home airport in the details: a town or a code, picked from the airports found for it, so nobody saves the first
+// letters of a town that happen to be some airport's code. One exact match counts as picked; a code only when no busier
+// city that starts so comes before it ("Mun" lists Munich ahead of MUN, Maturín).
+const cityOf = (a) => String(a.city).replace(/\s*\(.*\)\s*$/, '');
+async function editAirports(q) {
+  const list = (await call('find_airports', { query: q, limit: 5 })).structuredContent?.airports || [];
+  if (D.kind === 'edit' && D.f.home.trim() === q) { D.list = list; D.listFor = q; }
+  return list;
+}
+const pickHome = (a) => { D.f.home = `${cityOf(a)} (${a.code})`; D.picked = a.code; D.list = null; D.err = ''; render(); };
+async function homeCode() {
+  if (D.picked) return D.picked;
+  const q = D.f.home.trim(), hits = (q.length < 2 ? [] : D.listFor === q ? D.list || [] : await editAirports(q)).filter((a, i) => (a.code === q.toUpperCase() && !i) || cityOf(a).toLowerCase() === q.toLowerCase());
+  return hits.length === 1 ? hits[0].code : null;
+}
+let editTimer = null;
+function typeHome(e) {
+  D.f.home = e.target.value; D.picked = null; D.err = '';
+  clearTimeout(editTimer);
+  const q = D.f.home.trim();
+  if (q.length < 2 || q.toUpperCase() === D.trip.home) { D.list = null; render(); return; }
+  editTimer = setTimeout(async () => {
+    if (D.kind !== 'edit' || D.f.home.trim() !== q || D.picked) return;
+    try { await editAirports(q); } catch { return; }              // Save asks again and says what is wrong
+    render();
+  }, 220);
 }
 function editDialog() {
   const t = D.trip, f = D.f, detail = t.start != null;
@@ -56,8 +83,13 @@ function editDialog() {
       if (typed.map(Number).join(',') !== (t.children || []).join(',')) args.children = typed.map(Number);
     }
     if (detail && f.home.trim().toUpperCase() !== (t.home || '')) {
-      if (!/^[A-Za-z]{3}$/.test(f.home.trim())) { D.err = 'The home airport is a 3-letter code, such as FRA.'; render(); return; }
-      args.home_airport = f.home.trim().toUpperCase();
+      if (!f.home.trim()) { D.err = 'The home airport can be changed here, not removed.'; render(); return; }
+      let code = null;
+      busy(true);
+      try { code = await homeCode(); } catch (e) { D.err = e.message || String(e); busy(false); return; }
+      busy(false);
+      if (!code) { D.err = D.list?.length ? 'Pick your home airport from the list.' : 'No airport found with that name. Try the nearest bigger town.'; render(); return; }
+      if (code !== t.home) args.home_airport = code;
     }
     if (Object.keys(args).length === 1) { close(); return; }
     busy(true);
@@ -81,7 +113,9 @@ function editDialog() {
       field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
     detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
-    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', autocapitalize: 'characters', autocorrect: 'off', oninput: set('home') }), 'ed-home') : null,
+    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 60, value: f.home, placeholder: 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', oninput: typeHome }), 'ed-home') : null,
+    detail && D.list?.length ? h('ul', { class: 'bl-found home-found', 'aria-label': 'Airports' }, D.list.map((a) => h('li', {}, h('button', { class: 'row', id: `ed-home-${a.code}`, disabled: D.busy, onclick: () => pickHome(a) }, icon(Plane),
+      h('span', { class: 'main' }, h('span', { class: 'place', text: `${cityOf(a)} (${a.code})` }), h('span', { class: 'sub', text: `${a.name}, ${a.country}` })))))) : null,
     t.undated ? h('p', { class: 'small', text: 'With a first day, Day 1 and the days after become real dates, and hotel searches and your calendar open up. Leave it empty to keep planning without dates.' }) : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
   ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')]);

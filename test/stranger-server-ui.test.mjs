@@ -93,3 +93,40 @@ test('Choose at another ride on a booked leg asks first', { skip }, async () => 
   assert.match(await f.locator('.pill').first().textContent(), /Chosen/);
   await p.close();
 });
+
+test('the home airport in the details is found by its town, never by the town\'s first letters', { skip }, async () => {
+  const trip_id = (await view('create_trip', { name: 'Porto', start: START, adults: 2, stops: [{ place: 'Porto', airport: 'OPO', lat: 41.15, lon: -8.61, nights: 5 }] })).trip.id;
+  const { p, f } = await open({ trip_id });
+  const details = async () => { await f.locator('#trip-menu').click(); await f.getByRole('menuitem', { name: 'Rename and details…' }).click(); };
+  const home = async () => (await view('open_planner', { trip_id })).trip.home;
+  const box = f.locator('#ed-home'), save = f.getByRole('button', { name: 'Save', exact: true });
+  await details();
+  await box.fill('Mun');
+  await f.locator('#ed-home-MUN').waitFor();
+  assert.match(await f.locator('.home-found').textContent(), /Munich \(MUC\).*Germany/);
+  await save.click();
+  await f.getByText('Pick your home airport from the list.').waitFor();
+  await box.fill('Munich');
+  await save.click();                                          // the one airport of that name, without waiting for the list
+  await f.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await home(), 'MUC');
+  // A city with several airports is picked from the list; a name nobody knows is not saved; nor is an empty box
+  await details();
+  await box.fill('London');
+  await save.click();
+  await f.getByText('Pick your home airport from the list.').waitFor();
+  await f.locator('#ed-home-LGW').click();
+  assert.equal(await box.inputValue(), 'London (LGW)');
+  await save.click();
+  await f.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await home(), 'LGW');
+  await details();
+  await box.fill('Xyzzyville');
+  await save.click();
+  await f.getByText('No airport found with that name.').waitFor();
+  await box.fill('');
+  await save.click();
+  await f.getByText('can be changed here, not removed').waitFor();
+  assert.equal(await home(), 'LGW');
+  await p.close();
+});
