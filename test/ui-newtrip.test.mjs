@@ -16,6 +16,8 @@ const FROM = addDays(START, 10), UNTIL = addDays(FROM, 23);
 const frame = () => page.frameLocator('#planner');
 const lastMessage = () => page.evaluate(() => window.__messages.at(-1).content[0].text);
 const draft = async () => (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent;
+// A new trip with nothing in it: words on Home ask first when one is already filled in (test/ui-stranger-start.test.mjs)
+const emptyDraft = () => client.callTool({ name: 'plan_new_trip', arguments: { reset: true, way: 'prompt' } });
 
 async function openHost(tool, args, opts = {}) {
   const p = await browser.newPage({ viewport: { width: 1200, height: 1100 } });
@@ -391,6 +393,7 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
 });
 
 test('words with dates and a country move on at once, with no wait for Claude', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -406,6 +409,7 @@ test('words with dates and a country move on at once, with no wait for Claude', 
 });
 
 test('words with dates but no country land on where is good then, at once', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -421,6 +425,7 @@ test('words with dates but no country land on where is good then, at once', { sk
 });
 
 test('on a computer the one-line summary spans the top and the map stays beside the list', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -436,6 +441,7 @@ test('on a computer the one-line summary spans the top and the map stays beside 
 });
 
 test('words with a country, dates and "by train" start the trip at once, mid-month, with no flights step', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -451,6 +457,7 @@ test('words with a country, dates and "by train" start the trip at once, mid-mon
 });
 
 test('"by car" in the words starts the trip as one they drive; "by train" does not', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -465,6 +472,7 @@ test('"by car" in the words starts the trip as one they drive; "by train" does n
 });
 
 test('ways, places and the start town from the words show in the summary line while Claude sets them', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -477,6 +485,7 @@ test('ways, places and the start town from the words show in the summary line wh
 });
 
 test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -494,6 +503,7 @@ test('words that give nothing to go on are asked of Claude, and the planner foll
 });
 
 for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claude never receives (${flag}) leaves no spinner: the words button comes back`, { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();

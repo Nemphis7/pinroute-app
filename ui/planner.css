@@ -100,7 +100,7 @@ button {
 }
 button:hover { background: var(--paper-2); }
 button:focus-visible, .row:focus-visible, .seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 button.primary { background: var(--grad); border-color: transparent; color: var(--on-accent); font-weight: var(--medium); box-shadow: 0 1px 2px rgb(20 57 44 / 0.25), 0 4px 12px rgb(20 57 44 / 0.18); }
 button.primary:hover { background: var(--grad); filter: brightness(1.06); transform: translateY(-1px); }
 button.primary:active { transform: none; }
@@ -287,6 +287,8 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-narrow="true"] .step:not([aria-current]) .lbl { display: none; }
 .step[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .body { min-width: 0; }
+/* What scrolls also holds what is placed absolutely in it (a label for screen readers far down the page), or that would make the whole planner scroll away */
+#app[data-layout="app"] :is(.body, .list, .detail) { position: relative; }
 #app[data-layout="app"] .body { flex: 1; min-height: 0; overflow-y: auto; margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0; padding: var(--s-5) var(--s-5) 0; }
 
 /* ---- the planner, full screen: route list and detail */
@@ -322,6 +324,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .row .main { flex: 1; min-width: 0; display: grid; }
 .row .place { font-weight: var(--semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.row .sub.warn { color: var(--warn); }
 .row .aside { display: inline-flex; align-items: center; gap: var(--s-1); font-size: 12px; color: var(--ink-3); }
 .row.leg { padding-left: var(--s-2); color: var(--ink-2); font-size: 13px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
 .leg-ic { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line-2); color: var(--ink-3); }
@@ -421,13 +424,16 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 /* ---- forms */
 .box { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper); }
 .field { display: grid; gap: var(--s-1); min-width: 0; }
+/* What to change in a field, under it; the field beside it keeps its height */
+.grid2 > .field { align-content: start; }
+input[aria-invalid="true"] { border-color: var(--warn); }
 .field > span:first-child { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
 input[type="date"], input[type="number"], input[type="search"] {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2);
   min-height: 36px; padding: 6px 10px; width: 100%; font-variant-numeric: tabular-nums;
 }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .chip { border-radius: 999px; padding: 2px 12px; min-height: 30px; color: var(--ink-2); }
 .chip .num { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -734,7 +740,7 @@ span.mx-c { color: var(--ink-3); }
 
 /* ---- dialogs for a trip: rename and details, change flights, confirm */
 .am-box.dlg { width: min(560px, 100%); }
-.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; }
+.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }   /* room for a field's focus ring, which the scrolling body would cut */
 .am-box.dlg > .dlg-body { flex: 1 1 auto; }
 .am-foot .grow { flex: 1; }
 input[type="text"], textarea { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
@@ -1357,6 +1363,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-art { position: relative; height: 120px; background: var(--wash, #e9e4d6); }
 .pc-art > svg.scene, .pc-art > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pc-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(255 255 255 / 0.85); color: #14392c; cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-x:hover { background: #fff; }
 .pc-x:active { transform: scale(0.92); }
 .pc-x svg { width: 15px; height: 15px; }
 .pc-body { padding: var(--s-3) var(--s-4) var(--s-4); display: grid; gap: var(--s-2); }
@@ -1367,6 +1374,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-do li { padding-left: 16px; position: relative; }
 .pc-do li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--sun); }
 .pc-add { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: var(--s-1); border: 0; border-radius: 14px; font: inherit; font-weight: var(--semibold, 600); background: var(--sun); color: var(--on-sun); cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-add:hover { background: var(--sun); filter: brightness(1.06); }
 .pc-add:active { transform: scale(0.98); }
 .pc-add svg { width: 16px; height: 16px; }
 .bm:has(.bm-card:not([hidden])) .bm-tip { display: none; }
@@ -1764,6 +1772,10 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .bform { display: grid; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper-2); }
 .bform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-3); align-items: end; }
 .bform-row.target { grid-template-columns: minmax(0, 1fr) auto; }
+.field-err { margin: 0; color: var(--warn); font-size: 12px; line-height: 16px; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.bform-row:has(.field-err) { align-items: start; }
+.bform-row.target:has(.field-err) .acts { margin-top: 20px; }            /* the buttons stay beside the field, not under its message */
 .bform input.cur { text-transform: uppercase; }
 .bform select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
 .booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); }
@@ -1848,7 +1860,9 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see-t b { font-size: 13px; line-height: 17px; font-weight: var(--medium); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .see-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .see.wide { flex-basis: 168px; }                                      /* an area or a hotel: fewer of them, with more to say */
-.see-t .why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.see-t .why { white-space: normal; }                                   /* why an area suits them is what they choose by: all of it */
+.find-hotels { margin-top: var(--s-2); }
+.find-hotels button { min-height: 44px; max-width: 100%; white-space: normal; }
 .areas { margin: 0 0 var(--s-3); }
 .areas .see-row { margin-inline: 0; padding-inline: 0; }
 .area-named { margin: 0; }
@@ -1885,7 +1899,7 @@ button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.tri
   .fare:hover .fpl { animation: none; }
   .tile > .row.trip:hover { box-shadow: var(--sh-2); }
 }
-button:not(:disabled):active { transform: scale(0.97); transition-duration: 80ms; }
+button:not(:disabled, [aria-disabled="true"]):active { transform: scale(0.97); transition-duration: 80ms; }
 button.round:not(:disabled):active { transform: scale(0.92); }
 button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .am-row:active { background: var(--paper-2); }
@@ -2031,6 +2045,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage.live .stage-map { visibility: hidden; pointer-events: none; transition: visibility 0s 400ms; }
 .stage.live .stage-map * { animation-play-state: paused !important; }      /* the drawn map keeps still behind the real one */
 .stage-live .maplibregl-canvas { outline: none; }
+.stage-live .maplibregl-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .stage-live .maplibregl-ctrl-attrib { font: var(--medium) 10px var(--font); background: color-mix(in srgb, var(--paper) 78%, transparent); border-radius: 8px 0 0 0; }
 .stage-live .maplibregl-ctrl-attrib { color: var(--ink-3); }
 .stage-live .maplibregl-ctrl-attrib a { color: var(--ink-3); }
@@ -2232,3 +2247,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @keyframes allow-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes allow-out { to { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .allow-tip.enter, .allow-tip.closing { animation: none; } }
+
+/* ---- the focus ring where the plain one does not show. Over a picture (the trip's banner, a stop's photo, a trip's tile)
+   it is white with a dark edge, whatever is under it; in a pane that scrolls it sits inside the control, or the pane cuts it */
+.hero button:focus-visible, .stop-hero button:focus-visible, .home .tile button:focus-visible { outline-color: #fff; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.55); }
+.hero .menu button:focus-visible { outline-color: var(--accent); box-shadow: none; }
+.list .row:focus-visible, .list .build-entry:focus-visible, .steps .step:focus-visible, .hero .menu .mi:focus-visible { outline-offset: -2px; }
+.pc-credit .link:focus-visible, .pic-by .link:focus-visible, .pic-credit .link:focus-visible { outline-width: 1px; outline-offset: -1px; }
+
+/* A host without full screen: the frame is as tall as the planner, so a dialog keeps its own height and opens near what was pressed (--dlg-at, planner.js) */
+#app[data-layout="stacked"] .am-wrap { align-items: start; padding-top: var(--dlg-at, 16px); }
+#app[data-layout="stacked"] .am-box { height: auto; max-height: min(calc(100% - 16px), 720px); border-radius: var(--r-1); }

@@ -51,3 +51,42 @@ keyboard();
 export function applyInsets(inset = {}) {
   for (const side of ['top', 'right', 'bottom', 'left']) document.documentElement.style.setProperty(`--safe-${side}`, `${Math.max(0, Math.round(inset[side] || 0))}px`);
 }
+
+// ---- the keyboard in dialogs
+// Every redraw builds the screen anew. A mark finds the same control again afterwards: by its id, else by its name among
+// the controls of its part (nth, when several share a name).
+const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+const alike = (part, tag, name) => [...document.querySelectorAll(`${part} ${tag}`)].filter((x) => !x.closest('.closing') && nameOf(x) === name);
+export function markOf(el) {
+  if (!el || el === document.body || !root()?.contains(el)) return null;
+  if (el.id) return { id: el.id };
+  const part = el.closest('#overlay') ? '#overlay' : '#app', tag = el.localName, name = nameOf(el);
+  return { part, tag, name, nth: Math.max(0, alike(part, tag, name).indexOf(el)) };
+}
+export function findMark(m) {
+  if (!m) return null;
+  const el = m.id ? document.getElementById(m.id) : alike(m.part, m.tag, m.name)[m.nth];
+  return el && !el.closest('.closing') ? el : null;
+}
+// While a dialog is open Tab goes round inside it and Escape closes it, wherever the focus is (a press on its text leaves
+// the focus on nothing). close() closes the dialog that is up.
+const FOCUS = 'button, input, select, textarea, a[href], summary, [tabindex]:not([tabindex="-1"])';
+export function holdKeys(close) {
+  document.addEventListener('keydown', (e) => {
+    const box = document.querySelector('#overlay > :not(.closing) [role="dialog"]');
+    if (!box) return;
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const all = [...box.querySelectorAll(FOCUS)].filter((x) => !x.disabled && x.getClientRects().length), at = document.activeElement;
+    const edge = e.shiftKey ? all[0] : all.at(-1);
+    if (all.length && (at === edge || !box.contains(at))) { e.preventDefault(); (e.shiftKey ? all.at(-1) : all[0]).focus(); }
+  });
+}
+// The keys of an open menu: up and down go round its items, Home and End to its ends. Tab leaves it: close() puts the focus
+// on the menu's button first, so the browser's own Tab goes on from there.
+export function menuKeys(e, close) {
+  const all = [...e.currentTarget.querySelectorAll('[role="menuitem"]')], i = all.indexOf(document.activeElement);
+  const to = { ArrowDown: (i + 1) % all.length, ArrowUp: (i <= 0 ? all.length : i) - 1, Home: 0, End: all.length - 1 }[e.key];
+  if (to != null) { e.preventDefault(); all[to]?.focus(); }
+  else if (e.key === 'Tab') close();
+}
