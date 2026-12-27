@@ -5,6 +5,7 @@
 import { countryName, countryCities, curatedPlaces, km, placeKey as slug } from './geo.mjs';
 import { landCode } from './land.mjs';
 import { destById } from './discover.mjs';
+import { plainLetters } from './letters.mjs';
 
 
 // The countries the trip is in: the one it was planned for, else those of its stops, most nights first
@@ -63,7 +64,7 @@ const ALIAS = {
   stadt: 'cities', ciudad: 'cities', ville: 'cities', citta: 'cities',
   schnorcheln: 'diving', snorkelling: 'diving', sci: 'skiing', erholung: 'relaxing', detente: 'relaxing', relajacion: 'relaxing',
 };
-const plain = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').trim();
+const plain = (w) => plainLetters(String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')).trim();
 // The tick a word stands for: "Strände" and "beach" are both beaches; a word of the traveller's own stands for itself
 const tick = (w) => { const raw = String(w).toLowerCase().trim(), p = plain(w); return Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw; };
 // Which of the traveller's wishes a place fits, by name, as they ticked it
@@ -72,11 +73,11 @@ export function fits(place, interests) {
   return (interests || []).filter((w) => {
     const k = tick(w);
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
-    const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+    const word = plain(k).replace(/[^a-z0-9 ]/g, '').trim();
     // "waterfalls" is a wish for a place with a waterfall: the word as said, then without its plural ending
     // (a whole word there, so "cats" is no wish for catacombs)
     const forms = [word.replace(/ies$/, 'y'), word.replace(/(ch|sh|ss|x|o)es$/, '$1'), word.replace(/s$/, '')].filter((f, i, a) => f.length >= 3 && f !== word && a.indexOf(f) === i);
-    const hay = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const hay = plain(text);
     return word.length >= 3 && (new RegExp(`\\b${word}`).test(hay) || forms.some((f) => new RegExp(`\\b${f}(?:e?s)?\\b`).test(hay)));
   });
 }

@@ -4,13 +4,15 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
-import { startServer, connect, START } from './helpers.mjs';
+import { startServer, connect, START, addDays } from './helpers.mjs';
 import * as store from '../src/store.mjs';
 import * as transport from '../src/transport.mjs';
 import { photoKey } from '../src/photos.mjs';
 import { routePlaces } from '../src/places.mjs';
 import { findAirports, curatedPhoto, curatedPlaces, pickCountries } from '../src/geo.mjs';
 import { plainLetters } from '../src/letters.mjs';
+import { tripEvents } from '../src/calendar.mjs';
+import { findDest } from '../src/discover.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -136,6 +138,32 @@ test('a place typed without its letter has the same airport, position, legs and 
   assert.deepEqual(accented.filter((p) => !curatedPhoto({ name: bare(p.name), lat: p.lat, lon: p.lon })).map((p) => p.name), []);
 });
 
+test('the shared page reads a flight to a stop typed without its letter town to town, not as one to another town\'s airport', () => {
+  const flight = (place, iata) => tripEvents({ id: 't', name: 'T', start: START, adults: 2, home: 'BER', stops: [{ place, iata, nights: 3 }] }, {}, { share: true }).events.find((e) => e.summary.includes('Flight')).summary;
+  for (const [place, iata] of [['Tromso', 'TOS'], ['Tromsø', 'TOS'], ['Wroclaw', 'WRO'], ['Lodz', 'LCJ']]) assert.equal(flight(place, iata), `✈️ Flight Berlin → ${place}`);
+  assert.equal(flight('Hoi An', 'DAD'), '✈️ Flight Berlin → Da Nang airport (DAD), for Hoi An');
+});
+
+test('an island with an ø is not taken for the country its other letters begin', () => {
+  for (const name of ['Årø', 'Ærø', 'Møn']) assert.equal(findDest(name), null, name);
+  assert.equal(findDest('Bosnia')?.name, 'Bosnia and Herzegovina', 'the start of a country\'s name still finds it');
+});
+
+test('a booked ride stays with its stop when the stop is written without its letter, also on a new day', async () => {
+  const at = { Tromsø: { airport: 'TOS', lat: 69.65, lon: 18.96 }, Lyngseidet: { lat: 69.576, lon: 20.219 }, Alta: { airport: 'ALF', lat: 69.97, lon: 23.27 } };
+  const stops = (first, nights = 2) => [{ place: first, nights, ...at.Tromsø }, { place: 'Lyngseidet', nights: 2, ...at.Lyngseidet }, { place: 'Alta', nights: 2, ...at.Alta }];
+  const t = (await call('create_trip', { name: 'Fjords', start: START, adults: 2, stops: stops('Tromsø') })).structuredContent, hop = t.legs.find((l) => l.fromName === 'Tromsø');
+  await call('save_transport_options', { trip_id: t.trip.id, leg_key: hop.key, options: [{ mode: 'bus', price: 30, currency: 'EUR', operator: 'Snelandia' }] });
+  await call('choose_transport', { trip_id: t.trip.id, leg_key: hop.key, option: 0 });
+  await call('mark_leg', { trip_id: t.trip.id, leg_key: hop.key, booked: true });
+  const same = await call('update_trip', { trip_id: t.trip.id, stops: stops('Tromso') });
+  const leg = same.structuredContent.legs.find((l) => l.toName === 'Lyngseidet');
+  assert.ok(leg.chosen && leg.booked, same.content[0].text);
+  assert.doesNotMatch(same.content[0].text, /no longer on the route/);
+  const later = await call('update_trip', { trip_id: t.trip.id, stops: stops('Tromso', 3) });
+  assert.equal(later.structuredContent.legs.find((l) => l.toName === 'Lyngseidet').stale?.date, addDays(START, 2), later.content[0].text);
+});
+
 test('local picks saved for Tokyo in Japanese do not show under Kyoto, nor in its days', async () => {
   const trip = (await call('create_trip', { name: '日本', start: START, adults: 2, stops: [{ place: '東京', nights: 3, lat: 35.68, lon: 139.76, airport: 'HND' }, { place: '京都', nights: 2, lat: 35.01, lon: 135.77, airport: 'KIX' }] })).structuredContent.trip;
   assert.ok(trip?.id, 'the trip is saved');
@@ -191,6 +219,7 @@ test('two sights named in another script, a few streets apart, are two photos; n
   // Photos found before this change stay found: the key of a name in Latin letters is what it was
   assert.equal(photoKey({ name: 'Wat Pho', lat: 13.7, lon: 100.5 }), '192a4403ea5c9b52');
   assert.equal(photoKey({ name: 'Wat Pho (temple)', lat: 13.7, lon: 100.5 }), '192a4403ea5c9b52');
+  assert.equal(photoKey({ name: 'Tromsø', lat: 69.65, lon: 18.96 }), '50f7eb11dfdd1339');
 });
 
 test('places Claude suggests in another script are separate pins on the route map', () => {

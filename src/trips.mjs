@@ -1,5 +1,6 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
+import { plainLetters } from './letters.mjs';
 import { landWay } from './landway.mjs';
 import { nationOf as nation, overWater } from './land.mjs';
 import { hopMode, sameIsland, railOnly, overlandMode, drivable, carFerry, groundThere, couldFly, flownThen, worthFlying, LONG_WAY } from './hop.mjs';
@@ -127,8 +128,8 @@ const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
 const HOME_GROUND_KM = 2500;
 // Shorter than this the way there stays on the ground, also for a traveller who flies there
 const FLY_THERE_KM = 250;
-// Two names for one place: accents, capitals and outer spaces don't count (Kyōto, Kyoto)
-const foldPlace = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+// Two names for one place: accents, capitals and outer spaces don't count (Kyōto, Kyoto), nor does an ø or ł (Tromsø, Tromso)
+const foldPlace = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
 const samePlace = (a, b) => foldPlace(a) === foldPlace(b);
 // Where the flight home leaves from: the last stop's airport. A trip of one stop whose fare lands at one airport of the city
 // and leaves from another (Narita and Haneda) has two, so the fare's own counts

@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { cleanCredit, creditOk } from './credit.mjs';
 import { makeCache } from './cache.mjs';
+import { plainLetters } from './letters.mjs';
 import * as db from './store.mjs';
 import { notePhoto } from './stats.mjs';
 
@@ -16,7 +17,9 @@ const DAY = 864e5;
 const strip = (h) => String(h || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
 const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s*\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
 const SMALL = new Set(['the', 'of', 'de', 'la', 'le', 'el', 'del', 'di', 'da', 'do', 'and', 'in', 'at', 'on']);
-const words = (s) => plain(s).split(' ').filter((w) => w && !SMALL.has(w));
+// A name as it is compared: "Møns Klint" and "Mons Klint" are the same. A photo's key keeps to plain, so that what was found before stays found
+const named = (s) => plain(plainLetters(String(s || '').normalize('NFD')));
+const words = (s) => named(s).split(' ').filter((w) => w && !SMALL.has(w));
 const rad = (d) => (d * Math.PI) / 180;
 const km = (a, b) => {
   const x = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
@@ -124,10 +127,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     }
     // By name: only with a position to check the article against, so a name shared with another place is not shown
     if (!located(at)) return null;
-    const d = await ask(wiki, { action: 'query', generator: 'search', gsrsearch: hint && !plain(name).includes(plain(hint)) ? `${name} ${hint}` : name, gsrlimit: '6', gsrnamespace: '0', ...pageProps });
+    const d = await ask(wiki, { action: 'query', generator: 'search', gsrsearch: hint && !named(name).includes(named(hint)) ? `${name} ${hint}` : name, gsrlimit: '6', gsrnamespace: '0', ...pageProps });
     // Not the article of the town it is in ("Bangkok" for "Bangkok Kitchen"); the article with the very name first
-    const town = (p) => hint && plain(p.title) !== plain(name) && words(p.title).every((w) => words(hint).includes(w));
-    const exact = (p) => (plain(p.title) === plain(name) ? 0 : 1);
+    const town = (p) => hint && named(p.title) !== named(name) && words(p.title).every((w) => words(hint).includes(w));
+    const exact = (p) => (named(p.title) === named(name) ? 0 : 1);
     const pages = (d?.query?.pages || []).filter((p) => usable(p) && far(p, at, 80) === false && namesPlace(p.title, name) && !town(p)).sort((a, b) => exact(a) - exact(b) || a.index - b.index);
     for (const p of pages.slice(0, 2)) { const ph = await photoOfPage(p); if (ph) return ph; }
     return null;

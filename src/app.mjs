@@ -6,6 +6,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces, onMap } from './geo.mjs';
+import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
@@ -436,7 +437,7 @@ export function carryNightFlight(t, next) {
 // was booked is named so it is not lost without a word.
 export function dropForeignPicks(trip) {
   const ls = legs(trip), lost = [], marks = { ...(trip.marks || {}) };
-  const norm = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  const norm = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
   const stops = new Set(schedule(trip).map((r) => norm(r.place)));
   const clean = (saved, what) => {
     if (!saved) return saved;
@@ -637,7 +638,7 @@ const EVERYDAY = new Set(['are', 'aus', 'bar', 'bath', 'bol', 'bonito', 'ella', 
   'david', 'victoria', 'lourdes', 'mercedes', 'nelson', 'hamilton', 'levi', 'olympia', 'pilar', 'rosario', 'austin', 'savannah', 'tata', 'hail', 'acre']);
 const MOVING = /(?<![\p{L}\p{N}])(?:from|into|via|through|starting|first|then|road\s*trip|island[\s-]+hopping|hopping|around|tour|route|backpacking|multi[\s-]*stop|several|cities)(?![\p{L}\p{N}])/iu;
 const LENGTH = /^(?:(?:\d+|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)\s+(?:days?|nights?|weeks?)|(?:an?\s+)?(?:long\s+)?weekend)$/i;
-const unaccent = (t) => String(t || '').replace(/Ł/g, 'L').replace(/ł/g, 'l').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const unaccent = (t) => plainLetters(String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
 export function namedPlace(cc, country, words) {
   const said = unaccent(words).trim(), mine = unaccent(country).toLowerCase();
   if (!said || MOVING.test(said)) return null;

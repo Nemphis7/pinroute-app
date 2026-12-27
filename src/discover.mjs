@@ -3,6 +3,7 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 import RATES from './data/rates.json' with { type: 'json' };
+import { plainLetters } from './letters.mjs';
 
 // One entry per country. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
@@ -34,7 +35,7 @@ export function findDest(q) {
   const k = norm(q);
   if (!k) return null;
   const direct = BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k);
-  if (direct) return direct;
+  if (direct || plainLetters(String(q)) !== String(q)) return direct || null;   // no country's name has an ø or ł: the island Årø is not Argentina ("ar"), nor is Møn Montenegro
   if (/^[a-z]{2}$/.test(k)) return BY_CC.get(k.toUpperCase()) || null;
   return DESTS.find((d) => norm(d.name).startsWith(k)) || null;
 }
