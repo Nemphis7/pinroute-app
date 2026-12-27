@@ -123,3 +123,13 @@ test('a place with another town\'s airport says whose airport it is', async () =
   assert.ok(flight, 'the flight between the stops');
   assert.equal(flight.summary, '✈️ Flight Bangkok → Surat Thani airport (URT), for Khao Sok');
 });
+
+test('example sentences are plain quotes, the dated ones both with a year, and the connector tables line up', async () => {
+  const home = (await get('/')).text, help = (await get('/help')).text;
+  assert.match(home, /from 1 to 24 March 2027/);
+  assert.doesNotMatch(home.match(/\.prompts li\{[^}]*\}/)[0], /background|border-radius/, 'nothing that looks like a button');
+  assert.match(home, /\.prompts li::before\{content:open-quote\}/);
+  assert.doesNotMatch(help.replace(/<details[\s\S]*<\/details>/, '').replace(/<style>[\s\S]*<\/style>/, ''), /\bleg\b|\blegs\b|MCP connectors|bridge/);
+  const conn = (await get('/travel-connectors')).text;
+  assert.equal(conn.match(/<div class="table pairs">/g).length, 5);
+});
