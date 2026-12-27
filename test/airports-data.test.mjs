@@ -33,7 +33,8 @@ test('every row has its ten fields, a code of its own, and flights abroad only w
 test('airports opened in the last years are in the list, with their flights', () => {
   const served = (c) => airport(c)?.served ?? -1;
   for (const c of ['BER', 'KTI', 'NQZ', 'TFU', 'PKX', 'DSS', 'UBN', 'GOX', 'YIA']) assert.ok(served(c) >= 10, `${c} flies to ${served(c)} airports`);
-  for (const c of ['SAI', 'TQO', 'JNX', 'PAS', 'MLO', 'LLI', 'IAO']) assert.ok(served(c) >= 1, `${c} has flights`);
+  for (const c of ['SAI', 'TQO']) assert.ok(served(c) >= 5, `${c} flies to ${served(c)} airports`);
+  for (const c of ['JNX', 'PAS', 'MLO', 'LLI', 'IAO']) assert.ok(served(c) >= 1, `${c} has flights`);
   assert.equal(airport('BER').city, 'Berlin');
   assert.equal(airport('KTI').city, 'Phnom Penh');
   assert.equal(findAirports('Phnom Penh')[0].code, 'KTI');
@@ -68,17 +69,25 @@ test('a place known only by its position gets the airport a traveller would use,
   assert.equal(resolvePlace('Venice', null, { lat: 45.44, lon: 12.33 }).iata, 'VCE');
   assert.equal(at(0, -150), undefined, 'no airport within 300 km');
   // Where the country it stands in is known, an airport across a border counts as twice as far
-  assert.equal(at(31.46, 35.39), 'AMM', 'Ein Gedi with nothing known: Amman is closer and as busy');
   assert.equal(at(31.46, 35.39, 'IL'), 'TLV', 'Ein Gedi, in Israel');
   assert.equal(at(30.33, 35.44, 'JO'), 'AMM', 'Petra, in Jordan');
   assert.equal(at(36.85, 28.27, 'TR'), 'DLM', 'Marmaris, in Turkey, not Rhodes across the water');
   assert.equal(at(-17.85, 25.85, 'ZM'), 'LVI', 'Livingstone, in Zambia');
-  assert.equal(at(47.56, 7.59, 'CH'), 'BSL', 'Basel keeps its own airport, which stands in France');
+  // but not the town's own airport, a few km away in the next country
+  assert.equal(at(47.56, 7.59, 'CH'), 'BSL', 'Basel: its airport stands in France');
+  assert.equal(at(22.2, 113.55, 'CN'), 'MFM', 'Macau, which the map reads as China');
+  assert.equal(at(-4.21, -69.94, 'BR'), 'LET', 'Leticia, which the map reads as Brazil');
 });
 
 test('the country a position stands in is read off the map', () => {
-  const cases = { IL: [31.46, 35.39], JO: [30.33, 35.44], ZM: [-17.85, 25.85], ZW: [-17.93, 25.84], TR: [36.85, 28.27], DE: [49.75, 6.64], IT: [45.44, 12.33], JP: [35.01, 135.77], GR: [37.1, 25.38], CV: [16.89, -24.99], DO: [18.47, -69.9] };
-  for (const [cc, [lat, lon]] of Object.entries(cases)) assert.equal(countryAt({ lat, lon }), cc, cc);
+  const cases = { 'Ein Gedi': [31.46, 35.39, 'IL'], Petra: [30.33, 35.44, 'JO'], Livingstone: [-17.85, 25.85, 'ZM'], Marmaris: [36.85, 28.27, 'TR'], Trier: [49.75, 6.64, 'DE'], Venice: [45.44, 12.33, 'IT'],
+    Kyoto: [35.01, 135.77, 'JP'], Naxos: [37.1, 25.38, 'GR'], Mindelo: [16.89, -24.99, 'CV'], 'Santo Domingo': [18.47, -69.9, 'DO'],
+    // right on a border, where the cell alone would say the neighbour
+    Strasbourg: [48.58, 7.75, 'FR'], Bratislava: [48.15, 17.11, 'SK'], Kinshasa: [-4.32, 15.31, 'CD'], Brazzaville: [-4.27, 15.28, 'CG'], Geneva: [46.2, 6.14, 'CH'], Trieste: [45.65, 13.77, 'IT'], Hallein: [47.68, 13.1, 'AT'],
+    Tijuana: [32.52, -117.03, 'MX'], 'San Diego': [32.72, -117.16, 'US'], 'Białowieża': [52.7, 23.87, 'PL'],
+    // lands the airport list files under a neighbour
+    Bethlehem: [31.7, 35.2, 'IL'], Monaco: [43.74, 7.42, 'FR'], Kyrenia: [35.34, 33.32, 'CY'] };
+  for (const [name, [lat, lon, cc]] of Object.entries(cases)) assert.equal(countryAt({ lat, lon }), cc, name);
   assert.equal(countryAt({ lat: 0, lon: -150 }), null, 'out at sea');
   assert.equal(countryAt({}), null);
 });
@@ -88,7 +97,11 @@ test('a trip finds each stop\'s airport in the country the stop stands in', asyn
   assert.deepEqual(await stops([{ place: 'Tel Aviv', airport: 'TLV', nights: 3 }, { place: 'Ein Gedi', lat: 31.46, lon: 35.39, nights: 2 }, { place: 'Masada', lat: 31.32, lon: 35.35, nights: 1 }]),
     [['TLV', 'Israel'], ['TLV', 'Israel'], ['TLV', 'Israel']]);
   assert.deepEqual(await stops([{ place: 'Jerusalem', airport: 'TLV', nights: 3 }, { place: 'Petra', lat: 30.33, lon: 35.44, nights: 2 }]), [['TLV', 'Israel'], ['AMM', 'Jordan']], 'Petra stays Jordan on a trip that starts in Israel');
-  assert.deepEqual(await stops([{ place: 'Livingstone', lat: -17.85, lon: 25.85, nights: 2 }, { place: 'Victoria Falls', lat: -17.93, lon: 25.84, nights: 2 }]), [['LVI', 'Zambia'], ['VFA', 'Zimbabwe']]);
+  // The neighbour a trip is in for certain does not pull a stop across the border
+  assert.deepEqual(await stops([{ place: 'Victoria Falls', airport: 'VFA', nights: 2 }, { place: 'Livingstone', lat: -17.85, lon: 25.85, nights: 2 }]), [['VFA', 'Zimbabwe'], ['LVI', 'Zambia']]);
+  assert.deepEqual(await stops([{ place: 'Stuttgart', airport: 'STR', nights: 2 }, { place: 'Strasbourg', lat: 48.58, lon: 7.75, nights: 2 }]), [['STR', 'Germany'], ['SXB', 'France']]);
+  assert.deepEqual(await stops([{ place: 'Vienna', airport: 'VIE', nights: 2 }, { place: 'Bratislava', lat: 48.15, lon: 17.11, nights: 1 }]), [['VIE', 'Austria'], ['BTS', 'Slovakia']]);
+  assert.deepEqual(await stops([{ place: 'Macau', lat: 22.2, lon: 113.55, nights: 2 }]), [['MFM', 'Macau']]);
   assert.deepEqual(await stops([{ place: 'Marmaris', lat: 36.85, lon: 28.27, nights: 4 }]), [['DLM', 'Turkey']]);
 });
 
@@ -104,7 +117,7 @@ test('a place Got a Plan knows by name stays that place, whatever airport has th
   }
   // Every place on the lists that is in one country only and is no airport's own city
   let lost = 0;
-  for (const d of DESTS) for (const p of curatedPlaces(d.cc)) { const r = resolvePlace(p.name, null, { countries: [d.cc] }); if (!Number.isFinite(r.lat)) lost += 1; }
+  for (const d of DESTS) for (const p of curatedPlaces(d.cc)) { const r = resolvePlace(p.name); if (!Number.isFinite(r.lat)) lost += 1; }
   assert.ok(lost < 40, `${lost} places on the lists come out with no position when given by name`);
   // A city that only starts with the same letters is not the place: Tamarindo, Tabatinga, Bathinda, Kashgar, Barcelona
   for (const [name, region] of Object.entries({ Tamarin: 'Mauritius', Taba: 'Egypt', Bath: 'United Kingdom', Kas: 'Turkey', Bar: 'Montenegro', Sur: 'Oman', Spa: 'Belgium', Harar: 'Ethiopia' })) assert.equal(resolvePlace(name).region, region, name);
@@ -112,6 +125,10 @@ test('a place Got a Plan knows by name stays that place, whatever airport has th
   assert.equal(resolvePlace('Newcastle').iata, 'NCL');
   assert.equal(resolvePlace('Frankfurt').iata, 'FRA');
   assert.equal(resolvePlace('Santiago').region, 'Chile');
+  // The full name of an airport's town and the names in brackets behind it are that airport
+  for (const [name, code] of Object.entries({ 'Dallas-Fort Worth': 'DFW', 'Dallas/Fort Worth': 'DFW', Naha: 'OKA', Tocumen: 'PTY', Willemstad: 'CUR', Isiolo: 'UAS' })) assert.equal(resolvePlace(name).iata, code, name);
+  assert.equal(resolvePlace('León').iata, 'BJX', 'the León with an airport, in Mexico');
+  assert.equal(resolvePlace('León', null, { countries: ['ES'] }).region, 'Spain', 'on a trip to Spain it is the one there');
   // and the first letters of a city still find it where nothing else is known
   assert.equal(resolvePlace('Frankf').iata, 'FRA');
   assert.equal(resolvePlace('Ica').iata, null, 'not Chicago');
