@@ -179,7 +179,7 @@ test('a restore marker that holds only the copy, as they used to, still counts; 
   bucket('2026-12-01', 'first'); bucket('2026-12-02', 'second'); save('today');
   writeFileSync(marker, 'pinroute-2026-12-01.db.gz');
   assert.equal(await start('latest'), false);
-  assert.equal(await start('pinroute-2026-12-01.db.gz'), false);
+  assert.equal(await start('pinroute-2026-12-01.db.gz', { BACKUP_S3_BUCKET: '' }), false, 'and needs no bucket');
   assert.equal(trips(), 'today');
   assert.equal(await start('pinroute-2026-12-02.db.gz'), true);
   assert.equal(trips(), 'second');
