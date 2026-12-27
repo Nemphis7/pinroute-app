@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { repairStop, placeKey } from './geo.mjs';
+import { repairStop, placeKey, oldPlaceKey } from './geo.mjs';
 
 export { placeKey };
 
@@ -125,20 +125,27 @@ export function deleteTrip(owner, id) {
 }
 
 // ---- local picks, per owner and place
+// A place in another script without a row of its own yet still reads the one it shared with the others until 27 Dec 2026
+// (see oldPlaceKey), so nothing saved there drops out of a plan; what is written goes to its own.
+function picksRow(d, owner, place) {
+  const row = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?'), old = oldPlaceKey(place);
+  return row.get(owner, placeKey(place)) || (old === null ? undefined : row.get(owner, old));
+}
+const writePicks = (d, owner, key, list, now) => d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
+  .run(owner, key, JSON.stringify(list), now);
 export function getPicks(owner, place) {
-  const r = open().prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, placeKey(place));
+  const r = picksRow(open(), owner, place);
   return r ? JSON.parse(r.data) : [];
 }
 // Adds new picks and updates ones with the same name; never drops what was saved before.
 export function mergePicks(owner, place, picks) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
-    const r = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+    const r = picksRow(d, owner, place);
     const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
     for (const p of picks) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p, saved: now });
     const list = [...byName.values()];
-    d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-      .run(owner, key, JSON.stringify(list), now);
+    writePicks(d, owner, key, list, now);
     return list;
   });
 }
@@ -148,7 +155,7 @@ export function mergePicks(owner, place, picks) {
 export function choosePicks(owner, place, choices) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
-    const r = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+    const r = picksRow(d, owner, place);
     const list = r ? JSON.parse(r.data) : [];
     const byName = new Map(list.map((p) => [p.name.toLowerCase(), p]));
     const missing = [];
@@ -161,7 +168,7 @@ export function choosePicks(owner, place, choices) {
       }
       if (p.status === 'skip') { delete p.date; delete p.slot; }
     }
-    if (r) d.prepare('UPDATE picks SET data = ?, updated = ? WHERE owner = ? AND place = ?').run(JSON.stringify(list), now, owner, key);
+    if (r) writePicks(d, owner, key, list, now);
     return { picks: list, missing };
   });
 }
@@ -312,8 +319,7 @@ export function claimOwner(from, to) {
       const mine = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(to, r.place);
       const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-        .run(to, r.place, JSON.stringify([...byName.values()]), new Date().toISOString());
+      writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);

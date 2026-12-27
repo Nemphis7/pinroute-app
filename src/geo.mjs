@@ -36,12 +36,17 @@ const COUNTRY = AIR.c || {};
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // The key a place's saved things are kept under: "Koh Phi Phi (Tonsai)" is "koh-phi-phi-tonsai", "São Paulo" is
-// "sao-paulo". A name with no Latin letter in it (京都, Αθήνα, Москва) keeps its own letters, so that two such places
-// are two keys and not one empty one.
+// "sao-paulo". A name whose letters are all of another script (京都, Αθήνα, 東京 23区) keeps them, so that two such
+// places are two keys and not one empty one.
+const latinKey = (s) => s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export function placeKey(place) {
-  const s = String(place || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-  const latin = s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return /[a-z]/.test(latin) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const s = String(place || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), latin = latinKey(s);
+  return /[a-z]/.test(latin) || !/\p{L}/u.test(s) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+}
+// The key such a name had until 27 Dec 2026, one for all of them: empty, or only its digits. Null when it is the same.
+export function oldPlaceKey(place) {
+  const key = placeKey(place), old = latinKey(key);
+  return old === key ? null : old;
 }
 
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this

@@ -28,7 +28,7 @@ const located = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 export function photoKey({ name, lat, lon, wiki }) {
   const at = located({ lat, lon }) ? `${lat.toFixed(1)},${lon.toFixed(1)}` : '';
   // A name in another script (東京タワー) is its own letters: with none left, every such place near by was one key
-  const word = (s) => plain(s) || String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  const word = (s) => plain(s) || String(s || '').normalize('NFC').toLowerCase().replace(/\s*\(.*?\)/g, ' ').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
   return createHash('sha1').update(`${word(name)}|${at}|${word(wiki)}`).digest('hex').slice(0, 16);
 }
 

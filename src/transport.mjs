@@ -49,13 +49,19 @@ export function countryOf(stop) {
 }
 
 // "Koh Phi Phi (Tonsai)" → "koh-phi-phi". Letters that have no accent to take off are written the way timetables
-// write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz); a name in another script has no such spelling and gives ''.
+// write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz). A name in another script has a spelling only when the
+// brackets give one (京都 (Kyoto): kyoto).
 const PLAIN = { đ: 'd', ø: 'o', ł: 'l', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th', ð: 'd' };
-export const slug = (place) => String(place || '').replace(/\(.*?\)/g, ' ').split(',')[0].normalize('NFKD').replace(/[̀-ͯ]/g, '')
+const latin = (s) => s.split(',')[0].normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[đøłıßæœþð]/g, (c) => PLAIN[c]).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const spelt = (s) => /[a-z]/.test(s);
+export function slug(place) {
+  const name = String(place || ''), s = latin(name.replace(/\(.*?\)/g, ' '));
+  return spelt(s) ? s : latin(name.replace(/[()]/g, ' '));
+}
 // Rome2Rio names places with capitals and dashes: Chiang-Mai, Koh-Lanta; it reads a name in another script as it is
-const r2r = (place) => slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
-  || encodeURIComponent(String(place || '').replace(/\(.*?\)/g, ' ').split(',')[0].trim());
+const r2r = (place) => (spelt(slug(place)) ? slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+  : encodeURIComponent(String(place || '').toWellFormed().replace(/\(.*?\)/g, ' ').split(',')[0].trim()));
 
 export const twelveGoSearch = ({ from, to, date, adults = 1 }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, adults))}`;
 export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(from)}/${slug(to)}`;
@@ -68,7 +74,7 @@ export function searchSites({ from, to, date, adults, country, toCountry, mode }
   const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
   const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
   // 12Go and Omio find a place by its name in Latin letters: without one for both ends there is no search to open
-  const named = !!(slug(from) && slug(to));
+  const named = spelt(slug(from)) && spelt(slug(to));
   if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
   if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true });
   else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });

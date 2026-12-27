@@ -2790,9 +2790,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // ---- answers shown in the planner: a question asked there names a key, and Claude's answer is kept under it,
   // so the open planner shows it where it was asked. The planner reads them with planner_answers, which only it sees.
-  // A key holds what the planner put in it, place names included (Córdoba, Xi'an, Ao Nang & Railay, 京都): any text
-  // on one line without a double quote, which is what closes the key in the planner's note.
-  const ANSWER_KEY = z.string().min(3).max(160).regex(/^[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}"]+$/u, 'The key as the planner gave it');
+  // A key holds what the planner put in it, place names included (Córdoba, Xi'an, Ao Nang & Railay, 京都, a Persian name
+  // with its joiners): any text on one line without a double quote, which is what closes the key in the planner's note.
+  // Checked here and not published as a pattern: what clients make of one differs, and the key is passed on as given.
+  const ANSWER_KEY = z.string().min(3).max(160).refine((k) => !/["\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(k), 'The key as the planner gave it');
   server.registerTool('show_answer', {
     title: 'Show an answer in the planner',
     description: 'Shows your answer inside the Got a Plan planner, next to the question the traveller asked there. A message sent from the planner names the key to use in its closing note, [Got a Plan planner · answer key "K"]: pass K exactly as written inside the quotes, not when the note has no key; do not open another planner, and say one short line in the chat. The answer is plain text: a blank line starts a paragraph, a line starting with "- " is a list item, **bold** works. Links go in links. A newer answer under the same key replaces the older one.',
