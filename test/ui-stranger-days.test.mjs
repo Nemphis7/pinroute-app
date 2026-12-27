@@ -173,3 +173,37 @@ test('places to eat found after a sight was moved go to its new day; ones alread
   await move('Senso-ji', null);
   assert.deepEqual(await days(), { ...found, 'Senso-ji': first['Senso-ji'] });
 });
+
+const at = (days, name) => days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].filter((p) => p.name === name).map((p) => ({ ...p, on: `${d.date} ${s}` }))));
+test('a ticket with the name of a kept sight is that sight, on the ticket\'s day and time, and nothing else moves', () => {
+  const first = where(planDays(FIVE, ROME));
+  for (const name of ['Colosseum', 'colosseum', 'Skip the line: Colosseum tickets', 'Skip-the-Line Colosseum Entry Ticket', 'Ticket to the Colosseum']) {
+    const days = planDays(FIVE, ROME, { fixed: [{ name, date: '2027-04-19', time: '14:30', booked: true, price: 36, currency: 'EUR' }] });
+    assert.deepEqual(where(days), { ...first, Colosseum: '2027-04-19 afternoon' }, name);
+    const [one, two] = at(days, 'Colosseum');
+    assert.ok(!two && one.fixed && one.booked && one.time === '14:30' && one.price === 36);
+  }
+  // another outing, or a sight not kept yet, stays a plan of its own
+  assert.equal(Object.keys(where(planDays(FIVE, ROME, { fixed: [{ name: 'Colosseum by night', date: '2027-04-19', time: '20:00' }] }))).length, ROME.length + 1);
+  // without a time it keeps the part of the day it had on that day; a day trip still takes its whole day
+  const [day, slot] = first.Colosseum.split(' ');
+  assert.equal(where(planDays(FIVE, ROME, { fixed: [{ name: 'Colosseum', date: day }] })).Colosseum, `${day} ${slot}`);
+  const [trip] = at(planDays(FIVE, TOKYO, { fixed: [{ name: 'Kamakura ticket', date: '2027-04-20', time: '08:00' }] }), 'Kamakura');
+  assert.ok(trip.on === '2027-04-20 morning' && trip.fixed);
+});
+
+test('on the screen and in the reply a booked ticket and its sight are one plan', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Paris', start: START, adults: 2, stops: [{ place: 'Paris', nights: 3, lat: 48.8566, lon: 2.3522 }] })).structuredContent.trip.id;
+  await call('save_local_picks', { place: 'Paris', picks: [pick('Louvre Museum', 'activity', 48.8606, 2.3376, { area: '1st arr.', book_url: 'https://example.com/louvre', price_from: 22, currency: 'EUR' }), pick('Marais walk', 'activity', 48.8575, 2.3622)] });
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Louvre Museum', date: addDays(START, 2), time: '09:30', price: 44, currency: 'EUR', booked: true });
+  const [p, f] = await planner(id);
+  const item = f.locator('.plan .plan-item', { hasText: 'Louvre Museum' });
+  assert.equal(await item.count(), 1);
+  assert.match((await item.innerText()).replace(/\s+/g, ' '), /Louvre Museum 09:30 · Booked · €44/);
+  assert.equal(await f.locator('.plan .pday').nth(2).locator('.plan-item', { hasText: 'Louvre Museum' }).count(), 1);
+  assert.match(await f.locator('.plan .block-head .small').first().innerText(), /2 plans/);
+  await p.close();
+  const said = (await call('get_local_picks', { place: 'Paris' })).content[0].text.split('Suggested days')[1];
+  assert.equal(said.match(/Louvre Museum/g).length, 1);
+  assert.match(said, new RegExp(`${addDays(START, 2)}[^/]*morning [^;/]*Louvre Museum at 09:30`));
+});

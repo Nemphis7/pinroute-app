@@ -111,6 +111,10 @@ const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours
 const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
 // A booked ticket that is the same outing as a kept pick: they share the place it is at or a distinctive word
 const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
+// A ticket with the very name of a kept pick ("Louvre Museum", "Skip the line: Louvre Museum ticket") is that pick, booked
+const TICKET_WORDS = new Set(['ticket', 'tickets', 'entry', 'entrance', 'admission', 'timed', 'priority', 'the', 'a', 'to', 'for', 'of']);
+const plainName = (t) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/skip[- ]the[- ]lines?|fast[- ]track/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w && !TICKET_WORDS.has(w)).join(' ');
+const isTicketOf = (a, p) => !p.suggested && p.status === 'keep' && p.kind !== 'stay' && !!plainName(p.name) && plainName(p.name) === plainName(a.name);
 
 // stop: { arrive, depart, nights }; picks as saved; next: where the trip goes after, for the leaving day.
 // fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Got a Plan.
@@ -145,8 +149,10 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   });
   const kept = picks.filter((p) => p.status === 'keep' && p.kind !== 'stay');
   const load = (d) => SLOTS.reduce((a, s) => a + d.slots[s].length, 0);
-  const covered = new Set();
-  for (const a of fixed) {
+  const covered = new Set(), tickets = new Map();   // pick → its ticket, on a day of this stay: one plan, on the ticket's day and at its time
+  for (const a of fixed) { const p = days.some((x) => x.date === a.date) && kept.find((q) => !tickets.has(q) && isTicketOf(a, q)); if (p) tickets.set(p, a); }
+  const loose = fixed.filter((a) => ![...tickets.values()].includes(a));
+  for (const a of loose) {
     const d = a.date && days.find((x) => x.date === a.date);
     if (!d) continue;
     const slot = slotAt(a.time) || d.open.find((s) => s !== 'evening') || d.open[0] || 'morning';
@@ -174,15 +180,16 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
     d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}), ...mark(d, p) });
   };
-  // Takes a pick out of the days again; the afternoon a day trip took is open again
+  // Takes a pick out of the days again, and says where it was; the afternoon a day trip took is open again
   const lift = (p) => {
     for (const d of days) for (const s of SLOTS) {
       const at = d.slots[s].findIndex((q) => !q.fixed && q.name === p.name);
       if (at < 0) continue;
       const [q] = d.slots[s].splice(at, 1);
       if (q.wholeDay) d.open = SLOTS.filter((z) => z === 'afternoon' || d.open.includes(z));
-      return;
+      return { d, slot: s };
     }
+    return null;
   };
   // A place to eat or drink goes with the sight it is nearest to: on its day, and in its part of the day unless its own words
   // name another ("lunch", "breakfast"); a bar waits for the evening of that day. beside: which sight each one went with
@@ -203,7 +210,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     const placedTrips = new Set();
     // The ones closed on a day of the stay choose first, while their open days still have room; ideas at a relaxed pace
     // keep their order, as going first would push another one out of the days
-    const groups = groupsOf(rest, fixed, relaxed ? CALM : 3), groupOf = (p) => groups?.get(p) || [p];
+    const groups = groupsOf(rest, loose, relaxed ? CALM : 3), groupOf = (p) => groups?.get(p) || [p];
     if (!(relaxed && rest.every((p) => p.suggested))) rest.sort((a, b) => groupOf(b).some(clash) - groupOf(a).some(clash) || (groupOf(b).length > 1) - (groupOf(a).length > 1) || clash(b) - clash(a));
     const order = [...new Set(rest.flatMap(groupOf))].sort((a, b) => isThing(b) - isThing(a));   // a group is placed one after the other, places to eat after the sights they may be next to
     for (const p of rest.filter(isDayTrip)) {
@@ -248,11 +255,18 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   for (const group of relaxed ? [todo.filter((p) => !p.suggested), todo.filter((p) => p.suggested)] : [todo]) place(group);
   // One found after its sight was moved goes where the sight was at that time; one that was there before stays where it was
   for (const p of todo) {
-    const q = !dayFor(p) && beside.has(p.name) && todo.find((x) => x.name === beside.get(p.name));
-    const at = q && !holds(q) ? placeAt(q, p.saved) : null, d = at && dayFor(at);
+    const q = !dayFor(p) && beside.has(p.name) && todo.find((x) => x.name === beside.get(p.name)), a = q && tickets.get(q);
+    const at = a && !((a.since || a.at) > p.saved) ? { date: a.date, slot: slotAt(a.time) } : q && !holds(q) ? placeAt(q, p.saved) : null, d = at && dayFor(at);
     if (d && !shut(d, p)) { lift(p); sit(p, d, at.slot || suitsOf(q).find((s) => d.open.includes(s)) || 'morning'); }
   }
-  for (const p of todo) if (dayFor(p) && !holds(p)) { lift(p); pin(p, dayFor(p)); }
+  for (const p of todo) if (dayFor(p) && !holds(p) && !tickets.has(p)) { lift(p); pin(p, dayFor(p)); }
+  for (const [p, a] of tickets) {
+    const d = dayFor(a), had = lift(p), was = had?.d === d ? had.slot : p.date === a.date && SLOTS.includes(p.slot) ? p.slot : null;
+    const slot = slotAt(a.time) || was || d.open.find((s) => s !== 'evening') || d.open[0] || 'morning';
+    const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
+    if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
+    d.slots[slot].push({ ...a, name: p.name, area: p.area, lat: p.lat, lon: p.lon, kind: 'ticket', fixed: true, pinned: true, slot, ...(whole ? { wholeDay: true } : {}) });
+  }
   // At a relaxed pace the room that came free takes an idea that was waiting
   if (relaxed) { const now = new Set(days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].map((q) => q.name)))); shutOut?.splice(0); place(todo.filter((p) => p.suggested && !holds(p) && !now.has(p.name))); }
   return days;
