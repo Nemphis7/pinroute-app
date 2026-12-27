@@ -68,7 +68,7 @@ test('over land they fly where that saves time, door to door', () => {
   const mode = (dist, a, b = a) => hopMode({ ...at(10, 10, 'AAA'), travel: a }, { ...at(10, 10, 'BBB'), travel: b }, dist);
   assert.deepEqual([mode(215, near), mode(215, slow)], ['road', 'flight'], 'a motorway is driven, a winding road is not');
   assert.equal(mode(215, slow, remote), 'road', 'an airport hours away saves nothing');
-  assert.equal(mode(400, near, near), 'road'); assert.equal(mode(550, near, near), 'flight', 'a drive of five and a half hours or more: any time saved is enough');
+  assert.equal(mode(400, near, near), 'road'); assert.equal(mode(550, near, near), 'flight', 'a drive of six hours or more: any time saved is enough');
   assert.deepEqual([mode(215, slow, { ...slow, hub: 0.3 }), mode(215, { ...slow, hub: 0.3 })], ['flight', 'road'], 'two small airports have hardly a flight between them without a change');
   assert.equal(mode(95, { ...slow, near: 9 }), 'road', 'nobody flies under 100 km');
   // What stays on the road though a flight takes no longer is told to the traveller

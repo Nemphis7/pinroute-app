@@ -45,6 +45,7 @@ const RAIL_LINES = [
   { id: 'beijing-shanghai', max: 1200, stops: [[39.9, 116.4, 30], [32.06, 118.8, 25], [31.3, 120.6, 20], [31.23, 121.47, 25], [30.27, 120.16, 25]] },
   { id: 'beijing-xian', max: 950, stops: [[39.9, 116.4, 30], [34.27, 108.95, 30]] },
   { id: 'yunnan', max: 500, stops: [[25.04, 102.71, 30], [25.69, 100.16, 25], [26.87, 100.23, 20], [27.83, 99.7, 15]] },
+  { id: 'laos', max: 420, stops: [[17.97, 102.64, 15], [18.93, 102.45, 12], [19.89, 102.14, 15], [20.69, 101.99, 15], [21.19, 101.68, 12]] },
   { id: 'malaysia-west', max: 350, stops: [[5.41, 100.33, 15], [4.85, 100.74, 10], [4.6, 101.08, 12], [3.14, 101.69, 15], [1.49, 103.74, 15]] },
   { id: 'malaysia-east', max: 350, stops: [[3.14, 101.69, 15], [3.81, 103.33, 15], [5.33, 103.14, 15], [6.13, 102.24, 15]] },
   { id: 'turkey', max: 500, stops: [[41.01, 28.98, 20], [39.93, 32.86, 25], [37.87, 32.49, 20], [39.78, 30.52, 15]] },
@@ -56,12 +57,13 @@ const RAIL_LINES = [
   { id: 'oslo-stavanger', max: 260, stops: [[59.91, 10.75, 20], [58.15, 7.99, 15], [58.97, 5.73, 15]] },
 ];
 const lineStops = (p) => (has(p) ? RAIL_LINES.flatMap((l) => l.stops.flatMap(([lat, lon, r], i) => (near(p, { lat, lon }, r) ? [[l.id, i]] : []))) : []);
-// Whether the hop runs between two different stops of one line, and is no longer than that line's `max`
-export const railLine = (a, b, dist) => {
-  if (dist == null) return false;
+// The line the hop runs on: between two different stops of it, and no longer than its `max`; null when it is on none
+function lineOf(a, b, dist) {
+  if (dist == null) return null;
   const sb = lineStops(b);
-  return lineStops(a).some(([id, i]) => sb.some(([jd, j]) => jd === id && j !== i) && dist <= RAIL_LINES.find((l) => l.id === id).max);
-};
+  return lineStops(a).find(([id, i]) => sb.some(([jd, j]) => jd === id && j !== i) && dist <= RAIL_LINES.find((l) => l.id === id).max)?.[0] || null;
+}
+export const railLine = (a, b, dist) => lineOf(a, b, dist) != null;
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
 const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
@@ -205,15 +207,19 @@ function seaBetween(a, b) {
 }
 // Islands left by plane as a rule: Cuba, Jamaica, Cyprus and Sri Lanka have no ferry to the coasts around them, or a rare one.
 // To the smaller ones below the plane is what people take from 100 km on, where a boat takes most of a day or doesn't sail:
-// Jeju, Con Dao, Siargao and the Batanes
+// Jeju, Con Dao, Siargao and the Batanes. Not from an airport without flights inside the country (Muan, for Mokpo): there
+// the ferry is the way
 const BY_AIR = [isle(23.1, -82.4), isle(18, -76.8), isle(34.9, 33.6), isle(6.9, 79.9)];
 const FLOWN_TO = [[33.1, 126.1, 33.6, 127], [8.55, 106.5, 8.85, 106.8], [9.55, 125.88, 10.15, 126.25], [20.2, 121.7, 20.95, 122.1]];
-const byAir = (a, b, dist) => airports(a, b) && ([bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)) || (dist >= 100 && has(a) && has(b) && (inAny(a, FLOWN_TO) || inAny(b, FLOWN_TO))));
+const flownTo = (a, b, dist) => dist >= NEVER_KM && has(a) && has(b) && (inAny(a, FLOWN_TO) || inAny(b, FLOWN_TO)) && a.travel?.hub !== 0 && b.travel?.hub !== 0;
+const byAir = (a, b, dist) => airports(a, b) && ([bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)) || flownTo(a, b, dist));
 // Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
-// (by air or rail), Gunung Mulu in Borneo (by air or river), Juneau, Sitka and Ketchikan in Alaska (by air or sea), and
-// Nakhchivan, cut off from the rest of Azerbaijan by Armenia (by air)
-const NO_ROAD = [{ lat: 39.21, lon: 45.45, km: 32 }, { lat: 38.91, lon: 46.02, km: 15 }, { lat: 58.36, lon: -134.58, km: 40 }, { lat: 57.05, lon: -135.36, km: 30 }, { lat: 55.35, lon: -131.7, km: 30 }, { lat: 4.05, lon: 114.81, km: 20 }, { lat: -3.75, lon: -73.25, km: 40 }, { lat: -4.2, lon: -69.94, km: 30 }, { lat: 58.77, lon: -94.17, km: 30 }];
-const noRoad = (p) => has(p) && NO_ROAD.some((q) => near(p, q, q.km));
+// (by air or rail), Gunung Mulu in Borneo (by air or river), Nakhchivan, cut off from the rest of Azerbaijan by Armenia (by
+// air), and most of Alaska (by air or sea): the coast from Yakutat to Ketchikan with Juneau, Glacier Bay and Sitka, Cordova,
+// Anaktuvuk Pass, and all of it west of Homer (Katmai, Nome)
+const NO_ROAD = [[39.21, 45.45, 32], [38.91, 46.02, 15], [58.36, -134.58, 40], [58.5, -136, 45], [57.05, -135.36, 30], [56.65, -132.7, 40], [55.35, -131.7, 30], [59.51, -139.66, 30],
+  [60.5, -145.6, 30], [68.13, -151.74, 30], [4.05, 114.81, 20], [-3.75, -73.25, 40], [-4.2, -69.94, 30], [58.77, -94.17, 30]], ROADLESS = [[51, -172, 71.6, -152]];
+const noRoad = (p) => has(p) && (inAny(p, ROADLESS) || NO_ROAD.some(([lat, lon, km]) => near(p, { lat, lon }, km)));
 // Two stops with an airport each. Across the sea people fly from about 250 km on, to an island with an airport of its own; one
 // whose airport is on the mainland (Tioman, Ulleungdo) is a flight away only where that saves time over the road to its port
 export const FLY_KM = 250;
@@ -222,28 +228,33 @@ const OWN_AIRPORT = 45;                          // at most so many minutes from
 const landsThere = (p) => !p.island || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
 // Over land they fly where it saves time: door to door, with the ride to each airport, two and a half hours for check-in,
 // security and getting out again, and as much once more where the two airports hardly have a flight between them without a
-// change, the plane has to be an hour and a half quicker than the road; on a drive of five and a half hours or more, quicker at
+// change, the plane has to be an hour and a half quicker than the road; on a drive of six hours or more, quicker at
 // all. Nobody flies under 100 km. `travel` on a stop says how far its airport is, and how many minutes a km takes on the roads
 // there, close by and further on (travelOf in roads.mjs); a stop without it is taken to be half an hour from its airport, on
-// middling roads, which makes it a flight from about 315 km on
-const SAVES = 90, LONG_DRIVE = 330, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
+// middling roads, which makes it a flight from about 315 km on. The server knows the drive itself, with its way round water
+// and mountains, and gives its minutes as `road` (hopOf in trips.mjs)
+const SAVES = 90, LONG_DRIVE = 360, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
 const travels = (p) => (p.travel?.air != null ? p.travel : MIDDLING);
 const byRoad = (a, b, dist) => { const x = travels(a), y = travels(b); return 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2; };
 function byPlane(a, b, dist) {
   const x = travels(a), y = travels(b), change = !!x.cc && x.cc === y.cc && x.hub * y.hub < LINKED;
   return x.air + y.air + AT_AIRPORTS + dist / KM_A_MINUTE + (change ? CHANGE : 0);
 }
-function quicker(a, b, dist) {
+function quicker(a, b, dist, road) {
   if (!airports(a, b) || dist == null) return airports(a, b);
-  const road = byRoad(a, b, dist);
-  return dist >= NEVER_KM && road - byPlane(a, b, dist) >= (road >= LONG_DRIVE ? 0 : SAVES);
+  const drive = road ?? byRoad(a, b, dist);
+  return dist >= NEVER_KM && drive - byPlane(a, b, dist) >= (drive >= LONG_DRIVE ? 0 : SAVES);
 }
 // Whether a hop that hopMode leaves on the ground can be a flight when the traveller wants one (Athens to Thessaloniki): two
 // airports far enough apart, and not on one fast rail network, where the train is the quicker way. And whether that is worth
 // telling them: door to door it is no slower than the road
 export const couldFly = (a, b, dist) => airports(a, b) && (dist == null || (dist >= FLY_KM && !(dist <= RAIL_KM && railArea(a) && railArea(a) === railArea(b))));
-export const worthFlying = (a, b, dist) => dist != null && couldFly(a, b, dist) && byPlane(a, b, dist) <= byRoad(a, b, dist);
-export function hopMode(a, b, dist) {
+export const worthFlying = (a, b, dist, road = null) => dist != null && couldFly(a, b, dist) && byPlane(a, b, dist) <= (road ?? byRoad(a, b, dist));
+// Whether the map flew a hop until December 2026, when every hop of 250 km between two airports was a flight but for the trains
+// it knew. For something booked on a leg then: its mark doesn't say what it was (legs() in trips.mjs)
+const LINES_THEN = ['cusco-puno', 'morocco', 'turkey', 'us-northeast', 'scandinavia', 'oslo-bergen'];
+export const flownThen = (a, b, dist) => couldFly(a, b, dist) && !LINES_THEN.includes(lineOf(a, b, dist));
+export function hopMode(a, b, dist, road = null) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
@@ -251,7 +262,7 @@ export function hopMode(a, b, dist) {
   if (!far && (railOnly(a) || railOnly(b))) return 'train';
   if (railLine(a, b, dist) || (dist != null && dist <= RAIL_KM && onRails(a, b, dist))) return 'train';
   if (seaBetween(a, b)) return far || byAir(a, b, dist) ? 'flight' : 'ferry';
-  return quicker(a, b, dist) || railOnly(a) || railOnly(b) ? 'flight' : 'road';
+  return quicker(a, b, dist, road) || railOnly(a) || railOnly(b) ? 'flight' : 'road';
 }
 
 // A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island or across the
@@ -293,9 +304,9 @@ export function drivable(a, b, dist, mode, byLand = null) {
 // A traveller with a car on a hop the train makes by crossing the sea (Naples to Palermo): the car takes the ferry
 export const carFerry = (a, b, mode) => mode === 'train' && !railOnly(a) && !railOnly(b) && has(a) && has(b) && !oneLand(a, b);
 // The way there and back for a traveller who said they go by car or by train and bus: how the hop is made on the ground, or
-// null when it can't be, or only by a long ferry (Mallorca), and stays a flight unless the traveller moves it to the ground
-export function groundThere(a, b, dist, by, byLand = null) {
-  const mode = hopMode(a, b, dist);
+// null when it can't be, or only by a long ferry (Mallorca), and stays a flight unless the traveller moves it to the ground.
+// `mode` is what the map makes of the hop: the server's, which knows where the sea is (hopOf in trips.mjs: Miami to Nassau)
+export function groundThere(a, b, dist, by, byLand = null, mode = hopMode(a, b, dist)) {
   if (mode !== 'flight') return mode;
   const over = overlandMode(a, b, dist);
   if (over === 'ferry') return null;

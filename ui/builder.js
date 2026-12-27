@@ -1,7 +1,7 @@
 // Building a trip's route on the map: tap a place to add it as a stop where it fits best, tap a stop to pick it, then
 // set its nights, move it or take it out. The legs between the stops draw themselves as the route changes, each as
-// what Got a Plan would make it (a flight when the hop is long and has airports at both ends, a ferry to or from an
-// island, a train on a fast rail network such as Japan's or Europe's, else the road). The pins are Got a Plan's own places where it has them, the cities with flights elsewhere,
+// what Got a Plan would make it (hopMode in src/hop.mjs: a flight where it saves time, a ferry to or from an island, a
+// train on a fast rail network such as Japan's or Europe's, else the road). The pins are Got a Plan's own places where it has them, the cities with flights elsewhere,
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
@@ -26,9 +26,13 @@ export function km(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(x)));
 }
-// What the server makes of a hop (legs() in src/trips.mjs), so a leg shows as soon as a stop is added. How the roads run at each
-// end and how far the airport is comes along with the stops and the places, as `travel` (travelOf in src/roads.mjs)
-export const modeOf = (a, b) => hopMode(a, b, km(a, b));
+// How a hop is made. Two stops that follow each other on the saved route go the way the server says (B.legs): it knows what is
+// booked or set for the hop, and looks at the land between them. A new hop shows at once as what hopMode makes of it, until
+// the save brings the server's word. How the roads run at each end and how far the airport is comes along with the stops and
+// the places, as `travel` (travelOf in src/roads.mjs)
+const hopId = (a, b) => `${a.place}>${b.place}`;
+const saidBy = (V) => new Map(V.legs.filter((l) => l.after >= 0 && l.after < V.stops.length - 1).map((l) => [hopId(V.stops[l.after], V.stops[l.after + 1]), l.mode]));
+const modeOf = (a, b) => B.legs?.get(hopId(a, b)) || hopMode(a, b, km(a, b));
 const same = (a, b) => a.place.toLowerCase() === b.name?.toLowerCase() || (has(a) && has(b) && km(a, b) < 12);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const nightsIn = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
@@ -41,7 +45,7 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
   if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
-  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
+  Object.assign(B, { on: true, trip: V.trip, legs: saidBy(V), hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
@@ -107,6 +111,7 @@ function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 &
 export function builderSync(V) {
   if (!B.on || V.trip.id !== B.trip.id) return;
   B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
+  B.legs = saidBy(V);
   if (B.timer || B.saving) return;
   const next = V.stops.map(stopOf), route = (l) => JSON.stringify(l.map(({ travel, ...x }) => x));
   B.total = allowed(V.trip, next);
@@ -252,7 +257,7 @@ function tellLater() {
 }
 
 // ---------------------------------------------------------------- the list beside the map
-const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return { id: `${a.place}>${b.place}`, a, b, i, mode: modeOf(a, b), km: km(a, b) }; });
+const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return { id: hopId(a, b), a, b, i, mode: modeOf(a, b), km: km(a, b) }; });
 
 export function builderList() {
   const L = legsOf(B.stops), n = nightsIn(B.stops);

@@ -39,8 +39,13 @@ const SPEED = {
   YE: [43, 56], ZA: [85, 88], ZM: [58, 68], ZW: [68, 77],
 };
 const SMALL = [45, 55], ANYWHERE = 54, GOING = 10, NEAR_KM = 80, POINTS = 20;
+// The same two speeds for mountains whose few roads are far slower than the rest of the country's, as boxes of [south, west,
+// north, east]: the Hindu Kush, the way up the Indus and over Babusar, and the valleys of Gilgit, Hunza and Skardu beyond
+// (Islamabad to Skardu takes some 17 hours, not 5); Ladakh; Lahaul, Spiti and Kinnaur
+const HIGH = [[[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 33.4, 79.6], [16, 20]]];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 const speedOf = (cc) => (cc ? SPEED[cc] || SMALL : [ANYWHERE, ANYWHERE]);
+const highUp = (lat, lon) => HIGH.find(([[s, w, n, e]]) => lat >= s && lat <= n && lon >= w && lon <= e)?.[1];
 
 // How much longer a km takes on the ground here than on level ground, over the first 80 km and from there on, for a drive with
 // this many sights at its two ends (0 to 2). The road to a sight leaves the valleys and the main roads that join two towns, so it
@@ -60,7 +65,7 @@ function climbAround(lat, lon, sights) {
 
 const COUNTRY = new Map();
 function countryHere(p) {
-  const k = `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
+  const k = `${p.lat.toFixed(3)},${p.lon.toFixed(3)},${p.iata || ''}`;
   if (!COUNTRY.has(k)) { if (COUNTRY.size >= 20000) COUNTRY.clear(); COUNTRY.set(k, countryAt(p) || (p.iata && countryOf(p.iata)) || null); }
   return COUNTRY.get(k);
 }
@@ -92,7 +97,7 @@ export function driveMinutes(dist, a = null, b = null, through = []) {
   const perKm = [0, 0], sights = [a, b].filter((p) => stand(p)?.sight).length;
   for (let i = 0; i < POINTS; i++) {
     const t = (i + 0.5) / POINTS, lat = a.lat + (b.lat - a.lat) * t, lon = a.lon + (b.lon - a.lon) * t;
-    const cc = ca === cb ? ca : countryHere({ lat, lon }), speed = ca !== cb && !cc ? ends : speedOf(cc), up = climb(steep(...cellOf(lat, lon)), sights);
+    const cc = ca === cb ? ca : countryHere({ lat, lon }), speed = highUp(lat, lon) || (ca !== cb && !cc ? ends : speedOf(cc)), up = climb(steep(...cellOf(lat, lon)), sights);
     for (const k of [0, 1]) perKm[k] += (60 * up[k]) / speed[k] / POINTS;
   }
   // The way over land is counted from cell to cell, which alone makes it up to a cell (15 km) and a tenth longer than a straight line
@@ -120,7 +125,7 @@ export function travelOf(p) {
   if (!has(p)) return null;
   const k = `${p.lat},${p.lon},${p.iata || ''}`;
   if (KNOWN.has(k)) return KNOWN.get(k);
-  const ap = p.iata ? airport(p.iata) : null, d = ap && km(p, ap), here = stand(p), speed = speedOf(countryHere(p)), up = climbAround(p.lat, p.lon, here?.sight ? 2 : 0);
+  const ap = p.iata ? airport(p.iata) : null, d = ap && km(p, ap), here = stand(p), speed = highUp(p.lat, p.lon) || speedOf(countryHere(p)), up = climbAround(p.lat, p.lon, here?.sight ? 2 : 0);
   const [near, far] = [0, 1].map((i) => Math.round(((60 * up[i]) / speed[i]) * 100) / 100);
   const round = here ? TRAIN_GOES_ROUND.flatMap(([cc, ...ends], i) => (cc === here.cc && ends.includes(here.name) ? [i] : [])) : [];
   const t = { near, far,

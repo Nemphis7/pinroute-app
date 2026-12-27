@@ -242,11 +242,11 @@ export function clashOf(l, home) {
 }
 
 // Legs on the ground that a flight makes in no more time, with the rides to and from the airports: the traveller hears of
-// both ways. Not where they drive themselves: they said how they travel
+// both ways, until they say which. Not where they drive themselves: they said how they travel
 export function flyNote(v) {
   const l = v.legs.filter((x) => x.canFly && !x.selfDrive && !x.booked && !x.chosen);
   if (!l.length) return '';
-  return ` Could also be flown: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km${x.minutes ? `, ${lasts(x.minutes)} by road` : ''}, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. With the ride to and from each airport it takes about as long: mention it, and if the traveller would rather fly, set overland: false on that leg with save_transport_options.`;
+  return ` Could also be flown: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km${x.minutes ? `, ${lasts(x.minutes)} by road` : ''}, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. That takes no longer, the rides to and from both airports counted: mention it once and save the answer on that leg with save_transport_options, overland: false if the traveller would rather fly, true if they stay on the ground.`;
 }
 
 // Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
@@ -1302,16 +1302,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (price != null && !currency) return fail('Give the currency with the price.');
     const was = t.marks?.[leg_key];
     const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
-    // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
+    // How the leg is travelled goes along (mode): what is booked stays that way, whatever the map makes of the hop later. A booking
+    // marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
     // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry
     const ferry = booked && (leg.withCar || (was?.booked && was.ferry));
     const at = new Date().toISOString();
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
-    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, at };
+    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
     return viewResult(store.putTrip(owner, { ...t, marks }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
   }));
 

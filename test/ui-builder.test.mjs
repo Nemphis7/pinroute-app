@@ -118,3 +118,26 @@ test('Done goes back to the route, which shows the stops added on the map', { sk
   await frame().locator('.row.stop', { hasText: 'Koh Samui' }).waitFor();
   assert.ok(await frame().locator('.panes .stage:not(.bm)').isVisible());
 });
+
+test('a leg between two stops of the saved route goes the way the server says: a flight booked stays a flight, a new hop shows what the map makes of it', { skip }, async () => {
+  // The drive from Zagreb to Split takes four and a half hours, so the map alone makes it a road
+  const S = (place, nights, airport, lat, lon) => ({ place, nights, airport, lat, lon });
+  const made = (await client.callTool({ name: 'create_trip', arguments: { name: 'Adriatic', start: '2027-06-01', adults: 2, stops: [S('Zagreb', 2, 'ZAG', 45.81, 15.98), S('Split', 3, 'SPU', 43.51, 16.44), S('Dubrovnik', 2, 'DBV', 42.65, 18.09)] } })).structuredContent;
+  const trip_id = made.trip.id, leg_key = made.legs.find((l) => l.toName === 'Split').key;
+  await client.callTool({ name: 'save_transport_options', arguments: { trip_id, leg_key, overland: false } });
+  await client.callTool({ name: 'mark_leg', arguments: { trip_id, leg_key, booked: true } });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, trip_id]);
+  await frame().locator('#strip .seg').first().waitFor();
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#app[data-layout="app"]').waitFor();
+  await frame().locator('#build-open').click();
+  await frame().locator('.bl-stop', { hasText: 'Dubrovnik' }).waitFor();
+  const ways = () => frame().locator('.bl-leg').evaluateAll((els) => els.map((e) => e.className.replace('bl-leg m-', '')));
+  assert.deepEqual(await ways(), ['flight', 'road']);
+  // Dubrovnik before Split: two hops the saved route doesn't have
+  await frame().locator('.bm .bstop[aria-label$="Dubrovnik"]').press('Enter');
+  await frame().getByRole('button', { name: 'Earlier' }).click();
+  await frame().locator('.bl-stop').nth(1).filter({ hasText: 'Dubrovnik' }).waitFor();
+  assert.deepEqual(await ways(), ['flight', 'road']);
+});

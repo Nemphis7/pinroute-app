@@ -222,14 +222,14 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const flies = at({ ...t, modes: { ...modes, [route]: 'fly' } })?.mode === 'flight';
       if (!overland && !flies && modes[route] !== true) return fail(`${hop.fromName} → ${hop.toName} is not a hop Got a Plan would fly, so it can't be made a flight.`);
       if (overland) modes[route] = true; else if (flies) modes[route] = 'fly'; else delete modes[route];
-      const set = { ...t, modes: Object.keys(modes).length ? modes : undefined }, stays = hop.mode === 'flight' && at(set)?.mode === 'flight';
-      if (overland && stays) return fail(`A flight is saved or marked booked for ${hop.fromName} → ${hop.toName}. If they go another way, clear it first (clear_flight, or mark_leg with booked false).`);
+      const set = { ...t, modes: Object.keys(modes).length ? modes : undefined }, flight = at(set)?.mode === 'flight', stays = flight === (hop.mode === 'flight');
+      if (overland && flight) return fail(`A flight is saved or marked booked for ${hop.fromName} → ${hop.toName}. If they go another way, clear it first (clear_flight, or mark_leg with booked false).`);
       // What was picked for the leg was a flight or a ride: it does not carry over to the other way of travelling
       const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
       if (!stays) { delete choices[hop.key]; delete rides[hop.key]; }
       t = store.putTrip(owner, { ...set, choices, rides });
       const driven = overland && at(t)?.selfDrive;
-      if (!overland || !options?.length) return viewResult(t, driven ? `${hop.fromName} → ${hop.toName} is now a drive in the traveller's own car, with nothing to book.` : overland ? `${hop.fromName} → ${hop.toName} is now an overland leg; save_transport_options with its options, or find_transport for where to book it.` : stays ? `${hop.fromName} → ${hop.toName} stays a flight.` : flies ? `${hop.fromName} → ${hop.toName} is a flight leg again.` : `${hop.fromName} → ${hop.toName} is back to how Got a Plan travels it, not a flight.`);
+      if (!overland || !options?.length) return viewResult(t, driven ? `${hop.fromName} → ${hop.toName} is now a drive in the traveller's own car, with nothing to book.` : overland ? `${hop.fromName} → ${hop.toName} ${stays ? 'stays' : 'is now'} an overland leg; save_transport_options with its options, or find_transport for where to book it.` : flight ? `${hop.fromName} → ${hop.toName} ${stays ? 'stays' : 'is now'} a flight.` : `${hop.fromName} → ${hop.toName} is back to how Got a Plan travels it, not a flight.`);
     }
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);
