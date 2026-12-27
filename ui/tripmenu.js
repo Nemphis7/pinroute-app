@@ -92,8 +92,9 @@ function editDialog() {
       // Often a slip in the year: a day in the past is asked about once, and saved when Save is pressed again
       if (f.start < today() && D.past !== f.start) {
         D.past = f.start;
-        const next = [0, 1].map((n) => `${Number(today().slice(0, 4)) + n}${f.start.slice(4)}`).find((d) => d >= today());
-        wrong('ed-start', `${dmy(f.start)} is in the past. Did you mean ${next.slice(0, 4)}? To keep ${f.start.slice(0, 4)}, press Save again.`);
+        const real = (d) => { const t = Date.parse(`${d}T00:00:00Z`); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d; };   // 29 February is not in every year
+        const next = [0, 1].map((n) => `${Number(today().slice(0, 4)) + n}${f.start.slice(4)}`).find((d) => d >= today() && real(d));
+        wrong('ed-start', `${dmy(f.start)} is in the past.${next ? ` Did you mean ${next.slice(0, 4)}?` : ''} To keep ${f.start.slice(0, 4)}, press Save again.`);
         return;
       }
       args.start = f.start;
@@ -430,7 +431,7 @@ function field(label, control, id) {
   const bad = D.bad?.id === id && D.bad;
   if (bad) { control.setAttribute('aria-invalid', 'true'); control.setAttribute('aria-describedby', `${id}-bad`); }
   const el = h('label', { class: 'field', for: id }, h('span', { text: label }), control);
-  return bad ? h('div', { class: 'field' }, el, h('p', { class: 'field-bad', id: `${id}-bad`, role: 'alert', text: bad.text })) : el;
+  return bad ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-bad`, role: 'alert', text: bad.text })) : el;
 }
 function box(title, body, actions) {
   return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget && !D.busy) close(); } },

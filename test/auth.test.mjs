@@ -86,6 +86,25 @@ test('keeps each person\'s trips to themselves', async () => {
   await ana.close(); await ben.close();
 });
 
+test('two people with the same new-trip draft each get a trip of their own', async () => {
+  const ana = await connect(srv.url, await token('user_ana_draft'));
+  const ben = await connect(srv.url, await token('user_ben_draft'));
+  const start = async (who) => {
+    await who.callTool({ name: 'plan_new_trip', arguments: { reset: true, country: 'Portugal', wishes: 'Beaches' } });
+    const r = await who.callTool({ name: 'start_trip_without_flights', arguments: { country: 'Portugal' } });
+    assert.ok(!r.isError, r.content[0].text);
+    assert.doesNotMatch(r.content[0].text, /already made/);
+    return r.structuredContent.trip.id;
+  };
+  const a = await start(ana), b = await start(ben);
+  assert.notEqual(a, b, 'the draft that made a trip only finds its own person\'s trip');
+  // Ana again with her draft unchanged: her own trip, not Ben's
+  const again = await ana.callTool({ name: 'start_trip_without_flights', arguments: { country: 'Portugal' } });
+  assert.equal(again.structuredContent.trip.id, a);
+  for (const [who, id] of [[ana, a], [ben, b]]) assert.deepEqual((await who.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips.map((t) => t.id), [id]);
+  await ana.close(); await ben.close();
+});
+
 test('refuses expired, foreign and mis-addressed tokens with 401, even for open calls', async () => {
   const bad = {
     expired: await token('user_ana', { exp: Math.floor(Date.now() / 1000) - 600 }),

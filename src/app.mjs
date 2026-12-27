@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
-import { hopMode, driveMinutes } from './hop.mjs';
+import { hopMode, driveMinutes, sameIsland, onBigIsland } from './hop.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, bestMonthsText, MON, fareNotes,
@@ -891,6 +891,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The stop the fare lands at (or leaves from), under the same name: some cities' second airports are further out (Skavsta for Stockholm)
   const sameTown = (code, r, was) => !!was && was.iata === code && sameName(unaccent(was.place), unaccent(r.place)) && (!r.iata || countryOf(r.iata) === countryOf(code));
   const servesPlace = (code, r) => { const a = airport(code); return !!a && Number.isFinite(r.lat) && !!r.iata && countryOf(r.iata) === countryOf(code) && (km(r, a) ?? 1e9) <= PIN_KM; };
+  // An airport named for the first or last stop gives way to the one the trip's flights use (pinEnds): said in the reply
+  const pinnedNote = (stops, resolved, trip) => {
+    const pins = flightPins(trip), last = stops.length - 1;
+    const kept = [...new Set([[0, pins.first], [last, pins.last]].filter(([i, c]) => c && stops[i]?.airport && resolved[i]?.iata === c && stops[i].airport.toUpperCase() !== c)
+      .map(([i, c]) => `${resolved[i].place} keeps ${c}, the airport of the trip's flights, not ${stops[i].airport.toUpperCase()}`))];
+    return kept.length ? ` ${kept.join('; ')}.` : '';
+  };
   // Names read in the trip's country where a busier place elsewhere shares them: said in the reply, so it can be checked
   const namesakeNote = (stops, resolved) => {
     const read = [...new Set(stops.map((s, i) => {
@@ -1012,7 +1019,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const joined = saved.adults !== t.adults || (saved.children?.length || 0) !== (t.children?.length || 0);
     const v = joined || gone.dropped.length ? tripView(saved) : null;
     const party = joined ? partyNote(v, t) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? namesakeNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party);
     return party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r;
   }));
 
@@ -2189,7 +2196,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const a = airport(x.to), b = airport(x.back_from || x.to);
     let stops = (trip.stops || []).map((s) => ({ ...s }));
     if (!stops.length) stops = [{ ...resolvePlace(cityOf(a), a.code), nights: 0 }];
-    const sameCity = (st, x) => servesPlace(x.code, st) || (!!st.iata && countryOf(st.iata) === countryOf(x.code) && sameName(unaccent(st.place), unaccent(cityOf(x))));
+    // An airport on another island, or across the water, is not the city's own, however near (Phuket's for Ao Nang or Koh Phi
+    // Phi, Lanzarote's for Corralejo): its town joins the route, so the way on from there is a leg to plan
+    const sameLand = (st, x) => sameIsland(st, x) || !(st.island || onBigIsland(st) || onBigIsland(x));
+    const sameCity = (st, x) => (servesPlace(x.code, st) && sameLand(st, x)) || (!!st.iata && countryOf(st.iata) === countryOf(x.code) && sameName(unaccent(st.place), unaccent(cityOf(x))));
     const ends = [stops[0], stops.at(-1)], was = ends.map((st) => st.iata);   // the route's own ends, before the flights add a stop
     const joins = stops[0].iata !== a.code && !sameCity(stops[0], a);
     if (!joins) stops[0].iata = a.code;

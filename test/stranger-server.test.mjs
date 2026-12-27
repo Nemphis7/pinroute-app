@@ -37,8 +37,9 @@ test('a suggested route that names the city\'s other airport keeps the flights o
   assert.ok(leg(v, 'out').chosen && leg(v, 'home').chosen, 'both flights stay chosen');
   assert.equal(leg(v, 'out').chosen.price, 2890);
   // The same with update_trip, and a town that is not the fare's keeps its own airport
-  const u = await view('update_trip', { trip_id: id, stops });
+  const ur = await call('update_trip', { trip_id: id, stops }), u = ur.structuredContent;
   assert.ok(leg(u, 'out').chosen && leg(u, 'home').chosen);
+  assert.match(said(ur), /Tokyo keeps NRT, the airport of the trip's flights, not HND; Osaka keeps KIX, the airport of the trip's flights, not ITM\./, 'an airport that was not taken is said');
   const far = await view('update_trip', { trip_id: id, stops: [{ place: 'Sapporo', airport: 'CTS', lat: 43.06, lon: 141.35, nights: 6 }, KYOTO, { ...OSAKA, nights: 3 }] });
   assert.equal(far.stops[0].iata, 'CTS');
 });
@@ -108,6 +109,20 @@ test('a flight out on its own ticket leaves the return fare with the flight home
   const same = await view('add_booked_flight', { trip_id: two, replace: true, back: { ...HOME, departs: '16:00' }, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR' });
   assert.equal(same.budget.totals[0].total, 31480);
   assert.equal(line(same, 'home').inFare, true);
+});
+
+test('an airport on another island is not the city\'s other airport: the ferry from there stays a leg to plan', async () => {
+  const route = async (country, code, stops) => {
+    const { more } = await fromFare(country, { from: 'DUB', to: 'MAD', back_from: 'MAD' }, [{ from: 'DUB', to: code, back_from: code }]);
+    const id = (await view('create_trip', { name: country, start: START, adults: 2, home_airport: 'DUB', stops })).trip.id;
+    const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] });
+    return [v.stops.map((x) => `${x.place} ${x.nights}`), v.legs.filter((l) => l.kind !== 'out' && l.kind !== 'home').map((l) => `${l.fromName} > ${l.toName} ${l.mode}`)];
+  };
+  assert.deepEqual(await route('Thailand', 'HKT', [{ place: 'Koh Phi Phi', nights: 14 }]), [['Phuket 0', 'Koh Phi Phi 14', 'Phuket 0'], ['Phuket > Koh Phi Phi ferry', 'Koh Phi Phi > Phuket ferry']]);
+  // 56 km from Ao Nang on the map, and round the whole bay by road
+  assert.deepEqual((await route('Thailand', 'HKT', [{ place: 'Ao Nang', nights: 14 }]))[1], ['Phuket > Ao Nang road', 'Ao Nang > Phuket road']);
+  // On one island it is the same city
+  assert.deepEqual(await route('United Kingdom', 'STN', [{ place: 'London', airport: 'LHR', lat: 51.51, lon: -0.13, nights: 14 }]), [['London 14'], []]);
 });
 
 test('a fare to the city\'s other airport keeps the rides booked beside it', async () => {

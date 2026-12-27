@@ -128,12 +128,12 @@ test('the Trip menu works with the keyboard like the trips list: focus in, arrow
 test('Rename and details checks before it saves and says under the field what to change', { skip }, async () => {
   const { page, f } = await open({ trip_id: tripId });
   await fromMenu(f, 'Rename and details…');
-  const save = f.getByRole('button', { name: 'Save' }), note = f.locator('.field-bad');
+  const save = f.getByRole('button', { name: 'Save' }), note = f.locator('.field-err');
   for (const v of ['0', '12', '']) {
     await f.locator('#ed-adults').fill(v);
     await save.click();
     assert.equal(await note.textContent(), 'Adults is a number from 1 to 9.', `"${v}"`);
-    assert.equal(await f.locator('.field:has(> .field-bad) input').getAttribute('id'), 'ed-adults', 'right under its field');
+    assert.equal(await f.locator('.field:has(> .field-err) input').getAttribute('id'), 'ed-adults', 'right under its field');
     assert.equal(await focused(f), 'ed-adults');
   }
   await f.locator('#ed-adults').fill('2');
@@ -144,7 +144,7 @@ test('Rename and details checks before it saves and says under the field what to
   await f.locator('#ed-home').fill('QQQ');
   await save.click();
   // The airport is looked up by town or code before anything is saved, so this too is said under its field
-  await f.locator('.field:has(#ed-home) > .field-bad').waitFor();
+  await f.locator('.field:has(#ed-home) > .field-err').waitFor();
   assert.equal(await note.textContent(), 'No airport found with that name. Try the nearest bigger town.');
   assert.equal(await focused(f), 'ed-home');
   assert.equal(await f.locator('.dlg > .note.warn').count(), 0, 'no error from the server is shown');
@@ -177,7 +177,7 @@ test('an error of a tool or of the connection reaches the traveller in plain wor
 test('a first night in the past is asked about once, with the year, before it is saved', { skip }, async () => {
   const { page, f } = await open({ trip_id: tripId });
   const start = async () => (await call('open_planner', { trip_id: tripId })).trip.start;
-  const slip = `${Number(START.slice(0, 4)) - 2}${START.slice(4)}`, note = f.locator('.field-bad');
+  const slip = `${Number(START.slice(0, 4)) - 2}${START.slice(4)}`, note = f.locator('.field-err');
   await fromMenu(f, 'Rename and details…');
   await f.locator('#ed-start').fill(slip);
   await f.getByRole('button', { name: 'Save' }).click();

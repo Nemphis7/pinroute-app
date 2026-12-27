@@ -330,7 +330,8 @@ export function createApp(env = process.env) {
   app.get('/plan/:country', (req, res, next) => {
     const slug = req.params.country.toLowerCase(), html = planCountryPage(slug, env);
     if (!html) return next();
-    return slug === req.params.country ? res.type('html').send(html) : res.redirect(301, `/plan/${slug}`);
+    const ask = req.url.indexOf('?');
+    return slug === req.params.country ? res.type('html').send(html) : res.redirect(301, `/plan/${slug}${ask < 0 ? '' : req.url.slice(ask)}`);
   });
   // IndexNow's key file: the search engines read it to check that the pings about our pages come from us (src/indexnow.mjs)
   app.get(KEY_PATH, (req, res) => res.type('text').send(INDEXNOW_KEY));

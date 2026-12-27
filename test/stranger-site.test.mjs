@@ -29,6 +29,7 @@ test('a country guide is found in any letter case, and /favicon.ico is the icon'
     assert.equal(r.status, 301, p);
     assert.equal(r.headers.get('location'), '/plan/japan');
   }
+  assert.equal((await get('/plan/Japan?utm_source=news&x=%22')).headers.get('location'), '/plan/japan?utm_source=news&x=%22', 'what follows the address is kept');
   assert.equal((await get('/plan/japan')).status, 200);
   const icon = await get('/favicon.ico');
   assert.equal(icon.status, 200);
