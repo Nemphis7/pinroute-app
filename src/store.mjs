@@ -22,6 +22,7 @@ function open() {
   const dir = dataDir();
   mkdirSync(dir, { recursive: true });
   db = new DatabaseSync(join(dir, 'pinroute.db'));
+  // busy_timeout first: a passing lock, such as the server before this one closing, is waited for instead of an error
   db.exec(`
     PRAGMA busy_timeout = 3000;
     PRAGMA journal_mode = WAL;
@@ -258,14 +259,14 @@ export function funnelFirstWeek(steps) {
 }
 
 // ---- small facts about the server itself (last backup outcome): a key and a text, never about a person
+export function getMeta(key) { return open().prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null; }
+export function setMeta(key, value) {
+  open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
+}
 // What is wrong with the database, in a few words, or null when it opens and saves. read: not even the trips can be read.
 export function databaseTrouble() {
   try { open().prepare('SELECT 1 FROM trips LIMIT 1').get(); } catch (e) { return { read: true, what: e.message }; }
   try { setMeta('checked', new Date().toISOString()); return null; } catch (e) { return { read: false, what: e.message }; }
-}
-export function getMeta(key) { return open().prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null; }
-export function setMeta(key, value) {
-  open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
 }
 export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 

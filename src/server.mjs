@@ -500,7 +500,7 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
-  await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing unless RESTORE_FROM is set
+  await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // without RESTORE_FROM it only forgets an earlier restore
   // Without its database the server would answer every traveller with an error and still look live: end here instead, so
   // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) people can still
   // read their plans: the server starts, /status says so and the deploy check goes red.
