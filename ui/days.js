@@ -62,29 +62,30 @@ export function timesOf(summary) {
 const legTimes = (l) => timesOf(l?.chosen?.summary);
 // How long a leg on the ground takes, in minutes: the ride picked for it when its length is known, else the leg's own time
 const rideTime = (l) => (!l || l.mode === 'flight' ? null : l.rides?.find((o) => o.mode === l.chosen?.ride && (!o.depart || String(l.chosen.summary).includes(o.depart)))?.minutes ?? l.minutes ?? null);
-// Where the plans are spread across a city, sights close together share a day, so the traveller isn't crossing town
-// and back: a day whose plans are a short walk from the pick (CLOSE_KM) draws it into a part of the day its kind suits,
-// even over a quieter day, and the farther a day's plans are, the less it suits (up to FAR_KM). Places to eat and drink
-// are only kept off far days, so two dinners never pair up. A city counts as spread out when at least two plans in it
-// (day trips aside) are more than SPREAD_KM from the pick; in a small town the days spread as before.
-const CLOSE_KM = 1.5, SPREAD_KM = 4, FAR_KM = 8, NEAR_BONUS = 12;
+// Sights close together share a day, so the traveller isn't crossing town and back. Neighbours are first gathered in groups,
+// the closest first: up to three things next door to each other (NEXT_KM), or two a short walk apart (CLOSE_KM). A group looks
+// for a day with room for it and stays together, two in one part of the day if need be. Beyond that a day whose plans are a
+// short walk from the pick draws it into a part of the day its kind suits, even over a quieter day, and the farther a day's
+// plans are, the less it suits (up to FAR_KM). Where everything is within a short walk (a small town), the days just spread.
+const CLOSE_KM = 1.5, NEXT_KM = 0.8, FAR_KM = 8, NEAR_BONUS = 12, GROUP_BONUS = 40;
 const located = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
-// For each day: how near the pick its closest located plan is (km, or null), and whether the city is spread out
-function nearness(p, days) {
-  if (!located(p)) return null;
-  let far = 0;
-  const near = days.map((d) => {
-    let best = null;
-    for (const s of SLOTS) for (const q of d.slots[s]) {
-      const k = km(p, q);
-      if (k == null) continue;
-      if (k > SPREAD_KM && !q.wholeDay && !isDayTrip(q)) far += 1;
-      if (best == null || k < best) best = k;
-    }
-    return best;
-  });
-  return far >= 2 ? near : null;
+const nextDoor = (p, q) => { const k = km(p, q); return k != null && k <= NEXT_KM; };
+// Each pick's group, most in one; null where the whole place is a short walk. fixed: tickets, which count for how far it stretches
+function groupsOf(picks, fixed, most) {
+  const list = picks.filter((p) => located(p) && isThing(p) && !isDayTrip(p)), all = [...list, ...fixed.filter((a) => located(a) && !isDayTrip(a))];
+  if (!all.some((p, i) => all.some((q, j) => j > i && km(p, q) > CLOSE_KM))) return null;
+  const group = new Map(list.map((p) => [p, [p]]));
+  const pairs = list.flatMap((p, i) => list.slice(i + 1).map((q) => ({ p, q, k: km(p, q) }))).filter((x) => x.k <= CLOSE_KM).sort((a, b) => a.k - b.k);
+  for (const { p, q, k } of pairs) {
+    const a = group.get(p), b = group.get(q);
+    if (a === b || a.length + b.length > Math.min(most, k <= NEXT_KM ? 3 : 2)) continue;
+    const one = list.filter((x) => a.includes(x) || b.includes(x));
+    one.forEach((x) => group.set(x, one));
+  }
+  return group;
 }
+// For each day: how near the pick its closest located plan is (km, or null)
+const nearness = (p, days) => days.map((d) => SLOTS.flatMap((s) => d.slots[s]).reduce((best, q) => { const k = km(p, q); return k == null || (best != null && best <= k) ? best : k; }, null));
 // What a day's nearness adds to a pick's score in one part of that day (suits: whether its kind suits that part)
 function closeness(p, near, suits) {
   if (near == null) return 0;
@@ -184,7 +185,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     const placedTrips = new Set();
     // The ones closed on a day of the stay choose first, while their open days still have room; ideas at a relaxed pace
     // keep their order, as going first would push another one out of the days
-    if (!(relaxed && rest.every((p) => p.suggested))) rest.sort((a, b) => clash(b) - clash(a));
+    const groups = groupsOf(rest, fixed, relaxed ? CALM : 3), groupOf = (p) => groups?.get(p) || [p];
+    if (!(relaxed && rest.every((p) => p.suggested))) rest.sort((a, b) => groupOf(b).some(clash) - groupOf(a).some(clash) || (groupOf(b).length > 1) - (groupOf(a).length > 1) || clash(b) - clash(a));
+    const order = [...new Set(rest.flatMap(groupOf))];   // a group is placed one after the other
     for (const p of rest.filter(isDayTrip)) {
       const free = days.filter((d) => !d.eatOnly && d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length && fits(d, p));
       const opened = free.filter((x) => !shut(x, p)), from = opened.length || (relaxed && p.suggested) ? opened : free;
@@ -194,13 +197,13 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       d.open = d.open.filter((s) => s !== 'afternoon');
       placedTrips.add(p);
     }
-    for (const p of rest) {
+    for (const p of order) {
       if (placedTrips.has(p)) continue;
       const kindSuits = SUITS[p.kind] || SUITS.other, parts = partsFor(p);
       const words = timeSaid(`${p.why || ''} ${p.name || ''}`), said = words === 'evening' && daytimeOnly(p) ? null : words;
       const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
       let best = null;
-      const near = nearness(p, days);
+      const near = groups && nearness(p, days), mates = groupOf(p).map((q) => q.name);
       // For one closed on a day of the stay: the days it is open and has a part it suits (a museum closed on the one full
       // day is not for the evening of landing). With none, a suggestion at a relaxed pace waits on the cards; anything
       // else takes a day all the same, marked shut
@@ -209,8 +212,13 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       for (const d of openDays.length || (relaxed && p.suggested) ? openDays : days) for (const s of SLOTS) {
         if (!parts(d).includes(s) || !fits(d, p)) continue;
         const rank = suits.indexOf(s);
+        // With its group already on the day it joins it; the first of a group looks for a day with room for the others
+        const there = mates.length > 1 && SLOTS.some((z) => d.slots[z].some((q) => mates.includes(q.name)));
+        const tight = mates.length > 1 && !there && parts(d).filter((z) => z !== 'evening' && !d.slots[z].length).length < 2;
+        const full = d.slots[s].length < ROOM[s] ? 0 : there && d.slots[s].length < 2 && d.slots[s].every((q) => nextDoor(p, q)) ? 5
+          : 100 + 30 * (d.slots[s].length - ROOM[s]) + (d.slots[s].some((q) => q.wholeDay) ? 60 : 0) + (d.i === n ? 10 : 0);   // when all is full, not on top of a day trip, and rather not before leaving
         const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
-        const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) + (d.slots[s].length >= ROOM[s] ? 100 : 0) + d.i * 0.01;
+        const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) - (there ? GROUP_BONUS : 0) + (tight ? 20 : 0) + full + d.i * 0.01;
         if (!best || score < best.score) best = { d, s, score };
       }
       if (!best && relaxed && p.suggested) { if (days.some((d) => shut(d, p) && suited(d) && fits(d, p))) shutOut?.push(p); continue; }

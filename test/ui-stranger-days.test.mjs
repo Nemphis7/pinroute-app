@@ -92,7 +92,7 @@ test('sights, beaches, shops and day trips are never put in the evening, however
     const w = where(planDays(FIVE, picks, opts));
     for (const p of picks) if (p.kind !== 'view' && (p.kind !== 'activity' || p.day_trip)) assert.doesNotMatch(w[p.name], /evening$/, p.name);
   }
-  assert.match(where(planDays(FIVE, TOKYO))['Shibuya Sky'], /evening$/, 'a view may be');
+  assert.match(where(planDays(FIVE, [pick('Shibuya Sky', 'view')]))['Shibuya Sky'], /evening$/, 'a view may be');
 });
 
 test('after a landing later than 15:00 or a long ride, the first day has at most one place to eat', () => {
@@ -123,4 +123,17 @@ test('the word "Other" is on no card and in no day; the part of town stands alon
   assert.match(await g.locator('.plan .plan-item', { hasText: 'Kinkaku-ji' }).locator('.kind').innerText(), /^Suggested · Kita$/);
   assert.doesNotMatch(await g.locator('.plan').first().innerText(), /Other/);
   await q.close();
+});
+
+test('sights next door to each other share a day, in a compact centre too and in any order they were saved', () => {
+  const PARIS = [pick('Louvre', 'activity', 48.8606, 2.3376), pick('Notre-Dame', 'other', 48.853, 2.3499), pick('Versailles', 'activity', 48.8049, 2.1204, { day_trip: true }), pick('Orsay', 'activity', 48.86, 2.3266),
+    pick('Sainte-Chapelle', 'other', 48.8554, 2.345), pick('Marais walk', 'activity', 48.8575, 2.3622), pick('Eiffel Tower', 'view', 48.8584, 2.2945), pick('Montmartre', 'activity', 48.8867, 2.3431), pick('Jardin du Luxembourg', 'other', 48.8462, 2.3372)];
+  const next = [[ROME, ['Vatican Museums', "St. Peter's Basilica"]], [ROME, ['Pantheon', 'Piazza Navona', "Campo de' Fiori market"]], [PARIS, ['Notre-Dame', 'Sainte-Chapelle']]];
+  for (const [picks, names] of next) for (const opts of [{}, { arriveAt: '16:30' }]) for (let turn = 0; turn < picks.length; turn++) {
+    const w = where(planDays(FIVE, [...picks.slice(turn), ...picks.slice(0, turn)], opts));
+    assert.equal(new Set(names.map((n) => dayOf(w, n))).size, 1, `${names.join(', ')}: ${JSON.stringify(w)}`);
+  }
+  // with every part of the days taken, what is left over goes anywhere but on top of the day trip
+  const days = planDays(FIVE, TOKYO, { arriveAt: '16:30' });
+  assert.equal(days.find((d) => d.slots.morning.some((p) => p.wholeDay)).slots.morning.length, 1);
 });
