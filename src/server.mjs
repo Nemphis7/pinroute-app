@@ -33,6 +33,7 @@ const onRailway = (env) => !!(env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT_
 export const defaultHost = (env = process.env) => env.HOST || (onRailway(env) ? '0.0.0.0' : '127.0.0.1');
 
 const rpcError = (message, code = -32000) => ({ jsonrpc: '2.0', error: { code, message }, id: null });
+const MAX_BATCH = 4;   // messages in one JSON-RPC array; the assistants' apps send one message per request
 
 export function createApp(env = process.env) {
   const host = defaultHost(env);
@@ -65,10 +66,13 @@ export function createApp(env = process.env) {
   if (local || host === '::1') app.use(localhostHostValidation());
   else if (allowed.length) app.use(hostHeaderValidation(allowed));
   else console.warn(`Warning: listening on ${host} with no allowed host names. Set PUBLIC_URL or ALLOWED_HOSTS so only requests addressed to this server are answered.`);
-  app.use(express.json());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);
-  // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,
+  // Express's own last-resort error answer lists this server's files and line numbers unless it is told it runs for
+  // real: it then gives the status in two words (the error itself still goes to the log)
+  app.set('env', 'production');
+  // Security headers on every answer, before the body is read, so that an answer to a body that cannot be read has
+  // them too. The pages are plain HTML with inline CSS and the icon: nothing else may load,
   // nothing may frame them, and no address leaks to the sites people go on to.
   app.use((req, res, next) => {
     res.set({
@@ -80,6 +84,16 @@ export function createApp(env = process.env) {
       ...(local ? {} : { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' }),
     });
     next();
+  });
+  app.use(express.json());
+  // A body that is not JSON, or is too large, is answered in one line like every other refusal here
+  app.use((err, req, res, next) => {
+    const status = Number(err?.status);
+    if (res.headersSent || !err?.type || !(status >= 400 && status < 500)) return next(err);
+    const [message, code] = err.type === 'entity.too.large' ? ['This request is too large for Got a Plan.', -32600]
+      : err.type === 'entity.parse.failed' ? ['Got a Plan could not read this request: it is not valid JSON.', -32700]
+        : ['Got a Plan could not read this request.', -32600];
+    res.status(status).json(rpcError(message, code));
   });
   // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else)
   app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599) countHealth('x_error'); }); next(); });
@@ -94,8 +108,13 @@ export function createApp(env = process.env) {
 
   app.post(path, async (req, res) => {
     try {
-      const busy = perAddress(req.ip || 'unknown');
+      // One request is one message, as MCP has asked since 2025-06-18. A JSON-RPC array is still read for older
+      // clients, but only a short one, and every message in it counts towards the limits: a hundred "send the
+      // planner" in one 9 KB request were 246 MB of answer, counted as one request.
+      const messages = Array.isArray(req.body) ? Math.max(1, req.body.length) : 1;
+      const busy = perAddress(req.ip || 'unknown', messages);
       if (busy) return tooMany(res, busy);
+      if (messages > MAX_BATCH) return res.status(400).json(rpcError(`Got a Plan reads at most ${MAX_BATCH} messages in one request. Send them one at a time.`, -32600));
       let owner = auth ? null : LOCAL;               // null: not signed in, only the open tools work
       let identity = null;                           // Got a Plan's own identity behind the token, saved to an account or not
       if (auth) {
@@ -115,7 +134,7 @@ export function createApp(env = process.env) {
           }
         }
         if (!owner && (needsSignIn(req.body) || signInFirst(req))) return unauthorized(res);
-        const wait = owner ? perAccount(owner) : 0;
+        const wait = owner ? perAccount(owner, messages) : 0;
         if (wait) return tooMany(res, wait);
       }
       const server = buildServer({ owner, env, account: anon ? { identity, keepDays: anon.keepDays, cfg: anon } : null });
@@ -147,6 +166,10 @@ export function createApp(env = process.env) {
     app.use('/.well-known/oauth-authorization-server', (req, res, next) => { const json = res.json.bind(res); res.json = (b) => json(b && b.issuer ? { ...b, authorization_response_iss_parameter_supported: true } : b); next(); });
     // ... and every redirect from /authorize, errors included, carries it
     app.use('/authorize', (req, res, next) => { const go = res.redirect.bind(res); res.redirect = (...a) => { const to = a.pop(); try { const u = new URL(to); u.searchParams.set('iss', new URL(auth.base).href); a.push(u.href); } catch { a.push(to); } return go(...a); }; next(); });
+    // The sign-in window is opened by a link. A form posted from another site arrives without this browser's device
+    // cookie, so it would be given a new identity whose cookie replaces the browser's own, and the plans not yet
+    // saved to an account would not come back on the next connect.
+    app.post('/authorize', (req, res) => res.status(405).set('Allow', 'GET').json({ error: 'invalid_request', error_description: 'Open the sign-in address with GET.' }));
     app.use(mcpAuthRouter({
       provider: makeProvider(anon),
       issuerUrl: new URL(auth.base),
@@ -154,7 +177,9 @@ export function createApp(env = process.env) {
       serviceDocumentationUrl: new URL(`${auth.base}/help`),
       scopesSupported: [...SCOPES, 'offline_access'],
       resourceName: 'Got a Plan Trip Planner',
-      clientRegistrationOptions: per(600, 3600_000),
+      // A client that registers with a secret keeps it: the library's default ends it after 30 days, and with it
+      // every connection of that client, which could then never refresh its tokens again
+      clientRegistrationOptions: { ...per(600, 3600_000), clientSecretExpirySeconds: 0 },
       tokenOptions: per(3000, 900_000),
       revocationOptions: per(600, 900_000),
       authorizationOptions: per(60, 900_000),

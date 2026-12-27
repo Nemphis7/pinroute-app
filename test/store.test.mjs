@@ -62,3 +62,27 @@ test('counts searches per owner and day', () => {
   assert.deepEqual(run(dir, `s.bumpUsage('ana', 'search'); s.bumpUsage('ana', 'search'); s.bumpUsage('ben', 'search');
     return [s.usage('ana', 'search'), s.usage('ben', 'search'), s.usage('cat', 'search')];`), [2, 1, 0]);
 });
+
+test('a shared page is found by its token through an index, and a damaged row breaks nobody else\'s link or list', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-idx-'));
+  const out = run(dir, `
+    const { DatabaseSync } = await import('node:sqlite');
+    const trip = (id, token) => ({ id, name: id, start: '2027-05-01', adults: 2, stops: [{ place: 'Lisbon', nights: 2 }], ...(token && { calendar: { token } }) });
+    s.putTrip('ana', trip('trp_a1', 'tok-ana-0000000000000001'));
+    s.putTrip('ana', trip('trp_a2'));
+    s.putTrip('ben', trip('trp_b1', 'tok-ben-0000000000000001'));
+    const db = new DatabaseSync(${JSON.stringify(join(dir, 'pinroute.db'))});
+    const plan = db.prepare("EXPLAIN QUERY PLAN SELECT id FROM trips WHERE json_valid(data) AND json_extract(data, '$.calendar.token') = ?").all('x').map((r) => r.detail).join(' | ');
+    db.prepare("UPDATE trips SET data = substr(data, 1, 40) WHERE id = 'trp_a2'").run();
+    db.close();
+    const log = console.error; console.error = () => {};
+    const result = { plan, ben: s.tripByCalendar('tok-ben-0000000000000001')?.trip.id, ana: s.tripByCalendar('tok-ana-0000000000000001')?.owner, none: s.tripByCalendar('tok-nobody-000000000001'),
+      list: s.listTrips('ana').map((t) => t.id), broken: s.getTrip('ana', 'trp_a2'), deleted: s.deleteTrip('ana', 'trp_a2') };
+    console.error = log;
+    return result;`);
+  assert.match(out.plan, /USING INDEX trips_by_calendar/);
+  assert.deepEqual([out.ben, out.ana, out.none], ['trp_b1', 'ana', null]);
+  assert.deepEqual(out.list, ['trp_a1']);
+  assert.equal(out.broken, null);
+  assert.equal(out.deleted, true, 'a damaged trip can still be deleted');
+});

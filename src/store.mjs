@@ -37,6 +37,12 @@ function open() {
     CREATE TABLE IF NOT EXISTS oauth_grants (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, client TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS grants_by_identity ON oauth_grants (identity);
   `);
+  // A shared page or calendar is found by its token, with no sign-in: by index, not by reading every trip. Only rows
+  // that hold valid JSON are in it, so one damaged row can neither stop the index nor break other people's links.
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS trips_by_calendar ON trips (json_extract(data, '$.calendar.token')) WHERE json_valid(data);
+      CREATE INDEX IF NOT EXISTS usage_by_day ON usage (day);`);
+  } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
   importJson(dir);
@@ -77,14 +83,21 @@ function repairTrip(t) {
   if (Array.isArray(t.options)) t.options = t.options.map((o) => (Array.isArray(o?.stops) ? { ...o, stops: o.stops.map(repairStop) } : o));
   return t;
 }
-const row2trip = (r) => (r ? repairTrip({ ...JSON.parse(r.data), id: r.id, updated: r.updated }) : null);
+// A row that cannot be read (damaged on disk) counts as not there, and the log says which: one such row must not
+// take the list of its owner's other trips with it
+function row2trip(r) {
+  if (!r) return null;
+  let data;
+  try { data = JSON.parse(r.data); } catch (e) { console.error(`Trip ${r.id} cannot be read: ${e.message}`); return null; }
+  return repairTrip({ ...data, id: r.id, updated: r.updated });
+}
 
 // ---- trips
 export function getTrip(owner, id) {
   return row2trip(open().prepare('SELECT id, data, updated FROM trips WHERE id = ? AND owner = ?').get(id, owner));
 }
 export function listTrips(owner) {
-  return open().prepare('SELECT id, data, updated FROM trips WHERE owner = ? ORDER BY updated DESC, id').all(owner).map(row2trip);
+  return open().prepare('SELECT id, data, updated FROM trips WHERE owner = ? ORDER BY updated DESC, id').all(owner).map(row2trip).filter(Boolean);
 }
 export function countTrips(owner) {
   return open().prepare('SELECT COUNT(*) AS n FROM trips WHERE owner = ?').get(owner).n;
@@ -102,8 +115,9 @@ export function putTrip(owner, trip) {
 }
 // The trip behind a calendar link, with its owner: the link's secret token is the only key
 export function tripByCalendar(token) {
-  const r = open().prepare("SELECT id, owner, data, updated FROM trips WHERE json_extract(data, '$.calendar.token') = ?").get(String(token));
-  return r ? { owner: r.owner, trip: row2trip(r) } : null;
+  const r = open().prepare("SELECT id, owner, data, updated FROM trips WHERE json_valid(data) AND json_extract(data, '$.calendar.token') = ?").get(String(token));
+  const trip = row2trip(r);
+  return trip ? { owner: r.owner, trip } : null;
 }
 export function deleteTrip(owner, id) {
   return open().prepare('DELETE FROM trips WHERE id = ? AND owner = ?').run(id, owner).changes > 0;

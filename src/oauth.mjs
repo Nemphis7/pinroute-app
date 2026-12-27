@@ -58,6 +58,23 @@ export function redirectAllowed(uri, extra = []) {
   });
 }
 
+// What is kept of a registration: the fields sign-in uses, each within a length. Registering needs no sign-in, so what
+// a client sends beyond them (keys, statements, contacts: up to 100 KB a time) is not stored.
+const short = (v, n) => (typeof v === 'string' && v.length <= n ? v : undefined);
+const shortList = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= 60).slice(0, 6) : undefined);
+const MAX_URI = 400, MAX_URIS = 10;
+export function slimClient(c, uris) {
+  const kept = {
+    client_id: c.client_id, client_secret: c.client_secret, client_id_issued_at: c.client_id_issued_at, client_secret_expires_at: c.client_secret_expires_at,
+    redirect_uris: uris, token_endpoint_auth_method: short(c.token_endpoint_auth_method, 40), grant_types: shortList(c.grant_types), response_types: shortList(c.response_types),
+    client_name: typeof c.client_name === 'string' ? c.client_name.slice(0, 120) : undefined, client_uri: short(c.client_uri, MAX_URI), scope: short(c.scope, 200),
+    software_id: short(c.software_id, 100), software_version: short(c.software_version, 60),
+  };
+  return Object.fromEntries(Object.entries(kept).filter(([, v]) => v !== undefined));
+}
+// The scopes kept with a code or token: a few short words. Got a Plan decides nothing by them.
+const fewScopes = (list) => (Array.isArray(list) ? list.filter((s) => typeof s === 'string' && /^[\x21-\x7e]{1,40}$/.test(s)).slice(0, 8) : []);
+
 const hash = (s) => createHash('sha256').update(String(s)).digest('base64url');
 const secret = (prefix) => `${prefix}${randomBytes(32).toString('base64url')}`;
 export const isOwnToken = (t) => /^pra_[A-Za-z0-9_-]{40,}$/.test(t);
@@ -98,14 +115,14 @@ export function makeProvider(cfg) {
       // it was narrowed) keeps working through the allowed ones, and never through the rest
       getClient: (id) => { const c = store.getClient(id); const ok = (c?.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow)); return ok.length ? { ...c, redirect_uris: ok } : undefined; },
       registerClient: (client) => {
-        const ok = (client.redirect_uris || []).filter((u) => redirectAllowed(u, cfg.redirectAllow));
+        const ok = (client.redirect_uris || []).filter((u) => String(u).length <= MAX_URI && redirectAllowed(u, cfg.redirectAllow)).slice(0, MAX_URIS);
         if (!ok.length) {
           // Host and path only, so a new AI app's return address can be read from the log and added to OAUTH_REDIRECT_ALLOW
           const asked = (client.redirect_uris || []).slice(0, 3).map((u) => { try { const x = new URL(String(u)); return `${x.origin !== 'null' ? x.origin : x.protocol}${x.pathname}`.slice(0, 200); } catch { return 'not an address'; } });
           console.warn('Sign-in refused for return address:', asked.join(', ') || 'none given');
           throw new InvalidClientMetadataError('This return address is not one Got a Plan sends sign-in codes to. Write to the support address on /help to have your AI app added.');
         }
-        return store.putClient({ ...client, redirect_uris: ok });
+        return store.putClient(slimClient(client, ok));
       },
     },
 
@@ -113,6 +130,8 @@ export function makeProvider(cfg) {
     // its unsaved identity back (a cookie on Got a Plan's own address), so connecting again keeps what was planned.
     async authorize(client, params, res) {
       if (params.resource && params.resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Got a Plan\'s /mcp address only.');
+      // A PKCE challenge is 43 characters (at most 128): it is kept with the code, so nothing longer is taken
+      if (!/^[A-Za-z0-9._~-]{43,128}$/.test(String(params.codeChallenge || ''))) throw new InvalidRequestError('The code challenge is not a PKCE challenge.');
       const req = res.req;
       const known = cookie(req, DEVICE_COOKIE);
       // Only an identity not yet saved to an account comes back this way: an account always needs its emailed code
@@ -126,8 +145,8 @@ export function makeProvider(cfg) {
         who = store.makeIdentity(hash(device));
         count('connected');
       }
-      const code = secret('prc_');
-      store.putGrant(hash(code), 'code', client.client_id, who.id, { challenge: params.codeChallenge, redirectUri: params.redirectUri, scopes: params.scopes?.length ? params.scopes : ['openid'] }, Date.now() + CODE_TTL * 1000);
+      const code = secret('prc_'), scopes = fewScopes(params.scopes);
+      store.putGrant(hash(code), 'code', client.client_id, who.id, { challenge: params.codeChallenge, redirectUri: params.redirectUri, scopes: scopes.length ? scopes : ['openid'] }, Date.now() + CODE_TTL * 1000);
       res.cookie(DEVICE_COOKIE, device, { httpOnly: true, secure: cfg.secure, sameSite: 'lax', path: '/authorize', maxAge: cfg.keepDays * 86400_000 });
       const to = new URL(params.redirectUri);
       to.searchParams.set('code', code);
@@ -155,7 +174,10 @@ export function makeProvider(cfg) {
       if (!g || g.client !== client.client_id || g.expires < Date.now()) throw new InvalidGrantError('The refresh token is not valid or has expired.');
       if (resource && resource.href.replace(/\/+$/, '') !== cfg.resource) throw new InvalidTargetError('This sign-in is for Got a Plan\'s /mcp address only.');
       if (!store.getIdentity(g.identity)) throw new InvalidGrantError('This Got a Plan connection is no longer known.');
-      return issue(client.client_id, g.identity, scopes?.length ? scopes : g.data.scopes);
+      // A refresh can ask for fewer scopes than the sign-in gave, never for others (RFC 6749, section 6)
+      const given = Array.isArray(g.data.scopes) ? g.data.scopes : ['openid'];
+      const asked = (Array.isArray(scopes) ? scopes : []).filter((s) => given.includes(s));
+      return issue(client.client_id, g.identity, asked.length ? asked : given);
     },
 
     async verifyAccessToken(token) {

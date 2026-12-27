@@ -69,3 +69,47 @@ test('MOVE_ACCOUNT moves only when written as <old id>:<new id>', async () => {
   assert.deepEqual(moveAccount({ MOVE_ACCOUNT: 'user_nobody:user_someone' }, log), { trips: 0, picks: 0, drafts: 0, answers: 0 });
   assert.match(logs.at(-1), /Remove MOVE_ACCOUNT/);
 });
+
+// ---- One request is one message: an array is read only when short, and every message in it counts
+const batch = (url, messages, token) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify(messages) });
+const call = (id, method, params = {}) => ({ jsonrpc: '2.0', id, method, params });
+
+test('a JSON-RPC array of more than four messages is refused, whatever it asks for', async () => {
+  const s = await startServer(); servers.push(s);
+  const r = await batch(s.url, Array.from({ length: 5 }, (_, i) => call(i + 1, 'resources/read', { uri: 'ui://pinroute/planner' })));
+  assert.equal(r.status, 400);
+  const body = await r.text();
+  assert.match(body, /at most 4 messages in one request/);
+  assert.ok(body.length < 500, 'no planner page in the answer');
+  // A short array is still answered, for older clients
+  const ok = await batch(s.url, [call(1, 'tools/list'), call(2, 'tools/list')]);
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.text()).match(/"id":\s*[12]\b/g)?.length, 2);
+});
+
+test('each message of an array counts towards the limit of its address', async () => {
+  const s = await startServer(null, { RATE_LIMIT_ADDRESS_PER_MINUTE: '5' }); servers.push(s);
+  assert.equal((await batch(s.url, [call(1, 'tools/list'), call(2, 'tools/list'), call(3, 'tools/list')])).status, 200);   // 3 of 5
+  assert.equal((await rpc(s.url, 'tools/list')).status, 200);                                                             // 4 of 5
+  const r = await batch(s.url, [call(1, 'tools/list'), call(2, 'tools/list')]);                                           // 6 of 5
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get('retry-after')) >= 1);
+});
+
+test('an answer to a request that cannot be read names no file of the server and keeps the security headers', async () => {
+  const s = await startServer(); servers.push(s);
+  const post = (body) => fetch(s.url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  const broken = await post('{"a":');
+  assert.equal(broken.status, 400);
+  assert.equal(broken.headers.get('x-content-type-options'), 'nosniff');
+  assert.deepEqual(JSON.parse(await broken.text()), { jsonrpc: '2.0', error: { code: -32700, message: 'Got a Plan could not read this request: it is not valid JSON.' }, id: null });
+  const big = await post(JSON.stringify({ x: 'y'.repeat(200_000) }));
+  assert.equal(big.status, 413);
+  assert.match(await big.text(), /too large for Got a Plan/);
+  // An address that cannot be decoded goes to Express's own last answer: the status in words, no stack
+  for (const path of ['/plan/%E0%A4%A', '/trip/%E0%A4%A']) {
+    const r = await fetch(`${s.base}${path}`), text = await r.text();
+    assert.equal(r.status, 400, path);
+    assert.doesNotMatch(text, /node_modules|\.m?js:\d+|\bat /, path);
+  }
+});
