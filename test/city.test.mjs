@@ -21,6 +21,7 @@ test('its name counts in every spelling and language the map has', () => {
   const at = [6.96, 50.94], koeln = [label('city', 'Köln', at, { 'name:en': 'Cologne', name_de: 'Köln' })];
   for (const typed of ['Köln', 'Koln', 'Cologne', 'COLOGNE', 'Cologne, Germany', 'Cologne (old town)']) assert.deepEqual(cityOnMap(koeln, typed, at)?.at, at, typed);
   assert.deepEqual(cityOnMap([label('town', 'Tromsø', [18.95, 69.65])], 'Tromso', [18.92, 69.68], true)?.kind, 'town');
+  assert.deepEqual(cityOnMap([label('village', 'Mellieħa', [14.36, 35.96])], 'Mellieha', [14.48, 35.86], true)?.kind, 'village');
   assert.deepEqual(cityOnMap([label('island', 'Bali', [115.1, -8.4]), label('town', 'Ubud', [115.26, -8.51])], 'Ubud (Bali)', [115.17, -8.75], true)?.at, [115.26, -8.51], 'the town before the island around it');
 });
 
