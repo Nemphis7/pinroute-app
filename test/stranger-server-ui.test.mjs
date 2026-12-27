@@ -56,3 +56,21 @@ test('a ferry that lands after the flight home: amber with both times, and the c
   await f.getByText('The way back to Heraklion is about 120 km by sea, on the morning of your flight home.').waitFor();
   await p.close();
 });
+
+test('Remove on a booked flight asks first, and leaves a leg without a booked mark', { skip }, async () => {
+  const v = await view('add_booked_flight', { out: { from: 'JNB', to: 'IST', date: START, number: 'QR 1368' }, back: { from: 'IST', to: 'JNB', date: addDays(START, 8), number: 'QR 240' }, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR' });
+  const home = v.legs.find((l) => l.kind === 'home').key;
+  const { p, f } = await open({ trip_id: v.trip.id });
+  await f.locator('#bl-done').click({ timeout: 2000 }).catch(() => {});
+  await f.locator(`.row[data-leg="${home}"]`).click();
+  await f.getByRole('button', { name: 'Remove', exact: true }).click();
+  const dlg = f.getByRole('dialog');
+  assert.match(await dlg.textContent(), /Remove this flight\?.*marked booked/);
+  await dlg.getByRole('button', { name: 'Keep' }).click();
+  assert.match(await f.locator('.pill').first().textContent(), /Booked/);
+  await f.getByRole('button', { name: 'Remove', exact: true }).click();
+  await dlg.getByRole('button', { name: 'Remove' }).click();
+  await f.locator('.pill.todo').first().waitFor();
+  assert.match(await f.locator('.pill').first().textContent(), /To choose/);
+  await p.close();
+});

@@ -108,3 +108,14 @@ test('a flight out on its own ticket leaves the return fare with the flight home
   assert.equal(same.budget.totals[0].total, 31480);
   assert.equal(line(same, 'home').inFare, true);
 });
+
+test('removing a booked flight takes its booked mark along: the leg is open again', async () => {
+  const id = (await booked()).trip.id, key = `home|IST|JNB|${HOME.date}`;
+  const r = await call('clear_flight', { trip_id: id, leg_key: key }), h = leg(r.structuredContent, 'home');
+  assert.deepEqual([h.booked, h.chosen, h.note], [false, null, null]);
+  assert.match(said(r), /It was marked booked \(Booking reference R7KQ2M\); that is taken off too/);
+  assert.match(said(await call('open_planner', { trip_id: id })), /Still open: [^.]*flight Istanbul → Johannesburg/);
+  assert.equal(leg(r.structuredContent, 'out').booked, true, 'the other flight stays booked');
+  // Another flight home can be saved without a word about replacing one
+  await call('add_booked_flight', { trip_id: id, back: { ...HOME, number: 'TK 42' }, price: 9870, currency: 'ZAR' });
+});

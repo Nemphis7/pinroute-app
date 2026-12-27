@@ -1244,7 +1244,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!t) return noTrip(trip_id);
     const choices = withoutLeg(t.choices, legs(t), leg_key);
     if (Object.keys(choices).length === Object.keys(t.choices || {}).length) return fail(`No flight is saved for ${leg_key}.`);
-    return viewResult(store.putTrip(owner, { ...t, choices }), `Removed the flight saved for ${leg_key}.`);
+    // Its booked mark goes with it, with the confirmation number and the price paid: a leg with no flight in it is open again
+    const from = t.choices[leg_key] ? leg_key : movedKeys(t.choices, legs(t)).get(leg_key), mark = t.marks?.[from], own = t.choices[from]?.own;
+    const marks = mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== from)) : t.marks;
+    const end = own && t.ticket?.own ? { out: 'out', home: 'back' }[from.split('|')[0]] : null;
+    const what = t.choices[from]?.ride ? 'ride' : 'flight';
+    return viewResult(store.putTrip(owner, { ...t, choices, ...(marks && { marks }), ...(end && { ticket: { ...t.ticket, [end]: null } }) }), `Removed the ${what} saved for ${leg_key}.${mark?.booked ? ` It was marked booked${mark.note ? ` (${mark.note})` : ''}; that is taken off too, so the leg is open again. Got a Plan cancels nothing: a booking the traveller no longer wants is cancelled with the ${what === 'ride' ? 'company' : 'airline'}.` : ''}`);
   }));
 
   server.registerTool('mark_leg', {
