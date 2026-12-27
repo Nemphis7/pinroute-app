@@ -40,9 +40,10 @@ export function labelItems(pins) {
 // has while that side is clear, so it doesn't hop around as the map moves.
 //
 // items: [{ pin: box or null, w, h (the name's size), now (the side it has), first }]; taken: the boxes of other things
-// to keep clear of; view: the map's box. Returns 'right', 'left', 'above', 'below' or null per item.
+// to keep clear of; view: the map's box; soft: what a name covers only when there is no other room for it (the hotel,
+// under a day's places). Returns 'right', 'left', 'above', 'below' or null per item.
 export const SIDE_GAP = 5;       // pixels between a pin and its name, as in planner.css
-export function placeSides(items, taken, view, edge = 4, gap = 2) {
+export function placeSides(items, taken, view, soft = [], edge = 4, gap = 2) {
   const at = {
     right: ({ pin: p, w, h }) => ({ x: p.x + p.w + SIDE_GAP, y: p.y + (p.h - h) / 2, w, h }),
     left: ({ pin: p, w, h }) => ({ x: p.x - SIDE_GAP - w, y: p.y + (p.h - h) / 2, w, h }),
@@ -57,7 +58,7 @@ export function placeSides(items, taken, view, edge = 4, gap = 2) {
     if (!it.pin || !it.w) continue;
     const sides = [...new Set([it.now, 'right', 'left', 'above', 'below'])].filter((s) => at[s]);
     const clear = (s) => { const b = at[s](it); return inside(b) && !placed.some((p) => hit(b, p, gap)) && !items.some((o, j) => j !== i && o.pin && hit(b, o.pin, gap)); };
-    const side = sides.find(clear) || (it.first ? ['right', 'left'].find((s) => across(at[s](it))) || 'right' : null);
+    const side = sides.find((s) => clear(s) && !soft.some((p) => hit(at[s](it), p, gap))) || sides.find(clear) || (it.first ? ['right', 'left'].find((s) => across(at[s](it))) || 'right' : null);
     if (!side) continue;
     out[i] = side;
     placed.push(at[side](it));

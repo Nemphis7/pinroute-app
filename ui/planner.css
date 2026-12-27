@@ -100,7 +100,7 @@ button {
 }
 button:hover { background: var(--paper-2); }
 button:focus-visible, .row:focus-visible, .seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button:disabled { opacity: 0.5; cursor: default; }
+button:disabled, button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 button.primary { background: var(--grad); border-color: transparent; color: var(--on-accent); font-weight: var(--medium); box-shadow: 0 1px 2px rgb(20 57 44 / 0.25), 0 4px 12px rgb(20 57 44 / 0.18); }
 button.primary:hover { background: var(--grad); filter: brightness(1.06); transform: translateY(-1px); }
 button.primary:active { transform: none; }
@@ -287,6 +287,8 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-narrow="true"] .step:not([aria-current]) .lbl { display: none; }
 .step[aria-current="step"] .n { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .body { min-width: 0; }
+/* What scrolls also holds what is placed absolutely in it (a label for screen readers far down the page), or that would make the whole planner scroll away */
+#app[data-layout="app"] :is(.body, .list, .detail) { position: relative; }
 #app[data-layout="app"] .body { flex: 1; min-height: 0; overflow-y: auto; margin: calc(-1 * var(--s-4)) calc(-1 * var(--s-4)) 0; padding: var(--s-5) var(--s-5) 0; }
 
 /* ---- the planner, full screen: route list and detail */
@@ -322,6 +324,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .row .main { flex: 1; min-width: 0; display: grid; }
 .row .place { font-weight: var(--semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.row .sub.warn { color: var(--warn); }
 .row .aside { display: inline-flex; align-items: center; gap: var(--s-1); font-size: 12px; color: var(--ink-3); }
 .row.leg { padding-left: var(--s-2); color: var(--ink-2); font-size: 13px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
 .leg-ic { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line-2); color: var(--ink-3); }
@@ -421,13 +424,16 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 /* ---- forms */
 .box { display: grid; gap: var(--s-4); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper); }
 .field { display: grid; gap: var(--s-1); min-width: 0; }
+/* What to change in a field, under it; the field beside it keeps its height */
+.grid2 > .field { align-content: start; }
+input[aria-invalid="true"] { border-color: var(--warn); }
 .field > span:first-child { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
 input[type="date"], input[type="number"], input[type="search"] {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2);
   min-height: 36px; padding: 6px 10px; width: 100%; font-variant-numeric: tabular-nums;
 }
-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .chip { border-radius: 999px; padding: 2px 12px; min-height: 30px; color: var(--ink-2); }
 .chip .num { color: var(--ink-3); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -734,7 +740,7 @@ span.mx-c { color: var(--ink-3); }
 
 /* ---- dialogs for a trip: rename and details, change flights, confirm */
 .am-box.dlg { width: min(560px, 100%); }
-.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; }
+.dlg-body { display: grid; gap: var(--s-3); overflow-y: auto; min-height: 0; margin: 0 -4px; padding: 0 4px; }   /* room for a field's focus ring, which the scrolling body would cut */
 .am-box.dlg > .dlg-body { flex: 1 1 auto; }
 .am-foot .grow { flex: 1; }
 input[type="text"], textarea { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
@@ -929,7 +935,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 #app[data-narrow="false"] .detail { display: block; padding-right: var(--s-5); }
 .stage { position: relative; overflow: hidden; border-radius: var(--r-0); background: color-mix(in srgb, var(--accent) 18%, var(--paper-2)); box-shadow: var(--sh-2); isolation: isolate; }
 #app[data-layout="app"][data-narrow="false"] .stage { margin: var(--s-3) 0 var(--s-4); }
-#app[data-narrow="true"] .stage { height: 240px; margin: var(--s-3) 0 var(--s-2); order: -1; }
+#app[data-narrow="true"] .stage { height: clamp(220px, 40vh, 276px); margin: var(--s-3) 0 var(--s-2); order: -1; }
 #app[data-narrow="true"] .panes { display: flex; flex-direction: column; }
 .stage-map { touch-action: none; cursor: grab; }
 .stage-map.drag { cursor: grabbing; }
@@ -997,6 +1003,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stage-rose .r1 { fill: color-mix(in srgb, var(--ink-3) 60%, transparent); }
 .stage-rose .r2 { fill: var(--sun); }
 .stage-rose .r3 { font: var(--semibold) 6px var(--font); fill: var(--ink); }
+:root[data-theme="dark"] .stage-rose .r0 { fill: color-mix(in srgb, var(--paper) 80%, transparent); }
 #app[data-narrow="true"] .stage-btn span { display: none; }
 #app[data-narrow="true"] .stage-btn { width: 36px; padding: 6px; justify-content: center; }
 .map.mini .mini-mover circle { fill: var(--sun); stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -1357,6 +1364,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-art { position: relative; height: 120px; background: var(--wash, #e9e4d6); }
 .pc-art > svg.scene, .pc-art > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .pc-x { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgb(255 255 255 / 0.85); color: #14392c; cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-x:hover { background: #fff; }
 .pc-x:active { transform: scale(0.92); }
 .pc-x svg { width: 15px; height: 15px; }
 .pc-body { padding: var(--s-3) var(--s-4) var(--s-4); display: grid; gap: var(--s-2); }
@@ -1367,6 +1375,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .pc-do li { padding-left: 16px; position: relative; }
 .pc-do li::before { content: ""; position: absolute; left: 2px; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--sun); }
 .pc-add { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: var(--s-1); border: 0; border-radius: 14px; font: inherit; font-weight: var(--semibold, 600); background: var(--sun); color: var(--on-sun); cursor: pointer; transition: transform 100ms var(--ease); }
+.pc-add:hover { background: var(--sun); filter: brightness(1.06); }
 .pc-add:active { transform: scale(0.98); }
 .pc-add svg { width: 16px; height: 16px; }
 .bm:has(.bm-card:not([hidden])) .bm-tip { display: none; }
@@ -1764,6 +1773,10 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .bform { display: grid; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper-2); }
 .bform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-3); align-items: end; }
 .bform-row.target { grid-template-columns: minmax(0, 1fr) auto; }
+.field-err { margin: 0; color: var(--warn); font-size: 12px; line-height: 16px; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.bform-row:has(.field-err) { align-items: start; }
+.bform-row.target:has(.field-err) .acts { margin-top: 20px; }            /* the buttons stay beside the field, not under its message */
 .bform input.cur { text-transform: uppercase; }
 .bform select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
 .booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); }
@@ -1848,7 +1861,9 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see-t b { font-size: 13px; line-height: 17px; font-weight: var(--medium); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .see-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .see.wide { flex-basis: 168px; }                                      /* an area or a hotel: fewer of them, with more to say */
-.see-t .why { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.see-t .why { white-space: normal; }                                   /* why an area suits them is what they choose by: all of it */
+.find-hotels { margin-top: var(--s-2); }
+.find-hotels button { min-height: 44px; max-width: 100%; white-space: normal; }
 .areas { margin: 0 0 var(--s-3); }
 .areas .see-row { margin-inline: 0; padding-inline: 0; }
 .area-named { margin: 0; }
@@ -1885,7 +1900,7 @@ button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.tri
   .fare:hover .fpl { animation: none; }
   .tile > .row.trip:hover { box-shadow: var(--sh-2); }
 }
-button:not(:disabled):active { transform: scale(0.97); transition-duration: 80ms; }
+button:not(:disabled, [aria-disabled="true"]):active { transform: scale(0.97); transition-duration: 80ms; }
 button.round:not(:disabled):active { transform: scale(0.92); }
 button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .am-row:active { background: var(--paper-2); }
@@ -1924,7 +1939,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (prefers-reduced-transparency: reduce) {
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
-  .stage-btn, .stage-cap { background: var(--paper); }
+  .stage-btn, .stage-cap, .stage-days { background: var(--paper); }
   .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero .pring, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
@@ -2031,9 +2046,12 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage.live .stage-map { visibility: hidden; pointer-events: none; transition: visibility 0s 400ms; }
 .stage.live .stage-map * { animation-play-state: paused !important; }      /* the drawn map keeps still behind the real one */
 .stage-live .maplibregl-canvas { outline: none; }
+.stage-live .maplibregl-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .stage-live .maplibregl-ctrl-attrib { font: var(--medium) 10px var(--font); background: color-mix(in srgb, var(--paper) 78%, transparent); border-radius: 8px 0 0 0; }
 .stage-live .maplibregl-ctrl-attrib { color: var(--ink-3); }
 .stage-live .maplibregl-ctrl-attrib a { color: var(--ink-3); }
+.stage-live .maplibregl-ctrl-attrib-button { background-color: transparent; opacity: 0.6; }
+:root[data-theme="dark"] .stage-live .maplibregl-ctrl-attrib-button { filter: invert(1); }
 /* On the chat card's map the line stays open and small: the map itself can't be pressed there, only opened */
 .stage.still .maplibregl-ctrl-attrib { margin: 0; padding: 1px 6px; min-height: 0; line-height: 16px; }
 .stage.still .maplibregl-ctrl-attrib-button { display: none; }
@@ -2099,17 +2117,21 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 #app[data-narrow="true"][data-build="false"][data-map="hidden"] .stage:not(.bm) .stage-show span { display: inline; }
 @media (prefers-reduced-motion: reduce) { #app .stage, .hero, .hero h1, .fold-btn svg.i { transition: none; } }
 /* kept places of the picked stop, on the real map */
-.lm-place { width: 12px; height: 12px; cursor: default; }
-.lm-place::before { content: ''; position: absolute; inset: -16px; }
+.lm-place { width: 12px; height: 12px; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.lm-place:hover { background: none; }
+.lm-place::before { content: ''; position: absolute; inset: -16px; }        /* a finger's target; where they overlap the nearest pin counts (live.js) */
+@media (hover: hover) and (pointer: fine) { .lm-place::before { inset: -6px; } }
 .lm-place i { position: absolute; inset: 0; border-radius: 50%; background: var(--sun); border: 2px solid var(--paper); box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transition: transform 140ms var(--ease); animation: lm-drop 360ms var(--spring) backwards; }
-.lm-place b { position: absolute; left: 16px; top: 50%; translate: 0 -50%; white-space: nowrap; font: var(--semibold) 12px var(--font); color: var(--ink); opacity: 0; transition: opacity 140ms var(--ease); pointer-events: none; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 5px var(--paper); }
+.lm-place b { position: absolute; left: 16px; top: 50%; translate: 0 -50%; max-width: 156px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 12px var(--font); color: var(--ink); opacity: 0; transition: opacity 140ms var(--ease); pointer-events: none; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 5px var(--paper); }
 .lm-place:hover b, .lm-place.focus b { opacity: 1; }
 .lm-place.focus i { transform: scale(1.6); background: var(--accent); }
+.lm-place:active i { transform: scale(0.84); }
+.lm-place.focus:active i { transform: scale(1.4); }
 .lm-place.want i { background: var(--accent); }
 .lm-place.want { z-index: 2; }
 .lm-place.n { width: 20px; height: 20px; }
 .lm-place.n i { display: grid; place-items: center; font: var(--semibold) 11px/1 var(--font); font-style: normal; color: var(--on-sun); }
-.lm-place.n.want i { color: var(--on-accent); }
+.lm-place.n:is(.want, .focus) i { color: var(--on-accent); }
 .lm-place.label b { opacity: 1; padding: 1px 7px; border-radius: 999px; background: var(--paper); box-shadow: var(--sh-1); text-shadow: none; }   /* an area, or their hotel, says its name */
 .lm-place.label { z-index: 3; }
 .lm-place.faint { width: 9px; height: 9px; }
@@ -2125,7 +2147,46 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label[data-side="below"] b { top: calc(100% + 5px); }
 .lm-place.label.lm-quiet:not(:hover) b { opacity: 0; transition: opacity 100ms var(--ease-in); }
 .lm-place.label:hover { z-index: 5; }
-.stage.town .lm-pin { visibility: hidden; }                    /* the town is in the heading; its places are what the map is for */
+/* The town is in the heading; its places are what the map is for, and on a day the numbers are theirs. Zoomed out to the
+   whole country the route is back, on top of them */
+.stage.still.town .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
+.stage .stage-live[data-near="far"] .lm-place.lm-place { z-index: 0; }
+
+/* ---- a city's map (stage.js, city.js): the days along the bottom as leaves of a calendar, and a day's places numbered in
+   their order, on the map and on their plan in the list */
+.stage-days { position: absolute; left: var(--s-3); bottom: var(--s-3); z-index: 2; max-width: calc(100% - 2 * var(--s-3) - 36px); display: flex; gap: 2px; padding: 3px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  border-radius: 14px; background: rgb(255 255 255 / 0.85); border: 1px solid rgb(255 255 255 / 0.9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--sh-2); animation: days-in 320ms var(--ease) backwards; }
+.stage-days::-webkit-scrollbar { display: none; }
+:root[data-theme="dark"] .stage-days { background: color-mix(in srgb, var(--paper) 80%, transparent); border-color: rgb(255 255 255 / 0.12); }
+.stage:not(.live) .stage-days, .stage.playing:not(.by-day) .stage-days { display: none; }
+.stage-day { flex: none; display: grid; justify-items: center; align-content: center; gap: 0; min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 11px; background: transparent; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stage-day span { font-size: 10px; line-height: 12px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); }
+.stage-day b { font-size: 15px; line-height: 18px; font-weight: var(--semibold); }
+.stage-day[data-day=""] b { font-size: 13px; }
+.stage-day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.stage-day[aria-pressed="true"] span { color: inherit; opacity: 0.8; }
+@media (hover: hover) { .stage-day:hover:not([aria-pressed="true"]) { background: color-mix(in srgb, var(--accent) 10%, transparent); } }
+@keyframes days-in { from { opacity: 0; transform: translateY(12px); } }
+.stage.has-days .maplibregl-ctrl-attrib { margin: 0 var(--s-2) 22px 0; border-radius: 999px; }     /* the map's credit: folded beside the days, read out above them */
+.stage.has-days .maplibregl-ctrl-attrib.maplibregl-compact-show { margin-bottom: 70px; }
+#app[data-narrow="true"] .stage.town .stage-rose { display: none; }      /* a city's street names need the room */
+.stage.one-day .lm-place.home { z-index: 2; width: 22px; height: 22px; }      /* the hotel steps back behind the day's places */
+.stage.one-day .lm-place.home i svg { width: 12px; height: 12px; }
+.stage.one-day .lm-place.n { z-index: 4; }
+.pi-main .kind-ic { position: relative; }
+.pi-n { position: absolute; right: -5px; bottom: -5px; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+  border: 1.5px solid var(--paper); font: var(--semibold) 10px/1 var(--font); font-style: normal; font-variant-numeric: tabular-nums; }
+.plan-item.suggested .pi-n { background: var(--sun); color: var(--on-sun); }
+.panes:not(:has(.stage.live)) .pi-n { visibility: hidden; }              /* no pins to match on the drawn map */
+.pday { transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+.panes:has(.stage.live) .pday.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--sh-1); }
+/* phone: while the days are read in the list the map comes back over the top of the page, and leaves the same way,
+   quicker (top is counted from inside the page's padding) */
+#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm) { position: sticky; z-index: 4; top: -310px; transition: height 220ms var(--ease), top 160ms var(--ease-in); }
+#app[data-layout="app"][data-narrow="true"][data-build="false"][data-map="large"] .stage.has-days:not(.bm) { top: -520px; }
+#app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm).docked { top: calc(var(--s-2) - var(--s-4)); transition: height 220ms var(--ease), top 300ms var(--ease); box-shadow: 0 -8px 0 8px var(--paper), 0 6px 14px 4px var(--paper), var(--sh-2); }
+.stage.docked .stage-ctl > :not(.stage-hide) { display: none; }
+@media (prefers-reduced-motion: reduce) { .stage-days { animation: none; } .pday { transition: none; } #app[data-layout="app"][data-narrow="true"][data-build="false"] .stage.has-days:not(.bm) { transition: none; } }
 @media (prefers-reduced-motion: reduce) { .lm-place i { animation: none; } }
 
 /* Your trip: one inline card at the top of the route (how you travel, what you want), and the way you eat before places to eat */
@@ -2232,3 +2293,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @keyframes allow-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes allow-out { to { opacity: 0; transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .allow-tip.enter, .allow-tip.closing { animation: none; } }
+
+/* ---- the focus ring where the plain one does not show. Over a picture (the trip's banner, a stop's photo, a trip's tile)
+   it is white with a dark edge, whatever is under it; in a pane that scrolls it sits inside the control, or the pane cuts it */
+.hero button:focus-visible, .stop-hero button:focus-visible, .home .tile button:focus-visible { outline-color: #fff; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.55); }
+.hero .menu button:focus-visible { outline-color: var(--accent); box-shadow: none; }
+.list .row:focus-visible, .list .build-entry:focus-visible, .steps .step:focus-visible, .hero .menu .mi:focus-visible { outline-offset: -2px; }
+.pc-credit .link:focus-visible, .pic-by .link:focus-visible, .pic-credit .link:focus-visible { outline-width: 1px; outline-offset: -1px; }
+
+/* A host without full screen: the frame is as tall as the planner, so a dialog keeps its own height and opens near what was pressed (--dlg-at, planner.js) */
+#app[data-layout="stacked"] .am-wrap { align-items: start; padding-top: var(--dlg-at, 16px); }
+#app[data-layout="stacked"] .am-box { height: auto; max-height: min(calc(100% - 16px), 720px); border-radius: var(--r-1); }

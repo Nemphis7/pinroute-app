@@ -70,8 +70,10 @@ test('the new-trip budget is in the currency of the country the traveller flies 
 test('a saved budget keeps its currency: old rows stay euros, the pin survives a new home, unpriced currencies give no verdict', async () => {
   const { draftCurrency, budgetEur } = await import('../src/discover.mjs');
   assert.equal(draftCurrency({ budget: 4000 }, 'Japan'), 'EUR', 'a budget saved before currencies existed was in euros');
-  assert.equal(budgetEur({ budget: 500000, budgetCurrency: 'ISK' }, 'Germany'), 0, 'not priced: no verdict');
+  assert.equal(budgetEur({ budget: 500000, budgetCurrency: 'IRR' }, 'Germany'), 0, 'not priced: no verdict');
+  assert.ok(budgetEur({ budget: 500000, budgetCurrency: 'ISK' }, 'Germany') > 1000, 'a currency with a rate is counted');
   assert.equal(budgetEur({ budget: 500000, budgetCurrency: 'XYZ' }, 'Germany'), 0);
+  for (const c of ['CUP', 'MMK', 'MWK']) assert.equal(budgetEur({ budget: 500000, budgetCurrency: c }, 'Germany'), 0, `${c}: the official rate is far from what a visitor pays, so it is not counted`);
   const a = await call('plan_new_trip', { reset: true, way: 'where', free_from: '2027-03-01', free_until: '2027-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['NRT'], budget: 600000 });
   assert.equal(a.structuredContent.draft.budgetCurrency, 'JPY');
   const b = await call('plan_new_trip', { home_airports: ['FRA'] });

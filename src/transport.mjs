@@ -48,11 +48,20 @@ export function countryOf(stop) {
   return (stop.iata && airport(stop.iata)?.country) || stop.region || null;
 }
 
-// "Koh Phi Phi (Tonsai)" → "koh-phi-phi"
-export const slug = (place) => String(place || '').replace(/\(.*?\)/g, ' ').split(',')[0].normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-// Rome2Rio names places with capitals and dashes: Chiang-Mai, Koh-Lanta
-const r2r = (place) => slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-');
+// "Koh Phi Phi (Tonsai)" → "koh-phi-phi". Letters that have no accent to take off are written the way timetables
+// write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz). A name in another script has a spelling only when the
+// brackets give one (京都 (Kyoto): kyoto).
+const PLAIN = { đ: 'd', ħ: 'h', ø: 'o', ł: 'l', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th', ð: 'd' };
+const latin = (s) => s.split(',')[0].normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[đħøłıßæœþð]/g, (c) => PLAIN[c]).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const spelt = (s) => /[a-z]/.test(s.replace(/\band\b/g, ''));   // the "and" a lone & leaves is no name
+export function slug(place) {
+  const name = String(place || ''), s = latin(name.replace(/\(.*?\)/g, ' '));
+  return spelt(s) ? s : latin(name.replace(/[()]/g, ' '));
+}
+// Rome2Rio names places with capitals and dashes: Chiang-Mai, Koh-Lanta; it reads a name in another script as it is
+const r2r = (place) => (spelt(slug(place)) ? slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+  : encodeURIComponent(String(place || '').toWellFormed().replace(/\(.*?\)/g, ' ').split(',')[0].trim()));
 
 export const twelveGoSearch = ({ from, to, date, adults = 1 }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, adults))}`;
 export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(from)}/${slug(to)}`;
@@ -64,9 +73,11 @@ export function searchSites({ from, to, date, adults, country, toCountry, mode }
   const out = [];
   const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
   const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
-  if (!ends.length || any(ASIA)) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
+  // 12Go and Omio find a place by its name in Latin letters: without one for both ends there is no search to open
+  const named = spelt(slug(from)) && spelt(slug(to));
+  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
   if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true });
-  else if (any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
+  else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
   if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
     out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
     if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });
@@ -260,8 +271,11 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const line = rideLine(o, l);
     others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
-    const marks = NO_BOOKING.has(o.mode) && t.marks?.[leg_key]?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
-    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
+    // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
+    // chosen yet, the choice says which one they booked
+    const mark = t.marks?.[leg_key], was = t.choices?.[leg_key], swapped = !!mark?.booked && !!was && was.summary !== line;
+    const marks = (NO_BOOKING.has(o.mode) || swapped) && mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.${swapped ? ` The leg was marked booked for the ride before (${was.summary}${mark.note ? `; ${mark.note}` : ''}); that mark, its note and the price paid are taken off, so the new ride is not booked. Tell the traveller: Got a Plan cancels nothing, so a ticket they no longer want is changed or cancelled with the company.` : ''}`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the

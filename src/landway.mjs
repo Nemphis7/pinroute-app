@@ -4,7 +4,7 @@
 // draws (Natural Earth 1:50m), with the bridges people drive over put in by hand. The way keeps to the countries it is
 // given, so it goes round a closed border (Riga to Bucharest by Poland, not by Belarus).
 import { outlines } from './map.mjs';
-import { km } from './geo.mjs';
+import { km, countryCodes, countryName } from './geo.mjs';
 
 const CELL = 0.1, W = 3600, H = 1800, KM = 111.2 * CELL;
 // Bridges, tunnels and causeways between two coasts, as [lat, lon, lat, lon]
@@ -18,7 +18,13 @@ const BRIDGES = [
 ];
 const BRIDGE = 255;
 // Names the map has in another form
-const ON_MAP = { 'Bosnia and Herzegovina': 'Bosnia and Herz.', 'Czech Republic': 'Czechia', 'North Macedonia': 'Macedonia', 'United States': 'United States of America', Eswatini: 'eSwatini' };
+const ON_MAP = { 'Bosnia and Herzegovina': 'Bosnia and Herz.', 'Czech Republic': 'Czechia', 'North Macedonia': 'Macedonia', 'United States': 'United States of America', Eswatini: 'eSwatini',
+  'Cape Verde': 'Cabo Verde', 'Dominican Republic': 'Dominican Rep.', 'Democratic Republic of the Congo': 'Dem. Rep. Congo', 'Republic of the Congo': 'Congo', 'Central African Republic': 'Central African Rep.',
+  'South Sudan': 'S. Sudan', 'Equatorial Guinea': 'Eq. Guinea', 'Solomon Islands': 'Solomon Is.', 'Antigua and Barbuda': 'Antigua and Barb.', 'Saint Kitts and Nevis': 'St. Kitts and Nevis', Macau: 'Macao',
+  'Cayman Islands': 'Cayman Is.', 'French Polynesia': 'Fr. Polynesia', 'Turks and Caicos Islands': 'Turks and Caicos Is.', 'Cook Islands': 'Cook Is.', 'British Virgin Islands': 'British Virgin Is.', 'U.S. Virgin Islands': 'U.S. Virgin Is.',
+  'Western Sahara (disputed territory)': 'W. Sahara', 'Falkland Islands': 'Falkland Is.', 'Faroe Islands': 'Faeroe Is.', 'Marshall Islands': 'Marshall Is.', 'Northern Mariana Islands': 'N. Mariana Is.',
+  'Saint Pierre and Miquelon': 'St. Pierre and Miquelon', 'Saint Helena, Ascension and Tristan da Cunha': 'Saint Helena', 'Saint Vincent and the Grenadines': 'St. Vin. and Gren.', 'Wallis and Futuna': 'Wallis and Futuna Is.',
+  'Saint Martin': 'St-Martin', 'Saint Barthélemy': 'St-Barthélemy' };
 
 // A country's number on the grid, 0 when the map has none by that name
 export const numberOf = (name) => outlines().findIndex((x) => x.properties.name === (ON_MAP[name] || name)) + 1;
@@ -65,6 +71,39 @@ function cellOf(p) {
   const g = grid(), r0 = row(p.lat), c0 = col(p.lon);
   for (let k = 0; k <= 2; k++) for (let r = Math.max(0, r0 - k); r <= Math.min(H - 1, r0 + k); r++) for (let c = c0 - k; c <= c0 + k; c++) if (g[r * W + ((c + W) % W)]) return [r, (c + W) % W];
   return null;
+}
+
+// Lands on the map that the airport list files under a neighbour, whose airports are the ones people use for them
+const FLOWN_FROM = { Palestine: 'IL', 'N. Cyprus': 'CY', Monaco: 'FR', 'San Marino': 'IT', Vatican: 'IT', Liechtenstein: 'CH', 'Åland': 'FI' };
+// Whether a point lies inside a country's outline: a line east from it crosses the rings of one of its polygons an odd
+// number of times
+function within(geometry, lat, lon) {
+  for (const polygon of geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates) {
+    let odd = false;
+    for (const ring of polygon) for (let i = 1; i < ring.length; i++) {
+      const [x1, y1] = ring[i - 1], [x2, y2] = ring[i];
+      if ((y1 > lat) !== (y2 > lat) && Math.abs(x2 - x1) < 180 && lon < x1 + ((lat - y1) / (y2 - y1)) * (x2 - x1)) odd = !odd;
+    }
+    if (odd) return true;
+  }
+  return false;
+}
+// The country a place stands in, as the two-letter code the airport list uses. Away from a border the cell it is on
+// says so (the nearest land for a town on the coast); where cells of more than one country lie around it, the
+// outlines themselves are asked, since a cell is some 10 km wide: Livingstone is in Zambia and Victoria Falls, across
+// the river, in Zimbabwe. null out at sea, and where the map's country is none the airport list names.
+let CODES = null;
+export function countryAt(p) {
+  if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon)) return null;
+  const cell = cellOf(p);
+  if (!cell) return null;
+  const all = outlines(), g = grid();
+  CODES ||= new Map([...countryCodes().map((cc) => [numberOf(countryName(cc)), cc]), ...Object.entries(FLOWN_FROM).map(([name, cc]) => [all.findIndex((x) => x.properties.name === name) + 1, cc])].filter(([n]) => n));
+  const around = new Set();
+  for (let r = Math.max(0, cell[0] - 2); r <= Math.min(H - 1, cell[0] + 2); r++) for (let c = cell[1] - 2; c <= cell[1] + 2; c++) { const n = g[r * W + ((c + W) % W)]; if (n && n !== BRIDGE) around.add(n); }
+  const here = g[cell[0] * W + cell[1]];
+  const n = around.size > 1 ? [...around].find((x) => within(all[x - 1].geometry, p.lat, p.lon)) || here : here;
+  return CODES.get(n) || null;
 }
 
 // Longer than this, against the straight line or in all, and people take a ferry or fly

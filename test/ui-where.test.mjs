@@ -104,7 +104,7 @@ test('at the stop: areas first, hotel cards with photo and what is near, and the
     assert.equal(await block.locator('.areas .see-head b').textContent(), "You're staying in Le Marais");
     const wide = await f.locator('#detail').evaluate((e) => e.scrollWidth - e.clientWidth);
     assert.ok(wide <= 1, `the row scrolls inside the screen (${wide})`);
-    await block.getByRole('button', { name: 'Ask your assistant for hotels in Le Marais' }).click();
+    await block.getByRole('button', { name: 'Find hotels in Le Marais' }).click();
     await p.waitForFunction(() => /Where should I stay in Le Marais, Paris/.test(window.__messages.at(-1)?.content[0].text || ''));
     said = await p.evaluate(() => window.__messages.at(-1).content[0].text);
     assert.doesNotMatch(said, /only the area for now/);

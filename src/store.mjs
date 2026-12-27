@@ -5,7 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { repairStop } from './geo.mjs';
+import { repairStop, placeKey, oldPlaceKey } from './geo.mjs';
+
+export { placeKey };
 
 export const LOCAL = 'local';
 
@@ -37,6 +39,12 @@ function open() {
     CREATE TABLE IF NOT EXISTS oauth_grants (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, client TEXT NOT NULL, identity TEXT NOT NULL, data TEXT NOT NULL, expires INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS grants_by_identity ON oauth_grants (identity);
   `);
+  // A shared page or calendar is found by its token, with no sign-in: by index, not by reading every trip. Only rows
+  // that hold valid JSON are in it, so one damaged row can neither stop the index nor break other people's links.
+  try {
+    db.exec(`CREATE INDEX IF NOT EXISTS trips_by_calendar ON trips (json_extract(data, '$.calendar.token')) WHERE json_valid(data);
+      CREATE INDEX IF NOT EXISTS usage_by_day ON usage (day);`);
+  } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
   importJson(dir);
@@ -69,7 +77,6 @@ function importJson(dir) {
 }
 
 export const newId = (p) => `${p}_${randomBytes(6).toString('base64url')}`;
-export const placeKey = (place) => String(place || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Stops saved before a place match was tightened are put right as they are read (see repairStop)
 function repairTrip(t) {
@@ -77,14 +84,21 @@ function repairTrip(t) {
   if (Array.isArray(t.options)) t.options = t.options.map((o) => (Array.isArray(o?.stops) ? { ...o, stops: o.stops.map(repairStop) } : o));
   return t;
 }
-const row2trip = (r) => (r ? repairTrip({ ...JSON.parse(r.data), id: r.id, updated: r.updated }) : null);
+// A row that cannot be read (damaged on disk) counts as not there, and the log says which: one such row must not
+// take the list of its owner's other trips with it
+function row2trip(r) {
+  if (!r) return null;
+  let data;
+  try { data = JSON.parse(r.data); } catch { console.error(`Trip ${r.id} cannot be read: its saved data is damaged.`); return null; }
+  return repairTrip({ ...data, id: r.id, updated: r.updated });
+}
 
 // ---- trips
 export function getTrip(owner, id) {
   return row2trip(open().prepare('SELECT id, data, updated FROM trips WHERE id = ? AND owner = ?').get(id, owner));
 }
 export function listTrips(owner) {
-  return open().prepare('SELECT id, data, updated FROM trips WHERE owner = ? ORDER BY updated DESC, id').all(owner).map(row2trip);
+  return open().prepare('SELECT id, data, updated FROM trips WHERE owner = ? ORDER BY updated DESC, id').all(owner).map(row2trip).filter(Boolean);
 }
 export function countTrips(owner) {
   return open().prepare('SELECT COUNT(*) AS n FROM trips WHERE owner = ?').get(owner).n;
@@ -102,28 +116,36 @@ export function putTrip(owner, trip) {
 }
 // The trip behind a calendar link, with its owner: the link's secret token is the only key
 export function tripByCalendar(token) {
-  const r = open().prepare("SELECT id, owner, data, updated FROM trips WHERE json_extract(data, '$.calendar.token') = ?").get(String(token));
-  return r ? { owner: r.owner, trip: row2trip(r) } : null;
+  const r = open().prepare("SELECT id, owner, data, updated FROM trips WHERE json_valid(data) AND json_extract(data, '$.calendar.token') = ?").get(String(token));
+  const trip = row2trip(r);
+  return trip ? { owner: r.owner, trip } : null;
 }
 export function deleteTrip(owner, id) {
   return open().prepare('DELETE FROM trips WHERE id = ? AND owner = ?').run(id, owner).changes > 0;
 }
 
 // ---- local picks, per owner and place
+// A place in another script without a row of its own yet still reads the one it shared with the others until 27 Dec 2026
+// (see oldPlaceKey), so nothing saved there drops out of a plan; what is written goes to its own.
+function picksRow(d, owner, place) {
+  const row = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?'), old = oldPlaceKey(place);
+  return row.get(owner, placeKey(place)) || (old === null ? undefined : row.get(owner, old));
+}
+const writePicks = (d, owner, key, list, now) => d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
+  .run(owner, key, JSON.stringify(list), now);
 export function getPicks(owner, place) {
-  const r = open().prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, placeKey(place));
+  const r = picksRow(open(), owner, place);
   return r ? JSON.parse(r.data) : [];
 }
 // Adds new picks and updates ones with the same name; never drops what was saved before.
 export function mergePicks(owner, place, picks) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
-    const r = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+    const r = picksRow(d, owner, place);
     const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
     for (const p of picks) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p, saved: now });
     const list = [...byName.values()];
-    d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-      .run(owner, key, JSON.stringify(list), now);
+    writePicks(d, owner, key, list, now);
     return list;
   });
 }
@@ -133,7 +155,7 @@ export function mergePicks(owner, place, picks) {
 export function choosePicks(owner, place, choices) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
-    const r = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+    const r = picksRow(d, owner, place);
     const list = r ? JSON.parse(r.data) : [];
     const byName = new Map(list.map((p) => [p.name.toLowerCase(), p]));
     const missing = [];
@@ -146,7 +168,7 @@ export function choosePicks(owner, place, choices) {
       }
       if (p.status === 'skip') { delete p.date; delete p.slot; }
     }
-    if (r) d.prepare('UPDATE picks SET data = ?, updated = ? WHERE owner = ? AND place = ?').run(JSON.stringify(list), now, owner, key);
+    if (r) writePicks(d, owner, key, list, now);
     return { picks: list, missing };
   });
 }
@@ -294,11 +316,10 @@ export function claimOwner(from, to) {
   return tx((d) => {
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
     for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
-      const mine = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(to, r.place);
+      const mine = picksRow(d, to, r.place);   // a place's key is its own key, so its name is not needed
       const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-        .run(to, r.place, JSON.stringify([...byName.values()]), new Date().toISOString());
+      writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);
