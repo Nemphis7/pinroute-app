@@ -107,6 +107,9 @@ const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
 const HOME_GROUND_KM = 2500;
 // Shorter than this the way there stays on the ground, also for a traveller who flies there
 const FLY_THERE_KM = 250;
+// Two names for one place: accents, capitals and outer spaces don't count (Kyōto, Kyoto)
+const foldPlace = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const samePlace = (a, b) => foldPlace(a) === foldPlace(b);
 // Where the flight home leaves from: the last stop's airport. A trip of one stop whose fare lands at one airport of the city
 // and leaves from another (Narita and Haneda) has two, so the fare's own counts
 const CITY_KM = 80;
@@ -121,9 +124,8 @@ export function legs(trip) {
   const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
   // What was saved for a leg, on any date of the hop (an entry on a key no longer on the route, between the same two
   // places: stops can share an airport code)
-  const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
   const saved = (m, key, a, b) => Object.entries(m || {}).filter(([k]) => k === key || (!now.has(k) && legRoute(k) === legRoute(key)
-    && (!trip.choices?.[k]?.names || (fold(trip.choices[k].names[0]) === fold(a.place) && fold(trip.choices[k].names[1]) === fold(b.place))))).map(([, v]) => v);
+    && (!trip.choices?.[k]?.names || (samePlace(trip.choices[k].names[0], a.place) && samePlace(trip.choices[k].names[1], b.place))))).map(([, v]) => v);
   const flown = (key, a, b) => saved(trip.choices, key, a, b).some((c) => !c.ride);
   // A booking marked for a leg while it wasn't a drive keeps it as it is: they hold a ticket. On the way there and back a
   // bare tick doesn't, without a note or a price: "we drive there" is said about exactly these two legs
@@ -227,8 +229,8 @@ export function movedKeys(saved, list) {
   const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => a.split('|')[3].localeCompare(b.split('|')[3]));
   for (const k of old) {
     // Islands share airport codes, so a pick that knows its two places only follows a leg between those places
-    const fold = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(), same = (a, b) => fold(a) === fold(b), nm = saved[k]?.names;
-    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (same(nm[0], l.fromName) && same(nm[1], l.toName))));
+    const nm = saved[k]?.names;
+    const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (samePlace(nm[0], l.fromName) && samePlace(nm[1], l.toName))));
     const near = free.sort((a, b) => days(a.date, k.split('|')[3]) - days(b.date, k.split('|')[3]))[0];
     if (near) out.set(near.key, k);
   }
@@ -238,14 +240,13 @@ export function movedKeys(saved, list) {
 // though the train between the two cities is the same one. Hops between two stops, matched by the places they join: the leg
 // as it was and the one it is now, only where the airports changed. Two places joined more than once (Tokyo, Kyoto, Tokyo,
 // Kyoto) are matched in travel order; when the route now has more or fewer of these hops, by the nearest day
-const foldPlace = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 function hopTwins(was, next) {
   if (!was.stops?.length || !next.stops?.length) return [];
   const groups = (t) => {
     const by = new Map();
     for (const l of legs(t)) {
-      if (l.kind === 'out' || l.kind === 'home' || l.end) continue;
-      const k = `${foldPlace(l.fromName)}|${foldPlace(l.toName)}`;
+      if (l.kind === 'out' || l.kind === 'home') continue;   // a flight from or to home; by train or car it is a hop like the others
+      const k = `${l.end || ''}|${foldPlace(l.fromName)}|${foldPlace(l.toName)}`;
       by.set(k, [...(by.get(k) || []), l]);
     }
     return by;
@@ -279,7 +280,8 @@ export function hopKeys(was, next) {
   return out;
 }
 // The trip after such a change with what was saved for those hops under their new keys. The way set for a hop (trip.modes)
-// goes along, and stays where another hop between the old airports is still on the route
+// goes along, and stays where another hop between the old airports is still on the route. A ride chosen or booked keeps its
+// hop on the ground, also where the new airports would make it a flight (the ferry from Milos to Rhodes)
 export function carryHops(was, next) {
   const twins = hopTwins(was, next);
   if (!twins.length) return next;
@@ -287,16 +289,15 @@ export function carryHops(was, next) {
   for (const m of ['choices', 'marks', 'rides']) {
     if (next[m]) trip[m] = Object.fromEntries(Object.entries(next[m]).filter(([k]) => keys.has(k) || !taken.has(k)).map(([k, v]) => [keys.get(k) ?? k, v]));
   }
-  if (was.modes && next.modes) {
-    const modes = { ...next.modes }, old = new Set(legs(was).map(hopRoute)), now = new Set(legs(next).map(hopRoute));
-    for (const [l, n] of twins) {
-      const from = legRoute(l.key), to = legRoute(n.key), way = was.modes[from];
-      if (way == null) continue;
-      if (modes[to] == null || !old.has(to)) modes[to] = way;
-      if (!now.has(from)) delete modes[from];
-    }
-    trip.modes = modes;
+  const ridden = new Set([...keys].filter(([k]) => was.choices?.[k] || was.marks?.[k]?.booked).map(([, to]) => legRoute(to)));
+  const modes = { ...next.modes }, old = new Set(legs(was).map(hopRoute)), now = new Set(legs(next).map(hopRoute));
+  for (const [l, n] of twins) {
+    const from = hopRoute(l), to = hopRoute(n), way = next.modes?.[from];
+    if (n.mode === 'flight' && ridden.has(legRoute(n.key))) modes[to] = true;
+    else if (way != null && (modes[to] == null || !old.has(to))) modes[to] = way;
+    if (!now.has(from)) delete modes[from];
   }
+  if (next.modes || Object.keys(modes).length) trip.modes = modes;
   return trip;
 }
 // Saved entries without the one for this leg and the one left on its old date, the others kept

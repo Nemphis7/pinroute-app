@@ -158,6 +158,13 @@ const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(
 const isle = (lat, lon) => bigIsland({ lat, lon });
 const GREAT_BRITAIN = BIG_ISLANDS.indexOf(GB_BOX), PHUKET = isle(7.9, 98.35);
 const ROAD_GOES_ON = [[GREAT_BRITAIN, -1], [PHUKET, -1], [isle(-42.47, -73.76), -1], [isle(58.25, 22.5), -1], [isle(-7.8, 110.37), isle(-8.5, 115.26)]];
+// One of the two on a big island and the other on the mainland, with no road between (Sicily and Calabria; not Phuket and
+// Krabi). Two islands of a group are not told apart here: that is seaBetween
+export function islandAndMainland(a, b) {
+  if (!has(a) || !has(b)) return false;
+  const ia = bigIsland(a), ib = bigIsland(b);
+  return (ia < 0) !== (ib < 0) && !ROAD_GOES_ON.some(([x, y]) => (ia === x && ib === y) || (ia === y && ib === x));
+}
 function seaBetween(a, b) {
   if (!has(a) || !has(b)) return false;
   const ia = bigIsland(a), ib = bigIsland(b);

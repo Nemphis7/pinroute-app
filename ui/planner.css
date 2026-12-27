@@ -1899,7 +1899,7 @@ button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.tri
   .fare:hover .fpl { animation: none; }
   .tile > .row.trip:hover { box-shadow: var(--sh-2); }
 }
-button:not(:disabled):active { transform: scale(0.97); transition-duration: 80ms; }
+button:not(:disabled, [aria-disabled="true"]):active { transform: scale(0.97); transition-duration: 80ms; }
 button.round:not(:disabled):active { transform: scale(0.92); }
 button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .am-row:active { background: var(--paper-2); }
