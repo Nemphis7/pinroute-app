@@ -477,3 +477,16 @@ test('only a bus was found where the map drew a train: the leg, the step, the to
   assert.equal(await f.locator('.pchip[aria-label^="Trains and buses chosen"] .lucide-ship').count(), 0);
   await p.close();
 });
+
+test('a booking site\'s button promises what its link does: the route on Omio, only the front page of Ferryhopper', { skip }, async () => {
+  const stops = [{ place: 'Rome', airport: 'FCO', lat: 41.9028, lon: 12.4964, nights: 2 }, { place: 'Naples', airport: 'NAP', lat: 40.8518, lon: 14.2681, nights: 2 }, { place: 'Capri', airport: 'NAP', lat: 40.5507, lon: 14.2426, nights: 2, island: true }];
+  const t = await call('create_trip', { name: 'Down to Capri', start: addDays(START, 40), adults: 2, stops }), at = (to) => t.legs.find((l) => l.toName === to);
+  assert.equal(at('Capri').mode, 'ferry');
+  const [p, f] = await open(t.trip.id, { full: true });
+  await f.locator(`button[data-leg="${at('Naples').key}"]`).click();
+  await f.getByRole('button', { name: 'This route on Omio' }).waitFor();
+  await f.locator(`button[data-leg="${at('Capri').key}"]`).click();
+  await f.getByRole('button', { name: 'Open Ferryhopper' }).waitFor();
+  assert.equal(await f.getByRole('button', { name: /^Search Ferryhopper/ }).count(), 0, 'its link has no ports and no day in it');
+  await p.close();
+});

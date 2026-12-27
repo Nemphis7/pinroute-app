@@ -66,21 +66,22 @@ export const rome2rioSearch = ({ from, to }) => `https://www.rome2rio.com/map/${
 
 // The booking searches for one leg, best first. Rome2Rio is a guide, not a shop, so it is always last.
 // A leg across a border has two countries: a site that sells in either one is offered.
+// `opens` says how far the link takes them: to the 'day', to the 'route' without a day, or only to the site's 'front' page.
 export function searchSites({ from, to, date, adults, country, toCountry, mode }) {
   const out = [];
   const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
   const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
   // 12Go and Omio find a place by its name in Latin letters: without one for both ends there is no search to open
   const named = spelt(slug(from)) && spelt(slug(to));
-  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
-  if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true });
-  else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
+  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true, opens: 'day' });
+  if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true, opens: 'front' });
+  else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true, opens: 'route' });
   if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
-    out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
-    if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });
+    out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true, opens: 'front' });
+    if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true, opens: 'front' });
   }
-  if (any(LATAM) && mode !== 'ferry') out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true });
-  out.push({ site: 'Rome2Rio', what: 'Every way to get there, with operators and journey times', url: rome2rioSearch({ from, to }), sells: false });
+  if (any(LATAM) && mode !== 'ferry') out.push({ site: 'Busbud', what: 'Long-distance buses, with times and prices', url: 'https://www.busbud.com/en', sells: true, opens: 'front' });
+  out.push({ site: 'Rome2Rio', what: 'Every way to get there, with operators and journey times', url: rome2rioSearch({ from, to }), sells: false, opens: 'route' });
   return out;
 }
 
@@ -185,7 +186,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     }
     const sites = await withPartnerLinks(searchSites(leg), { env });
     const lines = [`${leg.from} → ${leg.to}, ${leg.date}${leg.km ? `, about ${leg.km} km` : ''}${legHeader(leg) ? `, ${legHeader(leg)}` : ''}.`,
-      ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}): ${x.url}`),
+      ...sites.map((x) => `${x.site} (${x.what.charAt(0).toLowerCase()}${x.what.slice(1)}${x.opens === 'front' ? '; the link opens its front page, so say which places and day to put in' : x.sells && x.opens === 'route' ? '; the link opens the route, the day is still to be put in' : ''}): ${x.url}`),
       leg.withCar ? 'They travel by car: look for ferries that take cars, with the price including the car, unless the car stays behind, and say how long the drives to and from the ports are.' : null,
       rides?.length ? `Options saved for this leg:\n${rides.map((o, i) => optionText(o, i, leg)).join('\n')}` : leg.key ? 'No ride options saved for this leg yet.' : null].filter(Boolean);
     return { content: [text(lines.join('\n'))], structuredContent: { leg, sites, options: rides || [], partner: partner() } };

@@ -1632,6 +1632,8 @@ function selfDriveBlock(l) {
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
     h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => notDriving(l) }, 'Not driving myself'))];
 }
+// A site's button promises what its link does: the search on that day, the route, or only the site itself
+const siteLabel = (x, l) => (!x.sells ? `Routes on ${x.site}` : x.opens === 'day' ? `Search ${x.site} for ${day(l.date)}` : x.opens === 'route' ? `This route on ${x.site}` : `Open ${x.site}`);
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
   const r = rides[l.key];
@@ -1656,7 +1658,7 @@ function transferBlock(l) {
     answerBlock(key, { poll: refresh }),
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
-      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
+      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), siteLabel(x, l)))) : null,
     // Any leg a car can make, a train leg too: the server marks it drivable
     c || waiting[key] || !l.drivable ? null : h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => driveMyself(l) }, icon(Car), 'I\'ll drive myself')),
