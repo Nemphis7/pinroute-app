@@ -11,6 +11,7 @@ import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, driveMinutes, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { countryAt } from './landway.mjs';
+import { landOf, landCode } from './land.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes,
@@ -744,7 +745,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       trip: { id: trip.id, name: trip.name, kind: tripKind(trip.stops), start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, ...(trip.alsoFrom?.length && { alsoFrom: trip.alsoFrom.map((c) => ({ code: c, city: cityOf(airport(c)) })) }), choices, country: d ? d.name : null, countryId: trip.country || null,
         selfDrive: !!trip.selfDrive, there: thereOf(trip), thereSaid: !!trip.there && !trip.ticket, around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
         style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [] },
-      stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.region, island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null, ...(onMap(s).about && { about: true }) })),
+      stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.placeId ? s.region : landOf(s), island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null, ...(onMap(s).about && { about: true }) })),
       legs: legList,
       stays: stayList,
       outings,
@@ -774,7 +775,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const t = { ...trip, stops: o.stops };
       const rows = schedule(t);
       return { id: o.id, name: o.name, why: o.why || '', scene: o.scene || null, sky: o.sky || null, nights: rows.reduce((n, x) => n + x.nights, 0), current: routeSig(o.stops) === now,
-        stops: rows.map((x, i) => ({ index: i, place: x.place, nights: x.nights, arrive: x.arrive, depart: x.depart, iata: x.iata, region: x.region, island: !!x.island })),
+        stops: rows.map((x, i) => ({ index: i, place: x.place, nights: x.nights, arrive: x.arrive, depart: x.depart, iata: x.iata, region: x.placeId ? x.region : landOf(x), island: !!x.island })),
         legs: legs(t).map((l) => ({ ...l, chosen: null, stale: null, booked: false, note: null })) };
     });
   }
@@ -875,8 +876,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const resolveStops = (stops, trip, { change = false } = {}) => {
     // The country a stop given with a position stands in is read off the map: its airport is looked for there first
-    const landOf = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s) : null);
-    const sure = stops.filter((s) => !bare(s)).map((s) => countryOf(s.airport?.toUpperCase()) || landOf(s) || countryOf(resolvePlace(s.place, s.airport, s).iata));
+    const landAt = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s) : null);
+    const sure = stops.filter((s) => !bare(s)).map((s) => landCode({ ...s, iata: s.airport?.toUpperCase() }) || landAt(s) || countryOf(resolvePlace(s.place, s.airport, s).iata));
     let countries = [...new Set([...(trip ? tripCountries(trip) : []), ...sure].filter(Boolean))];
     if (!countries.length) {
       const n = {};
@@ -885,9 +886,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (top && top[1] > 1 && top[1] > (next?.[1] || 0)) countries = [top[0]];
     }
     return pinEnds(stops.map((s) => {
-      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(countryOf(x.iata)));
+      const was = bare(s) && trip?.stops.find((x) => sameName(x.place, s.place) && x.iata && countries.includes(landCode(x)));
       return was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island, nights: s.nights }
-        : { ...resolvePlace(s.place, s.airport, { ...s, countries, land: landOf(s) }), nights: s.nights };
+        : { ...resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) }), nights: s.nights };
     }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
   };
   // The first and last stop keep the airports of the flights picked for the trip when those serve the same place: a fare

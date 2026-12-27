@@ -10,6 +10,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { landOf } from './land.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
@@ -75,8 +76,7 @@ function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location,
   lines.push('END:VEVENT');
 }
 
-const countryOf = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || '');
-const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
+const placeLine = (s) => { const c = landOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 // A flight's end on the shared page: the town, and where its airport is another town's, that airport and the town

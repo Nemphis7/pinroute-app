@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { schedule, legs, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { nationOf } from './land.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import { active } from './partners.mjs';
 import { headsOf } from '../ui/heads.js';   // pure: no screen
@@ -43,11 +44,7 @@ const MODE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan:
 export const modeWord = (m) => MODE_WORD[m] || 'Transfer';
 
 // Which country a stop is in, as the airport data names it
-export function countryOf(stop) {
-  if (!stop) return null;
-  if (stop.placeId) return 'Thailand';
-  return (stop.iata && airport(stop.iata)?.country) || stop.region || null;
-}
+export const countryOf = nationOf;
 
 // "Koh Phi Phi (Tonsai)" → "koh-phi-phi". Letters that have no accent to take off are written the way timetables
 // write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz). A name in another script has a spelling only when the

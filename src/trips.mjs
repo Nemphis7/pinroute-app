@@ -1,6 +1,7 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
 import { landWay } from './landway.mjs';
+import { nationOf as nation } from './land.mjs';
 import { hopMode, sameIsland, railOnly, overlandMode, driveMinutes, drivable, carFerry, groundThere } from './hop.mjs';
 
 export const addDays = (iso, n) => {
@@ -46,7 +47,6 @@ const withAccess = (leg, a, b) => {
 // The country a stop is in, and whether two stops are a drive apart over land (see drivable in hop.mjs): in one country, or in
 // two whose border people cross in their own car as a matter of course. On one big island they are, also where the straight
 // line crosses a bay (Auckland to Wellington), and so are two places with a road round the water between them.
-const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || s.region || null);
 // A border left out here (closed, or one a car needs its own permit for: India and Pakistan, Thailand and Cambodia, Israel and
 // Jordan) keeps the flight; a traveller who drives there all the same says so for that leg (overland)
 export const OPEN_BORDERS = [

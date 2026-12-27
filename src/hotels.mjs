@@ -10,7 +10,7 @@
 import { z } from 'zod';
 import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
-import { airport } from './geo.mjs';
+import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight } from '../ui/todo.js';   // pure: no screen and no imports
 import { headsOf, headsFor } from '../ui/heads.js';   // pure too
@@ -32,7 +32,7 @@ export const linksOn = (env = process.env) => !!(template(env) || /^\d+$/.test(S
 
 // Where a stop is, in words Booking.com's search understands: "Khao Sok, Thailand", "Hoi An, Vietnam"
 export function placeQuery(stop) {
-  const country = stop.placeId ? 'Thailand' : (stop.iata && airport(stop.iata)?.country) || stop.region || '';
+  const country = landOf(stop);
   // "Tambopata (Amazon lodge)" searches for Tambopata: a note in brackets is for the traveller, not for Booking.com
   const place = String(stop.place || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim() || String(stop.place || '').trim();
   return country && !place.toLowerCase().includes(country.toLowerCase()) ? `${place}, ${country}` : place;
