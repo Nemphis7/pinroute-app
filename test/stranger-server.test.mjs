@@ -372,6 +372,36 @@ test('flights changed twice leave the trip as the last ones alone would', async 
   assert.match(said(paid), new RegExp(`These were booked and are no longer on the route[^:]*: Hotel Osaka in Osaka \\(${day(11)} to ${day(12)}\\)\\.`));
 });
 
+test('a booking the new flights take off its day is named, also when the trip keeps its dates', async () => {
+  const LISBON = { place: 'Lisbon', airport: 'LIS', lat: 38.72, lon: -9.14 }, SAPPORO = { place: 'Sapporo', airport: 'CTS', lat: 43.062, lon: 141.354 };
+  const day = (n) => addDays(START, n), route = (v) => v.stops.map((x) => `${x.place} ${x.nights}`).join(', ');
+  const make = async (stops) => (await view('create_trip', { name: 'T', start: START, adults: 2, home_airport: 'DUB', stops })).trip.id;
+  const hotel = async (id, i, name) => call('choose_stay', { trip_id: id, stay_key: (await view('open_planner', { trip_id: id })).stays[i].key, name, booked: true });
+  const fare = (to, back_from, out, back) => ({ from: 'DUB', to, back_from, depart: day(out), return: day(back) });
+  // Home from Porto, then from Lisbon after all: the same dates, and the booked stay in Lisbon is longer now
+  const pt = await fromFare('Portugal', fare('OPO', 'OPO', 0, 7), [fare('LIS', 'OPO', 0, 7), fare('LIS', 'LIS', 0, 7)]);
+  const a = await make([{ ...LISBON, nights: 4 }]);
+  await hotel(a, 0, 'Hotel Lisboa');
+  assert.equal(route(await view('set_trip_fare', { trip_id: a, deal_id: pt.more[0] })), 'Lisbon 4, Porto 3');
+  const same = await call('set_trip_fare', { trip_id: a, deal_id: pt.more[1] });
+  assert.equal(route(same.structuredContent), 'Lisbon 7');
+  assert.match(said(same), new RegExp(`Hotel Lisboa in Lisbon \\(saved for ${START} to ${day(4)}, marked booked`));
+  // A hotel and a train already off their days, then no night left there: both are named one last time
+  const jp = await fromFare('Japan', fare('HND', 'HND', 0, 14), [fare('NRT', 'KIX', 0, 10), fare('NRT', 'KIX', 1, 10), fare('NRT', 'CTS', 10, 18)]);
+  const b = await make([{ ...TOKYO, nights: 10 }]), first = await view('set_trip_fare', { trip_id: b, deal_id: jp.more[0] });
+  assert.equal(route(first), 'Tokyo 9, Osaka 1');
+  await hotel(b, 1, 'Hotel Osaka');
+  await call('set_nights', { trip_id: b, stop: 0, nights: 8 });
+  const none = await call('set_nights', { trip_id: b, stop: 1, nights: 0 });
+  assert.match(said(none), new RegExp(`no longer on the route[^:]*: Hotel Osaka in Osaka \\(${day(9)} to ${day(10)}\\)`));
+  // A flight between two stops that was only marked booked, ten days later: nothing on the trip shows its old day
+  const c = await make([{ ...TOKYO, nights: 4 }, { ...SAPPORO, nights: 4 }]), hop = (await view('open_planner', { trip_id: c })).legs.find((l) => l.kind === 'flight');
+  await call('mark_leg', { trip_id: c, leg_key: hop.key, booked: true });
+  const later = await call('set_trip_fare', { trip_id: c, deal_id: jp.more[2] });
+  assert.equal(route(later.structuredContent), 'Tokyo 4, Sapporo 4');
+  assert.match(said(later), new RegExp(`These were booked and are no longer on the route[^:]*: the flight Tokyo → Sapporo on ${day(4)}\\.`));
+});
+
 test('removing a booked flight takes its booked mark along: the leg is open again', async () => {
   const id = (await booked()).trip.id, key = `home|IST|JNB|${HOME.date}`;
   const r = await call('clear_flight', { trip_id: id, leg_key: key }), h = leg(r.structuredContent, 'home');

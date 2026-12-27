@@ -434,28 +434,30 @@ export function bookedFallout(t, next) {
   // since the dates moved before, is shown with that day (the "dates moved" note) while its hop is on the route; one only
   // marked booked, with no ride chosen, has nothing to show, so it is named here
   const left = movedKeys(t.choices || {}, before), shown = new Set(movedKeys(next.choices || {}, after).values());
-  const moves = [], dropped = [];
+  const moves = [], dropped = [], unseen = [];
   for (const l of before) {
     for (const k of [l.key, left.get(l.key)]) {
       if (!k || !marks[k]?.booked || marks[k].drive) continue;   // a drive of their own is nothing to cancel
       const to = carried.get(k) ?? k, kin = k === l.key && l.mode === 'flight' && after.find((x) => legRoute(x.key) === legRoute(k));
       if (after.some((x) => x.key === to)) continue;
       const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${k.split('|')[3]}`;
-      // A flight that would move is refused: the airline changes the booking first
-      if (kin) moves.push(`${what}, which would move to ${kin.date}`);
+      // A flight that would move is refused: the airline changes the booking first. New flights there and back move it all
+      // the same (set_trip_fare): `unseen` when it was only marked booked, so nothing on the trip shows its old day
+      if (kin) { moves.push(`${what}, which would move to ${kin.date}`); if (!shown.has(to)) unseen.push(what); }
       else if (!shown.has(to)) dropped.push(what);
     }
   }
-  // A booked hotel is dropped when no stop of the new route takes it, on its dates or left on old ones
+  // A booked hotel, also one already left on old dates, is dropped when no stop of the new route takes it, on its dates or left on old ones
   const nowStays = hotels.stays(next);
   for (const st of hotels.stays(t)) {
-    if (!st.chosen?.booked || nowStays.some((x) => x.key === st.key || (x.stale && x.stale.name === st.chosen.name && x.stale.checkin === st.checkin))) continue;
-    dropped.push(`${st.chosen.name} in ${st.place} (${st.checkin} to ${st.checkout})`);
+    const b = st.chosen ? { ...st.chosen, checkin: st.checkin, checkout: st.checkout } : st.stale;
+    if (!b?.booked || nowStays.some((x) => x.key === hotels.stayKey({ place: st.place, arrive: b.checkin, depart: b.checkout }) || (x.stale && x.stale.name === b.name && x.stale.checkin === b.checkin))) continue;
+    dropped.push(`${b.name} in ${st.place} (${b.checkin} to ${b.checkout})`);
   }
   // A tour stays while its place is on the route at all, even as a stop with no nights
   const inRoute = new Set(schedule(next).map((r) => r.place));
   for (const a of costs.outings(t)) if (a.booked && !inRoute.has(a.place)) dropped.push(`${a.name} in ${a.place}${a.date ? ` (${a.date})` : ''}`);
-  return { moves, dropped };
+  return { moves, dropped, unseen };
 }
 // What a new route leaves behind that was picked but not booked: a flight or ride for a hop no longer on the route, a
 // hotel for a stay that is gone, a tour at a place the route no longer visits. Booked ones are bookedFallout's; one that
@@ -2297,8 +2299,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (out) next.choices[out.key] = { ...fare, summary: x.out || `${x.airline}, ${x.from} → ${x.to}`, price: x.price, part: 'out' };
     if (home) next.choices[home.key] = { ...fare, summary: x.back || `${x.airline}, ${x.back_from || x.to} → ${x.from}`, price: 0, part: 'return' };
     // What was picked or booked on the route and is no longer on it; the flights there and back are replaced on purpose
-    const was = asWas.stops?.length ? { ...asWas, choices: between(asWas.choices), marks: between(asWas.marks) } : null;
-    return { trip: next, total, from, left, gone: was ? bookedFallout(was, next) : { dropped: [] }, lost: was ? lostPicks(was, next) : [] };
+    const was = asWas.stops?.length ? { ...asWas, choices: between(asWas.choices), marks: between(asWas.marks) } : null, gone = was ? bookedFallout(was, next) : null;
+    return { trip: next, total, from, left, gone: { dropped: gone ? [...gone.unseen, ...gone.dropped] : [] }, lost: was ? lostPicks(was, next) : [] };
   }
   // What the flights changed about the route, for the reply
   const fitNote = (fit, saved) => `${nightsNote(fit.from, saved.stops, fit.left)}${droppedNote(fit.gone)}${lostNote(fit.lost)}`;
@@ -2429,7 +2431,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const kept = t.options?.filter((o) => !o.starter);
     const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t);
-    return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${fitNote(fit, saved)}${moved ? movedNote(tripView(saved)) : ''}`);
+    return viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${fitNote(fit, saved)}${movedNote(tripView(saved))}`);
   }));
 
   // ---- flights the traveller already booked themselves: no search, the leg is booked, the trip fits their times
