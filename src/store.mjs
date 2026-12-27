@@ -316,7 +316,7 @@ export function claimOwner(from, to) {
   return tx((d) => {
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
     for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
-      const mine = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?').get(to, r.place);
+      const mine = picksRow(d, to, r.place);   // a place's key is its own key, so its name is not needed
       const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
       writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());

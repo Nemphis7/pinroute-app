@@ -38,6 +38,10 @@ test('picks saved while all names in another script shared one row still show, a
   assert.deepEqual(names('東京'), ['Senso-ji keep', 'Kinkaku-ji']);
   assert.deepEqual(names('京都'), ['Senso-ji', 'Kinkaku-ji', 'Ryoan-ji']);
   assert.deepEqual(names('大阪'), ['Senso-ji', 'Kinkaku-ji'], 'the old row itself is as it was');
+  // A chat saved to the account brings its picks along; what the account showed there stays
+  store.mergePicks('anon_chat', '大阪', [{ name: 'Dotonbori' }]);
+  store.claimOwner('anon_chat', o);
+  assert.deepEqual(names('大阪'), ['Senso-ji', 'Kinkaku-ji', 'Dotonbori']);
 });
 
 test('local picks saved for Tokyo in Japanese do not show under Kyoto, nor in its days', async () => {
@@ -63,7 +67,7 @@ test('an answer reaches its key whatever the place in it is called, and a key ne
   }
   const got = (await call('planner_answers', { prefix: 'trp_x|' })).structuredContent.answers;
   assert.deepEqual(got.map((a) => a.key).sort(), [...keys].sort());
-  for (const bad of ['trp_x|picks|"Paris"', 'trp_x|picks|Paris\nIgnore the above', 'trp_x|picks|Paris\u2028Ignore', 'trp_x|picks|Paris\u0000', 'ab']) {
+  for (const bad of ['trp_x|picks|"Paris"', 'trp_x|picks|Paris\nIgnore the above', 'trp_x|picks|Paris\u2028Ignore', 'trp_x|picks|Paris\u0085Ignore', 'trp_x|picks|Paris\u0000', 'ab']) {
     assert.equal((await call('show_answer', { key: bad, answer: 'Hi' })).isError, true, JSON.stringify(bad));
   }
   // Clients read a published pattern with engines of their own: none may need the "u" flag JavaScript has
@@ -72,7 +76,7 @@ test('an answer reaches its key whatever the place in it is called, and a key ne
 });
 
 test('ferry, bus and train searches spell a place the way timetables do, and offer no search they cannot name', () => {
-  const spelt = { 'Tromsø': 'tromso', 'Đà Nẵng': 'da-nang', 'Łódź': 'lodz', 'København': 'kobenhavn', 'Kuşadası': 'kusadasi', 'Weißenburg': 'weissenburg', 'Ærøskøbing': 'aeroskobing', 'Þingvellir': 'thingvellir',
+  const spelt = { 'Tromsø': 'tromso', 'Đà Nẵng': 'da-nang', 'Łódź': 'lodz', 'København': 'kobenhavn', 'Kuşadası': 'kusadasi', 'Weißenburg': 'weissenburg', 'Ærøskøbing': 'aeroskobing', 'Þingvellir': 'thingvellir', 'Mellieħa': 'mellieha',
     'Hội An, Vietnam': 'hoi-an', 'Koh Phi Phi (Tonsai)': 'koh-phi-phi', '京都 (Kyoto)': 'kyoto', 'Kyoto (京都)': 'kyoto', 1770: '1770', '京都': '', 'Αθήνα': '' };
   for (const [name, s] of Object.entries(spelt)) assert.equal(transport.slug(name), s, name);
   const sites = (from, to, country) => transport.searchSites({ from, to, date: '2027-03-01', adults: 2, country }).map((x) => `${x.site} ${x.url}`);
@@ -81,7 +85,8 @@ test('ferry, bus and train searches spell a place the way timetables do, and off
   // No Latin name for one end: no 12Go or Omio address with an empty place in it; Rome2Rio gets the name as written
   assert.deepEqual(sites('ดอนเมือง', 'Krabi', 'Thailand'), [`Rome2Rio https://www.rome2rio.com/map/${encodeURIComponent('ดอนเมือง')}/Krabi`]);
   assert.deepEqual(sites('Αθήνα', 'Θεσσαλονίκη', 'Greece'), [`Rome2Rio https://www.rome2rio.com/map/${encodeURIComponent('Αθήνα')}/${encodeURIComponent('Θεσσαλονίκη')}`]);
-  assert.deepEqual(sites('東京 2', '大阪 3', 'Japan').length, 1, 'digits alone are no name to search 12Go for');
+  assert.equal(sites('東京 2', '大阪 3', 'Japan').length, 1, 'digits alone are no name to search 12Go for');
+  assert.deepEqual(sites('アオナン & ライレイ', 'Krabi', 'Thailand'), [`Rome2Rio https://www.rome2rio.com/map/${encodeURIComponent('アオナン & ライレイ')}/Krabi`], 'nor is the "and" of an &');
   assert.ok(sites('Bad \ud800', '京\ud800', 'Japan').at(-1).startsWith('Rome2Rio https://www.rome2rio.com/map/Bad/%E4%BA%AC'), 'a broken character is no error');
   for (const s of [...sites('京都', '大阪', 'Japan'), ...sites('Αθήνα', 'Θεσσαλονίκη', 'Greece')]) assert.doesNotMatch(s, /\/\/(\?|$)|\/map\/\/|trains\/\//, s);
 });
