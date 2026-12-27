@@ -114,7 +114,9 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   }
   const n = Math.max(1, adults || 1);
   const priced = (c) => lines.filter((x) => x.currency === c && x.price != null).length;
-  const totals = [...by.values()].sort((a, b) => (b.currency === 'EUR') - (a.currency === 'EUR') || priced(b.currency) - priced(a.currency))
+  // Something free in another currency makes the trip no mixed one
+  const paid = [...by.values()].filter((t) => t.total > 0);
+  const totals = (paid.length ? paid : [...by.values()].slice(0, 1)).sort((a, b) => (b.currency === 'EUR') - (a.currency === 'EUR') || priced(b.currency) - priced(a.currency))
     .map((t) => ({ ...t, perPerson: Math.round((t.total / n) * 100) / 100, toPay: t.total - t.booked }));
   const count = (kind, pred) => lines.filter((x) => x.kind === kind && pred(x)).length;
   const open = {
@@ -146,16 +148,16 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
 // One line for Claude: "Cost so far: EUR 2,340 (EUR 1,170 per person), EUR 1,800 of it booked. No price yet: 2 hotels."
 export function budgetLine(b) {
   if (!b) return '';
-  const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
+  const other = b.lines.filter((x) => x.heads).length, shared = b.adults > 1 && !other;      // a price for another number of travellers is no share of what each one pays
+  const parts = b.totals.map((t) => `${money(t.total, t.currency)}${shared ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
   const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`,
     b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
   const g = b.target, about = g?.approx ? 'about ' : '', s = b.sum;
-  const inAll = s?.approx ? `, about ${money(s.total, s.currency)} in all${b.adults > 1 ? ` (${money(s.perPerson, s.currency)} per person)` : ''} at fixed approximate rates${s.uncounted ? `, without ${s.uncounted.map((c) => money(c.total, c.currency)).join(' and ')} (no rate)` : ''}` : '';
+  const inAll = s?.approx ? `, about ${money(s.total, s.currency)} in all${shared ? ` (${money(s.perPerson, s.currency)} per person)` : ''} at fixed approximate rates${s.uncounted ? `, without ${s.uncounted.map((c) => money(c.total, c.currency)).join(' and ')} (no rate)` : ''}` : '';
   // A cost without a rate is missing from it, so what is left isn't known: only what is spent at least
   const left = g && (g.over ? `${about}${money(-g.left, g.currency)} over` : g.uncounted ? `at least ${about}${money(g.amount - g.left, g.currency)} of it spent` : `${about}${money(g.left, g.currency)} left`);
   const goal = g ? ` Budget ${money(g.amount, g.currency)}: ${left}${g.approx ? ` (${g.converted.map((c) => `${money(c.total, c.currency)} counted as about ${money(c.value, g.currency)}`).join(', ')}, at fixed approximate rates)` : ''}${g.uncounted ? `; not counted, no rate for: ${g.uncounted.map((c) => money(c.total, c.currency)).join(', ')}` : ''}.` : '';
   if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line
-  const other = b.lines.filter((x) => x.heads).length;
   return ` Cost so far: ${parts.join(' + ')}${inAll}.${other ? ` ${other} of these prices ${other === 1 ? 'is' : 'are'} for another number of travellers than ${b.adults}.` : ''}${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
 }
 

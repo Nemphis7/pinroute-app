@@ -249,6 +249,21 @@ test('"Book the Louvre" shows the day the plan has it on, opens its ticket page,
       await f.locator('[data-act="Paris|Louvre Museum"]', { hasText: 'Booked' }).waitFor();
       assert.equal(await f.locator('#todo').count(), 0, 'nothing left to book');
       assert.equal((await view(id)).outings[0].date, on);
+    } else {
+      // Left open, it waits on this trip and on no other
+      const other = (await call('create_trip', { name: 'Portugal later', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
+      const bookings = async (name) => {
+        await f.locator('#tabs').getByRole('button', { name: 'Planner' }).click();
+        await f.getByRole('menuitem', { name: new RegExp(`^${name}`) }).first().click();
+        await f.locator('.bar-title', { hasText: name }).waitFor();
+        await f.locator('#budget-open').click();
+      };
+      await bookings('Portugal later');
+      await f.locator('#act-add').waitFor();
+      assert.equal(await f.locator('.acts-block .bform').count(), 0, 'the Louvre is no ticket of the trip to Portugal');
+      await bookings('Paris');
+      assert.equal(await form.getByLabel('What').inputValue(), 'Louvre Museum');
+      await call('delete_trip', { trip_id: other });
     }
     await p.close();
   }
@@ -305,17 +320,31 @@ test('the step "where to stay" lands on that section, and the hotel chosen there
 test('a place of their own is settled as it is: nothing booked, no number or price missing, no hotel wishes', { skip }, async () => {
   const id = await paris();
   const key = (await view(id)).stays[0].key;
-  const r = await client.callTool({ name: 'choose_stay', arguments: { trip_id: id, stay_key: key, name: "At Claire and Tom's", booked: true } });
-  assert.doesNotMatch(r.content[0].text, /no price/);
+  // A hotel somebody booked, known by its name alone, is none: its price is still to come
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel Sacher', booked: true });
+  assert.equal((await view(id)).budget.unpriced, 1);
+  const r = await client.callTool({ name: 'choose_stay', arguments: { trip_id: id, stay_key: key, name: "At Claire and Tom's", booked: true, source: 'Own place' } });
+  assert.doesNotMatch(r.content[0].text, /no price/i);
   const [p, f] = await open(id, { full: true });
   await f.locator('.row.stop', { hasText: 'Paris' }).click();
   const stay = f.locator('.detail .stay'), said = await text(stay);
-  assert.match(said, /^Where to stay Settled .*At Claire and Tom's Change Add a price or confirmation number$/);
+  assert.match(said, /^Where to stay Settled .*At Claire and Tom's Change Find a hotel instead Add a price or confirmation number$/);
   await f.locator('#budget-open').click();
   assert.match(await text(f.locator('.detail')), /At Claire and Tom's, Paris [A-Z][a-z]{2} \d+ [A-Z][a-z]{2} · Settled/);
   assert.doesNotMatch(await text(f.locator('.detail')), /no price|has no price/);
   await f.locator('.row.stop', { hasText: 'Paris' }).click();
+  // Change asks for another name and keeps the place until there is one; the hotel search has its own button
   await stay.getByRole('button', { name: 'Change' }).click();
+  const name = stay.getByLabel('Where are you staying?');
+  assert.deepEqual(await name.evaluate((el) => [el.value, document.activeElement === el]), ["At Claire and Tom's", true]);
+  await stay.getByRole('button', { name: 'Cancel' }).click();
+  assert.match(await text(stay), /At Claire and Tom's Change/);
+  await stay.getByRole('button', { name: 'Change' }).click();
+  await name.fill("Aunt Yuki's flat");
+  await name.press('Enter');
+  await f.locator('.stay-ticket', { hasText: "Aunt Yuki's flat" }).waitFor();
+  assert.deepEqual((({ name, booked, source }) => ({ name, booked, source }))((await view(id)).stays[0].chosen), { name: "Aunt Yuki's flat", booked: true, source: 'Own place' });
+  await stay.getByRole('button', { name: 'Find a hotel instead' }).click();
   await stay.getByRole('button', { name: 'I have a place' }).waitFor();
   await p.close();
 });
@@ -325,6 +354,9 @@ test('a confirmation number is told from the rest of a note', () => {
     [['4471.220.918', 'free cancellation until 6 Mar'], ['12GO-77', null], [null, 'free cancellation until 6 Mar'], [null, null], [null, null]]);
   assert.equal(withRef('On the canal, free cancellation until 21 May', 'AB 12', 160), 'Confirmation AB 12, On the canal, free cancellation until 21 May');
   assert.equal(withRef('Confirmation old, breakfast', 'new', 160), 'Confirmation new, breakfast');
+  // Two rooms, two numbers: read back as typed, however often they are saved
+  const two = withRef('Confirmation 4417720391, free cancellation until 1 Mar', '4417720391, 4417720392', 160);
+  assert.deepEqual([refOf(two), noteRest(two), withRef(two, refOf(two), 160)], ['4417720391 + 4417720392', 'free cancellation until 1 Mar', two]);
   assert.equal(withRef('x'.repeat(160), 'new', 120).length, 120, 'never longer than a note may be');
 });
 
@@ -345,7 +377,7 @@ test('someone drops out: a price keeps the number it was found for, and the trip
     await f.getByRole('button', { name: 'Save', exact: true }).click();
     const toast = f.locator('.toast');
     await toast.waitFor();
-    assert.equal(await text(toast), 'Now 1 traveller 2 prices are for 2 See');
+    assert.equal(await text(toast), 'Now 1 traveller 2 prices are for 2 travellers See');
     await toast.getByRole('button', { name: 'See' }).click();
     const note = f.locator('.budget-head .note.party');
     await note.waitFor();
@@ -368,6 +400,14 @@ test('someone drops out: a price keeps the number it was found for, and the trip
   await f.locator('.rl-leg').first().click();
   assert.equal(await text(f.locator('.note.party')), 'Saved for 2 travellers; the trip has 1. Check with the airline whether the booking has to change.');
   await p.close();
+  // Three of them now: what two of them pay is no share of what each one will
+  await call('update_trip', { trip_id: id, adults: 3 });
+  const [q, g] = await open(id, { full: true });
+  assert.doesNotMatch(await text(g.locator('#budget-open')) + await text(g.locator('#status')), /each/);
+  await g.locator('#budget-open').click();
+  assert.match(await text(g.locator('.budget-head')), /US\$1,\d{3} US\$1,180 booked/);
+  assert.doesNotMatch(await text(g.locator('.budget-head')), /per person/);
+  await q.close();
 });
 
 test('a trip priced in several currencies shows one sum, what each pays for, and never a final "left" while one has no rate', { skip }, async () => {
@@ -457,6 +497,13 @@ test('a trip that is over is a keepsake: nothing to settle, no questions, no new
   const last = (await call('create_trip', { name: 'Portugal until today', start: addDays(today, -7), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
   const [p, f] = await open(last);
   assert.match(await text(f.locator('.next')), /Choose flight: Porto → Frankfurt/);
+  // and nothing that is over is still to pick, on the bookings screen or in the line read out for the header
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#budget-open').click();
+  assert.match(await text(f.locator('.budget-head')), /Not in the total yet: 1 flight to pick\./);
+  const chips = await f.locator('.pchip').evaluateAll((els) => els.map((el) => el.getAttribute('aria-label').replace(/\..*/, '')));
+  assert.deepEqual(chips.slice(0, 2), ['Flights chosen: 1 of 2', 'Train chosen: 1 of 1']);
+  assert.match(await f.locator('#status').textContent(), /^1 of 2 flights chosen · 1 of 1 train chosen/);
   await p.close();
 });
 

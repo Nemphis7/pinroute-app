@@ -31,11 +31,11 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
-import { todoList, tripProgress, tripOver, noBooking, ownStay, wayThere } from './todo.js';
+import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
-import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, openKept, ownPlace } from './costs.js';
+import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
 import { noteRest, refOf, withRef } from './note.js';
 import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
 import { wayWord, chosenWord, waysOf, legWord, legNoun, accessWord, farPort } from './rides.js';
@@ -260,11 +260,11 @@ function bar(L) {
   const trip = screen === 'trip' && V ? V.trip : null;
   const where = { where: screen, tripName: trip?.name, tripId: trip?.id };
   const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Got a Plan';
-  // One pane at a time: Back on top goes from a stop or leg to the route first, and from the map a route is built on, or
-  // from the routes compared, to the route they were opened from
+  // One pane at a time: Back on top goes from a stop or leg to the route first (from one of the routes compared to all of
+  // them), and from the map a route is built on, or from the routes compared, to the route they were opened from
   const toList = screen !== 'trip' ? null : builderOn() ? (unplanned() || mustsFirst() ? null : closeBuilder)
-    : comparing && !unplanned() ? () => { comparing = false; pane = 'list'; render(); }
-      : narrow() && pane === 'detail' ? () => { pane = 'list'; render(); } : null;
+    : narrow() && pane === 'detail' ? () => { pane = 'list'; render(); }
+      : comparing && !unplanned() ? () => { comparing = false; pane = 'list'; render(); } : null;
   el.replaceChildren(...navBar({ layout: L, phone, title, steps: screen === 'new' ? newSteps() : null, onBack: toList, ...where }));
   tabs.replaceChildren(...(phone ? navTabs(where) : []));
 }
@@ -427,11 +427,12 @@ const groundNoun = (tr) => {
   return listed(kinds.map((k) => word[k][1]));
 };
 function tally() {
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
+  const tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
   const parts = [];
   if (over()) return costLine(V);
-  if (fl.length) parts.push(`${fl.filter(settled).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
-  if (tr.length) parts.push(`${tr.filter(settled).length} of ${tr.length} ${groundNoun(tr)} chosen`);
+  const { flights, rides } = tripProgress(V, today());      // the same numbers as on the chips
+  if (flights.all) parts.push(`${flights.done} of ${plural(flights.all, 'flight')} chosen`);
+  if (rides.all) parts.push(`${rides.done} of ${rides.all} ${groundNoun(tr)} chosen`);
   if (car.length) parts.push(`${car.length} drive${car.length === 1 ? '' : 's'} by car`);
   const cost = costLine(V);
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
@@ -1042,7 +1043,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), over: over(), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), due: new Set(todo().map((it) => (it.leg || it.stay)?.key)), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
@@ -1202,7 +1203,7 @@ function detailsSaved(r) {
   const was = headsOf(V.trip);
   showResult(r);
   const now = headsOf(V.trip), old = now === was ? [] : V.budget.lines.filter((x) => x.heads);
-  if (old.length) toast(`Now ${plural(now, 'traveller')}`, { text: `${plural(old.length, 'price')} ${old.length === 1 ? 'is' : 'are'} for ${old.every((x) => x.heads === old[0].heads) ? old[0].heads : 'another number'}`, label: 'See', icon: ArrowRight, go: () => openAt({ kind: 'budget' }) });
+  if (old.length) toast(`Now ${plural(now, 'traveller')}`, { text: `${plural(old.length, 'price')} ${old.length === 1 ? 'is' : 'are'} for ${old.every((x) => x.heads === old[0].heads) ? plural(old[0].heads, 'traveller') : 'another number of travellers'}`, label: 'See', icon: ArrowRight, go: () => openAt({ kind: 'budget' }) });
 }
 let toastTimer = 0;
 function toast(what, next = {}) {
@@ -1265,7 +1266,8 @@ function hotelBlock(x) {
     h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip, detailsSaved) }, icon(CalendarPlus), 'Add dates')));
   const also = loadAlso(st);
   const state = stayState(st), c = st.chosen, key = `stay|${st.key}`, own = ownStay(c);
-  const more = noteRest(c?.note);
+  const more = noteRest(c?.note), renaming = own && ownPlace.isOpen(key);
+  const ownForm = () => ownPlace(key, (name) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name, booked: true, source: OWN_PLACE, ...(own && c.note ? { note: c.note } : {}) }, `the traveller has their own place to stay in ${st.place}: ${name}. No hotel is needed there.`));
   return h('section', { class: 'block stay', 'data-part': 'stay' },
     h('div', { class: 'block-head' }, h('h3', { id: 'part-stay', tabindex: '-1', text: 'Where to stay' }),
       state.text ? h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text) : null,
@@ -1278,24 +1280,26 @@ function hotelBlock(x) {
       h('div', { class: 'tmain' },
         h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(own ? House : BedDouble)), c.name),
         c.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[c.meals])) : null,
-        own ? null : h('p', { class: 'small', text: [c.area, nearText(st, c), c.booked ? more : c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
+        own ? (c.note ? h('p', { class: 'small', text: c.note }) : null)
+          : h('p', { class: 'small', text: [c.area, nearText(st, c), c.booked ? more : c.note, c.source && !isOwn(c.source) ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
       own ? null : h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
         h('span', { class: 'small', text: nightsPrice(st.nights, c.price, c.currency) }))) : null,
     c && !own ? partyNote(c, c.booked, 'hotel') : null,
-    c ? h('div', { class: 'acts' },
+    renaming ? ownForm() : own ? h('div', { class: 'acts' },
+      h('button', { id: `own-${st.stop}`, onclick: () => ownPlace.open(key, c.name) }, 'Change'),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Find a hotel instead')) : c ? h('div', { class: 'acts' },
       c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
-      own ? null : h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
-      h('button', { class: own ? '' : 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, own ? 'Change' : 'Choose another hotel')) : null,
-    c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+      h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
-    ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null,
-      ownPlace(key, (name) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name, booked: true }, `the traveller has their own place to stay in ${st.place}: ${name}. No hotel is needed there.`))]),
+    ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     c ? null : h('div', { class: 'acts' },
       h('button', { class: st.options?.length || areaPicked(st) ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: st.link }) }, icon(ExternalLink), 'Find hotels on Booking.com'),
       areaPicked(st) ? null : h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),       // an area picked has its own button, under it
-      h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => { openForm(`own|${key}`, { name: '' }); render(); document.getElementById(ownPlace.field(key))?.focus(); } }, icon(House), 'I have a place')),
+      h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => ownPlace.open(key) }, icon(House), 'I have a place')),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
     !own && (V.hotels?.partnerLinks || c?.partner || (!c && also.length)) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
 }
@@ -1954,7 +1958,7 @@ async function refresh(quiet) {
 }
 
 function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
+  if (r.structuredContent?.trip) { V = r.structuredContent; formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;

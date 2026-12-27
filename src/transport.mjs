@@ -274,11 +274,13 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
     const single = o.price != null && o.per_person !== false && o.mode !== 'drive', total = o.price == null ? null : single ? o.price * headsOf(t) : o.price;
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    others[leg_key] = { summary: line, ...(o.mode === 'combined' && { word: wayWord(o, l) }), price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
     // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
-    // chosen yet, the choice says which one they booked
-    const mark = t.marks?.[leg_key], was = t.choices?.[leg_key], swapped = !!mark?.booked && !!was && was.summary !== line;
+    // chosen yet, the choice says which one they booked. The same company, times and places are the same ride, whatever its
+    // first word says now (a combined ride is named by what is saved with it)
+    const rest = (text) => String(text || '').split(', ').slice(1).join(', ');
+    const mark = t.marks?.[leg_key], was = t.choices?.[leg_key], swapped = !!mark?.booked && !!was && ((!!was.ride && was.ride !== o.mode) || rest(was.summary) !== rest(line));
     const marks = (NO_BOOKING.has(o.mode) || swapped) && mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
     return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${headsOf(t)})` : ''}.${swapped ? ` The leg was marked booked for the ride before (${was.summary}${mark.note ? `; ${mark.note}` : ''}); that mark, its note and the price paid are taken off, so the new ride is not booked. Tell the traveller: Got a Plan cancels nothing, so a ticket they no longer want is changed or cancelled with the company.` : ''}`);
   }));
@@ -301,7 +303,8 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
-    const saved = store.putTrip(owner, { ...t, choices: others, rides });
+    const moved = { ...t, choices: others, rides };   // not booked now, so at a price per person it counts for all who travel
+    const saved = store.putTrip(owner, { ...moved, choices: ridesForAll(moved) });
     return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }

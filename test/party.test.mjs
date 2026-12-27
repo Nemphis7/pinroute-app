@@ -60,6 +60,13 @@ test('a ride picked counts, a drive or walk only when booked, and a pick left on
   assert.equal(partyNote(view({ adults: 3, out: { chosen: null }, home: { chosen: null }, stays: [null, null] }), TWO), '');
 });
 
+test('as many as before but others: what was picked and booked for a child may not fit an adult', () => {
+  const picks = { out: { chosen: { summary: 'x', price: 300, heads: 3 } }, stays: [{ booked: true, heads: 3 }, null], home: { chosen: null } };
+  const note = partyNote(view({ adults: 3, ...picks }), { adults: 2, children: [4] });
+  assert.match(note, /^ The travellers changed from 2 adults and 1 child \(4\) to 3 adults\. Picked before the change, so their prices \(totals for everyone\) may be for 2 adults and 1 child \(4\): the flight Frankfurt → Lisbon\./);
+  assert.match(note, /Booked before the change: Casa Amora in Lisbon\. If a booking does not cover 3 adults/);
+});
+
 test('the same number of adults and children says nothing, also with a child\'s age corrected', () => {
   assert.equal(partyNote(view(), TWO), '');
   assert.equal(partyNote(view({ children: [7] }), { adults: 2, children: [6] }), '');
@@ -163,6 +170,8 @@ test('a confirmation number typed after somebody joined does not make the price 
   let v = (await call('mark_leg', { trip_id: id, leg_key: out, booked: true, price: 1240, currency: 'EUR', note: 'ABC123' })).structuredContent;
   assert.deepEqual(now(v), [2, 2, 2]);
   assert.equal(v.budget.lines.filter((l) => l.heads === 2).length, 3);
+  assert.match((await call('choose_stay', { ...room, note: 'Confirmation 4711, breakfast' })).content[0].text, /That is still the price for 2: where the hotel confirmed it for 3, save it once more just as it is\./);
+  await call('choose_stay', { ...room, note: 'Confirmation 4711' });
   // Saved once more as it stands, now for the three of them at the same price: the hotel had room for one more
   v = (await call('choose_stay', { ...room, note: 'Confirmation 4711' })).structuredContent;
   assert.deepEqual(now(v), [3, 2, 2]);
@@ -170,8 +179,11 @@ test('a confirmation number typed after somebody joined does not make the price 
 
 test('a hotel booked with no price is said to be missing from the cost, a card or a price is not', async () => {
   const trip = (await call('create_trip', { ...THAILAND_TRIP, name: 'No price' })).structuredContent, id = trip.trip.id, bkk = trip.stays[0].key;
-  assert.match((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', booked: true })).content[0].text, /, booked\. No price is saved with it, so it is missing from the cost: ask what they paid, unless it is a place of their own/);
-  for (const x of [{ booked: true, price: 140, currency: 'EUR' }, {}]) assert.doesNotMatch((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', ...x })).content[0].text, /missing from the cost/);
+  assert.match((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', booked: true })).content[0].text, /, booked\. No price is saved with it, so it is missing from the cost: ask what they paid\. A place of their own \(friends, their flat\) has none: save it with source "Own place"\./);
+  for (const x of [{ booked: true, price: 140, currency: 'EUR' }, {}, { booked: true, source: 'own place', note: 'Key with the neighbours' }]) assert.doesNotMatch((await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', ...x })).content[0].text, /missing from the cost/);
+  // and every later answer says so too, until it has one or is marked as a place of their own
+  const unpriced = async (x) => (await call('choose_stay', { trip_id: id, stay_key: bkk, name: 'Riva Surya', booked: true, ...x })).structuredContent.budget.unpriced;
+  assert.deepEqual([await unpriced({}), await unpriced({ source: 'Own place' }), await unpriced({ source: 'Own place', note: 'Confirmation 4711' })], [1, 0, 1]);
 });
 
 test('a hotel picked from its card, or kept for new dates, is for as many as it was found for', async () => {
@@ -195,4 +207,27 @@ test('a return fare priced for fewer than travel keeps its own number on both fl
   const v = (await call('start_trip_from_flight', { deal_id: deal })).structuredContent;
   assert.deepEqual(v.legs.filter((l) => l.chosen).map((l) => l.chosen.heads), [2, 2]);
   assert.deepEqual(v.budget.lines.filter((l) => l.heads).map((l) => [l.kind, l.heads]), [['flight', 2]], 'counted once, on the way out');
+});
+
+test('no longer booked, a ride at a price per person is for all who travel now', async () => {
+  const trip = (await call('create_trip', { ...THAILAND_TRIP, name: 'Unbooked' })).structuredContent, id = trip.trip.id, ferry = trip.legs.find((l) => l.mode === 'ferry').key;
+  const ride = (r) => { const c = r.structuredContent.legs.find((l) => l.key === ferry).chosen; return [c.price, c.heads]; };
+  await call('save_transport_options', { trip_id: id, leg_key: ferry, options: [{ mode: 'ferry', operator: 'Opal Marine', price: 24, currency: 'EUR' }] });
+  await call('choose_transport', { trip_id: id, leg_key: ferry, option: 0 });
+  await call('mark_leg', { trip_id: id, leg_key: ferry, booked: true });
+  assert.deepEqual(ride(await call('update_trip', { trip_id: id, adults: 3 })), [48, 2], 'booked for two');
+  assert.deepEqual(ride(await call('mark_leg', { trip_id: id, leg_key: ferry, booked: false })), [72, 3]);
+});
+
+test('their own flights saved again to add the booking reference keep their price, and for how many it is', async () => {
+  const start = addDays(THAILAND_TRIP.start, 0), end = addDays(start, 6), out = { from: 'FRA', to: 'OPO', date: start, departs: '08:00', arrives: '10:00', number: 'TP 1' }, back = { from: 'LIS', to: 'FRA', date: end, departs: '18:00', arrives: '22:00', number: 'TP 2' };
+  const id = (await call('create_trip', { name: 'Porto', start, adults: 2, home_airport: 'FRA', stops: [{ place: 'Porto', airport: 'OPO', nights: 3 }, { place: 'Lisbon', airport: 'LIS', nights: 3 }] })).structuredContent.trip.id;
+  const flights = (r) => r.structuredContent.legs.filter((l) => l.mode === 'flight').map((l) => [l.chosen.price, l.chosen.heads, l.booked, l.note ?? null]);
+  assert.deepEqual(flights(await call('add_booked_flight', { trip_id: id, out, back, price: 400, currency: 'EUR' })), [[400, 2, true, null], [0, 2, true, null]]);
+  await call('update_trip', { trip_id: id, adults: 3 });
+  const again = await call('add_booked_flight', { trip_id: id, out, back, booking_ref: 'ABC123' }), note = 'Booking reference ABC123';
+  assert.deepEqual(flights(again), [[400, 2, true, note], [0, 2, true, note]]);
+  assert.match(again.content[0].text, /Cost so far: EUR 400, EUR 400 of it booked\. 1 of these prices is for another number of travellers than 3\./, 'a price for two is no share for each of three');
+  // With a price typed it is what they pay now, all three of them
+  assert.deepEqual(flights(await call('add_booked_flight', { trip_id: id, out, back, booking_ref: 'ABC123', price: 600, currency: 'EUR' })), [[600, 3, true, note], [0, 3, true, note]]);
 });

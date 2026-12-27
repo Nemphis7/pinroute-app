@@ -25,17 +25,18 @@ export function tilePrices(list) {
 }
 
 // The months on show. A window of up to three months is all there. A longer one shows two, from the first with a price,
-// and the rest on a tap, so the fares below stay near. Kept while days are tapped: the day under the finger stays put.
+// and the rest on a tap, so the fares below stay near. Kept while days are tapped: the day under the finger stays put. When
+// neither of them has a price any more and others do (another country's fares, direct flights only), they are found anew.
 let on = {};                       // { key, from, to, all, priced }: the window it is for, and the first and last month shown
 function monthsOn(months, key, { out, far, priced }) {
   const of = (d) => `${d.slice(0, 7)}-01`, end = months.at(-1), had = on.key === key ? on : { key };
-  const last = (m) => (m > end ? end : m);
+  const last = (m) => (m > end ? end : m), has = (m) => priced.has(m.slice(0, 7)), bare = months.some(has) && !months.some((m) => has(m) && m >= had.from && m <= had.to);
   if (had.all || (!out && months.length <= 3)) on = { ...had, from: months[0], to: end };
   else if (out) {
     const at = of(out), from = had.from && at >= had.from && at <= had.to ? had.from : at;   // further on when it was picked for them
     on = { ...had, from, to: [last(had.to || at), last(of(far)), at].sort().at(-1), priced: false };
-  } else if (!had.priced) {
-    const i = Math.min(Math.max(0, months.findIndex((m) => priced.has(m.slice(0, 7)))), months.length - 2);
+  } else if (!had.priced || bare) {
+    const i = Math.min(Math.max(0, months.findIndex(has)), months.length - 2);
     on = { ...had, from: months[i], to: months[i + 1], priced: priced.size > 0 };
   }
   return months.filter((m) => m >= on.from && m <= on.to);
@@ -110,6 +111,11 @@ export function priceCalendar({ fares: given, sel, win, onPick, onClear, onSearc
     top ? h('button', { class: 'pc-cheap ghost', onclick: () => onPick(top[0]) }, h('span', {}, `${out ? 'Cheapest day back' : 'Cheapest day to leave'}: `, h('span', { class: 'pc-top' }, day(top[0]), h('b', { text: ` ${about.has(top[0]) ? 'about ' : ''}${money(top[1], cur)}` })))) : h('div', { class: 'pc-cheap-gap', 'aria-hidden': 'true' }),
     week(),
     h('div', { class: 'pc-months' }, shown.map((m) => month(m)), shown.length === 1 ? month(after(shown[0]), true) : null),
-    !out && shown.length < months.length ? h('button', { class: 'ghost pc-all', onclick: () => { on = { key, all: true }; onAll?.(); } }, `Show all ${months.length} months`) : null,
+    !out && shown.length < months.length ? h('button', { class: 'ghost pc-all', onclick: () => {
+      on = { key, all: true }; onAll?.();
+      // Reading goes on where it stopped: at the first day of the month after the last one shown, else of the first of all
+      const m = months.find((x) => x > shown.at(-1)) || months[0], next = [...document.querySelectorAll('.pcal .pc-day:not(:disabled)')].find((el) => el.dataset.day >= m);
+      next?.focus({ preventScroll: true }); next?.scrollIntoView({ block: 'center' });
+    } }, `Show all ${months.length} months`) : null,
     out && back ? h('button', { class: 'pc-go', disabled: busy, onclick: onSearch }, icon(Search), `Search ${day(out)} – ${day(back)} ${where}`) : null);
 }

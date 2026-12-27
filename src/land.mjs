@@ -1,22 +1,22 @@
 // The country a stop stands in, and whether water lies between it and its airport. The nearest airport is often across a
 // border (Annecy by Geneva, Kotor by Dubrovnik, Basel by an airport on French ground), so a stop with a position takes the
 // country whose outline on the map it lies in.
-import { airport, countryOf, countryName, countryCodes, km } from './geo.mjs';
+import { airport, countryOf, countryName, countryCodes, curatedPlaces, findAirports, bareName, km } from './geo.mjs';
 import { outlines } from './map.mjs';
 import { numberOf } from './landway.mjs';
 import { sameIsland, islandAndMainland, overlandMode } from './hop.mjs';
 
 // The outlines are drawn a little off: with its airport's country this close, a place may be on either side of the border
 const EDGE_KM = 2;
-// Countries with no airport of their own, so not among those the airport list names
-const SMALL = ['Andorra', 'Liechtenstein'];
+// Countries nobody flies to, so not among those the airport list names, and islands the map names apart from theirs
+const MORE = { Andorra: 'Andorra', Liechtenstein: 'Liechtenstein', 'San Marino': 'San Marino', Monaco: 'Monaco', Ukraine: 'Ukraine', '\u00c5land': 'Finland' };
 // Ceuta and Melilla, which the map leaves out of Morocco's coast: [country, lat, lon, km across]
 const LEFT_OUT = [['Spain', 35.889, -5.33, 4], ['Spain', 35.292, -2.938, 2.5]];
 
 const polygons = ({ geometry }) => (geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates);
 let LANDS = null;                                 // each outline with its country's name and its box
 const lands = () => (LANDS ||= (() => {
-  const names = new Map([...countryCodes().map(countryName), ...SMALL].map((n) => [numberOf(n), n]));
+  const names = new Map([...countryCodes().map((cc) => [countryName(cc), countryName(cc)]), ...Object.entries(MORE)].map(([n, country]) => [numberOf(n), country]));
   return outlines().map((o, i) => {
     const box = [90, -90, 180, -180];
     for (const [ring] of polygons(o)) for (const [x, y] of ring) { box[0] = Math.min(box[0], y); box[1] = Math.max(box[1], y); box[2] = Math.min(box[2], x); box[3] = Math.max(box[3], x); }
@@ -72,33 +72,59 @@ export function pieceOf(p, reach = 0) {
 }
 
 const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+let CODES = null;
+const codeOf = (name) => (CODES ||= new Map(countryCodes().map((cc) => [countryName(cc), cc]))).get(name);
+// The countries whose drawn coast or border a point is right beside
+const beside = (p) => lands().filter(({ name, box }) => name && p.lat > box[0] - 0.1 && p.lat < box[1] + 0.1 && p.lon > box[2] - 0.2 && p.lon < box[3] + 0.2 && kmOff(name, p) < EDGE_KM).map((l) => l.name);
+// Got a Plan's own lists know which side of a border a place is on, where the outlines run up to 8 km off (Iguacu Falls,
+// Lake Titicaca, Narva): the countries that have one of this name near there, and whether one has any right beside it
+let NAMED = null;
+function listedIn(s) {
+  if (!NAMED) {
+    NAMED = new Map();
+    for (const cc of countryCodes()) for (const p of curatedPlaces(cc)) { const k = plain(bareName(p)); NAMED.set(k, [...(NAMED.get(k) || []), { p, country: countryName(cc) }]); }
+  }
+  return [...new Set((NAMED.get(plain(bareName(s))) || []).filter(({ p }) => (km(p, s) ?? 1e9) <= 25).map((x) => x.country))];
+}
+const listedBy = (country, s, reach) => { const cc = codeOf(country); return !!cc && curatedPlaces(cc).some((p) => (km(p, s) ?? 1e9) <= reach); };
+// The town of an airport's name, where they fly to another one: Macau or Shenzhen by Hong Kong
+const townOf = (s) => { const name = plain(bareName(s)), found = new Set(findAirports(name, 8, { byCode: false }).filter((x) => plain(x.city) === name && km(x, s) <= 40).map((x) => x.country)); return found.size === 1 ? [...found][0] : null; };
 const seen = new Map();
 // Its name, as the airport list writes it; null where the stop is right at a border and nobody can tell from here, so no
 // search names the wrong country. An island the map doesn't draw, or a stop without a position, has its airport's country.
 export function landOf(s) {
   if (!s) return null;
   if (s.placeId) return 'Thailand';
-  const a = s.iata ? airport(s.iata) : null, own = a?.country || null;
-  if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return own || s.region || null;
-  const key = `${s.lat},${s.lon},${s.iata},${s.place}`;
+  const a = s.iata ? airport(s.iata) : null, own = a?.country || null, home = own || s.region || null;
+  if (!Number.isFinite(s.lat) || !Number.isFinite(s.lon)) return home;
+  const key = `${s.lat},${s.lon},${s.iata},${s.place},${s.region}`;
   if (seen.has(key)) return seen.get(key);
-  const here = LEFT_OUT.find(([, lat, lon, wide]) => km(s, { lat, lon }) <= wide)?.[0] || outlineAt(s)?.name || null;
-  let land = here || own;
+  const spot = outlineAt(s), here = LEFT_OUT.find(([, lat, lon, wide]) => km(s, { lat, lon }) <= wide)?.[0] || spot?.name || null, town = !!a && plain(a.city) === plain(s.place);
+  let land = here || (spot && !town ? null : home);              // on land the airport list has no name for (Ramallah), none is made up
   if (here && own && here !== own) {
     // Where the map draws the airport itself into another country, the list knows better: all over the land they name
     // differently (French Guiana is not France), or for the town of an airport beside a border (Savannakhet, Leticia)
     const drawn = outlineAt(a);
     if (drawn && drawn.name !== own && (km(s, a) < 15 || kmOff(own, a) > 20)) land = own;
-    else if (kmOff(own, s) < EDGE_KM) land = plain(a.city) === plain(s.place) ? own : null;
+    else if (kmOff(own, s) < EDGE_KM) land = town ? own : null;
+  } else if (!spot && !here && !town && (own === 'Gibraltar' || lands().some((l) => l.name === own))) {
+    // A town on a coast drawn too short: in the one country it is right beside (Tarifa by Gibraltar)
+    const by = beside(s);
+    if (by.length) land = by.length === 1 ? by[0] : null;
   }
+  // The lists go first. A sight both sides have, under one name or two, is on the airport's side; then come the towns with
+  // an airport of their own
+  const named = listedIn(s);
+  if (named.length === 1 && (named[0] === home || !listedBy(home, s, 1))) land = named[0];
+  else if (land && (named.includes(home) || listedBy(home, s, 3))) land = home;
+  else if (!named.length && !town && (!land || land === home)) land = townOf(s) || land;
   if (seen.size >= 2000) seen.delete(seen.keys().next().value);
   seen.set(key, land);
   return land;
 }
 // The same for roads, tickets and data plans, which need a country to go by: right at a border it is the airport's
 export const nationOf = (s) => landOf(s) || (s?.iata && airport(s.iata)?.country) || s?.region || null;
-let CODES = null;
-export const landCode = (s) => (CODES ||= new Map(countryCodes().map((cc) => [countryName(cc), cc]))).get(nationOf(s)) || countryOf(s?.iata);
+export const landCode = (s) => codeOf(nationOf(s)) || countryOf(s?.iata);
 
 // Islands with a bridge, a causeway or a tunnel, which nobody needs a boat to. name: [lat, lon, km across]. Those the map
 // draws on one piece with the land beside them (Djerba, Hilton Head) need no entry

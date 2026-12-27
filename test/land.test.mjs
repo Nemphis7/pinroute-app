@@ -1,10 +1,11 @@
 // The country a stop is in: where it stands, not where its nearest airport is.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { airport } from '../src/geo.mjs';
+import { airport, countryCodes, countryName, curatedPlaces } from '../src/geo.mjs';
 import { startServer, connect, START, addDays } from './helpers.mjs';
 import { landOf, nationOf, landCode, overWater, pieceOf } from '../src/land.mjs';
 import { placeQuery } from '../src/hotels.mjs';
+import { accessNote } from '../src/app.mjs';
 
 const at = (place, lat, lon, iata) => ({ place, lat, lon, iata });
 
@@ -33,12 +34,44 @@ test('islands, enclaves and lands the map draws another way keep the country the
   assert.equal(landOf(at('Somewhere at sea', 0, -30, null)), null);
 });
 
+test('a place on one of the own lists is never put across the border, by its own airport or by one over there', () => {
+  const wrong = countryCodes().flatMap((cc) => curatedPlaces(cc).map((p) => ({ p, own: countryName(cc), land: landOf({ place: p.name, lat: p.lat, lon: p.lon, iata: p.iata, region: countryName(cc) }) })))
+    .filter((x) => x.land && x.land !== x.own).map((x) => `${x.p.name}: ${x.land}, not ${x.own}`);
+  assert.deepEqual(wrong, []);
+  const want = {
+    Estonia: [at('Narva', 59.3772, 28.1903, 'TLL')], Croatia: [at('Dubrovnik', 42.65, 18.094, 'TIV')], Slovenia: [at('Piran', 45.528, 13.568, 'TRS')], Laos: [at('Huay Xai', 20.276, 100.41, 'CEI')], Paraguay: [at('Ciudad del Este', -25.51, -54.61, 'IGU')],
+    // both sides have it, under one name or two: the airport says which
+    Brazil: [at('Iguazu Falls', -25.6953, -54.4367, 'IGU')], Argentina: [at('Iguazu Falls', -25.6953, -54.4367, 'IGR')], Israel: [at('Dead Sea', 31.5, 35.48, 'TLV')], Jordan: [at('Dead Sea', 31.5, 35.48, 'AMM')], Vietnam: [at('Ban Gioc', 22.8544, 106.7237, 'HAN')],
+    Thailand: [at('Chiang Khong', 20.26, 100.4, 'CEI'), at('Koh Lipe', 6.49, 99.3, 'LGK')],      // across the river from Huay Xai, and nearer to Langkawi
+  };
+  for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
+});
+
+test('a town reached by an airport abroad: the town of another airport, or on the one coast it is on', () => {
+  const want = {
+    China: [at('Shenzhen', 22.54, 114.06, 'HKG'), at('Zhuhai', 22.27, 113.57, 'HKG')], Macau: [at('Macau', 22.198, 113.544, 'HKG'), at('Macau', 22.198, 113.544, 'MFM')], 'Hong Kong': [at('Hong Kong', 22.3, 114.17, 'HKG')],
+    Spain: [at('Tarifa', 36.014, -5.606, 'GIB'), at('Tarifa', 36.014, -5.606, 'TNG'), at('La L\u00ednea', 36.168, -5.348, 'GIB')], Gibraltar: [at('Gibraltar', 36.14, -5.35, 'GIB')], Turkey: [at('Ayvalik', 39.319, 26.693, 'MJT')],
+    Greece: [at('Kastellorizo', 36.15, 29.59, 'RHO')], Martinique: [at("Les Anses-d'Arlet", 14.49, -61.08, 'FDF')], 'San Marino': [at('San Marino', 43.936, 12.447, 'RMI')], Ukraine: [at('Lviv', 49.84, 24.03, 'RZE')], Finland: [at('Ecker\u00f6', 60.22, 19.55, 'MHQ')],
+  };
+  for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
+  const none = at('Ramallah', 31.9, 35.2, 'TLV');
+  assert.deepEqual([landOf(none), nationOf(none)], [null, 'Israel'], 'no country is made up, the roads go by the airport');
+  assert.equal(landOf({ place: 'Ningaloo Reef', lat: -22.7, lon: 113.67, region: 'Australia' }), 'Australia', 'off every coast and with no airport: the country saved with it');
+});
+
 test('right at a border no country is claimed, and the roads still have one to go by', () => {
   const falls = at('Niagara Falls', 43.09, -79.08, 'BUF');
   assert.deepEqual([landOf(falls), nationOf(falls), landCode(falls), placeQuery(falls)], [null, 'United States', 'US', 'Niagara Falls']);
   assert.equal(landOf(at('Niagara Falls', 43.09, -79.08, 'YYZ')), 'Canada', 'its airport on the same side settles it');
   assert.equal(landOf(at('Menton', 43.774, 7.497, 'NCE')), null);
   assert.equal(landOf(at('Shenzhen', 22.54, 114.06, 'SZX')), 'China', 'the airport of that very town settles it too');
+});
+
+test('the last and first ferry are only looked up for a flight still to choose', () => {
+  const leg = (more) => ({ key: 'x', mode: 'flight', date: '2027-05-01', access: [{ side: 'to', by: 'ferry', place: 'Koh Phi Phi', city: 'Phuket', code: 'HKT', km: 66 }], ...more });
+  const note = (more, today = '2027-04-01') => accessNote({ trip: {}, legs: [leg(more)] }, today), ask = /Look up the last and first ferry/;
+  assert.match(note({}), /Phuket airport \(HKT\) → Koh Phi Phi by .*Look up the last and first ferry of the day/);
+  for (const n of [note({ chosen: { summary: 'TG 921' } }), note({ booked: true }), note({}, '2027-05-02')]) { assert.match(n, /Koh Phi Phi/); assert.doesNotMatch(n, ask); }
 });
 
 test('water between a stop and its airport: an island across from it, not one the airport is on, nor one with a bridge', () => {

@@ -9,11 +9,16 @@
 // A ride that arrives too late for the flight home (clash, from the server) comes before everything, booked or not.
 // A drive in one's own car, a walk, and anything that is over never show.
 import { SLOTS, stopPlan } from './days.js';
+import { refOf } from './note.js';
 
 const NOTHING_TO_BOOK = ['drive', 'walk'];
 export const noBooking = (l) => (l.chosen ? NOTHING_TO_BOOK.includes(l.chosen.ride) : !!l.selfDrive);
-// A place to stay of their own (friends, their flat): only a name, settled as it is. Nothing to book, and no price missing
-export const ownStay = (c) => !!c?.booked && c.price == null && !c.link && !c.note && !c.source;
+// A place to stay of their own (friends, their flat), saved with this word where a hotel names its site: settled as it is,
+// nothing to book and no price missing. A hotel booked by name alone isn't one, its price is still to come; and with a
+// price or a confirmation number of its own it is a booking like any other
+export const OWN_PLACE = 'Own place';
+export const isOwn = (source) => String(source || '').trim().toLowerCase() === OWN_PLACE.toLowerCase();
+export const ownStay = (c) => !!c?.booked && c.price == null && isOwn(c.source) && !refOf(c.note);
 export const isSight = (p) => !['food', 'drink', 'stay'].includes(p.kind);
 // Whether the way there is on the trip: flights, trains or drives from and to a home airport's city, or a first leg from
 // home (a first stop with no nights). A last stop with no nights says nothing about it: the trip may just end there
@@ -48,14 +53,17 @@ export function todoList(v, now) {
   for (const stay of v.stays || []) {
     if (over(stay)) continue;
     const date = stay.checkin || start, stop = stay.stop;
-    // A night on the way needs a bed, not a list of sights; a hotel lost to moved dates only needs another one. A tour or
-    // ticket saved there is something to see too
+    // A night on the way needs a bed, not a list of sights. A tour or ticket saved there is something to see too. What to
+    // see comes before the hotel, but not where the hotel is only to move with the dates
     const picks = (v.picks?.[stay.place] || []).filter(isSight);
-    if (stay.nights > 1 && !stay.stale && !asked.has(stay.place) && picks.every((p) => !p.status) && !(v.outings || []).some((a) => a.place === stay.place)) { asked.add(stay.place); add(2, { what: 'see', stay, stop, date, picked: false, found: picks.length }); }
+    const bare = stay.nights > 1 && !asked.has(stay.place) && picks.every((p) => !p.status) && !(v.outings || []).some((a) => a.place === stay.place);
+    const see = () => { asked.add(stay.place); add(2, { what: 'see', stay, stop, date, picked: false, found: picks.length }); };
+    if (bare && !stay.stale) see();
     if (stay.chosen?.booked) continue;
     // Picked and already slept in: whether it was marked booked no longer matters
     if (stay.chosen) { if (date >= now) add(2, { what: 'hotel', stay, stop, date, picked: true }); continue; }
     add(2, { what: 'hotel', stay, stop, date, picked: false });
+    if (bare && stay.stale) see();
   }
   const have = new Set((v.outings || []).map((a) => `${a.place}|${a.name.toLowerCase()}`));
   for (const a of v.outings || []) {

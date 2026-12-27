@@ -1990,7 +1990,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 :root { --good: #23824a; --good-soft: color-mix(in srgb, var(--good) 10%, var(--paper)); }
 :root[data-theme="dark"] { --good: #6fd08f; }
 .pcal { container: pcal / inline-size; display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-1); border: 1px solid var(--line); background: var(--paper); }
-.pc-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.pcal > * { min-width: 0; }   /* a long line in one of them wraps, it never widens the days past the border */
+.pc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 136px), 1fr)); gap: var(--s-2); }   /* side by side while both dates fit */
 .pc-field { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; padding: 2px 4px 2px 12px; border-radius: var(--r-2); background: var(--paper-2); box-shadow: inset 0 0 0 1px transparent; transition: box-shadow var(--fast) var(--ease); }
 .pc-field.now { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .pc-field b { flex: 1; min-width: 0; font-size: 14px; font-weight: var(--medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2007,7 +2008,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pc-month .pc-week, .pc-month.beside { display: none; }
 .pc-all { justify-content: center; min-height: 44px; }
 /* On a phone the lines above the days keep their height from one tap to the next, so the days stay where they are */
-@container pcal (max-width: 420px) { .pc-hint { min-height: 32px; } .pc-cheap, .pc-cheap-gap { min-height: 56px; } }
+@container pcal (max-width: 420px) {
+  .pc-hint { min-height: 32px; }
+  .pc-cheap, .pc-cheap-gap { min-height: 56px; }
+  /* Out and Back stand over their dates, so both fit side by side with the button that clears them */
+  .pc-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 4px; align-content: center; min-height: 48px; padding-left: 10px; }
+  .pc-field b { grid-area: 2 / 1; }
+  .pc-field button.icon { grid-area: 1 / 2 / 3 / 3; }
+}
 /* Room for two months side by side: each has its own weekdays, and a single month the next one beside it */
 @container pcal (min-width: 600px) {
   .pc-months { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--s-5); }
@@ -2028,7 +2036,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .pc-day:disabled { opacity: 0.35; cursor: default; }
 @media (hover: hover) { .pc-day:hover:not(:disabled):not(.sel) { background: var(--paper-2); } }
 .pc-day:active:not(:disabled) { transform: scale(0.94); }
-.pc-go { justify-content: center; min-height: 44px; font-weight: var(--semibold); }
+.pc-go { justify-content: center; min-height: 44px; font-weight: var(--semibold); white-space: normal; }
 @media (prefers-reduced-motion: reduce) { .pc-day, .pc-field { transition: none; } .pc-day:active:not(:disabled) { transform: none; } }
 .fs-list .token { background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
 .fs-from .chips.used .small { flex-basis: 100%; }

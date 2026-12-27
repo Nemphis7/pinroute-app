@@ -10,7 +10,8 @@ export function rideWord(ride, l, text = '') {
 }
 // A way saved for a leg, and the one chosen for it (or for its old date)
 export const wayWord = (o, l) => rideWord(o.mode, l, [o.operator, o.from_point, o.to_point, o.note].filter(Boolean).join(' '));
-export const chosenWord = (l, c = l.chosen) => rideWord(c.ride, l, c.summary);
+// For a combined ride the word it was saved with; one saved before that was kept starts with "Bus and ferry" whatever it is
+export const chosenWord = (l, c = l.chosen) => (c.ride === 'combined' && c.word) || rideWord(c.ride, l, String(c.summary || '').replace(/^Bus and ferry\b/, ''));
 
 // The ways a leg is made as far as anyone knows: the ride chosen; else those saved for it, where the map drew another one
 // (only a bus was found for what it took for a train); none while the map's own guess stands

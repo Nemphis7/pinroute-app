@@ -139,8 +139,14 @@ test('both flights of a return fare are one entry', () => {
   assert.deepEqual(said(v), ['book leg:flight1'], 'the way home shows on its own when only that is left');
 });
 
-test('a hotel lost to moved dates needs another one, not the sights again', () => {
-  assert.deepEqual(said(trip({ legs: [], stays: [stay('Porto', 0, '2027-03-01', 3, { stale: { name: 'Casa' } })] })), ['hotel:Porto']);
+test('a hotel lost to moved dates needs another one first; the sights are asked for only where nobody has answered yet', () => {
+  const moved = (picks) => trip({ legs: [], picks, stays: [stay('Porto', 0, '2027-03-01', 3, { stale: { name: 'Casa' } }), stay('Lisbon', 1, '2027-03-04', 5, { stale: { name: 'H' } })] });
+  assert.deepEqual(said(moved(SEEN)), ['hotel:Porto', 'hotel:Lisbon']);
+  const v = moved({}), n = () => { const p = tripProgress(v, NOW); return [p.open, `${p.stays.done}/${p.stays.all}`, `${p.see.done}/${p.see.all}`]; };
+  assert.deepEqual(said(v), ['hotel:Porto', 'see:Porto', 'hotel:Lisbon', 'see:Lisbon']);
+  assert.deepEqual(n(), [4, '0/2', '0/2']);
+  v.stays[0].stale = null; v.stays[0].chosen = { name: 'Casa' };
+  assert.deepEqual(n(), [3, '1/2', '0/2'], 'one settled is one less, and no other number falls with it');
 });
 
 test('a trip without dates: something to see, then the dates, then the other stops', () => {
@@ -156,7 +162,13 @@ test('the assistant hears the same order, and what is picked but not marked book
   const v = trip();
   for (const l of v.legs) l.chosen = { summary: 'x' };
   v.stays[0].chosen = { name: 'Casa' }; v.stays[1].chosen = { name: 'Hotel', booked: true };
-  assert.equal(stillOpen(v, NOW), ' Still open: nothing, every leg and stay has a choice; picked but not marked booked yet, worth one mention: flight S-1 → S0 on 2027-03-01, hotel in Porto, train S0 → S1 on 2027-03-04, flight S1 → S2 on 2027-03-09.');
+  const tail = 'every leg and stay has a choice; picked but not marked booked yet, worth one mention: flight S-1 → S0 on 2027-03-01, hotel in Porto, train S0 → S1 on 2027-03-04, flight S1 → S2 on 2027-03-09.';
+  assert.equal(stillOpen(v, NOW), ` Still open: only what to see in Porto and Lisbon, where nothing is picked yet; ${tail}`, 'what the planner still counts, the assistant hears too');
+  v.picks = SEEN;
+  assert.equal(stillOpen(v, NOW), ` Still open: nothing, ${tail}`);
+  // beside a leg that is open, and only for the stops whose hotel is settled: the others' sights come with their hotel
+  const w = trip({ stays: [stay('Porto', 0, '2027-03-01', 3, { chosen: { name: 'Casa' } }), stay('Lisbon', 1, '2027-03-04', 5)] });
+  assert.match(stillOpen(w, NOW), /hotel in Lisbon, train S0 → S1 on 2027-03-04 \(most urgent first\)\..* Nothing to see is picked yet in Porto\./);
 });
 
 test('on a long route each kind is named, so the ferries are not lost behind the hotels', () => {

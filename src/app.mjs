@@ -207,16 +207,19 @@ export function stillOpen(v, today = new Date().toISOString().slice(0, 10), deal
     list.push(`${it.what === 'hotel' ? 'hotels in' : 'tickets for'} ${andList(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names)}`);
   }
   const hotelsOpen = todo.filter((it) => it.what === 'hotel' && !it.picked).map((it) => it.stay);
+  // Stops with nothing to see picked count in the planner's list too, also where the hotel is settled (seeFirst has the others)
+  const unseen = [...new Set(todo.filter((it) => it.what === 'see').map((it) => it.stay.place))].filter((place) => !hotelsOpen.some((st) => st.place === place));
+  const sights = andList(unseen.length > 4 ? [...unseen.slice(0, 3), `${unseen.length - 3} more stops`] : unseen);
   if (!list.length) {
     const picked = todo.filter((it) => it.picked).map(said);
-    return ` Still open: nothing, every leg and stay has a choice${picked.length ? `; picked but not marked booked yet, worth one mention: ${picked.slice(0, 6).join(', ')}${picked.length > 6 ? ` and ${picked.length - 6} more` : ''}` : ''}.`;
+    return ` Still open: ${sights ? `only what to see in ${sights}, where nothing is picked yet;` : 'nothing,'} every leg and stay has a choice${picked.length ? `; picked but not marked booked yet, worth one mention: ${picked.slice(0, 6).join(', ')}${picked.length > 6 ? ` and ${picked.length - 6} more` : ''}` : ''}.`;
   }
   // what there is to see, before the hotel; while the route is still open the must-sees on its map come first
   const see = list.includes('the route') ? '' : hotels.seeFirst(hotelsOpen, (p) => v.picks?.[p]);
   // nothing said about what they want from a hotel there: asked when hotels come up, never in place of the next step
   const unsaid = [...new Set(hotelsOpen.filter((st) => !st.prefs && !st.ownPrefs).map((st) => st.place))];
   const wants = unsaid.length ? ` Nothing is saved yet about what they want from a place to stay in ${unsaid.length > 4 ? `${unsaid.slice(0, 4).join(', ')} and the other stops` : andList(unsaid)}: when hotels come up, ask that first unless the chat already answers it or leaves it to you (set_hotel_prefs; with place and wants [] for "nothing in particular" there).` : '';
-  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${hotels.areaLine(hotelsOpen.filter((st) => st.areas), { undated: v.trip.undated }).replaceAll('\n', ' ')}${wants}`;
+  return ` Still open: ${list.slice(0, 6).join(', ')}${list.length > 6 ? ` and ${list.length - 6} more` : ''}${list.length > 1 ? ' (most urgent first)' : ''}.${see}${sights && !list.includes('the route') ? ` Nothing to see is picked yet in ${sights}.` : ''}${hotels.areaLine(hotelsOpen.filter((st) => st.areas), { undated: v.trip.undated }).replaceAll('\n', ' ')}${wants}`;
 }
 
 // A leg into the last stop on the morning of the flight home, too far to be sure of: Claude should offer to move the
@@ -252,11 +255,11 @@ export function shortNote(v) {
 }
 
 // Flights whose stop is far from the airport, reached only by train, or an island across the water: the ride is part of that day
-export function accessNote(v) {
+export function accessNote(v, today = new Date().toISOString().slice(0, 10)) {
   const list = v.legs.flatMap((l) => (l.access || []).map((x) => (x.side === 'from'
     ? `${x.place} → ${x.city} airport (${x.code}) by ${accessWord(x)}${x.km ? `, about ${x.km} km` : ''}, before the flight${v.trip.undated ? '' : ` on ${l.date}`}`
     : `${x.city} airport (${x.code}) → ${x.place} by ${accessWord(x)}${x.km ? `, about ${x.km} km` : ''}, after the flight${v.trip.undated ? '' : ` on ${l.date}`}`)));
-  const boat = v.legs.some((l) => l.access?.some((x) => x.by === 'ferry'));
+  const boat = v.legs.some((l) => !l.chosen && !l.booked && l.date >= today && l.access?.some((x) => x.by === 'ferry'));
   return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.${boat && !v.trip.undated ? ' Look up the last and first ferry of the day before a flight there is chosen.' : ''}` : '';
 }
 
@@ -541,8 +544,9 @@ export function movedNote(v) {
 export function partyNote(v, was) {
   const now = { adults: v.trip.adults, children: v.trip.children || [] }, old = { adults: was.adults, children: was.children || [] };
   if (now.adults === old.adults && now.children.length === old.children.length) return '';
-  const picked = [], booked = [], heads = headsOf(now);
-  const put = (x, isBooked, text, who) => { if (x?.heads !== heads) (isBooked ? booked : picked).push({ text: `${text}${x?.heads ? ` (for ${x.heads})` : ''}`, with: who }); };
+  // As many as before, but others (a child's place taken by an adult): no number says that a price fits them, so all are named
+  const picked = [], booked = [], heads = headsOf(now), others = heads === headsOf(old);
+  const put = (x, isBooked, text, who) => { if (others || x?.heads !== heads) (isBooked ? booked : picked).push({ text: `${text}${x?.heads && !others ? ` (for ${x.heads})` : ''}`, with: who }); };
   for (const l of v.legs || []) {
     const c = l.chosen;
     // A drive or walk has no price per traveller, so only one marked booked counts
@@ -557,7 +561,7 @@ export function partyNote(v, was) {
   const after = whoText(now.adults, now.children), list = (xs) => xs.map((x) => x.text).join('; ');
   const withWho = [...new Set(booked.map((x) => x.with))].join(', ').replace(/, ([^,]*)$/, ' or $1');
   return ` The travellers changed from ${whoText(old.adults, old.children)} to ${after}.`
-    + (picked.length ? ` Picked before the change, so their prices (totals for everyone)${picked.some((x) => x.with === 'hotel') ? ' and hotel rooms' : ''} may be for another number of travellers: ${list(picked)}. The cost so far adds them up as saved. Tell the traveller in one line and offer to check them for everyone; a new pick saved replaces the old one.` : '')
+    + (picked.length ? ` Picked before the change, so their prices (totals for everyone)${picked.some((x) => x.with === 'hotel') ? ' and hotel rooms' : ''} may be ${others ? `for ${whoText(old.adults, old.children)}` : 'for another number of travellers'}: ${list(picked)}. The cost so far adds them up as saved. Tell the traveller in one line and offer to check them for everyone; a new pick saved replaces the old one.` : '')
     + (booked.length ? ` Booked before the change: ${list(booked)}. If a booking does not cover ${after}, the traveller has to change it with the ${withWho}; Got a Plan does not do that.` : '');
 }
 
@@ -1333,7 +1337,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
     if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, at };
-    return viewResult(store.putTrip(owner, { ...t, marks }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
+    // No longer booked, a ride at a price per person counts for everyone who travels now
+    const next = { ...t, marks };
+    return viewResult(store.putTrip(owner, booked ? next : { ...next, choices: transport.ridesForAll(next) }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
   }));
 
   // ---- airports and flights
@@ -2503,10 +2509,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   function fitOwn(trip, { out, back, nights, booking_ref, price, currency, replace }) {
     const stops = trip.stops || [];
     const t = trip.ticket || {};
+    const same = (f, from, to, date) => String(f.from).toUpperCase() === from && String(f.to).toUpperCase() === to && f.date === date;
+    // The trip's own flights saved once more without a price, to add the booking reference: they keep the price they had
+    const again = t.own && !!out === !!t.out && !!back === !!t.back && (!out || same(out, t.from, t.to, t.depart)) && (!back || same(back, t.back_from, t.from, t.return));
+    if (again && price == null && t.price != null) { price = t.price; currency = t.currency; }
     // One trip follows one traveller's flights: a different flight booked on a side that already has one is not
     // saved over it without a word (a second traveller's flight belongs in a trip of its own)
     if (t.own && !replace) {
-      const same = (f, from, to, date) => String(f.from).toUpperCase() === from && String(f.to).toUpperCase() === to && f.date === date;
       const side = (f, was, where) => `This trip already has a booked flight ${where}: ${was}. ${ownLine(f)} on ${f.date} is a different one. If the traveller changed that booking and this replaces it, save it again with replace true; if it is another traveller's flight, make a trip of its own for it.`;
       if (out && t.out && !same(out, t.from, t.to, t.depart)) return { error: side(out, `${t.out} on ${t.depart}`, 'out') };
       if (back && t.back && !same(back, t.back_from, t.from, t.return)) return { error: side(back, `${t.back} on ${t.return}`, 'home') };
@@ -2540,10 +2549,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const was = (kind) => { const l = trip.stops?.length ? legs(trip).find((y) => y.kind === kind) : null; return l && keep[l.key] ? { c: keep[l.key], note: trip.marks?.[l.key]?.note } : null; };
     const other = out && back ? null : was(out ? 'home' : 'out');
     const alone = !!other && price != null && !(note && other.note === note);
+    // and with only a reference added, a price stays for as many as it was (ui/heads.js)
+    const heads = (key, p) => headsFor(trip, { price: p, currency, booked: true, note }, keep[key] && { ...keep[key], booked: !!trip.marks?.[key]?.booked, note: trip.marks?.[key]?.note }).heads;
     // A side not given keeps the flight it had, when the leg is still the same
     for (const [leg, f, part] of [[outLeg, out, 'out'], [homeLeg, back, 'return']]) {
       if (!leg) continue;
-      if (f) { choices[leg.key] = ownChoice(f, { price: part === 'out' || alone ? price : price == null ? null : 0, currency, heads: headsOf(trip), ...(!alone && { part }) }); marks[leg.key] = { booked: true, note, at: now }; }
+      const cost = part === 'out' || alone ? price ?? null : price == null ? null : 0;
+      if (f) { choices[leg.key] = ownChoice(f, { price: cost, currency, heads: heads(leg.key, cost), ...(!alone && { part }) }); marks[leg.key] = { booked: true, note, at: now }; }
       else if (keep[leg.key]) {
         const { part: _p, ...c } = keep[leg.key], fare = alone && part === 'return' && keep[leg.key].part ? was('out')?.c : null;
         choices[leg.key] = !alone ? keep[leg.key] : fare?.part === 'out' && fare.price != null ? { ...c, price: fare.price, currency: fare.currency } : keep[leg.key];

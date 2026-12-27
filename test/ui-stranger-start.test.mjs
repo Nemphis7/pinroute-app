@@ -236,22 +236,32 @@ test('new routes asked for while the map is open: the screen says so, and moves 
   await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 20000 });
   assert.equal(await frame().locator('#app').getAttribute('data-build'), 'false');
   await frame().locator('.answer', { hasText: 'Two routes to compare.' }).waitFor({ timeout: 20000 });
-  // asked again with options there: it waits for new ones, and does not take the ones it has for the answer
+  // On a phone Back leads from a route on its own page to all of them, for a look at the other one
+  await frame().locator('.route-opt', { hasText: 'Athens and Nafplio' }).click();
+  await frame().getByRole('button', { name: 'Use this route' }).waitFor();
+  await frame().getByRole('button', { name: 'Back', exact: true }).click();
+  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
+  // One of them is the route now. Asked again it waits for new ones, and does not take the ones it has for the answer
+  await frame().locator('.route-opt', { hasText: 'Athens and Delphi' }).click();
+  await frame().getByRole('button', { name: 'Use this route' }).click();
+  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ state: 'detached', timeout: 10000 });
+  await redo();
+  await frame().locator('#redo-options').click();
+  await frame().locator('.route-opt .tag', { hasText: 'Your route now' }).waitFor({ timeout: 5000 });
   await frame().getByRole('button', { name: 'Other ideas' }).click();
   await page.waitForFunction(() => window.__messages.length > 1);
   assert.doesNotMatch((await messages()).at(-1), /This time|object/);
-  // picking from the options there are, with the map open, shows them too
-  await frame().getByRole('button', { name: 'Back to my route' }).click();
-  await frame().locator('#build-open').click();
-  await redo();
-  await frame().locator('#redo-options').click();
-  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
   // A night more at a stop while it still waits is not the answer: the route stays on screen
   await frame().getByRole('button', { name: 'Back to my route' }).click();
   await call('set_nights', { trip_id: trip.id, stop: 0, nights: stops[0].nights + 1 });
   await frame().locator('#screen').getByText(new RegExp(`\\b${stops[0].nights + 1} nights`)).first().waitFor({ timeout: 25000 });
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(8500);            // its next look for them, every 8 seconds
   assert.equal(await frame().getByRole('heading', { name: 'Compare routes' }).count(), 0);
+  // picking from the options there are, with the map open, shows them too
+  await frame().locator('#build-open').click();
+  await redo();
+  await frame().locator('#redo-options').click();
+  await frame().getByRole('heading', { name: 'Compare routes' }).waitFor({ timeout: 5000 });
 });
 
 const monthsOn = (n) => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)).toISOString().slice(0, 10); };
@@ -293,6 +303,12 @@ test('the fare calendar on a phone scrolls with the page, a tapped day stays whe
   assert.equal(await day(3, 6).getAttribute('aria-pressed'), 'true', 'a sooner day moves the day out');
   await day(3, 20).click();
   assert.equal(await cal.locator('.pc-day[aria-pressed="true"]').count(), 2);
+  // The button that names both days is longer than a phone is wide: it wraps, and Sundays stay inside the calendar's edge
+  for (const wide of [390, 360, 320]) {
+    await page.locator('#planner').evaluate((el, w) => { el.style.width = `${w}px`; }, wide);
+    const over = await cal.evaluate((el) => { const edge = el.getBoundingClientRect().right; return [...el.querySelectorAll('.pc-day, .pc-field, .pc-go, .pc-week span')].filter((x) => x.getBoundingClientRect().right > edge - 1).map((x) => x.className); });
+    assert.deepEqual(over, [], `at ${wide} px`);
+  }
 });
 
 test('a year to choose from starts at the first month with a fare and shows two months, the rest on a tap; a computer has two side by side', { skip }, async () => {
@@ -306,13 +322,31 @@ test('a year to choose from starts at the first month with a fare and shows two 
   assert.equal(await first(), monthsOn(9), 'the cheapest day further on is in sight');
   assert.equal(await frame().locator('.pc-all').count(), 0);
   await frame().getByRole('button', { name: 'Clear out' }).click();
-  await frame().getByRole('button', { name: /^Show all \d+ months$/ }).click();
+  await frame().getByRole('button', { name: /^Show all \d+ months$/ }).press('Enter');
   assert.ok(await calMonths() >= 12);
   assert.equal(await first(), monthsOn(1));
+  // Reading goes on after the last month that was there (the two from the first with a fare), with the keyboard too
+  assert.deepEqual(await frame().locator('.pc-day:focus').evaluateAll((els) => els.map((el) => { const y = el.getBoundingClientRect(); return [el.dataset.day, y.top > 0 && y.bottom < innerHeight]; })), [[monthsOn(6), true]]);
   await openFlights(DESK);
   const x = await frame().locator('.pc-month:visible').evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().left), Math.round(e.getBoundingClientRect().top), e.querySelector('.pc-week').offsetHeight > 0]));
   assert.equal(x.length, 2);
   assert.ok(x[1][0] > x[0][0] && x[1][1] === x[0][1] && x[0][2] && x[1][2], JSON.stringify(x));
+});
+
+test('two countries compared: the calendar turns to the months the one picked has fares in', { skip }, async () => {
+  await fresh();
+  await call('plan_new_trip', { reset: true, compare: ['Japan', 'Greece'], free_from: monthsOn(1), free_until: addDays(monthsOn(12), 14), min_nights: 14, max_nights: 14, home_airports: ['YYZ'], adults: 2, step: 'flights' });
+  const fares = (to, list) => list.map(([n, price, stops]) => ({ from: 'YYZ', to, depart: addDays(monthsOn(n), 5), return: addDays(monthsOn(n), 19), price, currency: 'CAD', adults: 2, airline: 'Air Canada', stops, source: 'Kiwi.com', link: `https://www.kiwi.com/deep?x=${to}${n}` }));
+  await call('save_flight_deals', { country: 'Greece', deals: fares('ATH', [[2, 1210, 1], [3, 1300, 1], [9, 1100, 0]]) });
+  await call('save_flight_deals', { country: 'Japan', deals: fares('NRT', [[5, 2410, 1], [6, 2204, 1]]) });
+  await openFlights();
+  const priced = () => frame().locator('.pc-month:visible .pc-day').evaluateAll((els) => [...new Set(els.filter((el) => !/no price/.test(el.getAttribute('aria-label'))).map((el) => el.dataset.day.slice(0, 7)))]);
+  const on = (...n) => n.map((x) => monthsOn(x).slice(0, 7)), chip = (name) => frame().locator('.cfilter .chip', { hasText: name }).click();
+  assert.deepEqual(await priced(), on(2, 3));
+  await chip('Japan');
+  assert.deepEqual(await priced(), on(5, 6), 'the months Japan has fares in, not Greece\'s with a dash under every day');
+  await chip('All');
+  assert.deepEqual(await priced(), on(5, 6), 'there is a price in them, so they stay');
 });
 
 test('the map builder on a phone: Done and Undo right under the stops, what the flights allow in sight, Back leads out', { skip }, async () => {

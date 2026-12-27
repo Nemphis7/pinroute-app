@@ -12,7 +12,7 @@ import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
-import { isSight } from '../ui/todo.js';   // pure: no screen and no imports
+import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
 import { headsOf, headsFor } from '../ui/heads.js';   // pure too
 import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
 
@@ -411,7 +411,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
     const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
       ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null ? ' No price is saved with it, so it is missing from the cost: ask what they paid, unless it is a place of their own (friends, their own flat).' : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(t) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(t)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
