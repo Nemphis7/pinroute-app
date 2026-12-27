@@ -137,3 +137,39 @@ test('sights next door to each other share a day, in a compact centre too and in
   const days = planDays(FIVE, TOKYO, { arriveAt: '16:30' });
   assert.equal(days.find((d) => d.slots.morning.some((p) => p.wholeDay)).slots.morning.length, 1);
 });
+
+const EAT = [pick('Asakusa Unana', 'food', 35.7125, 139.7955, { why: 'Grilled eel on rice.' }), pick('Kayaba Coffee', 'drink', 35.7215, 139.7708, { why: 'Egg sandwiches in an old house.' }), pick('Uobei Dogenzaka', 'food', 35.6592, 139.6975, { why: 'Sushi by rail.' }),
+  pick('Sushi Zanmai', 'food', 35.6656, 139.7705, { why: 'Open late.' }), pick('Golden Gai bar', 'drink', 35.6841, 139.7085, { why: 'Six seats.' }), pick('Mensho', 'food', 35.6850, 139.7110, { why: 'A lunch spot.' })];
+test('a place to eat is on the day, and in the part of the day, of the sight it is nearest to', () => {
+  const sights = where(planDays(FIVE, TOKYO)), w = where(planDays(FIVE, [...EAT, ...TOKYO]));
+  for (const [name] of Object.entries(sights)) assert.equal(w[name], sights[name], 'the sights are placed as without them');
+  for (const [eat, sight] of [['Asakusa Unana', 'Senso-ji'], ['Kayaba Coffee', 'Tokyo National Museum'], ['Uobei Dogenzaka', 'Shibuya Sky'], ['Sushi Zanmai', 'Tsukiji Outer Market']]) assert.equal(w[eat], w[sight], `${eat} by ${sight}`);
+  assert.equal(dayOf(w, 'Mensho'), dayOf(w, 'Shinjuku Gyoen'));
+  assert.match(w.Mensho, /afternoon$/, 'its own words say lunch');
+  // not on a day it is closed, and a bar waits for the evening
+  const fri = where(planDays(FIVE, [...TOKYO, { ...EAT[0], closed: [['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${dayOf(w, 'Senso-ji')}T00:00:00Z`).getUTCDay()]] }]));
+  assert.notEqual(dayOf(fri, 'Asakusa Unana'), dayOf(fri, 'Senso-ji'));
+  const gyoen = { ...TOKYO[2], date: '2027-04-19', slot: 'morning' };
+  assert.equal(where(planDays(FIVE, [gyoen, EAT[4]]))['Golden Gai bar'], '2027-04-19 evening');
+  // with no sight nearby: one dinner a day, and a café is not an evening drink
+  const far = where(planDays(FIVE, ['One', 'Two', 'Three'].map((n) => pick(n, 'food'))));
+  assert.equal(new Set(Object.values(far)).size, 3);
+  for (const p of [pick('Café de Flore', 'drink'), pick('Fuglen', 'drink', null, null, { why: 'The best coffee in town.' }), pick('Marukyu', 'drink', null, null, { why: 'Green tea.' }), pick('Bills', 'drink', null, null, { why: 'Breakfast by the sea.' })]) assert.doesNotMatch(where(planDays(FIVE, [p]))[p.name], /evening$/, p.name);
+  for (const p of [pick('Harry’s Bar', 'drink'), pick('Steak and wine', 'drink')]) assert.match(where(planDays(FIVE, [p]))[p.name], /evening$/, p.name);
+});
+
+test('places to eat found after a sight was moved go to its new day; ones already there stay when it moves again', async () => {
+  await call('create_trip', { name: 'Tokyo', start: START, adults: 2, stops: [{ place: 'Tokyo', nights: 4, lat: 35.6762, lon: 139.6503 }] });
+  const days = async () => { const v = (await call('open_planner', { trip_id: (await call('list_trips')).structuredContent.trips.find((t) => t.name === 'Tokyo').id })).structuredContent; return where(stopPlan(v, v.stops[0]).days); };
+  const move = (name, date, slot = null) => call('plan_local_picks', { place: 'Tokyo', choices: [{ name, date, slot }] });
+  await call('save_local_picks', { place: 'Tokyo', picks: TOKYO });
+  const first = await days(), others = [1, 2, 3].map((i) => addDays(START, i)).filter((d) => d !== dayOf(first, 'Senso-ji'));
+  await move('Senso-ji', others[0], 'morning');
+  await call('save_local_picks', { place: 'Tokyo', picks: EAT });
+  const found = await days();
+  assert.equal(found['Asakusa Unana'], `${others[0]} morning`);
+  await move('Senso-ji', others[1], 'afternoon');
+  assert.deepEqual(await days(), { ...found, 'Senso-ji': `${others[1]} afternoon` });
+  await move('Senso-ji', null);
+  assert.deepEqual(await days(), { ...found, 'Senso-ji': first['Senso-ji'] });
+});

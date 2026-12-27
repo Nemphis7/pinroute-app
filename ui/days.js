@@ -10,7 +10,12 @@ const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // dinner an
 const SUITS = { food: ['evening', 'afternoon'], drink: ['evening'], beach: ['afternoon', 'morning'], view: ['evening', 'morning'],
   activity: ['morning', 'afternoon'], shop: ['afternoon', 'morning'], other: ['afternoon', 'morning'] };
 // What closes or goes dark by evening (a temple, garden or museum is saved as "other"): Got a Plan never puts it there
-const daytimeOnly = (p) => ['other', 'beach', 'shop'].includes(p.kind) || !SUITS[p.kind] || isDayTrip(p);
+const daytimeOnly = (p) => ['other', 'beach', 'shop'].includes(p.kind) || !SUITS[p.kind] || isDayTrip(p) || isCafe(p);
+// A café saved as "drink" is no evening drink
+const isCafe = (p) => p.kind === 'drink' && /(^|[^a-z])(coffees?|cafes?|teas?|teahouse|tearoom|breakfasts?)(?![a-z])/.test(`${p.name || ''} ${p.why || ''}`.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
+const suitsOf = (p) => (isCafe(p) ? ['morning', 'afternoon'] : SUITS[p.kind] || SUITS.other);
+// The part of the day a pick's own words ask for, unless they ask for an evening it must not have
+const saidFor = (p) => { const said = timeSaid(`${p.why || ''} ${p.name || ''}`); return said === 'evening' && daytimeOnly(p) ? null : said; };
 
 const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -93,6 +98,9 @@ function closeness(p, near, suits) {
   if (near <= CLOSE_KM) return !eats && suits ? -NEAR_BONUS : 0;
   return Math.min(near, FAR_KM) * 0.75;
 }
+// The day and part of the day a pick was given by hand, as it was at a moment (saved): its earlier ones are kept with it, each
+// with when it ended (`was`, kept by moved() in src/store.mjs)
+const placeAt = (p, saved) => (saved && (p.was || []).find((w) => w.until > saved)) || p;
 // How full a day is: the things to do in it, a whole day out as two. Places to eat and drink don't count
 export const CALM = 2;
 export const isThing = (p) => p.kind !== 'food' && p.kind !== 'drink';
@@ -161,7 +169,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   const holds = (p) => relaxed && p.suggested && dayFor(p);
   // Puts a pick on the day it was given, by hand or by the assistant
   const pin = (p, d) => {
-    const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
+    const slot = SLOTS.includes(p.slot) ? p.slot : suitsOf(p).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
     const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
     if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
     d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}), ...mark(d, p) });
@@ -176,6 +184,16 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
       return;
     }
   };
+  // A place to eat or drink goes with the sight it is nearest to: on its day, and in its part of the day unless its own words
+  // name another ("lunch", "breakfast"); a bar waits for the evening of that day. beside: which sight each one went with
+  const beside = new Map();
+  const nextTo = (p) => (isThing(p) || !located(p) ? null : days.filter((d) => !shut(d, p)).flatMap((d) => SLOTS.flatMap((s) => d.slots[s])
+    .filter((q) => !q.fixed && isThing(q)).map((q) => ({ d, q, k: km(p, q) }))).filter((x) => x.k != null && x.k <= CLOSE_KM)
+    .sort((a, b) => !!a.q.suggested - !!b.q.suggested || a.k - b.k)[0] || null);
+  const sit = (p, d, slot) => {
+    const want = saidFor(p) || (p.kind === 'drink' && !isCafe(p) ? 'evening' : null), s = d.open.includes(want) ? want : slot;
+    d.slots[s].push({ ...p, pinned: false, slot: s, ...mark(d, p) });
+  };
   const place = (list) => {
     const rest = [];
     for (const p of list) {
@@ -187,7 +205,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     // keep their order, as going first would push another one out of the days
     const groups = groupsOf(rest, fixed, relaxed ? CALM : 3), groupOf = (p) => groups?.get(p) || [p];
     if (!(relaxed && rest.every((p) => p.suggested))) rest.sort((a, b) => groupOf(b).some(clash) - groupOf(a).some(clash) || (groupOf(b).length > 1) - (groupOf(a).length > 1) || clash(b) - clash(a));
-    const order = [...new Set(rest.flatMap(groupOf))];   // a group is placed one after the other
+    const order = [...new Set(rest.flatMap(groupOf))].sort((a, b) => isThing(b) - isThing(a));   // a group is placed one after the other, places to eat after the sights they may be next to
     for (const p of rest.filter(isDayTrip)) {
       const free = days.filter((d) => !d.eatOnly && d.open.includes('morning') && d.open.includes('afternoon') && !d.slots.morning.length && !d.slots.afternoon.length && fits(d, p));
       const opened = free.filter((x) => !shut(x, p)), from = opened.length || (relaxed && p.suggested) ? opened : free;
@@ -199,8 +217,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     }
     for (const p of order) {
       if (placedTrips.has(p)) continue;
-      const kindSuits = SUITS[p.kind] || SUITS.other, parts = partsFor(p);
-      const words = timeSaid(`${p.why || ''} ${p.name || ''}`), said = words === 'evening' && daytimeOnly(p) ? null : words;
+      const next = nextTo(p);
+      if (next) { sit(p, next.d, next.q.slot); beside.set(p.name, next.q.name); continue; }
+      const kindSuits = suitsOf(p), parts = partsFor(p), said = saidFor(p);
       const suits = said ? [said, ...kindSuits.filter((s) => s !== said)] : kindSuits;
       let best = null;
       const near = groups && nearness(p, days), mates = groupOf(p).map((q) => q.name);
@@ -217,7 +236,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
         const tight = mates.length > 1 && !there && parts(d).filter((z) => z !== 'evening' && !d.slots[z].length).length < 2;
         const full = d.slots[s].length < ROOM[s] ? 0 : there && d.slots[s].length < 2 && d.slots[s].every((q) => nextDoor(p, q)) ? 5
           : 100 + 30 * (d.slots[s].length - ROOM[s]) + (d.slots[s].some((q) => q.wholeDay) ? 60 : 0) + (d.i === n ? 10 : 0);   // when all is full, not on top of a day trip, and rather not before leaving
-        const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind).length, 0);   // two dinners a day is one too many
+        const same = SLOTS.reduce((a, z) => a + d.slots[z].filter((q) => q.kind === p.kind && !beside.has(q.name)).length, 0);   // two dinners a day is one too many
         const score = (rank < 0 ? 6 : rank * (said ? 4 : 2)) + load(d) * 3 + same * 5 + (d.i === n ? 2 : 0) + closeness(p, near?.[d.i] ?? null, rank >= 0) - (there ? GROUP_BONUS : 0) + (tight ? 20 : 0) + full + d.i * 0.01;
         if (!best || score < best.score) best = { d, s, score };
       }
@@ -227,6 +246,12 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     }
   };
   for (const group of relaxed ? [todo.filter((p) => !p.suggested), todo.filter((p) => p.suggested)] : [todo]) place(group);
+  // One found after its sight was moved goes where the sight was at that time; one that was there before stays where it was
+  for (const p of todo) {
+    const q = !dayFor(p) && beside.has(p.name) && todo.find((x) => x.name === beside.get(p.name));
+    const at = q && !holds(q) ? placeAt(q, p.saved) : null, d = at && dayFor(at);
+    if (d && !shut(d, p)) { lift(p); sit(p, d, at.slot || suitsOf(q).find((s) => d.open.includes(s)) || 'morning'); }
+  }
   for (const p of todo) if (dayFor(p) && !holds(p)) { lift(p); pin(p, dayFor(p)); }
   // At a relaxed pace the room that came free takes an idea that was waiting
   if (relaxed) { const now = new Set(days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].map((q) => q.name)))); shutOut?.splice(0); place(todo.filter((p) => p.suggested && !holds(p) && !now.has(p.name))); }

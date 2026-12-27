@@ -140,13 +140,16 @@ export function getPicks(owner, place) {
   const r = picksRow(open(), owner, place);
   return r ? JSON.parse(r.data) : [];
 }
+// A pick put on another day or part of the day keeps where it was before, and until when: a place to eat found meanwhile
+// stays where the traveller saw it (ui/days.js)
+const moved = (p, was, now) => ((p.date || null) === (was.date || null) && (p.slot || null) === (was.slot || null) ? p : { ...p, was: [...(was.was || []), { until: now, date: was.date || null, slot: was.slot || null }].slice(-8) });
 // Adds new picks and updates ones with the same name; never drops what was saved before.
 export function mergePicks(owner, place, picks) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
     const r = picksRow(d, owner, place);
     const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
-    for (const p of picks) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p, saved: now });
+    for (const p of picks) { const was = byName.get(p.name.toLowerCase()); byName.set(p.name.toLowerCase(), { ...moved({ ...was, ...p }, was || p, now), saved: now }); }
     const list = [...byName.values()];
     writePicks(d, owner, key, list, now);
     return list;
@@ -165,11 +168,13 @@ export function choosePicks(owner, place, choices) {
     for (const c of choices) {
       const p = byName.get(c.name.toLowerCase());
       if (!p) { missing.push(c.name); continue; }
+      const was = { ...p };
       for (const f of ['status', 'date', 'slot']) {
         if (c[f] === undefined) continue;
         if (c[f] === null) delete p[f]; else p[f] = c[f];
       }
       if (p.status === 'skip') { delete p.date; delete p.slot; }
+      Object.assign(p, moved(p, was, now));
     }
     if (r) writePicks(d, owner, key, list, now);
     return { picks: list, missing };
