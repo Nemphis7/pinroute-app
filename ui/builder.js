@@ -236,6 +236,7 @@ function tellLater() {
 // ---------------------------------------------------------------- the list beside the map
 const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return { id: `${a.place}>${b.place}`, a, b, i, mode: modeOf(a, b), km: km(a, b) }; });
 
+const waitLine = (text) => h('p', { class: 'small skel-line', role: 'status' }, h('span', { class: 'spark' }, icon(Sparkles)), text);
 export function builderList() {
   const L = legsOf(B.stops), n = nightsIn(B.stops);
   const count = (m) => L.filter((l) => l.mode === m).length;
@@ -250,26 +251,28 @@ export function builderList() {
     h('div', { class: 'bl-head' },
       h('h2', { text: 'Build your route' }),
       h('p', { class: 'meta', text: 'Tap a place on the map to add it where it fits best. Tap a stop to change its nights or its place in the route.' })),
-    h('div', { class: 'bl-sum', role: 'status' },
-      h('b', { text: `${plural(B.stops.length, 'stop')} · ${nightsTxt(n)}` }), kinds.length ? h('span', { class: 'small', text: kinds.join(', ') }) : null,
-      diff ? h('span', { class: 'small warn', text: diff > 0 ? `${nightsTxt(diff)} more than your flights allow` : `${nightsTxt(-diff)} still to place` } ) : null,
-      h('span', { class: 'small bl-save', 'aria-live': 'polite' }, B.saving || B.timer ? [spin(), 'Saving'] : B.saved ? [icon(Check), 'Saved'] : null)),
     mustBox(),
     wishBox(),
+    waiting.ideas ? waitLine('Your assistant is finding places; they appear on the map as pins.') : null,
     searchBox(),
-    B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+    // The nights the flights leave stay in sight while the stops scroll by: that is where the nights are changed
+    h('section', { class: 'bl-route', 'aria-label': 'Your stops' },
+      h('div', { class: 'bl-top' }, h('div', { class: 'bl-sum', role: 'status' },
+        h('b', { text: `${plural(B.stops.length, 'stop')} · ${nightsTxt(n)}` }), kinds.length ? h('span', { class: 'small', text: kinds.join(', ') }) : null,
+        diff ? h('span', { class: 'small warn', text: diff > 0 ? `${nightsTxt(diff)} more than your flights allow` : `${nightsTxt(-diff)} still to place` } ) : null,
+        h('span', { class: 'small bl-save', 'aria-live': 'polite' }, B.saving || B.timer ? [spin(), 'Saving'] : B.saved ? [icon(Check), 'Saved'] : null))),
+      B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+      B.err ? h('p', { class: 'note warn', text: B.err }) : null,
+      B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
+      backWarning(),
+      waiting.plan ? waitLine('Your assistant is planning; the route options appear here once saved.') : null,
+      h('div', { class: 'acts bl-acts' },
+        h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
+        B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null,
+        h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), waiting.ideas ? 'Finding places…' : 'Ask your assistant for places'),
+        ...(B.hooks.extra?.() || []),
+        hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null)),
     pinCredits(),
-    B.err ? h('p', { class: 'note warn', text: B.err }) : null,
-    B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
-    backWarning(),
-    waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is finding places; they appear on the map as pins.') : null,
-    waiting.plan ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is planning; the route options appear here once saved.') : null,
-    h('div', { class: 'acts bl-acts' },
-      h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
-      h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask your assistant for places'),
-      ...(B.hooks.extra?.() || []),
-      hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null,
-      B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null),
   ].filter(Boolean);
 }
 
@@ -419,8 +422,10 @@ function wishBox() {
 function searchBox() {
   const q = B.q.trim().toLowerCase();
   const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
-  const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).slice(0, 5 - pins.length);
-  const list = [...pins.map((p) => ({ label: p.name, sub: p.region || '', go: () => addPlace(p) })),
+  // Towns in the trip's own countries first: "Chan" on a trip to Greece is Chania, not Changsha
+  const here = (a) => B.countries.includes(a.country);
+  const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).sort((a, b) => here(b) - here(a)).slice(0, 5 - pins.length);
+  const list = [...pins.map((p) => ({ label: p.name, sub: p.region || p.why || '', go: () => addPlace(p) })),
     ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country }) }))];
   return h('div', { class: 'bl-search' },
     h('label', { class: 'field-ic' }, icon(Search),
@@ -428,16 +433,25 @@ function searchBox() {
         oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); render(); },
         onkeydown: (e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); pickFound(list[0]); } } })),
     q && list.length ? h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
-      icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null);
+      icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null,
+    // Only the pins and towns with an airport are known here; any other place the assistant can put on the map
+    q && !list.length && B.looked === B.q.trim() ? h('p', { class: 'small bl-none', role: 'status' }, `No pin or airport town called "${B.q.trim()}". `,
+      h('button', { class: 'link', disabled: !!waiting.ideas, onclick: () => askPlace(B.q.trim()) }, waiting.ideas ? 'Your assistant is looking for it' : 'Ask your assistant to put it on the map')) : null);
 }
 function pickFound(x) { B.q = ''; B.found = []; x.go(); }
 async function find() {
   const q = B.q.trim();
-  if (q.length < 2) { B.found = []; render(); return; }
-  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; render(); } }
+  if (q.length < 2) { B.found = []; B.looked = null; render(); return; }
+  try { const r = await call('find_airports', { query: q, limit: 20 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; B.looked = q; render(); } }
   catch { /* the pins still match */ }
 }
 
+// One place by name: it comes back as a pin, and the search box, left as it is, then offers it
+function askPlace(name) {
+  const before = B.places.length, where = B.countries.length ? ` in ${B.countries.join(' and ')}` : '';
+  return ask('ideas', `Put "${name.slice(0, 80)}"${where} on the map of my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}"): save it with save_route_ideas, with its lat and lon, nearest airport, island true for an island and a short why, so it shows as a pin I can tap. Don't change the route itself. If there is no such place there, say so.`,
+    { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
+}
 function askIdeas(wishText = '') {
   if (typeof wishText !== 'string') wishText = '';   // a handler passed straight to onclick hands over the click event
   const before = B.places.length;

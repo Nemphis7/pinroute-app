@@ -1420,7 +1420,12 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 /* the list */
 .bl-head h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: var(--semibold); }
 .bl-head { display: grid; gap: var(--s-1); padding: var(--s-1) var(--s-2) var(--s-2); }
-.bl-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-2) var(--s-3); margin: 0 var(--s-2) var(--s-3) 0; border-radius: var(--r-1); background: var(--accent-soft); }
+.bl-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
+/* Stays at the top of what scrolls while the stops go by (a pinned element stops at the scroller's padding, so that is taken off) */
+.bl-top { position: sticky; top: calc(-1 * var(--s-3)); z-index: 2; margin-bottom: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-1) 0; background: var(--paper); }
+#app[data-narrow="true"] .bl-top { top: calc(-1 * var(--s-4)); padding-right: 0; }
+#app[data-narrow="true"] .bl-search { margin-right: 0; }
+.bl-none { margin: var(--s-2) 0 0; padding: 0 var(--s-1); }
 .bl-sum .warn { color: var(--warn); font-weight: var(--medium); }
 .bl-save { margin-left: auto; display: inline-flex; align-items: center; gap: var(--s-1); color: var(--ink-3); }
 .bl-save svg.i { width: 14px; height: 14px; }

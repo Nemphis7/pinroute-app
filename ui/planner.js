@@ -203,8 +203,11 @@ function bar(L) {
   const trip = screen === 'trip' && V ? V.trip : null;
   const where = { where: screen, tripName: trip?.name, tripId: trip?.id };
   const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Got a Plan';
-  // One pane at a time: Back on top goes from a stop or leg to the route first
-  const toList = screen === 'trip' && narrow() && pane === 'detail' ? () => { pane = 'list'; render(); } : null;
+  // One pane at a time: Back on top goes from a stop or leg to the route first, and from the map a route is built on, or
+  // from the routes compared, to the route they were opened from
+  const toList = screen !== 'trip' ? null : builderOn() ? (unplanned() || mustsFirst() ? null : closeBuilder)
+    : comparing && !unplanned() ? () => { comparing = false; pane = 'list'; render(); }
+      : narrow() && pane === 'detail' ? () => { pane = 'list'; render(); } : null;
   el.replaceChildren(...navBar({ layout: L, phone, title, steps: screen === 'new' ? newSteps() : null, onBack: toList, ...where }));
   tabs.replaceChildren(...(phone ? navTabs(where) : []));
 }

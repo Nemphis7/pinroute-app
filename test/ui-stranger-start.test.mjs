@@ -281,3 +281,49 @@ test('a year to choose from starts at the first month with a fare and shows two 
   assert.equal(x.length, 2);
   assert.ok(x[1][0] > x[0][0] && x[1][1] === x[0][1] && x[0][2] && x[1][2], JSON.stringify(x));
 });
+
+test('the map builder on a phone: Done and Undo right under the stops, what the flights allow in sight, Back leads out', { skip }, async () => {
+  await fresh();
+  const trip = await fareTrip([{ place: 'Athens', nights: 4 }, { place: 'Naxos', nights: 3 }, { place: 'Santorini', nights: 3 }, { place: 'Heraklion', nights: 4 }], 14);
+  await openTrip(trip.id, [390, 600]);
+  await frame().locator('#build-open').click();
+  await frame().locator('#bl-done').waitFor();
+  const at = (sel) => frame().locator(sel).first().evaluate((el) => { const s = document.getElementById('screen'), r = el.getBoundingClientRect(); return { top: r.top + s.scrollTop, bottom: r.bottom + s.scrollTop }; });
+  const rail = await at('.bl-rail'), done = await at('#bl-done');
+  assert.ok(done.top - rail.bottom < 60, `Done under the last stop: ${rail.bottom} and ${done.top}`);
+  // The night too many is said where it was added, also with the last stop at the bottom of the screen
+  await frame().getByRole('button', { name: 'One night more in Heraklion' }).click();
+  const warn = frame().locator('.bl-sum .warn', { hasText: '1 night more than your flights allow' });
+  await warn.waitFor();
+  await frame().locator('#screen').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await page.waitForTimeout(100);
+  const y = await warn.evaluate((el) => el.getBoundingClientRect().top - document.getElementById('screen').getBoundingClientRect().top);
+  assert.ok(y >= 0 && y < 60, `pinned at the top of the screen: ${y}`);
+  await frame().getByRole('button', { name: 'Undo' }).click();
+  await warn.waitFor({ state: 'detached' });
+  await frame().getByRole('button', { name: 'Back', exact: true }).click();
+  await frame().locator('.bl-rail').waitFor({ state: 'detached' });
+  await frame().locator('.row.stop').first().waitFor();
+});
+
+test('a place the map does not know: the search says so, and the assistant can put it there', { skip }, async () => {
+  await fresh();
+  const trip = await fareTrip([{ place: 'Athens', nights: 7 }, { place: 'Heraklion', nights: 7 }], 14);
+  await openTrip(trip.id);
+  await frame().locator('#build-open').click();
+  const box = frame().locator('#bl-q');
+  await box.fill('Folegandros');
+  await frame().locator('.bl-none', { hasText: 'No pin or airport town called "Folegandros".' }).waitFor();
+  await frame().getByRole('button', { name: 'Ask your assistant to put it on the map' }).click();
+  await page.waitForFunction(() => window.__messages.length > 0);
+  assert.match((await messages()).at(-1), /Put "Folegandros" in Greece on the map .*save_route_ideas.*Don't change the route itself/);
+  await call('save_route_ideas', { trip_id: trip.id, places: [{ place: 'Folegandros', lat: 36.62, lon: 24.91, island: true, why: 'A quiet island' }] });
+  const found = frame().locator('.bl-found button', { hasText: 'Folegandros' });
+  await found.waitFor({ timeout: 20000 });
+  await found.click();
+  await frame().locator('.bl-stop', { hasText: 'Folegandros' }).waitFor();
+  // A name that fits towns all over the world: the trip's own country comes first
+  await box.fill('Ka');
+  await frame().locator('.bl-found .sub', { hasText: /· [A-Z]{3}$/ }).first().waitFor();
+  assert.match((await frame().locator('.bl-found .sub').allTextContents()).find((t) => /· [A-Z]{3}$/.test(t)), /^Greece/);
+});
