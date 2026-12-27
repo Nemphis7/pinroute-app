@@ -1,0 +1,188 @@
+// What strangers ran into on the way from the start screen to a route (the walk of 26 December 2026), on a phone unless
+// said otherwise. Each test sets up its own trip or draft; what the assistant would save is saved by the test.
+// Skipped where Playwright is missing.
+import { test, before, after, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+import { destById } from '../src/discover.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser, page;
+const frame = () => page.frameLocator('#planner');
+const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); if (r.isError) throw new Error(r.content[0].text); return r.structuredContent; };
+const messages = () => page.evaluate(() => window.__messages.map((m) => m.content[0].text));
+const tool = (name, args) => page.evaluate(([n, a]) => window.__client.callTool({ name: n, arguments: a }), [name, args]);
+const trips = async () => (await call('list_trips')).trips;
+const fresh = () => call('delete_my_data', { confirm: true });
+const PHONE = [390, 844], DESK = [1280, 900];
+
+async function openHost(tool, args = {}, size = PHONE) {
+  await page?.close();
+  page = await browser.newPage({ viewport: { width: size[0], height: size[1] } });
+  page.on('pageerror', (e) => console.error('page error:', e.message));
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, args, { inline: [Math.min(size[0], 760), 700], full: size, tool }]);
+  await frame().locator('#app[data-screen]').waitFor();
+}
+const openHome = async (size) => { await openHost('open_planner', {}, size); await frame().getByRole('button', { name: 'Open Got a Plan' }).click(); await frame().locator('.home').waitFor(); };
+const openTrip = async (id, size) => { await openHost('open_planner', { trip_id: id }, size); await frame().getByRole('button', { name: 'Open planner' }).click(); await frame().locator('#app[data-layout="app"]').waitFor(); };
+const say = async (words) => { await frame().locator('#start-words').fill(words); await frame().locator('#start-go').click(); };
+
+before(async () => {
+  if (!chromium) return;
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+test('must-sees asked for on the start screen: the answer shows on the step that is open, and the trip the assistant makes opens', { skip }, async () => {
+  await fresh();
+  await call('show_answer', { key: 'new|start', answer: 'An answer about an older trip.' });
+  await openHome();
+  await say('What are the must-see places in Portugal?');
+  await frame().locator('#days-first').waitFor();
+  await page.waitForFunction(() => window.__messages.length > 0);
+  await frame().locator('.note.busy', { hasText: 'Your assistant is setting up your trip' }).waitFor();
+  assert.equal(await frame().locator('.answer').count(), 0, 'an answer from an earlier trip stays away');
+  await call('show_answer', { key: 'new|start', answer: 'Lisbon, Porto and Sintra are the ones not to miss.' });
+  await frame().locator('.answer', { hasText: 'Lisbon, Porto and Sintra' }).waitFor({ timeout: 20000 });
+  assert.ok(await frame().locator('#days-first').count(), 'the step itself stays');
+  const { trip } = await call('start_trip_without_flights', { country: 'Portugal' });
+  await frame().locator('#app[data-screen="trip"]').waitFor({ timeout: 20000 });
+  assert.equal(await page.evaluate(() => document.querySelector('#planner').contentWindow.__pinroute.view.trip.id), trip.id);
+  // Back shows the new-trip screen and stays there: the trip does not open over and over
+  await frame().getByRole('button', { name: 'Back', exact: true }).click();
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  await page.waitForTimeout(16500);
+  assert.equal(await frame().locator('#app').getAttribute('data-screen'), 'new');
+});
+
+test('"Plan the days first" right after the assistant made the trip opens that trip, not a second one', { skip }, async () => {
+  await fresh();
+  await openHome();
+  await say('What are the must-see places in Portugal?');
+  await frame().locator('#days-first').waitFor();
+  const { trip } = await call('start_trip_without_flights', { country: 'Portugal' });
+  await frame().locator('#days-first').click();
+  await frame().locator('#app[data-screen="trip"]').waitFor();
+  assert.deepEqual((await trips()).map((t) => t.id), [trip.id]);
+});
+
+test('other words on Home ask before they replace a new trip with fares saved for it; Keep leaves both as they are', { skip }, async () => {
+  await fresh();
+  const from = addDays(START, 30), words = 'A week in Morocco in October';
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: addDays(from, 29), min_nights: 13, max_nights: 16, home_airports: ['DUB'], budget: 6000 });
+  await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'DUB', to: 'HND', depart: from, return: addDays(from, 14), price: 1560, currency: 'EUR', airline: 'KLM', source: 'Kiwi.com' }] });
+  await openHome();
+  await say(words);
+  const dlg = frame().getByRole('dialog', { name: 'Replace your Japan plan?' });
+  await dlg.waitFor();
+  assert.match(await dlg.textContent(), /The dates, countries, airports, wishes and fares saved for it go\. Your trips are not touched\./);
+  await dlg.getByRole('button', { name: 'Keep' }).click();
+  await dlg.waitFor({ state: 'detached' });
+  assert.equal(await frame().locator('#start-words').inputValue(), words, 'the words are still there');
+  assert.equal(await frame().locator('body').evaluate(() => document.activeElement.id), 'start-go', 'and the focus is back on the button');
+  assert.equal(await frame().locator('#start-go').getAttribute('aria-disabled'), null, 'ready for the next press');
+  let now = await call('plan_new_trip');
+  assert.deepEqual([destById(now.draft.country).name, now.draft.homes, now.deals[now.draft.country].length], ['Japan', ['DUB'], 1]);
+  await frame().locator('#start-go').click();
+  await dlg.getByRole('button', { name: 'Replace' }).click();
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  now = await call('plan_new_trip');
+  assert.equal(destById(now.draft.country).name, 'Morocco');
+  // An empty box again next time, and nothing to ask about on a new trip that holds nothing yet
+  await call('plan_new_trip', { reset: true, way: 'prompt' });
+  await frame().getByRole('button', { name: 'Home' }).click();
+  await frame().locator('.home').waitFor();
+  assert.equal(await frame().locator('#start-words').inputValue(), '');
+  await say('Ten days in Peru in June');
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  assert.equal(destById((await call('plan_new_trip')).draft.country).name, 'Peru');
+});
+
+test('a trip just made leaves nothing to ask about, and a second Enter does not start twice', { skip }, async () => {
+  await fresh();
+  const from = addDays(START, 30);
+  await call('plan_new_trip', { reset: true, country: 'Japan', free_from: from, free_until: addDays(from, 29), min_nights: 13, max_nights: 16, home_airports: ['DUB'] });
+  const { deals } = await call('save_flight_deals', { country: 'Japan', deals: [{ from: 'DUB', to: 'HND', depart: from, return: addDays(from, 14), price: 1560, currency: 'EUR', airline: 'KLM', source: 'Kiwi.com' }] });
+  await call('start_trip_from_flight', { deal_id: deals[0].id });
+  // "Plan a new trip" after it: a fresh draft, which keeps Japan's fares for the trip's Change flights
+  await call('plan_new_trip', { fresh: true, way: 'prompt' });
+  const kept = await call('plan_new_trip');
+  assert.deepEqual([kept.draft.country, Object.values(kept.deals).flat().length], [null, 1]);
+  await openHome();
+  await frame().locator('#start-words').fill('Somewhere warm, no idea where yet');
+  // Enter twice in the same moment, before the first has heard back
+  const dimmed = await frame().locator('#start-words').evaluate((el) => {
+    for (let i = 0; i < 2; i += 1) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    const b = document.getElementById('start-go');
+    return [b.getAttribute('aria-disabled'), b.getAttribute('aria-busy')];
+  });
+  assert.deepEqual(dimmed, ['true', 'true'], 'the button answers the press at once');
+  await page.waitForFunction(() => window.__messages.some((m) => m.content[0].text.startsWith('New trip in Got a Plan:')));
+  await frame().locator('#app[data-screen="new"]').waitFor();
+  assert.equal(await frame().getByRole('dialog').count(), 0, 'nothing in progress to replace');
+  assert.equal((await messages()).filter((t) => t.startsWith('New trip in Got a Plan:')).length, 1, 'the words went to the assistant once');
+  assert.equal((await trips()).length, 1, 'the trip made is untouched');
+});
+
+const stopDays = () => frame().locator('.bl-stop .sub').allTextContents();
+test('a trip that gets its dates while the route is being built shows them on every stop', { skip }, async () => {
+  await fresh();
+  await call('plan_new_trip', { reset: true, country: 'Portugal' });
+  const { trip } = await call('start_trip_without_flights');
+  await openTrip(trip.id);              // not routed yet: it opens on the map
+  await frame().locator('.bl-stop').first().waitFor();
+  assert.match((await stopDays())[0], /Day 1/);
+  await frame().locator('#trip-dates').click();
+  await frame().getByRole('dialog').locator('input[type="date"]').first().fill('2027-05-10');
+  await frame().getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
+  await frame().locator('.bl-stop .sub', { hasText: '10–13 May' }).waitFor({ timeout: 5000 });
+  // and when the assistant moves them
+  await call('update_trip', { trip_id: trip.id, start: '2027-06-01' });
+  await frame().locator('.bl-stop .sub', { hasText: '1–4 Jun' }).waitFor({ timeout: 20000 });
+});
+
+// A trip to Greece from a return fare: `nights` between landing and the flight home, on a route with a few stops
+async function fareTrip(stops, nights) {
+  const at = addDays(START, 20);
+  await call('plan_new_trip', { reset: true, country: 'Greece', free_from: at, free_until: addDays(at, nights + 10), min_nights: nights, max_nights: nights, home_airports: ['WAW'] });
+  const { deals } = await call('save_flight_deals', { country: 'Greece', deals: [{ from: 'WAW', to: 'ATH', back_from: 'HER', depart: at, return: addDays(at, nights), price: 900, currency: 'EUR', airline: 'LOT', source: 'Kiwi.com' }] });
+  const { trip } = await call('start_trip_from_flight', { deal_id: deals[0].id });
+  await call('update_trip', { trip_id: trip.id, stops });
+  return trip;
+}
+test('the map counts the nights the two flights leave, also after Done with nights still to place', { skip }, async () => {
+  await fresh();
+  const trip = await fareTrip([{ place: 'Athens', nights: 5 }, { place: 'Santorini', nights: 5 }, { place: 'Heraklion', nights: 4 }], 14);
+  await openTrip(trip.id);
+  const sum = frame().locator('.bl-sum');
+  await frame().locator('#build-open').click();
+  const fewer = frame().getByRole('button', { name: 'One night fewer in Athens' });
+  await fewer.click();
+  await sum.getByText('1 night still to place').waitFor();
+  await fewer.click();
+  await sum.getByText('2 nights still to place').waitFor();
+  await frame().locator('.bl-save', { hasText: 'Saved' }).waitFor();
+  await frame().locator('#bl-done').click();
+  await frame().locator('#build-open').click();
+  await sum.getByText('2 nights still to place').waitFor({ timeout: 5000 });
+  const more = frame().getByRole('button', { name: 'One night more in Santorini' });
+  await more.click();
+  await frame().locator('.bl-sum b', { hasText: '13 nights' }).waitFor();
+  await more.click();
+  await frame().locator('.bl-sum b', { hasText: '14 nights' }).waitFor();
+  assert.doesNotMatch(await sum.textContent(), /allow|still to place/);
+  await more.click();
+  await sum.getByText('1 night more than your flights allow').waitFor();
+});

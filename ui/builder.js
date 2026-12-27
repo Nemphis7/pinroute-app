@@ -39,18 +39,25 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
-  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; }
-  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
+  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
+  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
   B.note = '';
-  B.total = V.trip.ticket ? nightsIn(B.stops) : null;
+  B.total = allowed(V.trip, B.stops);
   B.drawn = new Set(legsOf(B.stops).map((l) => l.id));
   B.dropped = new Set(B.stops.map((x) => x.place));
   if (B.M?.trip !== V.trip.id) { B.M = null; B.svg = null; B.mapKey = ''; }
   render();
   await loadPlaces();
+}
+// The nights a trip's flights allow: from the day the flight out lands to the day the flight home leaves, however many
+// are on the route just now. Without both days the nights on the route count.
+function allowed(trip, stops) {
+  const t = trip.ticket, from = t?.arrive || t?.depart;
+  if (!t) return null;
+  return from && t.return ? Math.round((Date.parse(t.return) - Date.parse(from)) / 864e5) : nightsIn(stops);
 }
 const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null });
 
@@ -94,10 +101,14 @@ function pinCredits(open) {
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
-// The trip changed somewhere else (Claude saved a route) while nothing here is waiting to be saved
+// The trip changed somewhere else: Claude saved a route, or it got its dates. The stops follow only while nothing here is
+// waiting to be saved
 export function builderSync(V) {
-  if (!B.on || B.timer || B.saving || V.trip.id !== B.trip.id) return;
+  if (!B.on || V.trip.id !== B.trip.id) return;
+  B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
+  if (B.timer || B.saving) return;
   const next = V.stops.map(stopOf);
+  B.total = allowed(V.trip, next);
   if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
 
@@ -208,18 +219,33 @@ function queueSave() {
 async function save() {
   if (!B.stops.length) return;
   B.saving = true; render();
+  const id = B.trip.id;
   const stops = B.stops.map((x) => ({ place: x.place, nights: x.nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(has(x) ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) }));
   try {
-    const r = await call('update_trip', { trip_id: B.trip.id, stops });
+    const r = await call('update_trip', { trip_id: id, stops });
+    // New with this route, in the server's words (seasonNote): a busy holiday the trip now runs into, or a season asked
+    // for that it misses. Kept out of the trip view; it goes to the assistant with the route, the last save's only.
+    const season = r?.structuredContent?.season || '';
+    if (season) delete r.structuredContent.season;
     B.err = ''; B.saved = !B.timer;
     B.hooks.onSaved?.(r);
+    // A route already sent goes again when this save brings a line, and when the one sent carried a line this save no
+    // longer does (the night taken back), so the assistant isn't left with a holiday the trip has moved out of
+    if (B.trip.id === id) { B.season = season; if (!told && (season || B.said)) tellRoute(); }
   } catch (e) { B.err = e.message || String(e); showError(B.err); }
   B.saving = false; render();
 }
 let told = 0;
+// B.said: the last route sent to the assistant carried a season line
+function tellRoute() {
+  told = 0;
+  const { season } = B;
+  B.season = ''; B.said = !!season;
+  tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.${season ? ` ${season}` : ''}`);
+}
 function tellLater() {
   clearTimeout(told);
-  told = setTimeout(() => tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.`), 2500);
+  told = setTimeout(tellRoute, 2500);
 }
 
 // ---------------------------------------------------------------- the list beside the map
@@ -376,9 +402,10 @@ function stopRow(x, i) {
 }
 // The way back to the airport falls on the morning of the flight home: say so when it is long
 function backWarning() {
-  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last) : null;
-  if (d == null || modeOf(B.stops[n - 2], last) === 'flight') return null;
-  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${Math.round(d / 10) * 10} km, on the morning of your flight home.` });
+  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last, 0) : null, by = d == null ? null : modeOf(B.stops[n - 2], last);
+  // by sea at any distance: a ferry runs a few times a day and not in every weather
+  if (d == null || by === 'flight' || (by !== 'ferry' && d < 150)) return null;
+  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${d < 10 ? Math.max(1, Math.round(d)) : Math.round(d / 10) * 10} km${by === 'ferry' ? ' by sea' : ''}, on the morning of your flight home.` });
 }
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },
@@ -578,7 +605,7 @@ function layers() {
     inner.append(s('circle', { class: 'pulse', r: 12 }), s('circle', { class: 'dot', r: 12 }), s('text', { class: 'num', 'text-anchor': 'middle', dy: '0.35em' }, nums.join('·')),
       s('text', { class: 'label', x: 18, y: -1 }, x.place), s('text', { class: 'label sub', x: 18, y: 13 }, x.nights ? nightsTxt(x.nights) : 'end'));
     g.append(inner);
-    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); };
+    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); };
     g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); choose(); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
     return g;
