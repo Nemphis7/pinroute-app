@@ -13,6 +13,10 @@ const skip = !chromium && 'Playwright not installed';
 
 let srv, client, browser, page, hostJs;
 const FROM = addDays(START, 10), UNTIL = addDays(FROM, 23);
+// Words name a month or season that is not under way: of one that is, only the days left count
+const NOW = new Date().getUTCMonth();
+const [MONTH, MM] = NOW === 4 ? ['October', '10'] : ['May', '05'];
+const [SEASON, SPAN] = NOW >= 5 && NOW <= 7 ? ['winter', /December to February/] : ['summer', /June to August/];
 const frame = () => page.frameLocator('#planner');
 const lastMessage = () => page.evaluate(() => window.__messages.at(-1).content[0].text);
 const draft = async () => (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent;
@@ -232,7 +236,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await page.waitForFunction(() => window.__links.at(-1) === 'https://www.kiwi.com/deep?x=1');
 
   // a site that fails is left out of the results, said in one line, and the search goes on
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 200, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 60, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
     sites: [{ site: 'edreams', status: 'searched' }] } });
   await frame().locator('.fare-card', { hasText: 'Dreams Air' }).first().waitFor({ timeout: 20000 });
   await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'failed', note: 'no fares in the result' }] } });
@@ -429,11 +433,11 @@ test('on a computer the one-line summary spans the top and the map stays beside 
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
-  await f.locator('#start-words').fill('Warm in the summer, 10 days');
+  await f.locator('#start-words').fill(`Warm in the ${SEASON}, 10 days`);
   await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
   await f.locator('.brief').waitFor();
-  assert.match(await f.locator('.brief').textContent(), /June to August/, 'three months read as a span');
+  assert.match(await f.locator('.brief').textContent(), SPAN, 'three months read as a span');
   const [brief, list, map] = await Promise.all(['.brief', '.nt-main', '.nt-map'].map((s) => f.locator(s).boundingBox()));
   assert.ok(brief.width > 900, 'the summary spans the width');
   assert.ok(map.x > list.x + list.width - 1 && map.y < list.y + 400, 'the map sits beside the list, not under it');
@@ -445,13 +449,13 @@ test('words with a country, dates and "by train" start the trip at once, mid-mon
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
-  await f.locator('#start-words').fill('Italy in May, 1 week, by train from Cologne');
+  await f.locator('#start-words').fill(`Italy in ${MONTH}, 1 week, by train from Cologne`);
   await f.getByRole('button', { name: 'Plan it with AI' }).click();
-  await f.locator('#name', { hasText: /^Italy · May/ }).waitFor({ timeout: 30000 });
+  await f.locator('#name', { hasText: new RegExp(`^Italy · ${MONTH}`) }).waitFor({ timeout: 30000 });
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
-  const t = trips.find((x) => /^Italy · May/.test(x.name));
+  const t = trips.find((x) => x.name.startsWith(`Italy · ${MONTH}`));
   assert.ok(t, 'the trip exists');
-  assert.ok(/-05-(0[5-9]|1\d)$/.test(t.start), `starts mid-month, not on the 1st (${t.start})`);
+  assert.ok(new RegExp(`-${MM}-(0[5-9]|1\\d)$`).test(t.start), `starts mid-month, not on the 1st (${t.start})`);
   await p.waitForFunction(() => /town they start from/.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 15000 });
   await p.close();
 });
@@ -467,7 +471,7 @@ test('"by car" in the words starts the trip as one they drive; "by train" does n
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   const driven = async (name) => (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips.find((x) => name.test(x.name)).id } })).structuredContent.trip.selfDrive;
   assert.equal(await driven(/^Portugal · September/), true);
-  assert.equal(await driven(/^Italy · May/), false, 'the trip by train from the test before');
+  assert.equal(await driven(new RegExp(`^Italy · ${MONTH}`)), false, 'the trip by train from the test before');
   await p.close();
 });
 
