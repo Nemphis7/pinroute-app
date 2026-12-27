@@ -161,7 +161,7 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
   // Kept: it leaves the deck and lands on an evening of the stay
   await frame().getByRole('button', { name: 'Keep Time for Lime' }).click();
   await frame().locator('.plan .s-evening .plan-item', { hasText: 'Time for Lime' }).waitFor();
-  assert.equal(await frame().locator('.pickdeck').count(), 0);
+  await frame().locator('.pickdeck').waitFor({ state: 'detached' });   // the last card flies out first
   assert.match(await frame().locator('.sorted').textContent(), /All sorted: 1 kept in Koh Lanta/);
   const saved = (await client.callTool({ name: 'get_local_picks', arguments: { place: 'Koh Lanta' } })).structuredContent.picks;
   assert.equal(saved[0].status, 'keep');

@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import { inBudgetCurrency, toEur } from '../src/discover.mjs';
+import { carryHops } from '../src/trips.mjs';
 import { todoList } from '../ui/todo.js';
 
 let srv, client;
@@ -150,6 +151,100 @@ test('a fare to the city\'s other airport keeps the rides booked beside it', asy
   assert.deepEqual(later.map((l) => `${l.from} ${l.to}`), ['NRT KIX', 'KIX NRT']);
   assert.ok(later[0].chosen || later[0].stale, 'the booked ride is still with its hop');
   assert.equal(later[0].chosen ? later[0].booked : later[0].stale.booked, true);
+});
+
+// Tokyo and Kyoto and back, with the first train booked, as a trip whose fare lands at Narita
+const TOKYO = { place: 'Tokyo', airport: 'NRT', lat: 35.6812, lon: 139.7671 }, KYOTO = { place: 'Kyoto', airport: 'KIX', lat: 35.0116, lon: 135.7681 }, SAPPORO = { place: 'Sapporo', airport: 'CTS', lat: 43.062, lon: 141.354 };
+const between = (v) => v.legs.filter((l) => l.kind !== 'out' && l.kind !== 'home');
+async function booksTrain(id, key) {
+  await call('save_transport_options', { trip_id: id, leg_key: key, options: [{ mode: 'train', operator: 'JR Central', depart: '09:00', arrive: '11:15', price: 200, currency: 'EUR' }] });
+  await call('choose_transport', { trip_id: id, leg_key: key, option: 0 });
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true, note: 'Confirmation ABC123', price: 200, currency: 'EUR' });
+}
+const trainOf = (l) => [l.chosen?.ride, l.booked, l.note, l.paid?.price];
+const BOOKED = ['train', true, 'Confirmation ABC123', 200];
+
+test('their own flights to the city\'s other airport keep the train booked beside it', async () => {
+  const id = (await view('create_trip', { name: 'Japan', start: START, adults: 2, home_airport: 'DUB', stops: [{ ...TOKYO, nights: 5 }, { ...KYOTO, nights: 4 }, { ...TOKYO, nights: 5 }] })).trip.id;
+  await booksTrain(id, `leg|NRT|KIX|${addDays(START, 5)}`);
+  const v = await view('add_booked_flight', { trip_id: id, out: { from: 'DUB', to: 'HND', date: START, number: 'NH 212' }, back: { from: 'HND', to: 'DUB', date: addDays(START, 14), number: 'NH 211' }, price: 1800, currency: 'EUR', booking_ref: 'NHREF1' });
+  assert.deepEqual(between(v).map((l) => `${l.from} ${l.to}`), ['HND KIX', 'KIX HND']);
+  assert.deepEqual(trainOf(between(v)[0]), BOOKED);
+  assert.deepEqual([leg(v, 'out').booked, leg(v, 'home').booked], [true, true]);
+});
+
+test('a booked flight beside the first stop stays between its own airports when the fare lands at the city\'s other one', async () => {
+  const { more } = await fromFare('Japan', { from: 'DUB', to: 'HND', back_from: 'HND' }, [{ from: 'DUB', to: 'NRT', back_from: 'CTS' }]);
+  const id = (await view('create_trip', { name: 'North', start: START, adults: 2, home_airport: 'DUB', stops: [{ ...TOKYO, airport: 'HND', nights: 5 }, { ...SAPPORO, nights: 9 }] })).trip.id, key = `leg|HND|CTS|${addDays(START, 5)}`;
+  await call('add_booked_flight', { trip_id: id, leg_key: key, out: { from: 'HND', to: 'CTS', date: addDays(START, 5), departs: '10:00', arrives: '11:35', number: 'NH 57' }, booking_ref: 'NH57REF' });
+  const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] }), flight = v.legs.find((l) => l.key === key);
+  assert.ok(flight, 'the hop still leaves from Haneda');
+  assert.deepEqual([flight.from, flight.to, flight.booked], ['HND', 'CTS', true]);
+  assert.match(flight.chosen.summary, /NH 57/);
+  assert.equal(leg(v, 'out').to, 'NRT');
+  assert.deepEqual(v.stops.map((x) => `${x.place} ${x.iata} ${x.nights}`), ['Tokyo NRT 0', 'Tokyo HND 5', 'Sapporo CTS 9']);
+});
+
+test('one stop, in by another city and home from its other airport: the flight home leaves from the fare\'s airport', async () => {
+  const { more } = await fromFare('Japan', { from: 'DUB', to: 'HND', back_from: 'HND' }, [{ from: 'DUB', to: 'KIX', back_from: 'NRT' }]);
+  const id = (await view('create_trip', { name: 'Tokyo', start: START, adults: 2, home_airport: 'DUB', stops: [{ ...TOKYO, airport: 'HND', nights: 14 }] })).trip.id;
+  const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] });
+  assert.deepEqual([leg(v, 'out').to, leg(v, 'home').from], ['KIX', 'NRT']);
+  assert.ok(leg(v, 'home').chosen);
+  assert.equal(v.stops.filter((x) => x.place === 'Tokyo').length, 1);
+});
+
+test('a new route or another airport for a stop keeps the train booked between the same two cities', async () => {
+  // Saved before a fare's airport took the stop's place: Haneda as a stop of its own around Tokyo
+  const { more } = await fromFare('Japan', { from: 'DUB', to: 'NRT', back_from: 'NRT' }, [{ from: 'DUB', to: 'HND', back_from: 'HND' }]);
+  const HND = { ...TOKYO, airport: 'HND', nights: 0 };
+  const id = (await view('create_trip', { name: 'Old', start: START, adults: 2, home_airport: 'DUB', stops: [HND, { ...TOKYO, nights: 5 }, { ...KYOTO, nights: 4 }, { ...TOKYO, nights: 5 }, HND] })).trip.id;
+  await call('set_trip_fare', { trip_id: id, deal_id: more[0] });
+  await booksTrain(id, `leg|NRT|KIX|${addDays(START, 5)}`);
+  const without = await call('update_trip', { trip_id: id, stops: [{ ...TOKYO, nights: 5 }, { ...KYOTO, nights: 4 }, { ...TOKYO, nights: 5 }] }), v = without.structuredContent;
+  assert.deepEqual(between(v).map((l) => `${l.from} ${l.to}`), ['HND KIX', 'KIX HND']);
+  assert.deepEqual(trainOf(between(v)[0]), BOOKED);
+  assert.doesNotMatch(said(without), /no longer on|cancel/i);
+  // Another airport named for the stop in between, and then a route option that names it
+  const itami = await call('update_trip', { trip_id: id, stops: [{ ...TOKYO, nights: 5 }, { ...KYOTO, airport: 'ITM', nights: 4 }, { ...TOKYO, nights: 5 }] });
+  assert.deepEqual(trainOf(between(itami.structuredContent)[0]), BOOKED);
+  assert.doesNotMatch(said(itami), /no longer on|cancel/i);
+  await call('suggest_routes', { trip_id: id, options: [{ name: 'The same', stops: [{ ...TOKYO, nights: 5 }, { ...KYOTO, airport: 'UKB', nights: 4 }, { ...TOKYO, nights: 5 }] }] });
+  const chosen = await call('choose_route', { trip_id: id, option: 'A' });
+  assert.equal(between(chosen.structuredContent)[0].to, 'UKB');
+  assert.deepEqual(trainOf(between(chosen.structuredContent)[0]), BOOKED);
+  assert.doesNotMatch(said(chosen), /no longer on|cancel/i);
+  // A route without Kyoto loses it, and says so
+  assert.match(said(await call('update_trip', { trip_id: id, stops: [{ ...TOKYO, nights: 7 }, { ...SAPPORO, nights: 7 }] })), /the ride Tokyo → Kyoto on/);
+});
+
+test('rides follow their two places, not each other: a place visited twice, a pick left from before, and the way set for a hop', () => {
+  const stop = (p, iata, nights) => ({ place: p.place, lat: p.lat, lon: p.lon, iata, nights });
+  const trip = (first, last, extra = {}) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, first, 2), stop(KYOTO, 'KIX', 2), stop(TOKYO, 'NRT', 2), stop(KYOTO, 'KIX', 2), stop(TOKYO, last, 2)], choices: {}, marks: {}, ...extra });
+  const ride = (n) => ({ ride: 'train', summary: n });
+  // Each of the four trains keeps its day; only the first and the last change their airport
+  const four = { 'leg|NRT|KIX|2027-03-03': ride('one'), 'leg|KIX|NRT|2027-03-05': ride('two'), 'leg|NRT|KIX|2027-03-07': ride('three'), 'leg|KIX|NRT|2027-03-09': ride('four') };
+  const was = trip('NRT', 'NRT', { choices: four, marks: { 'leg|NRT|KIX|2027-03-07': { booked: true } } });
+  const now = carryHops(was, { ...was, stops: trip('HND', 'HND').stops });
+  assert.deepEqual(Object.fromEntries(Object.entries(now.choices).map(([k, c]) => [k, c.summary])), { 'leg|HND|KIX|2027-03-03': 'one', 'leg|KIX|NRT|2027-03-05': 'two', 'leg|NRT|KIX|2027-03-07': 'three', 'leg|KIX|HND|2027-03-09': 'four' });
+  assert.deepEqual(Object.keys(now.marks), ['leg|NRT|KIX|2027-03-07']);
+  // The same two days later, and with one round to Kyoto less: the first train is still the first, the nearest day decides
+  const later = carryHops(was, { ...was, start: '2027-03-03', stops: trip('HND', 'HND').stops });
+  assert.deepEqual(Object.fromEntries(Object.entries(later.choices).map(([k, c]) => [k.slice(0, 11), c.summary])), { 'leg|HND|KIX': 'one', 'leg|KIX|NRT': 'two', 'leg|NRT|KIX': 'three', 'leg|KIX|HND': 'four' });
+  const once = carryHops(was, { ...was, stops: [stop(TOKYO, 'HND', 2), stop(KYOTO, 'KIX', 6), stop(TOKYO, 'HND', 2)] });
+  assert.deepEqual([once.choices['leg|HND|KIX|2027-03-03'].summary, once.choices['leg|KIX|HND|2027-03-09'].summary], ['one', 'four']);
+  // A train left under the new key by an older version gives way to the one booked now, mark and all
+  const two = (iata) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, iata, 2), stop(KYOTO, 'KIX', 2)] });
+  const left = { ...two('NRT'), choices: { 'leg|HND|KIX|2027-03-03': ride('old'), 'leg|NRT|KIX|2027-03-03': ride('booked') }, marks: { 'leg|NRT|KIX|2027-03-03': { booked: true, note: 'B' } } };
+  const moved = carryHops(left, { ...left, stops: two('HND').stops });
+  assert.deepEqual([moved.choices, moved.marks], [{ 'leg|HND|KIX|2027-03-03': ride('booked') }, { 'leg|HND|KIX|2027-03-03': { booked: true, note: 'B' } }]);
+  // Hops set to go over land stay so at both ends, and a flight keeps its own airports
+  const north = (first, last, modes, choices = {}) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, first, 2), stop(SAPPORO, 'CTS', 2), stop(TOKYO, 'NRT', 2), stop(SAPPORO, last, 2)], choices, ...(modes && { modes }) });
+  const land = north('NRT', 'CTS', { 'leg|NRT|CTS': true });
+  assert.deepEqual(carryHops(land, { ...land, stops: north('HND', 'OKD').stops }).modes, { 'leg|HND|CTS': true, 'leg|NRT|OKD': true });
+  const air = north('NRT', 'CTS', null, { 'leg|NRT|CTS|2027-03-03': { summary: 'NH 57' } });
+  assert.deepEqual(carryHops(air, { ...air, stops: north('HND', 'CTS').stops }).choices, air.choices);
+  assert.equal(carryHops(was, was), was, 'nothing to do on the same route');
 });
 
 test('removing a booked flight takes its booked mark along: the leg is open again', async () => {

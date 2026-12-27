@@ -176,10 +176,10 @@ function promptStep() {
     h('section', { class: 'prompt' },
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
-        oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start || starting; },
+        oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
         onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start || starting, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
+        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
     waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
@@ -214,10 +214,10 @@ function startAnswer() {
 // the country of the trip made last stay in a fresh draft for its Change flights. started: called once the words are
 // really used (after Keep they stay in their box).
 // One start at a time: the button dims on the press and a second Enter or tap does nothing while the draft is looked up
-// and the words are read.
+// and the words are read. Dimmed, not disabled: a disabled button drops the focus, which Keep has to find again.
 let starting = false;
 export const isStarting = () => starting;
-const showStarting = () => { for (const id of ['start-go', 'words-go']) { const b = document.getElementById(id); if (b) { b.disabled = true; b.setAttribute('aria-busy', 'true'); } } };
+const showStarting = () => { for (const id of ['start-go', 'words-go']) { const b = document.getElementById(id); b?.setAttribute('aria-disabled', 'true'); b?.setAttribute('aria-busy', 'true'); } };
 export async function startFromWords(text, started) {
   if (starting) return;
   starting = true; showStarting();

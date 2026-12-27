@@ -91,6 +91,8 @@ test('other words on Home ask before they replace a new trip with fares saved fo
   await dlg.getByRole('button', { name: 'Keep' }).click();
   await dlg.waitFor({ state: 'detached' });
   assert.equal(await frame().locator('#start-words').inputValue(), words, 'the words are still there');
+  assert.equal(await frame().locator('body').evaluate(() => document.activeElement.id), 'start-go', 'and the focus is back on the button');
+  assert.equal(await frame().locator('#start-go').getAttribute('aria-disabled'), null, 'ready for the next press');
   let now = await call('plan_new_trip');
   assert.deepEqual([destById(now.draft.country).name, now.draft.homes, now.deals[now.draft.country].length], ['Japan', ['DUB'], 1]);
   await frame().locator('#start-go').click();
@@ -124,9 +126,9 @@ test('a trip just made leaves nothing to ask about, and a second Enter does not 
   const dimmed = await frame().locator('#start-words').evaluate((el) => {
     for (let i = 0; i < 2; i += 1) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
     const b = document.getElementById('start-go');
-    return [b.disabled, b.getAttribute('aria-busy')];
+    return [b.getAttribute('aria-disabled'), b.getAttribute('aria-busy')];
   });
-  assert.deepEqual(dimmed, [true, 'true'], 'the button answers the press at once');
+  assert.deepEqual(dimmed, ['true', 'true'], 'the button answers the press at once');
   await page.waitForFunction(() => window.__messages.some((m) => m.content[0].text.startsWith('New trip in Got a Plan:')));
   await frame().locator('#app[data-screen="new"]').waitFor();
   assert.equal(await frame().getByRole('dialog').count(), 0, 'nothing in progress to replace');
