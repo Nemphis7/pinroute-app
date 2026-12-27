@@ -688,3 +688,36 @@ test('a chat saved to an account stays connected however long it is not used', a
   assert.equal(store.getIdentity(me)?.account, 'user_long');
   assert.equal((await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: store.getGrant(createHash('sha256').update(t.refresh_token).digest('base64url'), 'refresh').client })).status, 200);
 });
+
+// The app keeps the id it registered: when the clean-up forgot it with the unused connection, the traveller who came
+// back after two months met a page of JSON, and some apps never got past it
+test('an app that was connected once can connect again after its unused connection was cleared', async () => {
+  const client = await register(), t = await connectAnon(client), never = await register();
+  store.sweepIdentities(365, Date.now() + 70 * 864e5);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 401, 'the unused connection is gone');
+  const again = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client });
+  assert.deepEqual([again.status, (await again.json()).error], [400, 'invalid_grant'], 'the app hears that it has to sign in again, not that it is unknown');
+  assert.equal((await rpc(srv.url, 'tools/list', {}, (await connectAnon(client)).access_token)).status, 200, 'the id it has still works');
+  assert.equal((await authorize(never)).r.status, 400, 'an id never used goes');
+});
+
+test('registrations are still cleared: the never used ones after 30 days however many, a used one 400 days after its last token', (t) => {
+  const now = Date.now(), sweep = (days) => store.sweepIdentities(365, now + days * 864e5), db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
+  t.after(() => db.close());
+  const left = () => db.prepare("SELECT id FROM oauth_clients WHERE id LIKE 'sweep-%'").all().map((r) => r.id);
+  for (let i = 0; i < 200; i++) store.putClient({ client_id: `sweep-flood-${i}`, redirect_uris: [CALLBACK] });
+  store.putClient({ client_id: 'sweep-used', redirect_uris: [CALLBACK] });
+  store.putGrant('sweep-token', 'refresh', 'sweep-used', store.makeIdentity('sweep-device').id, {}, now + 400 * 864e5);
+  db.prepare("INSERT INTO oauth_clients VALUES ('sweep-damaged', '{', ?)").run(new Date(now).toISOString());   // must not stop the others from being cleared
+  db.prepare("INSERT INTO oauth_grants VALUES ('sweep-damaged', 'refresh', 'sweep-damaged', 'nobody', '{}', ?)").run(now + 20 * 864e5);
+  sweep(29);
+  assert.equal(left().length, 202);
+  sweep(31);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(62);   // renews the mark, then takes the unused connection
+  assert.equal(store.getGrant('sweep-token', 'refresh'), null);
+  sweep(461);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(463);
+  assert.deepEqual(left(), []);
+});

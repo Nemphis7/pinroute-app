@@ -430,12 +430,17 @@ export function dropGrants(identity, kind) { open().prepare('DELETE FROM oauth_g
 export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash); }
 
 // Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with
-// everything they planned (never one saved to an account); clients that registered over 30 days ago and hold no token.
+// everything they planned (never one saved to an account); clients that hold no token, 30 days after they registered
+// when they never had one, else 400 days after the last one. An AI app goes on using the id it registered, so someone
+// whose unused connection went can still connect again with it.
 // An identity that never planned anything goes after emptyDays (60) already.
 export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min(60, keepDays)) {
-  const cutoff = new Date(now - keepDays * 864e5).toISOString(), early = new Date(now - emptyDays * 864e5).toISOString();
+  const ago = (days) => new Date(now - days * 864e5).toISOString(), cutoff = ago(keepDays), early = ago(emptyDays);
+  // When a client last held a token, to the month, kept in its row as "used": '' for never, null for a damaged row
+  const used = "CASE WHEN json_valid(data) THEN COALESCE(json_extract(data, '$.used'), '') END";
   const planned = ['trips', 'picks', 'drafts', 'answers'].map((t) => `NOT EXISTS (SELECT 1 FROM ${t} WHERE owner = identities.id)`).join(' AND ');
   return tx((d) => {
+    d.prepare(`UPDATE oauth_clients SET data = json_set(data, '$.used', ?) WHERE id IN (SELECT client FROM oauth_grants WHERE kind = 'refresh') AND ${used} < ?`).run(ago(0), ago(30));
     const grants = d.prepare('DELETE FROM oauth_grants WHERE expires < ?').run(now).changes;
     const gone = d.prepare(`SELECT id FROM identities WHERE account IS NULL AND (seen < ? OR (seen < ? AND ${planned}))`).all(cutoff, early).map((r) => r.id);
     for (const id of gone) {
@@ -443,7 +448,7 @@ export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min
       d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
       d.prepare('DELETE FROM identities WHERE id = ?').run(id);
     }
-    const clients = d.prepare('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants)').run(new Date(now - 30 * 864e5).toISOString()).changes;
+    const clients = d.prepare(`DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants) AND COALESCE(${used}, '') < ?`).run(ago(30), ago(400)).changes;
     return { identities: gone.length, grants, clients };
   });
 }
