@@ -1,7 +1,7 @@
 // The MCP server: Got a Plan's tools and the planner screen. Claude, on each traveller's own plan, does the thinking;
 // this server keeps each person's trips and new-trip draft, ranks countries for the dates they are free, finds
 // airports, searches airline fares, keeps the flight deals found and stores the local picks Claude found.
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
@@ -81,9 +81,14 @@ export function pastNote(trip, today = new Date().toISOString().slice(0, 10)) {
 
 // Children's ages → the seats and the lap infants (under 2) a flight search asks for
 const kidsOf = (ages = []) => { const infants = ages.filter((a) => a < 2).length; return { children: ages.length - infants, infants }; };
+// The built planner (2.4 MB), read once and again only when the file has changed
+let plannerFile = null;
 function plannerHtml() {
-  try { return readFileSync(new URL('../dist/planner.html', import.meta.url), 'utf8'); }
-  catch { return '<!doctype html><meta charset="utf-8"><p style="font:14px system-ui">The planner is not built yet: run <code>npm run build</code> on the server.</p>'; }
+  try {
+    const file = new URL('../dist/planner.html', import.meta.url), at = statSync(file).mtimeMs;
+    if (plannerFile?.at !== at) plannerFile = { at, html: readFileSync(file, 'utf8') };
+    return plannerFile.html;
+  } catch { return '<!doctype html><meta charset="utf-8"><p style="font:14px system-ui">The planner is not built yet: run <code>npm run build</code> on the server.</p>'; }
 }
 
 // "2 adults and 2 children (6, 9)": who is travelling, for Claude
