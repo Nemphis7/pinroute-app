@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { restoreAtStart } from '../src/restore.mjs';
 import { existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
-import { backupOffsite, offsiteDays, offsiteOn } from '../src/backup.mjs';
+import { backupOffsite, offsiteDays, offsiteOn, scheduleBackups } from '../src/backup.mjs';
 import { s3Client, s3FromEnv } from '../src/s3.mjs';
 
 const objects = new Map(), signed = [];
@@ -38,13 +38,13 @@ const client = () => s3Client({ endpoint, bucket: 'bkt', accessKeyId: 'AK', secr
 
 test('off-volume: today\'s copy is uploaded gzipped once, and only the last N are kept', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-off-')), file = join(dir, 'x.db');
-  writeFileSync(file, 'database bytes');
-  for (const d of ['01', '02', '03']) objects.set(`pinroute-2026-11-${d}.db.gz`, Buffer.from('old'));
+  const d = new DatabaseSync(file); d.exec("CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('a')"); d.close();
+  for (const old of ['01', '02', '03']) objects.set(`pinroute-2026-11-${old}.db.gz`, Buffer.from('old'));
   const now = new Date('2026-11-04T10:00:00Z');
   const r = await backupOffsite({ client: client(), file, keep: 3, now });
   assert.equal(r.made, 'pinroute-2026-11-04.db.gz');
   assert.deepEqual(r.removed, ['pinroute-2026-11-01.db.gz'], 'older than the days kept, by date');
-  assert.equal(gunzipSync(objects.get('pinroute-2026-11-04.db.gz')).toString(), 'database bytes');
+  assert.ok(gunzipSync(objects.get('pinroute-2026-11-04.db.gz')).equals(readFileSync(file)), 'the very file');
   assert.equal((await backupOffsite({ client: client(), file, keep: 3, now })).made, null, 'not uploaded twice');
   assert.deepEqual(await client().list('pinroute-'), ['pinroute-2026-11-02.db.gz', 'pinroute-2026-11-03.db.gz', 'pinroute-2026-11-04.db.gz']);
   assert.ok(signed.every(Boolean), 'every request is signed');
@@ -55,6 +55,7 @@ test('off-volume: needs all four settings, https (except localhost), and honours
   assert.equal(offsiteOn({ BACKUP_S3_ENDPOINT: 'https://e', BACKUP_S3_BUCKET: 'b' }), false);
   assert.equal(offsiteOn({ BACKUP_S3_ENDPOINT: 'https://e', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'a', BACKUP_S3_SECRET_ACCESS_KEY: 's' }), true);
   assert.equal(offsiteOn({ BACKUP_DAYS: '0', BACKUP_S3_ENDPOINT: 'https://e', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'a', BACKUP_S3_SECRET_ACCESS_KEY: 's' }), false);
+  assert.equal(offsiteOn({ BACKUP_DAYS: '', BACKUP_S3_ENDPOINT: 'https://e', BACKUP_S3_BUCKET: 'b', BACKUP_S3_ACCESS_KEY_ID: 'a', BACKUP_S3_SECRET_ACCESS_KEY: 's' }), true, 'left empty is not off');
   assert.throws(() => s3Client({ endpoint: 'http://example.com', bucket: 'b', accessKeyId: 'a', secretAccessKey: 's' }), /https/);
   assert.equal(offsiteDays({}), 14);
   assert.equal(offsiteDays({ BACKUP_OFFSITE_DAYS: '30' }), 30);
@@ -81,6 +82,41 @@ test('off-volume: an empty database does not push good copies out; failures are 
   assert.equal(r.skipped, 'empty'); assert.equal(r.made, null); assert.deepEqual(r.removed, [], 'good copies survive');
   const down = s3Client({ endpoint, bucket: 'bkt', accessKeyId: 'AK', secretAccessKey: 'SK' });
   await assert.rejects(backupOffsite({ client: { ...down, list: async () => { throw new Error('Backup store said 500'); } }, file, now: new Date() }), /500/);
+});
+
+test('off-volume: after weeks without uploads the last N copies stay, and the oldest go one by one as new ones arrive', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-gap-')), file = join(dir, 'x.db');
+  const d = new DatabaseSync(file); d.exec("CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('the only one')"); d.close();
+  objects.clear();
+  for (const old of ['01', '02', '03']) objects.set(`pinroute-2026-11-${old}.db.gz`, Buffer.from('good'));
+  const day = async (d) => { await backupOffsite({ client: client(), file, keep: 3, now: new Date(`2026-11-${d}T10:00:00Z`) }); return [...objects.keys()].sort().map((k) => k.slice(17, 19)).join(' '); };
+  assert.equal(await day('26'), '02 03 26', 'never below the three to keep');
+  assert.equal(await day('27'), '03 26 27');
+  assert.equal(await day('28'), '26 27 28');
+  // more copies than are kept, but none of them old enough (a clock that ran ahead for a while)
+  assert.equal(await day('25'), '25 26 27 28');
+});
+
+test('off-volume: a local copy that cannot be read is not uploaded, costs no good copy, and the log says so', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-bad-')), today = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  mkdirSync(join(dir, 'backups'));
+  for (const n of [0, 1]) writeFileSync(join(dir, 'backups', `pinroute-${today(n)}.db`), 'SQLite format 3\0' + 'garbage'.repeat(500));   // tomorrow too, should midnight pass meanwhile
+  const file = join(dir, 'backups', `pinroute-${today(0)}.db`);
+  objects.clear();
+  assert.deepEqual(await backupOffsite({ client: client(), file, keep: 1, now: new Date() }), { made: null, removed: [], skipped: 'unreadable' }, 'not even into an empty bucket');
+  for (const old of ['01', '02', '03']) objects.set(`pinroute-2026-11-${old}.db.gz`, Buffer.from('good'));
+  // the server's own run, a minute after its start
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  const prev = process.env.DATA_DIR; process.env.DATA_DIR = dir;
+  try {
+    const said = [], say = (...a) => said.push(a.join(' ')), late = Date.now() + 10_000;
+    const run = scheduleBackups({ env: { BACKUP_S3_ENDPOINT: endpoint, BACKUP_S3_BUCKET: 'bkt', BACKUP_S3_ACCESS_KEY_ID: 'AK', BACKUP_S3_SECRET_ACCESS_KEY: 'SK', BACKUP_OFFSITE_DAYS: '1' }, log: { log: say, error: say } });
+    t.after(() => run.stop());
+    t.mock.timers.tick(60_000);
+    while (!said.length && Date.now() < late) await new Promise((r) => setImmediate(r));
+    assert.match(said.join(), /^Off-volume backup skipped: today's copy on the volume \(pinroute-\d{4}-\d{2}-\d{2}\.db\) cannot be read\./);
+    assert.equal(objects.size, 3, 'the good copies stay');
+  } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 });
 
 test('RESTORE_FROM: keeps the old database with its recent writes, and runs once', async () => {

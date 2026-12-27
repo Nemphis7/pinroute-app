@@ -90,6 +90,7 @@ test('backups: one copy a day, the oldest removed beyond the days kept, 0 turns 
   assert.equal(keepDays({}), 7);
   assert.equal(keepDays({ BACKUP_DAYS: '0' }), 0);
   assert.equal(keepDays({ BACKUP_DAYS: 'x' }), 7);
+  for (const empty of ['', ' ']) assert.equal(keepDays({ BACKUP_DAYS: empty }), 7, 'set but left empty is not off');
 });
 
 test('hidden, in the planner: a flight leg asks Claude to search the traveller\'s sites, with Trip.com a tap away', { skip }, async () => {
