@@ -2,10 +2,9 @@
 // (Thailand, Japan's sights), the cities with scheduled flights elsewhere, and the places Claude suggested for the trip
 // (save_route_ideas). One pin per place: a stop already on the route, or a place Claude named, wins over a city
 // close to it.
-import { countryOf, countryName, countryCities, curatedPlaces, km } from './geo.mjs';
+import { countryOf, countryName, countryCities, curatedPlaces, km, placeKey as slug } from './geo.mjs';
 import { destById } from './discover.mjs';
 
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // The countries the trip is in: the one it was planned for, else those of its stops, most nights first
 export function tripCountries(trip) {

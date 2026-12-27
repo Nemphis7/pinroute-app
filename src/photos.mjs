@@ -27,7 +27,9 @@ const located = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 // The same place asked for again is the same key: its name, its position to a tenth of a degree, the article named
 export function photoKey({ name, lat, lon, wiki }) {
   const at = located({ lat, lon }) ? `${lat.toFixed(1)},${lon.toFixed(1)}` : '';
-  return createHash('sha1').update(`${plain(name)}|${at}|${plain(wiki)}`).digest('hex').slice(0, 16);
+  // A name in another script (東京タワー) is its own letters: with none left, every such place near by was one key
+  const word = (s) => plain(s) || String(s || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  return createHash('sha1').update(`${word(name)}|${at}|${word(wiki)}`).digest('hex').slice(0, 16);
 }
 
 // An article's title names the place when one's words are all among the other's ("Wat Pho" and "Wat Pho temple";

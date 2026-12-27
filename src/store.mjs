@@ -5,7 +5,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { repairStop } from './geo.mjs';
+import { repairStop, placeKey } from './geo.mjs';
+
+export { placeKey };
 
 export const LOCAL = 'local';
 
@@ -75,7 +77,6 @@ function importJson(dir) {
 }
 
 export const newId = (p) => `${p}_${randomBytes(6).toString('base64url')}`;
-export const placeKey = (place) => String(place || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // Stops saved before a place match was tightened are put right as they are read (see repairStop)
 function repairTrip(t) {

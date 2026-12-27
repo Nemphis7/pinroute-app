@@ -48,11 +48,14 @@ export function countryOf(stop) {
   return (stop.iata && airport(stop.iata)?.country) || stop.region || null;
 }
 
-// "Koh Phi Phi (Tonsai)" → "koh-phi-phi"
+// "Koh Phi Phi (Tonsai)" → "koh-phi-phi". Letters that have no accent to take off are written the way timetables
+// write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz); a name in another script has no such spelling and gives ''.
+const PLAIN = { đ: 'd', ø: 'o', ł: 'l', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th', ð: 'd' };
 export const slug = (place) => String(place || '').replace(/\(.*?\)/g, ' ').split(',')[0].normalize('NFKD').replace(/[̀-ͯ]/g, '')
-  .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-// Rome2Rio names places with capitals and dashes: Chiang-Mai, Koh-Lanta
-const r2r = (place) => slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-');
+  .toLowerCase().replace(/[đøłıßæœþð]/g, (c) => PLAIN[c]).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+// Rome2Rio names places with capitals and dashes: Chiang-Mai, Koh-Lanta; it reads a name in another script as it is
+const r2r = (place) => slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
+  || encodeURIComponent(String(place || '').replace(/\(.*?\)/g, ' ').split(',')[0].trim());
 
 export const twelveGoSearch = ({ from, to, date, adults = 1 }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, adults))}`;
 export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(from)}/${slug(to)}`;
@@ -64,9 +67,11 @@ export function searchSites({ from, to, date, adults, country, toCountry, mode }
   const out = [];
   const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
   const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
-  if (!ends.length || any(ASIA)) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
+  // 12Go and Omio find a place by its name in Latin letters: without one for both ends there is no search to open
+  const named = !!(slug(from) && slug(to));
+  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true });
   if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true });
-  else if (any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
+  else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true });
   if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
     out.push({ site: 'PeruRail', what: 'Trains to Machu Picchu, and Cusco to Puno on Lake Titicaca', url: 'https://www.perurail.com/', sells: true });
     if (/aguas calientes|machu picchu/i.test(`${from} ${to}`)) out.push({ site: 'Inca Rail', what: 'Trains between Cusco, Ollantaytambo and Machu Picchu', url: 'https://incarail.com/', sells: true });

@@ -35,6 +35,15 @@ const BY = new Map(AIR.a.map((r) => [r[0], r]));
 const COUNTRY = AIR.c || {};
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
 
+// The key a place's saved things are kept under: "Koh Phi Phi (Tonsai)" is "koh-phi-phi-tonsai", "São Paulo" is
+// "sao-paulo". A name with no Latin letter in it (京都, Αθήνα, Москва) keeps its own letters, so that two such places
+// are two keys and not one empty one.
+export function placeKey(place) {
+  const s = String(place || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const latin = s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return /[a-z]/.test(latin) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+}
+
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
 // "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
 const ALIAS = {
