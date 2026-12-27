@@ -1,0 +1,36 @@
+// What strangers tripped over on the website and the shared trip page (stranger test, December 2026)
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer } from './helpers.mjs';
+
+const PUB = 'https://gotaplan.example';
+let srv;
+before(async () => { srv = await startServer(null, { PUBLIC_URL: PUB, STATS_TOKEN: 'a-long-stats-token-0001' }); });
+after(() => srv.server.close());
+const get = async (p) => { const r = await fetch(`${srv.base}${p}`, { redirect: 'manual' }); return { status: r.status, type: r.headers.get('content-type'), headers: r.headers, text: await r.text() }; };
+
+test('an address with nothing behind it shows a Got a Plan page with status 404', async () => {
+  for (const p of ['/nope-404', '/plan/atlantis', '/save', '/a/b/c?x=<script>', '/stats/wrong', '/trip/abc']) {
+    const r = await get(p);
+    assert.equal(r.status, 404, p);
+    assert.match(r.type, /text\/html/, p);
+    assert.match(r.text, /<h1>This page does not exist<\/h1>/, p);
+    assert.ok(r.text.includes(`href="${PUB}/">Home</a>`) && r.text.includes(`href="${PUB}/plan">Trip ideas by country</a>`), p);
+    assert.match(r.text, /<footer/, p);
+    assert.match(r.headers.get('content-security-policy'), /default-src 'none'/, p);
+    assert.doesNotMatch(r.text, /<script/, p);
+  }
+  assert.match((await get('/trip/abc')).text, /No trip at this address\. The link may have been renewed or switched off in Got a Plan\./);
+});
+
+test('a country guide is found in any letter case, and /favicon.ico is the icon', async () => {
+  for (const p of ['/plan/Japan', '/plan/JAPAN']) {
+    const r = await get(p);
+    assert.equal(r.status, 301, p);
+    assert.equal(r.headers.get('location'), '/plan/japan');
+  }
+  assert.equal((await get('/plan/japan')).status, 200);
+  const icon = await get('/favicon.ico');
+  assert.equal(icon.status, 200);
+  assert.equal(icon.type, 'image/png');
+});

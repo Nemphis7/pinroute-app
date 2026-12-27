@@ -106,6 +106,15 @@ ${body}
 </main></body></html>`;
 }
 
+// What an address with nothing behind it shows, with status 404 (src/server.mjs). why: a sentence of its own, such as
+// what may have happened to a share link; never text from the request.
+export function notFoundPage(env = process.env, why = '') {
+  const base = publicUrl(env);
+  return page('This page does not exist', `
+<p>${esc(why || 'There is nothing at this address. It may have been mistyped, or the page has moved.')}</p>
+<div class="actions"><a class="cta" href="${esc(base)}/">Home</a><a href="${esc(base)}/plan">Trip ideas by country</a></div>`, env, { head: '<meta name="robots" content="noindex">' });
+}
+
 // Got a Plan's own sign-in page, opened from "Save to an account" in the planner or from the link save_to_account
 // gives (src/server.mjs, /save/<token>). The email and the emailed code are entered here, in the traveller's browser,
 // and nowhere inside an AI app. step: email, code, join (the account has trips: add this chat?), done, stopped (the
