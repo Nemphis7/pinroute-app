@@ -38,7 +38,7 @@ import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, openKept, ownPlace } from './costs.js';
 import { noteRest, refOf, withRef } from './note.js';
 import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
-import { wayWord, chosenWord, waysOf, legWord, legNoun } from './rides.js';
+import { wayWord, chosenWord, waysOf, legWord, legNoun, accessWord, farPort } from './rides.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
@@ -1012,7 +1012,7 @@ function legRow(l) {
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
     h('span', { class: 'main' }, h('span', { text: legLine(l) }),
-      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null,
+      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${sentence(accessWord(x))} to ${x.code} first` : `Then ${accessWord(x)} to ${x.place}`)).join(' · ') }) : null,
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
     st.text ? h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null));
@@ -1467,10 +1467,13 @@ function legDetail(l) {
     : l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
   l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
-// A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
+// A flight from or to a stop far from its airport, one no road reaches, or an island: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.
 const hours = (x) => { const hr = x.minutes ? x.minutes / 60 : (x.km || 60) / (x.by === 'train' ? 35 : 65); return hr < 1 ? 'about an hour' : `about ${Math.round(hr * 2) / 2} h`; };
-const accessText = (x) => (x.side === 'from'
+const accessText = (x) => (x.by === 'ferry' ? `${x.place} is across the water from ${x.city} (${x.code}): ${x.side === 'from'
+  ? `${farPort(x) ? 'the ferry and a ride' : 'the ferry'}, ${x.km} km, before the flight. Look up the first one of the day: an early flight can be out of reach.`
+  : `${farPort(x) ? 'a ride and the ferry' : 'the ferry'}, ${x.km} km, after the flight. Look up the last one of the day: a late landing can miss it.`}`
+  : x.side === 'from'
   ? `${x.place} has ${x.by === 'train' ? 'no road: the train to' : 'no airport of its own: the ride to'} ${x.city} (${x.code})${x.km ? `, ${x.km} km,` : ''} comes first, ${hours(x)}.`
   : `From ${x.city} (${x.code}) it is ${x.by === 'train' ? 'the train' : 'the road'} on to ${x.place}${x.km ? `, ${x.km} km` : ''}, ${hours(x)}.`);
 function accessNote(l) {

@@ -490,3 +490,14 @@ test('a booking site\'s button promises what its link does: the route on Omio, o
   assert.equal(await f.getByRole('button', { name: /^Search Ferryhopper/ }).count(), 0, 'its link has no ports and no day in it');
   await p.close();
 });
+
+test('an island whose airport is across the water: the flight says that a ferry comes after it, and one before the way home', { skip }, async () => {
+  const stops = [{ place: 'Capri', airport: 'NAP', lat: 40.5507, lon: 14.2426, nights: 3, island: true }];
+  const t = await call('create_trip', { name: 'A few days on Capri', start: addDays(START, 40), adults: 2, home_airport: 'MUC', stops }), [out, home] = [t.legs[0], t.legs.at(-1)];
+  const [p, f] = await open(t.trip.id, { full: true });
+  await f.locator(`button[data-leg="${out.key}"]`).getByText('Then ferry to Capri').waitFor();
+  await f.locator(`button[data-leg="${home.key}"]`).getByText('Ferry to NAP first').waitFor();
+  await f.locator(`button[data-leg="${out.key}"]`).click();
+  await f.getByText('Capri is across the water from Naples (NAP): the ferry, 38 km, after the flight. Look up the last one of the day: a late landing can miss it.').waitFor();
+  await p.close();
+});

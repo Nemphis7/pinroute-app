@@ -160,3 +160,14 @@ test('the trip reply carries the note once a late flight is chosen, and drops it
     { place: 'Lima', nights: 2, airport: 'LIM', lat: -12.05, lon: -77.04 }] });
   assert.doesNotMatch(moved.content[0].text, /Night ride/);
 });
+
+test('to an island the last ferry decides: an evening landing or an early flight offers a night by the airport', () => {
+  const late = clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 19:40 MAD → 21:20 LIM' }), TODAY);
+  assert.match(late, /^ Ferry and flight: the flight into Lima \(LIM\) lands at 21:20 on 2027-05-26, and Paracas is across the water: look up that day's last ferry, and if it is gone by then offer a first night in Lima\. Say it once/);
+  const early = clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 09:40 MAD → 11:20 LIM', home: 'LH 1901, 08:10 LIM → 13:20 MAD' }), TODAY);
+  assert.match(early, /^ Ferry and flight: the flight home leaves Lima \(LIM\) at 08:10 on 2027-06-01, .* look up that day's first ferry, .* offer the night before in Lima\./);
+  assert.doesNotMatch(early, /lands at/, 'a landing in the morning has boats all day');
+  assert.equal(clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 09:40 MAD → 11:20 LIM', home: 'LH 1901, 14:10 LIM → 19:20 MAD' }), TODAY), '');
+  const booked = [{ stop: 0, chosen: { booked: true } }];
+  assert.equal(clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 19:40 MAD → 21:20 LIM', stays: booked }), TODAY), '', 'that night is settled');
+});

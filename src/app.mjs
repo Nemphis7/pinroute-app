@@ -25,7 +25,7 @@ import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAY
 import { tripKind } from './kind.mjs';
 import { todoList } from '../ui/todo.js';          // pure too: what is still to settle, most urgent first
 import { headsOf, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
-import { chosenWord, legNoun } from '../ui/rides.js';   // and what a ride is called
+import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
 import { savedPartnerLinks } from './savedlinks.mjs';
@@ -250,12 +250,13 @@ export function shortNote(v) {
   return ` Short flight${l.length > 1 ? 's' : ''}: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. With the ride to and from each airport the train, bus or drive is often as quick: mention it, and if the traveller prefers it, set overland: true on that leg with save_transport_options.`;
 }
 
-// Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
+// Flights whose stop is far from the airport, reached only by train, or an island across the water: the ride is part of that day
 export function accessNote(v) {
   const list = v.legs.flatMap((l) => (l.access || []).map((x) => (x.side === 'from'
-    ? `${x.place} → ${x.city} airport (${x.code}) by ${x.by}${x.km ? `, about ${x.km} km` : ''}, before the flight${v.trip.undated ? '' : ` on ${l.date}`}`
-    : `${x.city} airport (${x.code}) → ${x.place} by ${x.by}${x.km ? `, about ${x.km} km` : ''}, after the flight${v.trip.undated ? '' : ` on ${l.date}`}`)));
-  return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.` : '';
+    ? `${x.place} → ${x.city} airport (${x.code}) by ${accessWord(x)}${x.km ? `, about ${x.km} km` : ''}, before the flight${v.trip.undated ? '' : ` on ${l.date}`}`
+    : `${x.city} airport (${x.code}) → ${x.place} by ${accessWord(x)}${x.km ? `, about ${x.km} km` : ''}, after the flight${v.trip.undated ? '' : ` on ${l.date}`}`)));
+  const boat = v.legs.some((l) => l.access?.some((x) => x.by === 'ferry'));
+  return list.length ? ` Not shown as legs of their own: ${list.join('; ')}.${boat && !v.trip.undated ? ' Look up the last and first ferry of the day before a flight there is chosen.' : ''}` : '';
 }
 
 // The same rides by the clock: a flight that lands late at night, or leaves early in the morning, from an airport a long
@@ -292,15 +293,24 @@ function landingDay(l, t) {
   const u = zs[0] && zs[1] ? [utcFrom(at(t.dep), zs[0]), utcFrom(at(t.arr), zs[1])] : null;
   return addDays(l.date, (u?.[0] && u[1] ? u[1] <= u[0] : t.arr <= t.dep) ? 1 : 0);
 }
+// To and from an island the boat decides, not the road: few run in the evening or before the morning's first flights.
+const LAST_BOAT = 17 * 60, FIRST_BOAT = 11 * 60;
 export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
   if (v.trip.undated) return '';
   const settled = (i) => (v.stays || []).some((st) => st.stop === i && (st.chosen?.booked || st.stale?.booked));
-  const list = [];
+  const list = [], boats = [];
   for (const l of v.legs) {
     if (l.mode !== 'flight' || !l.access?.length) continue;
     const t = flightClock(l.chosen?.summary) || flightClock(l.note);
     if (!t) continue;
     for (const a of l.access) {
+      if (a.by === 'ferry') {
+        const day = a.side === 'to' && t.arr != null ? landingDay(l, t) : l.date;
+        if (day < today) continue;
+        if (a.side === 'to' && t.arr != null && (!t.to || t.to === l.to) && (t.arr >= LAST_BOAT || t.arr < SMALL_HOURS) && !settled(l.after + 1)) boats.push(`the flight into ${a.city} (${a.code}) lands at ${clock(t.arr)} on ${day}, and ${a.place} is across the water: look up that day's last ferry, and if it is gone by then offer ${l.kind === 'out' ? 'a first night' : 'that night'} in ${a.city}`);
+        if (a.side === 'from' && (!t.from || t.from === l.from) && t.dep >= SMALL_HOURS && t.dep < FIRST_BOAT && !settled(l.after)) boats.push(`the flight ${l.kind === 'home' ? 'home' : `to ${l.toName}`} leaves ${a.city} (${a.code}) at ${clock(t.dep)} on ${day}, and ${a.place} is across the water: look up that day's first ferry, and if it comes too late to be at the airport two hours ahead offer the night before in ${a.city}`);
+        continue;
+      }
       if (a.by !== 'road' || a.km == null || a.km > RIDE_KM) continue;
       const ride = a.minutes ?? driveMinutes(a.km);
       if (a.side === 'to' && t.arr != null && (!t.to || t.to === l.to) && !settled(l.after + 1)) {
@@ -317,7 +327,8 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
       }
     }
   }
-  return list.length ? ` Night ride: ${list.join('; ')}. Say it once in the conversation; update_trip with the stops makes the change.` : '';
+  const said = [list.length ? `Night ride: ${list.join('; ')}.` : '', boats.length ? `Ferry and flight: ${boats.join('; ')}.` : ''].filter(Boolean);
+  return said.length ? ` ${said.join(' ')} Say it once in the conversation; update_trip with the stops makes the change.` : '';
 }
 
 // Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options

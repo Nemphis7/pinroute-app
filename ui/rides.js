@@ -27,3 +27,9 @@ export function legWord(l) {
 }
 // The same inside a sentence, where "road" is no word for something that can be booked or taken: "your bus", "the next ride"
 export const legNoun = (l) => { const w = legWord(l); return w === 'Road' ? 'ride' : w.toLowerCase(); };
+
+// The way between a stop and its far airport, or an island and the airport across the water (`access` of a flight): from this
+// many km on, a boat has a ride to its port before it
+const TO_PORT_KM = 60;
+export const farPort = (x) => x.by === 'ferry' && x.km >= TO_PORT_KM;
+export const accessWord = (x) => (farPort(x) ? 'road and ferry' : x.by);

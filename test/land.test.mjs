@@ -1,8 +1,9 @@
 // The country a stop is in: where it stands, not where its nearest airport is.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { airport } from '../src/geo.mjs';
 import { startServer, connect, START } from './helpers.mjs';
-import { landOf, nationOf, landCode } from '../src/land.mjs';
+import { landOf, nationOf, landCode, overWater } from '../src/land.mjs';
 import { placeQuery } from '../src/hotels.mjs';
 
 const at = (place, lat, lon, iata) => ({ place, lat, lon, iata });
@@ -38,6 +39,16 @@ test('right at a border no country is claimed, and the roads still have one to g
   assert.equal(landOf(at('Niagara Falls', 43.09, -79.08, 'YYZ')), 'Canada', 'its airport on the same side settles it');
   assert.equal(landOf(at('Menton', 43.774, 7.497, 'NCE')), null);
   assert.equal(landOf(at('Shenzhen', 22.54, 114.06, 'SZX')), 'China', 'the airport of that very town settles it too');
+});
+
+test('water between a stop and its airport: an island across from it, not one the airport is on, nor one with a bridge', () => {
+  const isle = (place, lat, lon, code) => overWater({ place, lat, lon, island: true }, airport(code));
+  for (const x of [['Capri', 40.5507, 14.2426, 'NAP'], ['Hvar', 43.1729, 16.4411, 'SPU'], ['Koh Phi Phi', 7.7407, 98.7784, 'HKT'], ['Koh Phangan', 9.7319, 100.0136, 'USM'], ['Boracay', 11.96, 121.925, 'MPH'],
+    ['Isla Mujeres', 21.2311, -86.731, 'CUN'], ['Maafushi', 3.94, 73.49, 'MLE'], ['Ometepe', 11.54, -85.698, 'MGA'], ['Formentera', 38.7, 1.43, 'IBZ'], ['Magnetic Island', -19.13, 146.84, 'TSV'], ['Burano', 45.4853, 12.4167, 'VCE']]) assert.equal(isle(...x), true, x[0]);
+  for (const x of [['Grand Baie', -20.0135, 57.5796, 'MRU'], ['Karlovasi', 37.79, 26.7, 'SMI'], ['Chania', 35.51, 24.02, 'CHQ'], ['Lefkada', 38.8333, 20.7069, 'PVK'], ['Phuket', 7.88, 98.39, 'KBV'], ['Portree', 57.4125, -6.196, 'INV'],
+    ['General Luna', 9.78, 126.16, 'IAO'], ['Venice', 45.4408, 12.3155, 'VCE'], ['Suva', -18.1416, 178.4419, 'NAN']]) assert.equal(isle(...x), false, x[0]);
+  assert.equal(overWater({ place: 'Sorrento', lat: 40.6263, lon: 14.3758 }, airport('NAP')), false, 'on the mainland, nobody said island');
+  assert.equal(overWater({ place: 'Messina', lat: 38.19, lon: 15.55 }, airport('REG')), true, 'Sicily and Calabria, whether or not anybody says island');
 });
 
 let srv, client;
