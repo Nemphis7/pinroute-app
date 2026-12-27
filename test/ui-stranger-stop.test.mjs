@@ -1,0 +1,148 @@
+// What strangers ran into on a trip's stops, its bookings and what is still to settle (findings of 26 December 2026).
+// Skipped where Playwright is missing.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { readAmount } from '../ui/amount.js';
+import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
+const skip = !chromium && 'Playwright not installed';
+
+let srv, client, browser;
+const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content[0].text); return r.structuredContent; };
+const view = (id) => call('open_planner', { trip_id: id });
+before(async () => {
+  if (!chromium) return;
+  const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
+  srv = await startServer((app) => {
+    app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
+    app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
+  });
+  client = await connect(srv.url);
+  browser = await chromium.launch();
+});
+after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+
+// The planner on a phone or a computer; full: past the card, in the planner itself
+async function open(id, { phone = false, full = false, tool, args } = {}) {
+  const p = await browser.newPage(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true } : { viewport: { width: 1280, height: 860 } });
+  p.setDefaultTimeout(15000);
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, args || { trip_id: id }, { tool, ...(phone ? { inline: [390, 420], full: [390, 844] } : { inline: [760, 420], full: [1280, 860] }) }]);
+  const f = p.frameLocator('#planner');
+  await f.getByRole('button', { name: 'Open planner' }).waitFor();
+  if (full) { await f.getByRole('button', { name: 'Open planner' }).click(); await f.locator(tool ? '#body' : '#panes').waitFor(); }
+  return [p, f];
+}
+const said = (p) => p.evaluate(() => window.__messages.map((m) => m.content[0].text));
+const text = (loc) => loc.innerText().then((t) => t.replace(/\s+/g, ' ').trim());
+const inView = async (p, loc) => { const b = await loc.boundingBox(), v = p.viewportSize(); return !!b && b.y >= 0 && b.y + Math.min(b.height, 40) <= v.height; };
+
+const PARIS = { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 };
+const COLOGNE = { place: 'Cologne', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
+// Paris by own car: only what to see and where to stay is open
+const paris = async (more = {}) => (await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, stops: [COLOGNE, PARIS, COLOGNE], getting_there: 'car', ...more })).trip.id;
+
+test('an answer far down a page never makes the whole planner scroll away', { skip }, async () => {
+  const from = addDays(START, 60);
+  await call('plan_new_trip', { reset: true, free_from: from, free_until: addDays(from, 60), min_nights: 8, max_nights: 10, adults: 2, home_airports: ['ORD'], compare: ['Mexico', 'Costa Rica', 'Jamaica'] });
+  await call('show_answer', { key: 'new|take', answer: 'Costa Rica suits you best.' });
+  for (const phone of [true, false]) {
+    const [p, f] = await open(null, { phone, full: true, tool: 'plan_new_trip', args: {} });
+    await f.getByRole('button', { name: /^(\d )?Where/ }).first().click();
+    await f.getByRole('button', { name: /^Show all \d+/ }).click();
+    await f.locator('.answer-reply').waitFor();
+    await p.waitForTimeout(900);                                  // past the answer's entrance, which holds the label in place
+    const high = await f.locator('html').evaluate((el) => [el.scrollHeight, el.clientHeight, document.querySelector('#body').scrollHeight]);
+    assert.ok(high[2] > 2000, `a long page: ${high[2]} px`);
+    assert.ok(high[0] <= high[1] + 1, `only the page scrolls, not the document: ${high[0]} px in ${high[1]}`);
+    await p.close();
+  }
+});
+
+test('an amount is read the way people type it', () => {
+  const read = (t) => { const a = readAmount(t); return a && [a.value, a.currency || a.sign]; };
+  for (const [t, v, c = null] of [['1,212.40', 1212.4], ['1.212,40', 1212.4], ['1 212', 1212], ['1\u202f212,50', 1212.5], ["1'240.50", 1240.5], ['1’240', 1240], ['1,240', 1240], ['3.000', 3000], ['1,240,500', 1240500], ['1,00,000', 100000],
+    ['12,60', 12.6], ['1240.50', 1240.5], ['0.5', 0.5], ['0', 0], ['CA$1,180', 1180, 'CAD'], ['€780', 780, 'EUR'], ['780 €', 780, 'EUR'], ['CHF 3000', 3000, 'CHF'], ['Fr. 780.-', 780, 'CHF'], ['US$1298', 1298, 'USD'], ['JP¥4,940', 4940, 'JPY'], ['$45', 45, '$']]) assert.deepEqual(read(t), [v, c], t);
+  for (const t of ['', 'free', '-5', '12 34', '1,2,3', '3k', '2 for 30', '1,240.5000', 'EUR 5 USD']) assert.equal(read(t), null, t);
+});
+
+test('a price paid typed as money is saved as typed; one that cannot be read says so and keeps the form', { skip }, async () => {
+  const id = await paris(), key = (await view(id)).stays[0].key;
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', price: 900, currency: 'CHF', booked: true });
+  const [p, f] = await open(id, { full: true });
+  const form = f.locator('.stay .bform'), price = form.getByLabel('Price paid');
+  const type = async (t) => { await f.locator('.stay .booking-info button').click(); await price.fill(t); await form.getByRole('button', { name: 'Save details' }).click(); };
+  const now = async () => { const c = (await view(id)).stays[0].chosen; return [c.price, c.currency]; };
+  for (const [t, want] of [["1'240.50", [1240.5, 'CHF']], ['1,298', [1298, 'CHF']], ['€780', [780, 'EUR']]]) { await type(t); await form.waitFor({ state: 'detached' }); assert.deepEqual(await now(), want, t); }
+  await type('about 800');
+  assert.equal(await text(form.locator('.field-err')), "This amount can't be read. Type it like 1240.50.");
+  assert.equal(await price.inputValue(), 'about 800', 'what was typed stays');
+  assert.deepEqual(await now(), [780, 'EUR']);
+  await price.fill('$800');
+  assert.equal(await form.locator('.field-err').count(), 0, 'typing takes the message away');
+  await form.getByRole('button', { name: 'Save details' }).click();
+  assert.match(await text(form.locator('.field-err')), /^Which currency is "\$"\?/);
+  await form.getByLabel('Currency').fill('usd');
+  await form.getByRole('button', { name: 'Save details' }).click();
+  await form.waitFor({ state: 'detached' });
+  assert.deepEqual(await now(), [800, 'USD']);
+  // The trip's budget reads the same way, and never clears itself over a sign
+  await f.locator('#budget-open').click();
+  const goal = async (t) => { await f.locator('#budget-set').click(); await f.locator('.target input').fill(t); await f.locator('.target').getByRole('button', { name: 'Save' }).click(); };
+  await goal('CHF 3000');
+  await f.locator('.target').waitFor({ state: 'detached' });
+  let b = (await view(id)).budget.target; assert.deepEqual([b.amount, b.currency], [3000, 'CHF']);
+  await goal('lots');
+  await f.locator('.target .field-err').waitFor();
+  await f.locator('.target input').fill("3'500");
+  await f.locator('.target').getByRole('button', { name: 'Save' }).click();
+  await f.locator('.target').waitFor({ state: 'detached' });
+  b = (await view(id)).budget.target; assert.deepEqual([b.amount, b.currency], [3500, 'CHF']);
+  // And so does an activity
+  await f.locator('#act-add').click();
+  const act = f.locator('.acts-block .bform');
+  await act.getByLabel('What').fill('Louvre'); await act.getByLabel('Price, everyone').fill('1,240');
+  await act.getByRole('button', { name: 'Save activity' }).click();
+  await act.waitFor({ state: 'detached' });
+  assert.equal((await view(id)).outings[0].price, 1240);
+  await p.close();
+});
+
+const AREAS = [{ name: 'Le Marais', why: 'Small shops and cafés, a short walk from the islands and the Pompidou, lively in the evening and quiet by midnight on most of its streets', lat: 48.859, lon: 2.3622 }, { name: 'Saint-Germain', why: 'Calm streets and good food', lat: 48.853, lon: 2.3338 }];
+const HOTELS = [{ name: 'Hôtel A', price: 600, currency: 'EUR', score: 8.9, area: 'Le Marais', lat: 48.8601, lon: 2.3611 }, { name: 'Hôtel B', price: 640, currency: 'EUR', score: 8.4 }];
+
+test('an area picked is followed by its own button for hotels there, on the card and at the stop', { skip }, async () => {
+  for (const phone of [true, false]) for (const full of [false, true]) {
+    const id = await paris(), key = (await view(id)).stays[0].key;
+    await call('set_hotel_prefs', { trip_id: id, place: 'Paris', areas: AREAS });
+    let [p, f] = await open(id, { phone });
+    if (full) await f.locator('button.next').click();
+    const box = full ? f.locator('.detail .areas') : f.locator('#see');
+    if (full) await box.waitFor();
+    assert.equal(await box.getByRole('button', { name: /^Find hotels/ }).count(), 0, 'not before one is picked');
+    const why = box.locator('.see .why').first();
+    assert.ok(await why.evaluate((e) => e.scrollHeight <= e.clientHeight + 1), 'the whole reason shows');
+    await box.getByRole('button', { name: 'Stay in Le Marais' }).click();
+    const find = box.getByRole('button', { name: 'Find hotels in Le Marais' });
+    await find.waitFor();
+    assert.equal(await text(box.locator('.see-head')), "You're staying in Le Marais Picked");
+    const [a, b] = [await box.locator('.see-row').boundingBox(), await find.boundingBox()];
+    assert.ok(b.y - (a.y + a.height) < 40, 'right under the areas');
+    assert.equal(await f.getByRole('button', { name: 'Ask your assistant for hotels' }).count(), 0, 'and nowhere else');
+    await find.click();
+    await box.getByRole('button', { name: 'Looking for hotels in Le Marais…' }).waitFor();
+    assert.match((await said(p)).at(-1), /^Where should I stay in Le Marais, Paris/);
+    await p.close();
+    await call('save_stay_options', { trip_id: id, stay_key: key, options: HOTELS });
+    [p, f] = await open(id, { phone });
+    await f.locator('button.next').click();
+    await f.locator('.stay-opt').first().waitFor();
+    assert.doesNotMatch(await text(f.locator('.detail .stay')), /come next/);
+    await p.close();
+  }
+});
