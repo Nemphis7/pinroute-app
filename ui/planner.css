@@ -1766,6 +1766,10 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .bform { display: grid; gap: var(--s-3); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper-2); }
 .bform-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--s-3); align-items: end; }
 .bform-row.target { grid-template-columns: minmax(0, 1fr) auto; }
+.field-err { margin: 0; color: var(--warn); font-size: 12px; line-height: 16px; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.bform-row:has(.field-err) { align-items: start; }
+.bform-row.target:has(.field-err) .acts { margin-top: 20px; }            /* the buttons stay beside the field, not under its message */
 .bform input.cur { text-transform: uppercase; }
 .bform select { font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2); min-height: 36px; padding: 6px 10px; width: 100%; }
 .booking-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; color: var(--ink-2); }

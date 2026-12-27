@@ -33,6 +33,7 @@ import { initTaste, tasteCard } from './taste.js';
 import { todoList, noBooking, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
+import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
@@ -1293,7 +1294,7 @@ const clearStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: 
 const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...change }, told);
 const setStayBooked = async (st, booked) => {
   const r = await saveStay(st, { booked }, `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
-  if (r && booked && !refOf(st.chosen.note)) { openForm(`stay|${st.key}`, { price: st.chosen.price ?? '', currency: st.chosen.currency || 'EUR' }); render(); }
+  if (r && booked && !refOf(st.chosen.note)) { openForm(`stay|${st.key}`, { price: typedAmount(st.chosen.price), currency: st.chosen.currency || 'EUR' }); render(); }
   return r;
 };
 function askStay(x, st) {

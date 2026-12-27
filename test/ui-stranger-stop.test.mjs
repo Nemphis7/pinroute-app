@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
+import { readAmount } from '../ui/amount.js';
 import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
 
 let chromium = null;
@@ -61,4 +62,53 @@ test('an answer far down a page never makes the whole planner scroll away', { sk
     assert.ok(high[0] <= high[1] + 1, `only the page scrolls, not the document: ${high[0]} px in ${high[1]}`);
     await p.close();
   }
+});
+
+test('an amount is read the way people type it', () => {
+  const read = (t) => { const a = readAmount(t); return a && [a.value, a.currency || a.sign]; };
+  for (const [t, v, c = null] of [['1,212.40', 1212.4], ['1.212,40', 1212.4], ['1 212', 1212], ['1\u202f212,50', 1212.5], ["1'240.50", 1240.5], ['1’240', 1240], ['1,240', 1240], ['3.000', 3000], ['1,240,500', 1240500], ['1,00,000', 100000],
+    ['12,60', 12.6], ['1240.50', 1240.5], ['0.5', 0.5], ['0', 0], ['CA$1,180', 1180, 'CAD'], ['€780', 780, 'EUR'], ['780 €', 780, 'EUR'], ['CHF 3000', 3000, 'CHF'], ['Fr. 780.-', 780, 'CHF'], ['US$1298', 1298, 'USD'], ['JP¥4,940', 4940, 'JPY'], ['$45', 45, '$']]) assert.deepEqual(read(t), [v, c], t);
+  for (const t of ['', 'free', '-5', '12 34', '1,2,3', '3k', '2 for 30', '1,240.5000', 'EUR 5 USD']) assert.equal(read(t), null, t);
+});
+
+test('a price paid typed as money is saved as typed; one that cannot be read says so and keeps the form', { skip }, async () => {
+  const id = await paris(), key = (await view(id)).stays[0].key;
+  await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', price: 900, currency: 'CHF', booked: true });
+  const [p, f] = await open(id, { full: true });
+  const form = f.locator('.stay .bform'), price = form.getByLabel('Price paid');
+  const type = async (t) => { await f.locator('.stay .booking-info button').click(); await price.fill(t); await form.getByRole('button', { name: 'Save details' }).click(); };
+  const now = async () => { const c = (await view(id)).stays[0].chosen; return [c.price, c.currency]; };
+  for (const [t, want] of [["1'240.50", [1240.5, 'CHF']], ['1,298', [1298, 'CHF']], ['€780', [780, 'EUR']]]) { await type(t); await form.waitFor({ state: 'detached' }); assert.deepEqual(await now(), want, t); }
+  await type('about 800');
+  assert.equal(await text(form.locator('.field-err')), "This amount can't be read. Type it like 1240.50.");
+  assert.equal(await price.inputValue(), 'about 800', 'what was typed stays');
+  assert.deepEqual(await now(), [780, 'EUR']);
+  await price.fill('$800');
+  assert.equal(await form.locator('.field-err').count(), 0, 'typing takes the message away');
+  await form.getByRole('button', { name: 'Save details' }).click();
+  assert.match(await text(form.locator('.field-err')), /^Which currency is "\$"\?/);
+  await form.getByLabel('Currency').fill('usd');
+  await form.getByRole('button', { name: 'Save details' }).click();
+  await form.waitFor({ state: 'detached' });
+  assert.deepEqual(await now(), [800, 'USD']);
+  // The trip's budget reads the same way, and never clears itself over a sign
+  await f.locator('#budget-open').click();
+  const goal = async (t) => { await f.locator('#budget-set').click(); await f.locator('.target input').fill(t); await f.locator('.target').getByRole('button', { name: 'Save' }).click(); };
+  await goal('CHF 3000');
+  await f.locator('.target').waitFor({ state: 'detached' });
+  let b = (await view(id)).budget.target; assert.deepEqual([b.amount, b.currency], [3000, 'CHF']);
+  await goal('lots');
+  await f.locator('.target .field-err').waitFor();
+  await f.locator('.target input').fill("3'500");
+  await f.locator('.target').getByRole('button', { name: 'Save' }).click();
+  await f.locator('.target').waitFor({ state: 'detached' });
+  b = (await view(id)).budget.target; assert.deepEqual([b.amount, b.currency], [3500, 'CHF']);
+  // And so does an activity
+  await f.locator('#act-add').click();
+  const act = f.locator('.acts-block .bform');
+  await act.getByLabel('What').fill('Louvre'); await act.getByLabel('Price, everyone').fill('1,240');
+  await act.getByRole('button', { name: 'Save activity' }).click();
+  await act.waitFor({ state: 'detached' });
+  assert.equal((await view(id)).outings[0].price, 1240);
+  await p.close();
 });
