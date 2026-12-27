@@ -456,7 +456,7 @@ export function lostPicks(t, next) {
 }
 const lostNote = (lost) => (lost.length ? ` Picked for the old route, not booked, and no longer on it: ${lost.join('; ')}. Tell the traveller in one line, so they know what to pick again.` : '');
 const droppedNote = (d) => (d.dropped.length ? ` These were booked and are no longer on the route, so they are not shown or counted: ${d.dropped.join('; ')}. Tell the traveller to cancel or change them with the provider; Got a Plan does not do that.` : '');
-const movesRefusal = (name, d) => `That would move ${d.moves.join(' and ')}, booked by the traveller. The airline has to change the booking first; then mark the leg not booked (mark_leg) or save the new flight, and ${name} again.`;
+const movesRefusal = (name, d) => `That would move ${d.moves.join(' and ')}, booked by the traveller. The airline has to change the booking first. Then mark the leg not booked (mark_leg) or save the new flight, and ${name} again.`;
 
 // What a change of dates left behind: flights and hotels saved for the old dates, so Claude can say what to pick again.
 // One the traveller had marked booked needs changing with the airline or hotel too, so it says so.

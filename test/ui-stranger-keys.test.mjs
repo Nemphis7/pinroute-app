@@ -124,3 +124,50 @@ test('the Trip menu works with the keyboard like the trips list: focus in, arrow
   }
   await page.close();
 });
+
+test('Rename and details checks before it saves and says under the field what to change', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  await fromMenu(f, 'Rename and details…');
+  const save = f.getByRole('button', { name: 'Save' }), note = f.locator('.field-bad');
+  for (const v of ['0', '12', '']) {
+    await f.locator('#ed-adults').fill(v);
+    await save.click();
+    assert.equal(await note.textContent(), 'Adults is a number from 1 to 9.', `"${v}"`);
+    assert.equal(await f.locator('.field:has(> .field-bad) input').getAttribute('id'), 'ed-adults', 'right under its field');
+    assert.equal(await focused(f), 'ed-adults');
+  }
+  await f.locator('#ed-adults').fill('2');
+  await f.locator('#ed-kids').fill('six');
+  await save.click();
+  assert.match(await note.textContent(), /^Children's ages are numbers/);
+  await f.locator('#ed-kids').fill('');
+  await f.locator('#ed-home').fill('QQQ');
+  await save.click();
+  await f.locator('.dlg > .note.warn').waitFor();
+  assert.equal(await f.locator('.dlg > .note.warn').textContent(), 'No airport with the code QQQ. Use an airport\'s own code, such as LHR for London, not a city\'s.');
+  assert.equal(await note.count(), 0);
+  await page.close();
+});
+
+test('an error of a tool or of the connection reaches the traveller in plain words only', { skip }, async () => {
+  const { page, f } = await open({ trip_id: tripId });
+  let answer;
+  await page.route(srv.url, async (r) => {
+    const body = JSON.parse(r.request().postData() || '{}');
+    return body.params?.name === 'set_nights' ? r.fulfill({ json: { jsonrpc: '2.0', id: body.id, ...answer } }) : r.fallback();
+  });
+  const say = (text) => ({ result: { isError: true, content: [{ type: 'text', text }] } });
+  for (const [a, seen] of [
+    [{ error: { code: -32602, message: 'Input validation error: Invalid arguments for tool set_nights: Too small: expected number to be >=1 at nights' } }, 'Something you entered does not fit there. Check it and try again.'],
+    [{ error: { code: -32603, message: 'Internal error' } }, 'That did not work. Try again in a moment.'],
+    [say('Trip trp_abc has no leg out|MUC|ATH.'), 'That did not work. Try again in a moment.'],
+    [say('No trip with id trp_abc in your Got a Plan account. list_trips shows the trips you have.'), 'This trip is no longer there. Home shows the trips you have.'],
+    [say('Naxos is the last stop, so there is no next stop to swap nights with. Use set_nights.'), 'Naxos is the last stop, so there is no next stop to swap nights with.'],
+  ]) {
+    answer = a;
+    await f.locator('.stepper button').last().click();
+    await f.locator('#error', { hasText: seen }).waitFor({ timeout: 5000 });
+    assert.equal(await f.locator('#error').textContent(), seen);
+  }
+  await page.close();
+});

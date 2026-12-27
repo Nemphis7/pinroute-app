@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -1889,7 +1889,7 @@ function noteShown() {
 }
 app.ontoolresult = async (r) => {
   noteShown();
-  if (r.isError) { $('screen').replaceChildren(); showError(textOf(r)); return; }
+  if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
   showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
 };
 app.onhostcontextchanged = (next) => applyContext(next);
@@ -1907,7 +1907,7 @@ window.addEventListener('resize', () => {
 
 app.connect()
   .then(() => { app.setupSizeChangedNotifications(); applyContext(app.getHostContext()); })
-  .catch((e) => showError(`Could not connect to the chat: ${e.message || e}`));
+  .catch(() => showError('Got a Plan could not connect to the chat. Close it and open it again.'));
 
 // For tests: let a harness look at the state
 window.__pinroute = { get screen() { return screen; }, get view() { return V; }, get map() { return MAP; }, get selection() { return sel; }, fares, rides };

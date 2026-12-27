@@ -7,6 +7,20 @@ import { linkKind } from './linkkind.js';
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
 // full screen is the side panel beside the chat when the panel can open; pip is a small window that stays on screen)
 export const app = new App({ name: 'Got a Plan planner', version: '0.8.2' }, { availableDisplayModes: ['inline', 'fullscreen', 'pip'] }, { autoResize: false });
+// A tool's error is written for the assistant, and a failed call carries the protocol's own words ("MCP error -32602"). The
+// traveller reads only the plain sentences of it: the ones that name a tool, an id or a field are left out.
+const RAW = /MCP|-32\d{3}|[a-z]_[a-z]|\w\|\w|undefined|not a function|JSON|Failed to fetch/;
+export function plain(text) {
+  const t = String(text || '');
+  if (/-32602|validation error/i.test(t)) return 'Something you entered does not fit there. Check it and try again.';
+  if (/^No trip with id/.test(t)) return 'This trip is no longer there. Home shows the trips you have.';
+  return t.split(/(?<=[.!?])\s+/).filter((x) => x && !RAW.test(x)).join(' ') || 'That did not work. Try again in a moment.';
+}
+const callTool = app.callServerTool.bind(app);
+app.callServerTool = async (params) => {
+  const r = await callTool(params).catch((e) => { throw new Error(plain(e?.message || e)); });
+  return r?.isError ? { ...r, content: [{ type: 'text', text: plain(textOf(r)) }] } : r;
+};
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);
@@ -46,7 +60,7 @@ export function showError(msg) { const el = $('error'); if (el) { el.textContent
 
 export async function call(name, args = {}) {
   const r = await app.callServerTool({ name, arguments: args });
-  if (r.isError) throw new Error(textOf(r) || 'That did not work. Try again in a moment.');
+  if (r.isError) throw new Error(textOf(r));
   return r;
 }
 
@@ -81,7 +95,7 @@ export async function setMode(mode) {
   try {
     const r = await app.requestDisplayMode({ mode });
     ui.ctx = { ...ui.ctx, displayMode: r?.mode || mode };
-  } catch (e) { showError(e.message || String(e)); }
+  } catch (e) { showError(plain(e.message || e)); }
   render();
 }
 
@@ -119,8 +133,8 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
   // (a host that declines answers with isError rather than failing the call)
   let sent = true;
-  const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + noteFor(ak, { own, answer }) }] }).catch((e) => { sent = false; showError(e.message || String(e)); });
-  if (sent && res?.isError) { sent = false; showError('Your assistant did not get that message. Try again.'); }
+  const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + noteFor(ak, { own, answer }) }] }).catch(() => ({ isError: true }));
+  if (res?.isError) { sent = false; showError('Your assistant did not get that message. Try again.'); }
   if (!sent) { delete waiting[key]; render(); return false; }
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
   let n = 0;
