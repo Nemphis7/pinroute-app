@@ -263,6 +263,13 @@ test('a stop takes the spelling sent only where nothing is lost by it: what a tr
   assert.equal((await sent('hoi an')).stays[1].chosen, null);
   const back = await sent('Hoi An');
   assert.deepEqual([back.stops[1].place, back.stays[1].chosen?.name], ['Hoi An', 'Lantern House']);
+  // Picks left under the key Bodø had are found by that name alone, so it stays, while Bodo becomes Bodø
+  const at = { nights: 3, airport: 'BOO', lat: 67.28, lon: 14.4 }, id = (await call('create_trip', { name: 'North', start: START, adults: 2, stops: [{ place: 'Bodø', ...at }] })).structuredContent.trip.id;
+  leftFrom(store.LOCAL, 'bod', [{ name: 'Saltstraumen', kind: 'view', why: 'The current', source_url: 'https://example.com/a' }]);
+  const north = async (place) => { const v = (await call('update_trip', { trip_id: id, stops: [{ place, ...at }] })).structuredContent; return [v.stops[0].place, said(v.picks[v.stops[0].place])]; };
+  assert.deepEqual(await north('Bodo'), ['Bodø', ['Saltstraumen']]);
+  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, id), stops: [{ ...store.getTrip(store.LOCAL, id).stops[0], place: 'Bodo' }] });
+  assert.deepEqual(await north('Bodø'), ['Bodø', ['Saltstraumen']]);
 });
 
 test('a route option written in another spelling than the trip has the trip\'s names, and a booked hotel stays when it is chosen', async () => {
