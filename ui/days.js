@@ -1,6 +1,7 @@
 // The days of a stay with the kept picks in them: morning, afternoon and evening, the arrival day from the afternoon,
 // the leaving day a morning. Each kind goes where it suits (dinner in the evening, a beach in the afternoon), spread
-// over the days; a pick the traveller put on a day stays there. Pure, so the same picks always land the same way.
+// over the days; a pick the traveller put on a day goes there and moves nothing else. Pure, so the same picks always land
+// the same way.
 import { km } from './musts.js';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
@@ -103,6 +104,9 @@ const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${
 // relaxed: the traveller takes it slow. What they kept is all in, as ever; suggestions are added after it and stop at two
 // things a day (one on the day of arriving or leaving, a day trip counts as two), and the ones over that are left out.
 // Places to eat don't count.
+// The days are first laid out as if nothing were put anywhere by hand, then each pick with a day of its own goes there: what
+// the traveller did not touch stays where they saw it, and two things may share a part of a day. Only at a relaxed pace an
+// idea the assistant gave a day (not kept yet) holds its room from the start, as it counts toward the two a day.
 // A pick closed on some weekdays goes on a day it is open; where the stay has none, or the traveller put it on a closed
 // day, it is marked shut. weekdays: false for a trip without dates, whose days have no weekday yet. shutOut: an array that
 // collects the suggestions a relaxed pace leaves out because the days with room are the ones they are closed on.
@@ -140,16 +144,29 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
   const mark = (d, p) => (shut(d, p) ? { shut: true } : {});
   const clash = (p) => days.some((d) => shut(d, p));   // closed on a day of this stay; any other pick lands as if it never closed
   const todo = kept.filter((q) => !covered.has(q.name));
+  const dayFor = (p) => (p.date && days.find((x) => x.date === p.date)) || null;
+  const holds = (p) => relaxed && p.suggested && dayFor(p);
+  // Puts a pick on the day it was given, by hand or by the assistant
+  const pin = (p, d) => {
+    const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
+    const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
+    if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
+    d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}), ...mark(d, p) });
+  };
+  // Takes a pick out of the days again; the afternoon a day trip took is open again
+  const lift = (p) => {
+    for (const d of days) for (const s of SLOTS) {
+      const at = d.slots[s].findIndex((q) => !q.fixed && q.name === p.name);
+      if (at < 0) continue;
+      const [q] = d.slots[s].splice(at, 1);
+      if (q.wholeDay) d.open = SLOTS.filter((z) => z === 'afternoon' || d.open.includes(z));
+      return;
+    }
+  };
   const place = (list) => {
     const rest = [];
     for (const p of list) {
-      const d = p.date && days.find((x) => x.date === p.date);
-      if (!d) { rest.push(p); continue; }
-      if (!fits(d, p)) continue;
-      const slot = SLOTS.includes(p.slot) ? p.slot : (SUITS[p.kind] || SUITS.other).find((s) => d.open.includes(s)) || d.open[0] || (d.i === 0 ? 'evening' : 'morning');
-      const whole = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
-      if (whole) d.open = d.open.filter((s) => s !== 'afternoon');
-      d.slots[slot].push({ ...p, pinned: true, slot, ...(whole ? { wholeDay: true } : {}), ...mark(d, p) });
+      if (!holds(p)) rest.push(p); else if (fits(dayFor(p), p)) pin(p, dayFor(p));
     }
     // A day trip takes the morning and the afternoon of one free day, never the day of arrival or leaving when another is free
     const placedTrips = new Set();
@@ -190,6 +207,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], arriveAt =
     }
   };
   for (const group of relaxed ? [todo.filter((p) => !p.suggested), todo.filter((p) => p.suggested)] : [todo]) place(group);
+  for (const p of todo) if (dayFor(p) && !holds(p)) { lift(p); pin(p, dayFor(p)); }
+  // At a relaxed pace the room that came free takes an idea that was waiting
+  if (relaxed) { const now = new Set(days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].map((q) => q.name)))); shutOut?.splice(0); place(todo.filter((p) => p.suggested && !holds(p) && !now.has(p.name))); }
   return days;
 }
 
