@@ -10,7 +10,7 @@ import { h, icon, dateSpan, today, days, plural } from './dom.js';
 
 const M = { open: false, trips: null, error: '' };
 
-const stateOf = (t, now = today()) => (t.undated ? 'ahead' : t.start <= now && now < t.end ? 'now' : t.start > now ? 'ahead' : 'done');
+const stateOf = (t, now = today()) => (t.undated ? 'ahead' : t.start <= now && now <= t.end ? 'now' : t.start > now ? 'ahead' : 'done');
 const ORDER = { now: 0, ahead: 1, done: 2 };
 const STATE = { now: 'Under way', ahead: 'Coming up', done: 'Done' };
 function ordered(trips) {

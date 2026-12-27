@@ -376,9 +376,10 @@ function stopRow(x, i) {
 }
 // The way back to the airport falls on the morning of the flight home: say so when it is long
 function backWarning() {
-  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last) : null;
-  if (d == null || modeOf(B.stops[n - 2], last) === 'flight') return null;
-  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${Math.round(d / 10) * 10} km, on the morning of your flight home.` });
+  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last, 0) : null, by = d == null ? null : modeOf(B.stops[n - 2], last);
+  // by sea at any distance: a ferry runs a few times a day and not in every weather
+  if (d == null || by === 'flight' || (by !== 'ferry' && d < 150)) return null;
+  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${d < 10 ? Math.max(1, Math.round(d)) : Math.round(d / 10) * 10} km${by === 'ferry' ? ' by sea' : ''}, on the morning of your flight home.` });
 }
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },

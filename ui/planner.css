@@ -322,6 +322,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .row .main { flex: 1; min-width: 0; display: grid; }
 .row .place { font-weight: var(--semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .sub { font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.row .sub.warn { color: var(--warn); }
 .row .aside { display: inline-flex; align-items: center; gap: var(--s-1); font-size: 12px; color: var(--ink-3); }
 .row.leg { padding-left: var(--s-2); color: var(--ink-2); font-size: 13px; min-height: 36px; padding-top: 4px; padding-bottom: 4px; }
 .leg-ic { position: relative; z-index: 1; flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line-2); color: var(--ink-3); }

@@ -260,8 +260,11 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const line = rideLine(o, l);
     others[leg_key] = { summary: line, price: total, currency: o.currency || null, link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
-    const marks = NO_BOOKING.has(o.mode) && t.marks?.[leg_key]?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
-    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.`);
+    // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
+    // chosen yet, the choice says which one they booked
+    const mark = t.marks?.[leg_key], was = t.choices?.[leg_key], swapped = !!mark?.booked && !!was && was.summary !== line;
+    const marks = (NO_BOOKING.has(o.mode) || swapped) && mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== leg_key)) : t.marks;
+    return viewResult(store.putTrip(owner, { ...t, choices: others, ...(marks && { marks }) }), `Saved for ${l.fromName} → ${l.toName} on ${dayText(t, l.date)}: ${line}${total != null ? ` (${money(total, o.currency)} for ${(t.adults || 1) + (t.children?.length || 0)})` : ''}.${swapped ? ` The leg was marked booked for the ride before (${was.summary}${mark.note ? `; ${mark.note}` : ''}); that mark, its note and the price paid are taken off, so the new ride is not booked. Tell the traveller: Got a Plan cancels nothing, so a ticket they no longer want is changed or cancelled with the company.` : ''}`);
   }));
 
   // The ride chosen for this hop on its old date, moved to the new one: the booking search follows the new day, and the

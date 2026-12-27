@@ -1,0 +1,209 @@
+// What strangers ran into in December 2026: the trip's flights, rides, countries and estimates as the traveller sees them.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startServer, connect, addDays, START } from './helpers.mjs';
+import { inBudgetCurrency, toEur } from '../src/discover.mjs';
+import { todoList } from '../ui/todo.js';
+
+let srv, client;
+before(async () => { srv = await startServer(); client = await connect(srv.url); });
+after(async () => { await client.close(); srv.server.close(); });
+const raw = (name, args = {}) => client.callTool({ name, arguments: args });
+const call = async (name, args = {}) => { const r = await raw(name, args); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
+const view = async (name, args) => (await call(name, args)).structuredContent;
+const said = (r) => r.content[0].text;
+const leg = (v, kind) => v.legs.find((l) => l.kind === kind);
+
+// A trip started from a return fare, as the planner starts it; further fares are saved beside it
+async function fromFare(country, fare, more = []) {
+  await call('plan_new_trip', { reset: true, country, free_from: START, free_until: addDays(START, 40), min_nights: 5, max_nights: 20, home_airports: [fare.from], adults: 2 });
+  const deal = (x) => ({ airline: 'Test Air', currency: 'EUR', source: 'Kiwi.com', depart: START, return: addDays(START, 14), price: 1500, ...x });
+  const { deals } = await view('save_flight_deals', { country, deals: [fare, ...more].map(deal) });
+  const id = (x) => deals.find((d) => d.to === x.to && d.depart === (x.depart || START)).id;
+  const v = await view('start_trip_from_flight', { deal_id: id(fare) });
+  return { v, id: v.trip.id, more: more.map(id) };
+}
+
+test('a suggested route that names the city\'s other airport keeps the flights of the fare', async () => {
+  const { id } = await fromFare('Japan', { from: 'YYZ', to: 'NRT', back_from: 'KIX', price: 2890 });
+  const TOKYO = { place: 'Tokyo', airport: 'HND', lat: 35.6812, lon: 139.7671 }, OSAKA = { place: 'Osaka', airport: 'ITM', lat: 34.6937, lon: 135.5023 };
+  const KYOTO = { place: 'Kyoto', airport: 'ITM', lat: 35.0116, lon: 135.7681, nights: 5 };
+  const stops = [{ ...TOKYO, nights: 6 }, KYOTO, { ...OSAKA, nights: 3 }];
+  const s = await view('suggest_routes', { trip_id: id, options: [{ name: 'Classic', stops }] });
+  assert.deepEqual([s.options[0].stops[0].iata, s.options[0].stops[2].iata], ['NRT', 'KIX']);
+  assert.equal(s.options[0].stops[1].iata, 'ITM', 'a stop in between has the airport it was given');
+  const r = await call('choose_route', { trip_id: id, option: 'A' }), v = r.structuredContent;
+  assert.doesNotMatch(said(r), /no longer on it/);
+  assert.ok(leg(v, 'out').chosen && leg(v, 'home').chosen, 'both flights stay chosen');
+  assert.equal(leg(v, 'out').chosen.price, 2890);
+  // The same with update_trip, and a town that is not the fare's keeps its own airport
+  const u = await view('update_trip', { trip_id: id, stops });
+  assert.ok(leg(u, 'out').chosen && leg(u, 'home').chosen);
+  const far = await view('update_trip', { trip_id: id, stops: [{ place: 'Sapporo', airport: 'CTS', lat: 43.06, lon: 141.35, nights: 6 }, KYOTO, { ...OSAKA, nights: 3 }] });
+  assert.equal(far.stops[0].iata, 'CTS');
+});
+
+test('a flight picked on its own gives way when the traveller changes the stop\'s airport', async () => {
+  const stops = [{ place: 'Tokyo', airport: 'NRT', lat: 35.6812, lon: 139.7671, nights: 6 }];
+  const v = await view('create_trip', { name: 'Tokyo', start: START, adults: 2, home_airport: 'FRA', stops });
+  await call('choose_flight', { trip_id: v.trip.id, leg_key: leg(v, 'out').key, summary: 'LH 1, 10:00 FRA → 06:00 NRT (+1)', price: 900, currency: 'EUR' });
+  const u = await view('update_trip', { trip_id: v.trip.id, stops: [{ ...stops[0], airport: 'HND' }] });
+  assert.equal(u.stops[0].iata, 'HND');
+});
+
+// Santorini by ferry into Heraklion on the day the flight home leaves from there
+const GREECE = [{ place: 'Athens', airport: 'ATH', lat: 37.98, lon: 23.73, nights: 5 }, { place: 'Santorini', airport: 'JTR', lat: 36.42, lon: 25.43, island: true, nights: 9 }, { place: 'Heraklion', airport: 'HER', lat: 35.34, lon: 25.13, island: true, nights: 0 }];
+async function ferryDay(rides, back = 'LO 6226, 12:40 HER → 14:55 WAW') {
+  const { id } = await fromFare('Greece', { from: 'WAW', to: 'ATH', back_from: 'HER', price: 3120, currency: 'PLN', out: 'LO 601, 07:00 WAW → 10:40 ATH', back });
+  const v = await view('update_trip', { trip_id: id, stops: GREECE }), key = v.legs.find((l) => l.toName === 'Heraklion').key;
+  await call('save_transport_options', { trip_id: id, leg_key: key, options: rides.map(([depart, arrive]) => ({ mode: 'speedboat', operator: 'SeaJets', depart, arrive })) });
+  return { id, key };
+}
+
+test('a ferry that lands after the flight home leaves is the first thing to settle, with both times', async () => {
+  const { id, key } = await ferryDay([['17:25', '19:20'], ['09:10', '11:05'], ['06:30', '08:25'], ['23:00', '05:10']]);
+  const at = async (option) => { const r = await call('choose_transport', { trip_id: id, leg_key: key, option }); return { r, l: r.structuredContent.legs.find((x) => x.key === key), first: todoList(r.structuredContent, START)[0] }; };
+  const late = await at(0);
+  assert.deepEqual(late.l.clash, { arrives: '19:20', leaves: '12:40', late: true });
+  assert.match(said(late.r), /Watch out: the speedboat Santorini → Heraklion on \S+ arrives at 19:20, and the flight home leaves Heraklion at 12:40 the same day: they would miss it/);
+  assert.equal(said(late.r).match(/Watch out/g).length, 1);
+  assert.equal(late.first.leg.key, key);
+  assert.match(said(await call('open_planner', { trip_id: id })), /Still open: another way Santorini → Heraklion/);
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true });
+  assert.equal(todoList(await view('open_planner', { trip_id: id }), START)[0].leg.key, key, 'also when it is booked');
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: false });
+  assert.equal((await at(1)).l.clash.late, false, 'an hour and a half before is too tight');
+  const fine = await at(2);
+  assert.equal(fine.l.clash, undefined);
+  assert.notEqual(fine.first.leg?.key, key);
+  assert.equal((await at(3)).l.clash.nextDay, true, 'a night boat arrives the day after');
+});
+
+test('nothing is said about the clock when a time is not known', async () => {
+  const { id, key } = await ferryDay([['17:25', '19:20']], 'LOT Polish Airlines, direct');
+  assert.equal((await view('choose_transport', { trip_id: id, leg_key: key, option: 0 })).legs.find((x) => x.key === key).clash, undefined);
+});
+
+const OUT = { from: 'JNB', to: 'IST', date: START, number: 'QR 1368', airline: 'Qatar Airways', departs: '10:00', arrives: '22:00' }, HOME = { from: 'IST', to: 'JNB', date: addDays(START, 8), number: 'QR 240', airline: 'Qatar Airways', departs: '15:00', arrives: '23:30' };
+const booked = (args = {}) => view('add_booked_flight', { out: OUT, back: HOME, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR', adults: 2, ...args });
+const line = (v, kind) => v.budget.lines.find((x) => x.key === leg(v, kind).key);
+
+test('a flight home changed to a ticket of its own keeps its price beside the first booking', async () => {
+  const id = (await booked()).trip.id, TK = { from: 'IST', to: 'JNB', date: addDays(START, 11), departs: '01:35', arrives: '10:30', number: 'TK 42', airline: 'Turkish Airlines' };
+  const r = await call('add_booked_flight', { trip_id: id, replace: true, back: TK, booking_ref: 'U4XW9P', price: 9870, currency: 'ZAR' }), v = r.structuredContent;
+  assert.equal(v.budget.totals[0].total, 41350);
+  assert.deepEqual([line(v, 'home').price, line(v, 'home').inFare], [9870, false]);
+  assert.equal(line(v, 'out').price, 31480);
+  // Changed once more: the last one counts, and nothing of the one before is left
+  const again = await view('add_booked_flight', { trip_id: id, replace: true, back: { ...TK, date: addDays(START, 12) }, booking_ref: 'U4XW9P', price: 10000, currency: 'ZAR' });
+  assert.equal(again.budget.totals[0].total, 41480);
+  assert.equal(Object.keys(again.trip.choices).length, 2);
+});
+
+test('a flight out on its own ticket leaves the return fare with the flight home; the same booking stays one fare', async () => {
+  const id = (await booked()).trip.id;
+  const v = await view('add_booked_flight', { trip_id: id, replace: true, out: { ...OUT, number: 'TK 43', airline: 'Turkish Airlines' }, booking_ref: 'U4XW9P', price: 9870, currency: 'ZAR' });
+  assert.deepEqual([line(v, 'out').price, line(v, 'home').price, v.budget.totals[0].total], [9870, 31480, 41350]);
+  const two = (await booked()).trip.id;
+  const same = await view('add_booked_flight', { trip_id: two, replace: true, back: { ...HOME, departs: '16:00' }, booking_ref: 'R7KQ2M', price: 31480, currency: 'ZAR' });
+  assert.equal(same.budget.totals[0].total, 31480);
+  assert.equal(line(same, 'home').inFare, true);
+});
+
+test('removing a booked flight takes its booked mark along: the leg is open again', async () => {
+  const id = (await booked()).trip.id, key = `home|IST|JNB|${HOME.date}`;
+  const r = await call('clear_flight', { trip_id: id, leg_key: key }), h = leg(r.structuredContent, 'home');
+  assert.deepEqual([h.booked, h.chosen, h.note], [false, null, null]);
+  assert.match(said(r), /It was marked booked \(Booking reference R7KQ2M\); that is taken off too/);
+  assert.match(said(await call('open_planner', { trip_id: id })), /Still open: [^.]*flight Istanbul → Johannesburg/);
+  assert.equal(leg(r.structuredContent, 'out').booked, true, 'the other flight stays booked');
+  // Another flight home can be saved without a word about replacing one
+  await call('add_booked_flight', { trip_id: id, back: { ...HOME, number: 'TK 42' }, price: 9870, currency: 'ZAR' });
+});
+
+// London to Paris by train, with the ways there saved
+async function toParis(options) {
+  const v = await view('create_trip', { name: 'Paris', start: START, adults: 2, stops: [{ place: 'London', airport: 'LHR', lat: 51.51, lon: -0.13, nights: 2 }, { place: 'Paris', airport: 'CDG', lat: 48.86, lon: 2.35, nights: 3 }] }), key = v.legs[0].key;
+  await call('save_transport_options', { trip_id: v.trip.id, leg_key: key, options });
+  return { id: v.trip.id, key };
+}
+test('another ride chosen on a booked leg is not booked; the one booked keeps its mark', async () => {
+  const { id, key } = await toParis([{ mode: 'train', operator: 'Eurostar', depart: '09:31', arrive: '12:57', price: 80, currency: 'GBP' }, { mode: 'bus', operator: 'FlixBus', depart: '08:00', arrive: '17:30', price: 32, currency: 'GBP' }]);
+  // Marked booked before the ride was picked: the pick says which one they booked
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true, note: 'Confirmation QWERTY', price: 165, currency: 'GBP' });
+  const kept = await view('choose_transport', { trip_id: id, leg_key: key, option: 0 });
+  assert.equal(kept.legs[0].booked, true);
+  assert.equal((await view('choose_transport', { trip_id: id, leg_key: key, option: 0 })).legs[0].booked, true, 'the same ride again');
+  const r = await call('choose_transport', { trip_id: id, leg_key: key, option: 1 }), l = r.structuredContent.legs[0];
+  assert.deepEqual([l.chosen.ride, l.booked, l.note, l.paid], ['bus', false, null, null]);
+  assert.match(said(r), /was marked booked for the ride before \(Train, Eurostar, 09:31–12:57, London → Paris; Confirmation QWERTY\); that mark, its note and the price paid are taken off/);
+});
+
+test('a fare to the city\'s other airport changes the airport, not the route', async () => {
+  const to = (code, back_from, depart) => ({ from: 'DUB', to: code, back_from, depart, return: addDays(depart, 14) });
+  const { id, more } = await fromFare('Japan', to('HND', 'HND', START), [to('NRT', 'NRT', addDays(START, 3)), to('HND', 'NRT', addDays(START, 5)), to('KIX', 'HND', addDays(START, 7))]);
+  const places = (v) => v.stops.map((x) => `${x.place} ${x.nights} ${x.iata}`);
+  const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] });
+  assert.deepEqual(places(v), ['Tokyo 14 NRT']);
+  assert.ok(leg(v, 'out').chosen && leg(v, 'home').chosen);
+  // In at one airport of the city and home from the other: still one Tokyo, and each flight has its own airport
+  const two = await view('set_trip_fare', { trip_id: id, deal_id: more[1] });
+  assert.deepEqual(places(two), ['Tokyo 14 HND']);
+  assert.deepEqual([leg(two, 'out').to, leg(two, 'home').from], ['HND', 'NRT']);
+  assert.ok(leg(two, 'home').chosen);
+  assert.equal(two.legs.length, 2);
+  // Another city still joins the route, once
+  const osaka = await view('set_trip_fare', { trip_id: id, deal_id: more[2] });
+  assert.deepEqual(osaka.stops.map((x) => x.place), ['Osaka', 'Tokyo']);
+  assert.equal(osaka.stops[1].iata, 'HND');
+});
+
+test('a trip already made from the draft is opened, not made a second time', async () => {
+  const count = async () => (await view('list_trips')).trips.length;
+  await call('plan_new_trip', { reset: true, country: 'Portugal', wishes: 'What should I see in Portugal?' });
+  const n = await count(), start = () => call('start_trip_without_flights', { country: 'Portugal' });
+  const id = (await start()).structuredContent.trip.id;
+  await call('save_new_trip_draft', { step: 'season' });      // moving about in the planner changes nothing of the trip
+  const again = await start();
+  assert.equal(again.structuredContent.trip.id, id);
+  assert.match(said(again), /already made from this draft/);
+  assert.equal(await count(), n + 1);
+  // Changed, or its trip deleted: a new one
+  await call('save_new_trip_draft', { adults: 3 });
+  const three = (await start()).structuredContent.trip.id;
+  assert.notEqual(three, id);
+  await call('delete_trip', { trip_id: three });
+  assert.notEqual((await start()).structuredContent.trip.id, three);
+});
+
+test('a trip without flights is as long as the traveller said, not the longest of the range', async () => {
+  const nights = async (min_nights, max_nights, days = 30) => {
+    await call('plan_new_trip', { reset: true, country: 'Morocco', free_from: START, free_until: addDays(START, days), min_nights, max_nights });
+    return (await view('start_trip_without_flights')).stops[0].nights;
+  };
+  assert.equal(await nights(6, 9), 7, 'a week');
+  assert.equal(await nights(9, 11), 10, 'ten days');
+  assert.equal(await nights(2, 3), 2);
+  assert.equal(await nights(12, 12), 12);
+  assert.equal(await nights(2, 3, 3), 3, 'exactly the days they are free');
+  await call('plan_new_trip', { reset: true, country: 'Morocco', min_nights: 6, max_nights: 9 });
+  assert.equal((await view('start_trip_without_flights')).stops[0].nights, 7, 'also without dates');
+});
+
+test('the day they fly home is still the trip: done from the day after', async () => {
+  const today = new Date().toISOString().slice(0, 10), stops = [{ place: 'Lisbon', airport: 'LIS', lat: 38.72, lon: -9.14, nights: 5 }];
+  const trip = async (start) => (await view('create_trip', { name: 'Lisbon', start, adults: 2, home_airport: 'MUC', stops })).trip.id;
+  const last = await trip(addDays(today, -5)), past = await trip(addDays(today, -6));
+  const home = await call('open_planner'), state = (id) => home.structuredContent.trips.find((t) => t.id === id).state;
+  assert.deepEqual([state(last), state(past)], ['now', 'done']);
+  assert.match(said(home), new RegExp(`, under way\\): ${last}`));
+});
+
+test('a rough cost is said in the currency of the budget, and in euros without one', () => {
+  assert.deepEqual(inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'EUR' }), { amount: 1000, currency: 'EUR' });
+  const usd = inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'USD' });
+  assert.equal(usd.currency, 'USD');
+  assert.ok(Math.abs(toEur(usd.amount, 'USD') - 1000) < 1);
+  assert.deepEqual(inBudgetCurrency(1000, { budgetCurrency: 'USD' }), { amount: 1000, currency: 'EUR' });
+  assert.deepEqual(inBudgetCurrency(1000, { budget: 5000, budgetCurrency: 'XXX' }), { amount: 1000, currency: 'EUR' });
+});

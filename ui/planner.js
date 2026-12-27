@@ -333,7 +333,7 @@ const mustsFirst = () => !!V.trip.undated && !V.trip.area && !V.trip.routed && V
 // Where the planner opens: the stop the traveller is at today, else the first stop
 function startingPoint() {
   const t = today();
-  const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
+  const here = V.stops.find((x) => x.arrive <= t && t < x.depart) || (t === V.trip.end ? V.stops.at(-1) : null);   // the last day: the stop they leave from
   // A trip that starts from home by train or car opens on its first place to stay, not on home
   const first = V.stops.find((x) => x.nights > 0);
   // `auto`: nobody picked this stop, so the map shows the whole route instead of zooming in on stop 1
@@ -372,12 +372,12 @@ function tally() {
 function tripWhen() {
   if (V.trip.undated) return 'No dates yet';
   const t = today();
-  if (t >= V.trip.end) return 'Trip done';
+  if (t > V.trip.end) return 'Trip done';      // the day they travel home is still the trip
   if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-const settled = (l) => (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || noBooking(l)));
+const settled = (l) => !l.clash && (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || noBooking(l)));
 // What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
 // A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
 function progress() {
@@ -417,7 +417,7 @@ function progress() {
 const todo = () => todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
 const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
-const doWhat = (l) => (l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
+const doWhat = (l) => (l.clash ? `Change your ${groundWord(l).toLowerCase()}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
   : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
   const ch = changes();
@@ -457,7 +457,7 @@ function todoWords(it) {
   if (it.what === 'leg') {
     const l = it.leg;
     // Places by name, as on every other leg; a flight adds its airport codes, small, after them
-    return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when, go: to({ kind: 'leg', key: l.key }) };
+    return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when: l.clash ? clashText(l).toLowerCase() : when, go: to({ kind: 'leg', key: l.key }) };
   }
   if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
   if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
@@ -734,7 +734,7 @@ function askPlan(note = '') {
   const before = V.stops.map((x) => `${x.place}:${x.nights}`).join();
   const area = V.trip.area ? ` Keep the route in ${V.trip.area}.` : '', wish = (V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : '') + (note ? ` This time: "${note}".` : '');
   const booked = t.own ? ` My flights are booked: ${[t.out, t.back ? `home ${t.back}` : null].filter(Boolean).join('; ')} (local times). Plan the first and last day around them: how long the first day really is after landing, and leaving the last stop in time for the flight home.` : '';
-  return ask('plan', `Plan the route for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${travellers(V.trip.adults, V.trip.children)}.${booked}${area}${wish}${tasteText()} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each ${V.trip.pace === 'packed' ? 'at the brisk pace I like (one-night stops are fine where they help)' : V.trip.pace === 'relaxed' ? `at the relaxed pace I like${days(V.trip.start, V.trip.end) > SHORT_TRIP_NIGHTS ? ' (two nights or more at most stops)' : ''}` : 'at a relaxed pace'} with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its nearest airport code, its lat and lon, and island true for islands. The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.${days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS ? ' This is a short trip: make the first option one base with day trips from it, and any other option at most two places, with a night each at least.' : ''}`,
+  return ask('plan', `Plan the route for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}")${V.trip.country ? ` in ${V.trip.country}` : ''}: I land in ${first} (${t.to}) on ${longDay(V.trip.start)} and fly home from ${last} (${t.back_from || t.to}) on ${longDay(V.trip.end)}, ${nightsTxt(days(V.trip.start, V.trip.end))}, ${travellers(V.trip.adults, V.trip.children)}.${booked}${area}${wish}${tasteText()} Suggest 2 or 3 routes that are really different (for example another order, another region, or fewer stops and longer stays), each ${V.trip.pace === 'packed' ? 'at the brisk pace I like (one-night stops are fine where they help)' : V.trip.pace === 'relaxed' ? `at the relaxed pace I like${days(V.trip.start, V.trip.end) > SHORT_TRIP_NIGHTS ? ' (two nights or more at most stops)' : ''}` : 'at a relaxed pace'} with the stops in travel order and the nights at each, and save them with suggest_routes so I can compare them on the map: a short name and a line on why for each, every option keeps ${first} first and ends in ${last}, uses all ${nightsTxt(days(V.trip.start, V.trip.end))}, and gives every stop its lat and lon, island true for islands, and the stops in between their nearest airport code (the first and last keep the airports of my flights). The flight home leaves from ${last}: end with a stay of a night or more in ${last}, or with ${last} at 0 nights only when the last stay is within about an hour of it, so getting to the airport never takes the morning of the flight. Between places on the same rail network (Japan, Europe) plan the train, not a flight. If the trip really suits one place only, save that one with update_trip instead.${days(V.trip.start, V.trip.end) <= SHORT_TRIP_NIGHTS ? ' This is a short trip: make the first option one base with day trips from it, and any other option at most two places, with a night each at least.' : ''}`,
     { poll: refresh, done: () => !!V.options?.length || V.stops.map((x) => `${x.place}:${x.nights}`).join() !== before, tries: 60 });
 }
 
@@ -767,7 +767,7 @@ function redoEntry() {
 function askRoutes(note = '') {
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
-  return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${V.trip.style === 'base' ? '' : V.trip.pace === 'packed' ? ' I like a brisk pace: one-night stops are fine where they help.' : V.trip.pace === 'relaxed' ? ' I like a relaxed pace: two nights or more at most stops.' : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with its nearest airport code, its lat and lon, and island true for islands.`,
+  return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${V.trip.style === 'base' ? '' : V.trip.pace === 'packed' ? ' I like a brisk pace: one-night stops are fine where they help.' : V.trip.pace === 'relaxed' ? ' I like a relaxed pace: two nights or more at most stops.' : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with ${V.trip.ticket ? 'its lat and lon, island true for islands, and the stops in between with their nearest airport code (the first and last keep the airports of my flights)' : 'its nearest airport code, its lat and lon, and island true for islands'}.`,
     { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
 }
 function routesList(shown) {
@@ -907,7 +907,10 @@ function stopRow(x) {
     picks.length ? h('span', { class: 'aside', title: `${picks.length} local picks` }, icon(MapPin), String(picks.length)) : null));
 }
 
+// The ride into the town the flight home leaves from arrives after it, or with too little time to change
+const clashText = (l) => `Arrives ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, your flight leaves ${l.clash.leaves}`;
 function legState(l) {
+  if (l.clash) return { text: l.clash.late ? 'Too late' : 'Too tight', tone: 'warn' };
   if (l.booked) return { text: 'Booked', tone: 'done' };
   if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
@@ -923,7 +926,8 @@ function legRow(l) {
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
     h('span', { class: 'main' }, h('span', { text: legLine(l) }),
-      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null),
+      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null,
+      l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
     h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text)));
 }
@@ -1347,7 +1351,7 @@ function legDetail(l) {
     h('div', { class: 'lh-text' },
       h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
-  l.tight ? tightNote(l) : null,
+  l.tight || l.clash ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
   // No dates yet: a flight, ferry or train is searched for a day, so the leg says what opens the search
   ...(V.trip.undated ? [h('section', { class: 'block' },
@@ -1375,7 +1379,7 @@ function tightNote(l) {
   const a = V.stops[l.after], b = V.stops[l.after + 1];
   const can = a && b && a.nights > 1;
   return h('div', { class: 'note warn tight' },
-    `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
+    l.clash ? `This ${groundWord(l).toLowerCase()} arrives at ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, and your flight home leaves ${l.toName} at ${l.clash.leaves} on ${day(l.date)}. ${l.clash.late ? 'You would miss it' : 'That leaves too little time to change'}: choose an earlier ride${can ? `, or spend the last night in ${b.place}` : ''}. ` : `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
     can ? h('button', { class: 'link', disabled: ui.busy, onclick: () => lastNightAt(a, b) }, `Move a night to ${b.place}`) : null);
 }
 function lastNightAt(a, b) {
@@ -1718,8 +1722,12 @@ const setBooked = async (l, booked) => {
   return r;
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too
-const clearFlight = (l, what = 'flight') => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
-const chooseRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
+// One that is booked is asked about first: its confirmation number goes too
+const clearFlight = (l, what = 'flight') => (l.booked || l.stale?.booked ? openConfirm({ title: `Remove this ${what}?`, text: `It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.`, action: 'Remove', run: () => dropFlight(l, what) }) : dropFlight(l, what));
+const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
+// Another ride on a booked leg is asked about first: the booking belongs to the one it replaces
+const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${groundWord(l).toLowerCase()}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
+const takeRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
   `the traveller chose the ${(RIDE_WORD[o.mode] || 'transfer').toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
   .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key }); return r; });
 const choose = (l, f, line) => save('choose_flight', { trip_id: V.trip.id, leg_key: l.key, summary: line, price: f.total, currency: f.currency, source: f.demo ? 'Demo data' : V.flights.provider, ...(f.link ? { link: f.link } : {}) },

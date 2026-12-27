@@ -4,6 +4,7 @@
 // see and where to stay, tickets for what is planned, the rides between the stops, and last what is picked but not marked
 // booked. A trip that is about to start or under way goes by date instead: what comes next is what matters then, and what
 // is picked but not marked booked still comes after it.
+// A ride that arrives too late for the flight home (clash, from the server) comes before everything, booked or not.
 // A drive in one's own car, a walk, and anything that is over never show.
 const NOTHING_TO_BOOK = ['drive', 'walk'];
 export const noBooking = (l) => (l.chosen ? NOTHING_TO_BOOK.includes(l.chosen.ride) : !!l.selfDrive);
@@ -29,6 +30,7 @@ export function todoList(v, now) {
   // start from comes first (not where neither end of the route has an airport: knowing it would add nothing)
   if (['fly', 'train'].includes(v.trip.there) && !v.trip.home && start >= now && (stops[0]?.iata || stops[last]?.iata) && !wayThere(v)) add(1, { what: 'from', date: start, picked: false });
   for (const leg of v.legs || []) {
+    if (leg.clash && leg.date >= now) { add(0, { what: 'leg', leg, date: leg.date, picked: false }); continue; }
     if (leg.booked || leg.date < now || (leg.mode !== 'flight' && noBooking(leg)) || (pair && leg.chosen?.part === 'return')) continue;
     add(leg.mode === 'flight' || leg.way === 'there' || ends(leg) ? 1 : 5, { what: 'leg', leg, date: leg.date, picked: !!leg.chosen });
   }
@@ -65,6 +67,6 @@ export function todoList(v, now) {
     return some ? [dates, ...see] : [...see.slice(0, 1), dates, ...see.slice(1)];
   }
   const byDate = days <= SOON;
-  return out.map((it, i) => ({ ...it, i })).sort((a, b) => (byDate ? a.picked - b.picked || a.date.localeCompare(b.date) || a.rank - b.rank : a.rank - b.rank || a.date.localeCompare(b.date)) || a.i - b.i)
+  return out.map((it, i) => ({ ...it, i })).sort((a, b) => (b.rank === 0) - (a.rank === 0) || (byDate ? a.picked - b.picked || a.date.localeCompare(b.date) || a.rank - b.rank : a.rank - b.rank || a.date.localeCompare(b.date)) || a.i - b.i)
     .map(({ i, rank, ...it }) => it);
 }
