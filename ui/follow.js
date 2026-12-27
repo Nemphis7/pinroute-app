@@ -8,7 +8,8 @@ let C = null;                  // the planner's hooks: { on(), phone(), day(), r
 let frame = 0, timer = 0;
 let hold = 0, rest = null;     // a day chosen another way than by reading: until when the list is on the way to it, and where the list rests
 let halt = false;              // the list was stopped on its way: it rests where it comes to a stop
-const REST = 90;               // ms a day stays at eye level before the map sets off, so a quick scroll past five days is one flight
+let next, since = 0;           // the day at eye level that the map doesn't show yet, and since when
+const REST = 90, SLOW = 320;   // ms before the map sets off for it: once the list rests, or while it moves on slowly; a quick scroll past five days is one flight
 const TRAVEL = 1200;           // ms the list may take to get to a picked day; no day it passes counts as read
 const STOP = 200;              // ms it may take to stop on its way
 const MOVED = 24, EDGE = 8;    // px the list is moved from where it rests before it is read again; px above the map on a phone
@@ -65,16 +66,18 @@ export function look(read = false) {
   rest = null;
   const days = [...plan.querySelectorAll('.pday')], i = page.scrollTop < 8 ? -1
     : dayRead({ top: v.top + (docked ? high : 0), bottom: v.bottom, left: page.scrollHeight - page.clientHeight - page.scrollTop }, days.map((d) => box(d).top));
-  const date = days[i]?.dataset.day || null;
+  const date = days[i]?.dataset.day || null, now = performance.now();
   clearTimeout(timer);
-  if (date !== C.day()) timer = setTimeout(() => C.read(date), REST);
+  if (date === C.day()) { next = undefined; return; }
+  if (date !== next) { next = date; since = now; }
+  timer = setTimeout(() => C.read(date), Math.min(REST, Math.max(0, since + SLOW - now)));
 }
 
 // The list goes to a day, or to one plan in it, below the map where that sits on top
 export function goTo(selector) {
   const { stage, page } = parts(), el = document.querySelector(`#detail ${selector}`);
   if (!el || !page) return;
-  clearTimeout(timer);
+  clearTimeout(timer); next = undefined;
   const top = page.scrollTop + box(el).top - box(page).top - (C.phone() && fits() ? tall(stage) : 0) - 12;
   hold = performance.now() + TRAVEL; halt = false;
   rest = Math.max(0, Math.min(top, page.scrollHeight - page.clientHeight));
@@ -84,7 +87,7 @@ export function goTo(selector) {
 // stays where it is: that holds until the list is moved on
 export function stay() {
   const { page } = parts();
-  clearTimeout(timer);
+  clearTimeout(timer); next = undefined;
   halt = !!page && performance.now() < hold;
   if (halt) page.scrollTo({ top: page.scrollTop, behavior: 'auto' });      // it was on its way to another day
   hold = halt ? performance.now() + STOP : 0;

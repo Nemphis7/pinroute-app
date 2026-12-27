@@ -131,6 +131,13 @@ test('reading down the days moves the map along, day by day, and back', { skip }
   assert.ok(await until(p, async () => (await onDay(f)) === days.at(-1)), 'the last one at the end of the page');
   await to(0);
   assert.ok(await until(p, async () => (await onDay(f)) === ''), 'and the whole city at the top');
+  await to(tops[1] - 150);
+  assert.ok(await until(p, async () => (await onDay(f)) === days[0]));
+  assert.ok(await f.locator('#detail').evaluate((d, date) => new Promise((done) => {
+    let n = 0;
+    const step = () => { d.scrollTop += 2; if (document.querySelector('.stage-day[aria-pressed="true"]').dataset.day === date) done(true); else if (++n > 80) done(false); else requestAnimationFrame(step); };
+    step();
+  }), days[1]), 'moved on slowly, the list takes the map along before it stops');
   await p.close();
 });
 
