@@ -124,3 +124,37 @@ test('a trip that gets its dates while the route is being built shows them on ev
   await call('update_trip', { trip_id: trip.id, start: '2027-06-01' });
   await frame().locator('.bl-stop .sub', { hasText: '1–4 Jun' }).waitFor({ timeout: 20000 });
 });
+
+// A trip to Greece from a return fare: `nights` between landing and the flight home, on a route with a few stops
+async function fareTrip(stops, nights) {
+  const at = addDays(START, 20);
+  await call('plan_new_trip', { reset: true, country: 'Greece', free_from: at, free_until: addDays(at, nights + 10), min_nights: nights, max_nights: nights, home_airports: ['WAW'] });
+  const { deals } = await call('save_flight_deals', { country: 'Greece', deals: [{ from: 'WAW', to: 'ATH', back_from: 'HER', depart: at, return: addDays(at, nights), price: 900, currency: 'EUR', airline: 'LOT', source: 'Kiwi.com' }] });
+  const { trip } = await call('start_trip_from_flight', { deal_id: deals[0].id });
+  await call('update_trip', { trip_id: trip.id, stops });
+  return trip;
+}
+test('the map counts the nights the two flights leave, also after Done with nights still to place', { skip }, async () => {
+  await fresh();
+  const trip = await fareTrip([{ place: 'Athens', nights: 5 }, { place: 'Santorini', nights: 5 }, { place: 'Heraklion', nights: 4 }], 14);
+  await openTrip(trip.id);
+  const sum = frame().locator('.bl-sum');
+  await frame().locator('#build-open').click();
+  const fewer = frame().getByRole('button', { name: 'One night fewer in Athens' });
+  await fewer.click();
+  await sum.getByText('1 night still to place').waitFor();
+  await fewer.click();
+  await sum.getByText('2 nights still to place').waitFor();
+  await frame().locator('.bl-save', { hasText: 'Saved' }).waitFor();
+  await frame().locator('#bl-done').click();
+  await frame().locator('#build-open').click();
+  await sum.getByText('2 nights still to place').waitFor({ timeout: 5000 });
+  const more = frame().getByRole('button', { name: 'One night more in Santorini' });
+  await more.click();
+  await frame().locator('.bl-sum b', { hasText: '13 nights' }).waitFor();
+  await more.click();
+  await frame().locator('.bl-sum b', { hasText: '14 nights' }).waitFor();
+  assert.doesNotMatch(await sum.textContent(), /allow|still to place/);
+  await more.click();
+  await sum.getByText('1 night more than your flights allow').waitFor();
+});

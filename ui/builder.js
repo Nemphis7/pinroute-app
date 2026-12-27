@@ -45,12 +45,19 @@ export async function openBuilder(V, hooks = {}) {
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
   B.note = '';
-  B.total = V.trip.ticket ? nightsIn(B.stops) : null;
+  B.total = allowed(V.trip, B.stops);
   B.drawn = new Set(legsOf(B.stops).map((l) => l.id));
   B.dropped = new Set(B.stops.map((x) => x.place));
   if (B.M?.trip !== V.trip.id) { B.M = null; B.svg = null; B.mapKey = ''; }
   render();
   await loadPlaces();
+}
+// The nights a trip's flights allow: from the day the flight out lands to the day the flight home leaves, however many
+// are on the route just now. Without both days the nights on the route count.
+function allowed(trip, stops) {
+  const t = trip.ticket, from = t?.arrive || t?.depart;
+  if (!t) return null;
+  return from && t.return ? Math.round((Date.parse(t.return) - Date.parse(from)) / 864e5) : nightsIn(stops);
 }
 const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null });
 
@@ -101,6 +108,7 @@ export function builderSync(V) {
   B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
   if (B.timer || B.saving) return;
   const next = V.stops.map(stopOf);
+  B.total = allowed(V.trip, next);
   if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
 
