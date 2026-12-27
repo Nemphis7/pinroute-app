@@ -204,6 +204,22 @@ test('after a route is set the toast names the first thing on the list', { skip 
   await p.close();
 });
 
+test('a long trip name never runs under the line that says what comes next, and the line is read in full', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Three weeks through Portugal, Madeira and the Azores', start: addDays(START, 40), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;
+  for (const width of [1100, 1280, 1000, 390]) {
+    const [p, f] = await open(id, { phone: width === 390, full: true });
+    if (width !== 390) await p.evaluate((w) => { document.querySelector('#planner').style.width = `${w}px`; }, width);
+    const line = f.locator('#next-line'), name = f.locator('#name');
+    await line.waitFor();
+    await p.waitForTimeout(400);
+    const [a, b] = [await line.boundingBox(), await name.boundingBox()];
+    if (b) assert.ok(a.x >= b.x + b.width || a.y >= b.y + b.height || a.y + a.height <= b.y, `${width}: ${JSON.stringify([a, b])}`);
+    assert.match(await text(line), /^7 to settle.*Next: Choose flight: Frankfurt am Main → Lisbon$/);
+    if (width === 390) assert.ok(await line.locator('.small').evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1), 'read in full on a phone');
+    await p.close();
+  }
+});
+
 test('a trip that is over is a keepsake: nothing to settle, no questions, no new route', { skip }, async () => {
   const today = new Date().toISOString().slice(0, 10);
   const id = (await call('create_trip', { name: 'Portugal last week', start: addDays(today, -9), adults: 2, home_airport: 'FRA', stops: PORTUGAL })).trip.id;

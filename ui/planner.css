@@ -208,7 +208,7 @@ button.plabel { display: flex; align-items: center; gap: var(--s-2); flex: 1 1 2
 .plabel svg.i { flex: none; color: var(--ink-3); }
 .pl-t { display: grid; flex: 1; min-width: 0; }
 .pl-t b { font-weight: var(--semibold); }
-.pl-t .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pl-t .small { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 17px; }
 .pchips { display: flex; gap: var(--s-2); flex-wrap: wrap; }
 .pchip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--paper-2); border: 1px solid var(--line); color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
 .pchip b { color: var(--ink); font-weight: var(--semibold); }
@@ -875,22 +875,29 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 /* ---- full screen: a lower postcard, the settled count on it in glass */
 #app[data-layout="app"] .hero { min-height: 120px; padding: var(--s-4) var(--s-5); }
 #app[data-layout="app"] .hero h1 { font-size: 24px; line-height: 30px; }
-.progress.in-hero { position: absolute; right: var(--s-5); bottom: var(--s-4); margin: 0; }
-/* On the postcard it is one glass line beside the ring; where the picture is too narrow for all of it, a row of its own */
-.progress.in-hero { flex-wrap: nowrap; max-width: 62%; }
+/* On the postcard it is one glass line beside the ring, under the buttons, with the name beside both (a long one wraps
+   there); where the picture is too narrow for that, a row of its own */
+.progress.in-hero { flex-wrap: nowrap; min-width: 0; margin: 0; }
+@media (min-width: 1100px) {
+  #app[data-layout="app"][data-narrow="false"] .hero { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(66%); gap: var(--s-2) var(--s-5); }
+  #app[data-layout="app"][data-narrow="false"] .hero .titles { grid-area: 1 / 1 / span 2; }
+  #app[data-layout="app"][data-narrow="false"] .hero .side { grid-area: 1 / 2; justify-self: end; }
+  .progress.in-hero { grid-area: 2 / 2; align-self: end; justify-self: end; }
+}
 .in-hero .plabel { color: #fff; margin: 0; }
 .in-hero .plabel b { font-size: 13px; }
 .in-hero button.plabel { flex: 0 1 auto; min-height: 40px; padding: 0 var(--s-2) 0 var(--s-4); border-radius: 999px; background: rgb(255 255 255 / 0.16); border: 1px solid rgb(255 255 255 / 0.28); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 @media (hover: hover) { .in-hero button.plabel:hover { background: rgb(255 255 255 / 0.26); } }
 .in-hero .plabel svg.i, .in-hero .plabel .small { color: #fff; }
 .in-hero .pl-t { display: flex; gap: 6px; align-items: baseline; }
+.in-hero .pl-t .small { display: block; text-overflow: ellipsis; white-space: nowrap; }
 .in-hero .pl-t b { flex: none; }
 .in-hero .pl-t b::after { content: ' ·'; }
 .in-hero .pchips { flex: none; flex-wrap: nowrap; }
 @media (max-width: 1099px) {
   #app[data-layout="app"][data-narrow="false"] .hero { flex-wrap: wrap; }
   #app[data-layout="app"][data-narrow="false"] .hero .titles { flex: 1 1 0; }
-  .progress.in-hero { position: static; flex: 1 0 100%; max-width: none; }
+  .progress.in-hero { flex: 1 0 100%; }
   .in-hero button.plabel { flex: 1 1 0; }
 }
 .in-hero .pring { width: 40px; height: 40px; border-radius: 50%; background: rgb(255 255 255 / 0.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
