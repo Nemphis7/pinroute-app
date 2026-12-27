@@ -450,10 +450,19 @@ export function guideWhy(why) {
   return out ? `${out}.` : null;
 }
 const DEST_BY_CC = Object.fromEntries(DESTS.map((d) => [d.cc, d]));
+// The guides group a few countries under names that fit them better than the planner's regions (REGIONS), which the
+// tools and the planner's filter use and which stay as they are
+const GUIDE_REGION = {
+  ...Object.fromEntries(['GE', 'AM', 'AZ', 'UZ', 'KZ', 'KG'].map((cc) => [cc, 'Caucasus & Central Asia'])),
+  ...Object.fromEntries(['BE', 'NL', 'LU', 'FR'].map((cc) => [cc, 'Western Europe'])),
+  MX: 'North America',
+};
+// The planner's order, each added group next to its neighbour
+const GUIDE_REGIONS = REGIONS.flatMap((r) => (r === 'Middle East' ? [r, 'Caucasus & Central Asia'] : r === 'Central Europe' ? ['Western Europe', r] : [r]));
 export const PLAN_COUNTRIES = pickCountries().map((cc) => {
   const d = DEST_BY_CC[cc] || {};
   const name = d.name || countryName(cc) || cc;
-  return { cc, name, slug: countrySlug(name), region: d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: guideWhy(d.why) };
+  return { cc, name, slug: countrySlug(name), region: GUIDE_REGION[cc] || d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: guideWhy(d.why) };
 }).sort((a, b) => a.name.localeCompare(b.name, 'en'));
 const PLAN_BY_SLUG = new Map(PLAN_COUNTRIES.map((c) => [c.slug, c]));
 const MONTH_WORD = { G: 'Good', o: 'Mixed', x: 'Off season' };
@@ -539,7 +548,7 @@ ${places.map((p) => `<section class="place"><h3>${esc(p.name)}</h3>${p.region ? 
 
 function planIndexHtml(env) {
   const base = publicUrl(env);
-  const byRegion = new Map(REGIONS.map((r) => [r, []]));
+  const byRegion = new Map(GUIDE_REGIONS.map((r) => [r, []]));
   for (const c of PLAN_COUNTRIES) { const r = c.region || 'More countries'; if (!byRegion.has(r)) byRegion.set(r, []); byRegion.get(r).push(c); }
   return page('Trip ideas by country', `
 <p>The best time to visit and the must-see places in ${PLAN_COUNTRIES.length} countries, each with what to do there, from the places Got a Plan shows on its map. Pick a country, then plan the trip with your AI assistant.</p>

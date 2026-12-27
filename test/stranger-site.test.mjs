@@ -47,3 +47,14 @@ test('a country guide\'s "A week covers" example is the first three places of it
     assert.equal(`${listed[0]}, ${listed[1]} and ${listed[2]}`, three, slug);
   }
 });
+
+test('/plan groups countries under regions that fit them, and the planner\'s own regions stay', async () => {
+  const { text } = await get('/plan');
+  const under = (name) => [...text.match(new RegExp(`<h2>${name}</h2><ul class="countries">(.*?)</ul>`))[1].matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1]);
+  assert.deepEqual(under('Caucasus &amp; Central Asia'), ['Armenia', 'Azerbaijan', 'Georgia', 'Kazakhstan', 'Kyrgyzstan', 'Uzbekistan']);
+  assert.deepEqual(under('Western Europe'), ['Belgium', 'France', 'Luxembourg', 'Netherlands']);
+  assert.deepEqual(under('North America'), ['Canada', 'Mexico', 'United States']);
+  for (const c of ['Georgia', 'Kazakhstan']) assert.ok(!under('Middle East').includes(c), c);
+  const { REGIONS, DESTS } = await import('../src/discover.mjs');
+  assert.ok(!REGIONS.includes('Western Europe') && DESTS.find((d) => d.cc === 'MX').region === 'Caribbean & Central America');
+});
