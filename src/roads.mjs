@@ -6,8 +6,8 @@
 // roads around the two places, and a faster one for the rest, on the motorway where there is one. It is slower the steeper the
 // ground under it (src/data/relief.bin, made by scripts/build-relief.mjs) and to a sight, away from town; longer where the road
 // goes round water or a mountain range (landWay) or down to the Channel Tunnel. Fitted in December 2026 to the real
-// time of about 1,100 drives, more than half of them between listed places of the most visited countries: 88 % come within a
-// third of it, half within 13 %. test/fixtures/hops.json keeps those, test/drive-time.test.mjs a sample of long ones.
+// time of about 1,400 drives, two thirds of them between listed places of the most visited countries: 88 % come within a
+// third of it, half within 12 %. test/fixtures/hops.json keeps those, test/drive-time.test.mjs a sample of long ones.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { km, airport, countryOf, inlandLinks, placePicks, pickCountries } from './geo.mjs';
@@ -20,23 +20,23 @@ import { NO_STATION, TRAIN_GOES_ROUND } from './norail.mjs';
 // the main roads between their big cities are (Moszoro and Soto, "Road Quality and Mean Speed Score", IMF, 2022), the way the
 // checked ones do. A country not listed is a small island: SMALL.
 const SPEED = {
-  AE: [91, 94], AF: [44, 58], AL: [50, 62], AM: [47, 60], AO: [64, 75], AR: [60, 83], AT: [75, 109], AU: [73, 86], AZ: [67, 78], BA: [46, 57], BB: [42, 52],
-  BD: [30, 42], BE: [75, 86], BF: [50, 63], BG: [72, 86], BH: [61, 73], BI: [39, 53], BJ: [50, 63], BN: [60, 75], BO: [37, 54], BR: [54, 65], BS: [50, 60],
-  BT: [25, 41], BW: [60, 68], BY: [72, 86], BZ: [54, 66], CA: [94, 82], CD: [49, 62], CF: [48, 61], CG: [50, 63], CH: [68, 77], CI: [64, 75], CL: [69, 81],
-  CM: [43, 57], CN: [64, 80], CO: [42, 47], CR: [45, 51], CU: [65, 77], CV: [50, 60], CY: [62, 74], CZ: [76, 82], DE: [82, 96], DJ: [56, 68], DK: [77, 83],
-  DO: [59, 74], DZ: [75, 85], EE: [67, 76], EG: [68, 80], EH: [75, 90], ER: [49, 62], ES: [91, 92], ET: [47, 57], FI: [77, 83], FJ: [48, 58], FO: [55, 65],
-  FR: [74, 89], GA: [47, 60], GB: [74, 74], GE: [48, 60], GF: [60, 75], GH: [44, 56], GL: [40, 50], GM: [41, 54], GN: [38, 52], GQ: [60, 72], GR: [64, 84],
-  GT: [33, 50], GW: [47, 60], GY: [46, 60], HK: [50, 60], HN: [46, 59], HR: [70, 66], HT: [33, 43], HU: [81, 96], ID: [33, 57], IE: [70, 88], IL: [73, 80],
-  IN: [42, 54], IQ: [65, 76], IR: [62, 76], IS: [79, 57], IT: [73, 103], JM: [52, 63], JO: [68, 82], JP: [68, 83], KE: [42, 56], KG: [48, 61], KH: [41, 58],
-  KP: [62, 73], KR: [70, 84], KW: [71, 81], KZ: [58, 70], LA: [46, 56], LB: [47, 60], LK: [34, 49], LR: [53, 65], LS: [44, 61], LT: [71, 84], LU: [62, 74],
-  LV: [65, 72], LY: [80, 90], MA: [61, 70], MD: [54, 66], ME: [49, 59], MG: [37, 48], MK: [59, 74], ML: [58, 70], MM: [57, 66], MN: [45, 61], MR: [63, 75],
-  MT: [44, 54], MU: [50, 60], MV: [40, 50], MW: [60, 70], MX: [73, 74], MY: [44, 76], MZ: [63, 70], NA: [80, 84], NC: [55, 65], NE: [56, 68], NG: [43, 56],
-  NI: [39, 51], NL: [68, 78], NO: [57, 53], NP: [25, 42], NZ: [75, 74], OM: [88, 93], PA: [57, 66], PE: [53, 62], PG: [46, 60], PH: [33, 49], PK: [68, 73],
-  PL: [63, 98], PR: [62, 72], PT: [80, 104], PY: [53, 64], QA: [68, 79], RE: [60, 70], RO: [52, 65], RS: [66, 78], RU: [62, 74], RW: [37, 49], SA: [92, 98],
-  SB: [40, 50], SD: [58, 70], SE: [66, 86], SG: [61, 73], SI: [75, 72], SK: [64, 80], SL: [51, 64], SN: [55, 66], SO: [45, 59], SR: [52, 65], SS: [46, 60],
-  SV: [48, 57], SY: [58, 70], SZ: [56, 69], TD: [50, 63], TG: [50, 63], TH: [53, 72], TJ: [41, 55], TL: [32, 42], TM: [65, 76], TN: [63, 71], TR: [74, 91],
-  TT: [41, 51], TW: [64, 82], TZ: [47, 56], UG: [49, 60], US: [69, 94], UY: [69, 79], UZ: [57, 67], VE: [68, 73], VN: [37, 59], VU: [42, 52], XK: [52, 65],
-  YE: [43, 56], ZA: [85, 88], ZM: [58, 68], ZW: [68, 77],
+  AE: [90, 93], AF: [45, 57], AL: [50, 61], AM: [48, 58], AO: [64, 75], AR: [73, 82], AT: [75, 109], AU: [72, 87], AZ: [67, 78], BA: [46, 56], BB: [42, 52],
+  BD: [31, 41], BE: [76, 92], BF: [51, 62], BG: [72, 86], BH: [61, 72], BI: [40, 51], BJ: [51, 62], BN: [60, 75], BO: [38, 52], BR: [48, 64], BS: [50, 60],
+  BT: [26, 40], BW: [60, 68], BY: [72, 86], BZ: [54, 65], CA: [84, 79], CD: [50, 61], CF: [49, 60], CG: [51, 62], CH: [68, 76], CI: [64, 75], CL: [71, 72],
+  CM: [44, 56], CN: [64, 80], CO: [47, 53], CR: [45, 49], CU: [60, 71], CV: [50, 60], CY: [72, 74], CZ: [75, 82], DE: [82, 96], DJ: [56, 67], DK: [77, 82],
+  DO: [55, 70], DZ: [75, 85], EE: [67, 76], EG: [68, 80], EH: [75, 90], ER: [50, 61], ES: [91, 92], ET: [47, 56], FI: [77, 83], FJ: [48, 58], FO: [55, 65],
+  FR: [74, 88], GA: [48, 59], GB: [74, 74], GE: [49, 60], GF: [60, 75], GH: [44, 55], GL: [40, 50], GM: [42, 53], GN: [39, 51], GQ: [61, 71], GR: [64, 84],
+  GT: [34, 49], GW: [48, 59], GY: [47, 58], HK: [50, 60], HN: [47, 58], HR: [70, 67], HT: [33, 43], HU: [80, 96], ID: [33, 56], IE: [68, 89], IL: [73, 80],
+  IN: [42, 53], IQ: [65, 76], IR: [62, 76], IS: [77, 57], IT: [73, 103], JM: [52, 62], JO: [71, 84], JP: [68, 82], KE: [41, 47], KG: [48, 60], KH: [44, 59],
+  KP: [62, 72], KR: [70, 83], KW: [71, 81], KZ: [58, 69], LA: [47, 56], LB: [48, 59], LK: [33, 48], LR: [53, 65], LS: [48, 59], LT: [71, 83], LU: [62, 73],
+  LV: [65, 72], LY: [80, 90], MA: [61, 70], MD: [54, 65], ME: [49, 58], MG: [37, 47], MK: [59, 73], ML: [59, 70], MM: [57, 65], MN: [46, 60], MR: [63, 74],
+  MT: [51, 72], MU: [50, 60], MV: [40, 50], MW: [60, 70], MX: [73, 74], MY: [45, 74], MZ: [63, 70], NA: [79, 84], NC: [55, 65], NE: [56, 67], NG: [43, 55],
+  NI: [40, 50], NL: [68, 78], NO: [56, 53], NP: [26, 40], NZ: [71, 74], OM: [86, 94], PA: [57, 66], PE: [53, 61], PG: [47, 58], PH: [34, 47], PK: [68, 73],
+  PL: [63, 99], PR: [62, 72], PT: [80, 104], PY: [53, 63], QA: [68, 78], RE: [60, 70], RO: [52, 65], RS: [67, 77], RU: [62, 73], RW: [37, 48], SA: [91, 98],
+  SB: [40, 50], SD: [59, 70], SE: [70, 83], SG: [78, 72], SI: [75, 72], SK: [64, 79], SL: [51, 63], SN: [55, 66], SO: [46, 58], SR: [52, 64], SS: [47, 58],
+  SV: [48, 56], SY: [59, 70], SZ: [56, 68], TD: [51, 62], TG: [51, 62], TH: [53, 71], TJ: [42, 54], TL: [32, 42], TM: [65, 76], TN: [63, 71], TR: [74, 91],
+  TT: [41, 51], TW: [60, 89], TZ: [49, 53], UG: [50, 59], US: [68, 96], UY: [69, 79], UZ: [57, 67], VE: [68, 73], VN: [37, 58], VU: [42, 52], XK: [52, 64],
+  YE: [43, 55], ZA: [79, 90], ZM: [59, 67], ZW: [68, 77],
 };
 const SMALL = [45, 55], ANYWHERE = 54, GOING = 10, NEAR_KM = 80, POINTS = 20;
 // The same two speeds for mountains whose few roads are far slower than the rest of the country's, as boxes of [south, west,

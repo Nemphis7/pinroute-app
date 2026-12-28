@@ -16,7 +16,7 @@ after(async () => { await client?.close(); srv?.server.close(); });
 const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
 
 const AT = {
-  Zagreb: ['ZAG', 45.81, 15.98], Split: ['SPU', 43.51, 16.44], Kathmandu: ['KTM', 27.71, 85.32], Pokhara: ['PKR', 28.21, 83.99], Bangkok: ['BKK', 13.75, 100.5], 'Siem Reap': ['SAI', 13.36, 103.86],
+  Zagreb: ['ZAG', 45.81, 15.98], Split: ['SPU', 43.51, 16.44], Kathmandu: ['KTM', 27.71, 85.32], Pokhara: ['PHH', 28.21, 83.99], Bangkok: ['BKK', 13.75, 100.5], 'Siem Reap': ['SAI', 13.36, 103.86],
   Chicago: ['ORD', 41.88, -87.63], 'Los Angeles': ['LAX', 34.05, -118.24], Rome: ['FCO', 41.9, 12.5], Miami: ['MIA', 25.76, -80.19], Nassau: ['NAS', 25.04, -77.35], Helsinki: ['HEL', 60.17, 24.94], Riga: ['RIX', 56.95, 24.1],
   Stockholm: ['ARN', 59.33, 18.07], Gothenburg: ['GOT', 57.71, 11.97], Mokpo: ['MWX', 34.81, 126.39], Gwangju: ['KWJ', 35.16, 126.85], Jeju: ['CJU', 33.5, 126.53], Islamabad: ['ISB', 33.69, 73.05], Skardu: ['KDU', 35.3, 75.62],
   Anchorage: ['ANC', 61.22, -149.9], 'King Salmon': ['AKN', 58.69, -156.66], Tromso: ['TOS', 69.65, 18.96], 'North Cape': ['ALF', 71.17, 25.78], Vientiane: ['VTE', 17.97, 102.61], 'Luang Prabang': ['LPQ', 19.89, 102.13],
@@ -65,7 +65,7 @@ test('a ride picked, found or booked keeps a hop on the ground where the map wou
     assert.equal(l.mode, 'road', what);
     assert.ok(l.overland, `${what}: it can still be flown in one tap`);
   }
-  assert.equal(between('Kathmandu', 'Pokhara', { ...held.picked, modes: { 'leg|KTM|PKR': 'fly' } }).mode, 'flight', 'unless they say so for the hop');
+  assert.equal(between('Kathmandu', 'Pokhara', { ...held.picked, modes: { 'leg|KTM|PHH': 'fly' } }).mode, 'flight', 'unless they say so for the hop');
   // Another pair of places with the same two airports holds nothing for this one
   assert.equal(between('Kathmandu', 'Pokhara', { choices: { [keyOf('Kathmandu', 'Pokhara', `${Y}-05-20`)]: { ...bus, names: ['Bhaktapur', 'Pokhara'] } } }).mode, 'flight');
   const ferry = { summary: 'Ferry, Mokpo → Jeju', ride: 'ferry', names: ['Gwangju', 'Jeju'] };

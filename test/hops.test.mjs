@@ -1,4 +1,4 @@
-// How people really get from one place to the next, checked against about 1,300 hops between listed places of the most visited
+// How people really get from one place to the next, checked against about 1,700 hops between listed places of the most visited
 // countries: test/fixtures/hops.json. They were looked up one by one in December 2026, country by country (railway and ferry
 // operators, park pages, Rome2Rio). A row is [country, from, to, the way most travellers go, other ways many take, minutes by
 // car where known]. Got a Plan can't get them all right by rule; what counts here is that a change to the rule never makes
@@ -31,8 +31,8 @@ test('between listed places Got a Plan goes the way people go', () => {
     const { mode } = leg(place(cc, from), place(cc, to));
     if (mode === way) first++; else if (!also.includes(mode)) wrong.push(`${cc} ${from} to ${to}: ${mode}, really ${way}`);
   }
-  assert.ok(HOPS.length > 1300);
-  assert.ok(first / HOPS.length >= 0.93, `${first} of ${HOPS.length} the way most people go`);
+  assert.ok(HOPS.length > 1600);
+  assert.ok(first / HOPS.length >= 0.94, `${first} of ${HOPS.length} the way most people go`);
   assert.ok(wrong.length <= 22, `${wrong.length} go a way hardly anyone does:\n${wrong.join('\n')}`);
 });
 
@@ -41,7 +41,7 @@ test('the drives among them take about as long as they really do', () => {
     const l = leg(place(cc, from), place(cc, to), { around: 'car' });
     return l.minutes ? Math.abs(l.minutes / real - 1) : null;
   }).filter((x) => x != null).sort((x, y) => x - y);
-  assert.ok(off.length > 550, `${off.length} drives`);
+  assert.ok(off.length > 800, `${off.length} drives`);
   assert.ok(off[off.length >> 1] <= 0.2, `middle error ${off[off.length >> 1]}`);
   assert.ok(off.filter((x) => x <= 1 / 3).length / off.length >= 0.8, 'four of five within a third');
 });
@@ -95,4 +95,32 @@ test('a trip to an island saved without saying it is one stays a flight: Miami t
   const l = leg({ name: 'Miami', iata: 'MIA', lat: 25.76, lon: -80.19 }, { name: 'Nassau', iata: 'NAS', lat: 25.05, lon: -77.35 });
   assert.equal(l.mode, 'flight');
   assert.ok(!l.canFly && !l.overland);
+});
+
+const modeOf = (cc, a, b, more) => leg(place(cc, a), place(cc, b), more).mode;
+test('where no road follows the coast people take the boat or fly: Chile\'s fjords, the bay of Samaná', () => {
+  assert.deepEqual([modeOf('CL', 'Puerto Montt', 'Pumalín Park'), modeOf('CL', 'Puerto Natales', 'Coyhaique')], ['ferry', 'flight']);
+  assert.deepEqual([modeOf('DO', 'Samaná', 'Los Haitises'), modeOf('DO', 'Las Terrenas', 'Samaná')], ['ferry', 'road']);
+  // The car ferry to Chiloe is part of the road, and so is the free one to Fårö
+  assert.deepEqual([modeOf('CL', 'Puerto Varas', 'Castro'), modeOf('SE', 'Visby', 'Fårö')], ['road', 'road']);
+});
+
+test('small islands far out are flown to, two of them side by side as well', () => {
+  assert.deepEqual([modeOf('TZ', 'Dar es Salaam', 'Mafia Island'), modeOf('TW', 'Taipei', 'Penghu'), modeOf('KE', 'Nairobi', 'Lamu'), modeOf('CO', 'San Andrés', 'Providencia')], ['flight', 'flight', 'flight', 'flight']);
+  assert.equal(modeOf('TH', 'Ao Nang', 'Railay'), 'ferry', 'only a boat goes to Railay, three km away');
+});
+
+test('trains outside the big networks: Sweden, Kenya, Valparaíso, Taiwan\'s east coast', () => {
+  for (const [cc, a, b] of [['SE', 'Stockholm', 'Uppsala'], ['SE', 'Malmo', 'Vaxjo'], ['SE', 'Kiruna', 'Abisko'], ['KE', 'Nairobi', 'Mombasa'], ['KE', 'Nairobi', 'Tsavo East'], ['CL', 'Valparaíso', 'Viña del Mar'], ['TW', 'Taipei', 'Jiufen'], ['TW', 'Taipei', 'Kaohsiung']]) assert.equal(modeOf(cc, a, b), 'train', `${a} to ${b}`);
+  assert.equal(modeOf('KE', 'Tsavo East', 'Mombasa'), 'road');
+  assert.equal(modeOf('TW', 'Kaohsiung', 'Xiaoliuqiu'), 'ferry', 'the island off the coast has no station');
+  assert.equal(modeOf('BE', 'Ypres', 'Ostend'), 'road', 'the train goes the long way round by Kortrijk');
+});
+
+test('over land nobody flies from an airport without a flight inside the country', () => {
+  const near = { near: 1, far: 0.7, air: 30, cc: 'XX', hub: 1 }, none = { ...near, hub: 0 };
+  const mode = (a, b) => hopMode({ ...at(10, 10, 'AAA'), travel: a }, { ...at(10, 10, 'BBB'), travel: b }, 600);
+  assert.deepEqual([mode(near, near), mode(near, none), mode(none, near)], ['flight', 'road', 'road']);
+  assert.equal(mode(near, { ...none, cc: 'YY' }), 'flight', 'one abroad has its flights from there');
+  assert.ok(couldFly({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600) && !worthFlying({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600));
 });

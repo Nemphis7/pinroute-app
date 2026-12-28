@@ -173,6 +173,16 @@ test('a country with no dates and no length: must-sees with their nights in the 
   assert.ok(!d.structuredContent.trip.lengthOpen);
 });
 
+test('a sight listed before the town beside it is named for both: the Taj Mahal for Agra, no single fort', async () => {
+  await call('plan_new_trip', { reset: true, country: 'India', adults: 2, wishes: 'What should I see?' });
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.isError, r.content[0].text);
+  const said = r.content[0].text.split('Must-see places in India')[1] || '';
+  assert.match(said, /Taj Mahal \(/);
+  assert.match(said, /Jaipur \(/);
+  assert.doesNotMatch(said, /; Agra \(|Amer Fort|Red Fort|Golden Temple \(/);
+});
+
 test('a length the traveller gave is kept: the trip is not open-ended', async () => {
   await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, min_nights: 9, max_nights: 9 });
   const r = await call('start_trip_without_flights', {});

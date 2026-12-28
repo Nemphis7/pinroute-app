@@ -50,6 +50,14 @@ test('an airport whose flights have stopped stays known and is not offered to fl
   assert.notEqual(nearestAirport(muan).code, 'MWX');
 });
 
+test('an airport that closed gives way to the one of its town that took the flights over', () => {
+  assert.equal(airport('PKR').served, 0);
+  assert.equal(resolvePlace('Pokhara', 'PKR').iata, 'PHH');
+  assert.equal(resolvePlace('Pokhara', 'PKR', { lat: 28.21, lon: 83.99 }).iata, 'PHH');
+  assert.equal(resolvePlace('Santa Cruz', 'SRZ').iata, 'VVI');
+  assert.equal(resolvePlace('Mokpo', 'MWX', { lat: 34.81, lon: 126.39 }).iata, 'MWX', 'Muan has no other airport in its town');
+});
+
 test("every country's gateway is an airport with flights abroad, among those the app offers to land at", () => {
   for (const d of DESTS) {
     const a = airport(d.gw);
@@ -108,7 +116,7 @@ test('a trip finds each stop\'s airport in the country the stop stands in', asyn
 test('a place Got a Plan knows by name stays that place, whatever airport has the word in its name', async () => {
   // These found an airport by its name or a word in brackets, which was then turned down: the stop came out with no position
   const cases = { Oxford: ['LHR', 'GB'], Tikal: ['FRS', 'GT'], Nicosia: ['LCA', 'CY'], 'Amalfi Coast': ['NAP', 'IT'], Killarney: ['KIR', 'IE'], Orkney: ['KOI', 'GB'], Lalibela: ['LLI', 'ET'],
-    Petra: ['AQJ', 'JO'], Delphi: ['ATH', 'GR'], Valletta: ['MLA', 'MT'], Assisi: ['PEG', 'IT'], Yosemite: ['FAT', 'US'], Shimla: [null, 'IN'], Lumbini: [null, 'NP'] };
+    Petra: ['AMM', 'JO'], Delphi: ['ATH', 'GR'], Valletta: ['MLA', 'MT'], Assisi: ['PEG', 'IT'], Yosemite: ['FAT', 'US'], Shimla: [null, 'IN'], Lumbini: [null, 'NP'] };
   for (const [name, [code, cc]] of Object.entries(cases)) {
     const r = resolvePlace(name);
     assert.ok(Number.isFinite(r.lat) && Number.isFinite(r.lon), `${name} has a position`);
@@ -170,4 +178,5 @@ test('an airport is found by the name travellers use, and by the words in bracke
   assert.equal(first('Nicosia'), 'LCA');
   assert.equal(findAirports('New Delhi', 1, { byCode: false })[0].code, 'DEL');
   assert.ok(!countryAirports('GE', 6).some((a) => a.code === 'SUI'), 'Sukhumi is no way into Georgia');
+  assert.ok(airport('ECN').served > 0 && !countryAirports('CY', 6).some((a) => a.code === 'ECN'), 'nor Ercan one into Cyprus');
 });

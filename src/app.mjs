@@ -2368,8 +2368,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   function mustSeesNote(trip, country) {
     const start = trip.stops[0], fold = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const far = (p) => km(start, p) ?? 1e9;
-    // towns to stay in, not single sights; not the start itself or a place beside it; the day trips from the start apart
-    const all = routePlaces(trip).places.filter((p) => p.why && p.kind !== 'sight' && fold(p.name) !== fold(start.place) && far(p) >= 12);
+    // towns to stay in, or a sight with its town, not single sights; not the start itself or a place beside it; the day trips from the start apart
+    const all = routePlaces(trip).places.filter((p) => p.why && (p.kind !== 'sight' || p.town) && fold(p.name) !== fold(start.place) && far(p) >= 12);
     const stops = all.filter((p) => far(p) > DAY_TRIP_KM), near = all.filter((p) => far(p) <= DAY_TRIP_KM).slice(0, 3);
     if (!stops.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
     // the list runs through the country region by region: eight spread over it, or the ones that fit the wishes best

@@ -154,13 +154,22 @@ function knownPlace(text) {
   return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
 }
 
+// The airport given for a place, or the busiest of the same town where that one has no flights any more: Claude may still
+// name Pokhara's old airport (PKR), which lost them all to the new one (PHH)
+function inUse(code) {
+  const a = airport(code), r = a && BY.get(a.code);
+  if (!r || r[7]) return a;
+  const next = AIR.a.filter((x) => x[7] && x[3] === r[3] && x[1] === r[1] && km(a, { lat: x[4], lon: x[5] }) < 80).sort((x, y) => (y[8] || 0) - (x[8] || 0))[0];
+  return next ? airport(next[0]) : a;
+}
+
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
 // A name alone can be a town in several countries (Lagos in the Algarve and in Nigeria, Valencia, San José): with the
 // countries the trip is in (`countries`, their codes), the one there is meant before a busier namesake elsewhere.
 export function resolvePlace(text, airportHint, { lat, lon, island, countries, land } = {}) {
-  const hint = airportHint ? airport(airportHint) : null;
+  const hint = airportHint ? inUse(airportHint) : null;
   const at = Number.isFinite(lat) && Number.isFinite(lon);
   let p = curatedFor(text);
   // On a trip that is in Thailand too, a Thai place Got a Plan knows stays that place ("Nan" is not Nanjing)
@@ -193,11 +202,12 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
 }
 
 // A saved stop that an older, looser match tied to a Thai place its name only contains ("Favignana" → Nan): it goes
-// back to where its own airport is, or to no position at all, rather than drawing the route across the world.
+// back to where its own airport is, or to no position at all, rather than drawing the route across the world. One a few km
+// from the place that name stands for today stays as it was saved: Railay, once part of Ao Nang's entry.
 export function repairStop(s) {
   if (!s?.placeId) return s;
   const p = curatedFor(s.place);
-  if (p && p.id === s.placeId) return s;
+  if (p && (p.id === s.placeId || (km(p, s) ?? 1e9) < 15)) return s;
   const a = s.iata && countryOf(s.iata) !== 'TH' ? airport(s.iata) : null;
   return { ...s, placeId: null, region: a?.country || null, lat: a ? a.lat : null, lon: a ? a.lon : null, iata: a?.code || null };
 }

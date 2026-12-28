@@ -1,11 +1,11 @@
 {
 "ZA": [
 ["Sun_City,_North_West","Sun City","JNB","North West",0,"c","A resort and casino complex beside Pilanesberg with a water park and golf.",["Play the Gary Player golf course","Spend a day at the Valley of Waves","Take a safari drive in nearby Pilanesberg"],[-25.34,27.09]],
-["Sani_Pass","Sani Pass","DUR","KwaZulu-Natal",0,"s","A steep gravel pass into Lesotho with long views over the Drakensberg.",["Take a 4x4 tour up the pass","Have a drink at the Sani Top chalet","Walk in the high grasslands"],[-29.58,29.3]],
+["Sani_Pass","Sani Pass","DUR","KwaZulu-Natal",0,"s","A steep gravel pass into Lesotho with long views over the Drakensberg.",["Take a 4x4 tour up the pass","Book a drink at the Highest Pub in Africa","Walk in the high grasslands"],[-29.58,29.3]],
 ["Wilderness,_Western_Cape","Wilderness","GRJ","Western Cape",0,"c","A lagoon and beach town on the Garden Route with forest walks and paragliding.",["Paddle the Touws River","Walk the Kingfisher trail","Watch paragliders at Map of Africa viewpoint"],[-33.99,22.58]],
 ["Swellendam","Swellendam","CPT","Western Cape",0,"c","One of the oldest towns in the country, set below the Langeberg mountains.",["Tour the Drostdy Museum","Hike in Marloth Nature Reserve","Visit Bontebok National Park"],[-34.03,20.44]],
 ["Mossel_Bay","Mossel Bay","GRJ","Western Cape",0,"c","A coastal town where Portuguese sailors landed, with a cape seal colony offshore.",["See the Bartolomeu Dias Museum","Take a boat trip to Seal Island","Walk the St Blaize Trail"],[-34.18,22.14]],
-["Mapungubwe_National_Park","Mapungubwe","PTG","Limpopo",0,"s","A UNESCO park at the Limpopo River with the ruins of an ancient kingdom.",["Visit the Mapungubwe Hill interpretive centre","Watch for elephants from the river viewpoint","Walk to the Confluence viewpoint"],[-22.2,29.4]]
+["Mapungubwe_National_Park","Mapungubwe","PTG","Limpopo",0,"s","A UNESCO park at the Limpopo River with the ruins of an ancient kingdom.",["Join the guided tour of Mapungubwe Hill","Watch for elephants from the river viewpoint","Walk to the Confluence viewpoint"],[-22.2,29.4]]
 ],
 "NA": [
 ["Rundu","Rundu","NDU","Kavango East",0,"c","A town on the Kavango River in the north, a base for the river and the Caprivi road.",["Take a sunset boat trip on the Kavango","Visit the Kavango craft market","Watch hippos at river lodges"],[-17.93,19.77]],
@@ -55,7 +55,7 @@
 ],
 "MX": [
 ["Valladolid,_Yucatán","Valladolid","CUN","Yucatán",0,"c","A colonial town in the Yucatán with colourful streets and cenotes close by.",["Swim in Cenote Zaci","Visit the San Bernardino convent","Take a day trip to Ek Balam"],[20.69,-88.2]],
-["Calakmul","Calakmul","CPE","Campeche",0,"s","A Maya city deep in the jungle with tall pyramids and plenty of wildlife.",["Climb Structure II","Look for howler monkeys","Join a morning bird walk"],[18.1,-89.8]],
+["Calakmul","Calakmul","CTM","Campeche",0,"s","A Maya city deep in the jungle with tall pyramids and plenty of wildlife.",["Climb Structure II","Look for howler monkeys","Join a morning bird walk"],[18.1,-89.8]],
 ["Real_de_Catorce","Real de Catorce","SLP","San Luis Potosí",0,"c","A former silver town in the mountains reached through a long tunnel.",["Ride through the Ogarrio tunnel","Walk the old streets","Take a horse ride to Wirikuta"],[23.69,-100.89]],
 ["Mazunte","Mazunte","HUX","Oaxaca",0,"c","A relaxed beach village on the Oaxaca coast with a turtle centre.",["Visit the Mexican turtle centre","Walk to Punta Cometa for sunset","Swim at the main beach"],[15.67,-96.55]],
 ["Creel,_Chihuahua","Creel","CUU","Chihuahua",0,"c","The base town for the Copper Canyon, with Tarahumara crafts and canyon views.",["Ride the Chepe train","Visit Lake Arareko","See the Tarahumara crafts"],[27.75,-107.63]]
