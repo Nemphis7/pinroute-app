@@ -70,3 +70,12 @@ test('a draft keeps at most 150 fares a country and the 12 countries changed las
   assert.deepEqual(Object.keys(kept()).sort(), ['392', ...ids.slice(0, 11)].sort(), 'the 12 changed last');
   assert.equal(store.getDraft(store.LOCAL).wishes, 'Snow and temples');
 });
+
+test('a fare whose flight out says "(+1)" lands the next day, also when the landing day is not given on its own', async () => {
+  await draft();
+  const out = 'TG 921, 14:45 FRA → 06:30 BKK (+1)';
+  const r = await save([fare({ out }), fare({ out, arrive: OUT, source: 'Expedia', price: 1500 }), fare({ out: 'TG 921, 09:10 FRA → 23:50 BKK', source: 'eDreams', price: 1600 })]);
+  assert.deepEqual(r.structuredContent.deals.map((x) => x.arrive), [addDays(OUT, 1), OUT, OUT], 'the day given wins, and a line without the mark lands the day it leaves');
+  const { trip, stays } = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent;
+  assert.deepEqual([trip.start, trip.end, stays[0].checkin], [addDays(OUT, 1), BACK, addDays(OUT, 1)], 'the first hotel night is not the one in the air');
+});

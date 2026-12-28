@@ -2257,7 +2257,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const x of deals) {
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
       const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
-      const arrive = x.arrive && x.arrive >= x.depart ? x.arrive : x.depart, named = namedFare(x);
+      // The landing day, from the "(+1)" in the line when it is not given on its own
+      const lands = x.arrive || addDays(x.depart, landsLater({ summary: x.out })), arrive = lands >= x.depart ? lands : x.depart, named = namedFare(x);
       const item = { ...named, id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
         arrive, ...(named.out && { out: withLandingDay(named.out, diffDays(x.depart, arrive)) }), currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
