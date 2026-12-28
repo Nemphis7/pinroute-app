@@ -10,6 +10,7 @@ import { drivable, carFerry, hopMode, DRIVE_KM } from '../src/hop.mjs';
 import { km, airport } from '../src/geo.mjs';
 import { byLand, legs as legsOf, OPEN_BORDERS } from '../src/trips.mjs';
 import { landWay, numberOf } from '../src/landway.mjs';
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -396,7 +397,7 @@ test('"by own car" can be said when the trip is made: create_trip and start_trip
   assert.ok(t.structuredContent.trip.selfDrive);
   assert.ok(t.structuredContent.legs.every((l) => l.mode === 'road' && l.selfDrive), 'drives from the first call');
   assert.doesNotMatch(t.content[0].text, /how they get there/, 'not asked how they travel');
-  await call('save_new_trip_draft', { reset: true, country: 'France', free_from: '2027-07-01', free_until: '2027-07-08', min_nights: 7, max_nights: 7 });
+  await call('save_new_trip_draft', { reset: true, country: 'France', free_from: Y + '-07-01', free_until: Y + '-07-08', min_nights: 7, max_nights: 7 });
   const g = await call('start_trip_without_flights', { self_drive: true });
   assert.ok(g.structuredContent.trip.selfDrive);
 });

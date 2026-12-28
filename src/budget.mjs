@@ -22,6 +22,8 @@ const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
 
+// Every list of a trip has an end, as all of it is sent with each view
+const MAX_ACTIVITIES = 100;
 // An activity is kept per trip by its place and name, so the same tour on two trips is booked on each
 export const activityKey = (place, name) => `${place}|${String(name).trim().toLowerCase()}`;
 
@@ -190,6 +192,11 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     if (price != null && !currency) return fail('Give the currency with the price.');
     if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(t.undated ? `This trip has no dates yet, so ${at[0].place} has no day ${date}: leave date out, or set the trip's first day with update_trip (start) first.` : `${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
     const key = activityKey(at[0].place, name);
+    const all = Object.values(t.activities || {}), over = all.length + 1 - MAX_ACTIVITIES;
+    if (over > 0 && !t.activities?.[key]) {
+      const off = all.filter((x) => !rows.some((s) => s.place === x.place)).map((x) => `${x.name} (${x.place}${x.booked ? ', booked' : ''})`);
+      return fail(`"${t.name}" has ${all.length} activities saved, and a trip keeps up to ${MAX_ACTIVITIES}. Remove ${over === 1 ? 'one that is' : `${over} that are`} no longer planned with clear_activity, then save this one.${off.length ? ` Saved for places no longer on the route, so the planner doesn't show them: ${off.slice(0, 8).join(', ')}${off.length > 8 ? ` and ${off.length - 8} more` : ''}.` : ''}`);
+    }
     const was = t.activities?.[key] || {};
     const a = {
       place: at[0].place, name: name.trim(), date: date ?? was.date ?? null, time: time ?? was.time ?? null,

@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import { destById } from '../src/discover.mjs';
 
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
 const skip = !chromium && 'Playwright not installed';
@@ -172,11 +173,11 @@ test('a trip that gets its dates while the route is being built shows them on ev
   await frame().locator('.bl-stop').first().waitFor();
   assert.match((await stopDays())[0], /Day 1/);
   await frame().locator('#trip-dates').click();
-  await frame().getByRole('dialog').locator('input[type="date"]').first().fill('2027-05-10');
+  await frame().getByRole('dialog').locator('input[type="date"]').first().fill(`${Y}-05-10`);
   await frame().getByRole('dialog').getByRole('button', { name: 'Save', exact: true }).click();
   await frame().locator('.bl-stop .sub', { hasText: '10–13 May' }).waitFor({ timeout: 5000 });
   // and when the assistant moves them
-  await call('update_trip', { trip_id: trip.id, start: '2027-06-01' });
+  await call('update_trip', { trip_id: trip.id, start: `${Y}-06-01` });
   await frame().locator('.bl-stop .sub', { hasText: '1–4 Jun' }).waitFor({ timeout: 20000 });
 });
 

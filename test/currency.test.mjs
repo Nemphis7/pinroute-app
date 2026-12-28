@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { startServer, connect } from './helpers.mjs';
 import { dealRatio, dealPPeur } from '../src/discover.mjs';
 import { tripBudget } from '../src/budget.mjs';
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let srv, client;
 before(async () => { srv = await startServer(undefined, { FLIGHT_PROVIDER: '' }); client = await connect(srv.url); });
@@ -11,8 +12,8 @@ after(async () => { await client?.close(); srv?.server.close(); });
 const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
 
 test('fares saved in pounds are told in pounds, not euros', async () => {
-  await call('plan_new_trip', { way: 'where', country: 'Spain', free_from: '2027-07-17', free_until: '2027-08-01', min_nights: 7, max_nights: 7, adults: 4, home_airports: ['MAN'] });
-  const r = await call('save_flight_deals', { country: 'Spain', deals: [{ from: 'MAN', to: 'PMI', depart: '2027-07-19', return: '2027-07-26', price: 589, currency: 'GBP', adults: 4, airline: 'Jet2', stops: 0, source: 'kiwi' }] });
+  await call('plan_new_trip', { way: 'where', country: 'Spain', free_from: Y + '-07-17', free_until: Y + '-08-01', min_nights: 7, max_nights: 7, adults: 4, home_airports: ['MAN'] });
+  const r = await call('save_flight_deals', { country: 'Spain', deals: [{ from: 'MAN', to: 'PMI', depart: Y + '-07-19', return: Y + '-07-26', price: 589, currency: 'GBP', adults: 4, airline: 'Jet2', stops: 0, source: 'kiwi' }] });
   assert.match(r.content[0].text, /£147 pp \(£589 for 4\)/);
   assert.doesNotMatch(r.content[0].text, /€147/);
 });
@@ -60,7 +61,7 @@ test('the new-trip budget is in the currency of the country the traveller flies 
   const draft = { from: '2027-03-01', until: '2027-03-22', minNights: 9, maxNights: 12, adults: 2, regions: [], interests: [] };
   const jp = airport('NRT'), score = (d) => rankDests(d, jp).find((r) => r.d.name === 'Thailand').score;
   assert.ok(score({ ...draft, budget: 6000, budgetCurrency: 'JPY' }) < score({ ...draft, budget: 6000, budgetCurrency: 'EUR' }));
-  const r = await call('plan_new_trip', { way: 'where', free_from: '2027-03-01', free_until: '2027-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['JFK'], budget: 5000 });
+  const r = await call('plan_new_trip', { way: 'where', free_from: Y + '-03-01', free_until: Y + '-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['JFK'], budget: 5000 });
   assert.equal(r.structuredContent.draft.budgetCurrency, 'USD');
   assert.match(r.content[0].text, /budget \$5,000|budget US\$5,000/);
   const r2 = await call('plan_new_trip', { budget: 5000, budget_currency: 'cad' });
@@ -74,7 +75,7 @@ test('a saved budget keeps its currency: old rows stay euros, the pin survives a
   assert.ok(budgetEur({ budget: 500000, budgetCurrency: 'ISK' }, 'Germany') > 1000, 'a currency with a rate is counted');
   assert.equal(budgetEur({ budget: 500000, budgetCurrency: 'XYZ' }, 'Germany'), 0);
   for (const c of ['CUP', 'MMK', 'MWK']) assert.equal(budgetEur({ budget: 500000, budgetCurrency: c }, 'Germany'), 0, `${c}: the official rate is far from what a visitor pays, so it is not counted`);
-  const a = await call('plan_new_trip', { reset: true, way: 'where', free_from: '2027-03-01', free_until: '2027-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['NRT'], budget: 600000 });
+  const a = await call('plan_new_trip', { reset: true, way: 'where', free_from: Y + '-03-01', free_until: Y + '-03-22', min_nights: 9, max_nights: 12, adults: 2, home_airports: ['NRT'], budget: 600000 });
   assert.equal(a.structuredContent.draft.budgetCurrency, 'JPY');
   const b = await call('plan_new_trip', { home_airports: ['FRA'] });
   assert.equal(b.structuredContent.draft.budgetCurrency, 'JPY', 'a new first airport does not change the budget\'s currency');

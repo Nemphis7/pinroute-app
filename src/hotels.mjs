@@ -9,7 +9,7 @@
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule } from './trips.mjs';
+import { schedule, stayKey } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
@@ -158,15 +158,18 @@ export const keepRaw = (saved, incoming, env = process.env) => {
   return incoming ? list.find((x) => tagHotelLink(x, env) === incoming) || incoming : null;
 };
 
+// A saved stay without the note of which visit it is for (noteVisits), which only tells them apart
+const withoutVisit = ({ visit, visits, ...st }) => st;
+
 // A stay as the planner shows it. Its partner link (plink) is shown only while the programme it was made for is still
 // on; switched off, the page itself is shown again and nothing says partner.
 function shownStay(st, env) {
-  const { plink, partner, ...rest } = st;
+  const { plink, partner, ...rest } = withoutVisit(st);
   if (plink && programmeOf(st.link, 'hotel', env)) return { ...rest, link: plink, partner };
   return { ...rest, link: tagHotelLink(st.link, env), ...(partner === true ? { partner: true } : {}) };
 }
 
-export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
+export { stayKey };
 const stayPlace = (key) => String(key).split('|')[1];
 
 // The nights to book: every stop with at least one night, with its dates, a Booking.com link and the stay saved for it.
@@ -175,15 +178,16 @@ export function stays(trip, env = process.env) {
   const saved = trip.stays || {};
   const rows = schedule(trip).filter((s) => s.nights > 0);
   const current = new Set(rows.map(stayKey));
-  // A stay left on old dates belongs to one stop only: a place visited twice does not show it on both,
-  // the nearest stop by check-in takes it
+  // A stay left on old dates belongs to one stop only, so a place visited twice does not show it on both: to the visit it
+  // was saved for (noteVisits), while the place is visited as often as then; else, or when that visit now has the very
+  // dates of another hotel, the nearest free stop by check-in takes it, so none is out of sight while a stop is free
   const gap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
-  const taken = new Map();
-  for (const k of Object.keys(saved).filter((k) => !current.has(k)).sort((a, b) => a.split('|')[2].localeCompare(b.split('|')[2]))) {
-    const open = rows.filter((s) => stayPlace(k) === s.place && !saved[stayKey(s)] && !taken.has(stayKey(s)));
-    const near = open.sort((a, b) => gap(a.arrive, k.split('|')[2]) - gap(b.arrive, k.split('|')[2]))[0];
-    if (near) taken.set(stayKey(near), k);
-  }
+  const left = new Set(Object.keys(saved).filter((k) => !current.has(k)).sort((a, b) => a.split('|')[2].localeCompare(b.split('|')[2])));
+  const taken = new Map(), free = (s) => !saved[stayKey(s)] && !taken.has(stayKey(s));
+  const give = (k, s) => { if (s && free(s)) { taken.set(stayKey(s), k); left.delete(k); } };
+  const visitsOf = (k) => rows.filter((s) => s.place === stayPlace(k));
+  for (const k of left) { const at = visitsOf(k); if (saved[k]?.visits === at.length) give(k, at[saved[k].visit]); }
+  for (const k of left) give(k, visitsOf(k).filter(free).sort((a, b) => gap(a.arrive, k.split('|')[2]) - gap(b.arrive, k.split('|')[2]))[0]);
   return rows.map((s) => {
     const key = stayKey(s);
     // plink: the saved page as a partner link, made when it was chosen on a hotel programme that is on (src/savedlinks.mjs)
@@ -195,7 +199,7 @@ export function stays(trip, env = process.env) {
     const areas = ownOf(trip.stayAreas, s.place) || null;
     const link = partnerUrl(searchUrl({ place: areaQuery(s, areas?.pick), checkin: s.arrive, checkout: s.depart, adults: trip.adults, children: trip.children, rooms: trip.rooms || 1, prefs }), env);
     return { key, stop: s.i, place: s.place, checkin: s.arrive, checkout: s.depart, nights: s.nights, link, chosen, options, prefs, ownPrefs: own, areas,
-      stale: old ? { ...old[1], checkin: old[0].split('|')[2], checkout: old[0].split('|')[3] } : null };
+      stale: old ? { ...withoutVisit(old[1]), checkin: old[0].split('|')[2], checkout: old[0].split('|')[3] } : null };
   });
 }
 
@@ -387,8 +391,6 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const s = list.find((x) => x.key === stay_key);
     if (!s) return fail(`Trip ${trip_id} has no stay ${stay_key}. Its stays are: ${list.map((x) => x.key).join(', ') || 'none'}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
-    // A stay saved for the same place on other dates gives way to this one
-    const kept = Object.fromEntries(Object.entries(t.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || list.some((x) => x.key === k)));
     // The hotel saved for the old dates, kept for the new ones: its page opens on the new dates, not the old
     const st = s.stale, redated = !!(st?.link && link && [st.link, tagHotelLink(st.link, env), st.plink].includes(link)) && redateLink(st.link, st, s);
     if (redated) link = redated;
@@ -402,16 +404,26 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const own = { photo, ...(lat != null && lon != null && { lat, lon }) };
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
+    // Read the trip again after the wait: what another call saved while the link was made (a flight marked booked,
+    // a night added, another stop's hotel) must not be written over with the older copy
+    const now = store.getTrip(owner, trip_id);
+    if (!now) return noTrip(trip_id);
+    const nowList = stays(now, env);
+    if (!nowList.some((x) => x.key === stay_key)) return fail(`Trip ${trip_id} no longer has the stay ${stay_key}: its dates changed while this was saved. Its stays are: ${nowList.map((x) => x.key).join(', ') || 'none'}.`);
+    // A stay saved for the same place on other dates gives way to this one. Not the one that waits, on its old
+    // dates, for another visit to the same place: that is the other visit's hotel, booked or not.
+    const others = new Set(nowList.filter((x) => x.key !== stay_key && x.stale).map((x) => stayKey({ place: x.place, arrive: x.stale.checkin, depart: x.stale.checkout })));
+    const kept = Object.fromEntries(Object.entries(now.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || others.has(k) || nowList.some((x) => x.key === k)));
     // How many its price is for: the travellers of now, or, for one kept for new dates or picked from its card, those it was found for
-    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, now = { ...total, booked: !!booked, note };
-    const heads = before?.name === name ? headsFor(t, now, before) : headsFor(t, now, st?.name === name ? st : card, true);
+    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, pick = { ...total, booked: !!booked, note };
+    const heads = before?.name === name ? headsFor(now, pick, before) : headsFor(now, pick, st?.name === name ? st : card, true);
     kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
     // The very total saved for a stay of another length, carried over after the nights changed
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
     const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
       ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
-    return viewResult(store.putTrip(owner, { ...t, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(t) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(t)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    return viewResult(store.putTrip(owner, { ...now, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(now) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(now)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
