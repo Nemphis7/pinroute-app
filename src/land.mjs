@@ -77,12 +77,24 @@ const codeOf = (name) => (CODES ||= new Map(countryCodes().map((cc) => [countryN
 // The countries whose drawn coast or border a point is right beside
 const beside = (p) => lands().filter(({ name, box }) => name && p.lat > box[0] - 0.1 && p.lat < box[1] + 0.1 && p.lon > box[2] - 0.2 && p.lon < box[3] + 0.2 && kmOff(name, p) < EDGE_KM).map((l) => l.name);
 // Got a Plan's own lists know which side of a border a place is on, where the outlines run up to 8 km off (Iguacu Falls,
-// Lake Titicaca, Narva): the countries that have one of this name near there, and whether one has any right beside it
+// Ban Gioc, Narva): the countries that have one of this name near there, and whether one has any right beside it.
+// SHARED: sights on both sides that only one side has on its list, with the others. AT_BORDER: towns right at a border that
+// their airport, or the outline, would put across it
+const SHARED = { 'lake titicaca': ['Bolivia'], 'lake skadar': ['Albania'], 'golden triangle': ['Laos', 'Myanmar'], 'itaipu dam': ['Brazil'], 'kalambo falls': ['Tanzania'], 'wadden sea': ['Germany', 'Netherlands'], krkonose: ['Poland'] };
+const AT_BORDER = {
+  Konstanz: ['Germany', 47.66, 9.18], Constance: ['Germany', 47.66, 9.18], Görlitz: ['Germany', 51.15, 14.99], Freilassing: ['Germany', 47.84, 12.98], Riehen: ['Switzerland', 47.58, 7.65], 'Divonne-les-Bains': ['France', 46.36, 6.14],
+  Gorizia: ['Italy', 45.94, 13.62], Devín: ['Slovakia', 48.17, 16.98], Komárno: ['Slovakia', 47.76, 18.13], 'Český Těšín': ['Czech Republic', 49.75, 18.63], Vaals: ['Netherlands', 50.77, 6.02], Rømø: ['Denmark', 55.13, 8.53], Valença: ['Portugal', 42.03, -8.64],
+  Blaine: ['United States', 48.99, -122.75], 'Point Roberts': ['United States', 48.98, -123.06], Calais: ['United States', 45.19, -67.28], Marigot: ['Saint Martin', 18.07, -63.08], Albina: ['Suriname', 5.5, -54.06],
+  Mukdahan: ['Thailand', 16.54, 104.72], 'Mae Sai': ['Thailand', 20.43, 99.88], Houayxay: ['Laos', 20.28, 100.41], Myawaddy: ['Myanmar', 16.69, 98.51], Kawthaung: ['Myanmar', 9.98, 98.55], 'Padang Besar': ['Malaysia', 6.66, 100.32],
+  'Mong Cai': ['Vietnam', 21.52, 107.97], Hekou: ['China', 22.51, 103.96], Futian: ['China', 22.53, 114.05], Rubavu: ['Rwanda', -1.68, 29.26],
+};
 let NAMED = null;
 function listedIn(s) {
   if (!NAMED) {
     NAMED = new Map();
-    for (const cc of countryCodes()) for (const p of curatedPlaces(cc)) { const k = plain(bareName(p)); NAMED.set(k, [...(NAMED.get(k) || []), { p, country: countryName(cc) }]); }
+    const add = (name, country, p) => NAMED.set(name, [...(NAMED.get(name) || []), { p, country }]);
+    for (const cc of countryCodes()) for (const p of curatedPlaces(cc)) { const name = plain(bareName(p)); for (const country of [countryName(cc), ...(SHARED[name] || [])]) add(name, country, p); }
+    for (const [name, [country, lat, lon]] of Object.entries(AT_BORDER)) add(plain(name), country, { lat, lon });
   }
   return [...new Set((NAMED.get(plain(bareName(s))) || []).filter(({ p }) => (km(p, s) ?? 1e9) <= 25).map((x) => x.country))];
 }
@@ -103,9 +115,10 @@ export function landOf(s) {
   let land = here || (spot && !town ? null : home);              // on land the airport list has no name for (Ramallah), none is made up
   if (here && own && here !== own) {
     // Where the map draws the airport itself into another country, the list knows better: all over the land they name
-    // differently (French Guiana is not France), or for the town of an airport beside a border (Savannakhet, Leticia)
-    const drawn = outlineAt(a);
-    if (drawn && drawn.name !== own && (km(s, a) < 15 || kmOff(own, a) > 20)) land = own;
+    // differently (French Guiana is not France), or near an airport beside a border (Savannakhet, Leticia). And a town
+    // stands in the country of the airport named after it a few km away (Brownsville)
+    const drawn = outlineAt(a), near = km(s, a) < 15;
+    if (drawn && drawn.name !== own ? near || kmOff(own, a) > 20 : near && town) land = own;
     else if (kmOff(own, s) < EDGE_KM) land = town ? own : null;
   } else if (!spot && !here && !town && (own === 'Gibraltar' || lands().some((l) => l.name === own))) {
     // A town on a coast drawn too short: in the one country it is right beside (Tarifa by Gibraltar)

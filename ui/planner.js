@@ -696,8 +696,9 @@ function changes() {
   }
   for (const st of V.stays || []) {
     if (!st.stale || st.chosen) continue;
-    out.push({ id: `stay|${st.key}`, date: st.checkin, ic: BedDouble, booked: st.stale.booked, title: `${st.stale.name}, ${st.place}`,
-      sub: `${was(span(st.stale.checkin, st.stale.checkout), st.stale.booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
+    const own = ownStay(st.stale), booked = st.stale.booked && !own;      // friends or their flat: nothing was booked there
+    out.push({ id: `stay|${st.key}`, date: st.checkin, ic: own ? House : BedDouble, booked, title: `${st.stale.name}, ${st.place}`,
+      sub: `${was(span(st.stale.checkin, st.stale.checkout), booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
       open: { kind: 'stop', index: st.stop }, run: () => keepStay(st) });
   }
   for (const a of V.outings || []) {
@@ -723,15 +724,15 @@ const newDayFor = (a) => a.moved.to;
 // price, so the trip's total does not lose the hotel; with more or fewer nights the old total no longer fits and goes
 const OLD_PRICE = 'Price from the earlier dates, check it';
 const keepStay = (st) => {
-  const o = st.stale, was = days(o.checkin, o.checkout);
+  const o = st.stale, was = days(o.checkin, o.checkout), own = ownStay(o);
   const same = o.price != null && !!o.currency && was === st.nights;
   // The traveller reads on the hotel that a kept price is the one saved for the earlier dates
-  const old = o.note && !o.booked ? o.note : '';
+  const old = o.note && (!o.booked || own) ? o.note : '';
   const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : old;
   const priced = same ? ` Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.`
     : o.price != null && was !== st.nights ? ` Its price was for ${nightsTxt(was)} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : '';
-  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(note ? { note } : {}) },
-    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}).${priced}`);
+  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(note ? { note } : {}), ...(own && { booked: true }) },
+    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (${own ? 'their own place, ' : ''}it was saved for ${o.checkin} to ${o.checkout}${o.booked && !own ? ' and marked booked: they need to change the booking with the hotel' : ''}).${priced}`);
 };
 // One tap for everything that only needs to stay as it was on the new dates (rides, hotels, tours not marked booked);
 // flights need a new search and a booked tour needs the provider, so those stay in the list
@@ -1043,7 +1044,7 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), due: new Set(todo().map((it) => (it.leg || it.stay)?.key)), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), due: V.trip.undated ? null : new Set(todo().filter((it) => it.what === 'leg' || it.what === 'hotel').map((it) => (it.leg || it.stay).key)), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
@@ -1272,7 +1273,7 @@ function hotelBlock(x) {
     h('div', { class: 'block-head' }, h('h3', { id: 'part-stay', tabindex: '-1', text: 'Where to stay' }),
       state.text ? h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text) : null,
       h('span', { class: 'small', text: `${day(st.checkin)} to ${day(st.checkout)} · ${nightsTxt(st.nights)}` })),
-    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
+    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked && !ownStay(st.stale) ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearStay(st, st.stale) }, 'Remove it')) : null,
     // Chosen: the hotel, what can be done with it and its booking stay together; how to look for one is done with
     c ? h('div', { class: 'ticket stay-ticket' },

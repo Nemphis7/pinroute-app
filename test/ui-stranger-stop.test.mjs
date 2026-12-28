@@ -344,9 +344,27 @@ test('a place of their own is settled as it is: nothing booked, no number or pri
   await name.press('Enter');
   await f.locator('.stay-ticket', { hasText: "Aunt Yuki's flat" }).waitFor();
   assert.deepEqual((({ name, booked, source }) => ({ name, booked, source }))((await view(id)).stays[0].chosen), { name: "Aunt Yuki's flat", booked: true, source: 'Own place' });
-  await stay.getByRole('button', { name: 'Find a hotel instead' }).click();
-  await stay.getByRole('button', { name: 'I have a place' }).waitFor();
+  // With a priced pick beside it, nothing is booked yet: friends are no booking without a price
+  const flat = { trip_id: id, name: "Aunt Yuki's flat", booked: true, source: 'Own place', note: 'Key with the neighbour' };
+  await call('save_activity', { trip_id: id, place: 'Paris', name: 'Seine cruise', price: 40, currency: 'EUR' });
+  await call('choose_stay', { ...flat, stay_key: key });
+  await stay.getByRole('button', { name: 'Find a hotel instead' }).waitFor();
   await p.close();
+  // On new dates it is theirs still: one tap keeps it, with its note, and there is no hotel to call
+  await call('update_trip', { trip_id: id, start: addDays(START, 27) });
+  const [q, g] = await open(id, { full: true }), row = g.locator('.ch-row'), at = g.locator('.detail .stay');
+  assert.match(await text(g.locator('.changes')), /^1 change to sort Your dates moved, so this was saved for the old ones\. Aunt Yuki's flat, Paris Saved for .* · now .* Keep it for /);
+  await g.locator('.row.stop', { hasText: 'Paris' }).click();
+  assert.match(await text(at), /Aunt Yuki's flat was saved for .*, before the dates moved\. Choose a place for the new dates\. Remove it/);
+  await row.getByRole('button', { name: /^Keep it for/ }).click();
+  await at.locator('.pill.done', { hasText: 'Settled' }).waitFor();
+  assert.deepEqual((({ name, booked, source, note }) => ({ name, booked, source, note }))((await view(id)).stays[0].chosen), { name: flat.name, booked: true, source: 'Own place', note: flat.note });
+  await g.locator('#budget-open').click();
+  assert.match(await text(g.locator('.budget-head')), /€40 €20 per person · nothing booked yet/);
+  await g.locator('.row.stop', { hasText: 'Paris' }).click();
+  await at.getByRole('button', { name: 'Find a hotel instead' }).click();
+  await at.getByRole('button', { name: 'I have a place' }).waitFor();
+  await q.close();
 });
 
 test('a confirmation number is told from the rest of a note', () => {
@@ -357,6 +375,11 @@ test('a confirmation number is told from the rest of a note', () => {
   // Two rooms, two numbers: read back as typed, however often they are saved
   const two = withRef('Confirmation 4417720391, free cancellation until 1 Mar', '4417720391, 4417720392', 160);
   assert.deepEqual([refOf(two), noteRest(two), withRef(two, refOf(two), 160)], ['4417720391 + 4417720392', 'free cancellation until 1 Mar', two]);
+  // Saved with a comma, by hand or by Claude: both are shown, and saved once
+  const listed = 'Booking reference ABC123, DEF456, 2 rooms, free cancellation until 1 Mar';
+  assert.deepEqual([refOf(listed), noteRest(listed)], ['ABC123 + DEF456', '2 rooms, free cancellation until 1 Mar']);
+  assert.equal(withRef(listed, 'ABC123, DEF456', 160), 'Confirmation ABC123 + DEF456, 2 rooms, free cancellation until 1 Mar');
+  assert.deepEqual(['Confirmation 4417, 14:30', 'Confirmation 4417, 2027-03-01', 'Confirmation 4417, breakfast'].map(refOf), ['4417', '4417', '4417'], 'a time, a date and a word are no number of a booking');
   assert.equal(withRef('x'.repeat(160), 'new', 120).length, 120, 'never longer than a note may be');
 });
 

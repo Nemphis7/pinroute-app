@@ -43,6 +43,8 @@ test('a place on one of the own lists is never put across the border, by its own
     // both sides have it, under one name or two: the airport says which
     Brazil: [at('Iguazu Falls', -25.6953, -54.4367, 'IGU')], Argentina: [at('Iguazu Falls', -25.6953, -54.4367, 'IGR')], Israel: [at('Dead Sea', 31.5, 35.48, 'TLV')], Jordan: [at('Dead Sea', 31.5, 35.48, 'AMM')], Vietnam: [at('Ban Gioc', 22.8544, 106.7237, 'HAN')],
     Thailand: [at('Chiang Khong', 20.26, 100.4, 'CEI'), at('Koh Lipe', 6.49, 99.3, 'LGK')],      // across the river from Huay Xai, and nearer to Langkawi
+    // on both sides, and only one of them lists it
+    Bolivia: [at('Lake Titicaca', -15.82, -69.33, 'LPB')], Peru: [at('Lake Titicaca', -15.82, -69.33, 'JUL')], Albania: [at('Lake Skadar', 42.18, 19.31, 'TIA')],
   };
   for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
 });
@@ -57,6 +59,14 @@ test('a town reached by an airport abroad: the town of another airport, or on th
   const none = at('Ramallah', 31.9, 35.2, 'TLV');
   assert.deepEqual([landOf(none), nationOf(none)], [null, 'Israel'], 'no country is made up, the roads go by the airport');
   assert.equal(landOf({ place: 'Ningaloo Reef', lat: -22.7, lon: 113.67, region: 'Australia' }), 'Australia', 'off every coast and with no airport: the country saved with it');
+});
+
+test('a town right at a border is on its own side, whatever its airport or the drawn line say', () => {
+  const want = {
+    Germany: [at('Konstanz', 47.6603, 9.1758, 'ZRH'), at('G\u00f6rlitz', 51.155, 14.987, 'WRO')], Switzerland: [at('Kreuzlingen', 47.65, 9.178, 'ZRH')], Italy: [at('Gorizia', 45.941, 13.622, 'LJU')], Thailand: [at('Mukdahan', 16.543, 104.724, 'ZVK')],
+    Suriname: [at('Albina', 5.5, -54.055, 'PBM')], 'United States': [at('Brownsville', 25.901, -97.497, 'BRO'), at('Calais', 45.189, -67.278, 'YSJ')], France: [at('Calais', 50.95, 1.85, 'BRU')], Mexico: [at('Matamoros', 25.88, -97.504, 'MAM')],
+  };
+  for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
 });
 
 test('right at a border no country is claimed, and the roads still have one to go by', () => {
