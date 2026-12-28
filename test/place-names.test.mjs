@@ -108,6 +108,21 @@ test('two stops that shared a row by their old key both keep what was saved ther
   assert.deepEqual([names('Søby'), names('Sæby'), names('Tromsø'), names('Troms')], [['Harbour walk', 'Castle'], ['Harbour walk'], ['Cable car', 'Polaria'], ['Cable car']]);
 });
 
+test('moving one person\'s picks to the place\'s own key leaves everybody else\'s where they are', () => {
+  const [ana, ben, chat] = ['two_ana', 'two_ben', 'anon_two'];
+  for (const o of [ana, ben, chat]) store.putTrip(o, { id: `trp_${o}`, name: 'North', start: START, adults: 2, stops: [{ place: 'Tromsø', nights: 3 }] });
+  leftFrom(ana, 'troms', [{ name: 'Cable car' }]);
+  leftFrom(ben, 'troms', [{ name: 'Polaria', status: 'keep' }]);
+  leftFrom(chat, 'troms', [{ name: 'Whale watching' }]);
+  const bens = rows(ben);
+  store.mergePicks(ana, store.picksPlace(ana, 'Tromso'), [{ name: 'Fjord cruise' }]);
+  assert.deepEqual(store.choosePicks(ana, store.picksPlace(ana, 'Tromso'), [{ name: 'Polaria', status: 'skip' }]).missing, ['Polaria'], 'one of Ben\'s is none of Ana\'s');
+  assert.deepEqual([rows(ana), rows(ben)], [['tromso: Cable car, Fjord cruise'], bens]);
+  store.claimOwner(chat, ana);   // a chat saved to Ana's account moves its row, and hers
+  assert.deepEqual([rows(ana), rows(ben)], [['tromso: Cable car, Fjord cruise, Whale watching'], bens]);
+  assert.equal(store.picksPlace('two_nobody', 'Tromso'), 'Tromso', 'another person\'s stop gives no name');
+});
+
 test('a chat saved to an account changes nothing the traveller chose there since, whichever key each list is under', () => {
   const stop = (owner, place) => store.putTrip(owner, { id: `trp_${owner}`, name: 'North', start: START, adults: 2, stops: [{ place, nights: 3 }] });
   // The chat kept the cable car on 5 December, in the account it was skipped later. Both have a trip there, or one of them
