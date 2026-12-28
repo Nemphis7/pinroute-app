@@ -1615,7 +1615,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The draft's wishes belong to a booked trip only when it is about the same country, or was touched in the last two days
   const draftIsAbout = (dr, d) => (dr.country ? !!d && dr.country === d.id : !!dr.updated && Date.now() - Date.parse(dr.updated) < 48 * 36e5);
   const ALL = '*everyone*';                      // the usage row for limits shared by every traveller
-  const draftOf = () => store.getDraft(owner) || { ...freshDraft(), updated: null };
+  // A draft saved before a field existed gets that field's start value; only its dates are not called a stand-in, as they may be the traveller's
+  const whole = (dr) => ({ ...freshDraft(), datesSet: undefined, ...dr });
+  const draftOf = () => { const dr = store.getDraft(owner); return dr ? whole(dr) : { ...freshDraft(), updated: null }; };
   // Whether a new trip holds anything: a country, dates, an airport or anything else settled, or fares found for it (not
   // the ones kept from the trip made before it). It is under way with the traveller's words alone too; one only looked at is not
   const draftHolds = (dr) => !!dr && !dr.made && !!(dr.datesSet === true || dr.nightsSet || dr.country || dr.compare?.length || dr.homes?.length || dr.budget || dr.regions?.length || dr.interests?.length
@@ -1863,7 +1865,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // Change flights can still offer them
       const restart = a.reset || (a.fresh && cur.made);
       const kept = cur.made?.country && cur.deals?.[cur.made.country] ? { [cur.made.country]: cur.deals[cur.made.country] } : {};
-      let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept, ...(cur.made?.country && { keptFares: cur.made.country }) } : { ...freshDraft(), ...cur };
+      let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept, ...(cur.made?.country && { keptFares: cur.made.country }) } : whole(cur);
       // way "prompt" given again with the words' fields is still a draft from words
       const fromWords = d.way === 'prompt' && (!a.way || a.way === 'prompt') && !a.step;
       if (a.min_nights || a.max_nights) d.nightsSet = true;
@@ -2244,6 +2246,23 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     note: z.string().max(200).optional().describe('One short line, e.g. what failed or how many searches ran'),
   });
 
+  // Why a flight can't go between two airports: a code no airport has, or the same one twice. `city`: a city's own code will do too, where no airport
+  // has it (London's airports together, or Phnom Penh, whose new airport is KTI)
+  const CITY_CODES = new Set('LON PAR ROM MIL STO MOW NYC WAS CHI DTT ORL YTO YMQ YEA TYO OSA SPK SEL BJS BUE RIO SAO BHZ JKT BUH REK TCI ANK IZM EAP MMA KIV PNH REP DKR CAS'.split(' '));
+  function badRoute(codes, { city = false } = {}) {
+    const [a, b] = codes.map((c) => c.toUpperCase()), unknown = [a, b].find((c) => !airport(c) && !(city && CITY_CODES.has(c)));
+    return unknown ? `Unknown airport code ${unknown} in ${a} → ${b}. find_airports looks codes up.` : a === b ? `A flight from ${a} to ${b} goes nowhere.` : null;
+  }
+  // A fare saved for a country it does not land in would start that country's trip somewhere else. Refused only when it is plain: it lands in another
+  // country Got a Plan plans, far from this one, does not fly home from this one, and the airport is none of the new trip's area (focus) or of a trip there
+  function landsElsewhere(d, x, dr) {
+    const to = x.to.toUpperCase(), a = airport(to), other = DESTS.find((y) => y.cc === countryOf(to));
+    if (!other || other.id === d.id || countryOf(x.back_from) === d.cc || dr.focus?.[d.id]?.airports?.includes(to)) return null;
+    if (airportsNear(a, 500, { international: false }).some((y) => countryOf(y.code) === d.cc)) return null;
+    if (store.listTrips(owner).some((t) => t.country === d.id && t.ticket?.to === to)) return null;
+    return `A fare lands at ${cityOf(a)} (${to}), in ${other.name}, not in ${d.name}. Save it for ${other.name}, or one that lands in ${d.name}. If the traveller goes on to ${d.name} from there, first give the draft a focus for ${d.name} with ${to} among its airports (save_new_trip_draft).`;
+  }
+
   server.registerTool('save_flight_deals', {
     title: 'Save flight deals',
     description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected, so the planner can say so; a site that failed is left out of the results.',
@@ -2257,7 +2276,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     for (const x of deals) {
       if (x.return <= x.depart) return fail(`A fare comes back on ${x.return}, not after it leaves on ${x.depart}.`);
       if (x.depart < earliest()) return fail(`A fare leaves on ${x.depart}, which has passed.`);
-      if (!airport(x.from) || !airport(x.to)) return fail(`Unknown airport code in ${x.from} → ${x.to}.`);
+      const wrong = badRoute([x.from, x.to]) || (x.back_from && badRoute([x.back_from, x.from])) || landsElsewhere(d, x, dr);
+      if (wrong) return fail(wrong);
     }
     const now = new Date().toISOString();
     const bySource = new Map();
@@ -2272,6 +2292,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     const next = store.updateDraft(owner, (cur) => {
       let all = cur.deals || {};
+      // The same flights saved again stay the same fare, at a new price too: a card or a chat that still has the id goes on working
+      const same = (x) => [x.source, fareKey(x), x.airline, x.out || '', x.back || ''].join('|'), was = (all[d.id] || []).slice();
+      for (const x of [...bySource.values()].flat()) { const i = was.findIndex((y) => same(y) === same(x)); if (i >= 0) x.id = was.splice(i, 1)[0].id; }
       for (const [src, list] of bySource) all = keepDeals(all, d.id, src, list);
       const siteStatus = { ...(cur.siteStatus || {}) };
       for (const x of sites) siteStatus[x.site] = { status: x.status, note: x.note || null, country: d.id, at: now };
@@ -2521,7 +2544,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const kept = t.options?.filter((o) => !o.starter);
     const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t), season = seasonNote(t, saved);
-    return withSeason(viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults || saved.adults}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`), season);
+    return withSeason(viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults ? dealHeads(x) : headsOf(saved)}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`), season);
   }));
 
   // ---- flights the traveller already booked themselves: no search, the leg is booked, the trip fits their times
@@ -2692,6 +2715,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       children: z.number().int().min(0).max(8).optional().describe('Children aged 2 to 17 travelling besides the adults'), infants: z.number().int().min(0).max(8).optional().describe('Children under 2, flying on a lap') },
     annotations: { title: 'Flight link on Trip.com', readOnlyHint: true, openWorldHint: true },
   }, mine(async ({ from, to, depart, return: back, adults, children, infants }) => {
+    const wrong = badRoute([from, to], { city: true });
+    if (wrong) return fail(wrong);
+    if (depart < earliest()) return fail(`The flight leaves on ${depart}, which has passed.`);
     if (back && back < depart) return fail('The return date is before the departure date.');
     const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, children, infants, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
     return { content: [text(url)], structuredContent: { url, partner: tp.linksOn(env) } };

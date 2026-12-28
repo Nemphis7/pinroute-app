@@ -123,3 +123,61 @@ test('a fare whose day out has passed is in no list and starts or moves no trip;
   assert.match((await call('plan_new_trip')).text, /free \S+ to \S+ \(these days have passed; ask them when they can travel now\)/);
   assert.match((await call('open_planner')).text, /New-trip draft: free \S+ to \S+ \(these days have passed/);
 });
+
+test('a fare has to fly somewhere, and to the country it is saved for; one across a border, or the traveller\'s own way there, is taken', async () => {
+  await draft({ country: 'Japan' });
+  const no = async (country, more) => { const r = await raw('save_flight_deals', { country, deals: [fare(more)] }); assert.ok(r.isError, JSON.stringify(more)); return r.content[0].text; };
+  assert.match(await no('Japan', { to: 'NRT', back_from: 'ZZZ' }), /^Unknown airport code ZZZ in ZZZ → FRA\./);
+  assert.equal(await no('Japan', { to: 'fra' }), 'A flight from FRA to FRA goes nowhere.');
+  assert.equal(await no('Japan', { to: 'NRT', back_from: 'FRA' }), 'A flight from FRA to FRA goes nowhere.');
+  assert.equal(await no('Japan', {}), 'A fare lands at Bangkok (BKK), in Thailand, not in Japan. Save it for Thailand, or one that lands in Japan. If the traveller goes on to Japan from there, first give the draft a focus for Japan with BKK among its airports (save_new_trip_draft).');
+  assert.deepEqual(store.getDraft(store.LOCAL).deals, {}, 'nothing was saved');
+  await save([fare({ back_from: 'NRT' })], 'Japan');                            // into Bangkok, home from Tokyo
+  await save([fare({ to: 'TRS', from: 'BER' })], 'Slovenia');                   // Trieste, just over the border
+  await save([fare({ to: 'RUN', from: 'CDG' })], 'France');                     // Réunion is no country on the list
+  await call('save_new_trip_draft', { focus: [{ country: 'Japan', area: 'Okinawa by way of Singapore', airports: ['SIN', 'OKA'] }] });
+  await save([fare({ to: 'SIN' })], 'Japan');                                   // the area's airports as the traveller set them
+  // A trip that lands there already, saved before this was checked, can still change its flights
+  const [x] = (await save([fare({ to: 'PEK' })], 'China')).structuredContent.deals, { trip } = (await call('start_trip_from_flight', { deal_id: x.id })).structuredContent;
+  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, trip.id), country: '392' });
+  await save([fare({ to: 'PEK', source: 'Expedia' })], 'Japan');
+});
+
+test('the same fare saved again keeps its id, at a new price too; another flight of that airline is another fare', async () => {
+  await draft();
+  const early = 'TG 921, 09:10 FRA → 23:50 BKK', late = 'TG 923, 14:45 FRA → 06:30 BKK (+1)';
+  const ids = (r) => r.structuredContent.deals.map((x) => [x.out, x.id]);
+  const [a, b] = ids(await save([fare({ out: early }), fare({ out: late, price: 1500 })]));
+  const again = ids(await save([fare({ out: late, price: 1300 }), fare({ out: early }), fare({ out: 'TG 925, 11:00 FRA → 23:55 BKK', price: 1600 })]));
+  assert.deepEqual(again.slice(0, 2), [b, a], 'cheapest first, each under the id a card still shows');
+  assert.ok(![a[1], b[1]].includes(again[2][1]));
+  const { trip } = (await call('start_trip_from_flight', { deal_id: b[1] })).structuredContent;
+  assert.equal(trip.ticket.price, 1300);
+  // Changing a family's flights says for how many the fare is
+  const r = await save([fare({ children: 2, price: 2600, source: 'Expedia' })]);
+  await call('update_trip', { trip_id: trip.id, children: [6, 9] });
+  assert.match((await call('set_trip_fare', { trip_id: trip.id, deal_id: r.structuredContent.deals[0].id })).text, /\(Thai Airways, EUR 2600 for 4\)/);
+});
+
+test('a Trip.com link needs two places it knows and a day still ahead; a city\'s own code will do', async () => {
+  const link = (more) => raw('flight_link', { from: 'FRA', to: 'BKK', depart: START, ...more });
+  assert.match((await link({ to: 'QQQ' })).content[0].text, /^Unknown airport code QQQ in FRA → QQQ\./);
+  assert.equal((await link({ to: 'fra' })).content[0].text, 'A flight from FRA to FRA goes nowhere.');
+  assert.equal((await link({ depart: '2020-01-01' })).content[0].text, 'The flight leaves on 2020-01-01, which has passed.');
+  for (const more of [{ to: 'QQQ' }, { to: 'fra' }, { depart: '2020-01-01' }]) assert.ok((await link(more)).isError);
+  assert.match((await link({ from: 'LON', to: 'nyc' })).structuredContent.url, /dcity=lon&acity=nyc/);
+  assert.match((await link({ to: 'PNH' })).structuredContent.url, /acity=pnh/, 'Phnom Penh, though its airport is KTI now');
+});
+
+test('a draft saved before a field existed still opens, with its own dates', async () => {
+  await draft();
+  store.updateDraft(store.LOCAL, () => ({ way: 'when', step: 'flights', from: START, until: addDays(START, 20), minNights: 7, maxNights: 10, adults: 2, country: '392', deals: { 392: [{ ...fare({ to: 'NRT' }), id: 'dl_old', country: '392' }] } }));
+  const d = await call('plan_new_trip');
+  assert.deepEqual([d.structuredContent.draft.homes, d.structuredContent.draft.from, d.structuredContent.draft.datesSet], [[], START, true]);
+  assert.match(d.text, /free \d{4}.*Best fare for Japan: €700 pp/s);
+  assert.equal((await call('open_planner')).structuredContent.draft.deals, 1);
+  // Its dates stay the traveller's when something else is saved: one end moved leaves the other where it was
+  await call('save_new_trip_draft', { interests: ['food'] });
+  const { from, until, datesSet } = (await call('save_new_trip_draft', { free_until: addDays(START, 30) })).structuredContent.draft;
+  assert.deepEqual([from, until, datesSet], [START, addDays(START, 30), true]);
+});

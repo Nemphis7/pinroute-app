@@ -29,7 +29,8 @@ const ALIAS = {
   budapest: '348', zurich: '756', swiss: '756', copenhagen: '208', brussels: '056', krakow: '616', munich: '276',
 };
 // A country by its name, a common other name, its ISO numeric code or its two-letter code ("ES" is Spain, never the
-// start of Estonia). Two letters that are no country's code are not read as the start of a name either.
+// start of Estonia), or the first words of its name when no other country starts so: "Bosnia" is one, "Dominica" is not
+// the Dominican Republic, and "United" is nobody.
 const BY_CC = new Map(DESTS.map((d) => [d.cc, d]));
 export function findDest(q) {
   const k = norm(q);
@@ -37,7 +38,8 @@ export function findDest(q) {
   const direct = BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k);
   if (direct || plainLetters(String(q)) !== String(q)) return direct || null;   // no country's name has an ø or ł: the island Årø is not Argentina ("ar"), nor is Møn Montenegro
   if (/^[a-z]{2}$/.test(k)) return BY_CC.get(k.toUpperCase()) || null;
-  return DESTS.find((d) => norm(d.name).startsWith(k)) || null;
+  const starts = DESTS.filter((d) => norm(d.name).startsWith(`${k} `));
+  return starts.length === 1 ? starts[0] : null;
 }
 
 // A country only when the words are exactly its name or a common other name (no prefix matches): for reading free text

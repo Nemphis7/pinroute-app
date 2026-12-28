@@ -940,7 +940,7 @@ function flightWays(rows) {
   if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
   const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
-  const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
+  const depart = N.dates.out || (N.d.from > today() ? N.d.from : today()), back = N.dates.back || addDays(depart, N.d.minNights);
   const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : null;
   const tripSub = trip || `${from} → ${to}, ${dm(depart)} to ${dm(back)}. Change them there.`;
   const way = (ic, label, sub, props) => h('button', { class: 'fway', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));

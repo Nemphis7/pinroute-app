@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, addDays, START } from './helpers.mjs';
 import { fakeAmadeus } from './fake-amadeus.mjs';
 const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
@@ -25,11 +25,11 @@ test('tour searches stop for everyone at the shared daily limit, with a plain an
 });
 
 test('a one-way Trip.com link follows the traveller\'s currency: euros with nothing known, pounds from a London draft', async () => {
-  const args = { from: 'KIX', to: 'LHR', depart: '2027-04-20' };
+  const args = { from: 'KIX', to: 'LHR', depart: START };
   assert.match((await call('flight_link', args)).structuredContent.url, /curr=EUR/);
   await call('plan_new_trip', { reset: true, home_airports: ['LHR'] });
   assert.match((await call('flight_link', args)).structuredContent.url, /curr=GBP/);
-  assert.match((await call('flight_link', { ...args, return: '2027-05-04' })).structuredContent.url, /curr=GBP/);
+  assert.match((await call('flight_link', { ...args, return: addDays(START, 14) })).structuredContent.url, /curr=GBP/);
 });
 
 test('a deploy\'s SIGTERM closes the server, lets requests finish and exits cleanly, once', async () => {

@@ -114,7 +114,8 @@ test('a flight out on its own ticket leaves the return fare with the flight home
 
 test('an airport on another island is not the city\'s other airport: the ferry from there stays a leg to plan', async () => {
   const route = async (country, code, stops) => {
-    const { more } = await fromFare(country, { from: 'DUB', to: 'MAD', back_from: 'MAD' }, [{ from: 'DUB', to: code, back_from: code }]);
+    const first = country === 'Thailand' ? 'BKK' : 'EDI';
+    const { more } = await fromFare(country, { from: 'DUB', to: first, back_from: first }, [{ from: 'DUB', to: code, back_from: code }]);
     const id = (await view('create_trip', { name: country, start: START, adults: 2, home_airport: 'DUB', stops })).trip.id;
     const v = await view('set_trip_fare', { trip_id: id, deal_id: more[0] });
     return [v.stops.map((x) => `${x.place} ${x.nights}`), v.legs.filter((l) => l.kind !== 'out' && l.kind !== 'home').map((l) => `${l.fromName} > ${l.toName} ${l.mode}`)];

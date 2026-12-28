@@ -105,6 +105,8 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
 });
 
 test('Flights: one Find flights button prices every country, the best deal leads', { skip }, async () => {
+  // The fares saved from here on fly to Bangkok, so Thailand takes the fifth place, whichever country the season ranks there
+  await client.callTool({ name: 'save_new_trip_draft', arguments: { compare: [...(await draft()).draft.compare.slice(0, 4), 'Thailand'] } });
   await frame().locator('.stepnav button.primary').click();
   await frame().locator('.results').waitFor();
   assert.equal(await frame().locator('.cfilter .chip').count(), 6, 'All and the five countries');
@@ -144,9 +146,7 @@ test('Flights: every fare is a card, cheapest first, each with a Book button, an
 });
 
 test('fares Claude saves show up on the Flights step', { skip }, async () => {
-  const d = await draft();
-  const first = d.draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 100, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 100, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
   await frame().locator('.stepnav button').first().click();               // back to Where and on again: the step loads the draft afresh
   await frame().locator('.results').waitFor({ state: 'detached' });
   await frame().locator('.stepnav button.primary').click();
@@ -155,9 +155,8 @@ test('fares Claude saves show up on the Flights step', { skip }, async () => {
 });
 
 test('the price calendar puts a fare saved in pounds into euros before it compares the days', { skip }, async () => {
-  const first = (await draft()).draft.compare[0];
   const out = addDays(FROM, 4);
-  const pound = (price) => client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: out, return: addDays(out, 14), price, currency: 'GBP', adults: 2, airline: 'Pound Air', source: 'Pound Air', link: 'https://www.example.com/pound-air' }] } });
+  const pound = (price) => client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: out, return: addDays(out, 14), price, currency: 'GBP', adults: 2, airline: 'Pound Air', source: 'Pound Air', link: 'https://www.example.com/pound-air' }] } });
   await pound(2);
   await frame().locator('.stepnav button').first().click();
   await frame().locator('.results').waitFor({ state: 'detached' });
@@ -209,11 +208,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await frame().locator('.sprog', { hasText: '0 of 2 sites done' }).waitFor();
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
-  const first = (await draft()).draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 120, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 120, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await frame().locator('.sprog', { hasText: '1 of 2 sites done' }).waitFor({ timeout: 20000 });
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'not_connected' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', sites: [{ site: 'edreams', status: 'not_connected' }] } });
   await frame().locator('.fway', { hasText: 'Connect eDreams' }).waitFor({ timeout: 20000 });
   await frame().locator('.fway', { hasText: 'Connect eDreams' }).click();
   await frame().locator('.connect', { hasText: 'eDreams isn\'t connected in your Claude yet' }).waitFor({ timeout: 20000 });
@@ -241,10 +239,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await page.waitForFunction(() => window.__links.at(-1) === 'https://www.kiwi.com/deep?x=1');
 
   // a site that fails is left out of the results, said in one line, and the search goes on
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 60, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 60, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
     sites: [{ site: 'edreams', status: 'searched' }] } });
   await frame().locator('.fare-card', { hasText: 'Dreams Air' }).first().waitFor({ timeout: 20000 });
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'failed', note: 'no fares in the result' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', sites: [{ site: 'edreams', status: 'failed', note: 'no fares in the result' }] } });
   await frame().locator('.site-failed', { hasText: 'eDreams couldn\'t be searched this time, so it is left out of the results.' }).waitFor({ timeout: 20000 });
   assert.equal(await frame().locator('.fare-card', { hasText: 'Dreams Air' }).count(), 0, 'its fares are hidden');
   assert.ok(await frame().locator('.fare-card', { hasText: 'Kiwi Air' }).count() >= 1, 'the other sites stay');
