@@ -27,8 +27,10 @@ test('known train lines show as trains in any country, and a drive stays a drive
   assert.equal(mode(at(-13.53, -71.97, 'CUZ'), at(-15.84, -70.02, 'JUL')), 'train', 'Cusco to Puno');
   assert.equal(mode(at(-15.84, -70.02, 'JUL'), at(-13.53, -71.97, 'CUZ')), 'train', 'Puno to Cusco');
   assert.equal(mode(at(33.57, -7.59, 'CMN'), at(31.63, -8.0, 'RAK')), 'train', 'Casablanca to Marrakech');
-  assert.equal(mode(at(7.29, 80.63, 'CMB'), at(6.87, 81.05, 'CMB')), 'train', 'Kandy to Ella');
-  assert.equal(mode({ ...at(7.29, 80.63, 'CMB'), island: true }, { ...at(6.87, 81.05, 'CMB'), island: true }), 'train', 'Kandy to Ella, flagged as island stops');
+  assert.equal(mode(at(6.95, 80.78, 'CMB'), at(6.87, 81.05, 'CMB')), 'train', 'Nuwara Eliya to Ella');
+  assert.equal(mode({ ...at(6.95, 80.78, 'CMB'), island: true }, { ...at(6.87, 81.05, 'CMB'), island: true }), 'train', 'Nuwara Eliya to Ella, flagged as island stops');
+  // No train has run up from Kandy since the storm of November 2025; the line is to open again in 2027
+  assert.equal(mode(at(7.29, 80.63, 'CMB'), at(6.87, 81.05, 'CMB')), 'road', 'Kandy to Ella');
   assert.equal(mode(at(16.07, 108.2, 'DAD'), at(15.88, 108.33, 'DAD')), 'road', 'Da Nang to Hoi An');
   assert.equal(mode(at(30.04, 31.24, 'CAI'), at(29.98, 31.13, 'CAI')), 'road', 'Cairo to Giza');
   assert.equal(mode(at(60.39, 5.32, 'BGO'), at(58.97, 5.73, 'SVG')), 'road', 'Bergen to Stavanger');

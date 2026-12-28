@@ -28,7 +28,7 @@ for (const r of ROUTES) {
       const [mode, site, header, flag] = r.legs[i];
       const what = `${r.id} leg ${i + 1} ${l.fromName} → ${l.toName}`;
       assert.equal(l.mode, mode, `${what}: mode`);
-      assert.equal(!!l.shortFlight, flag === 'short', `${what}: short flight`);
+      assert.equal(!!l.canFly, flag === 'flown', `${what}: could also be flown`);
       if (l.mode === 'flight') return;
       const g = withCountries(trip, l);
       const sites = searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: trip.adults, country: g.country, toCountry: g.toCountry, mode: l.mode });
@@ -50,13 +50,14 @@ test('a ferry is never offered a trains site, and a train leg is never sold by a
   }
 });
 
-test('a flight of about an hour is marked so Claude offers the ground way as well', () => {
-  const zs = legs(build(ROUTES.find((r) => r.id === 'adriatic-ten-days'))).find((l) => l.toName === 'Split');
-  assert.deepEqual([zs.mode, zs.shortFlight], ['flight', true]);
-  const long = legs(build(ROUTES.find((r) => r.id === 'vietnam-cambodia-thailand'))).filter((l) => l.mode === 'flight' && l.kind === 'flight');
-  assert.ok(long.every((l) => !l.shortFlight), 'Bangkok to Siem Reap and the rest are far enough');
-  const out = legs(build(ROUTES.find((r) => r.id === 'baltics')));
-  assert.ok(out.filter((l) => l.kind === 'out' || l.kind === 'home').every((l) => !l.shortFlight), 'the flight to the trip and home is never offered overland here');
+test('a ground leg a flight makes in about the same time is marked, so Claude offers the flight as well; a flight never is', () => {
+  const all = ROUTES.flatMap((r) => legs(build(r)));
+  assert.deepEqual(all.filter((l) => l.canFly).map((l) => `${l.fromName} ${l.toName}`), ['Zagreb Split', 'Marrakech Fes', 'Oslo Bergen', 'Tallinn Riga', 'Riga Vilnius']);
+  assert.ok(all.filter((l) => l.mode === 'flight').every((l) => !l.canFly && !l.overland));
+  // Flown at the traveller's wish, and back on the road
+  const trip = build(ROUTES.find((r) => r.id === 'adriatic-ten-days')), split = (modes) => legs({ ...trip, modes }).find((l) => l.toName === 'Split'), route = 'leg|ZAG|SPU';
+  assert.deepEqual([split({}).mode, split({ [route]: 'fly' }).mode, split({ [route]: 'fly' }).kind], ['road', 'flight', 'flight']);
+  assert.deepEqual([split({ [route]: true }).mode, split({ [route]: true }).overland], ['road', true]);
 });
 
 test('stops are found by the spellings travellers use', () => {
@@ -78,8 +79,8 @@ test('families keep their children in the words that go to Claude', () => {
   assert.equal(whoText(2, [3, 7]), '2 adults and 2 children (3, 7)');
 });
 
-test('an island hop is never called a short flight with a ground way', () => {
+test('an island hop is a flight or a ferry, never one Claude is told to offer both ways', () => {
   const trip = (a, b) => ({ start: START, home: null, stops: [{ ...resolvePlace(a[0], a[1], { lat: a[2], lon: a[3], island: a[4] }), nights: 2 }, { ...resolvePlace(b[0], b[1], { lat: b[2], lon: b[3], island: b[4] }), nights: 2 }] });
   const hop = (a, b) => legs(trip(a, b))[0];
-  for (const l of [hop(['Palma', 'PMI', 39.57, 2.65, true], ['Valencia', 'VLC', 39.47, -0.38]), hop(['Koh Samui', 'USM', 9.55, 100.06, true], ['Phuket', 'HKT', 7.88, 98.39, true])]) assert.ok(!l.shortFlight, `${l.fromName} → ${l.toName}`);
+  for (const l of [hop(['Palma', 'PMI', 39.57, 2.65, true], ['Valencia', 'VLC', 39.47, -0.38]), hop(['Koh Samui', 'USM', 9.55, 100.06, true], ['Phuket', 'HKT', 7.88, 98.39, true])]) assert.ok(['flight', 'ferry'].includes(l.mode) && !l.canFly, `${l.fromName} → ${l.toName}`);
 });

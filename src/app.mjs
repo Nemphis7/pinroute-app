@@ -9,7 +9,8 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
-import { hopMode, driveMinutes, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
+import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
+import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
@@ -240,11 +241,14 @@ export function clashOf(l, home) {
   return f.dep - at < CLASH_MIN ? { arrives: clock(t.arr), leaves: clock(f.dep), late: at >= f.dep, ...(nextDay && { nextDay }) } : null;
 }
 
-// Flights of about an hour between two stops: with the rides to and from the airports, the ground way is often as quick
-export function shortNote(v) {
-  const l = v.legs.filter((x) => x.shortFlight && x.kind === 'flight' && !x.booked && !x.chosen);
+// Legs on the ground that a flight makes in no more time, with the rides to and from the airports: the traveller hears of
+// both ways, until they say which. Not where they drive themselves, nor on the way there and back when they said car or train:
+// they said how they travel
+export function flyNote(v) {
+  const said = v.trip.there === 'car' || v.trip.there === 'train';
+  const l = v.legs.filter((x) => x.canFly && !x.selfDrive && !x.booked && !x.chosen && !(said && x.way === 'there'));
   if (!l.length) return '';
-  return ` Short flight${l.length > 1 ? 's' : ''}: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. With the ride to and from each airport the train, bus or drive is often as quick: mention it, and if the traveller prefers it, set overland: true on that leg with save_transport_options.`;
+  return ` Could also be flown: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km${x.minutes ? `, ${lasts(x.minutes)} by road` : ''}, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. That takes no longer, the rides to and from both airports counted: mention it once and save the answer on that leg with save_transport_options, overland: false if the traveller would rather fly, true if they stay on the ground.`;
 }
 
 // Flights whose stop is far from the airport, or reached only by train: the ride there is part of that day
@@ -791,7 +795,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const tileless = (m) => (m && !tilesOn(env) ? { ...m, lonlat: undefined } : m);
   // Said after every change to a trip: the planner in an older message scrolls away, so the last call of an answer shows it again
   const showPlannerNote = (id) => `When this answer's changes are all saved, finish with one open_planner call (trip_id "${id}") so the planner is in your newest message; once per answer, not after each change, and not when the message came from the planner.`;
-  // The map goes in _meta: the planner draws it, the model never needs the coastline
+  // The map goes in _meta: the planner draws it, the model never needs the coastline. So does what the map builder has to know
+  // about each stop to tell how a hop is made (travelOf)
   const viewResult = (trip, line, showNote = true, extra = '') => {
     const v = tripView(trip);
     // The options in full while the traveller compares them or when the trip is shown; once one is the route, a name each
@@ -799,7 +804,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + shortNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + flyNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip), travel: trip.stops.map(travelOf) } };
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old
@@ -1151,7 +1156,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // Photos are served by this server (/places/<file>); the planner loads them from there
     // (only over https: a plain http address is blocked by hosts, and the planner then shows postcards)
     const base = publicUrl(env), url = (f) => (f ? `${base}/places/${f}` : null);
-    const places = raw.map(({ photo, thumb, credit, ...p }) => (photo && base.startsWith('https://') ? { ...p, photo: url(photo), thumb: url(thumb), credit } : p));
+    const places = raw.map(({ photo, thumb, credit, ...x }) => { const p = { ...x, travel: travelOf(x) }; return photo && base.startsWith('https://') ? { ...p, photo: url(photo), thumb: url(thumb), credit } : p; });
     return { content: [text(`${places.length} places to pick in ${countries.join(', ') || 'the trip\'s area'}.`)], structuredContent: { trip_id, countries, places, wished },
       _meta: { map: pickMap([...places, ...t.stops]) } };
   }));
@@ -1299,16 +1304,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (price != null && !currency) return fail('Give the currency with the price.');
     const was = t.marks?.[leg_key];
     const paid = price != null ? { price, currency: currency.toUpperCase() } : booked ? was?.paid || null : null;
-    // A booking marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
+    // How the leg is travelled goes along (mode): what is booked stays that way, whatever the map makes of the hop later. A booking
+    // marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
     // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry
     const ferry = booked && (leg.withCar || (was?.booked && was.ferry));
     const at = new Date().toISOString();
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
-    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, at };
+    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
     return viewResult(store.putTrip(owner, { ...t, marks }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
   }));
 
@@ -1344,7 +1350,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const airports = findAirports(query, limit || 8), nearby = reachOf(query, airports);
     const lines = airports.map((a) => `${a.code} ${a.city} – ${a.name}, ${a.country}`);
     if (nearby.length) lines.push(`Also within reach of ${airports[0].code} ${airports[0].city}, ${airports[0].country}, nearest first: ${nearby.map((a) => `${a.code} ${a.city}, ${a.country}, ${a.km} km`).join('; ')}.`);
-    return { content: [text(airports.length ? lines.join('\n') : `No airport matches "${query}".`)], structuredContent: { airports, nearby } };
+    return { content: [text(airports.length ? lines.join('\n') : `No airport matches "${query}".`)], structuredContent: { airports, nearby },
+      _meta: { travel: Object.fromEntries(airports.map((a) => [a.code, travelOf({ lat: a.lat, lon: a.lon, iata: a.code })])) } };   // for the map builder's search, as with route_map
   });
 
   // Filters for any fare search; all optional, applied to the offers that come back
@@ -2291,7 +2298,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const end = stops.at(-1), before = stops.at(-2), held = stops.length - 2;
     if (stops.length > 1 && !end.nights && before.nights > 1 && !bookedStays.has(held) && !bookedHops.has(held)) {
       const dist = km(before, end);
-      if (dist != null && dist >= TIGHT_KM && hopMode(before, end, dist) !== 'flight') { before.nights -= 1; end.nights = 1; if (end.gate) end.lent = true; }
+      if (dist != null && dist >= TIGHT_KM && hopMode({ ...before, travel: travelOf(before) }, { ...end, travel: travelOf(end) }, dist) !== 'flight') { before.nights -= 1; end.nights = 1; if (end.gate) end.lent = true; }
     }
     const next = {
       ...flownFrom(trip, x.from, !!x.id && !trip.home), start, stops, adults: trip.adults || x.adults,
