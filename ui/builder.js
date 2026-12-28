@@ -31,8 +31,13 @@ export function km(a, b) {
 // the save brings the server's word. How the roads run at each end and how far the airport is comes along with the stops and
 // the places, as `travel` (travelOf in src/roads.mjs)
 const hopId = (a, b) => `${a.place}>${b.place}`;
-const saidBy = (V) => new Map(V.legs.filter((l) => l.after >= 0 && l.after < V.stops.length - 1).map((l) => [hopId(V.stops[l.after], V.stops[l.after + 1]), l.mode]));
-const modeOf = (a, b) => B.legs?.get(hopId(a, b)) || hopMode(a, b, km(a, b));
+// A hop the route makes twice (Zagreb, Split, Zagreb, Split) has a word for each time, in order: `nth` counts from 0, the last without it
+function saidBy(V) {
+  const said = new Map();
+  for (const l of V.legs) if (l.after >= 0 && l.after < V.stops.length - 1) { const id = hopId(V.stops[l.after], V.stops[l.after + 1]); said.set(id, [...(said.get(id) || []), l.mode]); }
+  return said;
+}
+const modeOf = (a, b, nth = -1) => { const said = B.legs?.get(hopId(a, b)); return said?.at(Math.min(nth, said.length - 1)) || hopMode(a, b, km(a, b)); };
 const same = (a, b) => a.place.toLowerCase() === b.name?.toLowerCase() || (has(a) && has(b) && km(a, b) < 12);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const nightsIn = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
@@ -257,7 +262,10 @@ function tellLater() {
 }
 
 // ---------------------------------------------------------------- the list beside the map
-const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return { id: hopId(a, b), a, b, i, mode: modeOf(a, b), km: km(a, b) }; });
+function legsOf(list) {
+  const seen = {};
+  return list.slice(1).map((b, i) => { const a = list[i], id = hopId(a, b); seen[id] = (seen[id] ?? -1) + 1; return { id, a, b, i, mode: modeOf(a, b, seen[id]), km: km(a, b) }; });
+}
 
 export function builderList() {
   const L = legsOf(B.stops), n = nightsIn(B.stops);

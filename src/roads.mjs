@@ -41,8 +41,8 @@ const SPEED = {
 const SMALL = [45, 55], ANYWHERE = 54, GOING = 10, NEAR_KM = 80, POINTS = 20;
 // The same two speeds for mountains whose few roads are far slower than the rest of the country's, as boxes of [south, west,
 // north, east]: the Hindu Kush, the way up the Indus and over Babusar, and the valleys of Gilgit, Hunza and Skardu beyond
-// (Islamabad to Skardu takes some 17 hours, not 5); Ladakh; Lahaul, Spiti and Kinnaur
-const HIGH = [[[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 33.4, 79.6], [16, 20]]];
+// (Islamabad to Skardu takes some 17 hours, not 5); Ladakh; the Kullu valley up to Manali; Lahaul, Spiti and Kinnaur
+const HIGH = [[[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 32.35, 77.45], [36, 20]], [[31.4, 76.9, 33.4, 79.6], [16, 20]]];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 const speedOf = (cc) => (cc ? SPEED[cc] || SMALL : [ANYWHERE, ANYWHERE]);
 const highUp = (lat, lon) => HIGH.find(([[s, w, n, e]]) => lat >= s && lat <= n && lon >= w && lon <= e)?.[1];

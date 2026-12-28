@@ -8,7 +8,7 @@
 // A trip gets a secret link (calendar_link): calendar apps subscribe to it and pick up changes by themselves.
 import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
-import { schedule, legs, addDays } from './trips.mjs';
+import { schedule, legs, addDays, stayKey } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 
@@ -122,7 +122,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
 
   for (const s of rows) {
     if (!s.nights) continue;
-    const hotel = stays[`stay|${s.place}|${s.arrive}|${s.depart}`] || null;
+    const hotel = stays[stayKey(s)] || null;
     const here = (picks[s.place] || []).filter((p) => p.status !== 'skip');
     const desc = [
       `Stop ${s.i + 1} of ${rows.length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,

@@ -242,9 +242,11 @@ export function clashOf(l, home) {
 }
 
 // Legs on the ground that a flight makes in no more time, with the rides to and from the airports: the traveller hears of
-// both ways, until they say which. Not where they drive themselves: they said how they travel
+// both ways, until they say which. Not where they drive themselves, nor on the way there and back when they said car or train:
+// they said how they travel
 export function flyNote(v) {
-  const l = v.legs.filter((x) => x.canFly && !x.selfDrive && !x.booked && !x.chosen);
+  const said = v.trip.there === 'car' || v.trip.there === 'train';
+  const l = v.legs.filter((x) => x.canFly && !x.selfDrive && !x.booked && !x.chosen && !(said && x.way === 'there'));
   if (!l.length) return '';
   return ` Could also be flown: ${l.map((x) => `${x.fromName} → ${x.toName} (about ${x.km} km${x.minutes ? `, ${lasts(x.minutes)} by road` : ''}, on ${transport.dayText(v.trip, x.date)})`).join('; ')}. That takes no longer, the rides to and from both airports counted: mention it once and save the answer on that leg with save_transport_options, overland: false if the traveller would rather fly, true if they stay on the ground.`;
 }

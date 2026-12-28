@@ -215,10 +215,11 @@ const flownTo = (a, b, dist) => dist >= NEVER_KM && has(a) && has(b) && (inAny(a
 const byAir = (a, b, dist) => airports(a, b) && ([bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)) || flownTo(a, b, dist));
 // Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
 // (by air or rail), Gunung Mulu in Borneo (by air or river), Nakhchivan, cut off from the rest of Azerbaijan by Armenia (by
-// air), and most of Alaska (by air or sea): the coast from Yakutat to Ketchikan with Juneau, Glacier Bay and Sitka, Cordova,
-// Anaktuvuk Pass, and all of it west of Homer (Katmai, Nome)
+// air), most of Alaska (by air or sea): the coast from Yakutat to Ketchikan with Juneau, Glacier Bay and Sitka, Cordova,
+// Anaktuvuk Pass, all of it west of Homer (Katmai, Nome) and the north-east; and Canada's far north: Nunavut and the Arctic
+// islands, the north of Ontario with the lakes east of Lake Winnipeg, and the north of Quebec and Labrador
 const NO_ROAD = [[39.21, 45.45, 32], [38.91, 46.02, 15], [58.36, -134.58, 40], [58.5, -136, 45], [57.05, -135.36, 30], [56.65, -132.7, 40], [55.35, -131.7, 30], [59.51, -139.66, 30],
-  [60.5, -145.6, 30], [68.13, -151.74, 30], [4.05, 114.81, 20], [-3.75, -73.25, 40], [-4.2, -69.94, 30], [58.77, -94.17, 30]], ROADLESS = [[51, -172, 71.6, -152]];
+  [60.5, -145.6, 30], [68.13, -151.74, 30], [4.05, 114.81, 20], [-3.75, -73.25, 40], [-4.2, -69.94, 30], [58.77, -94.17, 30]], ROADLESS = [[51, -172, 71.6, -152], [66, -147, 71.6, -141], [60, -102, 84, -61], [69.6, -141, 84, -102], [52, -96.3, 55.6, -80], [55, -79.5, 62.7, -61.5]];
 const noRoad = (p) => has(p) && (inAny(p, ROADLESS) || NO_ROAD.some(([lat, lon, km]) => near(p, { lat, lon }, km)));
 // Two stops with an airport each. Across the sea people fly from about 250 km on, to an island with an airport of its own; one
 // whose airport is on the mainland (Tioman, Ulleungdo) is a flight away only where that saves time over the road to its port
@@ -250,10 +251,19 @@ function quicker(a, b, dist, road) {
 // telling them: door to door it is no slower than the road
 export const couldFly = (a, b, dist) => airports(a, b) && (dist == null || (dist >= FLY_KM && !(dist <= RAIL_KM && railArea(a) && railArea(a) === railArea(b))));
 export const worthFlying = (a, b, dist, road = null) => dist != null && couldFly(a, b, dist) && byPlane(a, b, dist) <= (road ?? byRoad(a, b, dist));
-// Whether the map flew a hop until December 2026, when every hop of 250 km between two airports was a flight but for the trains
-// it knew. For something booked on a leg then: its mark doesn't say what it was (legs() in trips.mjs)
-const LINES_THEN = ['cusco-puno', 'morocco', 'turkey', 'us-northeast', 'scandinavia', 'oslo-bergen'];
-export const flownThen = (a, b, dist) => couldFly(a, b, dist) && !LINES_THEN.includes(lineOf(a, b, dist));
+// Whether the map flew a hop until December 2026, for something booked on a leg then: its mark doesn't say what it was (holds in
+// trips.mjs). The rule of that time: every hop of 250 km between two airports but for the trains it knew, the hops between
+// Hawaii's islands and between Hispaniola and Puerto Rico, and those to Cuba, Jamaica, Cyprus and Sri Lanka
+const LINES_THEN = ['cusco-puno', 'morocco', 'turkey', 'us-northeast', 'scandinavia', 'oslo-bergen'], PLANE_APART_THEN = 7, NORTH_JUTLAND = [56.5, 8, 57.8, 10.7];
+const railThen = (p) => (has(p) && !inBox(p, NORTH_JUTLAND) ? railArea(p) : null);
+export function flownThen(a, b, dist) {
+  if (!airports(a, b)) return false;
+  const p = planeIsland(a), q = planeIsland(b), far = dist == null || dist >= FLY_KM;
+  if (p >= 0 && q >= 0 && p !== q && Math.max(p, q) < PLANE_APART_THEN) return true;
+  if (acrossStrait(a, b) || ((a.island || b.island) && !sameIsland(a, b))) return far;
+  if (LINES_THEN.includes(lineOf(a, b, dist)) || (dist != null && dist <= RAIL_KM && railThen(a) && railThen(a) === railThen(b))) return false;
+  return far || (seaBetween(a, b) && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)));
+}
 export function hopMode(a, b, dist, road = null) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';

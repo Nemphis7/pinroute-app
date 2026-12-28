@@ -13,6 +13,7 @@
 import { airlineName, withAirlineName } from '../airlines.mjs';
 import { airport } from '../geo.mjs';
 import { draftCurrency } from '../discover.mjs';
+import { isWebLink } from '../links.mjs';
 
 export const name = 'Aviasales';
 export const configured = (env = process.env) => !!env.TRAVELPAYOUTS_TOKEN && /^(1|on|true|yes)$/i.test(String(env.AVIASALES_PRICES || ''));
@@ -151,7 +152,8 @@ export async function partnerLinks(urls, { env = process.env, fetchImpl = fetch,
         if (!res.ok) reason = `Links API answered ${res.status}`;
         else {
           const j = await res.json();
-          for (const l of j.result?.links || []) if (l.code === 'success' && l.partner_url) made.set(key(l.url), l.partner_url);
+          // Only a web address is taken as a link: what is kept here is shown to every traveller who asks for the same page
+          for (const l of j.result?.links || []) if (l.code === 'success' && isWebLink(l.partner_url)) made.set(key(l.url), l.partner_url);
           const missed = batch.filter((u) => !made.has(key(u))).length;
           if (missed) warn('Links API did not return a partner link for them', missed);
         }

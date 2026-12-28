@@ -210,6 +210,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
   }, mine(async ({ trip_id, leg_key, options, overland }) => {
     let t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
+    if (options?.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');   // before overland is saved
     if (overland !== undefined) {
       const hop = groundLeg(t, leg_key) || legs(t).find((x) => x.key === leg_key);
       if (!hop) return fail(`Trip ${t.id} has no leg ${leg_key}. Its legs are: ${legs(t).map((x) => x.key).join(', ')}.`);
@@ -228,13 +229,15 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const choices = { ...(t.choices || {}) }, rides = { ...(t.rides || {}) };
       if (!stays) { delete choices[hop.key]; delete rides[hop.key]; }
       t = store.putTrip(owner, { ...set, choices, rides });
+      // The flight from or to home has another key once it is a ground leg: the options go to the leg as it is now. A hop
+      // between two stops keeps its key, and `at` finds the first of several that join the same two airports
+      if (!legs(t).some((l) => l.key === leg_key)) leg_key = at(t)?.key || leg_key;
       const driven = overland && at(t)?.selfDrive;
       if (!overland || !options?.length) return viewResult(t, driven ? `${hop.fromName} → ${hop.toName} is now a drive in the traveller's own car, with nothing to book.` : overland ? `${hop.fromName} → ${hop.toName} ${stays ? 'stays' : 'is now'} an overland leg; save_transport_options with its options, or find_transport for where to book it.` : flight ? `${hop.fromName} → ${hop.toName} ${stays ? 'stays' : 'is now'} a flight.` : `${hop.fromName} → ${hop.toName} is back to how Got a Plan travels it, not a flight.`);
     }
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
-    if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
     const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
     // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
     t = store.getTrip(owner, trip_id);
@@ -289,6 +292,9 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     // Read the trip again after the wait, so a choice saved meanwhile is not written over
     t = store.getTrip(owner, t.id);
     if (!t) return fail('That trip was deleted.');
+    const { error } = legOf(t, l.key);
+    if (error) return error;                                                          // its day moved again meanwhile
+    if (!t.choices?.[oldKey]) return fail(`The ride chosen for ${l.fromName} → ${l.toName} was removed meanwhile.`);
     const others = withoutLeg(t.choices, legs(t), l.key);
     const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
     others[l.key] = { ...c, link: c.link && !NO_BOOKING.has(c.ride) ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
