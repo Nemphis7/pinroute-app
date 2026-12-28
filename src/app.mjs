@@ -1678,14 +1678,23 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // The n cheapest fares, and each source's `per` cheapest besides, so the planner can set the sites side by side
   // (with eachRoute, also the cheapest fare of every route on every pair of dates, so the planner's table comparing
   // departure and arrival airports has a price in each route searched, not only in the cheap ones)
-  function eachSource(list, n, per, { eachRoute = false } = {}) {
+  function eachSource(list, n, per, { eachRoute = false, place = (x) => x.source } = {}) {
     const seen = new Map(), routes = new Set();
     return list.filter((x, i) => {
-      const k = (seen.get(x.source) || 0) + 1; seen.set(x.source, k);
+      const p = place(x), k = (seen.get(p) || 0) + 1; seen.set(p, k);
       const r = `${x.from}>${x.to}|${x.depart}|${x.return}`, first = eachRoute && !routes.has(r);
       routes.add(r);
       return i < n || k <= per || first;
     });
+  }
+  // What a draft keeps: per country the 60 cheapest fares, in euros, and each site's 15 cheapest besides, so every site stays in the side by side
+  // and the price calendar. A source is free text, so all but the known sites share one place: never more than 150. And the 12 countries changed last
+  const FARE_COUNTRIES = 12;
+  const bestFares = (list) => eachSource(list.slice().sort((a, b) => dealPPeur(a) - dealPPeur(b)), 60, 15, { place: (x) => siteOf(x.source) || 'other' });
+  function trimDeals(deals) {
+    const last = Object.entries(deals).map(([id, l]) => [id, l.reduce((m, x) => (x.at > m ? x.at : m), '')]);
+    const keep = new Set(last.sort(([, a], [, b]) => b.localeCompare(a)).slice(0, FARE_COUNTRIES).map(([id]) => id));
+    return Object.fromEntries(Object.entries(deals).filter(([id]) => keep.has(id)).map(([id, l]) => [id, bestFares(l)]));
   }
   // The cheapest fare saved for each month a flight leaves, per country, from every fare kept (not only the few the
   // planner lists), so the Best time step can price the off-season months too. A fare for the trip length wins over a
@@ -1713,7 +1722,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (diffDays(dr.from, dr.until) < dr.minNights) warnings.push(`The window is ${diffDays(dr.from, dr.until)} days, shorter than the ${dr.minNights} nights wanted.`);
     if (!homes.length) warnings.push('No departure airport yet. Only needed to search flights: ask where they fly from if they want flights, never assume one and don\'t use an airport from earlier trips. If they drive, take the train or need no flight, don\'t ask: start the trip with start_trip_without_flights.');
     if (dr.datesSet === false && dr.country) warnings.push('No dates from the traveller yet. If they asked what to see there or for a day-by-day plan, don\'t ask for dates or an airport first: start_trip_without_flights starts the trip without dates, its days shown as Day 1, Day 2 and so on, and the dates are added later.');
-    const deals = Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
+    const deals = Object.fromEntries(Object.entries(trimDeals(dr.deals || {})).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
       draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, nightsSet: !!dr.nightsSet, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
@@ -1902,6 +1911,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (a.step && !cmp.ids && d.country && (d.step === 'where' || d.step === 'flights') && (d.named || (d.way === 'where' && !d.compare.length))) { d.compare = [d.country]; delete d.named; }
       // Comparing starts with the four best matches, so the flights step always has countries to price
       if (a.step && !cmp.ids && (d.step === 'where' || d.step === 'flights') && (!d.compare.length || (d.widen && d.way === 'when' && d.compare.every((id) => id === d.widen)))) { const top = rankDests(d, homesOf(d)[0]).map((r) => r.d.id); d.compare = (d.widen && destById(d.widen) ? [d.widen, ...top.filter((id) => id !== d.widen)] : top).slice(0, 4); delete d.widen; }
+      d.deals = trimDeals(d.deals);
       return d;
     }, freshDraft);
     if (bad) return fail(bad);
@@ -1923,9 +1933,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const seen = new Set(fresh.map(fareKey));
     const today = new Date().toISOString().slice(0, 10);
     const kept = (cur[id] || []).filter((x) => x.depart >= today && !(x.source === source && seen.has(fareKey(x))));
-    const all = [...fresh, ...kept].sort((a, b) => dealPPeur(a) - dealPPeur(b));   // in euros: 1,250 pounds are more than 1,400 euros
-    // the 60 cheapest, and each source's 15 cheapest besides, so every site stays in the side by side and the price calendar
-    return { ...cur, [id]: eachSource(all, 60, 15) };
+    return trimDeals({ ...cur, [id]: [...fresh, ...kept] });
   }
   const distOf = (from, to) => km(airport(from), airport(to));
 
@@ -2263,10 +2271,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }, freshDraft);
     const saved = (next.deals[d.id] || []).filter((x) => x.at === now);
     const siteLines = sites.map((x) => `${siteById(x.site).name}: ${{ searched: 'searched', no_fares: 'no fares found', not_connected: 'not connected, the planner says so', failed: 'the search failed, so the planner leaves it out of the results and says so in one line' }[x.status]}${x.note ? ` (${x.note})` : ''}.`);
-    const outside = saved.filter((x) => !dealFits(x, next));
+    const outside = saved.filter((x) => !dealFits(x, next)), cut = deals.length - saved.length;
     const lines = [saved.length ? `Saved ${saved.length} fare${saved.length === 1 ? '' : 's'} for ${d.name} to the Got a Plan draft.` : `No fares saved for ${d.name}.`,
       ...saved.slice(0, 5).map(dealLine),
       outside.length ? `${outside.length} of them ${outside.length === 1 ? 'is' : 'are'} outside the ${nightsWanted(next.minNights, next.maxNights)} wanted, counted by the calendar from the day out to the day back; the planner lists them after the ones that fit.` : null,
+      cut > 0 ? `${cut} of the fares sent ${cut === 1 ? 'is' : 'are'} not kept: for each country the draft keeps the 60 cheapest fares, and the 15 cheapest of each site besides.` : null,
       ...siteLines,
       saved.length ? 'The planner shows these fares as cards, cheapest first, each with a Book button. Don\'t list them in the chat: one short line on the best fare is enough.' : null];
     return { content: [text(lines.filter(Boolean).join('\n'))],

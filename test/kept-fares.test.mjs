@@ -43,3 +43,30 @@ test('a booked flight added as a new trip takes children and budget from the dra
   const pt = (await call('add_booked_flight', { ...flight, adults: 2 })).structuredContent.trip;
   assert.deepEqual([pt.children, pt.budget], [[3, 7], 6000], 'the trip the draft is about still gets both');
 });
+
+test('a draft keeps at most 150 fares a country and the 12 countries changed last, however many sources are named', async () => {
+  await draft({ country: 'Japan', free_from: addDays(START, 1), free_until: addDays(START, 330), wishes: 'Snow and temples' });
+  let n = 0;
+  const many = (country, count, more) => save(Array.from({ length: count }, () => { n++; return fare({ to: 'NRT', depart: addDays(START, n), return: addDays(START, n + 10), price: 900 + n, source: `Agency ${n}`, ...more }); }), country);
+  for (let i = 0; i < 5; i++) await many('Japan', 40);
+  const kept = () => store.getDraft(store.LOCAL).deals;
+  assert.equal(kept()['392'].length, 60, 'two hundred sources are one place: its 60 cheapest');
+  const dear = await many('Japan', 2, { price: 5000, source: 'Kiwi.com' });
+  assert.match(dear.text, /Saved 2 fares/, 'a known site keeps its 15 cheapest besides');
+  assert.match((await many('Japan', 1, { price: 5000 })).text, /No fares saved for Japan\.\n1 of the fares sent is not kept: for each country the draft keeps the 60 cheapest fares/);
+  // A draft saved before this, much larger: the answer is cut at once, the draft when it is next saved, and nothing else in it changes
+  const at = (d) => new Date(Date.now() - d * 864e5).toISOString();
+  const row = (i, d) => ({ ...kept()['392'][0], id: `dl_old${i}`, depart: addDays(START, i), return: addDays(START, i + 9), source: `Agency ${i}`, price: 9000 - i, at: at(d) });
+  const sites = ['Kiwi.com', 'Expedia', 'eDreams', 'lastminute.com', 'Aviasales'], old = Array.from({ length: 400 }, (_, i) => ({ ...row(i, 1), ...(i < 100 && { source: sites[i % 5] }) }));
+  const ids = ['004', '008', '012', '024', '032', '036', '040', '050', '051', '056', '064', '068', '070'];
+  store.updateDraft(store.LOCAL, (cur) => ({ ...cur, deals: { 392: old, ...Object.fromEntries(ids.map((id, i) => [id, [row(1, i + 2)]])) } }));
+  const sent = (await call('plan_new_trip')).structuredContent.deals;
+  assert.ok(sent['392'].length <= 150, `${sent['392'].length} fares in one answer`);
+  assert.equal(kept()['392'].length, 400, 'only looked at: nothing is written');
+  await call('save_new_trip_draft', { interests: ['food'] });
+  assert.ok(kept()['392'].length <= 150);
+  for (const s of sites) assert.equal(kept()['392'].filter((x) => x.source === s).length, 15, `${s}: its 15 cheapest`);
+  assert.equal(kept()['392'][0].price, Math.min(...old.map((x) => x.price)), 'the cheapest first');
+  assert.deepEqual(Object.keys(kept()).sort(), ['392', ...ids.slice(0, 11)].sort(), 'the 12 changed last');
+  assert.equal(store.getDraft(store.LOCAL).wishes, 'Snow and temples');
+});
