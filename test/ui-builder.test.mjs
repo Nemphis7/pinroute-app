@@ -94,6 +94,19 @@ test('a stop picked on the map: nights, earlier or later, remove, and undo', { s
   assert.ok(await frame().locator('.bl-stop.sel').getByRole('button', { name: 'Later' }).isDisabled());
 });
 
+test('Shortest order changes a route once: pressed again there is nothing to change and nothing to undo', { skip }, async () => {
+  const was = await route(), order = () => frame().locator('.bl-stop .place').allTextContents(), before = await order(), button = frame().getByRole('button', { name: 'Shortest order' });
+  await button.click();
+  const put = await order();
+  assert.notDeepEqual(put, before);
+  assert.deepEqual([put[0], put.at(-1), [...put].sort()], ['Bangkok', 'Bangkok', [...before].sort()]);
+  await button.click();
+  assert.deepEqual(await order(), put);
+  await frame().getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await order(), before, 'one Undo brings the old order back');
+  await saved(was);
+});
+
 test('a place found by name joins the route', { skip }, async () => {
   await frame().locator('#bl-q').fill('Chiang M');
   await frame().locator('.bl-found .row', { hasText: 'Chiang Mai' }).first().click();

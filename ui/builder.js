@@ -10,7 +10,7 @@ import { h, s, icon, nightsTxt, plural, span, day, isEnter } from './dom.js';
 import { tracker } from './motion.js';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
+import { routeFromMusts, withHome, shortestOrder, travelled, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 import { THINGS } from './taste.js';
 
 const B = { musts: new Set(), filter: null, on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
@@ -211,11 +211,13 @@ function move(i, by) {
 function nights(i, by) {
   change(() => { B.stops[i].nights = Math.max(0, Math.min(60, B.stops[i].nights + by)); });
 }
-// The stops in between in the order that travels least, counting the way on to a set last stop
+// The stops in between in the order that travels least, counting the way on to a set last stop. The order on the route
+// stays when that is no shorter
 function tidy() {
   const a = lo() || (B.stops.length ? 1 : 0), b = hi();
   if (b - a < 2) return;
-  change(() => { B.stops.splice(a, b - a, ...shortestOrder(B.stops[a - 1] || null, B.stops.slice(a, b), B.stops[b] || null)); }, null);
+  const put = [...B.stops.slice(0, a), ...shortestOrder(B.stops[a - 1] || null, B.stops.slice(a, b), B.stops[b] || null), ...B.stops.slice(b)];
+  if (travelled(put) < travelled(B.stops) - 1e-6) change(() => { B.stops = put; }, null);
 }
 function undo() {
   const u = B.undo.at(-1);
