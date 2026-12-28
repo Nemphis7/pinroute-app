@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect } from './helpers.mjs';
-import { hopMode, driveMinutes } from '../src/hop.mjs';
+import { hopMode } from '../src/hop.mjs';
+import { driveMinutes } from '../src/roads.mjs';
 import { km } from '../src/geo.mjs';
 
 let chromium = null;
@@ -52,7 +53,7 @@ test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia n
 });
 
 test('a drive takes about as long as the roads wind', () => {
-  assert.equal(driveMinutes(137), 155);
+  assert.equal(driveMinutes(137), 160);
   assert.equal(driveMinutes(null), null);
 });
 

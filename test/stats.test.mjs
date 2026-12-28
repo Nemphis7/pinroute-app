@@ -107,11 +107,11 @@ test('a route chosen and a new connection are counted', async () => {
   assert.equal(now().connected, was + 1);
 });
 
-test('a short flight is mentioned to Claude until it is booked', async () => {
+test('a leg that could as well be flown is mentioned to Claude until it is booked', async () => {
   const stop = (place, lat, lon, airport, nights) => ({ place, lat, lon, airport, nights });
   const made = await call('create_trip', { name: 'Adriatic', start: START, adults: 2, home_airport: 'VIE', stops: [stop('Zagreb', 45.81, 15.98, 'ZAG', 2), stop('Split', 43.51, 16.44, 'SPU', 3)] });
-  assert.match(made.content[0].text, /Short flight: Zagreb → Split/);
+  assert.match(made.content[0].text, /Could also be flown: Zagreb → Split \(about 258 km, 4 h \d+ min by road, on \d{4}-\d\d-\d\d\)/);
   const key = made.structuredContent.legs.find((l) => l.toName === 'Split').key;
   const booked = await call('mark_leg', { trip_id: made.structuredContent.trip.id, leg_key: key, booked: true });
-  assert.doesNotMatch(booked.content[0].text, /Short flight/);
+  assert.doesNotMatch(booked.content[0].text, /Could also be flown/);
 });

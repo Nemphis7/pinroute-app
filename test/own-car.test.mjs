@@ -10,6 +10,7 @@ import { drivable, carFerry, hopMode, DRIVE_KM } from '../src/hop.mjs';
 import { km, airport } from '../src/geo.mjs';
 import { byLand, legs as legsOf, OPEN_BORDERS } from '../src/trips.mjs';
 import { landWay, numberOf } from '../src/landway.mjs';
+import { driveMinutes } from '../src/roads.mjs';
 const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let chromium = null;
@@ -105,9 +106,17 @@ test('a drive round the water takes the time of the way round', async () => {
 test('a short drive is not made longer by the size of the map\'s cells', () => {
   const minutes = (a, b) => legsOf({ id: 'x', start: '2027-06-01', there: 'car', around: 'car', selfDrive: true, choices: {}, marks: {}, stops: [{ ...a, nights: 2 }, { ...b, nights: 2 }] })[0].minutes;
   const M = (place, region, lat, lon) => ({ place, region, lat, lon });
-  assert.ok(minutes(M('Kotor', 'Montenegro', 42.42, 18.77), M('Budva', 'Montenegro', 42.29, 18.84)) <= 25);
-  assert.ok(minutes(M('Albufeira', 'Portugal', 37.09, -8.25), M('Faro', 'Portugal', 37.02, -7.93)) <= 35);
-  assert.ok(minutes(M('Lagos', 'Portugal', 37.1, -8.67), M('Sagres', 'Portugal', 37.01, -8.94)) <= 35);
+  // [from, to, minutes on the road by Rome2Rio]: along a bay and along the coast, where the cells of the map cut corners
+  const drives = [
+    [M('Kotor', 'Montenegro', 42.42, 18.77), M('Budva', 'Montenegro', 42.29, 18.84), 26],
+    [M('Albufeira', 'Portugal', 37.09, -8.25), M('Faro', 'Portugal', 37.02, -7.93), 39],
+    [M('Lagos', 'Portugal', 37.1, -8.67), M('Sagres', 'Portugal', 37.01, -8.94), 32],
+  ];
+  for (const [a, b, real] of drives) {
+    const what = `${a.place} to ${b.place}`, got = minutes(a, b);
+    assert.equal(got, driveMinutes(km(a, b), a, b), `${what}: no longer than on the straight line`);
+    assert.ok(Math.abs(got - real) <= 15, `${what}: ${got} minutes, really about ${real}`);
+  }
 });
 
 test('one leg from or to home can be moved to the ground and back: a ferry with the car, a drive Got a Plan would fly', async () => {
@@ -291,7 +300,9 @@ test('the planner: a train leg offers "I\'ll drive myself", which makes it a dri
   await f.locator('#app[data-layout="app"]').waitFor();
   await f.locator('.row.leg[data-leg^="leg|CGN|CDG"]').click();
   await f.getByRole('button', { name: 'I\'ll drive myself' }).click();
-  await f.getByText(/You drive this one: about \d+ km, about 5 h on the road/).waitFor();
+  const drive = hop((await call('open_planner', { trip_id: id })).structuredContent.legs, 'Köln', 'Paris');
+  assert.ok(drive.selfDrive && Math.abs(drive.minutes - 300) <= 20, `Köln to Paris in ${drive.minutes} minutes`);
+  await f.getByText(new RegExp(`You drive this one: about \\d+ km, about ${Math.floor(drive.minutes / 60)} h${drive.minutes % 60 ? ` ${drive.minutes % 60}` : ''} on the road`)).waitFor();
   assert.equal(await f.getByRole('button', { name: /Find trains|Mark booked/ }).count(), 0);
   await page.close();
 });
@@ -313,7 +324,9 @@ test('from and back to a home airport by car, Sicily is a ferry away; the planne
 });
 
 test('the planner: the ride from a far airport takes as long as the server says', { skip }, async () => {
-  const id = (await call('create_trip', { name: 'Paracas', start: '2027-06-01', adults: 2, home_airport: 'MAD', stops: [S('Paracas', 3, 'LIM', -13.83, -76.25)] })).structuredContent.trip.id;
+  const { trip: { id }, legs: [out] } = (await call('create_trip', { name: 'Paracas', start: '2027-06-01', adults: 2, home_airport: 'MAD', stops: [S('Paracas', 3, 'LIM', -13.83, -76.25)] })).structuredContent;
+  const { minutes } = out.access.find((x) => x.side === 'to');
+  assert.ok(minutes >= 180, `a long ride, the server says: ${minutes} minutes`);
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
   await page.goto(`${srv.base}/__host`);
   await page.evaluate(([u, tid]) => window.startHost(u, { trip_id: tid }, 'light', { inline: [1100, 800], full: [1100, 800] }), [srv.url, id]);
@@ -321,7 +334,7 @@ test('the planner: the ride from a far airport takes as long as the server says'
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
   await f.locator('.row.leg[data-leg^="out|"]').click();
-  await f.getByText(/it is the road on to Paracas, \d+ km, about 4 h\./).waitFor();
+  await f.getByText(new RegExp(`it is the road on to Paracas, \\d+ km, about ${Math.round(minutes / 30) / 2} h\\.`)).waitFor();
   await page.close();
 });
 
