@@ -108,6 +108,25 @@ test('two stops that shared a row by their old key both keep what was saved ther
   assert.deepEqual([names('Søby'), names('Sæby'), names('Tromsø'), names('Troms')], [['Harbour walk', 'Castle'], ['Harbour walk'], ['Cable car', 'Polaria'], ['Cable car']]);
 });
 
+test('a chat saved to an account changes nothing the traveller chose there since, whichever key each list is under', () => {
+  const stop = (owner, place) => store.putTrip(owner, { id: `trp_${owner}`, name: 'North', start: START, adults: 2, stops: [{ place, nights: 3 }] });
+  // The chat kept the cable car on 5 December, in the account it was skipped later. Both have a trip there, or one of them
+  for (const [chat, account] of [['troms', 'tromso'], ['tromso', 'troms'], ['troms', 'troms'], ['tromso', 'tromso']]) for (const trips of ['both', 'chat', 'account']) {
+    const from = `anon_${chat}_${account}_${trips}`, to = from.replace('anon', 'acct');
+    leftFrom(from, chat, [{ name: 'Cable car', status: 'keep' }, { name: 'Polaria', status: 'keep' }], '2026-12-05T10:00:00.000Z');
+    leftFrom(to, account, [{ name: 'Cable car', status: 'skip' }], '2026-12-20T10:00:00.000Z');
+    if (trips !== 'account') stop(from, 'Tromsø');
+    if (trips !== 'chat') stop(to, 'Tromsø');
+    store.claimOwner(from, to);
+    assert.deepEqual([said(store.getPicks(to, 'Tromsø')), rows(from)], [['Cable car skip', 'Polaria keep'], []], to);
+    assert.deepEqual(rows(to), ['tromso: Cable car skip, Polaria keep'], `${to}: one list, under the place's own key`);
+  }
+  // Two places that shared an old key, one with each: neither list goes to the other place
+  for (const [owner, place, name] of [['anon_isles', 'Søby', 'Castle'], ['acct_isles', 'Sæby', 'Harbour walk']]) { stop(owner, place); leftFrom(owner, 's-by', [{ name }]); }
+  store.claimOwner('anon_isles', 'acct_isles');
+  assert.deepEqual(rows('acct_isles'), ['saeby: Harbour walk', 'soby: Castle']);
+});
+
 test('the picks tools take a stop typed without its letter, and find what was saved there before', async () => {
   const t = (await call('create_trip', { name: 'North', start: START, adults: 2, stops: [{ place: 'Tromsø', nights: 3 }, { place: 'Oslo', nights: 2 }] })).structuredContent.trip;
   leftFrom(store.LOCAL, 'troms', [{ name: 'Cable car', kind: 'view', why: 'The view', source_url: 'https://example.com/a' }]);

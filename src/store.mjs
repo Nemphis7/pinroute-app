@@ -355,11 +355,18 @@ export function moveOwner(from, to) {
 export function claimOwner(from, to) {
   if (!from || !to || from === to || from === LOCAL || to === LOCAL) return { trips: 0 };
   return tx((d) => {
+    // Rows still under an old key move to the place's own first, so that both lists meet there and the account's word counts.
+    // Only the stops with such a key are looked up, each owner's own first: the old row of its Sæby is not the other's Søby's
+    const now = new Date().toISOString(), changed = (o) => new Set(listTrips(o).flatMap((t) => t.stops || []).map((s) => s.place).filter((p) => ownOldKey(p) !== null));
+    const [theirs, mine] = [changed(from), changed(to)];
+    for (const [o, places] of [[from, [...theirs, ...mine]], [to, [...mine, ...theirs]]]) {
+      for (const p of places) if (picksRow(d, o, ownOldKey(p))) writePicks(d, o, p, savedPicks(d, o, p), now);
+    }
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
     for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
       const byName = new Map((savedPicks(d, to, r.place) || []).map((p) => [p.name.toLowerCase(), p]));   // a place's key is its own key, so its name is not needed
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());
+      writePicks(d, to, r.place, [...byName.values()], now);
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);
