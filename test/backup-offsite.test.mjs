@@ -151,12 +151,12 @@ async function restoring(fn) {
   const bucket = (day, ...ids) => { const f = join(dir, `${day}.db`); make(f, ids); objects.set(`pinroute-${day}.db.gz`, gzipSync(readFileSync(f))); };
   const save = (...ids) => make(live, ids);
   const trips = () => { const d = new DatabaseSync(live, { readOnly: true }); try { return d.prepare('SELECT id FROM trips ORDER BY id').all().map((r) => r.id).join(' '); } finally { d.close(); } };
-  const start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, ...BUCKET(), ...more }, { log() {} });
+  const said = [], start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, ...BUCKET(), ...more }, { log: (l) => said.push(l) });
   const prev = process.env.DATA_DIR; process.env.DATA_DIR = data;
-  try { await fn({ bucket, save, trips, start, live, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
+  try { await fn({ bucket, save, trips, start, said, live, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 }
 
-test('RESTORE_FROM=latest left set: the next day\'s copy is not put over what was saved since, and the bucket is not needed', () => restoring(async ({ bucket, save, trips, start, live, marker }) => {
+test('RESTORE_FROM=latest left set: the next day\'s copy is not put over what was saved since, and the bucket is not needed', () => restoring(async ({ bucket, save, trips, start, said, live }) => {
   bucket('2026-12-01', 'first');
   assert.equal(await start('latest'), true);
   assert.equal(trips(), 'first');
@@ -166,14 +166,41 @@ test('RESTORE_FROM=latest left set: the next day\'s copy is not put over what wa
   assert.equal(await start(' latest ', { BACKUP_S3_BUCKET: '' }), false, 'with the bucket switched off too');
   assert.equal(trips(), 'first second third');
   assert.equal(signed.length, asked, 'the bucket is not asked');
-  // A start without it ends that wish: the same can be asked for again
-  assert.equal(await start(' '), false);
-  assert.ok(!existsSync(marker));
-  assert.equal(await start('latest'), true);
-  assert.equal(trips(), 'first second');
   // With the database gone there is nothing to protect
   rmSync(live);
   assert.equal(await start('latest'), true);
+  assert.equal(await start('latest'), false);
+  assert.match(said.at(-1), /^Already restored pinroute-2026-12-02/, 'the copy that is in place now');
+}));
+
+// Rolling back to the deploy that restored brings its settings back with it
+test('RESTORE_FROM works once for good, after starts without it and other restores too; a number behind it asks again', () => restoring(async ({ bucket, save, trips, start, said }) => {
+  bucket('2026-12-01', 'first');
+  assert.equal(await start('latest'), true);
+  bucket('2026-12-02', 'first', 'second'); save('first', 'second', 'third');
+  assert.equal(await start(' '), false, 'taken out, as the log asks');
+  assert.equal(await start('latest'), false, 'and back again');
+  assert.equal(trips(), 'first second third');
+  assert.equal(said.at(-1), 'Already restored pinroute-2026-12-01.db.gz, so the database stays as it is; remove RESTORE_FROM. To restore again, set RESTORE_FROM=latest 2.');
+  assert.equal(await start('latest 2'), true, 'what the log says works');
+  assert.equal(trips(), 'first second');
+  save('fourth');
+  for (const asked of ['latest 2', ' latest  2 ', 'latest', 'pinroute-2026-12-01.db.gz', 'pinroute-2026-12-02.db.gz']) assert.equal(await start(asked, { BACKUP_S3_BUCKET: '' }), false, asked);
+  assert.equal(trips(), 'fourth');
+  assert.match(said.at(-1), /^Already restored pinroute-2026-12-02\.db\.gz, .* set RESTORE_FROM=pinroute-2026-12-02\.db\.gz 2\.$/);
+  await start('latest 2'); assert.match(said.at(-1), /set RESTORE_FROM=latest 3\.$/);
+  assert.equal(await start('pinroute-2026-12-01.db.gz 2'), true, 'the same copy by its name');
+  assert.equal(trips(), 'first');
+}));
+
+test('RESTORE_FROM=latest while the newest copy is one restored by its name is the same wish, and stays answered', () => restoring(async ({ bucket, save, trips, start }) => {
+  bucket('2026-12-01', 'first');
+  assert.equal(await start('pinroute-2026-12-01.db.gz'), true);
+  save('later');
+  assert.equal(await start('latest'), false);
+  bucket('2026-12-02', 'second');
+  assert.equal(await start('latest'), false);
+  assert.equal(trips(), 'later');
 }));
 
 test('a restore marker that holds only the copy, as they used to, still counts; another copy by name is a new wish', () => restoring(async ({ bucket, save, trips, start, marker }) => {

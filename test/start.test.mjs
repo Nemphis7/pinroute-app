@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, writeFileSync, existsSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,12 +23,12 @@ function startServer(t, DATA_DIR) {
 
 test('the server starts as its own process, answers with its database open, and stops cleanly on SIGTERM', { timeout: 30000 }, async (t) => {
   const dir = folder();
-  writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore: a start without RESTORE_FROM clears it
+  writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore
   const s = startServer(t, dir), { child, ended } = s, base = await s.listens();
   assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: ok\.\n/);
   const tool = async (name, args = {}) => (await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).text();
   assert.match(await tool('list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
-  assert.ok(!existsSync(join(dir, 'restored-from')), 'the same RESTORE_FROM can restore again later');
+  assert.equal(readFileSync(join(dir, 'restored-from'), 'utf8'), 'pinroute-2026-11-30.db.gz latest', 'a start without RESTORE_FROM leaves it, so the same never restores twice');
   const soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
   assert.match(await tool('create_trip', { name: 'Saved last', start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
   child.kill('SIGTERM');
