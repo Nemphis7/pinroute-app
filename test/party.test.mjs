@@ -270,6 +270,18 @@ test('their own flights, each with a price of its own: neither price is lost or 
   id = (await fresh()).trip.id;
   await add({ back, ...eur(480), ...ref });
   assert.deepEqual(cost(await add({ out, ...eur(480), ...ref })), [480, 0, 'EUR 480', 0], 'one booking, one price');
+  // A long flight told without the day it lands: put right, the trip starts a day later and nothing is lost
+  id = (await call('create_trip', { name: 'Thailand', start, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', airport: 'BKK', nights: 6 }] })).structuredContent.trip.id;
+  const far = { from: 'FRA', to: 'BKK', date: start, departs: '21:10', arrives: '13:40', number: 'LH 772' };
+  await add({ out: far, back: { from: 'BKK', to: 'FRA', date: end, departs: '23:40', number: 'LH 773' }, ...eur(1200), ...ref });
+  const landed = await add({ out: { ...far, arrive_date: addDays(start, 1) } });
+  assert.deepEqual([landed.structuredContent.trip.start, ...cost(landed), ...landed.structuredContent.legs.map((l) => l.note)], [addDays(start, 1), 1200, 0, 'EUR 1200', 0, 'Booking reference ABC123', 'Booking reference ABC123']);
+  // The reference typed in the planner is the one told in the chat later, and a price told with the way home is the fare's
+  id = (await fresh()).trip.id;
+  const typed = (await add({ out, ...eur(400) })).structuredContent.legs.find((l) => l.kind === 'out').key;
+  await call('mark_leg', { trip_id: id, leg_key: typed, booked: true, note: 'Confirmation ABC123' });
+  assert.deepEqual(cost(await add({ back, ...eur(400), booking_ref: 'abc123' })), [400, 0, 'EUR 400', 0]);
+  assert.deepEqual(cost(await add({ back, ...eur(450), ...ref })), [450, 0, 'EUR 450', 0]);
   // A flight between two stops keeps its price and its number of travellers the same way
   const thai = await fresh([{ place: 'Bangkok', airport: 'BKK', nights: 3 }, { place: 'Phuket', airport: 'HKT', nights: 3 }]), hop = thai.legs.find((l) => l.kind !== 'out' && l.kind !== 'home').key;
   id = thai.trip.id;

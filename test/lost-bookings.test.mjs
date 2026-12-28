@@ -153,6 +153,12 @@ test('what is saved while a hotel\'s partner link is being made is not written o
   assert.equal(t.marks[out.key].note, 'TP571 REF XYZ');
 });
 
+test('a hotel looked up for two stays priced for two when a third joins while its link is made', async () => {
+  const { made } = await whileLinkIsMade(hotelA, (m, c) => ok('update_trip', { trip_id: m.sc.trip.id, adults: 3 }, c), twoStops);
+  const t = saved(made.sc.trip.id);
+  assert.deepEqual([t.adults, Object.values(t.stays).map((s) => s.heads)], [3, [2]]);
+});
+
 test('a hotel whose stay moved, or whose trip was deleted, while its link was made is not saved on it', async () => {
   const moved = await whileLinkIsMade((m, c) => hotelA(m, c, 1), (m, c) => ok('set_nights', { trip_id: m.sc.trip.id, stop: 0, nights: 4 }, c), twoStops);
   assert.equal(moved.r.isError, true);

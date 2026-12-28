@@ -200,7 +200,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .enter > .pring .ring-fg { animation: ring 1s calc(0ms - var(--since, 0ms)) var(--ease) both; }
 @keyframes ring { from { stroke-dasharray: 0 100; } }
 .pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: var(--semibold); font-variant-numeric: tabular-nums; }
-.pct.full { font-size: 10px; letter-spacing: -0.03em; }   /* "100%" stays clear of the ring */
+.pct.full { font-size: 9.5px; letter-spacing: -0.02em; }   /* "100%" stays clear of the ring, in a wide font too */
 .plabel { display: grid; line-height: 18px; margin-right: auto; }
 .plabel b { font-weight: var(--semibold); font-size: 15px; }
 /* The number still open and the next step, one button that goes there */
@@ -891,7 +891,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 @media (hover: hover) { .in-hero button.plabel:hover { background: rgb(255 255 255 / 0.26); } }
 .in-hero .plabel svg.i, .in-hero .plabel .small { color: #fff; }
 .in-hero .pl-t { display: flex; gap: 6px; align-items: baseline; }
-.in-hero .pl-t .small { display: block; text-overflow: ellipsis; white-space: nowrap; }
+.in-hero .pl-t .small { display: block; padding: 2px 0; text-wrap: balance; }   /* a second line where one is too short for it, in full */
 .in-hero .pl-t b { flex: none; }
 .in-hero .pl-t b::after { content: ' ·'; }
 .in-hero .pchips { flex: none; flex-wrap: nowrap; }

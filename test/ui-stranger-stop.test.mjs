@@ -379,7 +379,11 @@ test('a confirmation number is told from the rest of a note', () => {
   const listed = 'Booking reference ABC123, DEF456, 2 rooms, free cancellation until 1 Mar';
   assert.deepEqual([refOf(listed), noteRest(listed)], ['ABC123 + DEF456', '2 rooms, free cancellation until 1 Mar']);
   assert.equal(withRef(listed, 'ABC123, DEF456', 160), 'Confirmation ABC123 + DEF456, 2 rooms, free cancellation until 1 Mar');
-  assert.deepEqual(['Confirmation 4417, 14:30', 'Confirmation 4417, 2027-03-01', 'Confirmation 4417, breakfast'].map(refOf), ['4417', '4417', '4417'], 'a time, a date and a word are no number of a booking');
+  // However it is worded
+  for (const n of ['Confirmation: ABC123', 'Confirmation number ABC123', 'confirmation code: ABC123', 'Booking reference: ABC123', 'Booking number #ABC123', 'Reservation code ABC123', 'PNR ABC123']) assert.equal(refOf(`${n}, breakfast`), 'ABC123', n);
+  const single = ['4417, 14:30', '4417-20-391, 2027-03-01', '4417, breakfast', 'XK7P2Q, LH772', 'XK7P2Q, 2 rooms', '4417720391, 015112345678', '4417720391, room214', '4417720391, PIN1234', '4417720391, 80331'];
+  assert.deepEqual(single.map((x) => refOf(`Confirmation ${x}`)), single.map((x) => x.split(', ')[0]), 'a time, a date, a word, a flight, a phone number, a room or a postcode are no second number');
+  assert.deepEqual(single.map((x) => noteRest(`Confirmation ${x}`)), single.map((x) => x.split(', ')[1]), 'and they stay in the note');
   assert.equal(withRef('x'.repeat(160), 'new', 120).length, 120, 'never longer than a note may be');
 });
 

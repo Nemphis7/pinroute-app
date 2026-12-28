@@ -39,12 +39,14 @@ test('a place on one of the own lists is never put across the border, by its own
     .filter((x) => x.land && x.land !== x.own).map((x) => `${x.p.name}: ${x.land}, not ${x.own}`);
   assert.deepEqual(wrong, []);
   const want = {
-    Estonia: [at('Narva', 59.3772, 28.1903, 'TLL')], Croatia: [at('Dubrovnik', 42.65, 18.094, 'TIV')], Slovenia: [at('Piran', 45.528, 13.568, 'TRS')], Laos: [at('Huay Xai', 20.276, 100.41, 'CEI')], Paraguay: [at('Ciudad del Este', -25.51, -54.61, 'IGU')],
+    Estonia: [at('Narva', 59.3772, 28.1903, 'TLL')], Croatia: [at('Dubrovnik', 42.65, 18.094, 'TIV')], Slovenia: [at('Piran', 45.528, 13.568, 'TRS')], Laos: [at('Huay Xai', 20.276, 100.41, 'CEI')], Paraguay: [at('Ciudad del Este', -25.51, -54.61, 'IGU'), at('Itaipu Dam', -25.41, -54.59, 'AGT')],
     // both sides have it, under one name or two: the airport says which
     Brazil: [at('Iguazu Falls', -25.6953, -54.4367, 'IGU')], Argentina: [at('Iguazu Falls', -25.6953, -54.4367, 'IGR')], Israel: [at('Dead Sea', 31.5, 35.48, 'TLV')], Jordan: [at('Dead Sea', 31.5, 35.48, 'AMM')], Vietnam: [at('Ban Gioc', 22.8544, 106.7237, 'HAN')],
-    Thailand: [at('Chiang Khong', 20.26, 100.4, 'CEI'), at('Koh Lipe', 6.49, 99.3, 'LGK')],      // across the river from Huay Xai, and nearer to Langkawi
+    // across the river from Huay Xai, nearer to Langkawi, and where three countries meet
+    Thailand: [at('Chiang Khong', 20.26, 100.4, 'CEI'), at('Koh Lipe', 6.49, 99.3, 'LGK'), at('Golden Triangle', 20.3556, 100.0814, 'CEI'), at('Golden Triangle', 20.3556, 100.0814, 'THL')],
     // on both sides, and only one of them lists it
-    Bolivia: [at('Lake Titicaca', -15.82, -69.33, 'LPB')], Peru: [at('Lake Titicaca', -15.82, -69.33, 'JUL')], Albania: [at('Lake Skadar', 42.18, 19.31, 'TIA')],
+    Bolivia: [at('Lake Titicaca', -15.82, -69.33, 'LPB')], Peru: [at('Lake Titicaca', -15.82, -69.33, 'JUL')], Albania: [at('Lake Skadar', 42.18, 19.31, 'TIA')], Montenegro: [at('Lake Skadar', 42.2, 19.3, 'TGD')],
+    'Czech Republic': [at('Krkono\u0161e', 50.74, 15.74, 'PRG'), at('Krkono\u0161e', 50.74, 15.74, 'WRO')], Zambia: [at('Kalambo Falls', -8.6, 31.25, 'SUT')],
   };
   for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
 });

@@ -363,10 +363,13 @@ test('the map builder on a phone: Done and Undo right under the stops, what the 
   await frame().getByRole('button', { name: 'One night more in Heraklion' }).click();
   const warn = frame().locator('.bl-sum .warn', { hasText: '1 night more than your flights allow' });
   await warn.waitFor();
-  await frame().locator('#screen').evaluate((el) => { el.scrollTop = el.scrollHeight; });
-  await page.waitForTimeout(100);
-  const y = await warn.evaluate((el) => el.getBoundingClientRect().top - document.getElementById('screen').getBoundingClientRect().top);
-  assert.ok(y >= 0 && y < 60, `pinned at the top of the screen: ${y}`);
+  await frame().locator('.bl-save', { hasText: 'Saved' }).waitFor();   // drawn once more when it is saved, so what is measured stays on the page
+  const y = async (move) => { await frame().locator('#screen').evaluate(move); await page.waitForTimeout(100); return frame().locator('#screen').evaluate((el) => document.querySelector('.bl-sum .warn').getBoundingClientRect().top - el.getBoundingClientRect().top); };
+  const last = await y(() => [...document.querySelectorAll('.bl-rail > li')].pop().scrollIntoView({ block: 'end' }));
+  assert.ok(last >= 0 && last < 400, `in sight: ${last}`);
+  // Pinned while the stops scroll by (what follows them, such as photo credits, can be longer than the screen)
+  const top = await y((el) => { el.scrollTop += document.querySelector('.bl-rail').getBoundingClientRect().top - el.getBoundingClientRect().top + 150; });
+  assert.ok(top >= 0 && top < 60, `pinned at the top of the screen: ${top}`);
   await frame().getByRole('button', { name: 'Undo' }).click();
   await warn.waitFor({ state: 'detached' });
   await frame().getByRole('button', { name: 'Back', exact: true }).click();

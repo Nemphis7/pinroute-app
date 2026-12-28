@@ -1,15 +1,17 @@
 // The note of something booked holds its confirmation number and whatever else was worth keeping: "Confirmation X, free
 // cancellation until 6 Mar", "Booking reference X". Pure: no screen.
-const REF = /^(?:Booking reference|Confirmation)\s+([^,;·]+)(?:[,;·]\s*(.*))?$/i;
-// Two rooms can have two numbers, and a note may list them with a comma: what follows the first and looks like one too (no
-// space, a digit in it, not a date) belongs to it
-const MORE = /^(?!\d{4}-\d\d-\d\d(?:[,;·]|$))((?=[^,;·\s]*\d)[A-Z0-9][A-Z0-9-]{4,})\s*(?:[,;·]\s*(.*))?$/i;
+const REF = /^(?:(?:booking|reservation) (?:reference|number|code)|confirmation(?: (?:number|code))?|PNR)(?:\s*[:#]\s*|\s+)([^,;·]+)(?:[,;·]\s*(.*))?$/i;
+// Two rooms can have two numbers, and a note may list them with a comma: what follows the first belongs to it when it is
+// written the same way (as long, in capitals or not, with the same signs), has a digit in it and is no date
+const NEXT = /^([^,;·\s]+)\s*(?:[,;·]\s*(.*))?$/, DATE = /^20\d\d-?(0\d|1[0-2])-?[0-3]\d$/;
+const written = (s) => [s.length, /[a-z]/.test(s), /[A-Z]/.test(s), s.replace(/[a-z\d]/gi, '')].join();
+const another = (x, first) => /\d/.test(x) && !DATE.test(x) && written(x) === written(first.split(/\s*\+\s*/).at(-1));
 const read = (note) => {
   const t = String(note || '').trim(), m = REF.exec(t);
   if (!m) return { ref: null, rest: t };
   const refs = [m[1].trim()];
   let rest = (m[2] || '').trim();
-  for (let n; (n = MORE.exec(rest)); rest = (n[2] || '').trim()) refs.push(n[1]);
+  for (let n; (n = NEXT.exec(rest)) && another(n[1], refs.at(-1)); rest = (n[2] || '').trim()) refs.push(n[1]);
   return { ref: refs.join(' + '), rest };
 };
 export const refOf = (note) => read(note).ref;

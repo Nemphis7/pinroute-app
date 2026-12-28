@@ -294,6 +294,7 @@ src/geo.mjs           airports (see "Airports" below), Got a Plan's Thailand pla
 src/data/             airports.json, places-th.json, destinations.json (121 countries: seasons, gateway, price level)
 src/trips.mjs         dates and legs of a trip
 src/land.mjs          the country a stop stands in, and whether water lies between it and its airport, from the map's outlines
+src/ownfare.mjs       what the flights a traveller booked themselves cost: one return fare or two tickets, however they were told
 src/map.mjs           a trip's coastline map and the map around a point for picking airports; src/world.mjs the world map, drawn at build time
 ui/                   the planner: planner.js (screens, trip), home.js, newtrip.js, nav.js, airmap.js, world.js, core.js, dom.js,
                       and the plain rules it shares with the server: todo.js, days.js, musts.js, heads.js, note.js, rides.js;

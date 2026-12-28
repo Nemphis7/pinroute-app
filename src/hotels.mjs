@@ -414,9 +414,10 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     // dates, for another visit to the same place: that is the other visit's hotel, booked or not.
     const others = new Set(nowList.filter((x) => x.key !== stay_key && x.stale).map((x) => stayKey({ place: x.place, arrive: x.stale.checkin, depart: x.stale.checkout })));
     const kept = Object.fromEntries(Object.entries(now.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || others.has(k) || nowList.some((x) => x.key === k)));
-    // How many its price is for: the travellers of now, or, for one kept for new dates or picked from its card, those it was found for
+    // How many its price is for: those who travelled when it was looked up, before the wait, or, for one kept for new dates or
+    // picked from its card, those it was found for
     const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, pick = { ...total, booked: !!booked, note };
-    const heads = before?.name === name ? headsFor(now, pick, before) : headsFor(now, pick, st?.name === name ? st : card, true);
+    const heads = before?.name === name ? headsFor(t, pick, before) : headsFor(t, pick, st?.name === name ? st : card, true);
     kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
     // The very total saved for a stay of another length, carried over after the nights changed

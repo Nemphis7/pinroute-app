@@ -25,6 +25,7 @@ import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAY
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
 import { headsOf, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
+import { ownFlights, sameFlight } from './ownfare.mjs';
 import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
 import { photosFor } from './photos.mjs';
 import { flightProvider, ownSearchOn } from './providers/index.mjs';
@@ -2499,18 +2500,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       : f.departs ? `${pad(f.departs)} ${f.from.toUpperCase()} → ${f.to.toUpperCase()}` : `${f.from.toUpperCase()} → ${f.to.toUpperCase()}`;
     return withAirlineName(who ? `${who}, ${times}` : times);
   }
-  const ownChoice = (f, extra) => ({ summary: ownLine(f), price: extra.price ?? null, currency: (extra.currency || 'EUR').toUpperCase(), heads: extra.heads, link: null, source: 'Your booking', own: true, at: new Date().toISOString(), ...(extra.part ? { part: extra.part } : {}) });
-  // Their own flight sent once more for a leg without a price, to add the booking reference or put its times right: it
-  // keeps what was paid for it, for how many, and its reference. Its number says that it is the same flight; without one,
-  // the line does when it is said to replace the one saved. Another flight gives null: its price is still to be told.
-  const numbers = (line) => (line.toUpperCase().match(/\b(?:[A-Z]{2}|[A-Z]\d|\d[A-Z]) ?\d{1,4}\b/g) || []).join().replaceAll(' ', '');
-  function ownAgain(trip, key, f, { price, note, replace }) {
-    const c = trip.choices?.[key], m = trip.marks?.[key], summary = ownLine(f), at = new Date().toISOString();
-    if (price != null || !c?.own) return null;
-    const [a, b] = [numbers(c.summary), numbers(summary)];
-    if (a && b ? a !== b : replace && c.summary !== summary) return null;
-    return { choice: { ...c, summary, at }, mark: { ...m, booked: true, note: note ?? m?.note ?? null, at } };
-  }
+  const ownPrice = (price, currency) => (price == null ? null : { price, currency: (currency || 'EUR').toUpperCase() });
   function checkOwn(f) {
     if (!f) return null;
     if (!airport(f.from) || !airport(f.to)) return `Unknown airport code in ${f.from} → ${f.to}.`;
@@ -2544,49 +2534,24 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       out: out ? ownLine(out) : t.out || null, back: back ? ownLine(back) : t.back || null, link: null, source: 'Your booking',
     };
     if (!airport(x.to) || !airport(x.back_from)) return { error: 'Got a Plan needs the airports the trip lands at and flies home from.' };
-    const keep = Object.fromEntries(Object.entries(trip.choices || {}));
     const fit = fitToFare(trip, x);
     if (fit.error) return fit;
     const next = fit.trip;
-    const ls = legs(next);
+    const before = stops.length ? legs(trip) : [], ls = legs(next);
     const outLeg = ls.find((l) => l.kind === 'out'), homeLeg = ls.find((l) => l.kind === 'home');
+    const had = (kind) => { const l = before.find((y) => y.kind === kind), c = l && trip.choices?.[l.key]; return c ? { c, m: trip.marks?.[l.key] } : null; };
+    const was = { out: had('out'), home: had('home') };
+    const give = (f, w, there) => f && { line: ownLine(f), same: !!t.own && there && sameFlight(w?.c, ownLine(f), replace) };
+    const own = ownFlights({ trip, was, told: ownPrice(price, currency), ref: booking_ref,
+      sent: { out: give(out, was.out, out && same(out, t.from, t.to, t.depart)), home: give(back, was.home, back && same(back, t.back_from, t.from, t.return)) } });
     const choices = Object.fromEntries(Object.entries(next.choices).filter(([k]) => k !== outLeg?.key && k !== homeLeg?.key));
     const marks = { ...(next.marks || {}) };
-    const now = new Date().toISOString();
-    const note = booking_ref ? `Booking reference ${booking_ref}` : null;
-    const had = (kind) => { const l = stops.length ? legs(trip).find((y) => y.kind === kind) : null; return l && keep[l.key] ? { c: keep[l.key], m: trip.marks?.[l.key] } : null; };
-    const was = { out: had('out'), home: had('home') }, fare = was.out && (was.out.m?.paid || was.out.c);
-    const again = {
-      out: out && outLeg && t.own && same(out, t.from, t.to, t.depart) ? ownAgain(trip, outLeg.key, out, { price, note, replace }) : null,
-      home: back && homeLeg && t.own && same(back, t.back_from, t.from, t.return) ? ownAgain(trip, homeLeg.key, back, { price, note, replace }) : null,
-    };
-    next.ticket = { ...next.ticket, own: true, price: price ?? ((again.out || again.home) && t.price) ?? null };
-    // One return fare has its price on the way out ('out') and the way home in it ('return'). A flight that joins one saved
-    // before (`beside`) is a ticket of its own when it comes with a price, or when nothing says that it is in the other's,
-    // unless both are of one booking; so is a flight home while there is none out
-    const beside = !out ? was.out : !back ? was.home : again.out && !again.home ? was.out : again.home && !again.out ? was.home : null;
-    const one = !!note && beside?.m?.note === note;
-    const alone = out && back ? !!beside && !one && beside.c.part !== 'return' && (beside.m?.paid || beside.c).price != null
-      : !beside ? !out : !one && (price != null || !was.out?.c.part || (!!was.home && !was.home.c.part));
-    // and with only a reference added, a price stays for as many as it was (ui/heads.js)
-    const heads = (key, p) => headsFor(trip, { price: p, currency, booked: true, note }, keep[key] && { ...keep[key], booked: !!trip.marks?.[key]?.booked, note: trip.marks?.[key]?.note }).heads;
-    for (const [leg, f, side] of [[outLeg, out, 'out'], [homeLeg, back, 'home']]) {
-      if (!leg) continue;
-      const c = keep[leg.key], home = side === 'home';
-      if (again[side]) { choices[leg.key] = again[side].choice; marks[leg.key] = again[side].mark; }
-      else if (f) {
-        const cost = !home || alone ? price ?? null : price == null ? null : 0;
-        choices[leg.key] = ownChoice(f, { price: cost, currency, heads: heads(leg.key, cost), ...(!alone && { part: home ? 'return' : 'out' }) });
-        marks[leg.key] = { booked: true, note, at: now };
-      } else if (c && home && price != null && alone && c.part && was.out?.c.part === 'out' && fare.price != null) {
-        const { part: _p, ...left } = c;                         // what the return fare cost stays with the flight that is left of it
-        choices[leg.key] = { ...left, price: fare.price, currency: fare.currency };
-      } else if (c && home && price != null && !alone && !c.part) {
-        choices[leg.key] = { ...c, price: 0, part: 'return' };   // the way out of the same booking, saved later: its price is for both
-        const { paid: _p, ...mark } = marks[leg.key] || {};
-        marks[leg.key] = mark;
-      } else if (c) choices[leg.key] = c;                        // a side not given keeps the flight it had, when the leg is still the same
+    for (const [leg, f, x] of [[outLeg, out, own.out], [homeLeg, back, own.home]]) {
+      if (!leg || !x || (!f && !trip.choices?.[leg.key])) continue;      // a side not given keeps the flight it had, when the leg is still the same
+      choices[leg.key] = x.c;
+      if (x.m) marks[leg.key] = x.m;
     }
+    next.ticket = { ...next.ticket, own: true, price: own.fare?.price ?? null, currency: own.fare?.currency || next.ticket.currency };
     return { ...fit, trip: { ...next, choices, marks }, outLeg, homeLeg };
   }
   const ownSaid = (out, back) => [out ? `out ${ownLine(out)} on ${out.date}` : null, back ? `home ${ownLine(back)} on ${back.date}` : null].filter(Boolean).join(', ');
@@ -2638,11 +2603,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       }
       if (t.undated) return fail(`This trip has no dates yet, so the leg ${l.fromName} → ${l.toName} has no day: set the trip's first day with update_trip (start) so the leg falls on ${f.date}, then save the flight.`);
       if (f.date !== l.date) return fail(`The leg ${l.fromName} → ${l.toName} is on ${l.date}, the flight leaves on ${f.date}. Change the nights before it with set_nights first, so the leg falls on that day.`);
-      if (!replace && t.marks?.[leg_key]?.booked && t.choices?.[leg_key]?.own && t.choices[leg_key].summary !== ownChoice(f, money).summary) return fail(`${l.fromName} → ${l.toName} already has a booked flight: ${t.choices[leg_key].summary}. If the traveller changed that booking and this replaces it, save it again with replace true; if it is another traveller's flight, make a trip of its own for it.`);
-      const choices = withoutLeg(t.choices, legs(t), leg_key), note = booking_ref ? `Booking reference ${booking_ref}` : null;
-      const again = ownAgain(t, leg_key, f, { price, note, replace }), had = t.choices?.[leg_key];
-      choices[leg_key] = again?.choice || ownChoice(f, { ...money, ...headsFor(t, { price, currency, booked: true, note }, had && { ...had, booked: !!t.marks?.[leg_key]?.booked, note: t.marks?.[leg_key]?.note }) });
-      const marks = { ...(t.marks || {}), [leg_key]: again?.mark || { booked: true, note, at: new Date().toISOString() } };
+      if (!replace && t.marks?.[leg_key]?.booked && t.choices?.[leg_key]?.own && t.choices[leg_key].summary !== ownLine(f)) return fail(`${l.fromName} → ${l.toName} already has a booked flight: ${t.choices[leg_key].summary}. If the traveller changed that booking and this replaces it, save it again with replace true; if it is another traveller's flight, make a trip of its own for it.`);
+      const c = t.choices?.[leg_key], line = ownLine(f), { home: own } = ownFlights({ trip: t, was: { home: c && { c, m: t.marks?.[leg_key] } }, sent: { home: { line, same: sameFlight(c, line, replace) } }, told: ownPrice(price, currency), ref: booking_ref });
+      const choices = { ...withoutLeg(t.choices, legs(t), leg_key), [leg_key]: own.c }, marks = { ...(t.marks || {}), [leg_key]: own.m };
       return viewResult(store.putTrip(owner, { ...t, choices, marks }), `Saved your booked flight for ${l.fromName} → ${l.toName}: ${ownLine(f)} on ${f.date}, marked booked.`, false);
     }
 
