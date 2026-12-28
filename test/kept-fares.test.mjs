@@ -28,3 +28,18 @@ test('fares in several currencies are ordered by what they cost in euros, in the
   await save([...Array.from({ length: 14 }, (_, i) => fare({ from: 'NRT', depart: addDays(OUT, i % 5), return: addDays(BACK, i), price: 1400 + i * 10 })), fare({ from: 'NRT', price: 90000, currency: 'JPY', airline: 'ZIPAIR' })]);
   assert.equal((await cards())[0].currency, 'JPY', '¥45,000 a person is about €258');
 });
+
+test('a booked flight added as a new trip takes children and budget from the draft only when the draft is about that country', async () => {
+  const family = { adults: 2, children: [3, 7], budget: 6000, budget_currency: 'EUR' };
+  const flight = { out: { from: 'FRA', to: 'LIS', date: START, departs: '07:10', arrives: '09:15', number: 'TP 571' }, back: { from: 'LIS', to: 'FRA', date: addDays(START, 3), departs: '18:00', number: 'TP 576' }, adults: 1 };
+  await draft({ country: 'Japan', ...family });
+  await call('save_flight_deals', { country: 'Japan', deals: [fare({ to: 'NRT' })] });
+  const jp = (await call('start_trip_from_flight', { deal_id: (await cards('392'))[0].id })).structuredContent.trip;
+  assert.deepEqual([jp.children, jp.budget], [[3, 7], 6000], 'the family\'s own trip');
+  const work = (await call('add_booked_flight', flight)).structuredContent;
+  assert.deepEqual([work.trip.adults, work.trip.children || [], work.trip.budget ?? null], [1, [], null], 'a work trip beside it');
+  assert.match((await call('hotel_link', { trip_id: work.trip.id })).text, /group_adults=1&no_rooms=1&group_children=0/);
+  await draft({ country: 'Portugal', ...family });
+  const pt = (await call('add_booked_flight', { ...flight, adults: 2 })).structuredContent.trip;
+  assert.deepEqual([pt.children, pt.budget], [[3, 7], 6000], 'the trip the draft is about still gets both');
+});

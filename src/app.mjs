@@ -2651,13 +2651,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const dr = draftOf();
     const arr = airport(out.to);
     const d = (country && findDest(country)) || findDest(arr?.country || '') || (dr.country ? destById(dr.country) : null);
-    const fit = fitOwn({ stops: [], choices: {}, adults: adults || dr.adults || 2, ...(dr.children?.length && { children: dr.children }) }, { out, back, nights, ...money });
+    // The draft's children, budget and wishes are for the trip it is about, not for every flight booked beside it
+    const about = draftIsAbout(dr, d);
+    const fit = fitOwn({ stops: [], choices: {}, adults: adults || dr.adults || 2, ...(about && dr.children?.length && { children: dr.children }) }, { out, back, nights, ...money });
     if (fit.error) return fail(fit.error);
     const focus = d ? dr.focus?.[d.id] : null;
     const start = fit.trip.start;
     const trip = { ...fit.trip, id: store.newId('trp'), adults: adults || dr.adults || 2,
       name: name || `${focus?.area || d?.name || cityOf(arr)} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
-      country: d?.id || null, wishes: draftIsAbout(dr, d) ? dr.wishes || null : null, ...(draftIsAbout(dr, d) && dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
+      country: d?.id || null, wishes: about ? dr.wishes || null : null, ...(about && dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(about && dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     if (store.getDraft(owner)) store.updateDraft(owner, (cur) => { const at = new Date().toISOString(); return { ...cur, booked: { trip: saved.id, at }, made: { trip: saved.id, country: saved.country || null, at } }; }, freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}) from your booked flights (${ownSaid(out, back)}): ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}, landing at ${out.to}${back ? ` and flying home from ${back.from}` : '; the flight home is still to choose'}. The booked flights are marked booked.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it, keeping the first and last stop.'}${pictureNote(saved)}`, false);
