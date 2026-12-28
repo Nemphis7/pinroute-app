@@ -25,10 +25,10 @@ const OBJ = /^pinroute-\d{4}-\d{2}-\d{2}\.db\.gz$/;
 
 const tripCount = (file) => { try { const d = new DatabaseSync(file, { readOnly: true }); try { return d.prepare('SELECT COUNT(*) n FROM trips').get().n; } finally { d.close(); } } catch { return null; } };
 
-// Makes sure today's copy is in the bucket (uploading the local file, gzipped), then removes copies older than `keep`
-// days, but never one of the last `keep`: after two weeks without uploads, the first new copy must not cost all the old
-// ones. A copy that cannot be read is not uploaded, and neither is a database with no trips while the bucket holds
-// copies, so a fresh empty service after losing the volume can't push the good copies out.
+// Makes sure today's copy is in the bucket (uploading the local file, gzipped), then removes every copy older than `keep`
+// days. Only the last three always stay: after weeks without uploads, the first new copy must not cost all the old ones.
+// A copy that cannot be read is not uploaded, and neither is a database with no trips while the bucket holds copies, so
+// a fresh empty service after losing the volume can't push the good copies out.
 export async function backupOffsite({ client, file, keep = 14, now = new Date() }) {
   const day = now.toISOString().slice(0, 10), key = `pinroute-${day}.db.gz`;
   const have = (await client.list('pinroute-')).filter((k) => OBJ.test(k));
@@ -40,7 +40,7 @@ export async function backupOffsite({ client, file, keep = 14, now = new Date() 
     else { await client.put(key, gzipSync(readFileSync(file))); made = key; have.push(key); }
   }
   const cutoff = new Date(now.getTime() - (keep - 1) * 864e5).toISOString().slice(0, 10);
-  const removed = skipped ? [] : have.sort().slice(0, -keep).filter((k) => k.slice(9, 19) < cutoff);   // nothing is deleted while the database looks lost
+  const removed = skipped ? [] : have.sort().slice(0, -Math.min(3, keep)).filter((k) => k.slice(9, 19) < cutoff);   // nothing is deleted while the database looks lost
   for (const k of removed) await client.del(k);
   return { made, removed, skipped };
 }

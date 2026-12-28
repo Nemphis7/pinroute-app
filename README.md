@@ -249,7 +249,7 @@ Cost: $0.015 per GB-month, operations and egress free; with a small database, ce
 2. On the service, set `RESTORE_FROM=latest` (or a name like `pinroute-2026-11-30.db.gz`) and deploy. At start the server downloads that copy, checks it, keeps any existing `pinroute.db` beside it as `pinroute.db.before-restore-<time>` (removed after `BACKUP_DAYS` days) and puts the copy in place; the log says "Restored ...".
 3. A restore brings back anything people deleted since that backup, so use it only for real loss. It runs once: while `RESTORE_FROM` stays as it is, later starts (every deploy is one) leave the database alone and don't need the bucket, and the log says "Already restored ...". Remove it and redeploy anyway: only after a start without it can the same value restore again. Restore before the next day's backup: a database with no trips is not uploaded while the bucket holds copies, but don't leave a fresh empty service running.
 
-Copies older than the retention are deleted from the bucket as new ones arrive, but never one of the last `BACKUP_OFFSITE_DAYS`: after a gap in uploads the old ones stay until there are enough new ones. If you turn backups off, empty the bucket by hand.
+Copies older than the retention are deleted from the bucket as new ones arrive, but the last three always stay: after a gap in uploads, the first new copy doesn't cost all the old ones. If you turn backups off, empty the bucket by hand.
 
 ## Public pages
 

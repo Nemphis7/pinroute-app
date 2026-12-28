@@ -85,17 +85,17 @@ test('off-volume: an empty database does not push good copies out; failures are 
   await assert.rejects(backupOffsite({ client: { ...down, list: async () => { throw new Error('Backup store said 500'); } }, file, now: new Date() }), /500/);
 });
 
-test('off-volume: after weeks without uploads the last N copies stay, and the oldest go one by one as new ones arrive', async () => {
+test('off-volume: after weeks without uploads the last three copies stay, and the old ones are gone once there are three new ones', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-gap-')), file = join(dir, 'x.db');
   const d = new DatabaseSync(file); d.exec("CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('the only one')"); d.close();
   objects.clear();
-  for (const old of ['01', '02', '03']) objects.set(`pinroute-2026-11-${old}.db.gz`, Buffer.from('good'));
-  const day = async (d) => { await backupOffsite({ client: client(), file, keep: 3, now: new Date(`2026-11-${d}T10:00:00Z`) }); return [...objects.keys()].sort().map((k) => k.slice(17, 19)).join(' '); };
-  assert.equal(await day('26'), '02 03 26', 'never below the three to keep');
-  assert.equal(await day('27'), '03 26 27');
+  for (const old of ['01', '02', '03', '04', '05']) objects.set(`pinroute-2026-11-${old}.db.gz`, Buffer.from('good'));
+  const day = async (d, keep = 14) => { await backupOffsite({ client: client(), file, keep, now: new Date(`2026-11-${d}T10:00:00Z`) }); return [...objects.keys()].sort().map((k) => k.slice(17, 19)).join(' '); };
+  assert.equal(await day('26'), '04 05 26', 'never below three');
+  assert.equal(await day('27'), '05 26 27');
   assert.equal(await day('28'), '26 27 28');
-  // more copies than are kept, but none of them old enough (a clock that ran ahead for a while)
-  assert.equal(await day('25'), '25 26 27 28');
+  assert.equal(await day('29'), '26 27 28 29', 'from then on by age alone');
+  assert.equal(await day('30', 1), '30', 'fewer than three when fewer are asked for');
 });
 
 test('off-volume: a local copy that cannot be read is not uploaded, costs no good copy, and the log says so', async (t) => {
