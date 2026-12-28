@@ -6,6 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, START, THAILAND_TRIP, addDays } from './helpers.mjs';
 import { partyNote } from '../src/app.mjs';
+import { headsOfFare } from '../ui/heads.js';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -217,6 +218,18 @@ test('a return fare priced for fewer than travel keeps its own number on both fl
   const v = (await call('start_trip_from_flight', { deal_id: deal })).structuredContent;
   assert.deepEqual(v.legs.filter((l) => l.chosen).map((l) => l.chosen.heads), [2, 2]);
   assert.deepEqual(v.budget.lines.filter((l) => l.heads).map((l) => [l.kind, l.heads]), [['flight', 2]], 'counted once, on the way out');
+});
+
+test('a fare counts seats: with a baby on a lap it is for everyone, as the planner asks for it', async () => {
+  const family = { adults: 2, children: [4, 1] };
+  assert.deepEqual([[2, 1], [2, 2], [3, 0], [2, 0], [1, 1]].map(([adults, children]) => headsOfFare(family, { adults, children })), [4, 4, 4, 2, 2]);
+  assert.equal(headsOfFare({ adults: 2, children: [1] }, { adults: 2 }), 3, 'only a baby besides the two of them');
+  assert.equal(headsOfFare(family, {}), 4, 'a fare that does not say');
+  await call('plan_new_trip', { country: 'Portugal', home_airports: ['HAM'], ...family, free_from: START, free_until: addDays(START, 19) });
+  const saved = await call('save_flight_deals', { country: 'Portugal', deals: [{ from: 'HAM', to: 'LIS', depart: addDays(START, 2), return: addDays(START, 11), price: 640, currency: 'EUR', adults: 2, children: 1, airline: 'TAP', stops: 0, source: 'kiwi' }] });
+  const made = await call('start_trip_from_flight', { deal_id: saved.content[0].text.match(/deal id (\S+?)[;.)\s]/)?.[1] }), v = made.structuredContent;
+  assert.deepEqual(v.legs.filter((l) => l.chosen).map((l) => l.chosen.heads), [4, 4]);
+  assert.doesNotMatch((await call('open_planner', { trip_id: v.trip.id })).content[0].text, /another number of travellers/);
 });
 
 test('no longer booked, a ride at a price per person is for all who travel now', async () => {

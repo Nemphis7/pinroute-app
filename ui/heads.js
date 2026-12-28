@@ -4,6 +4,12 @@
 // has none: its price is a total, with no number named. Pure, so the server uses it too.
 const people = (n) => `${n} traveller${n === 1 ? '' : 's'}`;
 export const headsOf = (trip) => Math.max(1, trip?.adults || 1) + (trip?.children?.length || 0);
+// The same for a fare, which counts seats: a child under 2 flies on a lap, and the planner's own requests for fares leave
+// them out of the fare's children (ui/sources.js). So a fare with as many seats as this trip needs is for everyone on it.
+export function headsOfFare(trip, { adults, children }) {
+  const seats = adults + (children || 0), laps = (trip?.children || []).filter((age) => age < 2).length;
+  return !adults || seats === headsOf(trip) - laps ? headsOf(trip) : seats;
+}
 
 // The number to keep with a pick saved now, { heads }. `was`: the same pick as it stood before. At the same price it keeps
 // its number when only its booked mark or its notes changed (a confirmation number typed later); saved again just as it

@@ -25,7 +25,7 @@ import { richness } from '../ui/musts.js';   // pure: no screen and no imports o
 import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
-import { headsOf, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
+import { headsOf, headsOfFare, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
 import { ownFlights, sameFlight } from './ownfare.mjs';
 import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
 import { photosFor } from './photos.mjs';
@@ -2348,7 +2348,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const ls = legs(next);
     const out = ls.find((l) => l.kind === 'out'), home = ls.find((l) => l.kind === 'home');
     // `found`: when the fare itself was found, which can be days before it became the trip's flights (the planner says how old the price is)
-    const fare = { currency: x.currency, heads: x.adults ? dealHeads(x) : headsOf(next), link: x.link || null, source: x.source, at: new Date().toISOString(), ...(x.at && { found: x.at }) };
+    const fare = { currency: x.currency, heads: headsOfFare(next, x), link: x.link || null, source: x.source, at: new Date().toISOString(), ...(x.at && { found: x.at }) };
     if (out) next.choices[out.key] = { ...fare, summary: x.out || `${x.airline}, ${x.from} → ${x.to}`, price: x.price, part: 'out' };
     if (home) next.choices[home.key] = { ...fare, summary: x.back || `${x.airline}, ${x.back_from || x.to} → ${x.from}`, price: 0, part: 'return' };
     // What was picked or booked on the route and is no longer on it; the flights there and back are replaced on purpose
