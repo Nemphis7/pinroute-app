@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { repairStop, placeKey, oldPlaceKey } from './geo.mjs';
-import { noteVisits } from './trips.mjs';
+import { noteVisits, settle } from './trips.mjs';
 
 export { placeKey };
 
@@ -87,10 +87,11 @@ function importJson(dir) {
 export const newId = (p) => `${p}_${randomBytes(6).toString('base64url')}`;
 
 // Stops saved before a place match was tightened are put right as they are read (see repairStop), and each hotel gets the
-// visit it is for, so that it is saved with the hotel by whatever changes the dates next
+// visit it is for, so that it is saved with the hotel by whatever changes the dates next. What is saved for the legs is put
+// with the leg it is for (settle in trips.mjs)
 function repairTrip(t) {
   if (Array.isArray(t.stops)) t.stops = t.stops.map(repairStop);
-  if (t.stays && t.stops?.length && Date.parse(t.start)) noteVisits(t);
+  if (t.stops?.length && Date.parse(t.start)) { if (t.stays) noteVisits(t); Object.assign(t, settle(t)); }
   if (Array.isArray(t.options)) t.options = t.options.map((o) => (Array.isArray(o?.stops) ? { ...o, stops: o.stops.map(repairStop) } : o));
   return t;
 }

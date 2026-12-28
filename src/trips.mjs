@@ -159,6 +159,36 @@ const FLY_THERE_KM = 250;
 // Two names for one place: accents, capitals and outer spaces don't count (Kyōto, Kyoto), nor does an ø or ł (Tromsø, Tromso)
 const foldPlace = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
 const samePlace = (a, b) => foldPlace(a) === foldPlace(b);
+// The key a hop is saved under. Towns share an airport (Kyoto, Nara and Osaka are all KIX), so two hops on one day can come to the
+// same key: the second one's then ends in |2. The day stays the fourth part of every key
+const legKey = (a, b, day) => `leg|${a.iata || a.place}|${b.iata || b.place}|${day}`;
+const numbered = (key, used) => { let k = key; for (let n = 2; used.has(k); n++) k = `${key}|${n}`; used.add(k); return k; };
+const KEY_DAY = /(\d{4}-\d\d-\d\d)(?:\|\d+)?$/;            // read from the end: a place saved before could hold a | in its name
+export const legDay = (key) => KEY_DAY.exec(key)?.[1] || '';
+const hopList = (rows, used) => rows.slice(0, -1).map((a, i) => numbered(legKey(a, rows[i + 1], a.depart), used));
+// What is saved under a leg's key is that leg's. A ride chosen and the rides found say which two places they are for (`names`), and
+// a booking is for the ride beside it: where two legs share their airports and the day, each gets what was saved between its own
+// places, also on a trip saved before the second one had a key of its own. What doesn't say its places counts for the leg on its key.
+// Worked out when a trip is read (store.mjs), so nothing that shows or counts a leg has to ask again
+const SAVED = ['choices', 'marks', 'rides'];
+export function settle(trip) {
+  const kept = SAVED.flatMap((m) => Object.keys(trip[m] || {}).map((k) => [m, k]));
+  if (!kept.length) return trip;
+  const rows = schedule(trip), used = new Set(), at = new Map(hopList(rows, used).map((k, i) => [k, [rows[i].place, rows[i + 1].place]]));
+  const names = (m, k) => trip[m][k]?.names || trip.choices?.[k]?.names, fits = (k, n) => !!at.get(k)?.every((place, i) => samePlace(place, n[i]));
+  const plain = (k) => k.replace(KEY_DAY, '$1'), id = (k, n) => [k, ...n.map(foldPlace)].join('\n');
+  // One lot for each key and pair of places, so a ride and its booking stay together. full: the legs that have theirs
+  const lots = new Map(), full = new Set();
+  for (const [m, k] of kept) { const n = names(m, k); if (n) lots.set(id(k, n), { k, n }); else full.add(k); }
+  const list = [...lots.values()];
+  for (const x of list) if (fits(x.k, x.n)) { x.to = x.k; full.add(x.k); }
+  for (const x of list) if (!x.to) { x.to = [...at.keys()].find((k) => plain(k) === plain(x.k) && !full.has(k) && fits(k, x.n)); if (x.to) full.add(x.to); }
+  for (const [, k] of kept) used.add(k);
+  for (const x of list) x.to ??= full.has(x.k) ? numbered(plain(x.k), used) : x.k;
+  if (list.every((x) => x.to === x.k)) return trip;
+  const to = (m, k) => { const n = names(m, k); return n ? lots.get(id(k, n)).to : k; };
+  return { ...trip, ...Object.fromEntries(SAVED.filter((m) => trip[m]).map((m) => [m, Object.fromEntries(Object.entries(trip[m]).map(([k, v]) => [to(m, k), v]))])) };
+}
 // Where the flight home leaves from: the last stop's airport. A trip of one stop whose fare lands at one airport of the city
 // and leaves from another (Narita and Haneda) has two, so the fare's own counts
 const CITY_KM = 80;
@@ -170,7 +200,7 @@ export function legs(trip) {
   const rows = schedule(trip).map(withTravel), out = [];
   const home = trip.home ? airport(trip.home) : null;
   const first = rows[0], last = homeFrom(trip, rows);
-  const now = new Set(rows.slice(0, -1).map((a, i) => `leg|${a.iata || a.place}|${rows[i + 1].iata || rows[i + 1].place}|${a.depart}`));
+  const now = new Set(), keys = hopList(rows, now);
   // What was saved for a leg, on any date of the hop (an entry on a key no longer on the route, between the same two
   // places: stops can share an airport code)
   const between = (names, a, b) => !names || (samePlace(names[0], a.place) && samePlace(names[1], b.place));
@@ -227,7 +257,7 @@ export function legs(trip) {
   // traveller hears of as well (canFly: flyNote in app.mjs)
   const inAir = (a, b, dist, map, pinned) => (pinned || map === 'flight' ? { overland: true } : worthFlying(a, b, dist, roadOf(a, b, dist)) ? { canFly: true } : {});
   const homeLeg = (end, a, b, base, date, after) => {
-    const dist = km(a, b), key = `leg|${a.iata || a.place}|${b.iata || b.place}|${date}`, pinned = homePin(end, a, b) === true;
+    const dist = km(a, b), key = numbered(legKey(a, b, date), now), pinned = homePin(end, a, b) === true;
     const drive = trip.there === 'car' && !ticket(key, a, b, 'there') && drivable(a, b, dist, base, pinned ? null : byLand);
     const mode = drive ? 'road' : byFerry(key, a, b, base, 'there', trip.there === 'car') ? 'ferry' : base;
     return { key, kind: 'ground', mode, after, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date, km: dist, way: 'there', end,
@@ -245,7 +275,7 @@ export function legs(trip) {
     const a = rows[i], b = rows[i + 1];
     const dist = km(a, b);
     const route = `leg|${a.iata || a.place}|${b.iata || b.place}`;
-    const key = `leg|${a.iata || a.place}|${b.iata || b.place}|${a.depart}`;
+    const key = keys[i];
     const way = own && ((i === 0 && !a.nights) || (i === rows.length - 2 && !b.nights)) ? 'there' : 'around';
     const car = way === 'there' ? carThere(trip) : carAround(trip);
     // How the traveller set this hop (trip.modes, by hop): true moved a long leg Got a Plan would fly to the ground (train,
@@ -295,12 +325,12 @@ export const hopRoute = (l) => (l.end ? legRoute(l.key).replace(/^leg/, l.end) :
 export function movedKeys(saved, list) {
   const now = new Set(list.map((l) => l.key)), out = new Map();
   const days = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`));
-  const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => a.split('|')[3].localeCompare(b.split('|')[3]));
+  const old = Object.keys(saved || {}).filter((k) => !now.has(k)).sort((a, b) => legDay(a).localeCompare(legDay(b)));
   for (const k of old) {
     // Islands share airport codes, so a pick that knows its two places only follows a leg between those places
     const nm = saved[k]?.names;
     const free = list.filter((l) => !saved[l.key] && !out.has(l.key) && legRoute(l.key) === legRoute(k) && (!nm || (samePlace(nm[0], l.fromName) && samePlace(nm[1], l.toName))));
-    const near = free.sort((a, b) => days(a.date, k.split('|')[3]) - days(b.date, k.split('|')[3]))[0];
+    const near = free.sort((a, b) => days(a.date, legDay(k)) - days(b.date, legDay(k)))[0];
     if (near) out.set(near.key, k);
   }
   return out;
@@ -334,16 +364,17 @@ function hopTwins(was, next) {
 }
 // What was saved for such a hop on the ground (the ride chosen, its booked mark, the rides to choose from): old key → the
 // hop's new key, with the day it was saved for. A flight belongs to its own airports and is never moved. A pick left under
-// the new key from before gives way; one of a hop that was on the route all along does not.
+// the new key from before gives way; one of a hop that was on the route all along does not (the one moved gets a number).
 export function hopKeys(was, next) {
   const before = legs(was), live = new Set(before.map((l) => l.key)), stale = movedKeys(was.choices || {}, before), out = new Map();
-  const has = (k) => !!(was.choices?.[k] || was.marks?.[k] || was.rides?.[k]);
+  const has = (k) => SAVED.some((m) => was[m]?.[k]), used = new Set([...live].filter(has));
   for (const [l, n] of hopTwins(was, next)) {
     if (l.mode === 'flight') continue;
     for (const k of [l.key, stale.get(l.key)]) {
       if (!k || !has(k) || (was.choices?.[k] && !was.choices[k].ride)) continue;
-      const to = `${legRoute(n.key)}|${k.split('|')[3]}`;
-      if (!live.has(to) || !has(to)) out.set(k, to);
+      const day = legDay(k), own = day === n.date && !used.has(n.key);
+      out.set(k, own ? n.key : numbered(`${legRoute(n.key)}|${day}`, used));
+      if (own) used.add(n.key);
     }
   }
   return out;

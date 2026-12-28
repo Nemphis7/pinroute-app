@@ -9,7 +9,7 @@
 //   save_transport_options and shown in the planner next to the search, each with the booking search for its day.
 // - the one the traveller picks (choose_transport), saved like a chosen flight, so the calendar gets its times.
 import { z } from 'zod';
-import { schedule, legs, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
+import { schedule, legs, legDay, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { nationOf } from './land.mjs';
 import { plainLetters } from './letters.mjs';
@@ -127,14 +127,14 @@ export function groundLeg(trip, key) {
 export const legHeader = (l) => (l.country ? (l.toCountry && l.toCountry !== l.country ? `${l.country} to ${l.toCountry}` : l.country) : null);
 
 // 12Go's search opens on a day and for a number of people, and a saved ride keeps the link it was found with. This is that
-// link for the leg's day (the end of its key) and for `n` people, null where it is right already; the other sites' searches
+// link for the leg's day (it is in its key) and for `n` people, null where it is right already; the other sites' searches
 // carry neither. `search` is the plain search a partner link was made from, since a partner link's own address says nothing:
 // while it fits, the partner link stays, else the plain search takes its place.
 function linkFor({ url, search }, key, n) {
   const plain = search || url;
   if (!/^https:\/\/12go\.asia\//.test(plain || '')) return null;
   const now = new URL(plain);
-  now.searchParams.set('date', key.split('|').at(-1));
+  now.searchParams.set('date', legDay(key));
   now.searchParams.set('people', seats(n));
   return now.href === new URL(plain).href ? null : now.href;
 }
@@ -349,6 +349,6 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const moved = { ...t, choices: others, rides };   // not booked now, so at a price per person it counts for all who travel
     const saved = store.putTrip(owner, ridesForAll(moved));
-    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${dayText(t, l.date)} (was ${dayText(t, oldKey.split('|').at(-1))}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
+    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${dayText(t, l.date)} (was ${dayText(t, legDay(oldKey))}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }

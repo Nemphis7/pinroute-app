@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -468,7 +468,7 @@ export function bookedFallout(t, next) {
       if (!k || !marks[k]?.booked || marks[k].drive) continue;   // a drive of their own is nothing to cancel
       const to = carried.get(k) ?? k, kin = k === l.key && l.mode === 'flight' && after.find((x) => legRoute(x.key) === legRoute(k));
       if (after.some((x) => x.key === to)) continue;
-      const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${k.split('|')[3]}`;
+      const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${legDay(k)}`;
       // A flight that would move is refused: the airline changes the booking first. New flights there and back move it all
       // the same (set_trip_fare): `unseen` when it was only marked booked, so nothing on the trip shows its old day
       if (kin) { moves.push(`${what}, which would move to ${kin.date}`); if (!shown.has(to)) unseen.push(what); }
@@ -765,7 +765,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
       const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen) : 0;
-      return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
+      return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: legDay(old[0]), booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const flyHome = legList.find((l) => l.kind === 'home');
     for (const l of legList) { const clash = clashOf(l, flyHome); if (clash) l.clash = clash; }

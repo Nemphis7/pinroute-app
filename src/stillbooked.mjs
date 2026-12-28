@@ -1,7 +1,7 @@
 // What the traveller booked for a trip and still has ahead of them: flights, rides, hotels and tours marked booked, each
 // with its day and what was noted with it (mostly the booking number). Deleting a trip takes all of it off Got a Plan
 // and cancels none of it, so the planner lists it in the question before, and the reply to delete_trip carries it on.
-import { schedule, legs, movedKeys, addDays } from './trips.mjs';
+import { schedule, legs, legDay, movedKeys, addDays } from './trips.mjs';
 import { stays } from './hotels.mjs';
 import { outings } from './budget.mjs';
 import { NO_BOOKING } from './transport.mjs';
@@ -32,7 +32,7 @@ export function stillBooked(trip, today = addDays(new Date().toISOString().slice
     if (!mark?.booked || said.has(key) || ((mark.drive || NO_BOOKING.has(c?.ride)) && !mark.note && !mark.paid)) continue;
     said.add(key);                               // two hops that share their airports and day share one booking
     // A night flight out leaves the day before the trip's first day
-    const t = trip.ticket, day = key.split('|').at(-1);
+    const t = trip.ticket, day = legDay(key);
     const night = l.kind === 'out' && key === l.key && t?.depart < day && (t.arrive || day) === day;
     add(`${rideWord(l, c, mark, key === l.key)} ${l.fromName} → ${l.toName}`, c?.leaves || (night ? t.depart : day), [mark.note]);
   }
