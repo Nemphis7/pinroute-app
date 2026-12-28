@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { curatedPlaces, km, resolvePlace } from '../src/geo.mjs';
+import { airport, curatedPlaces, km, resolvePlace } from '../src/geo.mjs';
 import { couldFly, hopMode, worthFlying } from '../src/hop.mjs';
 import { landWay } from '../src/landway.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from '../src/norail.mjs';
@@ -61,6 +61,13 @@ test('the road goes round what no road crosses: the Southern Alps, Iceland\'s hi
   assert.ok(way(south, north, [], 40) > 5, 'one rim of the Grand Canyon to the other');
   assert.ok(way(queenstown, at(-44.7, 169.13), [], 7) < 1.6, 'Queenstown to Wanaka is on one side of the Alps');
   assert.ok(way(vik, at(64.13, -21.9), [], 7) < 1.5, 'Vik to Reykjavik runs along the coast');
+});
+
+test('an airport or a town on an island with a bridge is on the mainland: Incheon, Xiamen, Provincetown, Hong Kong', () => {
+  const city = { ICN: [37.57, 126.98], XMN: [26.07, 119.3], HKG: [22.4, 114.1] };
+  for (const [code, [lat, lon]] of Object.entries(city)) { const a = airport(code); assert.ok(landWay(at(a.lat, a.lon), at(lat, lon)), code); }
+  assert.ok(way(at(42.06, -70.19), at(42.36, -71.06), [], 3) > 1.5, 'Provincetown to Boston goes round Cape Cod Bay');
+  assert.equal(leg(place('KR', 'Incheon'), place('KR', 'Ulleungdo')).mode, 'ferry', 'over land to the port: no flight from Incheon to Daegu');
 });
 
 test('over land they fly where that saves time, door to door', () => {
