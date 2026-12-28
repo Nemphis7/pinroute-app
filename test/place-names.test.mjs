@@ -9,7 +9,7 @@ import * as store from '../src/store.mjs';
 import * as transport from '../src/transport.mjs';
 import { photoKey } from '../src/photos.mjs';
 import { routePlaces } from '../src/places.mjs';
-import { findAirports, curatedPhoto, curatedPlaces, pickCountries, nameKey } from '../src/geo.mjs';
+import { findAirports, resolvePlace, curatedPhoto, curatedPlaces, pickCountries, nameKey } from '../src/geo.mjs';
 import { plainLetters } from '../src/letters.mjs';
 import { tripEvents } from '../src/calendar.mjs';
 import { findDest } from '../src/discover.mjs';
@@ -139,6 +139,19 @@ test('a place typed without its letter has the same airport, position, legs and 
   const accented = pickCountries().flatMap((cc) => curatedPlaces(cc)).filter((p) => p.photo && bare(p.name) !== p.name);
   assert.ok(accented.length > 100, `${accented.length} places with a photo and an accent`);
   assert.deepEqual(accented.filter((p) => !curatedPhoto({ name: bare(p.name), lat: p.lat, lon: p.lon })).map((p) => p.name), []);
+});
+
+test('a town with an ø or ł in its name is not one far away whose name only starts so', async () => {
+  // Lebanon in New Hampshire, Elko in Nevada, Montréal, Boston and Stockholm
+  for (const name of ['Łeba', 'ŁEBA', 'Ełk', 'Møn', 'Bø', 'Stø']) for (const countries of [undefined, ['PL', 'DK', 'NO']]) assert.equal(resolvePlace(name, undefined, { countries }).iata, null, name);
+  for (const [name, iata] of [['Łódź', 'LCJ'], ['Tromsø', 'TOS'], ['Đà Nẵng', 'DAD'], ['København', 'CPH'], ['Diyarbakır', 'DIY'], ['Reykja', 'KEF'], ['Frankf', 'FRA']]) assert.equal(resolvePlace(name).iata, iata, name);
+  const trip = async (tool, args, stops) => (await call(tool, { ...args, stops: stops.map((place) => ({ place, nights: 2 })) }));
+  const airports = (r) => r.structuredContent.stops.map((x) => x.iata), far = (r) => r.structuredContent.legs.filter((l) => l.km > 1000);
+  const baltic = await trip('create_trip', { name: 'Baltic', start: START, adults: 2 }, ['Gdańsk', 'Łeba', 'Gdańsk']);
+  assert.deepEqual([airports(baltic), far(baltic)], [['GDN', null, 'GDN'], []]);
+  assert.match(baltic.content[0].text, /No airport found for: Łeba;/);
+  const lakes = await trip('update_trip', { trip_id: baltic.structuredContent.trip.id }, ['Warsaw', 'Ełk', 'Gdańsk']);
+  assert.deepEqual([airports(lakes), far(lakes)], [['WAW', null, 'GDN'], []]);
 });
 
 test('the shared page reads a flight to a stop typed without its letter town to town, not as one to another town\'s airport', () => {

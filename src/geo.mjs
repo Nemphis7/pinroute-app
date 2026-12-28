@@ -192,8 +192,9 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
   // Then an airport whose full name of its town, or one of the names in brackets behind it, is what was typed
   // ("Dallas-Fort Worth", "Naha" for Okinawa, "Tocumen" for Panama City)
   const also = (a) => { const full = BY.get(a.code)[10]; return !!full && [full, ...(full.match(/\(([^)]*)\)/)?.[1].split(',') || [])].some((x) => norm(x) === q); };
-  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley
-  const a = hint || own || hits.find(also) || (hits[0] && norm(hits[0].city).startsWith(q) ? hits[0] : null);
+  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley. A name with an ø
+  // or ł is no such start: the towns Łeba and Ełk in Poland are not Lebanon and Elko in the US
+  const a = hint || own || hits.find(also) || (hits[0] && plainLetters(String(text)) === String(text) && norm(hits[0].city).startsWith(q) ? hits[0] : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
