@@ -32,15 +32,17 @@ const keptUnder = (trip, place) => [trip.stays, trip.stayOptions].some((o) => Ob
   || Object.values(trip.activities || {}).some((a) => a.place === place) || [trip.placePrefs, trip.stayAreas].some((o) => Object.hasOwn(o || {}, place));
 // The name a stop of a new route goes by. A place already on the trip keeps the trip's spelling of it ("hoi an" and "Hội An"
 // are its stop Hoi An), as its hotel, tours and wishes are kept under that name. With nothing kept there the spelling sent
-// counts in two cases: something is kept under that one (a trip respelled before 27 Dec 2026), or it has other letters and
-// comes with the place's own position or airport (`given`), though not for a name whose key changed that day: only Tromsø
-// leads to picks left under "troms". A namesake far off is another place: San José in Costa Rica is not San Jose in California
+// counts in three cases: something is kept under that one (a trip respelled before 27 Dec 2026); it gives capitals to a name
+// the trip has in small or capital letters alone ("hoi an"); or it has other letters and comes with the place's own position
+// or airport (`given`), though not for a name whose key changed that day: only Tromsø leads to picks left under "troms".
+// A namesake far off is another place: San José in Costa Rica is not San Jose in California
 const NAMESAKE_KM = 150;
 export function nameOnTrip(trip, stop, given) {
   const key = nameKey(stop.place), near = (x) => (x.iata && x.iata === stop.iata) || (km(x, stop) ?? 0) <= NAMESAKE_KM;
   const was = [...stopsNamed(trip.stops, stop.place), ...trip.stops.filter((x) => key && nameKey(x.place) === key)].find(near)?.place;
   if (!was || keptUnder(trip, was)) return was || stop.place;
-  return keptUnder(trip, stop.place) || (given && oldPlaceKey(was) === null && was.toLowerCase() !== stop.place.toLowerCase()) ? stop.place : was;
+  const low = (x) => x.toLowerCase(), oneCase = (x) => x === low(x) || x === x.toUpperCase();
+  return keptUnder(trip, stop.place) || (low(was) === low(stop.place) ? oneCase(was) && !oneCase(stop.place) : given && oldPlaceKey(was) === null) ? stop.place : was;
 }
 export const noStopAt = (trip, name) => `"${trip.name}" has no stop at ${name}. Its stops are: ${[...new Set(trip.stops.map((s) => s.place))].join(', ')}.`;
 // The key a hotel is saved under: the place and the dates of the stop it is for

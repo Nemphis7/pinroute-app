@@ -308,6 +308,31 @@ test('a stop takes the spelling sent only where nothing is lost by it: what a tr
   assert.deepEqual(await north('Bodø'), ['Bodø', ['Saltstraumen']]);
 });
 
+test('the capitals of a stop saved in small or capital letters alone can be put right, until something is saved under its name', async () => {
+  // Lang Co is on no list of Got a Plan's and has no airport, so the bus there is saved under its name
+  const route = (hoiAn, langCo, at) => [{ place: 'Hue', nights: 2, airport: 'HUI', lat: 16.46, lon: 107.59 }, { place: langCo, nights: 1 }, { place: hoiAn, nights: 3, ...(at && VN['Hoi An']) }];
+  const names = (r) => (r.structuredContent || r).stops.map((x) => x.place), start = async (...names) => (await call('create_trip', { name: 'Coast', start: START, adults: 2, stops: route(...names, true) })).structuredContent;
+  for (const at of [false, true]) for (const was of [['hoi an', 'LANG CO'], ['HOI AN', 'lang co']]) {
+    const v = await start(...was), trip_id = v.trip.id, leg_key = v.legs.find((l) => l.toName === was[1]).key;
+    await call('save_transport_options', { trip_id, leg_key, options: [{ mode: 'bus', price: 12, currency: 'EUR', operator: 'Hung Thanh' }] });
+    await call('choose_transport', { trip_id, leg_key, option: 0 });
+    await call('mark_leg', { trip_id, leg_key, booked: true });
+    const r = await call('update_trip', { trip_id, stops: route('Hoi An', 'Lang Co', at) });
+    assert.deepEqual(names(r), ['Hue', 'Lang Co', 'Hoi An'], `${was}${at ? ', with its position' : ''}`);
+    assert.doesNotMatch(r.content[0].text, /Names kept|no longer on the route/);
+    assert.ok(r.structuredContent.legs.find((l) => l.toName === 'Lang Co').booked, 'the bus stays booked');
+    assert.deepEqual(names(await call('update_trip', { trip_id, stops: route(...was, at) })), names(r), 'a name written well stays so');
+  }
+  // Wishes are kept under the name as it is, so it stays, in a route option too
+  const trip_id = (await start('hoi an', 'lang co')).trip.id, north = [{ name: 'North', stops: route('Hoi An', 'Lang Co', true).reverse() }];
+  await call('set_hotel_prefs', { trip_id, place: 'hoi an', price: 'luxury' });
+  assert.deepEqual(names((await call('suggest_routes', { trip_id, options: north })).structuredContent.options[0]), ['hoi an', 'Lang Co', 'Hue']);
+  const chosen = await call('choose_route', { trip_id, option: 'A' }), kept = await call('update_trip', { trip_id, stops: route('Hoi An', 'Lang Co') });
+  assert.deepEqual([names(chosen), chosen.structuredContent.stays[0].prefs.price], [['hoi an', 'Lang Co', 'Hue'], 'luxury']);
+  assert.deepEqual([names(kept), kept.structuredContent.stays[2].prefs.price], [['Hue', 'Lang Co', 'hoi an'], 'luxury']);
+  assert.match(kept.content[0].text, / Names kept as the trip has them: hoi an\./);
+});
+
 test('a route option written in another spelling than the trip has the trip\'s names, and a booked hotel stays when it is chosen', async () => {
   const trip_id = await vietnam(), places = (o) => o.stops.map((x) => x.place), ok = (r) => { assert.ok(!r.isError, r.content[0].text); return r; };
   const both = [{ name: 'Lanterns', stops: toHoiAn('Hội An', true) }, { name: 'North', stops: [{ place: 'Hanoi', nights: 2 }, { place: 'Sapa', nights: 3 }] }];
