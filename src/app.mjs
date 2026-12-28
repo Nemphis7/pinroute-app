@@ -751,13 +751,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const rows = schedule(trip);
     const picks = Object.fromEntries(rows.map((s) => [s.place, store.getPicks(owner, s.place)]));
     const marks = trip.marks || {};
+    const all = legs(trip);
     // A drive in the traveller's own car or a walk has nothing to book: no link or booking site, also on ones saved with one
-    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...c, summary: withAirlineName(c.summary), ...(transport.NO_BOOKING.has(c.ride) && { link: null, source: null }) }]));
-    const all = legs(trip), moved = movedKeys(choices, all);
+    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...c, plain: undefined, summary: withAirlineName(c.summary),
+      ...(transport.NO_BOOKING.has(c.ride) ? { link: null, source: null } : { link: transport.rideLink(trip, all.find((l) => l.key === k), c) }) }]));
+    const moved = movedKeys(choices, all);
     const legList = all.map((l) => {
       const chosen = choices[l.key] || null;
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
-      const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key)?.map((o) => { if (!transport.NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
+      const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
@@ -1319,7 +1321,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // A flight out that lands a day later: the first stop's first night is spent in the air, and the planner says so there
     const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key]) : 0, first = schedule(t)[0];
     const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed. (This reads the flight as leaving on ${leg.date}, the trip's first day; if it leaves the day before and lands on ${leg.date}, tell the traveller no night is lost.)` : '';
-    return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${leg_key}: ${choices[leg_key].summary} (${cur} ${price}).${lost}`);
+    return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${transport.legText(t, leg)}: ${choices[leg_key].summary} (${cur} ${price}).${t.undated ? '' : lost}`);
   }));
 
   server.registerTool('clear_flight', {
@@ -1336,8 +1338,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const from = t.choices[leg_key] ? leg_key : movedKeys(t.choices, legs(t)).get(leg_key), mark = t.marks?.[from], own = t.choices[from]?.own;
     const marks = mark?.booked ? Object.fromEntries(Object.entries(t.marks).filter(([k]) => k !== from)) : t.marks;
     const end = own && t.ticket?.own ? { out: 'out', home: 'back' }[from.split('|')[0]] : null;
-    const what = t.choices[from]?.ride ? 'ride' : 'flight';
-    return viewResult(store.putTrip(owner, { ...t, choices, ...(marks && { marks }), ...(end && { ticket: { ...t.ticket, [end]: null } }) }), `Removed the ${what} saved for ${leg_key}.${mark?.booked ? ` It was marked booked${mark.note ? ` (${mark.note})` : ''}; that is taken off too, so the leg is open again. Got a Plan cancels nothing: a booking the traveller no longer wants is cancelled with the ${what === 'ride' ? 'company' : 'airline'}.` : ''}`);
+    const what = t.choices[from]?.ride ? 'ride' : 'flight', l = legs(t).find((x) => x.key === leg_key);
+    return viewResult(store.putTrip(owner, { ...t, choices, ...(marks && { marks }), ...(end && { ticket: { ...t.ticket, [end]: null } }) }), `Removed the ${what} saved for ${l ? transport.legText(t, l) : leg_key}.${mark?.booked ? ` It was marked booked${mark.note ? ` (${mark.note})` : ''}; that is taken off too, so the leg is open again. Got a Plan cancels nothing: a booking the traveller no longer wants is cancelled with the ${what === 'ride' ? 'company' : 'airline'}.` : ''}`);
   }));
 
   server.registerTool('mark_leg', {
@@ -1369,7 +1371,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
-    return viewResult(store.putTrip(owner, booked ? next : { ...next, choices: transport.ridesForAll(next) }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
+    return viewResult(store.putTrip(owner, booked ? next : { ...next, choices: transport.ridesForAll(next) }), `${transport.legText(t, leg)} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${transport.legText(t, other)}, the other flight of the same return fare` : ''}.`);
   }));
 
   // ---- airports and flights

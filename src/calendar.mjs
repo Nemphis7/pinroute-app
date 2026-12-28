@@ -11,6 +11,7 @@ import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays, stayKey } from './trips.mjs';
 import { airport, placeKey } from './geo.mjs';
 import { landOf } from './land.mjs';
+import { rideLink } from './transport.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { plainLetters } from './letters.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
@@ -172,7 +173,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
   }
 
   for (const l of legs(trip)) {
-    const chosen = choices[l.key] || null, mark = marks[l.key] || {};
+    const chosen = choices[l.key] || null, mark = marks[l.key] || {}, link = chosen && rideLink(trip, l, chosen);
     // The flight out leaves on the fare's departure day; the trip itself starts the day it lands
     const day = l.kind === 'out' && trip.ticket?.depart ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : l.date;
     const t = timesIn(chosen?.summary) || timesIn(mark.note);
@@ -208,14 +209,14 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,
       mark.booked ? `Booked${mark.note && !share ? `: ${mark.note}` : ''}` : mark.note && !(share && REF.test(mark.note)) ? mark.note : (l.mode === 'flight' && !(share && !chosen)) || (chosen && !free) ? 'Not booked yet.' : null,   // "No flight chosen yet." says it on the shared page
       t ? (utc && utc[0] && !share ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
-      free ? null : open(chosen?.link, mark.booked),
+      free ? null : open(link, mark.booked),
     ].filter(Boolean).join('\n');
     const sort = t ? `${day}T${hm(t.dep)}` : `${day}T00a`;
     const stay = share && rows.slice(l.after + 1).find((s) => s.nights);
     if (stay && stay.arrive === day) { const card = list.find((e) => e.stop === stay.i); if (card.sort < sort) card.sort = `${sort}z`; }
     list.push({
       uid: uid(trip.id, `${l.kind}|${l.after}|${l.fromName}|${l.toName}`), allDay: !t, start, end: fin, sort,
-      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : open(chosen?.link, mark.booked),
+      summary, location: l.mode === 'flight' ? airportLine(l.from) : l.fromName, description: desc, url: free ? null : open(link, mark.booked),
     });
   }
   list.sort((a, b) => a.sort.localeCompare(b.sort));
