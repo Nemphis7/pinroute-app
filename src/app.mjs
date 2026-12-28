@@ -727,6 +727,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     photosAllPerDay: Number(env.PHOTO_LIMIT_ALL_PER_DAY) || 20000,
     activitiesPerDay: Number(env.ACTIVITY_LIMIT_PER_DAY) || 100,
     activitiesAllPerDay: Number(env.ACTIVITY_LIMIT_ALL_PER_DAY) || 1000,
+    weatherPerDay: Number(env.WEATHER_LIMIT_PER_DAY) || 60,
   };
   if (owner && owner !== store.LOCAL && env.ADOPT_LOCAL_DATA === 'true') store.adoptLocal(owner);
 
@@ -2994,10 +2995,17 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!d) return fail(destIds([country]).error);
     const ap = code ? airport(code) : null;
     if (code && !ap) return fail(`No airport with the code ${code.toUpperCase()}.`);
+    // An airport across the border counts only as one of the new trip's own area in this country: the planner shows the weather there
+    if (ap && countryOf(ap.code) !== d.cc && !draftOf().focus?.[d.id]?.airports?.includes(ap.code)) return fail(`${ap.city} (${ap.code}) is in ${ap.country}, not in ${d.name}. Give an airport in ${d.name}, or leave it out.`);
     const at = ap ? { lat: ap.lat, lon: ap.lon } : { lat: d.lat, lon: d.lon };
+    // Ten years of daily weather a time: only what the server doesn't have yet is looked up, and counts toward the daily limit
+    const spend = () => {
+      if (store.usage(owner, 'weather') >= limits.weatherPerDay) throw Object.assign(new Error(`Got a Plan's ${limits.weatherPerDay} weather look-ups for today are used up; places looked up before still answer. The count starts again at 00:00 UTC.`), { used: true });
+      store.bumpUsage(owner, 'weather');
+    };
     let climate;
-    try { climate = await climateFor(d.id, { ...at, sea: d.tags.includes('beach') }, { env }); }
-    catch (e) { return fail(`The weather by month for ${d.name} could not be loaded just now (${e.message}). Try again in a minute.`); }
+    try { climate = await climateFor(d.id, { ...at, sea: d.tags.includes('beach') }, { env, spend }); }
+    catch (e) { return fail(e.used ? e.message : `The weather by month for ${d.name} could not be loaded just now (${e.message}). Try again in a minute.`); }
     const where = ap ? `${ap.city} (${ap.code})` : `${d.name} near ${d.gw}`;
     return { content: [text(`Weather by month, ${where}. ${climateText(climate, MON)}`)],
       structuredContent: { country: d.id, name: d.name, place: ap ? ap.city : null, airport: ap ? ap.code : d.gw, climate } };

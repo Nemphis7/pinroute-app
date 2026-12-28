@@ -3,11 +3,12 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
+import * as store from '../src/store.mjs';
 
-let srv, client, store;
+let srv, client;
 const raw = (name, args = {}) => client.callTool({ name, arguments: args });
 const call = async (name, args) => { const r = await raw(name, args); assert.ok(!r.isError, r.content?.[0]?.text); return Object.assign(r, { text: r.content[0].text }); };
-before(async () => { srv = await startServer(); client = await connect(srv.url); store = await import('../src/store.mjs'); });
+before(async () => { srv = await startServer(); client = await connect(srv.url); });
 after(async () => { await client?.close(); srv?.server.close(); });
 
 const OUT = addDays(START, 20), BACK = addDays(OUT, 10);

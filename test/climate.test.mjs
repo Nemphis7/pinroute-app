@@ -2,8 +2,11 @@
 // the answer so a country is looked up once. Open-Meteo here is the stand-in from fake-openmeteo.mjs.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { startServer, connect, openMeteo } from './helpers.mjs';
 import { monthly, monthlySea, _clearClimateCache } from '../src/climate.mjs';
+import * as store from '../src/store.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -47,4 +50,35 @@ test('country_weather: an inland place has no sea, an area goes by its airport, 
   assert.ok(sw.climate.months.every((m) => m.sea === null), 'Japan has no beach tag: the sea is not looked up');
   assert.match((await client.callTool({ name: 'country_weather', arguments: { country: 'Atlantis' } })).content[0].text, /Atlantis/);
   assert.match((await client.callTool({ name: 'country_weather', arguments: { country: 'Japan', airport: 'QQQ' } })).content[0].text, /No airport with the code QQQ/);
+});
+
+test('country_weather: an airport in another country is refused, unless it is one of the new trip\'s own area there', async () => {
+  const ask = (country, airport) => client.callTool({ name: 'country_weather', arguments: { country, ...(airport && { airport }) } });
+  const before = openMeteo.calls.length, no = await ask('Japan', 'FRA');
+  assert.ok(no.isError);
+  assert.equal(no.content[0].text, 'Frankfurt am Main (FRA) is in Germany, not in Japan. Give an airport in Japan, or leave it out.');
+  assert.equal(openMeteo.calls.length, before, 'nothing was looked up');
+  // Lake Constance from Zurich: the planner shows the weather at the area's first airport, across the border as it is
+  await client.callTool({ name: 'plan_new_trip', arguments: { reset: true, country: 'Germany', focus: [{ country: 'Germany', area: 'Lake Constance', airports: ['ZRH', 'FDH'] }] } });
+  assert.equal((await ask('Germany', 'ZRH')).structuredContent.airport, 'ZRH');
+  assert.ok((await ask('Austria', 'ZRH')).isError, 'for that country only');
+});
+
+test('country_weather: only look-ups the server does not have yet count toward the daily limit, and past it an older answer still serves', async () => {
+  const limit = store.usage(store.LOCAL, 'weather') + 2;
+  const own = await startServer(null, { WEATHER_LIMIT_PER_DAY: String(limit) }), c = await connect(own.url);
+  const ask = (country) => c.callTool({ name: 'country_weather', arguments: { country } });
+  try {
+    _clearClimateCache();   // as after a restart: the database has Thailand from before, so it doesn't count
+    for (const country of ['Thailand', 'Peru', 'Kenya']) assert.ok(!(await ask(country)).isError, country);
+    assert.equal(store.usage(store.LOCAL, 'weather'), limit);
+    const calls = openMeteo.calls.length, no = await ask('Chile');
+    assert.ok(no.isError);
+    assert.equal(no.content[0].text, `Got a Plan's ${limit} weather look-ups for today are used up; places looked up before still answer. The count starts again at 00:00 UTC.`);
+    const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
+    db.exec("UPDATE shared SET updated = '2020-01-01T00:00:00.000Z' WHERE key LIKE 'climate|604|%'"); db.close();
+    _clearClimateCache();
+    assert.ok(!(await ask('Peru')).isError, 'kept too long ago, but better than nothing');
+    assert.equal(openMeteo.calls.length, calls, 'nothing more was asked of Open-Meteo');
+  } finally { await c.close(); own.server.close(); }
 });
