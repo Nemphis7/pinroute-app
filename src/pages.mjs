@@ -589,9 +589,11 @@ export function planCountryPage(slug, env = process.env) {
   return pages.get(c.slug);
 }
 
-// What search engines and AI crawlers may read, and the list of pages worth reading
+// What search engines and AI crawlers may read, and the list of pages worth reading. A shared trip and its calendar are not
+// forbidden here: they answer noindex, which a crawler has to be let in to read. Kept out, it can still list the address it
+// found on some other page, and that address is the key to the trip
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /trip/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {

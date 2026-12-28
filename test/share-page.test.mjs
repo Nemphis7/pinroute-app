@@ -53,8 +53,16 @@ test('the trip\'s link opens a page to share or print, without confirmation numb
   // The traveller's own calendar still has it
   assert.match(await (await fetch(local(links.ics))).text(), /GYG-998877/);
 
+  // A crawler that robots.txt keeps out never reads the noindex, and can still list an address it found elsewhere
   const robots = await (await fetch(`${srv.base}/robots.txt`)).text();
-  assert.match(robots, /^Disallow: \/trip\/$/m);
+  assert.match(robots, /^Disallow: \/mcp$/m);
+  assert.doesNotMatch(robots, /Disallow: \/(?:trip|calendar)/);
+  const old = links.page.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
+  for (const [url, status] of [[links.page, 200], [links.ics, 200], [old, 404], [`${old.replace('/trip/', '/calendar/')}.ics`, 404], [links.ics.replace(/[^/]+$/, 'x'), 404]]) {
+    const r = await fetch(local(url));
+    assert.equal(r.status, status, url);
+    assert.match(r.headers.get('x-robots-tag') || '', /noindex/, `${status} ${url}`);
+  }
 });
 
 test('booking references on legs, hotels and activities stay off the page, and every saved text is escaped', async () => {
