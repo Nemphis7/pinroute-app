@@ -2257,8 +2257,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   // The trip's travellers are the traveller's own; a fare priced for another headcount says so
-  const fareWho = (x, trip) => (x.adults && x.adults + (x.children || 0) !== trip.adults + (trip.children?.length || 0)
-    ? ` The fare is priced for ${x.adults + (x.children || 0)} traveller${x.adults + (x.children || 0) === 1 ? '' : 's'}; the trip has ${whoText(trip.adults, trip.children || [])}, so check the price covers everyone.` : '');
+  const fareWho = (x, trip) => (headsOfFare(trip, x) === headsOf(trip) ? ''
+    : ` The fare is priced for ${plural(dealHeads(x), 'traveller')}; the trip has ${whoText(trip.adults, trip.children || [])}, so check the price covers everyone.`);
 
   // An airport is a stop's own when it serves the place and lies on the same land, or is another airport of the same city. One
   // on another island, or across the water, is not, however near (Phuket's for Ao Nang or Koh Phi Phi, Lanzarote's for Corralejo)

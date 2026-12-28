@@ -229,6 +229,7 @@ test('a fare counts seats: with a baby on a lap it is for everyone, as the plann
   const saved = await call('save_flight_deals', { country: 'Portugal', deals: [{ from: 'HAM', to: 'LIS', depart: addDays(START, 2), return: addDays(START, 11), price: 640, currency: 'EUR', adults: 2, children: 1, airline: 'TAP', stops: 0, source: 'kiwi' }] });
   const made = await call('start_trip_from_flight', { deal_id: saved.content[0].text.match(/deal id (\S+?)[;.)\s]/)?.[1] }), v = made.structuredContent;
   assert.deepEqual(v.legs.filter((l) => l.chosen).map((l) => l.chosen.heads), [4, 4]);
+  assert.doesNotMatch(made.content[0].text, /check the price covers everyone/);
   assert.doesNotMatch((await call('open_planner', { trip_id: v.trip.id })).content[0].text, /another number of travellers/);
 });
 
