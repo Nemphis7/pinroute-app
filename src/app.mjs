@@ -1698,7 +1698,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const by = {};
       for (const x of l) {
         const ym = String(x.depart || '').slice(0, 7), cur = by[ym], rank = (dealFits(x, dr) ? 2 : 0) + (mostlyInMonth(x) ? 1 : 0);
-        if (!ym || (cur && (cur.rank > rank || (cur.rank === rank && dealPP(cur.x) <= dealPP(x))))) continue;
+        if (!ym || (cur && (cur.rank > rank || (cur.rank === rank && dealPPeur(cur.x) <= dealPPeur(x))))) continue;
         by[ym] = { x, rank };
       }
       if (Object.keys(by).length) out[id] = Object.fromEntries(Object.entries(by).map(([ym, v]) => [ym, namedFare(v.x)]));
@@ -1923,7 +1923,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const seen = new Set(fresh.map(fareKey));
     const today = new Date().toISOString().slice(0, 10);
     const kept = (cur[id] || []).filter((x) => x.depart >= today && !(x.source === source && seen.has(fareKey(x))));
-    const all = [...fresh, ...kept].sort((a, b) => dealPP(a) - dealPP(b));
+    const all = [...fresh, ...kept].sort((a, b) => dealPPeur(a) - dealPPeur(b));   // in euros: 1,250 pounds are more than 1,400 euros
     // the 60 cheapest, and each source's 15 cheapest besides, so every site stays in the side by side and the price calendar
     return { ...cur, [id]: eachSource(all, 60, 15) };
   }
