@@ -175,7 +175,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       name: z.string().min(1).max(120).describe('Name of the tour, ticket or activity; the same place and name updates the one saved before'),
       date: DATE.optional().describe('The day, during the stay at that place'),
       time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional().describe('Start time as HH:MM, local time'),
-      price: z.number().nonnegative().max(1e6).optional().describe('Total for all travellers'),
+      price: z.number().nonnegative().max(1e9).optional().describe('Total for all travellers'),
       currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
       link: webLink().optional().describe('Web address of the page where it is booked'),
       booked: z.boolean().optional().describe('True once it is booked; left out, it keeps what was saved, or not booked'),

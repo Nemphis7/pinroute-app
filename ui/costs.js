@@ -33,14 +33,15 @@ const input = (key, name, label, attrs = {}) => {
     h('input', { type: 'text', id, value: forms[key][name] ?? '', oninput: field(key, name), 'aria-invalid': err ? 'true' : null, 'aria-describedby': err ? `${id}-err` : null, ...attrs }));
   return err ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: err })) : el;
 };
+const MOST = 1e9;                              // the highest amount the server takes: a stay in Bali costs millions of rupiah
 // The price typed in a form, as { price, currency }: the currency typed with it, else the form's. Empty is no price
 // (null); one that can't be read, or is more than can be saved, says so under the field, and nothing is saved (false).
-function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.', most = 1e6 } = {}) {
+function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.' } = {}) {
   const f = forms[key], typed = String(f.price ?? '').trim();
   if (!typed) return { price: null, currency };
-  const a = readAmount(typed, currency), vague = a?.sign && !signFits(a.sign, currency), over = a && a.value > most;
+  const a = readAmount(typed, currency), vague = a?.sign && !signFits(a.sign, currency), over = a && a.value > MOST;
   if (a && !vague && !over) return { price: a.value, currency: a.currency || currency };
-  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${most.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
+  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
   render();
   document.getElementById(idOf(key, 'price'))?.focus();
   return false;
@@ -211,7 +212,7 @@ function targetForm(V, ctx) {
     input(key, 'price', `Trip budget in ${cur}, everyone together`, { inputmode: 'decimal' }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
-        const goal = priceOf(key, cur, { code: 'Type its code, such as USD 3000.', most: 1e9 });
+        const goal = priceOf(key, cur, { code: 'Type its code, such as USD 3000.' });
         if (!goal) return;
         const n = goal.price ?? 0;
         const r = await ctx.save('update_trip', { trip_id: V.trip.id, budget: n, budget_currency: goal.currency }, n ? `the traveller set the budget for "${V.trip.name}" to ${money(n, goal.currency)}.` : `the traveller cleared the budget for "${V.trip.name}".`);

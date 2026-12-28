@@ -1299,7 +1299,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'),
       summary: z.string().min(1).max(200).describe('One line: airline, flight numbers, times'),
-      price: z.number().nonnegative().max(1e6).describe('Total for all travellers'),
+      price: z.number().nonnegative().max(1e9).describe('Total for all travellers'),
       currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').describe('Currency of price, a 3-letter code such as USD or EUR'),
       link: webLink().optional().describe('Booking link for this flight, when there is one'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
@@ -1342,7 +1342,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     title: 'Mark a leg booked',
     description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
     inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'), booked: z.boolean().describe('True when the leg is booked, false to mark it not booked yet'), note: z.string().max(120).optional().describe('Short note such as a departure time or booking reference; the earlier note stays if left out'),
-      price: z.number().nonnegative().max(1e6).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
+      price: z.number().nonnegative().max(1e9).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
     annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
@@ -1419,7 +1419,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     exclude_airlines: z.array(z.string().min(2).max(40)).max(10).optional().describe('Leave these airlines out: codes or names'),
     bag_included: z.boolean().optional().describe('Only fares that include a checked bag in every direction'),
     max_hours: z.number().min(1).max(60).optional().describe('Longest door-to-door time for each direction, in hours'),
-    max_price: z.number().positive().max(1e6).optional().describe('Highest total for all travellers'),
+    max_price: z.number().positive().max(1e9).optional().describe('Highest total for all travellers'),
   };
   const filterKeys = Object.keys(filterSchema);
   const filtersOf = (a) => Object.fromEntries(filterKeys.filter((k) => a[k] !== undefined && !(Array.isArray(a[k]) && !a[k].length)).map((k) => [k, a[k]]));
@@ -2226,7 +2226,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     back_from: IATA.optional().describe('Where the flight home leaves from, when that isn\'t the arrival airport'),
     depart: DATE.describe('Day the outbound flight leaves'), return: DATE.describe('Day the flight home leaves'),
     arrive: DATE.optional().describe('Day the outbound flight lands, when that is a day or more after departure'),
-    price: z.number().positive().max(1e6).describe('Total for all travellers, both ways'),
+    price: z.number().positive().max(1e9).describe('Total for all travellers, both ways'),
     currency: CURRENCY.describe('Currency of price, a 3-letter code such as USD or EUR'),
     adults: z.number().int().min(1).max(9).optional().describe('Adults the price covers; the draft\'s number of adults if left out'),
     children: z.number().int().min(0).max(8).optional().describe('Children the price covers, besides the adults'),
@@ -2639,7 +2639,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       back: ownIn.optional().describe('The flight home'),
       nights: z.number().int().min(1).max(120).optional().describe('For a new trip with no flight home yet: nights after landing'),
       booking_ref: z.string().max(40).optional().describe('Booking reference (PNR), kept as the legs\' note'),
-      price: z.number().nonnegative().max(1e6).optional().describe('What the traveller paid, all travellers, both ways'),
+      price: z.number().nonnegative().max(1e9).optional().describe('What the traveller paid, all travellers, both ways'),
       currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; give it whenever price is given (EUR is assumed if left out)'),
       adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; the trip\'s or the draft\'s if left out'),
       country: z.string().min(2).max(60).optional().describe('For a new trip: the country it is in, when not the arrival airport\'s'),
@@ -2867,7 +2867,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     area: z.string().max(80).optional().describe('The neighbourhood or area of the place it is in'),
     source_url: webLink().describe('The post, thread or article the pick comes from'),
     book_url: webLink().optional().describe('For a tour or ticket: where to book it, e.g. its GetYourGuide or Klook link from find_activities'),
-    price_from: z.number().nonnegative().max(100000).optional().describe('Lowest price to expect, in currency'),
+    price_from: z.number().nonnegative().max(1e9).optional().describe('Lowest price to expect, in currency'),
     currency: CURRENCY.optional().describe('Currency of price_from, a 3-letter code'),
     date: DATE.optional().describe('For a tour or ticket the traveller plans on a set day: that day, so it shows in their calendar'),
     time: z.string().max(20).optional().describe('Its start time as HH:MM local, or "HH:MM–HH:MM"'),

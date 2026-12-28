@@ -200,7 +200,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     depart: TIME.optional().describe('Usual departure, local time'),
     arrive: TIME.optional().describe('Usual arrival, local time'),
     minutes: z.number().int().min(5).max(4320).optional().describe('Journey length'),
-    price: z.number().nonnegative().max(1e5).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
+    price: z.number().nonnegative().max(1e9).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
     currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
     per_person: z.boolean().optional().describe('True when the price is per person, false for the whole group or vehicle'),
     from_point: z.string().max(80).optional().describe('Pier, station or pick-up, e.g. "Nopparat Thara pier"'),
