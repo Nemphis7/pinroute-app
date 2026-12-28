@@ -97,3 +97,28 @@ test('one end of the free days said: the other follows from it, not from the win
   assert.deepEqual([moved.from, moved.until], [T(45), T(90)]);
   assert.deepEqual((({ from, until }) => [from, until])((await call('save_new_trip_draft', { free_from: T(50) })).structuredContent.draft), [T(50), T(90)]);
 });
+
+test('a fare whose day out has passed is in no list and starts or moves no trip; it stays in the draft, and free days that have passed say so', async () => {
+  await draft({ country: 'Portugal' });
+  const r = await save([fare({ to: 'LIS', price: 300 }), fare({ to: 'LIS', price: 420, source: 'Expedia' })], 'Portugal');
+  const [old, next] = r.structuredContent.deals, today = new Date().toISOString().slice(0, 10), gone = addDays(today, -9);
+  store.updateDraft(store.LOCAL, (cur) => ({ ...cur, from: addDays(today, -20), deals: { 620: cur.deals['620'].map((x) => (x.id === old.id ? { ...x, depart: gone, arrive: gone, return: addDays(today, 3) } : x)) } }));
+  const d = await call('plan_new_trip');
+  assert.deepEqual(d.structuredContent.deals['620'].map((x) => x.id), [next.id]);
+  assert.deepEqual(Object.values(d.structuredContent.monthly['620']).map((x) => x.id), [next.id], 'nor in the months');
+  assert.match(d.text, /Best fare for Portugal: €210 pp/);
+  assert.doesNotMatch(d.text, /have passed/, 'the last free day is still ahead');
+  const { trip } = (await call('create_trip', { name: 'Lisbon', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Lisbon', nights: 4 }] })).structuredContent;
+  assert.equal((await call('open_planner')).structuredContent.draft.deals, 1);
+  for (const [tool, args] of [['start_trip_from_flight', { deal_id: old.id }], ['set_trip_fare', { trip_id: trip.id, deal_id: old.id }]]) {
+    const no = await raw(tool, args);
+    assert.ok(no.isError, tool);
+    assert.match(no.content[0].text, new RegExp(`^That fare leaves on ${gone}, which has passed\\. Take one for a later day`));
+  }
+  assert.equal(store.getTrip(store.LOCAL, trip.id).start, START, 'the trip is as it was');
+  await call('save_new_trip_draft', { interests: ['food'] });
+  assert.equal(store.getDraft(store.LOCAL).deals['620'].length, 2, 'nothing is deleted');
+  store.updateDraft(store.LOCAL, (cur) => ({ ...cur, until: addDays(today, -2) }));
+  assert.match((await call('plan_new_trip')).text, /free \S+ to \S+ \(these days have passed; ask them when they can travel now\)/);
+  assert.match((await call('open_planner')).text, /New-trip draft: free \S+ to \S+ \(these days have passed/);
+});
