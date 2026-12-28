@@ -1,5 +1,5 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
-import { airport, km, placeKey, oldPlaceKey } from './geo.mjs';
+import { airport, km, nameKey, oldPlaceKey } from './geo.mjs';
 import { plainLetters } from './letters.mjs';
 import { landWay } from './landway.mjs';
 import { nationOf as nation, overWater } from './land.mjs';
@@ -22,10 +22,10 @@ export function schedule(trip) {
   });
 }
 // The stops a place named in words is: the ones written so (capitals and outer spaces don't count), else the ones with the
-// same key ("Zurich" is the stop Zürich, as it is for picks). San José and San Jose on one trip stay two
+// same key ("Zurich" is the stop Zürich). San José and San Jose on one trip stay two
 export function stopsNamed(stops, name) {
-  const low = (x) => String(x).trim().toLowerCase(), key = placeKey(name), same = stops.filter((s) => low(s.place) === low(name));
-  return same.length || !key ? same : stops.filter((s) => placeKey(s.place) === key);
+  const low = (x) => String(x).trim().toLowerCase(), key = nameKey(name), same = stops.filter((s) => low(s.place) === low(name));
+  return same.length || !key ? same : stops.filter((s) => nameKey(s.place) === key);
 }
 // What is kept on a trip under a place's name as it is written: hotels, hotel options, tours, hotel wishes, the area to stay in
 const keptUnder = (trip, place) => [trip.stays, trip.stayOptions].some((o) => Object.keys(o || {}).some((k) => k.split('|')[1] === place))
@@ -37,8 +37,8 @@ const keptUnder = (trip, place) => [trip.stays, trip.stayOptions].some((o) => Ob
 // leads to picks left under "troms". A namesake far off is another place: San José in Costa Rica is not San Jose in California
 const NAMESAKE_KM = 150;
 export function nameOnTrip(trip, stop, given) {
-  const key = placeKey(stop.place), near = (x) => (x.iata && x.iata === stop.iata) || (km(x, stop) ?? 0) <= NAMESAKE_KM;
-  const was = [...stopsNamed(trip.stops, stop.place), ...trip.stops.filter((x) => key && placeKey(x.place) === key)].find(near)?.place;
+  const key = nameKey(stop.place), near = (x) => (x.iata && x.iata === stop.iata) || (km(x, stop) ?? 0) <= NAMESAKE_KM;
+  const was = [...stopsNamed(trip.stops, stop.place), ...trip.stops.filter((x) => key && nameKey(x.place) === key)].find(near)?.place;
   if (!was || keptUnder(trip, was)) return was || stop.place;
   return keptUnder(trip, stop.place) || (given && oldPlaceKey(was) === null && was.toLowerCase() !== stop.place.toLowerCase()) ? stop.place : was;
 }

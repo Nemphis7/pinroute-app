@@ -9,7 +9,7 @@ import * as store from '../src/store.mjs';
 import * as transport from '../src/transport.mjs';
 import { photoKey } from '../src/photos.mjs';
 import { routePlaces } from '../src/places.mjs';
-import { findAirports, curatedPhoto, curatedPlaces, pickCountries } from '../src/geo.mjs';
+import { findAirports, curatedPhoto, curatedPlaces, pickCountries, nameKey } from '../src/geo.mjs';
 import { plainLetters } from '../src/letters.mjs';
 import { tripEvents } from '../src/calendar.mjs';
 import { findDest } from '../src/discover.mjs';
@@ -34,6 +34,9 @@ test('a place keeps the key it always had; a name with no Latin letter gets one 
   assert.deepEqual(own, ['京都', '東京', 'αθηνα', 'москва', '서울', 'กรุงเทพ', 'مراكش', 'αθηνα-2']);
   assert.equal(new Set(own).size, own.length);
   assert.equal(store.placeKey('ΑΘΉΝΑ'), store.placeKey('Αθήνα'), 'capitals and accents do not make another place');
+  // Stops are told apart by the letters of every script, names in Latin letters just as picks are
+  for (const [name, key] of Object.entries(same)) if (!/京/.test(name)) assert.equal(nameKey(name), key, name);
+  assert.deepEqual(['札幌 (Hokkaido)', '小樽 (Hokkaido)', 'Москва (Russia)', 'Lānaʻi', 'Lana\'i', 'Lana’i'].map(nameKey), ['札幌-hokkaido', '小樽-hokkaido', 'москва-russia', 'lana-i', 'lana-i', 'lana-i']);
 });
 
 test('picks saved while all names in another script shared one row still show, and move into the place\'s own row', () => {
@@ -212,6 +215,26 @@ test('two places whose names differ by an accent alone stay two stops, each with
   assert.match((await call('clear_activity', { trip_id: trip.id, place: 'San José', name: 'coffee tour' })).content[0].text, /Removed Coffee tour from San José\./);
   await call('update_trip', { trip_id: trip.id, stops: [{ place: 'Lima', nights: 2, airport: 'LIM', lat: -12.05, lon: -77.04 }] });
   assert.match((await call('clear_activity', { trip_id: trip.id, place: 'SAN JOSÉ', name: 'walk' })).content[0].text, /Removed Walk from San José\./);
+});
+
+test('places in another script with the same word in Latin letters behind them are stops of their own', async () => {
+  const P = { 札幌: ['CTS', 43.06, 141.35], 小樽: ['CTS', 43.19, 140.99], 函館: ['HKD', 41.77, 140.73] }, places = (o) => o.stops.map((x) => x.place);
+  const at = (name, nights, alone) => ({ place: `${name} (Hokkaido)`, nights, ...(!alone && { airport: P[name][0], lat: P[name][1], lon: P[name][2] }) });
+  for (const alone of [false, true]) {
+    const { trip } = (await call('create_trip', { name: 'Hokkaido', start: START, adults: 2, stops: [at('札幌', 3), at('函館', 2)] })).structuredContent;
+    await call('choose_stay', { trip_id: trip.id, stay_key: `stay|札幌 (Hokkaido)|${START}|${addDays(START, 3)}`, name: 'Sapporo Inn', price: 300, currency: 'EUR', booked: true });
+    // Otaru, with its position and airport or by name alone (it is on no list of Got a Plan's), is not the Sapporo of the trip
+    const option = (await call('suggest_routes', { trip_id: trip.id, options: [{ name: 'West', stops: [at('札幌', 3, alone), at('小樽', 2, alone)] }] })).structuredContent.options[0];
+    assert.deepEqual(places(option), ['札幌 (Hokkaido)', '小樽 (Hokkaido)']);
+    const r = await call('update_trip', { trip_id: trip.id, stops: [at('札幌', 3, alone), at('小樽', 2, alone), at('函館', 2, alone)] }), v = r.structuredContent;
+    assert.deepEqual(v.stops.map((x) => [x.place, x.lat]), [['札幌 (Hokkaido)', 43.06], ['小樽 (Hokkaido)', alone ? null : 43.19], ['函館 (Hokkaido)', 41.77]]);
+    assert.deepEqual(v.stays.map((x) => x.chosen?.name), ['Sapporo Inn', undefined, undefined]);
+    assert.doesNotMatch(r.content[0].text, /Names kept/);
+    // A tour is saved where it was said to be, and refused for a place that is no stop
+    assert.match((await call('save_activity', { trip_id: trip.id, place: '小樽 (Hokkaido)', name: 'Canal walk' })).content[0].text, /^Saved Canal walk in 小樽 \(Hokkaido\)/);
+    const zoo = await call('save_activity', { trip_id: trip.id, place: '旭川 (Hokkaido)', name: 'Zoo' });
+    assert.equal(zoo.content[0].text, `"Hokkaido" has no stop at 旭川 (Hokkaido). Its stops are: ${places(v).join(', ')}.`);
+  }
 });
 
 // Hanoi and Hoi An, with where each is, for a route sent by name alone or with its positions and airports

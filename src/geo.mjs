@@ -45,6 +45,9 @@ export function placeKey(place) {
   const s = plainLetters(flat(place)), latin = latinKey(s);
   return /[a-z]/.test(latin) || !/\p{L}/u.test(s) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
+// What the stops of a trip are told apart by. The letters of every script count here: 札幌 (Hokkaido) is not 小樽 (Hokkaido),
+// though their picks share a key. The ʻ in Lānaʻi counts as the apostrophe people type
+export const nameKey = (place) => plainLetters(flat(place)).normalize('NFC').replace(/(?:[^\p{L}\p{M}\p{N}]|[\u02b0-\u02ff])+/gu, '-').replace(/^-|-$/g, '');
 // The key such a name had until 27 Dec 2026, null when it is the same: a name with ł, ø, đ and the like had one without
 // that letter ("troms"), names in another script shared one, empty or only their digits
 export function oldPlaceKey(place) {
