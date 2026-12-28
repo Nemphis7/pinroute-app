@@ -810,7 +810,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const withSeason = (r, season) => (season ? { ...r, structuredContent: { ...r.structuredContent, season: season.trim() } } : r);
 
   // What is booked and still ahead goes with a trip where the planner can delete it: the question before names it
-  const bookingsOf = (t) => { const bookings = stillBooked(t); return bookings.length ? { bookings } : {}; };
+  // A trip whose saved data is damaged names none, and still opens, lists and deletes like the others
+  const booked = (t) => { try { return stillBooked(t); } catch (e) { console.error(`Trip ${t.id}: its bookings cannot be read (${e.message}).`); return []; } };
+  const bookingsOf = (t) => { const bookings = booked(t); return bookings.length ? { bookings } : {}; };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
   function homeResult() {
@@ -1229,7 +1231,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const note = calledOffNote(stillBooked(t));
+    const note = calledOffNote(booked(t));
     store.deleteTrip(owner, trip_id);
     // note: the planner passes it on with its next word to the assistant, which does not read the planner's own calls
     return { content: [text(`Deleted the trip "${t.name}" (${trip_id}).${note ? ` ${note}` : ''}`)], structuredContent: { deleted: trip_id, ...(note && { note }) } };

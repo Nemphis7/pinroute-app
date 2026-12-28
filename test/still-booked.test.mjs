@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, addDays, START, shortDay } from './helpers.mjs';
 import { stillBooked, calledOffNote } from '../src/stillbooked.mjs';
+import * as store from '../src/store.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -46,7 +47,7 @@ test('deleting a trip names what was booked for it, with its day and number, and
     { name: 'Douro river cruise, Porto', date: addDays(START, 4), note: 'confirmation GYG-55123' },
   ]);
   const r = await call('delete_trip', { trip_id: id }), said = r.content[0].text;
-  assert.match(said, /^Deleted the trip "Portugal in spring" \(trp_\w+\)\. Deleting it cancelled none of its bookings\. Marked booked and still ahead: /);
+  assert.match(said, /^Deleted the trip "Portugal in spring" \(trp_[\w-]+\)\. Deleting it cancelled none of its bookings\. Marked booked and still ahead: /);
   assert.ok(said.includes(`Flight Frankfurt am Main → Lisbon on ${START} [Booking reference XK4T9P]; Casa Amora, Lisbon (${START} to ${addDays(START, 3)}) [free cancellation until 2 days before]; Douro river cruise, Porto on ${addDays(START, 4)} [confirmation GYG-55123].`), said);
   assert.doesNotMatch(said, /Torel/, 'a hotel only picked has nothing to cancel');
   assert.equal(r.structuredContent.deleted, id);
@@ -74,6 +75,43 @@ test('bookings left on their old days are named with those days', async () => {
   assert.match(said, new RegExp(`Torel Avantgarde, Porto \\(${addDays(START, 3)} to ${addDays(START, 5)}\\) \\[PIN 4471\\]`));
 });
 
+test('a ride booked for its old day is named, with or without the ride saved', async () => {
+  const trip = async () => { const { id } = await portugal(); return [id, (await call('open_planner', { trip_id: id })).structuredContent.legs.find((l) => l.after === 0)]; };
+  const day = addDays(START, 3), line = new RegExp(`Lisbon → Porto on ${day} \\[CP ref 88XYZ\\]`);
+  // only marked booked, the way the planner's "Mark booked" does it
+  const [a, leg] = await trip();
+  await call('mark_leg', { trip_id: a, leg_key: leg.key, booked: true, note: 'CP ref 88XYZ' });
+  await call('set_nights', { trip_id: a, stop: 0, nights: 4 });
+  assert.match((await call('delete_trip', { trip_id: a })).content[0].text, line);
+  // a ride chosen and booked, then kept for the new day: the booking itself is still for the old one
+  const [b] = await trip();
+  await call('save_transport_options', { trip_id: b, leg_key: leg.key, options: [{ mode: 'train', operator: 'CP', departs: '09:30', arrives: '12:40' }] });
+  await call('choose_transport', { trip_id: b, leg_key: leg.key, option: 0 });
+  await call('mark_leg', { trip_id: b, leg_key: leg.key, booked: true, note: 'CP ref 88XYZ' });
+  await call('set_nights', { trip_id: b, stop: 0, nights: 4 });
+  await call('choose_transport', { trip_id: b, leg_key: leg.key.replace(day, addDays(day, 1)), same_ride: true });
+  assert.match((await call('delete_trip', { trip_id: b })).content[0].text, line);
+});
+
+test('a place whose name has a | in it keeps its day, and the planner its question', async () => {
+  const { trip, legs } = (await call('create_trip', { name: 'Huts', start: START, adults: 1, stops: [{ place: 'Wanderhof | Oberdorf', nights: 1 }, { place: 'Xyzzy Hut', nights: 1 }] })).structuredContent;
+  await call('mark_leg', { trip_id: trip.id, leg_key: legs[0].key, booked: true, note: 'Taxi 12' });
+  const { bookings } = (await call('open_planner', { trip_id: trip.id })).structuredContent.trip;
+  assert.deepEqual(bookings.map((b) => [b.date, b.note]), [[addDays(START, 1), 'Taxi 12']]);
+  await call('delete_trip', { trip_id: trip.id });
+});
+
+test('a trip with damaged bookings is still listed and deleted', async () => {
+  const { id } = await portugal('Damaged'), other = (await portugal('Healthy')).id;
+  const t = store.getTrip(store.LOCAL, id);
+  const bad = store.putTrip(store.LOCAL, { ...t, activities: { a: { place: 'Porto', booked: true }, b: { place: 'Porto', booked: true } }, stays: { x: { booked: true }, y: { booked: true } } });
+  assert.throws(() => stillBooked(bad));
+  const home = (await call('open_planner', {})).structuredContent;
+  assert.deepEqual(home.trips.map((x) => [x.name, x.bookings?.length]).sort(), [['Damaged', undefined], ['Healthy', 3]]);
+  assert.match((await call('delete_trip', { trip_id: id })).content[0].text, /^Deleted the trip "Damaged"/);
+  await call('delete_trip', { trip_id: other });
+});
+
 test('what is over, a drive in one\'s own car and a booking without a day', () => {
   const at = (n) => addDays('2027-05-01', n);
   const trip = { id: 't', name: 'T', start: at(0), adults: 2, stops: [{ place: 'Lisbon', nights: 3, iata: 'LIS', lat: 38.72, lon: -9.14 }, { place: 'Porto', nights: 2, iata: 'OPO', lat: 41.15, lon: -8.61 }],
@@ -86,6 +124,8 @@ test('what is over, a drive in one\'s own car and a booking without a day', () =
   assert.deepEqual(names(at(9)), [], 'a trip that is over');
   const rental = { ...trip, marks: { [`leg|LIS|OPO|${at(3)}`]: { booked: true, drive: true, note: 'Rental car, ref 88121' } } };
   assert.ok(stillBooked(rental, at(-9)).some((b) => b.note === 'Rental car, ref 88121' && b.date === at(3)), 'a rental car has a number, and is cancelled like the rest');
+  const paid = { ...trip, marks: { [`leg|LIS|OPO|${at(3)}`]: { booked: true, drive: true, note: null, paid: { price: 310, currency: 'EUR' } } } };
+  assert.ok(names(at(-9), paid).some((n) => n.endsWith('Lisbon → Porto')), 'nor is one that was paid for a drive of their own');
   // Without dates the days are stand-ins: none is said, and none is over
   assert.deepEqual(stillBooked({ ...trip, undated: true }, '2030-01-01').map((b) => b.date), [null, null, null, null]);
   assert.equal(calledOffNote([]), '');
@@ -131,7 +171,7 @@ test('the planner names them before it deletes the trip, and tells the assistant
   assert.equal(await f.getByRole('dialog').locator('.still-booked li').count(), 3);
   await f.getByRole('dialog').getByRole('button', { name: 'Delete trip' }).click();
   await f.getByRole('dialog').waitFor({ state: 'detached' });
-  await page.waitForFunction(() => /the traveller deleted the trip "Off again" \(trp_\w+\)\. Deleting it cancelled none of its bookings\..*XK4T9P/.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 5000 });
+  await page.waitForFunction(() => /the traveller deleted the trip "Off again" \(trp_[\w-]+\)\. Deleting it cancelled none of its bookings\..*XK4T9P/.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 5000 });
   await call('delete_trip', { trip_id: other });
   await page.close();
 });

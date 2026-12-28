@@ -7,24 +7,27 @@ import { outings } from './budget.mjs';
 import { NO_BOOKING, modeWord } from './transport.mjs';
 
 const any = (saved) => Object.values(saved || {}).some((x) => x?.booked);
+const isoDay = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? d : null);
 const rideWord = (l, c) => (l.mode === 'flight' ? 'Flight' : c?.ride ? modeWord(c.ride) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Ride');
 
 // By day: [{ name, date, until, note }], until only for a hotel, date null on a trip without dates and for a tour without
 // a day. today: the earliest day anyone on Earth is still on, so a flight this evening is not over yet
 export function stillBooked(trip, today = addDays(new Date().toISOString().slice(0, 10), -1)) {
   if (!any(trip.marks) && !any(trip.stays) && !any(trip.activities)) return [];
-  const marks = trip.marks || {}, choices = trip.choices || {}, route = legs(trip), old = movedKeys(choices, route), out = [];
+  const marks = trip.marks || {}, choices = trip.choices || {}, route = legs(trip), out = [], said = new Set();
+  // What was booked for a leg's old day, also when only the mark stayed there: no ride was saved with it, or it moved on alone
+  const old = movedKeys(Object.fromEntries(Object.entries(marks).filter(([, m]) => m?.booked).map(([k]) => [k, { names: choices[k]?.names }])), route);
   const add = (name, date, notes, until = null, last = until || date) => {
     if (!trip.undated && last < today) return;
-    out.push({ name, date: trip.undated ? null : date, ...(until && !trip.undated && { until }), note: notes.filter(Boolean).join('; ') || null });
+    out.push({ name, date: trip.undated ? null : isoDay(date), ...(isoDay(until) && !trip.undated && { until }), note: notes.filter(Boolean).join('; ') || null });
   };
   for (const l of route) {
-    // The leg on its day, or what was booked for its old day when the dates moved
     const key = marks[l.key]?.booked ? l.key : old.get(l.key), mark = marks[key], c = choices[key];
-    // A drive in one's own car has nothing to cancel; one with a note is a rental car and its number
-    if (!mark?.booked || ((mark.drive || NO_BOOKING.has(c?.ride)) && !mark.note)) continue;
+    // A drive in one's own car has nothing to cancel; one with a note or a price paid is a rental car
+    if (!mark?.booked || said.has(key) || ((mark.drive || NO_BOOKING.has(c?.ride)) && !mark.note && !mark.paid)) continue;
+    said.add(key);                               // two hops that share their airports and day share one booking
     // A night flight out leaves the day before the trip's first day
-    const t = trip.ticket, day = key.split('|')[3];
+    const t = trip.ticket, day = key.split('|').at(-1);
     const night = l.kind === 'out' && key === l.key && t?.depart < day && (t.arrive || day) === day;
     add(`${rideWord(l, c)} ${l.fromName} → ${l.toName}`, c?.leaves || (night ? t.depart : day), [mark.note]);
   }
