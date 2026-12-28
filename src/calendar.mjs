@@ -9,7 +9,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays, stayKey } from './trips.mjs';
-import { airport } from './geo.mjs';
+import { airport, placeKey } from './geo.mjs';
 import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { plainLetters } from './letters.mjs';
@@ -37,12 +37,13 @@ export function calendarLinks(token, env = process.env) {
 }
 
 // ---- iCalendar text
-const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
-// Lines longer than 75 octets go on over the next line, which starts with a space; never inside a character
+const esc = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n?|\n/g, '\\n');
+// Lines longer than 75 octets go on over the next line, which starts with a space; never inside a character. A control
+// character pasted into a name or note is left out: a calendar app can take one for the end of the line
 function fold(line) {
   const out = [];
   let cur = '', len = 0;
-  for (const ch of line) {
+  for (const ch of line.replace(/(?!\t)\p{Cc}/gu, '')) {
     const n = Buffer.byteLength(ch);
     if (len + n > (out.length ? 74 : 75)) { out.push(cur); cur = ''; len = 0; }
     cur += ch; len += n;
@@ -65,6 +66,12 @@ export function timesIn(s) {
 }
 const at = (iso, [h, m]) => `${ymd(iso)}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
 const hm = ([h, m]) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+// When something ends that starts on `day`: at the time given, or `hours` later when only its start is known. Past midnight
+// ("22:00–01:00", a night market at 23:30) that is the next day
+function endOf(day, { dep, arr, plus }, hours) {
+  const [h, m] = arr || [dep[0] + hours, dep[1]];
+  return at(addDays(day, plus || (h > 23 || h * 60 + m <= dep[0] * 60 + dep[1] ? 1 : 0)), [h % 24, m]);
+}
 
 function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location, description, url, geo }) {
   lines.push('BEGIN:VEVENT', `UID:${id}`, `DTSTAMP:${dtstamp}`);
@@ -121,6 +128,8 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const choices = trip.choices || {};
   const end = rows.length ? rows.at(-1).depart : trip.start;
   const open = (link, booked) => (link && !(share && booked && ownLink(link)) ? link : null);
+  // The day between two stays at one place is in both of them; what is planned for it is still one event
+  const listed = new Set(), again = (what, s, name) => { const k = `${what}|${placeKey(s.place)}|${name.toLowerCase()}`; return listed.has(k) || !listed.add(k); };
 
   for (const s of rows) {
     if (!s.nights) continue;
@@ -138,12 +147,10 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     });
     // Kept tours and activities with a date during this stay
     for (const p of here) {
-      if (!p.date || p.date < s.arrive || p.date > s.depart) continue;
+      if (!p.date || p.date < s.arrive || p.date > s.depart || again('pick', s, p.name)) continue;
       const t = timesIn(p.time);
-      const start = t ? at(p.date, t.dep) : p.date;
-      const fin = t ? (t.arr ? at(p.date, t.arr) : at(p.date, [Math.min(23, t.dep[0] + 2), t.dep[1]])) : null;
       list.push({
-        uid: uid(trip.id, `pick|${s.place}|${p.name.toLowerCase()}`), allDay: !t, start, end: fin, sort: t ? `${p.date}T${hm(t.dep)}` : `${p.date}T00`,
+        uid: uid(trip.id, `pick|${s.place}|${p.name.toLowerCase()}`), allDay: !t, start: t ? at(p.date, t.dep) : p.date, end: t ? endOf(p.date, t, 2) : null, sort: t ? `${p.date}T${hm(t.dep)}` : `${p.date}T00`,
         summary: `🎟️ ${p.name}`, location: [p.area, placeLine(s)].filter(Boolean).join(', '),
         description: [share && REF.test(p.why || '') ? null : p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book${p.partner ? ' (affiliate link · Anzeige)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
         url: p.book_url || p.source_url || null,
@@ -152,11 +159,11 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     // Activities saved on the trip (save_activity) with a day during this stay, unless a dated pick already shows it
     for (const a of Object.values(trip.activities || {})) {
       if (a.place !== s.place || !a.date || a.date < s.arrive || a.date > s.depart) continue;
-      if (here.some((p) => p.date && p.name.toLowerCase() === a.name.toLowerCase())) continue;
+      if (here.some((p) => p.date && p.name.toLowerCase() === a.name.toLowerCase()) || again('activity', s, a.name)) continue;
       const t = timesIn(a.time);
       list.push({
         uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,
-        end: t ? at(a.date, [Math.min(23, t.dep[0] + 2), t.dep[1]]) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
+        end: t ? endOf(a.date, t, 2) : null, sort: t ? `${a.date}T${hm(t.dep)}` : `${a.date}T00`,
         summary: `🎟️ ${a.name}`, location: placeLine(s),
         description: [a.booked ? `Booked${a.confirmation && !share ? `, confirmation ${a.confirmation}` : ''}` : 'Not booked yet.', a.price != null ? money(a.price, a.currency) : null, share && (a.booked || REF.test(a.note || '')) ? null : a.note, open(a.link, a.booked)].filter(Boolean).join('\n'),
         url: open(a.link, a.booked),
@@ -184,7 +191,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
           if (a && a[0] && a[1]) { if (a[1] <= a[0]) arrDay = addDays(day, 1); } else if (arrMin <= depMin) arrDay = addDays(day, 1);
         }
         fin = at(arrDay, t.arr);
-      } else fin = at(day, [Math.min(23, t.dep[0] + (l.mode === 'flight' ? 2 : 1)), t.dep[1]]);
+      } else fin = endOf(day, t, l.mode === 'flight' ? 2 : 1);
     }
     // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
     const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;
