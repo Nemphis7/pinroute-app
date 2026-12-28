@@ -21,11 +21,12 @@ const YEAR = new Date().getFullYear() + 1, YY = String(YEAR).slice(2);
 
 // The planner on a page of its own. calls: the tool calls it makes, as [name, args]; slow(name, args, n) holds one of them
 // back (a promise) or fails it (false), n being the how-manieth call of that tool it is
-async function openHost(tool, args = {}, { phone = false } = {}) {
+async function openHost(tool, args = {}, { phone = false, clock = false } = {}) {
   await page?.context().close();
   const [width, height] = phone ? [400, 1150] : [1280, 1100];
   const ctx = await browser.newContext({ viewport: { width, height }, ...(phone && { hasTouch: true, isMobile: true }) });
   page = await ctx.newPage();
+  if (clock) await page.clock.install();                          // time runs as usual, and can be put forward
   page.on('pageerror', (e) => console.error('page error:', e.message));
   calls = []; slow = null;
   await page.route(srv.url, async (route) => {
@@ -51,6 +52,10 @@ async function openWhen(opts) {
 const middle = async (at) => { await at.scrollIntoViewIfNeeded(); const r = await at.boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
 async function press(at, ms = 200) { await page.mouse.move(...await middle(at)); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); }
 async function typeIn(id, text) { await frame().locator(id).click(); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(text, { delay: 40 }); }
+// The month or the day of a date, clicked: the browser's order for English (US) is month, day, year
+const part = (id, which) => frame().locator(id).click({ position: { x: which === 'day' ? 40 : 14, y: 14 } });
+// The assistant changes something, and the planner looks (it does by itself every few seconds)
+async function assistant(change, tool = 'save_new_trip_draft') { await call(tool, change); await frame().locator('body').evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); }
 const value = (id) => frame().locator(id).inputValue();
 const until = async (what, ok) => { for (let i = 0; i < 100; i++) { if (await ok()) return; await page.waitForTimeout(50); } assert.fail(what); };
 const next = () => frame().getByRole('button', { name: 'Next: where is good then' });
@@ -110,9 +115,9 @@ test('an answer that comes in the middle of a press waits for its end: the press
 
 test('a date typed is saved once, whole, and "27" as the year is 2027, here and in the trip\'s details', { skip }, async () => {
   await openWhen();
-  await frame().locator('#w-until').click({ position: { x: 14, y: 14 } });
-  await page.keyboard.type(`0620${YEAR}`, { delay: 60 });          // month, day, year: the browser's own order for English (US)
-  await frame().locator('#w-from').click({ position: { x: 14, y: 14 } });
+  await part('#w-until', 'month');
+  await page.keyboard.type(`0620${YEAR}`, { delay: 60 });
+  await part('#w-from', 'month');
   await page.keyboard.type(`0503${YY}`, { delay: 60 });
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await until('both dates are saved', async () => { const d = await draft(); return d.from === `${YEAR}-05-03` && d.until === `${YEAR}-06-20`; });
@@ -120,13 +125,42 @@ test('a date typed is saved once, whole, and "27" as the year is 2027, here and 
   const { trip } = await call('create_trip', { name: 'Portugal', start: START, adults: 2, stops: [{ place: 'Lisbon', nights: 3 }, { place: 'Porto', nights: 3 }] });
   await openHost('open_planner', { trip_id: trip.id });
   await frame().locator('#trip-menu').click(); await frame().getByRole('menuitem', { name: /Rename and details/ }).click();
-  await frame().locator('#ed-start').click({ position: { x: 14, y: 14 } });
-  await page.keyboard.type(`0503${YY}`, { delay: 60 });
+  await part('#ed-start', 'month');
+  await page.keyboard.type('0503', { delay: 60 });
+  await assistant({ trip_id: trip.id, name: 'Portugal by train' }, 'update_trip');
+  await until('the change is there', async () => (await frame().locator('#ed-start').count()) && calls.filter(([n]) => n === 'open_planner').length > 1);
+  await page.waitForTimeout(300);
+  await page.keyboard.type(YY, { delay: 60 });
   await press(frame().getByRole('button', { name: 'Save' }));
   await until('the trip starts then', async () => (await call('open_planner', { trip_id: trip.id })).trip.start === `${YEAR}-05-03`);
 });
 
-test('what a box can\'t read leaves what was there: an emptied number, an amount, ages; "4.000" is four thousand', { skip }, async () => {
+test('the day of a date clicked: the keys go there also when an answer or the assistant\'s change comes in between', { skip }, async () => {
+  await openWhen();
+  await assistant({ free_from: `${YEAR}-05-10`, free_until: `${YEAR}-06-20` });
+  await until('the dates are shown', async () => await value('#w-from') === `${YEAR}-05-10`);
+  slow = () => new Promise((r) => setTimeout(r, 300));
+  await typeIn('#w-adults', '3');
+  await part('#w-until', 'day');
+  await until('the 3 is saved', async () => (await draft()).adults === 3);
+  await page.waitForTimeout(500);
+  await page.keyboard.type('10', { delay: 60 });
+  await part('#w-from', 'day');
+  await until('the last day is saved', async () => (await draft()).until === `${YEAR}-06-10`);
+  await assistant({ adults: 4 }); await page.waitForTimeout(600);
+  await page.keyboard.type('03', { delay: 60 });
+  await frame().locator('#w-adults').click();
+  await until('the first day is saved', async () => { const d = await draft(); return d.from === `${YEAR}-05-03` && d.until === `${YEAR}-06-10`; });
+  await until('and the change is shown', async () => await value('#w-adults') === '4');
+  calls.length = 0;
+  await part('#w-from', 'month');
+  await page.keyboard.type('07042', { delay: 60 });               // left in the middle of the year: neither 2002 nor half a date
+  await frame().locator('#w-adults').click();
+  await until('the date it had is back', async () => await value('#w-from') === `${YEAR}-05-03`);
+  assert.ok(!calls.some(([, a]) => a.free_from), 'nothing was saved for it');
+});
+
+test('what a box can\'t read is said under it and not saved: an amount, ages, a number out of range; "4.000" is four thousand', { skip }, async () => {
   await openWhen();
   await typeIn('#w-min', ''); await page.keyboard.press('Delete'); await page.keyboard.press('Tab');
   await until('the number comes back', async () => await value('#w-min') === '9');
@@ -136,15 +170,75 @@ test('what a box can\'t read leaves what was there: an emptied number, an amount
   await until('with the currency typed', async () => { const d = await draft(); return d.budget === 5500 && d.budgetCurrency === 'USD'; });
   await until('and shown', async () => await value('#w-budget') === '5500');
   await typeIn('#w-budget', '5k'); await page.keyboard.press('Enter');
-  assert.equal(await value('#w-budget'), '5500');
-  assert.match(await frame().locator('#w-budget').evaluate((e) => e.validationMessage), /An amount like 4000/);
+  assert.equal(await frame().locator('#w-budget-err').textContent(), 'This amount can\'t be read. Type it like 4000.');
+  assert.equal(await value('#w-budget'), '5k', 'what was typed stays, to be put right');
   await typeIn('#w-kids', '6.9'); await page.keyboard.press('Enter');     // a phone's number pad may have only a point
   await until('two children', async () => (await draft()).children.join() === '6,9');
   await until('and shown', async () => await value('#w-kids') === '6, 9');
   await typeIn('#w-kids', '6, 19'); await page.keyboard.press('Enter');
-  assert.equal(await value('#w-kids'), '6, 9');
-  assert.equal((await draft()).minNights, 9);
+  assert.match(await frame().locator('#w-kids-err').textContent(), /^Ages from 0 to 17/);
+  await assistant({ max_nights: 14 });
+  await until('the step is drawn again', async () => await value('#w-max') === '14');
+  assert.deepEqual([await value('#w-kids'), await frame().locator('#w-kids').getAttribute('aria-describedby'), await frame().locator('.field-err').count()], ['6, 19', 'w-kids-err', 2], 'both lines are still there');
+  await typeIn('#w-kids', '6, 1'); assert.equal(await frame().locator('#w-kids-err').count(), 0);
+  await typeIn('#w-adults', '12'); await page.keyboard.press('Tab');
+  await until('nine at most', async () => (await draft()).adults === 9 && await value('#w-adults') === '9');
+  assert.equal(await frame().locator('#w-adults-err').textContent(), 'From 1 to 9.');
+  const d = await draft();
+  assert.deepEqual([d.budget, d.children, d.minNights], [5500, [6, 1], 9]);
   assert.ok(!calls.some(([, a]) => 'min_nights' in a), 'nothing was saved for the emptied box');
+});
+
+test('"$5,000" for a trip in euros, then one press on Next: the step stays and says why, the next press goes on', { skip }, async () => {
+  for (const phone of [false, true]) {
+    await openWhen({ phone });
+    const go = async () => (phone ? page.touchscreen.tap(...await middle(next())) : press(next()));
+    await typeIn('#w-budget', '$5,000');
+    await go();
+    assert.match(await frame().locator('#w-budget-err').textContent(), /^Which currency is "\$"\?/);
+    await page.waitForTimeout(300);
+    assert.deepEqual([(await draft()).step, await value('#w-budget')], ['when', '$5,000']);
+    await go();
+    await until('the next step opens', async () => (await draft()).step === 'where');
+  }
+});
+
+test('a box in use does not keep the planner from following: the chat gets the focus, or no key comes for a while', { skip }, async () => {
+  await openWhen({ phone: true, clock: true });
+  await page.evaluate(() => { const chat = document.createElement('input'); chat.id = 'chat'; chat.style.cssText = 'position:fixed;top:0;left:0;height:40px'; document.body.append(chat); });
+  await typeIn('#w-kids', '6, 19');
+  await page.touchscreen.tap(...await middle(page.locator('#chat')));
+  await page.keyboard.type('we are ');
+  await assistant({ adults: 4 });
+  await until('the planner follows', async () => await value('#w-adults') === '4');
+  await page.keyboard.type('four');
+  assert.equal(await page.locator('#chat').inputValue(), 'we are four', 'the chat keeps the keys');
+  await typeIn('#w-adults', '3');
+  await assistant({ max_nights: 21 }); await page.waitForTimeout(500);
+  assert.equal(await value('#w-max'), '12', 'the box stays while it is typed in');
+  await page.clock.fastForward(21000);                            // the keyboard was put away: the focus stays in the box, no key comes
+  await until('the planner follows', async () => await value('#w-max') === '21');
+  await until('what was typed counts', async () => (await draft()).adults === 3);
+});
+
+test('what changes while a box is in use: the assistant\'s nights stay, a new theme leaves the focus, a button held with Space counts', { skip }, async () => {
+  await openWhen();
+  await typeIn('#w-min', '1');
+  await assistant({ min_nights: 14, max_nights: 21 }); await page.waitForTimeout(400);
+  await page.keyboard.type('5'); await page.keyboard.press('Tab');
+  await until('15 nights at least, 21 at most', async () => { const d = await draft(); return d.minNights === 15 && d.maxNights === 21; });
+  await until('and shown', async () => await value('#w-max') === '21');
+  await frame().locator('#w-adults').click();
+  await page.evaluate(() => window.__bridge.setHostContext({ theme: 'dark', displayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] }));
+  await frame().locator('html[data-theme="dark"]').waitFor(); await page.waitForTimeout(200);
+  await page.keyboard.type('3'); await page.keyboard.press('Enter');
+  await until('the 3 arrives', async () => (await draft()).adults === 3);
+  await frame().getByRole('button', { name: /^About two weeks/ }).focus();
+  await page.keyboard.down('Space');
+  await assistant({ adults: 5 }); await page.waitForTimeout(300);
+  await page.keyboard.up('Space');
+  await until('the press counts', async () => (await draft()).minNights === 13);
+  await until('and the change is shown', async () => await value('#w-adults') === '5');
 });
 
 test('the airports found belong to what is typed now, and stay when the step is drawn again', { skip }, async () => {
@@ -165,6 +259,12 @@ test('the airports found belong to what is typed now, and stay when the step is 
   assert.match(await first.textContent(), /^HAM/);
   await page.keyboard.press('Enter');
   await until('Hamburg is added', async () => (await draft()).homes.join() === 'HAM');
+  await openWhen({ phone: true });
+  await frame().locator('#w-air').click(); await page.keyboard.type('Ham', { delay: 30 });
+  await frame().locator('#w-ac li').first().waitFor();
+  await typeIn('#w-adults', '3'); await page.keyboard.press('Enter');
+  await until('the 3 is saved', async () => (await draft()).adults === 3); await page.waitForTimeout(300);
+  assert.equal(await frame().locator('#w-ac').isVisible(), false, 'the list is closed once its box is left: it would lie on Next');
 });
 
 test('letters a keyboard composes (accents, Korean, Japanese) come out once, and the Enter that ends them sends nothing', { skip }, async () => {

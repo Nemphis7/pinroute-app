@@ -13,7 +13,7 @@ import { readBrief, briefArgs, leftover, placeNames, departureName } from '../sr
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
-import { wholeBox } from './hold.js';
+import { wholeBox, pressedAt } from './hold.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
@@ -263,8 +263,10 @@ export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: tru
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
+let drawnStep = null;
 export function newScreen() {
   const step = N.d.step;
+  if (step !== drawnStep) { drawnStep = step; for (const id of Object.keys(wrong)) delete wrong[id]; }
   const body = { prompt: promptStep, when: whenStep, where: whereStep, flights: flightsStep, country: countryStep, season: seasonStep }[step] || whenStep;
   const mapFirst = narrow() && step === 'country';
   const map = mapPane();
@@ -306,7 +308,7 @@ function mapPane() {
 }
 
 const head = (title, lead) => h('header', { class: 'nt-head' }, h('h2', { text: title }), lead ? h('p', { class: 'meta lead', text: lead }) : null);
-const field = (label, control, id) => h('label', { class: 'field', for: id || null }, h('span', { text: label }), control);
+const field = (label, control, id) => h('div', { class: 'field' }, h('label', { class: 'field', for: id }, h('span', { text: label }), control), wrongLine(id));
 const box = (...kids) => h('section', { class: 'box' }, ...kids);
 // done: what this step has set, shown with a check beside the way on, once it is enough to go on
 // The step's footer: Back, what is set, and Next. On a last step it holds Back alone, which the step bar above already
@@ -315,30 +317,70 @@ function stepNav(back, next, done) {
   return h('nav', { class: `stepnav${next || done ? '' : ' end'}` },
     back ? h('button', { class: 'ghost', onclick: back[1] }, icon(ArrowLeft), back[0]) : null,
     done ? h('p', { class: 'stepnav-done' }, icon(Check), h('span', { text: done })) : h('span', { class: 'stepnav-done' }),
-    next ? h('button', { class: 'primary', disabled: !!next[2], onclick: next[1] }, next[0], icon(ArrowRight)) : null);
+    next ? h('button', { class: 'primary', disabled: !!next[2], onclick: unlessRefused(next[1]) }, next[0], icon(ArrowRight)) : null);
+}
+// What a box can't take is said in a line under it, at once and on every redraw, until something else is typed there. What
+// can't be read stays in the box to be put right, and nothing is saved.
+const wrong = {};                         // box → { text: what it shows, was: the saved value it stands beside, why }
+let refused = null;                       // the last one, until a press ran into it: { id, at }
+const wrongLine = (id) => (wrong[id] ? h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: wrong[id].why }) : null);
+function unsay(el) {
+  delete wrong[el.id];
+  for (const a of ['aria-invalid', 'aria-describedby']) el.removeAttribute(a);
+  document.getElementById(`${el.id}-err`)?.remove();
+}
+const say = (el) => { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${el.id}-err`); };
+function refuse(el, was, why, text = el.value) {
+  unsay(el);
+  wrong[el.id] = { text, was, why };
+  refused = { id: el.id, at: Date.now() };
+  el.value = text; say(el);
+  el.closest('div.field')?.append(wrongLine(el.id));
+}
+// A press on Next or a search that made a box say so stops there: it would go on without what was typed, and the line
+// would never be seen. The next press goes on.
+const unlessRefused = (run) => () => {
+  if (!refused || refused.at < pressedAt()) return run();
+  document.getElementById(refused.id)?.focus();
+  refused = null;
+};
+function typedBox(id, value, attrs, take) {
+  if (wrong[id] && wrong[id].was !== value) delete wrong[id];                        // something else is saved by now
+  const el = wholeBox({ id, ...attrs, value: wrong[id]?.text ?? value }, take);
+  if (wrong[id]) say(el);
+  el.addEventListener('input', () => unsay(el));
+  return el;
 }
 function dateInput(id, value, min, onSet) {
   return wholeBox({ id, type: 'date', value, min }, (v, el) => { if (/^2\d{3}-\d{2}-\d{2}$/.test(v)) onSet(v); else el.value = value; });
 }
+// An emptied box gets its number back; one outside its range becomes the nearest that fits
 function numInput(id, value, min, max, onSet) {
-  return wholeBox({ id, type: 'number', inputmode: 'numeric', min, max, value: String(value) }, (v, el) => { const n = parseInt(v, 10); if (Number.isFinite(n)) onSet(Math.max(min, Math.min(max, n))); else el.value = String(value); });
+  return typedBox(id, String(value), { type: 'number', inputmode: 'numeric', min, max }, (v, el) => {
+    const n = parseInt(v, 10), fits = Math.max(min, Math.min(max, n));
+    if (!Number.isFinite(n)) { el.value = String(value); return; }
+    if (n !== fits) refuse(el, String(fits), `From ${min} to ${max}.`, String(fits));
+    onSet(fits);
+  });
 }
-// What can't be read goes back to what was there, and the browser says why at the box
-const refuse = (el, value, why) => { el.value = value; el.setCustomValidity(why); el.reportValidity(); };
 // Ages of the children, typed as "6, 9": each is one child, 0 to 17. A phone's number pad has a point or a comma, not both.
-const agesInput = (id, ages, onSet) => wholeBox({ id, type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9', value: (ages || []).join(', ') }, (v, el) => {
-  const typed = v.split(/[,.\s]+/).filter(Boolean);
-  el.setCustomValidity('');
-  if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number));
-  else refuse(el, (ages || []).join(', '), 'Ages from 0 to 17, up to 8 children, like 6, 9');
-});
+const agesInput = (id, ages, onSet) => {
+  const was = (ages || []).join(', ');
+  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9' }, (v, el) => {
+    const typed = v.split(/[,.\s]+/).filter(Boolean);
+    if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number));
+    else refuse(el, was, 'Ages from 0 to 17, up to 8 children, like 6, 9.');
+  });
+};
 // What the trip may cost, read as people type it ("4.000", "£3,500"); empty for no budget
-const budgetInput = (id, value, currency, onSet) => wholeBox({ id, type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000', value: typedAmount(value || '') }, (v, el) => {
-  const a = v.trim() ? readAmount(v, currency) : { value: 0 };
-  el.setCustomValidity('');
-  if (a && a.value <= 1e9 && !(a.sign && !signFits(a.sign, currency))) onSet(a.value, a.currency || currency);
-  else refuse(el, typedAmount(value || ''), 'An amount like 4000. For another currency, put its code with it: USD 4000');
-});
+const budgetInput = (id, value, currency, onSet) => {
+  const was = typedAmount(value || '');
+  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000' }, (v, el) => {
+    const a = v.trim() ? readAmount(v, currency) : { value: 0 }, vague = a?.sign && !signFits(a.sign, currency);
+    if (a && !vague && a.value <= 1e9) onSet(a.value, a.currency || currency);
+    else refuse(el, was, vague ? `Which currency is "${a.sign}"? Put its code with it, such as USD 4000.` : 'This amount can\'t be read. Type it like 4000.');
+  });
+};
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -357,12 +399,12 @@ function whenStep() {
     wishBox(),
     box(
       h('div', { class: 'grid2' },
-        field('Free from', dateInput('w-from', d.from, today(), (v) => save({ from: v, ...(d.until <= v ? { until: addDays(v, Math.max(d.maxNights, 7)) } : {}) })), 'w-from'),
+        field('Free from', dateInput('w-from', d.from, today(), (v) => save({ from: v, ...(N.d.until <= v ? { until: addDays(v, Math.max(N.d.maxNights, 7)) } : {}) })), 'w-from'),
         field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), (v) => save({ until: v })), 'w-until')),
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
       h('div', { class: 'grid2' },
-        field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
-        field('Longest, nights', numInput('w-max', d.maxNights, 1, 60, (v) => save({ maxNights: v, ...(d.minNights > v ? { minNights: v } : {}) })), 'w-max')),
+        field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(N.d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
+        field('Longest, nights', numInput('w-max', d.maxNights, 1, 60, (v) => save({ maxNights: v, ...(N.d.minNights > v ? { minNights: v } : {}) })), 'w-max')),
       bad ? h('p', { class: 'note warn', text: `The window is ${plural(width, 'day')}, shorter than the ${d.minNights} nights you want. Move the last day or shorten the trip.` })
         : h('p', { class: 'meta', text: `Any ${nightsRange()} nights between ${day(d.from)} and ${day(d.until)} · ${months().map((m) => MONTHS[m]).join(', ')}` })),
     box(
@@ -387,9 +429,9 @@ function fromField(p, { inline = false } = {}) {
   // On the Flights step's search card the field stays open after an airport is added, for the next one
   const add = (a) => { if (p === 'f') N.fromOpen = true; addHome(a); };
   const list = h('ul', { class: 'ac', id: `${p}-ac`, role: 'listbox', hidden: true });
-  if (N.air.q && N.air.found === N.air.q) fillAir(list, add);      // drawn again while a name is typed: what was found stays
   const input = h('input', { id: `${p}-air`, type: 'search', placeholder: N.homes.length ? 'Add another airport' : inline ? 'Where do you fly from?' : 'City or airport code', autocomplete: 'off',
     'aria-controls': `${p}-ac`, value: N.air.q, disabled: N.homes.length >= 6,
+    onfocus: () => { if (N.air.q && N.air.found === N.air.q) fillAir(list, add); },      // also when the step was drawn again while a name is typed: what was found stays
     oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (isEnter(e) && N.air.found === N.air.q && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') { N.air.found = null; list.hidden = true; } } });
   return h('div', { class: `field${inline ? ' inline' : ''}` },
     inline ? null : h('span', { text: 'Flying from' }),
@@ -1035,12 +1077,12 @@ function seasonStep() {
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     monthGrid(d),
     ownSearch() || !unpriced.length || !N.homes.length ? null : h('div', { class: 'acts' },
-      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: () => askMonths(d, unpriced) }, icon(Sparkles),
+      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: unlessRefused(() => askMonths(d, unpriced)) }, icon(Sparkles),
         waiting[`months|${d.id}`] ? 'Your assistant is pricing the months…' : unpriced.length === 1 ? `Ask your assistant to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask your assistant to price the other ${unpriced.length} months` : 'Ask your assistant for a fare in every month')),
     !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
-        onclick: () => findMonths(d, check) }, icon(Plane), scanning ? 'Searching…' : 'Find flights')),
+        onclick: unlessRefused(() => findMonths(d, check)) }, icon(Plane), scanning ? 'Searching…' : 'Find flights')),
     N.scan[`y|${d.id}`]?.error ? h('p', { class: 'note warn', text: N.scan[`y|${d.id}`].error }) : null,
     ...check.map((mo) => N.scan[`m|${mo.ym}`]?.error ? h('p', { class: 'note warn', text: `${MONTHS[mo.m]}: ${N.scan[`m|${mo.ym}`].error}` }) : null),
     best ? h('section', { class: 'banner art' },
