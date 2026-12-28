@@ -18,6 +18,17 @@ export function schedule(trip) {
     return row;
   });
 }
+// The key a hotel is saved under: the place and the dates of the stop it is for
+export const stayKey = (s) => `stay|${s.place}|${s.arrive}|${s.depart}`;
+// Which visit of its place a saved hotel is for, noted with it while its dates are on the route: `visit` (0 the first) of
+// `visits`. Once the dates move, the hotels of a place visited twice are told apart by it (stays in hotels.mjs).
+export function noteVisits(trip) {
+  const rows = schedule(trip).filter((s) => s.nights > 0);
+  for (const s of rows) {
+    const hotel = trip.stays[stayKey(s)], visits = rows.filter((r) => r.place === s.place);
+    if (hotel) Object.assign(hotel, { visit: visits.indexOf(s), visits: visits.length });
+  }
+}
 
 // Flights worth searching: home → first stop, between stops that are far apart and have different airports, last stop → home.
 // Short hops (under 250 km, or the same airport) are left to road and ferry, as in Got a Plan: a ferry when either end is
