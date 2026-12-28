@@ -44,6 +44,24 @@ test('travellers: adults, children\'s ages, solo, a couple', () => {
   assert.equal(read('a honeymoon').fields.adults, 2);
 });
 
+test('children\'s ages end where another number starts: travellers, days, a budget', () => {
+  for (const [w, children, adults, nights] of [
+    ['Spain in July with our kids aged 5 and 8, 2 adults, 10 days', [5, 8], 2, 9], ['our son is 7, 10 days in Denmark in July', [7], undefined, 9], ['Greece in June, two kids aged 6 and 9, 2 weeks', [6, 9], undefined, 13],
+    ['Two adults with children aged 6, 9 and 12, 12 nights, Croatia in June', [6, 9, 12], 2, 11], ['kids aged 5 and 8 and 2 adults to Spain in July', [5, 8], 2], ['kids aged 5 & 8. 7-10 days in Spain in July', [5, 8], undefined, 7],
+    ['Italy in May, kids aged 5 years and 8 years, 7 to 10 days', [5, 8], undefined, 7], ['Italy in May, our kids are 5, 8, and 11, 4k budget', [5, 8, 11]], ['Italy in May, kids aged 5, 8 and 11, 1,500 euros', [5, 8, 11]], ['Italy in May with kids aged 5, 8 in one room, 3 rooms', [5, 8]],
+    ['Italy in May, a son and two daughters aged 4, 7 and 9', [4, 7, 9]], ['Italy in May, a child-friendly hotel, our kids are 4, 7 and 9', [4, 7, 9]]]) {
+    const b = read(w);
+    assert.deepEqual([b.fields.children, b.fields.adults, b.fields.minNights], [children, adults, nights], w);
+    assert.equal(b.dated && b.placed, true, `${w}: read at once`);
+  }
+});
+
+test('ages that don\'t fit the children named are left to Claude', () => {
+  for (const w of ['two kids aged 5, 8 and 11', 'three kids aged 5 and 8', 'two young kids aged 5', 'our kids are 5 to 8', 'kids aged 5 or 6', 'kids aged 2 and 8 months', 'our son is 18 months', 'our kids are 16 and 19', 'kids aged 5 and 8, 2 dogs']) {
+    const b = read(`Italy in May, ${w}`); assert.equal(b.dated || b.placed, false, `${w}: ${JSON.stringify(b.fields)}`);
+  }
+});
+
 test('several countries are compared; a plain number is not a budget', () => {
   const b = read('Italy or Spain in sept for a long weekend');
   assert.deepEqual(b.fields.compare, ['380', '724']);
@@ -98,6 +116,7 @@ test('names it could not read are noticed, so Claude is asked for them too', () 
 
 test('a wish with a "not", a range, a lead time, a region or two stays is left to Claude', () => {
   for (const w of ['Italy but not August', 'anytime except August, Greece', 'before June, Portugal', 'March to May Japan', 'may-june Italy', 'in 3 weeks, Portugal for 5 days',
+    'Off to Thailand in two weeks for 10 days', 'Greece in three weeks for ten days', 'Portugal in a week', 'in about a month to Malta', 'Portugal in May, a week in Lisbon and one week in Porto', 'Italy in May, two weeks in Rome, 5 days in Bari',
     'South America in March', 'North Korea', 'Northern Ireland in June', 'Spain jul 10-20', 'Spain 1-15 Aug', 'Japan, May', 'I have been to Japan, now Korea', 'summer or autumn Greece',
     '1,5k euros Italy in May', '€500-800 Italy in May', '3 nights Rome, 4 nights Florence, Italy', 'Italy 10 days then Greece 5 days', 'skip Thailand, Vietnam instead']) {
     const b = read(w); assert.equal(b.dated || b.placed, false, `${w}: ${JSON.stringify(b.fields)}`);
