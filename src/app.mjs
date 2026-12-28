@@ -1861,13 +1861,15 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       let d = restart ? { ...freshDraft(), lastHomes: cur.homes?.length ? cur.homes : cur.lastHomes || [], sites: cur.sites || DEFAULT_SITES, siteStatus: cur.siteStatus || {}, deals: kept, ...(cur.made?.country && { keptFares: cur.made.country }) } : { ...freshDraft(), ...cur };
       // way "prompt" given again with the words' fields is still a draft from words
       const fromWords = d.way === 'prompt' && (!a.way || a.way === 'prompt') && !a.step;
-      if (a.free_from || a.free_until) d.datesSet = true;
-      if (a.free_from) { d.from = a.free_from; if (!a.free_until && d.until <= d.from) d.until = addDays(d.from, Math.max(d.maxNights, 7)); }
-      if (a.free_until) d.until = a.free_until;
-      if (d.until <= d.from) bad = `The last day (${d.until}) has to come after the first (${d.from}).`;
       if (a.min_nights || a.max_nights) d.nightsSet = true;
       if (a.min_nights) { d.minNights = a.min_nights; if (d.maxNights < d.minNights) d.maxNights = d.minNights; }
       if (a.max_nights) { d.maxNights = a.max_nights; if (d.minNights > d.maxNights) d.minNights = d.maxNights; }
+      // One end of the window said while the other is still Got a Plan's stand-in: the other follows from it, by the longest trip wanted
+      const standIn = restart || cur.datesSet === false, tomorrow = addDays(new Date().toISOString().slice(0, 10), 1);
+      if (a.free_from || a.free_until) d.datesSet = true;
+      if (a.free_from) { d.from = a.free_from; if (!a.free_until && (standIn || d.until <= d.from)) d.until = addDays(d.from, Math.max(d.maxNights, 7)); }
+      if (a.free_until) { d.until = a.free_until; if (!a.free_from && standIn) { const from = addDays(d.until, -d.maxNights); d.from = from > tomorrow ? from : tomorrow; } }
+      if (d.until <= d.from) bad = a.free_from || !standIn ? `The last day (${d.until}) has to come after the first (${d.from}).` : `The last day (${d.until}) leaves no time for a trip: it can start on ${tomorrow} at the earliest.`;
       if (a.adults) d.adults = a.adults;
       if (a.children) d.children = a.children;
       if (a.budget !== undefined) d.budget = Math.round(a.budget);

@@ -423,8 +423,9 @@ function whenStep() {
     wishBox(),
     box(
       h('div', { class: 'grid2' },
-        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, ...(N.d.until <= v ? { until: addDays(v, Math.max(N.d.maxNights, 7)) } : {}) })), 'w-from'),
-        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v })), 'w-until')),
+        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, until: N.d.until > v ? N.d.until : addDays(v, Math.max(N.d.maxNights, 7)) })), 'w-from'),
+        // both days are on the screen: the one not touched goes along, or the server would work it out anew
+        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v, ...(N.d.from >= today() && { from: N.d.from }) })), 'w-until')),
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
       h('div', { class: 'grid2' },
         field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(N.d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),

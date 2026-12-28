@@ -63,6 +63,11 @@ test('I know when: the days off, the length and the airports, saved as the trave
   await frame().getByRole('button', { name: /I know when/ }).click();
   await frame().locator('#w-from').waitFor();
   assert.equal(await frame().locator('.step[aria-current="step"]').textContent(), '1When');
+  // Both days stand on the screen: changing one leaves the other, also while they are only the planner's suggestion
+  const shown = await frame().locator('#w-from').inputValue();
+  await frame().locator('#w-until').fill(UNTIL);
+  for (let i = 0; i < 50 && (await draft()).draft.until !== UNTIL; i++) await page.waitForTimeout(100);
+  assert.deepEqual([(await draft()).draft.from, await frame().locator('#w-from').inputValue()], [shown, shown]);
   await frame().locator('#w-from').fill(FROM);
   await frame().locator('#w-until').fill(UNTIL);
   await frame().getByRole('button', { name: /About two weeks/ }).click();

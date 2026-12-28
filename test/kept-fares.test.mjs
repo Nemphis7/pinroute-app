@@ -79,3 +79,21 @@ test('a fare whose flight out says "(+1)" lands the next day, also when the land
   const { trip, stays } = (await call('start_trip_from_flight', { deal_id: r.structuredContent.deals[0].id })).structuredContent;
   assert.deepEqual([trip.start, trip.end, stays[0].checkin], [addDays(OUT, 1), BACK, addDays(OUT, 1)], 'the first hotel night is not the one in the air');
 });
+
+test('one end of the free days said: the other follows from it, not from the window nobody gave', async () => {
+  const today = new Date().toISOString().slice(0, 10), T = (n) => addDays(today, n);
+  const free = async (more) => { const r = await call('plan_new_trip', { reset: true, country: 'Japan', ...more }); return [r.structuredContent.draft.from, r.structuredContent.draft.until, r.structuredContent.warnings.filter((w) => /shorter than/.test(w)).length]; };
+  assert.deepEqual(await free({ free_from: T(45) }), [T(45), T(57), 0], 'the longest trip, 12 nights');
+  assert.deepEqual(await free({ free_from: T(45), min_nights: 14, max_nights: 14 }), [T(45), T(59), 0], 'by the nights given in the same call');
+  assert.deepEqual(await free({ free_from: T(45), min_nights: 2, max_nights: 3 }), [T(45), T(52), 0], 'a week at least');
+  assert.deepEqual(await free({ free_until: T(41) }), [T(29), T(41), 0]);
+  assert.deepEqual(await free({ free_until: T(10) }), [T(1), T(10), 0], 'not before tomorrow');
+  const soon = await raw('plan_new_trip', { reset: true, country: 'Japan', free_until: T(0) });
+  assert.ok(soon.isError);
+  assert.equal(soon.content[0].text, `The last day (${T(0)}) leaves no time for a trip: it can start on ${T(1)} at the earliest.`, 'no first day the traveller never gave');
+  // Once an end is the traveller's own, a change to the other leaves it alone
+  await free({ free_from: T(45), free_until: T(80) });
+  const moved = (await call('save_new_trip_draft', { free_until: T(90) })).structuredContent.draft;
+  assert.deepEqual([moved.from, moved.until], [T(45), T(90)]);
+  assert.deepEqual((({ from, until }) => [from, until])((await call('save_new_trip_draft', { free_from: T(50) })).structuredContent.draft), [T(50), T(90)]);
+});
