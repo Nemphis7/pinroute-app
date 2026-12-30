@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { restoreAtStart } from '../src/restore.mjs';
 import { existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
-import { backupOffsite, offsiteDays, offsiteOn, scheduleBackups } from '../src/backup.mjs';
+import { backupNow, backupOffsite, offsiteDays, offsiteOn, scheduleBackups } from '../src/backup.mjs';
 import { s3Client, s3FromEnv } from '../src/s3.mjs';
 
 const objects = new Map(), signed = [];
@@ -153,7 +153,7 @@ async function restoring(fn) {
   const trips = () => { const d = new DatabaseSync(live, { readOnly: true }); try { return d.prepare('SELECT id FROM trips ORDER BY id').all().map((r) => r.id).join(' '); } finally { d.close(); } };
   const said = [], start = (RESTORE_FROM, more) => restoreAtStart({ RESTORE_FROM, ...BUCKET(), ...more }, { log: (l) => said.push(l) });
   const prev = process.env.DATA_DIR; process.env.DATA_DIR = data;
-  try { await fn({ bucket, save, trips, start, said, live, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
+  try { await fn({ bucket, save, trips, start, said, live, data, marker: join(data, 'restored-from') }); } finally { if (prev === undefined) delete process.env.DATA_DIR; else process.env.DATA_DIR = prev; }
 }
 
 test('RESTORE_FROM=latest left set: the next day\'s copy is not put over what was saved since, and the bucket is not needed', () => restoring(async ({ bucket, save, trips, start, said, live }) => {
@@ -217,4 +217,46 @@ test('a restore marker that holds only the copy, as they used to, still counts; 
   bucket('2026-12-03', 'third');
   assert.equal(await start('latest'), false);
   assert.equal(trips(), 'later');
+}));
+
+test('an old database that cannot be read is kept with the changes in its -wal file, for as many days as a backup from the restore on', () => restoring(async ({ bucket, trips, start, said, live, data }) => {
+  bucket('2026-12-01', 'first');
+  // Three trips, the last one still in the -wal file, then a damaged first page: what a server stopped by a power cut can leave
+  const other = join(data, '..', 'other.db'), d = new DatabaseSync(other);
+  d.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE trips (id TEXT); INSERT INTO trips VALUES ('a'),('b'); PRAGMA wal_checkpoint(TRUNCATE); INSERT INTO trips VALUES ('newest')");
+  const whole = readFileSync(other), wal = readFileSync(`${other}-wal`), long = new Date(Date.now() - 400 * 864e5);
+  d.close();
+  writeFileSync(live, Buffer.concat([Buffer.alloc(100, 7), whole.subarray(100)])); writeFileSync(`${live}-wal`, wal);
+  for (const f of [live, `${live}-wal`]) utimesSync(f, long, long);                      // nobody saved anything for a year
+  assert.equal(await start('latest'), true);
+  assert.equal(trips(), 'first');
+  assert.match(said[0], /^The old database cannot be read \(file is not a database\)\. It is kept as it is, together with its -wal file/);
+  const kept = () => readdirSync(data).filter((f) => f.startsWith('pinroute.db.before-restore-')), [file, log] = kept().map((f) => join(data, f));
+  assert.deepEqual([kept().length, log], [2, `${file}-wal`]);
+  assert.ok(readFileSync(log).equals(wal), 'untouched');
+  backupNow({ dir: join(data, 'backups'), keep: 14 });
+  assert.equal(kept().length, 2, 'the next clean-up leaves them');
+  const mended = join(data, '..', 'mended.db');                                          // its first page put right: the newest change is there
+  writeFileSync(mended, Buffer.concat([whole.subarray(0, 100), readFileSync(file).subarray(100)])); writeFileSync(`${mended}-wal`, readFileSync(log));
+  const m = new DatabaseSync(mended); assert.equal(m.prepare('SELECT COUNT(*) n FROM trips').get().n, 3); m.close();
+  const past = new Date(Date.now() - 15 * 864e5);
+  for (const f of [file, log]) { assert.ok(Date.now() - statSync(f).mtimeMs < 60_000); utimesSync(f, past, past); }
+  backupNow({ dir: join(data, 'backups'), keep: 14 });
+  assert.deepEqual(kept(), [], 'and after the days a backup is kept both go');
+}));
+
+test('a restore that fails leaves no copy behind, and one that was cut off is cleared up; a data folder that is not there yet is made', () => restoring(async ({ bucket, save, trips, start, live, data }) => {
+  const tmp = join(data, 'pinroute.restore.tmp');
+  save('today');
+  for (const bad of [Buffer.from('SQLite format 3\0' + 'garbage'.repeat(500)), Buffer.from('no database at all')]) {
+    objects.set('pinroute-2026-12-03.db.gz', gzipSync(bad));
+    await assert.rejects(start('latest'));
+    assert.deepEqual([existsSync(tmp), trips()], [false, 'today']);
+  }
+  writeFileSync(tmp, 'half a copy');
+  assert.equal(await start(''), false);
+  assert.ok(!existsSync(tmp));
+  rmSync(data, { recursive: true }); objects.clear(); bucket('2026-12-01', 'first');
+  assert.equal(await start('latest'), true);
+  assert.equal(trips(), 'first'); assert.ok(existsSync(live));
 }));
