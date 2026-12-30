@@ -1013,9 +1013,9 @@ function legState(l) {
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-// A line too long for the list breaks before the day, not inside it
+// A line too long for the list breaks before the day or the drive's time, not inside them
 const legLine = (l) => [`${l.mode === 'flight' ? `${l.from} → ${l.to}` : l.selfDrive ? 'Drive' : legWord(l)} · `,
-  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : null];
+  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? [' · ', h('span', { class: 'nw', text: driveTime(l.minutes) })] : null];
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
