@@ -2716,7 +2716,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         const trip = store.getTrip(owner, trip_id);
         if (!trip) return noTrip(trip_id);
         const rows = schedule(trip), named = stop == null && place ? stopsNamed(rows, place) : [];
-        if (stop == null && place && !named.length) return fail(noStopAt(trip, place));
+        if (stop == null && place && !named.length) return fail(`${noStopAt(trip, place)} For the tours of any other place, leave trip_id out.`);
         // A place is the stop of that name: the visit the day is in, or the first
         const s = named.find((r) => day && r.arrive <= day && day <= r.depart) || named[0] || rows[stop ?? 0];
         if (!s) return fail(`"${trip.name}" has ${rows.length} stop${rows.length === 1 ? '' : 's'}, numbered 0 to ${rows.length - 1}.`);

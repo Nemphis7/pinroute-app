@@ -178,7 +178,7 @@ test('a place typed without its letter has the same airport, position, legs and 
 test('a town with an ø or ł in its name is not one far away whose name only starts so', async () => {
   // Lebanon in New Hampshire, Elko in Nevada, Montréal, Boston and Stockholm
   for (const name of ['Łeba', 'ŁEBA', 'Ełk', 'Møn', 'Bø', 'Stø']) for (const countries of [undefined, ['PL', 'DK', 'NO']]) assert.equal(resolvePlace(name, undefined, { countries }).iata, null, name);
-  for (const [name, iata] of [['Łódź', 'LCJ'], ['Tromsø', 'TOS'], ['Đà Nẵng', 'DAD'], ['København', 'CPH'], ['Diyarbakır', 'DIY'], ['Reykja', 'KEF'], ['Frankf', 'FRA']]) assert.equal(resolvePlace(name).iata, iata, name);
+  for (const [name, iata] of [['Łódź', 'LCJ'], ['Tromsø', 'TOS'], ['Đà Nẵng', 'DAD'], ['København', 'CPH'], ['Diyarbakır', 'DIY'], ['Bakı', 'GYD'], ['Reykja', 'KEF'], ['Frankf', 'FRA']]) assert.equal(resolvePlace(name).iata, iata, name);
   const trip = async (tool, args, stops) => (await call(tool, { ...args, stops: stops.map((place) => ({ place, nights: 2 })) }));
   const airports = (r) => r.structuredContent.stops.map((x) => x.iata), far = (r) => r.structuredContent.legs.filter((l) => l.km > 1000);
   const baltic = await trip('create_trip', { name: 'Baltic', start: START, adults: 2 }, ['Gdańsk', 'Łeba', 'Gdańsk']);
@@ -233,7 +233,7 @@ test('a stop named without its accent is that stop for its tours and hotel wishe
   for (const [tool, args] of [['save_activity', { name: 'Food tour' }], ['set_hotel_prefs', { price: 'mid' }], ['find_activities', {}]]) {
     const r = await call(tool, { trip_id: trip.id, place: 'Oslo', ...args });
     assert.ok(r.isError, tool);
-    assert.equal(r.content[0].text, `"Accents" has no stop at Oslo. Its stops are: ${stops.join(', ')}.`, tool);
+    assert.equal(r.content[0].text, `"Accents" has no stop at Oslo. Its stops are: ${stops.join(', ')}.${tool === 'find_activities' ? ' For the tours of any other place, leave trip_id out.' : ''}`, tool);
   }
 });
 
