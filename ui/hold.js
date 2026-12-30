@@ -34,6 +34,11 @@ const off = (ms = 0) => { until = ms ? Date.now() + ms : 0; due(ms); };
 export const leaveBox = () => { const el = document.activeElement; if (watched(el)) { el.blur(); if (!touch()) el.focus({ preventScroll: true }); } };
 // When the press or key began that is being answered now
 export const pressedAt = () => down;
+// Runs it once no press is down any more: what is pressed must not move away under the hand. A redraw that is due goes first.
+export function afterPress(run) {
+  const ms = until - Date.now();
+  if (ms > 0 || (owed && !inUse())) setTimeout(afterPress, Math.max(1, Math.min(ms, 50)), run); else run();
+}
 
 // A press that never ends (let go outside, a menu of the browser) holds for a second at most. The click follows a mouse at
 // once, and a finger that did not move a moment later (Safari).

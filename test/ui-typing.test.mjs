@@ -177,9 +177,11 @@ test('what a box can\'t read is said under it and not saved: an amount, ages, a 
   await until('and shown', async () => await value('#w-kids') === '6, 9');
   await typeIn('#w-kids', '6, 19'); await page.keyboard.press('Enter');
   assert.match(await frame().locator('#w-kids-err').textContent(), /^Ages from 0 to 17/);
+  assert.equal(await frame().locator('#w-kids-err').getAttribute('role'), 'alert', 'it is read out when it comes');
   await assistant({ max_nights: 14 });
   await until('the step is drawn again', async () => await value('#w-max') === '14');
   assert.deepEqual([await value('#w-kids'), await frame().locator('#w-kids').getAttribute('aria-describedby'), await frame().locator('.field-err').count()], ['6, 19', 'w-kids-err', 2], 'both lines are still there');
+  assert.equal(await frame().locator('.field-err[role="alert"]').count(), 0, 'and are not read out again');
   await typeIn('#w-kids', '6, 1'); assert.equal(await frame().locator('#w-kids-err').count(), 0);
   await typeIn('#w-adults', '12'); await page.keyboard.press('Tab');
   await until('nine at most', async () => (await draft()).adults === 9 && await value('#w-adults') === '9');
@@ -189,10 +191,11 @@ test('what a box can\'t read is said under it and not saved: an amount, ages, a 
   assert.ok(!calls.some(([, a]) => 'min_nights' in a), 'nothing was saved for the emptied box');
 });
 
-test('"$5,000" for a trip in euros, then one press on Next: the step stays and says why, the next press goes on', { skip }, async () => {
-  for (const phone of [false, true]) {
+test('"$5,000" for a trip in euros, then one press on Next or on Where in the step bar: the step stays and says why, the next press goes on', { skip }, async () => {
+  for (const [phone, way] of [[false, 'next'], [false, 'bar'], [true, 'next'], [true, 'bar']]) {
     await openWhen({ phone });
-    const go = async () => (phone ? page.touchscreen.tap(...await middle(next())) : press(next()));
+    const at = way === 'next' ? next() : frame().locator('.step', { hasText: 'Where' });
+    const go = async () => (phone ? page.touchscreen.tap(...await middle(at)) : press(at));
     await typeIn('#w-budget', '$5,000');
     await go();
     assert.match(await frame().locator('#w-budget-err').textContent(), /^Which currency is "\$"\?/);
@@ -201,6 +204,51 @@ test('"$5,000" for a trip in euros, then one press on Next: the step stays and s
     await go();
     await until('the next step opens', async () => (await draft()).step === 'where');
   }
+});
+
+test('one press on a button below the box: the line that comes under the box does not push the button away', { skip }, async () => {
+  for (const phone of [false, true]) {
+    await openWhen({ phone });
+    const map = frame().getByRole('button', { name: 'Pick on a map' });
+    await typeIn('#w-budget', '5k');
+    await map.evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.waitForTimeout(400);
+    if (phone) await page.touchscreen.tap(...await middle(map)); else await press(map, 120);
+    await frame().locator('#overlay [role="dialog"]').waitFor({ timeout: 5000 });
+    assert.match(await frame().locator('#w-budget-err').textContent(), /can't be read/);
+  }
+});
+
+test('"$5,000" and then New York as the airport: the amount is read again, in dollars, and its line goes', { skip }, async () => {
+  await openWhen();
+  await typeIn('#w-budget', '$5,000'); await page.keyboard.press('Tab');
+  assert.match(await frame().locator('#w-budget-err').textContent(), /^Which currency/);
+  await typeIn('#w-air', 'JFK');
+  await frame().locator('#w-ac button').first().click();
+  await until('5,000 dollars are saved', async () => { const d = await draft(); return d.budget === 5000 && d.budgetCurrency === 'USD'; });
+  await until('and shown', async () => await value('#w-budget') === '5000' && !(await frame().locator('.field-err').count()));
+});
+
+test('a day that can\'t be taken: a line says why, the date it had is back, and one press on Next stops there', { skip }, async () => {
+  await openWhen();
+  await assistant({ free_from: `${YEAR}-05-10`, free_until: `${YEAR}-06-20` });
+  await until('the dates are shown', async () => await value('#w-from') === `${YEAR}-05-10`);
+  calls.length = 0;
+  for (const [id, keys, why] of [['#w-from', `0609${String(YEAR - 2).slice(2)}`, /^That day is over\.$/], ['#w-from', `0609${YEAR - 2}`, /^That day is over\.$/],
+    ['#w-until', `0230${YEAR}`, /^This date can't be read\.$/], ['#w-until', `0401${YEAR}`, /^The last day has to come after .*10 May.*\.$/]]) {
+    const had = await value(id);
+    await part(id, 'month'); await page.keyboard.type(keys, { delay: 60 });
+    await press(next());
+    assert.match(await frame().locator(`${id}-err`).textContent(), why, keys);
+    await page.waitForTimeout(200);
+    assert.deepEqual([await value(id), (await draft()).step], [had, 'when'], keys);
+  }
+  assert.ok(!calls.some(([, a]) => a.free_from || a.free_until), 'nothing was sent for them');
+  await part('#w-until', 'month');                                // an emptied date only gets its day back, and the press goes on
+  for (const key of ['Delete', 'ArrowRight', 'Delete', 'ArrowRight', 'Delete']) await page.keyboard.press(key);
+  assert.equal(await value('#w-until'), '');
+  await press(next());
+  await until('the step is left', async () => (await draft()).step === 'where');
+  assert.equal((await draft()).until, `${YEAR}-06-20`);
 });
 
 test('a box in use does not keep the planner from following: the chat gets the focus, or no key comes for a while', { skip }, async () => {

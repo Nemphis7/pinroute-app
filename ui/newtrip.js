@@ -13,7 +13,7 @@ import { readBrief, briefArgs, leftover, placeNames, departureName } from '../sr
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
-import { wholeBox, pressedAt } from './hold.js';
+import { wholeBox, pressedAt, afterPress } from './hold.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
@@ -60,13 +60,14 @@ export const newState = N;
 const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',
   homes: 'home_airports', regions: 'regions', interests: 'interests', compare: 'compare', country: 'country', way: 'way', step: 'step', wishes: 'wishes', focus: 'focus', sites: 'flight_sites' };
 async function save(patch, line) {
+  if (patch.step && ranInto()) return;
   Object.assign(N.d, patch);
   render();
   const seq = ++N.seq;
   const args = Object.fromEntries(Object.entries(patch).filter(([k, v]) => ARGS[k] && v != null).map(([k, v]) => [ARGS[k], v]));
   try {
     const r = await call('plan_new_trip', args);
-    if (seq === N.seq) takeNew(r.structuredContent);
+    if (seq === N.seq) { takeNew(r.structuredContent); if (patch.homes) readBudgetAgain(); }
     showError('');
     if (line) tell(line);
   } catch (e) {
@@ -317,13 +318,18 @@ function stepNav(back, next, done) {
   return h('nav', { class: `stepnav${next || done ? '' : ' end'}` },
     back ? h('button', { class: 'ghost', onclick: back[1] }, icon(ArrowLeft), back[0]) : null,
     done ? h('p', { class: 'stepnav-done' }, icon(Check), h('span', { text: done })) : h('span', { class: 'stepnav-done' }),
-    next ? h('button', { class: 'primary', disabled: !!next[2], onclick: unlessRefused(next[1]) }, next[0], icon(ArrowRight)) : null);
+    next ? h('button', { class: 'primary', disabled: !!next[2], onclick: next[1] }, next[0], icon(ArrowRight)) : null);
 }
 // What a box can't take is said in a line under it, at once and on every redraw, until something else is typed there. What
 // can't be read stays in the box to be put right, and nothing is saved.
-const wrong = {};                         // box → { text: what it shows, was: the saved value it stands beside, why }
+const wrong = {};                         // box → { text: what it shows, was: the saved value it stands beside, why, said: read out }
 let refused = null;                       // the last one, until a press ran into it: { id, at }
-const wrongLine = (id) => (wrong[id] ? h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: wrong[id].why }) : null);
+// Read out when it comes, not again each time the screen is drawn
+function wrongLine(id) {
+  const w = wrong[id], role = w && !w.said ? 'alert' : null;
+  if (w) w.said = true;
+  return w ? h('p', { class: 'field-err', id: `${id}-err`, role, text: w.why }) : null;
+}
 function unsay(el) {
   delete wrong[el.id];
   for (const a of ['aria-invalid', 'aria-describedby']) el.removeAttribute(a);
@@ -332,18 +338,21 @@ function unsay(el) {
 const say = (el) => { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${el.id}-err`); };
 function refuse(el, was, why, text = el.value) {
   unsay(el);
-  wrong[el.id] = { text, was, why };
+  const w = wrong[el.id] = { text, was, why };
   refused = { id: el.id, at: Date.now() };
   el.value = text; say(el);
-  el.closest('div.field')?.append(wrongLine(el.id));
+  // The press that left the box may be on a button below it, which the line would push away
+  afterPress(() => { if (wrong[el.id] === w && !w.said) document.getElementById(el.id)?.closest('div.field')?.append(wrongLine(el.id)); });
 }
-// A press on Next or a search that made a box say so stops there: it would go on without what was typed, and the line
-// would never be seen. The next press goes on.
-const unlessRefused = (run) => () => {
-  if (!refused || refused.at < pressedAt()) return run();
+// Whether the press that is being answered made a box say so. A step or a search stops there once: it would go on without
+// what was typed, and the line would never be seen. The next press goes on.
+function ranInto() {
+  if (!refused || refused.at < pressedAt()) return false;
   document.getElementById(refused.id)?.focus();
   refused = null;
-};
+  return true;
+}
+const unlessRefused = (run) => () => (ranInto() ? null : run());
 function typedBox(id, value, attrs, take) {
   if (wrong[id] && wrong[id].was !== value) delete wrong[id];                        // something else is saved by now
   const el = wholeBox({ id, ...attrs, value: wrong[id]?.text ?? value }, take);
@@ -351,10 +360,16 @@ function typedBox(id, value, attrs, take) {
   el.addEventListener('input', () => unsay(el));
   return el;
 }
-function dateInput(id, value, min, onSet) {
-  return wholeBox({ id, type: 'date', value, min }, (v, el) => { if (/^2\d{3}-\d{2}-\d{2}$/.test(v)) onSet(v); else el.value = value; });
+// An emptied box gets its day or number back. A day that can't be taken does too, with a line that says why; a number
+// outside its range becomes the nearest that fits.
+function dateInput(id, value, min, early, onSet) {
+  return typedBox(id, value, { type: 'date', min }, (v, el) => {
+    const read = /^(2\d\d|00[1-9])\d-/.test(v);                                     // "25" as the year is 2025, "202" is none
+    if (read && v >= min) onSet(v);
+    else if (v || el.validity.badInput) refuse(el, value, read ? early : 'This date can\'t be read.', value);
+    else el.value = value;
+  });
 }
-// An emptied box gets its number back; one outside its range becomes the nearest that fits
 function numInput(id, value, min, max, onSet) {
   return typedBox(id, String(value), { type: 'number', inputmode: 'numeric', min, max }, (v, el) => {
     const n = parseInt(v, 10), fits = Math.max(min, Math.min(max, n));
@@ -373,14 +388,22 @@ const agesInput = (id, ages, onSet) => {
   });
 };
 // What the trip may cost, read as people type it ("4.000", "£3,500"); empty for no budget
-const budgetInput = (id, value, currency, onSet) => {
+const budgetIn = () => draftCurrency(N.d, home()?.country);
+function readBudget(v) {
+  const currency = budgetIn(), a = v.trim() ? readAmount(v, currency) : { value: 0 }, vague = a?.sign && !signFits(a.sign, currency);
+  return a && !vague && a.value <= 1e9 ? { budget: a.value, budgetCurrency: a.currency || currency }
+    : { why: vague ? `Which currency is "${a.sign}"? Put its code with it, such as USD 4000.` : 'This amount can\'t be read. Type it like 4000.' };
+}
+function budgetInput(id, value) {
   const was = typedAmount(value || '');
-  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000' }, (v, el) => {
-    const a = v.trim() ? readAmount(v, currency) : { value: 0 }, vague = a?.sign && !signFits(a.sign, currency);
-    if (a && !vague && a.value <= 1e9) onSet(a.value, a.currency || currency);
-    else refuse(el, was, vague ? `Which currency is "${a.sign}"? Put its code with it, such as USD 4000.` : 'This amount can\'t be read. Type it like 4000.');
-  });
-};
+  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000' }, (v, el) => { const b = readBudget(v); if (b.why) refuse(el, was, b.why); else save(b); });
+}
+// Where they fly from says which currency "$" is: an amount refused before that is read again
+function readBudgetAgain() {
+  const w = wrong['w-budget'], b = w && readBudget(w.text);
+  if (!w || b.why === w.why) return;
+  if (b.why) w.why = b.why; else { delete wrong['w-budget']; save(b); }
+}
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -399,8 +422,8 @@ function whenStep() {
     wishBox(),
     box(
       h('div', { class: 'grid2' },
-        field('Free from', dateInput('w-from', d.from, today(), (v) => save({ from: v, ...(N.d.until <= v ? { until: addDays(v, Math.max(N.d.maxNights, 7)) } : {}) })), 'w-from'),
-        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), (v) => save({ until: v })), 'w-until')),
+        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, ...(N.d.until <= v ? { until: addDays(v, Math.max(N.d.maxNights, 7)) } : {}) })), 'w-from'),
+        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v })), 'w-until')),
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
       h('div', { class: 'grid2' },
         field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(N.d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
@@ -411,7 +434,7 @@ function whenStep() {
       h('div', { class: 'grid2' },
         field('Adults', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
         field('Children\'s ages (optional)', agesInput('w-kids', d.children, (v) => save({ children: v })), 'w-kids'),
-        field(`Budget for the whole trip, ${draftCurrency(d, home()?.country)} (optional)`, budgetInput('w-budget', d.budget, draftCurrency(d, home()?.country), (v, c) => save({ budget: v, budgetCurrency: c })), 'w-budget')),
+        field(`Budget for the whole trip, ${budgetIn()} (optional)`, budgetInput('w-budget', d.budget), 'w-budget')),
       fromField('w')),
     stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
   ];
