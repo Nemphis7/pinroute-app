@@ -10,7 +10,7 @@
 // third of it, half within 12 %. test/fixtures/hops.json keeps those, test/drive-time.test.mjs a sample of long ones.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { km, airport, countryOf, inlandLinks, placePicks, pickCountries } from './geo.mjs';
+import { km, airport, countryOf, inlandLinks, linksAbroad, placePicks, pickCountries } from './geo.mjs';
 import { landWay, countryAt } from './landway.mjs';
 import { onBigIsland, throughTunnel } from './hop.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from './norail.mjs';
@@ -116,7 +116,7 @@ function stand(p) {
 //   near, far  the minutes a km takes on the roads around it, over the first 80 km and from there on
 //   air        the minutes to its airport
 //   cc         the airport's country
-//   hub        how well the airport is linked inside that country (inlandLinks in geo.mjs)
+//   hub, abroad  how well the airport is linked inside that country, and with others (inlandLinks and linksAbroad in geo.mjs)
 //   noTrain    true where no station is near, though the place lies in a country people travel by train (norail.mjs)
 //   round      the hops from here whose train goes a long way round, by number: a hop between two stops with the same one is a road
 // Remembered per place and airport.
@@ -129,7 +129,7 @@ export function travelOf(p) {
   const [near, far] = [0, 1].map((i) => Math.round(((60 * up[i]) / speed[i]) * 100) / 100);
   const round = here ? TRAIN_GOES_ROUND.flatMap(([cc, ...ends], i) => (cc === here.cc && ends.includes(here.name) ? [i] : [])) : [];
   const t = { near, far,
-    ...(ap && { air: d < AT_AIRPORT_KM ? GOING : driveMinutes(d, p, ap), cc: countryOf(ap.code), hub: inlandLinks(ap.code) }),
+    ...(ap && { air: d < AT_AIRPORT_KM ? GOING : driveMinutes(d, p, ap), cc: countryOf(ap.code), hub: inlandLinks(ap.code), abroad: linksAbroad(ap.code) }),
     ...(here && NO_STATION[here.cc]?.includes(here.name) && { noTrain: true }), ...(round.length && { round }) };
   if (KNOWN.size >= 20000) KNOWN.clear();
   KNOWN.set(k, t);

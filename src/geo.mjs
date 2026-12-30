@@ -297,13 +297,23 @@ export function km(a, b) {
 
 // How well an airport is linked inside its own country, so that the product of two airports' numbers says how likely a flight
 // without a change is between them: the airports each one flies to there, against all such links of the country. 0.25 and more
-// means there is one, for six pairs in seven (against today's routes, December 2026)
+// means there is one for five pairs in six, less for one in eight (against the routes flown in December 2026)
 let INLAND = null;
 export function inlandLinks(code) {
   const own = (r) => Math.max(0, (r[8] || 0) - (r[9] || 0));
   INLAND ||= AIR.a.reduce((m, r) => m.set(r[3], (m.get(r[3]) || 0) + own(r)), new Map());
   const r = BY.get(String(code || '').toUpperCase());
   return r ? Math.round((own(r) / Math.sqrt(Math.max(1, INLAND.get(r[3])))) * 1000) / 1000 : 0;
+}
+
+// The same for flights over a border: the airports abroad each one flies to, against all such links of the airports in other
+// countries within 1,200 km. 0.5 and more means there is one for half the pairs, less for one in sixteen
+const ABROAD_KM = 1200;
+export function linksAbroad(code) {
+  const r = BY.get(String(code || '').toUpperCase()), p = r && { lat: r[4], lon: r[5] };
+  if (!r?.[9]) return 0;
+  const around = AIR.a.reduce((n, q) => n + (q[9] && q[3] !== r[3] && km(p, { lat: q[4], lon: q[5] }) <= ABROAD_KM ? q[9] : 0), 0);
+  return Math.round((r[9] / Math.sqrt(Math.max(1, around))) * 1000) / 1000;
 }
 
 // The country an airport is in, as its two-letter code

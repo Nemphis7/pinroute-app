@@ -41,8 +41,9 @@ const RAIL_LINES = [
   { id: 'vietnam', max: 400, stops: [[21.03, 105.85, 20], [20.25, 105.97, 15], [16.46, 107.59, 15], [16.07, 108.2, 12]] },
   { id: 'india-north', max: 360, stops: [[28.61, 77.21, 20], [27.18, 78.02, 15], [26.91, 75.79, 20], [26.47, 74.6, 15], [26.02, 76.4, 20], [26.28, 73.02, 15]] },
   { id: 'agra-varanasi', max: 560, stops: [[27.18, 78.02, 15], [25.32, 83.01, 15]] },
-  { id: 'java', max: 450, stops: [[-6.2, 106.85, 25], [-6.92, 107.61, 20], [-6.97, 110.42, 15], [-7.57, 110.82, 12], [-7.8, 110.37, 16], [-7.25, 112.75, 20], [-7.98, 112.63, 15]] },
-  { id: 'bromo', max: 300, stops: [[-7.8, 110.37, 16], [-7.94, 112.95, 15]] },         // by train to Probolinggo; from Surabaya or Malang people drive up
+  { id: 'java', max: 450, stops: [[-6.2, 106.85, 25], [-6.92, 107.61, 20], [-7.57, 110.82, 12], [-7.8, 110.37, 30], [-7.25, 112.75, 20], [-7.98, 112.63, 15]] },   // Yogyakarta's stations are Borobudur's too
+  { id: 'java-north', max: 450, stops: [[-6.2, 106.85, 25], [-6.92, 107.61, 20], [-6.97, 110.42, 15], [-7.25, 112.75, 20]] },   // Semarang is an hour or two by road from Solo and Yogyakarta
+  { id: 'bromo', max: 320, stops: [[-7.8, 110.37, 30], [-7.94, 112.95, 15]] },         // by train to Probolinggo; from Surabaya or Malang people drive up
   { id: 'beijing-shanghai', max: 1200, stops: [[39.9, 116.4, 30], [32.06, 118.8, 25], [31.3, 120.6, 20], [31.23, 121.47, 25], [30.27, 120.16, 25]] },
   { id: 'beijing-xian', max: 950, stops: [[39.9, 116.4, 30], [34.27, 108.95, 30]] },
   { id: 'yunnan', max: 500, stops: [[25.04, 102.71, 30], [25.69, 100.16, 25], [26.87, 100.23, 20], [27.83, 99.7, 15]] },
@@ -222,20 +223,21 @@ function seaBetween(a, b) {
 }
 // Islands left by plane as a rule: Cuba, Jamaica, Cyprus and Sri Lanka have no ferry to the coasts around them, or a rare one.
 // To the smaller ones below the plane is what people take from 100 km on, where a boat takes most of a day or doesn't sail:
-// Jeju, Con Dao, Siargao, the Batanes, Mafia, Penghu, Kinmen, Lamu, and Drake Bay with Corcovado. Not from an airport without
-// flights inside the country (Muan, for Mokpo): there the ferry is the way
+// Jeju, Con Dao, Siargao, Mafia, Penghu, Kinmen, Lamu, and Drake Bay with Corcovado. Not from a stop more than an hour and a half
+// from its airport (Vung Tau, which has a boat to Con Dao), nor from an airport without flights inside the country (Muan, for
+// Mokpo): there the ferry is the way
 const BY_AIR = [isle(23.1, -82.4), isle(18, -76.8), isle(34.9, 33.6), isle(6.9, 79.9)];
-const FLOWN_TO = [[33.1, 126.1, 33.6, 127], [8.55, 106.5, 8.85, 106.8], [9.55, 125.88, 10.15, 126.25], [20.2, 121.7, 20.95, 122.1],
+const FLOWN_TO = [[33.1, 126.1, 33.6, 127], [8.55, 106.5, 8.85, 106.8], [9.55, 125.88, 10.15, 126.25],
   [-8.15, 39.5, -7.6, 39.95], [23.2, 119.3, 23.8, 119.8], [24.35, 118.2, 24.55, 118.5], [-2.4, 40.8, -2.1, 41.05], [8.4, -83.8, 8.8, -83.5]];
-const flownTo = (a, b, dist) => dist >= NEVER_KM && has(a) && has(b) && (inAny(a, FLOWN_TO) || inAny(b, FLOWN_TO)) && a.travel?.hub !== 0 && b.travel?.hub !== 0;
+const flownTo = (a, b, dist) => dist >= NEVER_KM && has(a) && has(b) && (inAny(a, FLOWN_TO) || inAny(b, FLOWN_TO)) && [a, b].every((p) => p.travel?.hub !== 0 && !(p.travel?.air > 90));
 const byAir = (a, b, dist) => airports(a, b) && ([bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)) || flownTo(a, b, dist));
-// Places no road reaches that are not islands: Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay
-// (by air or rail), Gunung Mulu in Borneo (by air or river), Nuqui and Bahia Solano on Colombia's Pacific coast (by air),
-// Nakhchivan, cut off from the rest of Azerbaijan by Armenia (by air), most of Alaska (by air or sea): the coast from Yakutat
-// to Ketchikan with Juneau, Glacier Bay and Sitka, Cordova, Anaktuvuk Pass, all of it west of Homer (Katmai, Nome) and the
-// north-east; and Canada's far north: Nunavut and the Arctic islands, the north of Ontario with the lakes east of Lake
-// Winnipeg, and the north of Quebec and Labrador
-const NO_ROAD = [[39.21, 45.45, 32], [38.91, 46.02, 15], [58.36, -134.58, 40], [58.5, -136, 45], [57.05, -135.36, 30], [56.65, -132.7, 40], [55.35, -131.7, 30], [59.51, -139.66, 30],
+// Places no road reaches that are no islands, or islands no boat takes travellers to: the Batanes north of Luzon (by air),
+// Iquitos and Leticia on the Amazon (by air or river), Churchill on Hudson Bay (by air or rail), Gunung Mulu in Borneo (by air
+// or river), Nuqui and Bahia Solano on Colombia's Pacific coast (by air), Nakhchivan, cut off from the rest of Azerbaijan by
+// Armenia (by air), most of Alaska (by air or sea): the coast from Yakutat to Ketchikan with Juneau, Glacier Bay and Sitka,
+// Cordova, Anaktuvuk Pass, all of it west of Homer (Katmai, Nome) and the north-east; and Canada's far north: Nunavut and the
+// Arctic islands, the north of Ontario with the lakes east of Lake Winnipeg, and the north of Quebec and Labrador
+const NO_ROAD = [[20.45, 121.97, 45], [39.21, 45.45, 32], [38.91, 46.02, 15], [58.36, -134.58, 40], [58.5, -136, 45], [57.05, -135.36, 30], [56.65, -132.7, 40], [55.35, -131.7, 30], [59.51, -139.66, 30],
   [60.5, -145.6, 30], [68.13, -151.74, 30], [4.05, 114.81, 20], [5.71, -77.27, 25], [6.22, -77.4, 25], [-3.75, -73.25, 40], [-4.2, -69.94, 30], [58.77, -94.17, 30]], ROADLESS = [[51, -172, 71.6, -152], [66, -147, 71.6, -141], [60, -102, 84, -61], [69.6, -141, 84, -102], [52, -96.3, 55.6, -80], [55, -79.5, 62.7, -61.5]];
 const noRoad = (p) => has(p) && (inAny(p, ROADLESS) || NO_ROAD.some(([lat, lon, km]) => near(p, { lat, lon }, km)));
 // Two stops with an airport each. Across the sea people fly from about 250 km on, to an island with an airport of its own; one
@@ -245,25 +247,39 @@ const airports = (a, b) => !!a.iata && !!b.iata && a.iata !== b.iata;
 const OWN_AIRPORT = 45;                          // at most so many minutes from the stop
 const landsThere = (p) => !p.island || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
 // Over land they fly where it saves time: door to door, with the ride to each airport, two and a half hours for check-in,
-// security and getting out again, and as much once more where the two airports hardly have a flight between them without a
-// change, the plane has to be an hour and a half quicker than the road; on a drive of six hours or more, quicker at
-// all. Nobody flies under 100 km, nor from an airport without a flight inside the country. `travel` on a stop says how far its
-// airport is, and how many minutes a km takes on the roads there, close by and further on (travelOf in roads.mjs); a stop
-// without it is taken to be half an hour from its airport, on middling roads, which makes it a flight from about 315 km on.
-// The server knows the drive itself, with its way round water and mountains, and gives its minutes as `road` (hopOf in
-// trips.mjs)
-const SAVES = 90, LONG_DRIVE = 360, AT_AIRPORTS = 150, CHANGE = 150, LINKED = 0.25, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
+// security and getting out again, and as much once more for a change of planes, the plane has to be an hour and a half quicker
+// than the road. On a drive of six hours or more it only has to be quicker, with a change on one of twelve. Nobody flies under
+// 100 km, nor from an airport without a flight inside the country. `travel` on a stop says how far its airport is, and how
+// many minutes a km takes on the roads there, close by and further on (travelOf in roads.mjs); a stop without it is taken to
+// be half an hour from its airport, on middling roads, which makes it a flight from about 315 km on. The server knows the
+// drive itself, with its way round water and mountains, and gives its minutes as `road` (hopOf in trips.mjs)
+const SAVES = 90, LONG_DRIVE = 360, WHOLE_DAY = 720, AT_AIRPORTS = 150, CHANGE = 150, KM_A_MINUTE = 12.5, NEVER_KM = 100, NEAR_KM = 80, MIDDLING = { air: 30, near: 1, far: 1 };
 const travels = (p) => (p.travel?.air != null ? p.travel : MIDDLING);
+// Whether two airports have a flight between them without a change. No list of flights is kept: the more places each flies to in
+// the country, or abroad where a border lies between, the likelier it is (`hub` and `abroad`, see travelOf), from LINKED and
+// LINKED_ABROAD on likely enough. The pairs that gets wrong on ways travellers take are named here, looked up in the timetables
+// in December 2026: NONSTOP have few places and still a plane three times a week or more (Arequipa and Cusco), or one from the
+// airport next door (Kayseri to Izmir, for Cappadocia's own); CHANGES have many and none at all, or one or two a week (Dubrovnik
+// and Pula, Marrakesh and Errachidia). Two codes each, in the order of the alphabet
+const LINKED = 0.25, LINKED_ABROAD = 0.5;
+export const NONSTOP = ['ADBNAV', 'AQPCUZ', 'BBAPMC', 'BGOKRS', 'BKKNST', 'BNKSYD', 'BOGNVA', 'BWAPHH', 'CUZPEM', 'DAVPTY', 'FTEUSH', 'HBXMAA', 'HJRVNS', 'JNBUTT', 'KNOPDG', 'KULTGG', 'LPBUYU', 'LPQPKZ', 'MIDTGZ',
+  'BEGLJU', 'BEGOHD', 'BUDGHV', 'CNXLPQ', 'CUZLPB', 'GUAMGA', 'LJUTGD', 'SJJZAG'];
+export const CHANGES = ['AGAERH', 'DBVPUY', 'ERHRAK', 'ERHTNG', 'HAVHOG', 'HBEHRG', 'HBELXR', 'LHEMUX', 'LPBSRE', 'SUBYIA',
+  'BKKKOS', 'BUDSJJ', 'BZESAL', 'CNXVTE', 'DBVSOF', 'EVNGYD', 'EVNKUT', 'GDNRIX', 'SPUTIA'];
+function nonstop(a, b) {
+  const x = travels(a), y = travels(b), pair = a.iata < b.iata ? a.iata + b.iata : b.iata + a.iata;
+  if (!x.cc || !y.cc || NONSTOP.includes(pair)) return true;
+  return !CHANGES.includes(pair) && (x.cc === y.cc ? x.hub * y.hub >= LINKED : x.abroad * y.abroad >= LINKED_ABROAD);
+}
 const inland = (a, b) => { const x = travels(a), y = travels(b); return !x.cc || x.cc !== y.cc || (x.hub !== 0 && y.hub !== 0); };
 const byRoad = (a, b, dist) => { const x = travels(a), y = travels(b); return 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2; };
 function byPlane(a, b, dist) {
-  const x = travels(a), y = travels(b), change = !!x.cc && x.cc === y.cc && x.hub * y.hub < LINKED;
-  return x.air + y.air + AT_AIRPORTS + dist / KM_A_MINUTE + (change ? CHANGE : 0);
+  return travels(a).air + travels(b).air + AT_AIRPORTS + dist / KM_A_MINUTE + (nonstop(a, b) ? 0 : CHANGE);
 }
 function quicker(a, b, dist, road) {
   if (!airports(a, b) || dist == null) return airports(a, b);
   const drive = road ?? byRoad(a, b, dist);
-  return dist >= NEVER_KM && inland(a, b) && drive - byPlane(a, b, dist) >= (drive >= LONG_DRIVE ? 0 : SAVES);
+  return dist >= NEVER_KM && inland(a, b) && drive - byPlane(a, b, dist) >= (drive >= (nonstop(a, b) ? LONG_DRIVE : WHOLE_DAY) ? 0 : SAVES);
 }
 // Whether a hop that hopMode leaves on the ground can be a flight when the traveller wants one (Athens to Thessaloniki): two
 // airports far enough apart, and not on one fast rail network, where the train is the quicker way. And whether that is worth
@@ -284,7 +300,7 @@ export function flownThen(a, b, dist) {
   return far || (seaBetween(a, b) && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)));
 }
 export function hopMode(a, b, dist, road = null) {
-  const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist));
+  const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
   if (acrossStrait(a, b) || ((a.island || b.island) && !sameIsland(a, b))) return far || byAir(a, b, dist) ? 'flight' : 'ferry';

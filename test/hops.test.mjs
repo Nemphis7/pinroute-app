@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { airport, curatedPlaces, km, resolvePlace } from '../src/geo.mjs';
-import { couldFly, hopMode, worthFlying } from '../src/hop.mjs';
+import { CHANGES, NONSTOP, couldFly, hopMode, worthFlying } from '../src/hop.mjs';
 import { landWay } from '../src/landway.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from '../src/norail.mjs';
 import { driveMinutes, travelOf } from '../src/roads.mjs';
@@ -83,6 +83,24 @@ test('over land they fly where that saves time, door to door', () => {
   assert.deepEqual([240, 260, 300].map((d) => [couldFly(a, b, d), worthFlying(a, b, d)]), [[false, false], [true, false], [true, true]]);
 });
 
+test('a flight between two stops is one people can book: planes between small airports count, and big ones without any', () => {
+  for (const pair of [...NONSTOP, ...CHANGES]) assert.ok(/^[A-Z]{6}$/.test(pair) && pair.slice(0, 3) < pair.slice(3) && airport(pair.slice(0, 3)) && airport(pair.slice(3)), pair);
+  assert.equal(new Set([...NONSTOP, ...CHANGES]).size, NONSTOP.length + CHANGES.length, 'no pair twice');
+  const ways = (rows) => rows.map(([cc, a, b, c = cc]) => `${a} to ${b}: ${leg(place(cc, a), place(c, b)).mode}`), all = (mode, rows) => assert.deepEqual(ways(rows), rows.map(([, a, b]) => `${a} to ${b}: ${mode}`));
+  all('flight', [['PE', 'Arequipa', 'Cusco'], ['PE', 'Cusco', 'Puerto Maldonado'], ['BO', 'La Paz', 'Uyuni'], ['TH', 'Chiang Mai', 'Luang Prabang', 'LA'], ['PE', 'Cusco', 'La Paz', 'BO']]);
+  all('road', [['MX', 'Tulum', 'Palenque'], ['VN', 'Hue', 'Quy Nhon'], ['MA', 'Marrakesh', 'Merzouga'], ['HR', 'Dubrovnik', 'Rovinj'], ['HR', 'Split', 'Tirana', 'AL']]);
+});
+
+test('to an island by plane, or by boat where the airport is hours away', () => {
+  assert.deepEqual([modeOf('KH', 'Siem Reap', 'Koh Rong'), modeOf('PH', 'Pagudpud', 'Batanes'), modeOf('VN', 'Ho Chi Minh City', 'Con Dao'), modeOf('CR', 'San José', 'Drake Bay')], ['flight', 'flight', 'flight', 'flight']);
+  assert.deepEqual([modeOf('VN', 'Vung Tau', 'Con Dao'), modeOf('CR', 'Manuel Antonio', 'Drake Bay')], ['ferry', 'ferry']);
+  assert.equal(modeOf('PE', 'Lima', 'Ballestas Islands'), 'road', 'a boat tour from Paracas, not an island people travel to');
+});
+
+test('Java by train: Borobudur to Mount Bromo by Yogyakarta, but over the hills from Semarang to Yogyakarta by road', () => {
+  assert.deepEqual([modeOf('ID', 'Borobudur', 'Mount Bromo'), modeOf('ID', 'Jakarta', 'Semarang'), modeOf('ID', 'Semarang', 'Yogyakarta')], ['train', 'train', 'road']);
+});
+
 test('what a stop says about its roads: an island of its own, a mountain valley, an airport far away', () => {
   assert.equal(travelOf({ place: 'Somewhere' }), null);
   const paris = travelOf(at(48.86, 2.35, 'CDG')), paracas = travelOf(at(-13.83, -76.25, 'LIM'));
@@ -118,9 +136,10 @@ test('trains outside the big networks: Sweden, Kenya, Valparaíso, Taiwan\'s eas
 });
 
 test('over land nobody flies from an airport without a flight inside the country', () => {
-  const near = { near: 1, far: 0.7, air: 30, cc: 'XX', hub: 1 }, none = { ...near, hub: 0 };
+  const near = { near: 1, far: 0.7, air: 30, cc: 'XX', hub: 1, abroad: 1 }, none = { ...near, hub: 0 };
   const mode = (a, b) => hopMode({ ...at(10, 10, 'AAA'), travel: a }, { ...at(10, 10, 'BBB'), travel: b }, 600);
   assert.deepEqual([mode(near, near), mode(near, none), mode(none, near)], ['flight', 'road', 'road']);
   assert.equal(mode(near, { ...none, cc: 'YY' }), 'flight', 'one abroad has its flights from there');
+  assert.equal(mode(near, { ...none, cc: 'YY', abroad: 0.4 }), 'road', 'over a border too a change of planes costs hours');
   assert.ok(couldFly({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600) && !worthFlying({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600));
 });
