@@ -29,6 +29,7 @@ test('booking searches follow the part of the world: 12Go in Asia, Omio in Europ
   const europe = transport.searchSites({ from: 'Florence', to: 'Rome', date: '2027-05-02', adults: 1, country: 'Italy' });
   assert.deepEqual(europe.map((x) => x.site), ['Omio', 'Rome2Rio']);
   assert.equal(europe[0].url, 'https://www.omio.com/trains/florence/rome');
+  assert.deepEqual([asia[0].opens, europe[0].opens], ['day', 'route'], 'the 12Go link has the day in it, the Omio one only the route');
   assert.deepEqual(transport.searchSites({ from: 'Cusco', to: 'Puno', date: '2027-05-02', country: 'Peru' }).map((x) => x.site), ['PeruRail', 'Busbud', 'Rome2Rio']);
 });
 

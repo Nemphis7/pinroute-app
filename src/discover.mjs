@@ -181,6 +181,8 @@ const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: '
 export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || (draft?.budget ? 'EUR' : CURRENCY_OF[homeCountry] || 'EUR');
 // The draft's budget in euros, the unit the rough costs are in; 0 (no verdict) for a currency that is not priced
 export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? 0 : 0);
+// The trip length wanted, as it is said: "10–14 nights", "14 nights", "1 night"
+export const nightsWanted = (min, max) => (min === max ? `${min} night${min === 1 ? '' : 's'}` : `${min}–${max} nights`);
 // A rough cost, worked out in euros, in the currency of the budget it stands beside: { amount, currency }; euros without a
 // budget, or for a currency that is not priced
 export function inBudgetCurrency(eur, draft, homeCountry) {

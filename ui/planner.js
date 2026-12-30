@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -32,11 +32,14 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
-import { todoList, noBooking, wayThere } from './todo.js';
+import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
-import { budgetRow, budgetDetail, bookingInfo, costLine, openForm, ownPlace, refOf } from './costs.js';
+import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
+import { noteRest, refOf, withRef } from './note.js';
+import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
+import { wayWord, chosenWord, waysOf, legWord, legNoun, accessWord, farPort } from './rides.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
 
@@ -61,12 +64,9 @@ const rides = {};          // ground leg key → { state, sites, error }: where 
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
-// Nothing to book: driving yourself, or a drive or walk chosen from the ways to get there
-const RIDE_WORD = { ferry: 'Ferry', speedboat: 'Speedboat', bus: 'Bus', minivan: 'Minivan', train: 'Train', taxi: 'Private transfer', combined: 'Bus and ferry', drive: 'Drive', walk: 'Walk', flight: 'Small plane' };
-const legIcon = (l) => (l.mode !== 'flight' && RIDE[l.chosen?.ride]) || MODE[l.mode] || Plane;
+const legIcon = (l) => (l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
 // How they reach a stop, for its first day: a car for a trip by car, a plane only when they fly in
 const arriveIcon = (x) => { const l = V.legs.find((m) => m.after === x.index - 1); return !l ? null : l.mode === 'flight' ? PlaneLanding : legIcon(l); };
-const groundWord = (l) => RIDE_WORD[l.chosen?.ride] || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
 const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
@@ -207,9 +207,12 @@ function render() {
   root.dataset.fares = String(fs === 'loading' || fs === 'done');
   bar(L);
   // A toast belongs to its trip: its Next goes nowhere on another screen or trip
-  const toast = document.querySelector('.toast');
-  if (toast && (screen !== 'trip' || toast.dataset.trip !== V?.trip.id)) toast.remove();
-  if (screen === 'trip') renderTrip(L);
+  const said = document.querySelector('.toast');
+  if (said && (screen !== 'trip' || said.dataset.trip !== V?.trip.id)) said.remove();
+  if (screen === 'trip') {
+    drawn = V && todoList(V, today());
+    try { renderTrip(L); } finally { drawn = null; }
+  }
   else if (L === 'card') fillCard(screen === 'home' ? homeCard() : newCard());
   else {
     frame(`${screen}|${L}`, () => [h('div', { id: 'body', class: 'body' })]);
@@ -263,8 +266,11 @@ function bar(L) {
   const trip = screen === 'trip' && V ? V.trip : null;
   const where = { where: screen, tripName: trip?.name, tripId: trip?.id };
   const title = screen === 'trip' ? trip?.name : screen === 'new' ? 'New trip' : 'Got a Plan';
-  // One pane at a time: Back on top goes from a stop or leg to the route first
-  const toList = screen === 'trip' && narrow() && pane === 'detail' ? () => { pane = 'list'; render(); } : null;
+  // One pane at a time: Back on top goes from a stop or leg to the route first (from one of the routes compared to all of
+  // them), and from the map a route is built on, or from the routes compared, to the route they were opened from
+  const toList = screen !== 'trip' ? null : builderOn() ? (unplanned() || mustsFirst() ? null : closeBuilder)
+    : narrow() && pane === 'detail' ? () => { pane = 'list'; render(); }
+      : comparing && !unplanned() ? () => { comparing = false; pane = 'list'; render(); } : null;
   el.replaceChildren(...navBar({ layout: L, phone, title, steps: screen === 'new' ? newSteps() : null, onBack: toList, ...where }));
   tabs.replaceChildren(...(phone ? navTabs(where) : []));
 }
@@ -323,7 +329,7 @@ function fillTripCard() {
 const autoBuilt = new Set();
 function renderTrip(L) {
   // A trip still to be routed opens on the map: the places and what to do there are the way in, once per trip
-  if (L !== 'card' && !builderOn() && V && (unplanned() || mustsFirst()) && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
+  if (L !== 'card' && !builderOn() && V && !over() && (unplanned() || mustsFirst()) && !V.options?.length && !autoBuilt.has(V.trip.id)) { autoBuilt.add(V.trip.id); startBuilder(); return; }
   // Route options saved while the map was open untouched: the comparison is what to look at now
   if (L !== 'card' && builderIdle() && V?.options?.length && (unplanned() || mustsFirst())) { closeBuilder(); return; }
   // A leg whose date moved keeps its selection; anything else that's gone falls back to the starting point
@@ -341,18 +347,18 @@ function renderTrip(L) {
   st.textContent = (L === 'card' ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
   st.hidden = !st.textContent;
   const inHero = L !== 'card' && !narrow();
-  $('progress').hidden = inHero || L === 'card';
   const ring = L === 'card' ? [] : progress();
+  $('progress').hidden = inHero || !ring.length;
   $('progress').replaceChildren(...(inHero ? [] : ring));
-  $('hero-progress').hidden = !inHero;
+  $('hero-progress').hidden = !inHero || !ring.length;
   $('hero-progress').replaceChildren(...(inHero ? ring : []));
   arrive($(inHero ? 'hero-progress' : 'progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
   const nx = L === 'card' ? nextCard() : null;
   $('next').hidden = !nx;
   $('next').replaceChildren(...[nx].filter(Boolean));
-  $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }])]).filter(Boolean));
+  $('side').replaceChildren(...(L === 'card' ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() || builderOn() ? null : mapButton(), narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, unplanned() || over() ? [] : [{ icon: RotateCcw, label: 'Redo route planning…', run: openRedo }], detailsSaved)]).filter(Boolean));
   // One place has no route to show: the card keeps its room for the place itself
-  $('strip').replaceChildren(...[L === 'card' && V.stops.filter((x) => x.nights > 0).length < 2 ? null : strip()].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true })].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
+  $('strip').replaceChildren(...[L === 'card' && V.stops.filter((x) => x.nights > 0).length < 2 ? null : strip()].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true }), L === 'card' ? null : routesNote()].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
   arrive($('strip'), 'strip');
   $('open-row').hidden = L !== 'card';
   // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
@@ -384,6 +390,7 @@ function renderTrip(L) {
       else scr.scrollTop = Number(scr.dataset.listAt || 0);
       scr.dataset.pane = pane;
     }
+    holdPart();
     look();
   }
 }
@@ -412,24 +419,26 @@ function nowAndNext() {
   const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
   if (!here) return null;
   const next = V.legs.find((l) => l.after === here.index);
-  const what = next ? `${next.mode === 'flight' ? 'flight' : next.mode === 'ferry' ? 'ferry' : next.mode === 'train' ? 'train' : 'drive'} to ${next.toName}, ${day(next.date)}` : null;
+  const what = next ? `${next.mode === 'flight' ? 'flight' : legNoun(next)} to ${next.toName}, ${day(next.date)}` : null;
   return `Today in ${here.place}${what ? ` · Next: ${what}` : ''}`;
 }
 
-// What the ground legs are, in words: "trains", "ferries and drives", "a train, a ferry and a drive". A ride picked
-// for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
-const legKind = (l) => { const m = l.chosen?.ride || l.mode; return m === 'ferry' || m === 'speedboat' ? 'ferry' : m === 'train' ? 'train' : 'road'; };
+// What the ground legs are, in words: "trains", "ferries and buses", "train", "rides" where it is only known that they go
+// by road. A ride picked for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
+const legKind = (l) => { const [m = l.mode, or] = waysOf(l); return or ? 'ride' : m === 'speedboat' ? 'ferry' : m === 'minivan' ? 'bus' : ['ferry', 'train', 'bus'].includes(m) ? m : 'ride'; };
 const groundNoun = (tr) => {
-  const kinds = ['train', 'ferry', 'road'].filter((k) => tr.some((l) => legKind(l) === k));
-  const word = { train: ['train', 'trains'], ferry: ['ferry', 'ferries'], road: ['drive', 'drives'] };
+  const word = { train: ['train', 'trains'], ferry: ['ferry', 'ferries'], bus: ['bus', 'buses'], ride: ['ride', 'rides'] };
+  const kinds = Object.keys(word).filter((k) => tr.some((l) => legKind(l) === k));
   if (tr.length === 1) return word[kinds[0]][0];
   return listed(kinds.map((k) => word[k][1]));
 };
 function tally() {
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
+  const tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l)), car = V.legs.filter((l) => l.selfDrive || l.chosen?.ride === 'drive');
   const parts = [];
-  if (fl.length) parts.push(`${fl.filter((l) => l.chosen).length} of ${fl.length} flight${fl.length === 1 ? '' : 's'} chosen`);
-  if (tr.length) parts.push(`${tr.filter((l) => l.booked).length} of ${tr.length} ${groundNoun(tr)} booked`);
+  if (over()) return costLine(V);
+  const { flights, rides } = tripProgress(V, today());      // the same numbers as on the chips
+  if (flights.all) parts.push(`${flights.done} of ${plural(flights.all, 'flight')} chosen`);
+  if (rides.all) parts.push(`${rides.done} of ${rides.all} ${groundNoun(tr)} chosen`);
   if (car.length) parts.push(`${car.length} drive${car.length === 1 ? '' : 's'} by car`);
   const cost = costLine(V);
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
@@ -438,54 +447,55 @@ function tally() {
 function tripWhen() {
   if (V.trip.undated) return 'No dates yet';
   const t = today();
-  if (t > V.trip.end) return 'Trip done';      // the day they travel home is still the trip
+  if (over()) return 'Trip done';      // the day they travel home is still the trip
   if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
   const n = days(t, V.trip.start);
   return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-const settled = (l) => !l.clash && (l.mode === 'flight' ? !!(l.chosen || l.booked) : !!(l.booked || noBooking(l)));
-// What is settled: a ring for the share, and a chip each for flights, ferries and drives, and local picks.
-// A route still to plan between the flights counts as one more thing to settle, so it never reads as all settled.
+// Settled is chosen, for a flight and a ride alike (todo.js); a drive has nothing to choose, and a ride that arrives too
+// late for the flight home is to change
+const settled = (l) => !l.clash && !!(l.chosen || l.booked || (l.mode !== 'flight' && noBooking(l)));
+const over = () => tripOver(V, today());
+// What is settled: a ring for the share, the number still open with the next step beside it, and a chip each for flights,
+// rides, places to stay and what to see, all counted from the one list (todo.js). A route still to plan between the
+// flights counts as one more thing to settle, so it never reads as all settled. A trip that is over shows none of it.
 function progress() {
-  const open = unplanned() ? 1 : 0, from = todo().some((it) => it.what === 'from') ? 1 : 0;   // flights with no airport to leave from yet
-  const ready = V.legs.filter(settled).length, legs = V.legs.length;
-  // A place to sleep counts as much as a way to get there: a trip of flights alone is not two thirds planned
-  const stays = V.stays || [], slept = stays.filter((x) => x.chosen).length;
-  // So do the tickets still to get, as Next up and the bookings list have them, next to the tours marked booked
-  const got = (V.outings || []).filter((a) => a.booked).length, tickets = got + todo().filter((it) => it.what === 'ticket').length;
-  const done = ready + slept + got, all = (legs + stays.length + tickets + open + from) || 1, f = done / all;
+  if (over()) return [];
+  const n = tripProgress(V, today()), list = todo(), route = unplanned() ? 1 : 0, f = route ? (n.all - n.open) / (n.all + 1) : n.share;
   const R = 15, C = 2 * Math.PI * R;
   const ring = s('svg', { class: 'ring', viewBox: '0 0 36 36', 'aria-hidden': 'true' });
   ring.append(s('circle', { cx: 18, cy: 18, r: R, class: 'ring-bg' }), s('circle', { cx: 18, cy: 18, r: R, class: 'ring-fg', 'stroke-dasharray': `${C * f} ${C}`, transform: 'rotate(-90 18 18)' }));
-  const fl = V.legs.filter((l) => l.mode === 'flight'), tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
-  // A chip with something still open is a shortcut to the first such item; a complete one stays still
-  const chip = (ic, a, b, label, to) => {
-    const kids = [icon(ic), h('b', { text: String(a) }), h('span', { text: `/${b}` })];
-    return a < b && to
-      ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${a} of ${b}. Open the first one still to do`, onclick: () => openAt(to) }, ...kids)
-      : h('span', { class: `pchip${a === b ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${a} of ${b}` }, ...kids);
-  };
-  // While the route builder or the route comparison shows, there is no stop or leg to open: the chips stay still
+  // While the route builder or the route comparison shows, there is no stop or leg to open: the line and the chips stay still
   const live = !builderOn() && !choosing();
-  const legTo = (list) => { const l = live && list.find((x) => !settled(x)); return l ? { kind: 'leg', key: l.key } : null; };
-  const stopTo = (i) => (live && i != null && i >= 0 && V.stops[i] ? { kind: 'stop', index: i } : null);
-  const unslept = stays.find((x) => !x.chosen), nopicks = V.stops.find((x) => x.nights > 0 && !(V.picks[x.place] || []).length);
-  const label = open ? 'Route to plan' : done === all ? (todo().some((it) => it.picked) ? 'All picked' : 'All settled') : `${all - done} to settle`;
-  return [h('span', { class: 'pring', title: `${ready} of ${legs} legs${tickets ? ',' : ' and'} ${slept} of ${stays.length} stays${tickets ? ` and ${got} of ${tickets} tickets` : ''} settled${open ? ', route to plan' : ''}` }, ring, h('span', { class: 'pct', text: `${Math.round(f * 100)}%` })),
-    h('span', { class: 'plabel' }, h('b', { text: label }), h('span', { class: 'small', text: `${ready} of ${legs} legs, ${slept} of ${stays.length} stays${tickets ? `, ${got} of ${tickets} tickets` : ''} ready` })),
+  // A chip with something still open is a shortcut to the first such item; a complete one stays still
+  const chip = (ic, { done, all }, label, is) => {
+    if (!all) return null;
+    const kids = [icon(ic), h('b', { text: String(done) }), h('span', { text: `/${all}` })], to = live && list.find((it) => !it.settled && is(it));
+    return to
+      ? h('button', { class: 'pchip', title: `${label}: open the first one still to do`, 'aria-label': `${label}: ${done} of ${all}. Open the first one still to do`, onclick: todoWords(to).go }, ...kids)
+      : h('span', { class: `pchip${done === all ? ' all' : ''}`, title: label, 'aria-label': `${label}: ${done} of ${all}` }, ...kids);
+  };
+  const tr = V.legs.filter((l) => l.mode !== 'flight' && !noBooking(l));
+  const label = h('b', { text: route ? 'Route to plan' : n.open ? `${n.open} to settle` : n.book ? `All picked · ${n.book} to book` : 'All settled' });
+  const next = live && !route && list[0] ? todoWords(list[0]) : null;
+  return [h('span', { class: 'pring', title: `${n.all - n.open} of ${n.all + route} settled` }, ring, h('span', { class: `pct${f === 1 ? ' full' : ''}`, text: `${Math.round(f * 100)}%` })),
+    next ? h('button', { class: 'plabel', id: 'next-line', onclick: next.go }, h('span', { class: 'pl-t' }, label, h('span', { class: 'small', text: `Next: ${next.what}` })), goIcon(next)) : h('span', { class: 'plabel' }, label),
     h('span', { class: 'pchips' },
-      fl.length ? chip(Plane, fl.filter(settled).length, fl.length, 'Flights chosen', legTo(fl)) : null,
-      tr.length ? chip(tr.every((l) => legKind(l) === 'train') ? TrainFront : Ship, tr.filter(settled).length, tr.length, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} booked`, legTo(tr)) : null,
-      stays.length ? chip(BedDouble, slept, stays.length, 'Hotels chosen', stopTo(unslept?.stop)) : null,
-      chip(MapPin, V.stops.filter((x) => x.nights > 0 && (V.picks[x.place] || []).length).length, V.stops.filter((x) => x.nights > 0).length, 'Stops with local picks', stopTo(nopicks?.index)))];
+      chip(Plane, n.flights, 'Flights chosen', (it) => it.leg?.mode === 'flight'),
+      tr.length ? chip(new Set(tr.map(legIcon)).size === 1 ? legIcon(tr[0]) : Route, n.rides, `${groundNoun(tr)[0].toUpperCase()}${groundNoun(tr).slice(1)} chosen`, (it) => it.leg && it.leg.mode !== 'flight') : null,
+      chip(BedDouble, n.stays, 'Hotels chosen', (it) => it.what === 'hotel'),
+      chip(MapPin, n.see, 'Stops with something to see', (it) => it.what === 'see'))];
 }
-// What is still to settle, the most urgent first (todo.js): the card shows the first, the bookings screen all of them
-const todo = () => todoList(V, today());
+// What is still to settle, the most urgent first (todo.js): every next step is its first, the bookings screen shows all of
+// them. Every leg's row asks for it, so a draw of the screen works it out once
+let drawn = null;
+const todo = () => drawn || todoList(V, today());
 // Nothing left to settle, in words: the way there only where the trip knows it (its flights or rides, or a car of their own)
 const allSet = () => (V.trip.there === 'car' || wayThere(V) ? 'Your way there and every place to stay are settled' : 'Every place to stay is settled');
-const doWhat = (l) => (l.clash ? `Change your ${groundWord(l).toLowerCase()}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
-  : l.chosen ? `Book ${groundWord(l).toLowerCase()}` : l.stale ? `Move your ${staleWord(l).toLowerCase()}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
+const doWhat = (l) => (l.clash ? `Change your ${legNoun(l)}` : l.mode === 'flight' ? (l.stale ? 'Choose a new flight' : l.chosen ? (l.chosen.part === 'out' ? 'Book your return flights' : 'Book your flight') : 'Choose flight')
+  : l.chosen ? `Book ${legNoun(l)}` : l.stale ? `Move your ${staleNoun(l)}` : l.rides?.length ? `Choose a ${legNoun(l)}` : l.mode === 'ferry' ? 'Find a ferry' : l.mode === 'train' ? 'Find a train' : 'Find a bus or transfer');
 function nextCard() {
+  if (over()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const ch = changes();
   if (ch.length) return h('button', { class: 'next warn', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(CalendarClock)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up · your dates moved' }), h('b', { text: `Sort ${ch.length} change${ch.length === 1 ? '' : 's'}: ${ch.map((c) => c.title.split(',')[0]).slice(0, 2).join(', ')}${ch.length > 2 ? '…' : ''}` })), icon(ChevronRight));
@@ -493,28 +503,30 @@ function nextCard() {
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: V.options.length === 1 ? 'Look at the route' : `Pick one of ${V.options.length} routes` })), icon(ChevronRight));
   if (unplanned()) return h('button', { class: 'next', onclick: () => openAt(null) }, h('span', { class: 'next-ic' }, icon(Route)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Next up' }), h('b', { text: 'Plan the route between your flights' })), icon(ChevronRight));
-  if (!V.trip.undated && V.trip.end < today()) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'Trip done' }), h('b', { text: 'Nothing left to settle' })));
   const it = todo()[0];
   if (!it) return h('div', { class: 'next done' }, h('span', { class: 'next-ic' }, icon(PartyPopper)), h('span', { class: 'next-t' }, h('span', { class: 'small', text: 'All set' }), h('b', { text: V.stays?.length ? allSet() : 'Everything is settled' })));
   const w = todoWords(it);
   return h('button', { class: 'next', onclick: w.go },
     h('span', { class: 'next-ic' }, icon(w.icon)),
     h('span', { class: 'next-t' }, h('span', { class: 'small', text: `Next up · ${w.when}` }), h('b', {}, w.what, w.codes ? h('span', { class: 'codes', text: ` ${w.codes}` }) : null)),
-    icon(ChevronRight));
+    goIcon(w));
 }
-// A ticket is settled on the bookings screen: open it at that activity (or the tour kept for it), ready to mark or add
-async function showTicket(a) {
+// A ticket: its page opens, and the bookings screen waits behind it at that activity, ready to mark it booked, or to add
+// it with its day and price filled in when it is one kept in the day plan
+async function showTicket({ activity: a, kept }) {
+  if (a.link) app.openLink({ kind: 'tour', url: a.link }).catch(() => {});
+  const form = kept && openKept(V, a);
   await openAt({ kind: 'budget' });
   requestAnimationFrame(() => {
-    const row = [...document.querySelectorAll('[data-act]')].find((el) => el.dataset.act === `${a.place}|${a.name}`);
+    const row = form ? document.getElementById(openKept.field())?.closest('.bform') : [...document.querySelectorAll('[data-act]')].find((el) => el.dataset.act === `${a.place}|${a.name}`);
     row?.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' });
-    row?.querySelector('button')?.focus({ preventScroll: true });
+    row?.querySelector(form ? 'input[type="checkbox"]' : 'button')?.focus({ preventScroll: true });
   });
 }
 // One thing to settle in words: what to do, when it is for, and where a tap leads
 function todoWords(it) {
-  const when = it.picked ? 'picked, not marked booked' : day(it.date), to = (s) => () => openAt(s), stop = to(it.stop != null ? { kind: 'stop', index: it.stop } : null);
-  if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip); } };
+  const when = it.picked ? 'picked, not marked booked' : day(it.date), to = (s, part) => () => openAt(s, part), stop = (part) => to(it.stop != null ? { kind: 'stop', index: it.stop } : null, part);
+  if (it.what === 'dates') return { icon: CalendarPlus, what: 'Add your dates', when: 'fares and hotels need them', go: async () => { await openAt(null); openEdit(V.trip, detailsSaved); } };
   if (it.what === 'from') {
     const train = V.trip.there === 'train';
     return { icon: train ? TrainFront : Plane, what: train ? 'Add where you start from' : 'Add where you fly from', when: waiting[`home|${V.trip.id}`] ? 'your assistant is adding it' : train ? 'your train there needs it' : 'your flights need it',
@@ -525,10 +537,12 @@ function todoWords(it) {
     // Places by name, as on every other leg; a flight adds its airport codes, small, after them
     return { icon: legIcon(l), what: `${doWhat(l)}: ${l.fromName || l.from} → ${l.toName || l.to}`, codes: l.mode === 'flight' && l.fromName && l.toName ? `${l.from} → ${l.to}` : null, when: l.clash ? clashText(l).toLowerCase() : when, go: to({ kind: 'leg', key: l.key }) };
   }
-  if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: 'before the hotel', go: stop };
-  if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop };
-  return { icon: Ticket, what: `Book ${it.activity.name}`, when: `${it.activity.place} · ${day(it.date)}`, go: () => showTicket(it.activity) };
+  if (it.what === 'see') return { icon: Sparkles, what: it.found ? `Pick what you want to see in ${it.stay.place}` : `Find what to see in ${it.stay.place}`, when: it.stay.chosen ? span(it.stay.checkin, it.stay.checkout) : 'before the hotel', go: stop('see') };
+  if (it.what === 'hotel') return { icon: BedDouble, what: it.picked ? `Book your place to stay in ${it.stay.place}` : it.stay.areas?.list.length && !it.stay.areas.pick && !it.stay.options?.length ? `Pick an area to stay in ${it.stay.place}` : `Choose ${it.stay.stale ? 'a new place' : 'where'} to stay in ${it.stay.place}`, when: it.picked ? when : span(it.stay.checkin, it.stay.checkout), go: stop('stay') };
+  return { icon: Ticket, what: `Book ${it.activity.name}`, when: [it.activity.place, it.on && day(it.on)].filter(Boolean).join(' · '), out: !!it.activity.link, go: () => showTicket(it) };
 }
+// The mark at the end of a next step: an arrow into the planner, or the sign of a page that opens on the web
+const goIcon = (w) => icon(w.out ? ExternalLink : ChevronRight);
 
 // A town the planner's own search doesn't have (one without an airport): the assistant knows where it is
 function askHome(town) {
@@ -659,7 +673,8 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), cheaperBlock(), tasteCard(), unplanned() ? planCallout() : settledShort() ? null : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
+  const past = over();
+  return [changesBlock(), cheaperBlock(), past ? null : tasteCard(), past ? null : unplanned() ? planCallout() : settledShort() ? null : redoEntry(), budgetRow(V, sel?.kind === 'budget', () => pick({ kind: 'budget' })), unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     stopCredits(),
     narrow() ? null : h('p', { class: 'hint small' }, h('kbd', { text: '↑' }), ' ', h('kbd', { text: '↓' }), ' move along the route')].filter(Boolean);
@@ -671,6 +686,7 @@ function listView() {
 // the row opens it. One booked for the old dates also needs changing with the company, so the row says so.
 function changes() {
   const out = [];
+  if (over()) return out;
   const was = (what, booked) => `${booked ? 'Booked' : 'Saved'} for ${what}`;
   for (const l of V.legs) {
     if (!l.stale || l.chosen) continue;
@@ -680,14 +696,15 @@ function changes() {
         sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: 'Find flights', open: { kind: 'leg', key: l.key },
         run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
     } else {
-      out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${staleWord(l)} ${l.fromName} → ${l.toName}`,
+      out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${sentence(staleNoun(l))} ${l.fromName} → ${l.toName}`,
         sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, keep: true, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
     }
   }
   for (const st of V.stays || []) {
     if (!st.stale || st.chosen) continue;
-    out.push({ id: `stay|${st.key}`, date: st.checkin, ic: BedDouble, booked: st.stale.booked, title: `${st.stale.name}, ${st.place}`,
-      sub: `${was(span(st.stale.checkin, st.stale.checkout), st.stale.booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
+    const own = ownStay(st.stale), booked = st.stale.booked && !own;      // friends or their flat: nothing was booked there
+    out.push({ id: `stay|${st.key}`, date: st.checkin, ic: own ? House : BedDouble, booked, title: `${st.stale.name}, ${st.place}`,
+      sub: `${was(span(st.stale.checkin, st.stale.checkout), booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
       open: { kind: 'stop', index: st.stop }, run: () => keepStay(st) });
   }
   for (const a of V.outings || []) {
@@ -713,15 +730,15 @@ const newDayFor = (a) => a.moved.to;
 // price, so the trip's total does not lose the hotel; with more or fewer nights the old total no longer fits and goes
 const OLD_PRICE = 'Price from the earlier dates, check it';
 const keepStay = (st) => {
-  const o = st.stale, was = days(o.checkin, o.checkout);
+  const o = st.stale, was = days(o.checkin, o.checkout), own = ownStay(o);
   const same = o.price != null && !!o.currency && was === st.nights;
   // The traveller reads on the hotel that a kept price is the one saved for the earlier dates
-  const old = o.note && !o.booked ? o.note : '';
+  const old = o.note && (!o.booked || own) ? o.note : '';
   const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : old;
   const priced = same ? ` Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.`
     : o.price != null && was !== st.nights ? ` Its price was for ${nightsTxt(was)} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : '';
-  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(note ? { note } : {}) },
-    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (it was saved for ${o.checkin} to ${o.checkout}${o.booked ? ' and marked booked: they need to change the booking with the hotel' : ''}).${priced}`);
+  return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(note ? { note } : {}), ...(own && { booked: true }) },
+    `the traveller kept ${o.name} in ${st.place} for the new dates, ${st.checkin} to ${st.checkout} (${own ? 'their own place, ' : ''}it was saved for ${o.checkin} to ${o.checkout}${o.booked && !own ? ' and marked booked: they need to change the booking with the hotel' : ''}).${priced}`);
 };
 // One tap for everything that only needs to stay as it was on the new dates (rides, hotels, tours not marked booked);
 // flights need a new search and a booked tour needs the provider, so those stay in the list
@@ -730,11 +747,11 @@ async function keepAll() {
   batch = [];
   try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
   finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
-  if (!changes().length) celebrate('Every change is sorted', sel);
+  if (!changes().length) celebrate('Every change is sorted');
 }
 async function fixChange(c) {
   const r = await c.run();
-  if (r && !changes().length) celebrate('Every change is sorted', sel);
+  if (r && !changes().length) celebrate('Every change is sorted');
 }
 // A fare already found that is cheaper: after the dates moved, one a few days either side (same airports and nights);
 // else one for the trip's own dates from another airport the traveller can leave from. Nothing is searched; the fares are
@@ -830,11 +847,29 @@ function redoEntry() {
       h('span', { class: 'small', text: waiting.routes ? 'Your assistant is suggesting routes; they appear here once saved.' : n ? `Pick another of your ${n} routes, ask your assistant for new ones, or start over` : 'Ask your assistant for new routes, or start over on the map' }))),
     answerBlock('routes', { poll: refresh }));
 }
+// The comparison takes the screen: a map being built makes way for it, with what was changed there saved
+function compareRoutes() {
+  if (builderOn()) closeBuilder();
+  comparing = true; previewId = null; pane = 'list';
+  render();
+}
+// The routes as the assistant saved them, to tell new ones by: their days, and which one is the route now, change with the trip
+const routesSaved = () => JSON.stringify((V.options || []).map((o) => [o.name, o.why, o.stops.map((x) => [x.place, x.nights])]));
+// On the map the route list, where these routes are asked for and answered, is out of sight: said above the map instead
+let routesAsked = null;            // { trip, at }: the trip, and the answer it had before this was asked
+function routesNote() {
+  if (!builderOn() || routesAsked?.trip !== V.trip.id) return null;
+  if (waiting.routes) return h('p', { class: 'small skel-line', role: 'status' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is suggesting routes; they appear here once saved.');
+  return (answers[answerKey('routes')]?.at || '') > routesAsked.at ? answerBlock('routes', { poll: refresh }) : null;
+}
 function askRoutes(note = '') {
+  if (typeof note !== 'string') note = '';   // as in askPlan
+  const id = V.trip.id, had = routesSaved();
+  routesAsked = { trip: id, at: answers[answerKey('routes')]?.at || '' };
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');
   const fixed = V.trip.ticket ? ` Keep ${first} first and ${last} last, and all ${nightsTxt(days(V.trip.start, V.trip.end))}, since the flights are set; spend the last night in ${last} unless the stay before is within about an hour of it.` : '';
   return ask('routes', `Suggest 2 or 3 other routes for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), really different from the one I have now: ${now}.${fixed}${V.trip.wishes ? ` What I have in mind: "${V.trip.wishes}".` : ''}${tasteText()}${V.trip.style === 'base' ? '' : V.trip.pace === 'packed' ? ' I like a brisk pace: one-night stops are fine where they help.' : V.trip.pace === 'relaxed' ? ' I like a relaxed pace: two nights or more at most stops.' : ''}${note ? ` This time: "${note}".` : ''} Save them with suggest_routes, one of them may be my current route, so I can compare them on the map: a short name and a line on why for each, and every stop with ${V.trip.ticket ? 'its lat and lon, island true for islands, and the stops in between with their nearest airport code (the first and last keep the airports of my flights)' : 'its nearest airport code, its lat and lon, and island true for islands'}.`,
-    { poll: refresh, done: () => !!V.options?.length, then: () => { comparing = true; render(); }, tries: 60 });
+    { poll: refresh, done: () => V.trip.id === id && !!V.options?.length && routesSaved() !== had, then: compareRoutes, tries: 60 });
 }
 function routesList(shown) {
   return [
@@ -883,8 +918,7 @@ async function switchRoute(o) {
   if (!r) return;
   comparing = false; previewId = null; sel = null; pane = 'list';
   render();
-  const first = V.legs.find((l) => !settled(l));
-  celebrate(`Route set: ${o.name}`, first ? { kind: 'stop', index: 0 } : null);
+  celebrate(`Route set: ${o.name}`);
 }
 
 // ---------------------------------------------------------------- redo route planning
@@ -893,7 +927,7 @@ async function switchRoute(o) {
 const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
 function offRoute(stops, legKeys) {
   const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
-  const ride = (l) => (l.mode === 'flight' ? 'flight' : groundWord(l).toLowerCase());
+  const ride = (l) => (l.mode === 'flight' ? 'flight' : legNoun(l));
   return [
     ...(V.stays || []).filter((x) => x.chosen && !stays.has(x.key)).map((x) => `your stay${x.chosen.name ? ` at ${x.chosen.name}` : ''} in ${x.place}${x.chosen.booked ? ' (marked booked)' : ''}`),
     ...V.legs.filter((l) => (l.chosen || l.booked) && !legs.has(l.key)).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
@@ -916,7 +950,7 @@ function openRedo() {
       return [
         h('p', { class: 'meta', text: `Your ${V.trip.ticket ? 'flights, ' : ''}dates (${span(V.trip.start, V.trip.end)}) and ${travellers(V.trip.adults, V.trip.children)} stay as they are. Only the stops change.` }),
         h('div', { class: 'cal-opts' },
-          n ? opt('redo-options', Shuffle, `Pick from your ${n} route options`, current ? `Route ${current.id} is your route now. Compare them on the map.` : 'Compare them side by side on the map.', () => { closeDialog(); comparing = true; previewId = null; pane = 'list'; render(); }) : null,
+          n ? opt('redo-options', Shuffle, `Pick from your ${n} route options`, current ? `Route ${current.id} is your route now. Compare them on the map.` : 'Compare them side by side on the map.', () => { closeDialog(); compareRoutes(); }) : null,
           opt('redo-ask', MessageSquare, 'Ask your assistant for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); }),
           opt('redo-map', MapPinPlus, 'Start over on the map', 'Clear the stops in between and tap places to build it again.', startOver)),
         h('label', { class: 'field', for: 'redo-note' }, h('span', { text: 'Anything different this time? (optional, for your assistant)' }),
@@ -978,24 +1012,27 @@ const clashText = (l) => `Arrives ${l.clash.arrives}${l.clash.nextDay ? ' the ne
 function legState(l) {
   if (l.clash) return { text: l.clash.late ? 'Too late' : 'Too tight', tone: 'warn' };
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To book', tone: 'todo' };
+  if (over() && !l.chosen && !(l.mode !== 'flight' && l.selfDrive)) return { text: '', tone: '' };      // nothing is to do on a trip that is over
+  if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To choose', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
 const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-const legLine = (l) => (l.mode === 'flight' ? `${l.from} → ${l.to} · ${day(l.leaves || l.date)}` : l.selfDrive ? `Drive · ${day(l.date)}${l.minutes ? ` · ${driveTime(l.minutes)}` : ''}` : `${groundWord(l)} · ${day(l.date)}`);
+// A line too long for the list breaks before the day, not inside it
+const legLine = (l) => [`${l.mode === 'flight' ? `${l.from} → ${l.to}` : l.selfDrive ? 'Drive' : legWord(l)} · `,
+  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : null];
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
   return h('li', { class: `rl rl-leg ${st.tone}${l.mode === 'flight' ? ' fly' : ''}${up ? ' up' : ''}` }, h('button', { class: `row leg${on ? ' sel' : ''}`, 'aria-current': on ? 'true' : null, 'data-leg': l.key, id: `row-leg-${l.key}`, onclick: () => pick({ kind: 'leg', key: l.key }),
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
-    h('span', { class: 'main' }, h('span', { text: legLine(l) }),
-      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${x.by === 'train' ? 'Train' : 'Road'} to ${x.code} first` : `Then ${x.by === 'train' ? 'train' : 'road'} to ${x.place}`)).join(' · ') }) : null,
+    h('span', { class: 'main' }, h('span', {}, ...legLine(l)),
+      l.access ? h('span', { class: 'sub', text: l.access.map((x) => (x.side === 'from' ? `${sentence(accessWord(x))} to ${x.code} first` : `Then ${accessWord(x)} to ${x.place}`)).join(' · ') }) : null,
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
-    h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text)));
+    st.text ? h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null));
 }
 
 // Up and down arrows move along the route, as in a list of messages
@@ -1013,14 +1050,16 @@ function moveWithKeys(e) {
 // ---------------------------------------------------------------- detail
 // Wide: the selected item's details, and the map in a column beside them. One pane: a back button, no map.
 function detailView() {
-  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().filter((it) => it.what !== 'see').map(todoWords), open: (url) => app.openLink({ url }) }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
+  const body = sel.kind === 'budget' ? budgetDetail(V, { save, pick, legIcon: (key) => legIcon(legByKey(key)), todo: todo().map((it) => ({ ...todoWords(it), toBook: it.settled })), due: V.trip.undated ? null : new Set(todo().filter((it) => it.what === 'leg' || it.what === 'hotel').map((it) => (it.leg || it.stay).key)), open: (url) => app.openLink({ url }), confirm: openConfirm }) : sel.kind === 'stop' ? stopDetail(V.stops[sel.index]) : legDetail(legByKey(sel.key));
   if (narrow()) return [h('button', { class: 'ghost back', onclick: () => { pane = 'list'; render(); } }, icon(ChevronLeft), 'Route'), ...body, guide()].filter(Boolean);
   return [h('div', { class: 'content' }, body, guide())];
 }
 
 function stopDetail(x) {
-  // The nearest airport only matters to a trip that flies: a car or train trip doesn't need it on every stop
-  const flies = V.trip.there === 'fly' || V.legs.some((l) => l.mode === 'flight');
+  // The nearest airport only matters where they fly from or to: a stop between two drives or ferries doesn't need it, and
+  // the first and the last one do while the home airport of a trip they fly to isn't known
+  const flies = V.legs.some((l) => l.mode === 'flight' && (l.after === x.index || l.after === x.index - 1))
+    || (V.trip.there === 'fly' && !V.legs.some((l) => l.kind === 'out') && (x.index === 0 || x.index === V.stops.length - 1));
   const where = [x.region, flies && x.iata && `nearest airport ${x.iata}`].filter(Boolean).join(' · ');
   const nights = x.nights || 0, first = x.index === 0, last = x.index === V.stops.length - 1;
   // A stop with no nights is a place you pass through (the arrival city, the day of the flight home), not a stay: only stays are counted
@@ -1029,7 +1068,9 @@ function stopDetail(x) {
   // The photographer's line under the picture: filled when this stop's photo is here
   const heroCredit = h('div', { class: 'sh-credit' });
   loadTourLinks(x);
-  const todo = picksSection(x);
+  const todo = picksSection(x), see = todo.see.flat().filter(Boolean), title = see[0]?.querySelector('h3');
+  if (see[0]) see[0].dataset.part = 'see';
+  if (title) { title.id = 'part-see'; title.tabIndex = -1; }
   return [
     h('div', { class: 'dhead stop-hero' },
       h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) heroCredit.replaceChildren(creditEl(ph.credit)); } })), h('div', { class: 'hero-shade' }),
@@ -1046,7 +1087,7 @@ function stopDetail(x) {
     where ? h('p', { class: 'small where', text: where }) : null,
     lostNight(x),
     // What to see first: where to stay follows from it, and the days from both
-    ...todo.see,
+    ...see,
     hotelBlock(x),
     esimBlock(x),
     ...todo.then,
@@ -1116,8 +1157,6 @@ function order() {
   return out;
 }
 const sameSel = (a, b) => a && b && a.kind === b.kind && (a.kind === 'stop' ? a.index === b.index : a.key === b.key);
-// The first thing still to settle that is not what is on screen (the same list as the card's next step)
-const nextUp = (cur) => todo().find((it) => !sameSel(it.what === 'leg' ? { kind: 'leg', key: it.leg.key } : it.stop != null ? { kind: 'stop', index: it.stop } : null, cur));
 // The next leg still to settle after this point on the route, else the first one left anywhere
 function nextAfter(cur) {
   const all = order(), at = all.findIndex((o) => sameSel(o, cur));
@@ -1136,15 +1175,15 @@ function guide() {
   return el;
 }
 function guideRow() {
-  if (!sel || unplanned() || sel.kind === 'budget') return null;
+  if (!sel || unplanned() || over() || sel.kind === 'budget') return null;
   const cur = sel.kind === 'leg' ? legByKey(sel.key) : null;
   if (cur && !settled(cur)) {                                  // the step on screen comes first; offer only to skip it
     const nx = nextAfter(sel);
     return nx ? h('div', { class: 'guide quiet' }, h('span', { class: 'small', text: 'Not now?' }),
       h('button', { class: 'ghost', onclick: () => pick({ kind: 'leg', key: nx.key }) }, `Skip to: ${legTitle(nx)}`, icon(ArrowRight))) : null;
   }
-  const nx = nextUp(sel), ns = nextStopAfter(sel);
-  if (!nx && todo().length) return null;                       // the one thing left is this stop's own
+  const nx = todo()[0], ns = nextStopAfter(sel);
+  if (nx && cur && nx.leg?.key === cur.key) return null;       // only its booking is left, and that is on screen
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
       h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
@@ -1156,19 +1195,30 @@ function guideRow() {
     h('span', { class: 'guide-ic' }, icon(cur ? CircleCheck : w.icon)),
     h('div', { class: 'guide-t' }, h('span', { class: 'small', text: `${cur ? 'Settled. ' : ''}Next up · ${w.when}` }), h('b', { text: w.what })),
     h('div', { class: 'acts' },
-      h('button', { class: 'primary', onclick: w.go }, 'Go to it', icon(ArrowRight)),
+      h('button', { class: 'primary', onclick: w.go }, w.out ? 'Open the ticket page' : 'Go to it', icon(w.out ? ExternalLink : ArrowRight)),
       ns && sel.kind === 'stop' ? h('button', { class: 'ghost', onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
 }
 
 // A moment when something is settled: a check, what it was, and the one next step
+function celebrate(what) {
+  const nx = todo()[0], w = nx && todoWords(nx);
+  toast(what, w ? { text: `Next: ${w.what}`, label: 'Next', icon: w.out ? ExternalLink : ArrowRight, go: w.go } : todo().length ? {} : { text: 'Everything is settled' });
+}
+// The details saved. Someone joined or dropped out: prices found for another number of travellers are named once, with
+// the way to the list of them
+function detailsSaved(r) {
+  const was = headsOf(V.trip);
+  showResult(r);
+  const now = headsOf(V.trip), old = now === was ? [] : V.budget.lines.filter((x) => x.heads);
+  if (old.length) toast(`Now ${plural(now, 'traveller')}`, { text: `${plural(old.length, 'price')} ${old.length === 1 ? 'is' : 'are'} for ${old.every((x) => x.heads === old[0].heads) ? plural(old[0].heads, 'traveller') : 'another number of travellers'}`, label: 'See', icon: ArrowRight, go: () => openAt({ kind: 'budget' }) });
+}
 let toastTimer = 0;
-function celebrate(what, after) {
+function toast(what, next = {}) {
   if (screen !== 'trip') return;                    // a save that lands after the traveller left the trip
-  const nx = nextUp(after), w = nx && todoWords(nx);
   const el = h('div', { class: 'toast', role: 'status', 'data-trip': V.trip.id },
     h('span', { class: 'toast-ic' }, icon(Check)),
-    h('span', { class: 'toast-t' }, h('b', { text: what }), w ? h('span', { class: 'small', text: `Next: ${w.what}` }) : todo().length ? null : h('span', { class: 'small', text: 'Everything is settled' })),
-    w ? h('button', { class: 'primary', onclick: () => { el.remove(); w.go(); } }, 'Next', icon(ArrowRight)) : null);
+    h('span', { class: 'toast-t' }, h('b', { text: what }), next.text ? h('span', { class: 'small', text: next.text }) : null),
+    next.go ? h('button', { class: 'primary', onclick: () => { el.remove(); next.go(); } }, next.label, icon(next.icon)) : null);
   document.querySelector('.toast')?.remove();
   $('app').append(el);
   clearTimeout(toastTimer);
@@ -1194,8 +1244,9 @@ function esimBlock(x) {
 }
 const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
 function stayState(st) {
-  if (st.chosen?.booked) return { text: 'Booked', tone: 'done' };
+  if (st.chosen?.booked) return { text: ownStay(st.chosen) ? 'Settled' : 'Booked', tone: 'done' };
   if (st.chosen) return { text: 'Chosen', tone: 'done' };
+  if (over()) return { text: '', tone: '' };
   if (st.stale) return { text: 'Dates moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
@@ -1219,39 +1270,45 @@ function hotelBlock(x) {
     h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }), h('span', { class: 'small', text: nightsTxt(st.nights) })),
     areasBlock(st),
     h('p', { class: 'meta', text: `Hotels are searched for exact nights. Add your dates when you know them, and ${x.place} gets its hotel search.` }),
-    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')));
+    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip, detailsSaved) }, icon(CalendarPlus), 'Add dates')));
   const also = loadAlso(st);
-  const state = stayState(st), c = st.chosen, key = `stay|${st.key}`;
-  return h('section', { class: 'block stay' },
-    h('div', { class: 'block-head' }, h('h3', { text: 'Where to stay' }),
-      h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text),
+  const state = stayState(st), c = st.chosen, key = `stay|${st.key}`, own = ownStay(c);
+  const more = noteRest(c?.note), renaming = own && ownPlace.isOpen(key);
+  const ownForm = () => ownPlace(key, (name) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name, booked: true, source: OWN_PLACE, ...(own && c.note ? { note: c.note } : {}) }, `the traveller has their own place to stay in ${st.place}: ${name}. No hotel is needed there.`));
+  return h('section', { class: 'block stay', 'data-part': 'stay' },
+    h('div', { class: 'block-head' }, h('h3', { id: 'part-stay', tabindex: '-1', text: 'Where to stay' }),
+      state.text ? h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text) : null,
       h('span', { class: 'small', text: `${day(st.checkin)} to ${day(st.checkout)} · ${nightsTxt(st.nights)}` })),
-    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
+    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked && !ownStay(st.stale) ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearStay(st, st.stale) }, 'Remove it')) : null,
+    // Chosen: the hotel, what can be done with it and its booking stay together; how to look for one is done with
     c ? h('div', { class: 'ticket stay-ticket' },
       c.photo ? h('span', { class: 'see-pic so-pic' }, picture({ name: c.name, photo: c.photo })) : null,
       h('div', { class: 'tmain' },
-        h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(BedDouble)), c.name),
+        h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(own ? House : BedDouble)), c.name),
         c.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[c.meals])) : null,
-        h('p', { class: 'small', text: [c.area, nearText(st, c), c.note, c.source ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
-      h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
+        own ? (c.note ? h('p', { class: 'small', text: c.note }) : null)
+          : h('p', { class: 'small', text: [c.area, nearText(st, c), c.booked ? more : c.note, c.source && !isOwn(c.source) ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
+      own ? null : h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
         h('span', { class: 'small', text: nightsPrice(st.nights, c.price, c.currency) }))) : null,
-    c?.booked ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
-      `the traveller saved the booking details of ${c.name} in ${st.place}.`)) : null,
-    !c ? areasBlock(st) : null,
-    hotelPrefsEl(st),
-    !c && st.options?.length ? stayOptions(st) : null,
-    !c ? ownPlace(key, (name) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name, booked: true }, `the traveller has their own place to stay in ${st.place}: ${name}. No hotel is needed there.`)) : null,
+    c && !own ? partyNote(c, c.booked, 'hotel') : null,
+    renaming ? ownForm() : own ? h('div', { class: 'acts' },
+      h('button', { id: `own-${st.stop}`, onclick: () => ownPlace.open(key, c.name) }, 'Change'),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Find a hotel instead')) : c ? h('div', { class: 'acts' },
+      c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
+      h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+      `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
+    ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
     answerBlock(key, { poll: refresh }),
-    h('div', { class: 'acts' },
-      c?.booked && !c.link ? null : h('button', { class: c || st.options?.length || areaPicked(st) ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: c?.link || st.link }) }, icon(ExternalLink), c?.link ? 'Booking page' : 'Find hotels on Booking.com'),
-      c ? h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked') : null,
-      !c && areaPicked(st) ? null : h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),       // an area picked has its own button, under it
-      c ? null : h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => { openForm(`own|${key}`, { name: '' }); render(); document.getElementById(ownPlace.field(key))?.focus(); } }, icon(House), 'I have a place'),
-      c ? h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel') : null),
+    c ? null : h('div', { class: 'acts' },
+      h('button', { class: st.options?.length || areaPicked(st) ? '' : 'primary', onclick: () => app.openLink({ kind: 'hotel', url: st.link }) }, icon(ExternalLink), 'Find hotels on Booking.com'),
+      areaPicked(st) ? null : h('button', { class: 'ghost', onclick: () => askStay(x, st) }, icon(MessageSquare), 'Ask your assistant where to stay'),       // an area picked has its own button, under it
+      h('button', { class: 'ghost', id: `own-${st.stop}`, onclick: () => ownPlace.open(key) }, icon(House), 'I have a place')),
     !c && also.length ? h('p', { class: 'small' }, 'Also on ', also.flatMap((l, j) => [j ? ' · ' : '', h('button', { class: 'link', text: l.site, onclick: () => app.openLink({ kind: 'hotel', url: l.url }) })])) : null,
-    V.hotels?.partnerLinks || c?.partner || (!c && also.length) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
+    !own && (V.hotels?.partnerLinks || c?.partner || (!c && also.length)) ? adNote([V.hotels?.partnerLinks ? 'Booking.com' : null, ...(c ? [typeof c.partner === 'string' ? c.partner : null] : also.map((l) => l.site))].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ') || 'Hotel') : null);
 }
 // The part of town comes before the hotel: the areas suggested, as photos to pick from, and what the picked one changes
 function areasBlock(st) {
@@ -1275,7 +1332,7 @@ function stayOptions(st) {
       pics ? h('span', { class: 'see-pic so-pic' }, picture(o.photo ? { name: o.name, photo: o.photo } : { name: '' }), Number.isFinite(o.lat) ? h('span', { class: 'see-no', 'aria-hidden': 'true', text: String(i + 1) }) : null) : null,
       h('p', { class: 'so-name', text: o.name }),
       h('p', { class: 'small so-meta' }, o.stars ? h('span', { class: 'so-stars', 'aria-label': `${o.stars} stars` }, icon(Star), String(o.stars)) : null,
-        o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${o.reviews} reviews` : ''}` : null),
+        o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${Number(o.reviews).toLocaleString('en-GB')} reviews` : ''}` : null),
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
       o.area || nearText(st, o) ? h('p', { class: 'small', text: [o.area, nearText(st, o)].filter(Boolean).join(' · ') }) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
@@ -1291,7 +1348,9 @@ function stayOptions(st) {
   const at = () => { const w = row.firstElementChild?.getBoundingClientRect().width + 8 || 1; return Math.min(n, Math.round(row.scrollLeft / w) + 1); };
   row.addEventListener('scroll', () => { optScroll[st.key] = row.scrollLeft; if (n > 1) count.textContent = `${at()} of ${n}`; }, { passive: true });
   requestAnimationFrame(() => { row.scrollLeft = optScroll[st.key] || 0; });
+  const other = st.options.find((o) => o.price > 0 && otherHeads(o, headsOf(V.trip)));      // looked up before someone joined or dropped out
   return h('div', { class: 'stay-opts-wrap' },
+    other ? h('p', { class: 'small', text: `Prices for ${plural(other.heads, 'traveller')}; the trip has ${headsOf(V.trip)}.` }) : null,
     h('div', { class: 'so-head' }, count, n > 1 ? h('span', { class: 'so-nav' },
       h('button', { class: 'ghost icon-btn', 'aria-label': 'Previous place', onclick: () => step(-1) }, icon(ChevronLeft)),
       h('button', { class: 'ghost icon-btn', 'aria-label': 'Next place', onclick: () => step(1) }, icon(ChevronRight))) : null),
@@ -1369,7 +1428,9 @@ function prefsWords(st) {
   return [p.price && PRICE_WORDS[p.price], ...p.wants.map((k) => WANT_WORDS[k])].filter(Boolean);
 }
 
-const clearStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
+// A hotel marked booked is asked about first: its confirmation number goes too
+const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
+const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
 const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...change }, told);
 const setStayBooked = async (st, booked) => {
   const r = await saveStay(st, { booked }, `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
@@ -1406,7 +1467,7 @@ function skeleton(line, rows = 3) {
 }
 
 function legDetail(l) {
-  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${l.chosen?.ride ? groundWord(l) : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'By road'} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
+  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${legWord(l).replace(/^(Road|Drive)$/, l.chosen ? '$1' : 'By road')} · ${longDay(l.date)}${l.km ? ` · about ${l.km} km` : ''}`;
   const a = l.after >= 0 ? V.stops[l.after] : null, b = V.stops[l.after + 1] || null;
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
@@ -1415,21 +1476,24 @@ function legDetail(l) {
       h('span', { class: 'lh-path' }, h('i'), h('span', { class: 'lh-ic' }, icon(legIcon(l))), h('i')),
       h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName, kind: 'stop' }, { small: true, onPhoto: creditsSoon })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
     h('div', { class: 'lh-text' },
-      h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text),
+      st.text ? h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null,
       h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
   l.tight || l.clash ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
   // No dates yet: a flight, ferry or train is searched for a day, so the leg says what opens the search
   ...(V.trip.undated ? [h('section', { class: 'block' },
     h('p', { class: 'meta', text: `${l.mode === 'flight' ? 'Flights' : 'Ferries, buses and trains'} are searched for a day. Add your dates when you know them, and this leg gets its search.` }),
-    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip) }, icon(CalendarPlus), 'Add dates')))]
+    h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip, detailsSaved) }, icon(CalendarPlus), 'Add dates')))]
     : l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
-  l.overland ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName} after all.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
+  l.overland || l.canFly ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName}.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
 }
-// A flight from or to a stop far from its airport, or one no road reaches: the ride to the airport is part of the day.
+// A flight from or to a stop far from its airport, one no road reaches, or an island: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.
 const hours = (x) => { const hr = x.minutes ? x.minutes / 60 : (x.km || 60) / (x.by === 'train' ? 35 : 65); return hr < 1 ? 'about an hour' : `about ${Math.round(hr * 2) / 2} h`; };
-const accessText = (x) => (x.side === 'from'
+const accessText = (x) => (x.by === 'ferry' ? `${x.place} is across the water from ${x.city} (${x.code}): ${x.side === 'from'
+  ? `${farPort(x) ? 'the ferry and a ride' : 'the ferry'}, ${x.km} km, before the flight. Look up the first one of the day: an early flight can be out of reach.`
+  : `${farPort(x) ? 'a ride and the ferry' : 'the ferry'}, ${x.km} km, after the flight. Look up the last one of the day: a late landing can miss it.`}`
+  : x.side === 'from'
   ? `${x.place} has ${x.by === 'train' ? 'no road: the train to' : 'no airport of its own: the ride to'} ${x.city} (${x.code})${x.km ? `, ${x.km} km,` : ''} comes first, ${hours(x)}.`
   : `From ${x.city} (${x.code}) it is ${x.by === 'train' ? 'the train' : 'the road'} on to ${x.place}${x.km ? `, ${x.km} km` : ''}, ${hours(x)}.`);
 function accessNote(l) {
@@ -1445,7 +1509,7 @@ function tightNote(l) {
   const a = V.stops[l.after], b = V.stops[l.after + 1];
   const can = a && b && a.nights > 1;
   return h('div', { class: 'note warn tight' },
-    l.clash ? `This ${groundWord(l).toLowerCase()} arrives at ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, and your flight home leaves ${l.toName} at ${l.clash.leaves} on ${day(l.date)}. ${l.clash.late ? 'You would miss it' : 'That leaves too little time to change'}: choose an earlier ride${can ? `, or spend the last night in ${b.place}` : ''}. ` : `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
+    l.clash ? `This ${legNoun(l)} arrives at ${l.clash.arrives}${l.clash.nextDay ? ' the next day' : ''}, and your flight home leaves ${l.toName} at ${l.clash.leaves} on ${day(l.date)}. ${l.clash.late ? 'You would miss it' : 'That leaves too little time to change'}: choose an earlier ride${can ? `, or spend the last night in ${b.place}` : ''}. ` : `This ${l.mode === 'flight' ? 'flight' : l.mode === 'train' ? 'train' : 'trip'} is on ${day(l.date)}, the day your flight home leaves from ${l.toName}${l.km ? `, about ${l.km} km away` : ''}. ${can ? `Spend the last night in ${b.place} so you aren't racing to the airport that morning.` : 'Leave early, or take a flight home that leaves later in the day.'} `,
     can ? h('button', { class: 'link', disabled: ui.busy, onclick: () => lastNightAt(a, b) }, `Move a night to ${b.place}`) : null);
 }
 function lastNightAt(a, b) {
@@ -1457,7 +1521,7 @@ function lastNightAt(a, b) {
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
 // A booked leg's confirmation number and what was paid, or the form to add them
 const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l.note), price: l.paid?.price ?? null, currency: l.paid?.currency || l.chosen?.currency || null },
-  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: `Confirmation ${d.ref}` } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: withRef(l.note, d.ref, 120) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
@@ -1467,8 +1531,8 @@ const overlandButton = (l) => (l.kind === 'flight' || (l.canGround && ['car', 't
 function flightBlock(l) {
   if (l.chosen) {
     return [ticket(l.chosen),
-      fareAgeNote(l),
-      l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
+      fareNote(l),
+      noteRest(l.note) ? h('p', { class: 'meta', text: noteRest(l.note) }) : null,
       legBooking(l),
       h('div', { class: 'acts' },
         bookedButton(l),
@@ -1479,7 +1543,7 @@ function flightBlock(l) {
   }
   return [
     narrow() && l.kind === 'out' && !V.cheaper ? cheaperBlock() : null,      // on a phone the list with it is another page
-    l.stale ? h('div', { class: 'note warn' }, `A flight was chosen for ${day(l.stale.date)}, before the dates moved: ${l.stale.summary}, ${money(l.stale.price, l.stale.currency)}. ${l.stale.booked ? 'It was marked booked, so change or cancel it with the airline. ' : ''}Choose one for ${day(l.date)}. `,
+    l.stale ? h('div', { class: 'note warn' }, `A flight was chosen for ${day(l.stale.date)}, before the dates moved: ${l.stale.summary}${oldFare(l.stale)}. ${l.stale.booked ? 'It was marked booked, so change or cancel it with the airline. ' : ''}Choose one for ${day(l.date)}. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l) }, 'Remove it')) : null,
     h('div', { class: 'acts' }, findButton(l, fares[l.key]?.state === 'done' ? '' : 'primary')),
     h('p', { class: 'small own-line' }, 'Booked it already? ', ownLink(`leg|${l.key}`, 'I already have this flight')),
@@ -1519,27 +1583,31 @@ function askLegFlights(l, note = '') {
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 // A flight picked but not booked keeps the price of the day it was found. From the second day on its ticket says how
-// old that price is, with one button that asks Claude to check it. Nothing is checked in the background.
+// old that price is, with one button that asks Claude to check it. Nothing is checked in the background. So does one found
+// for another number of travellers than the trip has now.
 const FARE_AGE_DAYS = 2;
 const fareAge = (c) => { const t = Date.parse(c.found || c.at || ''); return Number.isFinite(t) ? Math.floor((Date.now() - t) / 864e5) : null; };
-function fareAgeNote(l) {
-  const c = l.chosen, n = fareAge(c);
-  if (l.booked || c.own || c.part === 'return' || c.price == null || n == null || n < FARE_AGE_DAYS) return null;
+const partyNote = (x, booked, who) => { const text = headsNote(x, headsOf(V.trip), { booked, who }); return text ? h('p', { class: 'note warn party', text }) : null; };
+function fareNote(l) {
+  const c = l.chosen, n = fareAge(c), party = headsNote(c, headsOf(V.trip));
+  if (l.booked || c.own) return partyNote(l.paid || c, l.booked, 'airline');
+  if (c.part === 'return' || c.price == null || (!party && (n == null || n < FARE_AGE_DAYS))) return null;
   // A return fare is checked as a whole, on its own dates. Once the trip's dates left them, the flight home is in the
   // changes to sort, and a check on the old dates would only pull the trip back to them: no note
   const t = V.trip.ticket;
-  if (c.part === 'out' && !(t && (t.arrive || t.depart) === V.trip.start && t.return === V.trip.end)) return null;
+  if (c.part === 'out' && !(t && (t.arrive || t.depart) === V.trip.start && t.return === V.trip.end)) return partyNote(c, false);
   const asking = !!waiting[`fly|${l.key}`];
   return h('div', { class: 'note fare-age' },
-    h('span', { text: `This price is from ${n} days ago${c.source ? `, on ${c.source}` : ''}. Fares change, so check it before you book.` }),
+    h('span', { text: party || `This price is from ${n} days ago${c.source ? `, on ${c.source}` : ''}. Fares change, so check it before you book.` }),
     h('button', { class: 'link', disabled: asking, onclick: () => checkFare(l, n) }, icon(RotateCcw), asking ? 'Your assistant is checking…' : 'Check the price again'));
 }
 function checkFare(l, n) {
-  const c = l.chosen, t = V.trip.ticket;
-  if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight ${n} days ago: ${c.summary}, ${money(c.price, c.currency)}${c.source ? ` on ${c.source}` : ''}. Check whether that price still holds, and tell me first what it costs today. `);
+  const c = l.chosen, t = V.trip.ticket, ago = n > 0 ? ` ${plural(n, 'day')} ago` : '';
+  const who = otherHeads(c, headsOf(V.trip)) ? ` for ${plural(c.heads, 'traveller')}` : '';      // it was found for another number than travels now
+  if (c.part !== 'out' || !t) return askLegFlights(l, `I saved this flight${ago}: ${c.summary}, ${money(c.price, c.currency)}${who}${c.source ? ` on ${c.source}` : ''}. ${who ? `Now we are ${whoTravels()}: tell me first what it costs today for everyone` : 'Check whether that price still holds, and tell me first what it costs today'}. `);
   const before = JSON.stringify(c);
   return ask(`fly|${l.key}`,
-    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it ${n} days ago at ${money(t.price, t.currency)} for everyone${t.source ? ` on ${t.source}` : ''}. Search the same dates with ${searchWith(legSites())}${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper${V.trip.alsoFrom?.length ? `, also from ${V.trip.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too` : ''}. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals${V.trip.country ? ` (country "${V.trip.country}")` : ''}, then set_trip_fare with its id, so the planner shows today's price. ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so and give me Got a Plan's flight_link for a Trip.com search.`,
+    `Check the price of the return flights of my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}") again: ${t.from} → ${t.to} on ${longDay(t.depart)}, home from ${t.back_from || t.to} on ${longDay(t.return)}, ${t.airline}, for ${whoTravels()}. I saved it${ago} at ${money(t.price, t.currency)}${who || ' for everyone'}${t.source ? ` on ${t.source}` : ''}. Search the same dates with ${searchWith(legSites())}${V.trip.children?.length ? ', with the children on each site' : ''}. Tell me first what the same flights cost today, then whether another flight on these dates is cheaper${V.trip.alsoFrom?.length ? `, also from ${V.trip.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too` : ''}. Keep the trip's dates as they are. Save today's fare for the flights I keep or pick with save_flight_deals (${V.trip.country ? `country "${V.trip.country}", ` : ''}adults ${V.trip.adults}${V.trip.children?.length ? `, children ${V.trip.children.length}` : ''}), then set_trip_fare with its id, so the planner shows today's price. ${inClaude() ? 'If I have none of these connectors' : 'If you have no flight search'}, say so and give me Got a Plan's flight_link for a Trip.com search.`,
     { own: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.chosen || null) !== before, tries: 60 });
 }
 function results(l) {
@@ -1569,7 +1637,7 @@ function ticket(c) {
       ? h('div', { class: 'tside' }, h('span', { class: 'small', text: 'Your booking' }), c.price ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null)
       : c.part === 'return'
       ? h('div', { class: 'tside' }, h('span', { class: 'small', text: 'In the return fare' }))
-      : h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.part === 'out' ? `for ${V.trip.adults}, return` : `for ${V.trip.adults}` })));
+      : h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: `${forHeads(c)}${c.part === 'out' ? ', return' : ''}` })));
 }
 
 // ---- ferries, buses and trains: where to book the leg (12Go, Omio, Rome2Rio), the ways Claude worked out, the one picked
@@ -1587,6 +1655,8 @@ function selfDriveBlock(l) {
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.km ? `: about ${l.km} km` : ''}${l.minutes ? `, ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
     h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => notDriving(l) }, 'Not driving myself'))];
 }
+// A site's button promises what its link does: the search on that day, the route, or only the site itself
+const siteLabel = (x, l) => (!x.sells ? `Routes on ${x.site}` : x.opens === 'day' ? `Search ${x.site} for ${day(l.date)}` : x.opens === 'route' ? `This route on ${x.site}` : `Open ${x.site}`);
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
   const r = rides[l.key];
@@ -1597,7 +1667,8 @@ function transferBlock(l) {
     !c && l.stale ? staleRide(l) : null,
     c ? rideTicket(l, c) : null,
     c && noBooking(l) ? h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove')) : null,
-    l.booked && l.note && !refOf(l.note) ? h('p', { class: 'meta', text: l.note }) : null,
+    l.booked && noteRest(l.note) ? h('p', { class: 'meta', text: noteRest(l.note) }) : null,
+    noBooking(l) ? null : partyNote(l.booked && l.paid ? l.paid : c, l.booked, 'company'),
     noBooking(l) ? null : legBooking(l),
     c && !noBooking(l) ? h('div', { class: 'acts' },
       c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ kind: 'ground', url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
@@ -1610,7 +1681,7 @@ function transferBlock(l) {
     answerBlock(key, { poll: refresh }),
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
     r?.sites?.length ? h('div', { class: 'acts sites' },
-      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), x.sells ? `Search ${x.site} for ${day(l.date)}` : `Routes on ${x.site}`))) : null,
+      r.sites.map((x, i) => h('button', { class: i || c || list.length ? 'ghost' : '', title: x.what, onclick: () => app.openLink({ kind: 'ground', url: x.url }) }, icon(x.sells ? Ticket : Route), siteLabel(x, l)))) : null,
     // Any leg a car can make, a train leg too: the server marks it drivable
     c || waiting[key] || !l.drivable ? null : h('div', { class: 'acts' },
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => driveMyself(l) }, icon(Car), 'I\'ll drive myself')),
@@ -1623,17 +1694,18 @@ function transferBlock(l) {
 }
 
 // A ride chosen for this hop before the trip's dates moved: keep it on the new day in one tap, or choose another
-const staleWord = (l) => RIDE_WORD[l.stale?.ride] || groundWord(l);
+const staleNoun = (l) => (l.stale?.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l));
+const sentence = (s) => s[0].toUpperCase() + s.slice(1);
 function staleRide(l) {
   const o = l.stale;
   return h('div', { class: 'note warn stale-ride' },
-    h('span', { text: `${staleWord(l)} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
+    h('span', { text: `${sentence(staleNoun(l))} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: () => keepRide(l) }, icon(Check), `Keep it on ${day(l.date)}`),
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove it')));
 }
 const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, same_ride: true },
-  `the traveller kept the ${staleWord(l).toLowerCase()} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
+  `the traveller kept the ${staleNoun(l)} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
 
 const mins = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 function rideCard(l, o, i) {
@@ -1641,7 +1713,7 @@ function rideCard(l, o, i) {
   const picked = l.chosen && l.chosen.summary && o.operator && l.chosen.summary.includes(o.operator) && (!o.depart || l.chosen.summary.includes(o.depart));
   return h('li', { class: `pick ride${picked ? ' on' : ''}`, style: `animation-delay:${i * 50}ms` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(RIDE[o.mode] || Car)),
-      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: o.operator ? `${RIDE_WORD[o.mode] || 'Transfer'} · ${o.operator}` : RIDE_WORD[o.mode] || 'Transfer' }),
+      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: [wayWord(o, l), o.operator].filter(Boolean).join(' · ') }),
         h('span', { class: 'kind', text: [o.depart ? `${o.depart}${o.arrive ? ` → ${o.arrive}` : ''}` : null, mins(o.minutes), price].filter(Boolean).join(' · ') || ' ' }))),
     o.from_point || o.to_point || o.note ? h('p', { class: 'why', text: [o.from_point || o.to_point ? `${o.from_point || l.fromName} → ${o.to_point || l.toName}` : null, o.note].filter(Boolean).join(' · ') }) : null,
     h('div', { class: 'acts tour-acts' },
@@ -1657,7 +1729,7 @@ function rideTicket(l, c) {
     h('div', { class: 'tmain' },
       h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(legIcon(l))), m ? `${m[1]} → ${m[2]}` : parts[0] || c.summary),
       h('p', { class: 'small', text: [...(m ? parts : parts.slice(1)), c.source && !noBooking(l) ? `book on ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
-    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'about, fuel and tolls' : noBooking(l) ? 'about' : `usual, for ${V.trip.adults}` })) : null);
+    c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'about, fuel and tolls' : noBooking(l) ? 'about' : `usual, ${forHeads(c)}` })) : null);
 }
 
 // Where to book, from Got a Plan's own search: straight away, without Claude
@@ -1713,13 +1785,27 @@ function pick(next) {
 }
 
 // From the card: open full screen at what was tapped. Hosts without full screen show the planner in place.
-// On a phone, Open planner starts on the route; a tap on a stop, a leg or the next step opens that.
-async function openAt(next) {
+// On a phone, Open planner starts on the route; a tap on a stop, a leg or the next step opens that. part: the section of
+// a stop the step is about ('see' or 'stay'), which is then on screen and has the focus.
+let aim = null;                          // the section just opened: held in place while the rest of the stop is still coming in
+async function openAt(next, part = null) {
   if (next) sel = next;
   pane = next || window.innerWidth >= 720 ? 'detail' : 'list';
+  aim = null;
   if (canFull() && !isFull()) await setMode('fullscreen');
   else render();
+  aim = part && { part, until: Date.now() + 3000 };
+  if (part) requestAnimationFrame(() => holdPart(true));
 }
+// The host gives the planner its new width a moment later, and what loads above the section (tour links) pushes it down:
+// it stays at the top until then, or until the traveller moves the page themselves
+function holdPart(first = false) {
+  const el = aim && Date.now() < aim.until ? document.querySelector(`#detail [data-part="${aim.part}"]`) : null;
+  if (!el) return;
+  if (first) { const { top } = el.getBoundingClientRect(); aim.move = top < 0 || top > window.innerHeight * 0.4; el.querySelector('h3')?.focus({ preventScroll: true }); }
+  if (aim.move) el.scrollIntoView({ block: 'start' });
+}
+for (const type of ['pointerdown', 'wheel', 'touchmove', 'keydown']) window.addEventListener(type, () => { aim = null; }, { passive: true, capture: true });
 
 async function save(name, args, told) {
   ui.busy = true; render();
@@ -1792,21 +1878,28 @@ function lastNight(l, to) {
 const setBooked = async (l, booked) => {
   const r = await save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked }, `the traveller marked ${l.fromName} → ${l.toName} on ${l.date} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(l.note)) { openForm(`leg|${l.key}`, { price: '', currency: l.chosen?.currency || 'EUR' }); render(); }
-  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Transfer'} booked: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key });
+  if (r && booked) celebrate(`${l.mode === 'flight' ? 'Flight' : sentence(legNoun(l))} booked: ${l.fromName} → ${l.toName}`);
   return r;
 };
 // The server removes the flight saved for this hop whatever its date, so a choice left on an old date goes too
 // One that is booked is asked about first: its confirmation number goes too
+// What a flight chosen for the old dates cost, after its times: the flight home of a return fare has no price of its own
+// (the fare is on the flight out), and nothing is said when no price is known
+function oldFare(o) {
+  if (o.part !== 'return') return o.price > 0 ? `, ${money(o.price, o.currency)}` : '';
+  const out = V.legs.find((x) => x.kind === 'out'), fare = [out?.chosen, out?.stale].find((c) => c?.part === 'out' && c.price > 0);
+  return `, in the return fare${fare ? ` (${money(fare.price, fare.currency)} for both ways)` : ''}`;
+}
 const clearFlight = (l, what = 'flight') => (l.booked || l.stale?.booked ? openConfirm({ title: `Remove this ${what}?`, text: `It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.`, action: 'Remove', run: () => dropFlight(l, what) }) : dropFlight(l, what));
 const dropFlight = (l, what) => save('clear_flight', { trip_id: V.trip.id, leg_key: l.key }, `the traveller removed the ${what} saved for ${l.fromName} → ${l.toName}.`);
 // Another ride on a booked leg is asked about first: the booking belongs to the one it replaces
-const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${groundWord(l).toLowerCase()}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
+const chooseRide = (l, o, i) => (l.booked && l.chosen && !noBooking(l) ? openConfirm({ title: `Change your booked ${legNoun(l)}?`, text: 'It is marked booked. With another ride, the booked mark, the confirmation number and the price you paid go. This does not cancel the booking itself.', action: 'Change it', run: () => takeRide(l, o, i) }) : takeRide(l, o, i));
 const takeRide = (l, o, i) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, option: i },
-  `the traveller chose the ${(RIDE_WORD[o.mode] || 'transfer').toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
-  .then((r) => { if (r) celebrate(`${RIDE_WORD[o.mode] || 'Transfer'} chosen: ${l.fromName} → ${l.toName}`, { kind: 'leg', key: l.key }); return r; });
+  `the traveller chose the ${wayWord(o, l).toLowerCase()}${o.operator ? ` with ${o.operator}` : ''}${o.depart ? ` at ${o.depart}` : ''} for ${l.fromName} → ${l.toName} on ${l.date}.`)
+  .then((r) => { if (r) celebrate(`${wayWord(o, l)} chosen: ${l.fromName} → ${l.toName}`); return r; });
 const choose = (l, f, line) => save('choose_flight', { trip_id: V.trip.id, leg_key: l.key, summary: line, price: f.total, currency: f.currency, source: f.demo ? 'Demo data' : V.flights.provider, ...(f.link ? { link: f.link } : {}) },
-  `the traveller chose ${line} for ${l.fromName} → ${l.toName} on ${l.date}, ${money(f.total, f.currency)} for ${V.trip.adults}.`)
-  .then((r) => { if (r) celebrate(`Flight chosen: ${l.from} → ${l.to}, ${money(f.total, f.currency)}`, { kind: 'leg', key: l.key }); return r; });
+  `the traveller chose ${line} for ${l.fromName} → ${l.toName} on ${l.date}, ${money(f.total, f.currency)} for ${headsOf(V.trip)}.`)
+  .then((r) => { if (r) celebrate(`Flight chosen: ${l.from} → ${l.to}, ${money(f.total, f.currency)}`); return r; });
 
 // A flight the traveller booked themselves, for one leg: read from a pasted booking by Claude, or filled in
 function ownLeg(l) {
@@ -1817,7 +1910,7 @@ function ownLeg(l) {
     intro: `Paste your booking confirmation, or just the flight number and times. Got a Plan skips the search, marks it booked and puts it in your calendar at its times.${ends ? ' A flight on another day moves the trip to it.' : ''}`,
     save: (args) => save('add_booked_flight', { trip_id: V.trip.id, leg_key: l.key, replace: true, ...args },
       `the traveller added the flight they booked themselves for ${l.from} → ${l.to}: ${args.out.number || ''} ${args.out.date}${args.out.departs ? ` ${args.out.departs}` : ''}, marked booked.`)
-      .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`, { kind: 'leg', key: r.structuredContent.legs.find((x) => x.kind === l.kind && (ends || x.key === l.key))?.key || l.key }); return r; }),
+      .then((r) => { if (r) celebrate(`Flight booked: ${l.from} → ${l.to}`); return r; }),
     ask: (words, key) => ask(key, `I already booked the flight ${l.fromName} (${l.from}) → ${l.toName} (${l.to}) for my Got a Plan trip "${V.trip.name}" (trip_id "${V.trip.id}"), the leg on ${longDay(l.date)} (leg_key "${l.key}"). Here is my booking, or what I know of it: """${words}""". Read the flight from it: airports as IATA codes, the day it leaves, departure and arrival times as local times on the ticket, the day it lands when that is later, the flight number, the airline, the booking reference and what I paid if it says. Save it with add_booked_flight (trip_id "${V.trip.id}", leg_key "${l.key}", the flight as out${ends ? '; a flight on another day moves the trip to it' : `; it has to leave on ${l.date}, so if it leaves on another day, tell me rather than save it`}). If something can't be read, ask me rather than guess. Don't search for flights. If it changes a flight already booked on this trip, pass replace true. In the chat, one line is enough; the planner I'm looking at shows it.`,
       { poll: refresh, done: () => !!mine(), answer: false, tries: 45 }),
   };
@@ -1872,7 +1965,7 @@ async function refresh(quiet) {
 }
 
 function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
+  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;

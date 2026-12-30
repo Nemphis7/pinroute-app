@@ -25,17 +25,17 @@ function toggleMenu() {
   M.open = M.fresh = true; render(); M.fresh = false;
   document.querySelector('.trip-menu [role="menuitem"]')?.focus();
 }
-// more: extra items from the planner, [{ icon, label, run }], listed first
-export function tripMenu(trip, more = []) {
+// more: extra items from the planner, [{ icon, label, run }], listed first; edited(result): once its details are saved
+export function tripMenu(trip, more = [], edited) {
   const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; menuButton()?.focus(); fn(); } }, icon(ic), label);
   return h('div', { class: 'trips-wrap trip-menu' },
-    trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip) }, icon(CalendarPlus), 'Add dates')
+    trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip, edited) }, icon(CalendarPlus), 'Add dates')
       : h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
     h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: toggleMenu }, icon(MoreHorizontal), 'Trip'),
     M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip', onkeydown: (e) => menuKeys(e, closeMenu) },
       ...more.map((x) => item(x.icon, x.label, x.run)),
-      item(Pencil, 'Rename and details…', () => openEdit(trip)),
-      trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
+      item(Pencil, 'Rename and details…', () => openEdit(trip, edited)),
+      trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip, edited)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
       trip.undated ? null : item(Share2, 'Share or print…', () => openShare(trip)),
       trip.ticket && !trip.ticket.own && trip.countryId ? item(Plane, 'Change flights…', () => openFares(trip)) : null,
       item(Trash2, 'Delete trip…', () => openDelete(trip))) : null);
@@ -289,7 +289,7 @@ function faresDialog() {
       h('button', { disabled: D.busy, onclick: () => use(x) }, 'Use this fare', icon(ArrowRight)));
   };
   return box('Change flights', [
-    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${t.adults + (t.children?.length || 0)}` }),
+    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${k.adults ? k.adults + (k.children || 0) : t.adults + (t.children?.length || 0)}` }),
     h('p', { class: 'small', text: 'The trip moves to the fare you pick: nights change where nothing is booked, and a new arrival or departure airport joins the route.' }),
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))

@@ -105,7 +105,8 @@ export const tell = (line) => app.updateModelContext({ content: [{ type: 'text',
 // Claude's answer, which Claude puts in the planner with show_answer under the key the message names. The key is the
 // screen's scope (the trip, or the new-trip draft) and what was asked, so each answer shows where it was asked.
 // poll() fetches the latest state; done() says whether what was asked for has arrived. The grey "Claude is working" rows
-// go once the answer or what was asked for is in; polling goes on for done() so then() can follow.
+// go once the answer or what was asked for is in; polling goes on for done() so then() can follow. A follow-up asked under
+// the same key waits for its own answer: the question before it, still looked after, no longer ends that wait.
 export const waiting = {};
 export const CHAT_NOTE = 'The chat may open over the planner while your assistant works; close the chat to come back.';
 export const answers = {};
@@ -127,8 +128,8 @@ export const OWN_TOOLS = ' Use only Got a Plan\'s own tools for flights, hotels,
 export const noteFor = (key, { own = true, answer = true } = {}) => `${own ? OWN_TOOLS : ''} [Got a Plan planner${answer ? ` · answer key "${key}"` : ''}]`;
 // own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
 export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {
-  const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '';
-  waiting[key] = true;
+  const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '', mine = {};
+  waiting[key] = mine;
   render();
   // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
   // (a host that declines answers with isError rather than failing the call)
@@ -144,7 +145,7 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
     const got = (answers[ak]?.at || '') > since, finished = !!done?.();
     const was = !!waiting[key];
     // After the last check the wait ends either way, so a Claude that never answers doesn't leave a spinner and a dead button
-    if (got || finished || n >= tries) delete waiting[key];
+    if (finished || (waiting[key] === mine && (got || n >= tries))) delete waiting[key];
     if (finished || (got && !done) || n >= tries) { clearInterval(timer); if (finished) then?.(); }
     // A look that found nothing new leaves the screen as it is (poll() redraws what it changed itself): a redraw on every
     // look would swap the buttons under a press under way, and start the waiting rows' late Refresh over each time

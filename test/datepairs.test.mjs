@@ -65,3 +65,12 @@ test('two windows on the same new day count once; a short window still searches 
   const short = mod.pairsFor(w, [{ depart: '2027-02-14', return: '2027-02-27', perAdult: 90 }], []);
   assert.ok(short.some(([a, b]) => a === '2027-02-14' && b === '2027-02-27'));
 });
+test('the message names one currency, the traveller\'s, and a fixed trip length once', { skip: skip || !mod && 'not loadable' }, () => {
+  const dr = { ...base, minNights: 14, maxNights: 14 }, at = { countries: [country], homes: ['SYD'], currency: 'AUD' };
+  for (const m of [mod.sitesMessage(dr, at), mod.sitesMessage(dr, { ...at, exact: [['2027-03-01', '2027-03-15']] }), mod.assistantMessage(dr, at)]) {
+    assert.match(m, /Prices in AUD where/);
+    assert.doesNotMatch(m, /EUR|14–14/);
+    assert.match(m, /for 2 adults, 14 nights, leaving/);
+  }
+  assert.match(mod.sitesMessage(dr, at), /, currency AUD, /);
+});

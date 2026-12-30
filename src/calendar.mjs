@@ -10,6 +10,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { isWebLink } from './links.mjs';
 import { schedule, legs, addDays, stayKey } from './trips.mjs';
 import { airport } from './geo.mjs';
+import { landOf } from './land.mjs';
+import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { zoneOf, utcFrom } from './tz.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
@@ -75,8 +77,7 @@ function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location,
   lines.push('END:VEVENT');
 }
 
-const countryOf = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || '');
-const placeLine = (s) => { const c = countryOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
+const placeLine = (s) => { const c = landOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 // A flight's end on the shared page: the town, and where its airport is another town's, that airport and the town
@@ -87,7 +88,7 @@ function flightEnd(town, code, way) {
 }
 const MODE = { flight: '✈️', ferry: '⛴️', train: '🚄', road: '🚗' };
 // The ride picked for a ground leg says how it really goes: a train picked on a leg Got a Plan drew as a road is a train
-const RIDE = { ferry: ['⛴️', 'Ferry'], speedboat: ['⛴️', 'Speedboat'], train: ['🚄', 'Train'], bus: ['🚌', 'Bus'], minivan: ['🚐', 'Minivan'], taxi: ['🚕', 'Taxi'], combined: ['🚗', 'Transfer'], drive: ['🚗', 'Drive'], walk: ['🚶', 'Walk'], flight: ['✈️', 'Small plane'] };
+const RIDE = { ferry: '⛴️', speedboat: '⛴️', train: '🚄', bus: '🚌', minivan: '🚐', taxi: '🚕', combined: '🚌', drive: '🚗', walk: '🚶', flight: '✈️' };
 
 // A note that names a booking reference (as the planner and add_booked_flight write them, or in the traveller's own words, in
 // the languages most of them write): the word for it, or a booking word with a number right after it ("Voucher 55123")
@@ -190,10 +191,10 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
-    const what = ride ? ride[1] : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';
+    const what = ride ? chosenWord(l, chosen) : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';
     const towns = share && l.mode === 'flight';
     const route = towns ? `${flightEnd(l.fromName, l.from, 'from')} → ${flightEnd(l.toName, l.to, 'for')}` : `${fromName} → ${toName}`;
-    const summary = `${ride ? ride[0] : MODE[l.mode]} ${what} ${route}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
+    const summary = `${ride || MODE[l.mode]} ${what} ${route}${t ? ` · ${hm(t.dep)}${t.arr ? `–${hm(t.arr)}` : ''}` : ''}`;
     const desc = [
       towns ? null : l.mode === 'flight' ? `${l.fromName} (${l.from}) → ${l.toName} (${l.to})` : `${l.fromName} → ${l.toName}${l.km ? `, about ${l.km} km` : ''}`,
       chosen ? `${chosen.summary}${chosen.price ? ` · ${money(chosen.price, chosen.currency)}` : ''}` : l.mode === 'flight' ? 'No flight chosen yet.' : null,

@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
-import { tightNote, shortNote } from '../src/app.mjs';
+import { tightNote, flyNote } from '../src/app.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -66,12 +66,12 @@ test('picks without a day read as before', async () => {
   assert.equal(g.content[0].text, 'Miradouro da Graça (activity): Sunset over the castle');
 });
 
-test('the tight-leg and short-flight notes count days on a trip without dates', () => {
-  const leg = { tight: true, shortFlight: true, kind: 'flight', after: 0, fromName: 'Florence', toName: 'Rome', km: 230, date: '2027-03-05' };
-  const view = (undated) => ({ trip: { start: '2027-03-01', ...(undated && { undated: true }) }, stops: [{ place: 'Florence' }, { place: 'Rome' }], legs: [leg] });
+test('the notes on a leg on the last day, and on one that could be flown, count days on a trip without dates', () => {
+  const leg = { tight: true, canFly: true, kind: 'ground', after: 0, fromName: 'Zagreb', toName: 'Split', km: 258, minutes: 265, date: '2027-03-05' };
+  const view = (undated) => ({ trip: { start: '2027-03-01', ...(undated && { undated: true }) }, stops: [{ place: 'Zagreb' }, { place: 'Split' }], legs: [leg] });
   assert.match(tightNote(view(true)), /is on Day 5, the same day/);
-  assert.match(shortNote(view(true)), /about 230 km, on Day 5\)/);
-  assert.doesNotMatch(tightNote(view(true)) + shortNote(view(true)), ISO);
+  assert.match(flyNote(view(true)), /about 258 km, 4 h 25 min by road, on Day 5\)/);
+  assert.doesNotMatch(tightNote(view(true)) + flyNote(view(true)), ISO);
   assert.match(tightNote(view(false)), /is on 2027-03-05, the same day/);
-  assert.match(shortNote(view(false)), /on 2027-03-05\)/);
+  assert.match(flyNote(view(false)), /on 2027-03-05\)/);
 });

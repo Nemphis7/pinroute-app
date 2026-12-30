@@ -73,7 +73,7 @@ test('in the chat: the areas, then the hotels, each one tap to pick and one to t
   [p, f] = await open(id);
   assert.equal(await f.locator('.see-head b').textContent(), 'Which hotel in Paris do you like?', 'the hotels are what was found last');
   const a = f.getByRole('button', { name: 'Pick Hôtel A' });
-  assert.match(await a.textContent(), /€600 · rated 8\.9.*Le Marais/s);
+  assert.match(await a.textContent(), /€600 for 4 nights · rated\s8\.9.*Le Marais/s);
   await a.locator('img').waitFor();
   assert.equal(await f.getByRole('button', { name: 'Pick Hôtel B' }).locator('img').count(), 0, 'no photo is made up for one without');
   await a.click();
