@@ -16,12 +16,13 @@ export const LOCAL = 'local';
 // Worked out on first use, after .env has been read.
 export const dataDir = () => resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || new URL('../data', import.meta.url).pathname);
 
-let db = null;
-function open() {
-  if (db) return db;
+let db = null, whole = false;   // whole: every table is there and an old store.json is in
+function open(again = false) {
+  if (db && !again) return db;
   const dir = dataDir();
   mkdirSync(dir, { recursive: true });
-  db = new DatabaseSync(join(dir, 'pinroute.db'));
+  db ??= new DatabaseSync(join(dir, 'pinroute.db'));
+  whole = false;
   // busy_timeout first: a passing lock, such as the server before this one closing, is waited for instead of an error
   db.exec(`
     PRAGMA busy_timeout = 3000;
@@ -49,7 +50,8 @@ function open() {
   } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
-  importJson(dir);
+  try { importJson(dir); } catch (e) { throw new Error(`store.json cannot be imported (${e.message})`); }
+  whole = true;
   return db;
 }
 
@@ -263,10 +265,17 @@ export function getMeta(key) { return open().prepare('SELECT value FROM meta WHE
 export function setMeta(key, value) {
   open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
 }
-// What is wrong with the database, in a few words, or null when it opens and saves. read: not even the trips can be read.
+// What is wrong with the database, or null when it opens and saves. is: in a few words, what: the error, read: not even one
+// trip can be read. That is judged by reading one, not by all that open() does: a table that cannot be added on a full disk
+// stops nobody from reading (every check tries it again). When the first trip cannot be read the last one is tried too: a
+// damaged page takes the trips on it, not everyone's.
 export function databaseTrouble() {
-  try { open().prepare('SELECT 1 FROM trips LIMIT 1').get(); } catch (e) { return { read: true, what: e.message }; }
-  try { setMeta('checked', new Date().toISOString()); return null; } catch (e) { return { read: false, what: e.message }; }
+  let part = null;
+  const trip = (way) => open().prepare(`SELECT data FROM trips ORDER BY rowid ${way} LIMIT 1`).get();
+  try { open(!whole); } catch (e) { part = e; }
+  try { trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
+  try { setMeta('checked', new Date().toISOString()); } catch (e) { return { is: 'cannot save', what: e.message }; }
+  return part && { is: 'works only in part', what: part.message };
 }
 export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 

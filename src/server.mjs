@@ -427,7 +427,7 @@ export function createApp(env = process.env) {
     const site = `https://${req.headers.host || '<this domain>'}`;
     res.status(bad?.read ? 503 : 200).set('X-Robots-Tag', 'noindex').type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
-      `Database: ${!bad ? 'ok' : `${bad.read ? 'cannot be opened' : 'cannot save'} (${bad.what})`}.`,
+      `Database: ${bad ? `${bad.is} (${bad.what})` : 'ok'}.`,
       `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
@@ -502,10 +502,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
   await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing without RESTORE_FROM
   // Without its database the server would answer every traveller with an error and still look live: end here instead, so
-  // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) people can still
-  // read their plans: the server starts, /status says so and the deploy check goes red.
+  // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) or works only in
+  // part, people can still read their plans: the server starts, /status says so and the deploy check goes red.
   const bad = databaseTrouble();
-  if (bad) console.error(`The database ${bad.read ? 'cannot be opened' : 'cannot save'}: ${bad.what}`);
+  if (bad) console.error(`The database ${bad.is}: ${bad.what}`);
   if (bad?.read) process.exit(1);
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings

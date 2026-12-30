@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, copyFileSync, openSync, writeSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -20,17 +20,31 @@ function startServer(t, DATA_DIR) {
   };
   return s;
 }
+const tool = async (base, name, args = {}) => (await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).text();
+const soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
+
+// Copies of a healthy database: four trips of Ana's on its first page of trips, more of "local" on the pages after it
+const healthy = folder(); process.env.DATA_DIR = healthy;
+const store = await import('../src/store.mjs');
+for (let i = 0; i < 16; i++) store.putTrip(i < 4 ? 'ana' : store.LOCAL, { id: `trp_${i}`, name: `Trip ${i}`, start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3 }], wishes: 'x'.repeat(900) });
+store.closeDb();
+function copyOf(change) {
+  const dir = folder(), file = join(dir, 'pinroute.db'); copyFileSync(join(healthy, 'pinroute.db'), file);
+  const db = new DatabaseSync(file), root = db.prepare("SELECT rootpage AS n FROM sqlite_master WHERE name = 'trips'").get().n, all = readFileSync(file), at = (root - 1) * 4096;
+  const damage = (page) => { const f = openSync(file, 'r+'); writeSync(f, Buffer.alloc(4096, 0xAB), 0, 4096, (page - 1) * 4096); closeSync(f); };
+  change({ dir, db, damage, root, first: all.readUInt32BE(at + all.readUInt16BE(at + 12)) });   // first: the page the root's first entry points to
+  db.close();
+  return dir;
+}
 
 test('the server starts as its own process, answers with its database open, and stops cleanly on SIGTERM', { timeout: 30000 }, async (t) => {
   const dir = folder();
   writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore
   const s = startServer(t, dir), { child, ended } = s, base = await s.listens();
   assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: ok\.\n/);
-  const tool = async (name, args = {}) => (await fetch(`${base}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).text();
-  assert.match(await tool('list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
+  assert.match(await tool(base, 'list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
   assert.equal(readFileSync(join(dir, 'restored-from'), 'utf8'), 'pinroute-2026-11-30.db.gz latest', 'a start without RESTORE_FROM leaves it, so the same never restores twice');
-  const soon = new Date(Date.now() + 60 * 864e5).toISOString().slice(0, 10);
-  assert.match(await tool('create_trip', { name: 'Saved last', start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
+  assert.match(await tool(base, 'create_trip', { name: 'Saved last', start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
   child.kill('SIGTERM');
   assert.deepEqual(await ended, { code: 0, signal: null });
   assert.match(s.log, /SIGTERM: finishing/);
@@ -45,11 +59,31 @@ test('a server that cannot open its database ends with code 1 and says why, befo
   const damaged = folder(), noVolume = join(folder(), 'volume');
   writeFileSync(join(damaged, 'pinroute.db'), Buffer.alloc(8192, 7));
   writeFileSync(noVolume, 'a file where the folder should be');
-  for (const [dir, why] of [[damaged, /^The database cannot be opened: file is not a database$/m], [join(noVolume, 'data'), /^The database cannot be opened: ENOTDIR/m]]) {
+  const noTrips = copyOf(({ damage, root }) => damage(root));   // it opens, and says how many trips there are, but not one can be read
+  for (const [dir, why] of [[damaged, /^The database cannot be opened: file is not a database$/m], [join(noVolume, 'data'), /^The database cannot be opened: ENOTDIR/m],
+    [noTrips, /^The database cannot be opened: database disk image is malformed$/m]]) {
     const s = startServer(t, dir);
     assert.deepEqual(await s.ended, { code: 1, signal: null }, s.log);
     assert.match(s.log, why);
     assert.doesNotMatch(s.log, / on http:/);
+  }
+});
+
+// Any error on opening used to end the start, for good: with a full disk nobody could even read what they had planned
+test('a database that can be read starts the server, whatever else is wrong with it, and the log and /status say what', { timeout: 60000 }, async (t) => {
+  for (const [what, change] of Object.entries({
+    'cannot save|database or disk is full': ({ db }) => db.exec("CREATE TRIGGER full BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END"),
+    'works only in part|there is already an index named shared': ({ db }) => db.exec('DROP TABLE shared; CREATE INDEX shared ON trips (created)'),   // a table that cannot be added
+    "works only in part|store.json cannot be imported (Cannot read properties of null (reading 'trips'))": ({ dir }) => writeFileSync(join(dir, 'store.json'), 'null'),
+    'works only in part|database disk image is malformed': ({ damage, first }) => damage(first),
+  })) {
+    const dir = copyOf(change), old = existsSync(join(dir, 'store.json')), s = startServer(t, dir), base = await s.listens(), [is, why] = what.split('|');
+    assert.ok(s.log.startsWith(`The database ${is}: ${why}\n`), s.log);
+    const r = await fetch(`${base}/status`);
+    assert.deepEqual([r.status, (await r.text()).split('\n')[1]], [200, `Database: ${is} (${why}).`]);
+    assert.equal(new Set((await tool(base, 'list_trips')).match(/trp_\d+/g)).size, 12, what);
+    assert.equal(existsSync(join(dir, 'store.json')), old, 'what was not imported is not lost');
+    s.child.kill('SIGTERM'); await s.ended;
   }
 });
 
