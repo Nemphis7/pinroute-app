@@ -16,12 +16,12 @@ export const LOCAL = 'local';
 // Worked out on first use, after .env has been read.
 export const dataDir = () => resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || new URL('../data', import.meta.url).pathname);
 
-let db = null, whole = false;   // whole: every table is there and an old store.json is in
+let db = null, whole = false, made = false;   // whole: every table is there and an old store.json is in; made: there was no database before this process
 function open(again = false) {
   if (db && !again) return db;
-  const dir = dataDir();
+  const dir = dataDir(), file = join(dir, 'pinroute.db');
   mkdirSync(dir, { recursive: true });
-  db ??= new DatabaseSync(join(dir, 'pinroute.db'));
+  if (!db) { made = !existsSync(file) || !statSync(file).size; db = new DatabaseSync(file); }
   whole = false;
   // busy_timeout first: a passing lock, such as the server before this one closing, is waited for instead of an error
   db.exec(`
@@ -268,14 +268,16 @@ export function setMeta(key, value) {
 // What is wrong with the database, or null when it opens and saves. is: in a few words, what: the error, read: not even one
 // trip can be read. That is judged by reading one, not by all that open() does: a table that cannot be added on a full disk
 // stops nobody from reading (every check tries it again). When the first trip cannot be read the last one is tried too: a
-// damaged page takes the trips on it, not everyone's.
+// damaged page takes the trips on it, not everyone's. A database that was not there is right on the very first start only:
+// later it means a host that lost its volume, which looks as healthy as can be with everyone's trips gone.
 export function databaseTrouble() {
-  let part = null;
+  let part = null, any = null;
   const trip = (way) => open().prepare(`SELECT data FROM trips ORDER BY rowid ${way} LIMIT 1`).get();
   try { open(!whole); } catch (e) { part = e; }
-  try { trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
+  try { any = trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
   try { setMeta('checked', new Date().toISOString()); } catch (e) { return { is: 'cannot save', what: e.message }; }
-  return part && { is: 'works only in part', what: part.message };
+  if (part) return { is: 'works only in part', what: part.message };
+  return made && !any ? { is: 'was not there', what: 'a new, empty one was made', at: dataDir() } : null;
 }
 export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 

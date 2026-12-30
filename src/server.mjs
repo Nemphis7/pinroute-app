@@ -421,7 +421,7 @@ export function createApp(env = process.env) {
   // A status page to check a deployment from a phone: says whether the database works and live fares and sign-in are on,
   // never shows a key. The database is asked at most every ten seconds, however often the page is opened.
   let asked = 0, trouble = null;
-  const troubleNow = () => { if (Date.now() - asked > 10_000) { trouble = databaseTrouble(); asked = Date.now(); } return trouble; };
+  const troubleNow = () => { if (Math.abs(Date.now() - asked) > 10_000) { trouble = databaseTrouble(); asked = Date.now(); } return trouble; };
   app.get('/status', (req, res) => {
     const p = flightProvider(env), bad = troubleNow();
     const site = `https://${req.headers.host || '<this domain>'}`;
@@ -503,9 +503,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing without RESTORE_FROM
   // Without its database the server would answer every traveller with an error and still look live: end here instead, so
   // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) or works only in
-  // part, people can still read their plans: the server starts, /status says so and the deploy check goes red.
+  // part, people can still read their plans: the server starts, /status says so and the deploy check goes red. So it does
+  // for one that was not there, until the first trip is saved.
   const bad = databaseTrouble();
-  if (bad) console.error(`The database ${bad.is}: ${bad.what}`);
+  if (bad) console.error(`The database ${bad.is}: ${bad.what}${bad.at ? ` in ${bad.at}` : ''}`);
   if (bad?.read) process.exit(1);
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings

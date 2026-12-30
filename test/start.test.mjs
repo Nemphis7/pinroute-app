@@ -41,7 +41,9 @@ test('the server starts as its own process, answers with its database open, and 
   const dir = folder();
   writeFileSync(join(dir, 'restored-from'), 'pinroute-2026-11-30.db.gz latest');   // left by a restore
   const s = startServer(t, dir), { child, ended } = s, base = await s.listens();
-  assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: ok\.\n/);
+  // A first start and a host that lost its volume look alike: the server runs, and says so until a trip is saved
+  assert.ok(s.log.startsWith(`The database was not there: a new, empty one was made in ${dir}\n`), s.log);
+  assert.match(await (await fetch(`${base}/status`)).text(), /is running.*\nDatabase: was not there \(a new, empty one was made\)\.\n/);
   assert.match(await tool(base, 'list_trips'), /"structuredContent":\{"trips":\[\]/, 'the database is open');
   assert.equal(readFileSync(join(dir, 'restored-from'), 'utf8'), 'pinroute-2026-11-30.db.gz latest', 'a start without RESTORE_FROM leaves it, so the same never restores twice');
   assert.match(await tool(base, 'create_trip', { name: 'Saved last', start: soon, adults: 2, stops: [{ place: 'Rome', nights: 3, airport: 'FCO' }] }), /Saved last/);
@@ -52,6 +54,9 @@ test('the server starts as its own process, answers with its database open, and 
   const copy = join(folder(), 'pinroute.db'); copyFileSync(join(dir, 'pinroute.db'), copy);
   const db = new DatabaseSync(copy); t.after(() => db.close());
   assert.match(db.prepare('SELECT data FROM trips').get().data, /Saved last/);
+  const next = startServer(t, dir), again = await next.listens();
+  assert.match(await (await fetch(`${again}/status`)).text(), /\nDatabase: ok\.\n/);
+  assert.doesNotMatch(next.log, /The database/);
 });
 
 // It used to start, say "is running" and answer every traveller with an error, and the deploy counted as good

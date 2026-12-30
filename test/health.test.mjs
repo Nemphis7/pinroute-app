@@ -53,13 +53,18 @@ test('the status page says whether the database opens and saves, and asks it at 
   const own = await startServer(), db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));   // a second connection, to break things under the server
   t.after(() => { own.server.close(); db.exec('DROP TRIGGER IF EXISTS full'); db.close(); });
   const status = async (later) => { t.mock.timers.tick(later * 1000); const r = await fetch(`${own.base}/status`); return [r.status, (await r.text()).split('\n')[1]]; };
-  assert.deepEqual(await status(0), [200, 'Database: ok.']);
+  assert.deepEqual(await status(0), [200, 'Database: was not there (a new, empty one was made).'], 'this test began with an empty folder');
+  store.putTrip('ana', { id: 'trp_status', name: 'Rome', start: '2030-05-01', adults: 2, stops: [] }); t.after(() => store.deleteTrip('ana', 'trp_status'));
+  assert.deepEqual(await status(11), [200, 'Database: ok.'], 'with the first trip saved');
   db.exec("CREATE TRIGGER full BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
   assert.deepEqual(await status(9), [200, 'Database: ok.'], 'the last answer is good for ten seconds');
   assert.deepEqual(await status(2), [200, 'Database: cannot save (database or disk is full).'], 'people can still read, so it is no outage');
   db.exec('DROP TRIGGER full; ALTER TABLE trips RENAME TO away');
   try { assert.deepEqual(await status(11), [503, 'Database: cannot be opened (no such table: trips).']); } finally { db.exec('ALTER TABLE away RENAME TO trips'); }
   assert.deepEqual(await status(11), [200, 'Database: ok.']);
+  t.mock.timers.setTime(Date.now() - 3600_000);                                        // a clock set back must not keep the old answer for an hour
+  db.exec("CREATE TRIGGER full BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
+  assert.match((await status(0))[1], /cannot save/);
 });
 
 test('a refused connection is counted as turned away', async () => {

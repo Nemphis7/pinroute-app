@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { createApp, defaultHost } from '../src/server.mjs';
+import { putTrip } from '../src/store.mjs';
 
 process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'pinroute-'));   // the status page opens the database: never the one in data/
 const RAILWAY = { RAILWAY_PROJECT_ID: 'p1', RAILWAY_PUBLIC_DOMAIN: 'pinroute-test.up.railway.app', MCP_SECRET: 's3cret-path', FLIGHT_PROVIDER: 'demo' };
@@ -193,13 +194,16 @@ test('the post-deploy check goes red when the live server cannot use its databas
     const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, BASE: 'https://x', SHA: 'abc1234def5678', FAKE_STATUS } });
     return { code: r.status, text: r.stdout };
   };
+  putTrip('ana', { id: 'trp_1', name: 'Rome', start: '2030-05-01', adults: 2, stops: [] });   // an empty database that was only just made is not healthy
   const { app } = createApp({ ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' });
   const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
   const { text } = await call(srv.address().port, '/status', RAILWAY.RAILWAY_PUBLIC_DOMAIN).finally(() => srv.close());
   assert.equal(run(text).code, 0, 'green on what a healthy server says');
-  const full = run(text.replace('Database: ok.', 'Database: cannot save (database or disk is full).'));
-  assert.equal(full.code, 1);
-  assert.match(full.text, /::error::.*\/status says Database: cannot save \(database or disk is full\)\./);
+  for (const wrong of ['cannot save (database or disk is full)', 'works only in part (store.json cannot be imported)', 'was not there (a new, empty one was made)']) {
+    const r = run(text.replace('Database: ok.', `Database: ${wrong}.`));
+    assert.equal(r.code, 1);
+    assert.ok(r.text.includes(`/status says Database: ${wrong}.`), r.text);
+  }
   const one = yml.match(/sed -n '([^']+)' \| jq/)[1];
   for (const answer of ['event: message\ndata: {"id":2}\n\n', '{"id":2}\n']) assert.equal(spawnSync('sed', ['-n', one], { input: answer, encoding: 'utf8' }).stdout, '{"id":2}\n');
 });
