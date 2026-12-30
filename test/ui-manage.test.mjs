@@ -57,7 +57,7 @@ test('the trip menu renames a trip and changes its details', { skip }, async () 
   const t = (await call('open_planner', { trip_id: tripId })).trip;
   assert.deepEqual([t.name, t.adults], ['Thailand with Ella', 3]);
   // The flights were picked before: the assistant is told, as it would be from the chat
-  await page.waitForFunction(() => /changed the trip .*adults 3\. The travellers changed from 2 adults to 3 adults\. Picked before the change, so their prices \(totals for everyone\) may be for another number of travellers: the flight Frankfurt am Main → Bangkok; the flight Bangkok → Frankfurt am Main\./.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 5000 });
+  await page.waitForFunction(() => /changed the trip .*adults 3\. The travellers changed from 2 adults to 3 adults\. Picked before the change, so their prices \(totals for everyone\) may be for another number of travellers: the flight Frankfurt am Main → Bangkok \(for 2\); the flight Bangkok → Frankfurt am Main \(for 2\)\./.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 5000 });
   await page.close();
 });
 

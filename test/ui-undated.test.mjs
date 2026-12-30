@@ -153,3 +153,17 @@ test('a country without dates opens on its must-sees and says how many nights th
   assert.equal(v.stops.reduce((n, x) => n + x.nights, 0), 7);
   assert.equal(v.trip.undated, true);
 });
+
+test('the budget of a trip without dates names everything still to pick, and a sight kept takes no hotel off it', { skip }, async () => {
+  await call('plan_new_trip', { reset: true, country: 'Japan', adults: 2 });
+  const id = (await call('start_trip_without_flights')).structuredContent.trip.id;
+  await call('update_trip', { trip_id: id, home_airport: 'FRA', getting_there: 'fly', stops: [{ place: 'Tokyo', airport: 'HND', nights: 4 }, { place: 'Kyoto', airport: 'KIX', nights: 3 }, { place: 'Osaka', airport: 'KIX', nights: 2 }] });
+  await call('save_local_picks', { trip_id: id, place: 'Tokyo', picks: [{ name: 'Senso-ji', kind: 'view', why: 'The oldest temple', status: 'keep' }] });
+  const v = (await call('open_planner', { trip_id: id })).structuredContent;
+  assert.equal(v.trip.undated, true);
+  const p = await openHost('open_planner', { trip_id: id }), g = p.frameLocator('#planner');
+  await g.getByRole('button', { name: 'Open planner' }).click();
+  await g.locator('#budget-open').click();
+  assert.match(await g.locator('.budget-head').innerText(), /Not in the total yet: 2 flights, 2 transfers, 3 hotels to pick\./);
+  await p.close();
+});

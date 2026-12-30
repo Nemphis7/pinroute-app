@@ -141,7 +141,7 @@ test('a flight picked days ago says how old its price is, and one button asks Cl
     await frame().getByRole('button', { name: 'Your assistant is checking…' }).waitFor();
     const msg = await page.evaluate(() => window.__messages.at(-1).content[0].text);
     assert.match(msg, /Check the price of the return flights .* MUC → LIS on .* I saved it 6 days ago at €580 for everyone on Kiwi\.com/);
-    assert.match(msg, /save_flight_deals \(country "Portugal"\), then set_trip_fare/);
+    assert.match(msg, /save_flight_deals \(country "Portugal", adults 2\), then set_trip_fare/);
     // a night more: the fare's dates are no longer the trip's, so there is nothing to check on them
     await call('set_nights', { trip_id: id, stop: 0, nights: 4 });
     await note.waitFor({ state: 'detached', timeout: 40000 });
