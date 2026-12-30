@@ -1623,8 +1623,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const draftHolds = (dr) => !!dr && !dr.made && !!(dr.datesSet === true || dr.nightsSet || dr.country || dr.compare?.length || dr.homes?.length || dr.budget || dr.regions?.length || dr.interests?.length
     || Object.entries(dr.deals || {}).some(([id, l]) => l.length && id !== dr.keptFares));
   const draftBegun = (dr) => draftHolds(dr) || (!!dr && !dr.made && (dr.step !== 'prompt' || !!(dr.wishes || '').trim()));
-  // The fares a list, a card or a reply may show, per country: a flight that has left is no fare any more. It stays in the draft
-  const isOffered = (x) => x.depart >= earliest();
+  // The fares a list, a card or a reply may show, per country: a flight that has left is no fare any more, and one Got a Plan's own search found
+  // (those alone carry `minutes`, or `recent`) is out of sight while that search is hidden. Both stay in the draft
+  const isOffered = (x) => x.depart >= earliest() && (ownSearch || !('minutes' in x || x.recent));
   const offered = (dr) => Object.fromEntries(Object.entries(dr.deals || {}).map(([id, l]) => [id, l.filter(isOffered)]));
   // Every one of them, whatever country it was saved for: a trip's flights are matched to them by airport
   const allDeals = () => Object.values(offered(draftOf())).flat();
@@ -1741,7 +1742,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, budgetEur(dr, homes[0]?.country))?.[1] || null })),
       deals,
       monthly: monthlyFares(dr),
-      windows: Object.fromEntries(Object.entries(dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
+      windows: Object.fromEntries(Object.entries(ownSearch && dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
       arrivals: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, arrivalsOf(destById(id), dr.focus)])),
       openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
@@ -2417,7 +2418,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const fareById = (dr, id) => namedFare(Object.values(dr.deals || {}).flat().find((y) => y.id === id));
   // Why a trip can't take a fare, or null: nothing by that id, or its day out has passed
   const noFare = (x, id) => (!x ? `No fare with id ${id} in the draft. plan_new_trip lists the fares saved for each country.`
-    : !isOffered(x) ? `That fare leaves on ${x.depart}, which has passed. Take one for a later day (plan_new_trip lists them) or save a new one with save_flight_deals.` : null);
+    : x.depart < earliest() ? `That fare leaves on ${x.depart}, which has passed. Take one for a later day (plan_new_trip lists them) or save a new one with save_flight_deals.` : null);
 
   registerAppTool(server, 'start_trip_from_flight', {
     title: 'Start a trip from a flight',

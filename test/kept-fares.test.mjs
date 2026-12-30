@@ -181,3 +181,26 @@ test('a draft saved before a field existed still opens, with its own dates', asy
   const { from, until, datesSet } = (await call('save_new_trip_draft', { free_until: addDays(START, 30) })).structuredContent.draft;
   assert.deepEqual([from, until, datesSet], [START, addDays(START, 30), true]);
 });
+
+test('fares of Got a Plan\'s own search are out of sight while that search is hidden: in no list and never the best one; a trip made from one keeps it', async () => {
+  await draft();
+  await call('scan_flight_deals', { country: 'Thailand' });
+  const own = await cards();
+  assert.ok(own.length > 5 && own.every((x) => x.source === 'Demo data'), 'the search is on and has saved its fares');
+  const { trip } = (await call('start_trip_from_flight', { deal_id: own[0].id })).structuredContent;
+  await draft(); await call('scan_flight_deals', { country: 'Thailand' });
+  const off = await startServer(null, { FLIGHT_PROVIDER: '' }), other = await connect(off.url);
+  const ask = async (name, args = {}) => { const r = await other.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r; };
+  try {
+    const none = await ask('plan_new_trip'), sc = none.structuredContent;
+    assert.deepEqual([sc.flights.own, Object.values(sc.deals).flat(), sc.monthly, sc.windows], [false, [], {}, {}]);
+    assert.doesNotMatch(none.content[0].text, /Demo data|[Bb]est fare/);
+    const saved = await ask('save_flight_deals', { country: 'Thailand', deals: [fare({ price: 9000 })] });
+    assert.match(saved.content[0].text, /€4,500 pp/); assert.doesNotMatch(saved.content[0].text, /Demo data/);
+    const now = await ask('plan_new_trip');
+    assert.deepEqual(Object.values(now.structuredContent.deals).flat().map((x) => x.source), ['Kiwi.com']);
+    assert.match(now.content[0].text, /Best fare for Thailand: €4,500 pp/);
+    assert.equal((await ask('open_planner', { trip_id: trip.id })).structuredContent.trip.choices[Object.keys(trip.choices)[0]].summary, Object.values(trip.choices)[0].summary);
+  } finally { await other.close(); off.server.close(); }
+  assert.ok((await cards()).some((x) => x.source === 'Demo data'), 'nothing was deleted');
+});
