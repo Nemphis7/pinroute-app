@@ -82,12 +82,13 @@ export async function refresh(quiet) {
   try {
     const seq = N.seq, was = JSON.stringify(N.view);
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return;
+    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return true;
     const made = sc.draft.made, news = made?.trip && !made.edited && made.at !== N.d?.made?.at;
     takeNew(sc);
-    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return; }
+    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return true; }
     render();
-  } catch (e) { if (!quiet) showError(e.message || String(e)); }
+    return true;
+  } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
 const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);

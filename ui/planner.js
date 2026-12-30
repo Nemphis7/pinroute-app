@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, answers, answerKey, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -1978,7 +1978,8 @@ async function refresh(quiet) {
     const was = JSON.stringify(V);
     take(await call('open_planner', { trip_id: V.trip.id }));
     if (JSON.stringify(V) !== was) render();
-  } catch (e) { if (!quiet) showError(e.message || String(e)); }
+    return true;
+  } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
 
 function take(r) {
@@ -2004,18 +2005,29 @@ function showResult(r) {
 
 // The open planner follows what Claude saves from the chat: while it is on screen it looks again every LIVE_MS, and
 // redraws only when the trip, the draft or an answer changed. So Claude doesn't need to show another planner card.
+// Older cards stay in the chat, far up and out of sight: they ask nothing, and look at once when they are back. A server
+// that doesn't answer is asked again after 30 s, 1 and then every 2 minutes, so that everyone's planner doesn't keep it down.
 const LIVE_MS = 15000;
-let live = false;
+let live = false, misses = 0, skip = 0;
 async function follow() {
-  if (live || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
+  if (live || ui.away || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
+  if (skip > 0) { skip -= 1; return; }
   live = true;
   try {
-    const [, fresh] = await Promise.all([screen === 'trip' ? refresh(true) : refreshNew(true), loadAnswers()]);
+    const [ok, fresh] = await Promise.all([screen === 'trip' ? refresh(true) : refreshNew(true), loadAnswers()]);
+    misses = ok ? 0 : Math.min(misses + 1, 3);
+    skip = 2 ** misses - 1;
     if (fresh) render();
   } finally { live = false; }
 }
+const back = () => { skip = 0; follow(); lookNow(); };
 setInterval(follow, LIVE_MS);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') follow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
+if (typeof IntersectionObserver === 'function') new IntersectionObserver((seen) => {
+  const was = ui.away;
+  ui.away = !seen.at(-1).isIntersecting;
+  if (was && !ui.away) back();
+}).observe($('app'));
 onShow(showResult);
 
 // ---------------------------------------------------------------- host context: theme, fonts, display mode

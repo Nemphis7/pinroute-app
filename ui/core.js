@@ -35,7 +35,7 @@ app.openLink = ({ kind: given, ...params } = {}) => {
 };
 export const $ = (id) => document.getElementById(id);
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
-export const ui = { ctx: {}, busy: false, scope: '' };
+export const ui = { ctx: {}, busy: false, scope: '', away: false };   // away: the card is out of sight, far up the chat
 
 let paint = () => {}, open = () => {};
 export const onRender = (f) => { paint = f; };
@@ -107,7 +107,11 @@ export const tell = (line) => app.updateModelContext({ content: [{ type: 'text',
 // poll() fetches the latest state; done() says whether what was asked for has arrived. The grey "Claude is working" rows
 // go once the answer or what was asked for is in; polling goes on for done() so then() can follow. A follow-up asked under
 // the same key waits for its own answer: the question before it, still looked after, no longer ends that wait.
+// A wait ends when another trip is on the screen (done() and then() would read and change that one; the answer shows when
+// the traveller is back), has one look on its way at a time, and asks nothing while the planner is out of sight.
 export const waiting = {};
+const looks = new Set();                  // the looks of the waits under way
+export const lookNow = () => { for (const look of looks) look(); };
 export const CHAT_NOTE = 'The chat may open over the planner while your assistant works; close the chat to come back.';
 export const answers = {};
 export const answerKey = (key) => `${ui.scope || ''}${key}`;
@@ -138,17 +142,23 @@ export async function ask(key, message, { poll, done, then, every = 8000, tries 
   if (res?.isError) { sent = false; showError('Your assistant did not get that message. Try again.'); }
   if (!sent) { delete waiting[key]; render(); return false; }
   if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
-  let n = 0;
-  const timer = setInterval(async () => {
-    n += 1;
+  let n = 0, looking = false;
+  const end = () => { clearInterval(timer); looks.delete(look); };
+  const look = async () => {
+    if ((ui.scope || '') !== scope) { end(); if (waiting[key] === mine) { delete waiting[key]; render(); } return; }
+    if ((looking || ui.away) && n < tries) return;
+    looking = true;
     const [, fresh] = await Promise.all([poll ? poll(true) : null, answer ? loadAnswers(scope) : null]);
+    looking = false;
     const got = (answers[ak]?.at || '') > since, finished = !!done?.();
     const was = !!waiting[key];
     // After the last check the wait ends either way, so a Claude that never answers doesn't leave a spinner and a dead button
     if (finished || (waiting[key] === mine && (got || n >= tries))) delete waiting[key];
-    if (finished || (got && !done) || n >= tries) { clearInterval(timer); if (finished) then?.(); }
+    if (finished || (got && !done) || n >= tries) { end(); if (finished) then?.(); }
     // A look that found nothing new leaves the screen as it is (poll() redraws what it changed itself): a redraw on every
     // look would swap the buttons under a press under way, and start the waiting rows' late Refresh over each time
     if (fresh || was !== !!waiting[key]) render();
-  }, every);
+  };
+  const timer = setInterval(() => { n += 1; look(); }, every);
+  looks.add(look);
 }
