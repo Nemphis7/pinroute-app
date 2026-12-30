@@ -113,3 +113,24 @@ test('the kind of place is sent, and two askers of one place with different kind
   assert.deepEqual(calls[0].map((q) => [q.name, q.kind]), [['Kind Town', 'stop'], ['Other Town', undefined], ['Third Town', 'place']]);
   assert.equal(got.length, 4, 'every asker is answered');
 });
+
+test('on a phone the long list of photo credits comes after the buttons and starts closed; opened, it stays open', { skip }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const p = await ctx.newPage(), f = p.frameLocator('#planner');
+  await p.route('https://places.test/places/**', (r) => r.fulfill({ body: readFileSync(new URL(`../src/data/photos/${r.request().url().split('/places/')[1]}`, import.meta.url)), contentType: 'image/jpeg' }));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [390, 700], full: [390, 760] }), [srv.url, tripId]);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#build-open').click();
+  const list = f.locator('.bl-credits details');
+  await list.waitFor();
+  assert.ok(await list.locator('li').count() > 6);
+  assert.equal(await list.evaluate((el) => matchMedia('(hover: none)').matches && el.open), false);
+  const y = (l) => l.evaluate((el) => el.getBoundingClientRect().top);
+  assert.ok(await y(list) > await y(f.locator('#bl-done')));
+  await list.locator('summary').click();
+  await f.getByRole('button', { name: /^One night more in/ }).first().click();
+  await f.locator('.bl-save', { hasText: 'Saved' }).waitFor();
+  assert.equal(await list.evaluate((el) => el.open), true, 'kept as the traveller left it');
+  await ctx.close();
+});

@@ -1,6 +1,7 @@
 // Dates and legs of a trip, worked out the same way Got a Plan does.
 import { airport, km } from './geo.mjs';
 import { landWay } from './landway.mjs';
+import { nationOf as nation, overWater } from './land.mjs';
 import { hopMode, sameIsland, railOnly, overlandMode, drivable, carFerry, groundThere, couldFly, flownThen, worthFlying, LONG_WAY } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 
@@ -37,15 +38,16 @@ export function noteVisits(trip) {
 // A train, ferry or drive into the last stop on the day the flight home leaves (that stop has no nights), more than an hour's
 // travel away is marked `tight`: the trip there takes the morning of the flight, so the planner and Claude say so.
 export const TIGHT_KM = 80;
-// A flight from or to a stop far from its airport (Paracas uses Lima's, 230 km away) or one no road reaches: the ride
-// between the stop and the airport, on the day of the flight, so the planner and Claude don't hide it behind "Fly".
+// A flight from or to a stop far from its airport (Paracas uses Lima's, 230 km away), one no road reaches, or an island
+// across the water from it, however near (Capri and Naples): the ride between the stop and the airport, on the day of the
+// flight, so the planner and Claude don't hide it behind "Fly".
 export const ACCESS_KM = 60;
 function access(stop, code, side) {
   const ap = code && airport(code);
   if (!stop || !ap || !Number.isFinite(stop.lat) || !Number.isFinite(ap.lat)) return null;
-  const d = km(stop, ap), rail = railOnly(stop);
-  if (!rail && (d == null || d < ACCESS_KM)) return null;
-  return { side, by: rail ? 'train' : 'road', km: d == null ? null : Math.round(d), ...(!rail && { minutes: driveMinutes(d, stop, ap) }), place: stop.place, code: ap.code, city: ap.city };
+  const d = km(stop, ap), by = railOnly(stop) ? 'train' : overWater(stop, ap) ? 'ferry' : 'road';
+  if (by === 'road' && (d == null || d < ACCESS_KM)) return null;
+  return { side, by, km: d == null ? null : Math.round(d), ...(by === 'road' && { minutes: driveMinutes(d, stop, ap) }), place: stop.place, code: ap.code, city: ap.city };
 }
 const withAccess = (leg, a, b) => {
   const list = [access(a, leg.from, 'from'), access(b, leg.to, 'to')].filter(Boolean);
@@ -54,7 +56,6 @@ const withAccess = (leg, a, b) => {
 // The country a stop is in, and whether two stops are a drive apart over land (see drivable in hop.mjs): in one country, or in
 // two whose border people cross in their own car as a matter of course. On one big island they are, also where the straight
 // line crosses a bay (Auckland to Wellington), and so are two places with a road round the water between them.
-const nation = (s) => (s.placeId ? 'Thailand' : (s.iata && airport(s.iata)?.country) || s.region || null);
 // A border left out here (closed, or one a car needs its own permit for: India and Pakistan, Thailand and Cambodia, Israel and
 // Jordan) keeps the flight; a traveller who drives there all the same says so for that leg (overland)
 export const OPEN_BORDERS = [

@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
@@ -20,7 +20,7 @@ import { scene, kindOfTags } from './scene.js';
 import { allowTip } from './allowtip.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
-import { priceCalendar } from './pricecal.js';
+import { priceCalendar, tilePrices } from './pricecal.js';
 import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, searchWith, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
@@ -90,7 +90,7 @@ const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);
 const monthNames = () => { const ms = months().map((m) => MONTHS[m]); return ms.length > 2 ? `${ms[0]} to ${ms.at(-1)}` : ms.join(' and '); };
 const home = () => N.homes[0] || null;
-const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` : `${N.d.minNights}–${N.d.maxNights}`);
+const nightsRange = () => nightsWanted(N.d.minNights, N.d.maxNights).replace(/ nights?$/, '');
 
 // Someone new whose first fares are in: the moment to ask them to allow Got a Plan for the whole chat (allowtip.js)
 const firstFares = () => !!N.view?.firstTrip && Object.values(N.view.deals || {}).some((l) => l?.length);
@@ -223,9 +223,9 @@ export async function startFromWords(text, started) {
   starting = true; showStarting();
   try {
     const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
-    const d = now?.draft, set = d && !d.made && (d.country || d.compare?.length || d.datesSet === true || d.homes?.length || d.budget || d.regions?.length || d.interests?.length);
+    const d = now?.draft;
     const run = () => { started?.(); return beginFromWords(text); };
-    if (!set) await run();
+    if (!d?.holds) await run();
     else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
   } finally { starting = false; render(); }
 }
@@ -255,7 +255,7 @@ async function beginFromWords(text) {
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
 }
-export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: true });
+export const startPrompt = () => go('plan_new_trip', { fresh: true });   // as the New trip tab does: looking at it saves nothing
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
@@ -635,7 +635,7 @@ function results(rows, scanning) {
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; N.laterOpen = false; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
     priceCalendar({ where: viaAssistant() ? 'with your assistant' : 'on every site', fares: calFares, currency: draftCurrency(N.d, home()?.country), sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
-      onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
+      onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)), onAll: render }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
       : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? (viaAssistant() ? 'The fares appear here as your assistant saves them.' : 'The fares appear here as each site answers.') : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? (viaAssistant() ? ': search them with the button under the calendar' : ': search them on every site above') : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : viaAssistant() ? 'No fares yet. Ask your assistant for fares above.' : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),
@@ -809,7 +809,7 @@ function askSites(ids, exact = null) {
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
   const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
-  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact }), {
+  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact, currency: draftCurrency(N.d, home()?.country) }), {
     own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
     // outside Claude no site reports: the search is done once new fares are in
     done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
@@ -985,17 +985,19 @@ function monthGrid(d, { chosen = false } = {}) {
   // the last day a trip of the longest length can still leave on
   const last = addDays(N.d.until, -N.d.maxNights) >= N.d.from ? addDays(N.d.until, -N.d.maxNights) : N.d.until;
   const on = (mo) => (chosen ? mo.from <= last && mo.to >= N.d.from : best === mo);
+  const priced = ms.filter(cheapest), short = tilePrices(priced.map((mo) => ({ pp: dealPP(cheapest(mo)), currency: cheapest(mo).currency })));
+  const inCur = short.currency ? ` in ${short.currency}` : '';
   return h('section', { class: `months${chosen ? ' chosen' : ''}`, 'aria-label': 'Weather and fares by month' },
     h('div', { class: 'mgrid' }, ms.map((mo) => {
       const c = d.months[mo.m], x = cheapest(mo), dl = x && dealLabel(dealRatio(x)), st = N.scan[`m|${mo.ym}`];
       return h('button', { id: `m-${mo.ym}`, class: `mcell${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, 'aria-pressed': chosen ? String(on(mo)) : null, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
         h('span', { class: `mbar w${c}` }, h('span', { style: `height:${W[c][0]}%` })),
         h('span', { class: 'mlbl', text: MON[mo.m] }),
-        h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? money(dealPP(x), x.currency) : '' }),
+        h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? short.text[priced.indexOf(mo)] : '' }),
         dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : h('span', { class: 'mdeal' }));
     })),
-    h('p', { class: 'small', text: chosen ? 'Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month. Tap another month to see its flights.'
-      : `Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month, of ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
+    h('p', { class: 'small', text: chosen ? `Bars show the weather, taller is better; under each month, the cheapest return per person${inCur} found so far for a trip in that month. Tap another month to see its flights.`
+      : `Bars show the weather, taller is better; under each month, the cheapest return per person${inCur} found so far for a trip in that month, of ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
     off && !chosen ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
       h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),
         h('span', { class: 'small', text: ` · from ${money(dealPP(off.x), off.x.currency)}, ${W[d.months[off.mo.m]][1].toLowerCase()} weather, against ${money(dealPP(cheapest(best)), off.x.currency)} in ${MONTHS[best.m]}` })),
