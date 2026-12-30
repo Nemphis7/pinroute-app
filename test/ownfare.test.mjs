@@ -71,6 +71,31 @@ test('sent again with other times it keeps price, travellers, what was typed as 
   assert.deepEqual([left.out.c.price, left.home.c.price, left.home.c.part], [150, 400, undefined]);
 });
 
+// A return fare picked in a search, not theirs yet
+const FARE = { out: { c: { price: 640, currency: 'EUR', heads: 2, part: 'out', summary: 'TAP, FRA → LIS' } }, home: { c: { price: 0, currency: 'EUR', heads: 2, part: 'return', summary: 'TAP, LIS → FRA' } } };
+const ticked = (t) => ({ out: { ...t.out, m: { booked: true } }, home: { ...t.home, m: { booked: true } } });
+
+test('booked at another price than the fare picked: the price told counts once, whichever flight it comes with', () => {
+  const ref = 'ABC123', price = 655, calls = [{ out: true }, { home: true }, { out: true, home: true }].flatMap((f) => [{ ...f, ref }, { ...f, ref, price }]);
+  for (const start of [FARE, ticked(FARE)]) for (const q of all(calls)) if (q.some((c) => c.price)) {
+    const t = q.reduce(save, start);
+    assert.deepEqual([total(t), open(t)], [655, 0], JSON.stringify(q));
+  }
+  assert.equal(total(save(FARE, { out: true, price })), 655, 'also with no reference');
+  assert.equal(total(save(save(FARE, { out: true, price: 300 }), { home: true, price: 180 })), 480, 'two tickets after all');
+});
+
+test('a price or a note typed in the planner stays when the flight it is for is told in the chat', () => {
+  const none = { c: {}, m: { paid: { price: 180, currency: 'EUR', heads: 2 }, note: 'Seat 12A' } };      // marked by hand, no flight saved yet
+  const t = save({ out: null, home: none }, { home: true, ref: 'ABC123' });
+  assert.deepEqual([total(t), t.home.m.note, t.home.c.summary, t.home.c.price, t.home.c.currency], [180, 'Confirmation ABC123, Seat 12A', LINE.home, null, 'EUR']);
+  assert.equal(total(save(t, { out: true, price: 300 })), 480);
+  assert.equal(total(save({ out: null, home: none }, { home: true, price: 200 })), 200, 'a price told is the newer one');
+  const seat = { out: null, home: { c: {}, m: { note: 'Ask for a window seat' } } }, out = save(seat, { out: true, price: 400 });      // a note only: there is no flight home yet
+  assert.deepEqual([out.home, total(save({ ...seat, ...out, home: seat.home }, { home: true }))], [null, 400]);
+  for (const x of [{ out: true }, { out: true, home: true }, { out: true, ref: 'ABC123' }]) assert.equal(total(save(typed(ticked(FARE), 'out', 655), x)), 655, JSON.stringify(x));
+});
+
 test('the same flight is known by its number, also with a zero in front, a connection or "operated by" added', () => {
   const c = { own: true, summary: LINE.out };
   for (const line of ['TP571, 08:20 FRA → 10:20 OPO', 'TAP TP 0571, 08:00 FRA → 10:00 OPO', 'TP 571, TP 1922, 08:00 FRA → 12:00 OPO', 'TP 571 operated by LH 1170, 08:00 FRA → 10:00 OPO']) assert.ok(sameFlight(c, line), line);

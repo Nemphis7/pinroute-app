@@ -2515,6 +2515,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (f.arrive_date && f.arrive_date < f.date) return `A flight can't land (${f.arrive_date}) before it leaves (${f.date}).`;
     return null;
   }
+  // What a leg has before a booked flight is told for it: its choice and its mark, which can hold a price or a note typed for a flight not saved yet
+  const hadFor = (t, key) => { const c = t.choices?.[key], m = t.marks?.[key]; return c || m?.paid || m?.note ? { c: c || {}, m } : null; };
   // Fits a trip to booked flights: out sets the first day (the day it lands), back the last; a side not given keeps the
   // trip's own day, or `nights` after landing. Booked legs get the flight and a booked mark with the booking reference.
   function fitOwn(trip, { out, back, nights, booking_ref, price, currency, replace }) {
@@ -2546,7 +2548,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = fit.trip;
     const before = stops.length ? legs(trip) : [], ls = legs(next);
     const outLeg = ls.find((l) => l.kind === 'out'), homeLeg = ls.find((l) => l.kind === 'home');
-    const had = (kind) => { const l = before.find((y) => y.kind === kind), c = l && trip.choices?.[l.key]; return c ? { c, m: trip.marks?.[l.key] } : null; };
+    const had = (kind) => { const l = before.find((y) => y.kind === kind); return l ? hadFor(trip, l.key) : null; };
     const was = { out: had('out'), home: had('home') };
     const give = (f, w, there) => f && { line: ownLine(f), same: !!t.own && there && sameFlight(w?.c, ownLine(f), replace) };
     const own = ownFlights({ trip, was, told: ownPrice(price, currency), ref: booking_ref,
@@ -2611,7 +2613,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (t.undated) return fail(`This trip has no dates yet, so the leg ${l.fromName} → ${l.toName} has no day: set the trip's first day with update_trip (start) so the leg falls on ${f.date}, then save the flight.`);
       if (f.date !== l.date) return fail(`The leg ${l.fromName} → ${l.toName} is on ${l.date}, the flight leaves on ${f.date}. Change the nights before it with set_nights first, so the leg falls on that day.`);
       if (!replace && t.marks?.[leg_key]?.booked && t.choices?.[leg_key]?.own && t.choices[leg_key].summary !== ownLine(f)) return fail(`${l.fromName} → ${l.toName} already has a booked flight: ${t.choices[leg_key].summary}. If the traveller changed that booking and this replaces it, save it again with replace true; if it is another traveller's flight, make a trip of its own for it.`);
-      const c = t.choices?.[leg_key], line = ownLine(f), { home: own } = ownFlights({ trip: t, was: { home: c && { c, m: t.marks?.[leg_key] } }, sent: { home: { line, same: sameFlight(c, line, replace) } }, told: ownPrice(price, currency), ref: booking_ref });
+      const c = t.choices?.[leg_key], line = ownLine(f), { home: own } = ownFlights({ trip: t, was: { home: hadFor(t, leg_key) }, sent: { home: { line, same: sameFlight(c, line, replace) } }, told: ownPrice(price, currency), ref: booking_ref });
       const choices = { ...withoutLeg(t.choices, legs(t), leg_key), [leg_key]: own.c }, marks = { ...(t.marks || {}), [leg_key]: own.m };
       return viewResult(store.putTrip(owner, { ...t, choices, marks }), `Saved your booked flight for ${l.fromName} → ${l.toName}: ${ownLine(f)} on ${f.date}, marked booked.`, false);
     }
