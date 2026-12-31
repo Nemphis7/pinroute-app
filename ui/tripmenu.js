@@ -206,8 +206,9 @@ function homeDialog() {
 }
 
 // ---------------------------------------------------------------- a question before something that can't be undone
-export function openConfirm({ title, text, action, run }) {
-  Object.assign(D, { kind: 'confirm', title, text, action, run, busy: false, err: '' });
+// more: anything to show under the text
+export function openConfirm({ title, text, action, run, more = null }) {
+  Object.assign(D, { kind: 'confirm', title, text, more, action, run, busy: false, err: '' });
   render();
 }
 function confirmDialog() {
@@ -216,18 +217,24 @@ function confirmDialog() {
     try { await D.run(); D.kind = null; } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
-  return box(D.title, [h('p', { class: 'meta', text: D.text })],
+  return box(D.title, [h('p', { class: 'meta', text: D.text }), D.more?.()],
     [h('button', { class: 'ghost', id: 'dlg-keep', onclick: close }, 'Keep'), h('button', { class: 'danger', disabled: D.busy, onclick: go }, D.busy ? 'Working…' : D.action)]);
 }
+// trip.bookings: what is marked booked on it and still ahead (src/stillbooked.mjs), named before the numbers are gone
 export function openDelete(trip, after) {
+  const booked = trip.bookings || [];
   openConfirm({
     title: `Delete "${trip.name}"?`,
     text: 'Its route, the flights chosen for it and the bookings marked go for good. Local picks for its places stay.',
+    more: () => (booked.length ? h('section', { class: 'still-booked', 'aria-labelledby': 'still-booked' },
+      h('h3', { id: 'still-booked', text: 'Still booked' }),
+      h('p', { class: 'meta', text: 'Deleting the trip cancels none of these. If you are not going, cancel them where you booked.' }),
+      h('ul', {}, booked.map((b) => h('li', {}, h('b', { text: b.name }), h('span', { class: 'small', text: [b.date && `${day(b.date)}${b.until ? ` to ${day(b.until)}` : ''}`, b.note].filter(Boolean).join(' · ') }))))) : null),
     action: 'Delete trip',
     run: async () => {
-      await call('delete_trip', { trip_id: trip.id });
+      const r = await call('delete_trip', { trip_id: trip.id }), note = r?.structuredContent?.note;
       nav.back = nav.back.filter((p) => p.args?.trip_id !== trip.id);      // Back never leads to a deleted trip
-      tell(`the traveller deleted the trip "${trip.name}" (${trip.id}).`);
+      tell(`the traveller deleted the trip "${trip.name}" (${trip.id}).${note ? ` ${note}` : ''}`);
       if (after) await after(); else show(await call('open_planner', {}));
     },
   });
