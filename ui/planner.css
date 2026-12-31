@@ -320,6 +320,8 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-pane="detail"][data-choose="false"] .panel > :is(.trip-head, #progress, #strip, #status),
 #app:is([data-build="true"], [data-choose="true"]) .panel > :is(#progress, #status), #app:is([data-build="true"], [data-choose="true"]) .trip-head h1 { display: none; }
 #app[data-choose="true"] .panel > .list { margin-top: var(--s-4); }
+#app[data-build="true"] .trip-head { margin-bottom: var(--s-4); }
+#app[data-narrow="true"][data-choose="true"][data-pane="detail"] .detail { margin-top: var(--s-2); }
 #app[data-narrow="true"][data-choose="true"][data-pane="list"] .detail, #app[data-narrow="true"][data-choose="true"][data-pane="detail"] .list { display: none; }
 #app[data-narrow="false"][data-choose="true"] .detail { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--line); }
 .trip-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s-3); }
@@ -1381,7 +1383,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .bm svg.spin, .bl-save svg.spin { animation: spin 1s linear infinite; }
 /* the list */
 .bl-head h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: var(--semibold); }
-.bl-head { display: grid; gap: var(--s-1); padding: var(--s-1) var(--s-2) var(--s-2); }
+.bl-head { display: grid; gap: var(--s-1); padding: 0 0 var(--s-3); }
 .bl-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-3); padding: var(--s-2) var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 /* Stays at the top of what scrolls while the stops go by (a pinned element stops at the scroller's padding, so that is taken off) */
 .bl-top { position: sticky; top: calc(-1 * var(--s-5)); z-index: 2; margin-bottom: var(--s-2); padding: var(--s-2) var(--s-2) var(--s-1) 0; background: var(--paper); }
@@ -2415,6 +2417,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .allow-tip { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 .nt > .allow-tip { grid-column: 1 / -1; }
 #strip > .allow-tip { margin-top: var(--s-2); }
+.list > .allow-tip { margin: 0 0 var(--s-4); }
 .allow-t { display: grid; gap: var(--s-1); min-width: 0; }
 .allow-t b { font-weight: var(--semibold); }
 .allow-t .small { margin: 0; max-width: 68ch; color: var(--ink-2); overflow-wrap: anywhere; }

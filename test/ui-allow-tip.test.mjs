@@ -123,7 +123,7 @@ test('the first trip asks once, in one line; a second trip does not', { skip }, 
   const t = await ctx2.newPage();
   await t.goto(`${srv.base}/__host`);
   await t.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [760, 1600], modes: ['inline'], tool: 'open_planner' }), [srv.url, { trip_id: made.structuredContent.trip.id }]);
-  const line = frame(t).locator('#strip .allow-tip.compact');
+  const line = frame(t).locator('.allow-tip.compact');
   await line.waitFor();
   assert.match(await line.innerText(), /Allow Got a Plan for the whole chat/);
   await line.getByRole('button', { name: 'Got it' }).click();

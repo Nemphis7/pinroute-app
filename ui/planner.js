@@ -419,7 +419,7 @@ function renderTrip(L) {
   arrive($('progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
   $('side').replaceChildren(...(card ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, tripMore(), detailsSaved)]).filter(Boolean));
   // The nights: a strip on the card in the chat, the bar on the map in the planner. One place has no route to show: the card keeps its room for the place itself
-  $('strip').replaceChildren(...[card && V.stops.filter((x) => x.nights > 0).length > 1 ? strip() : null].filter(Boolean), ...[allowTip(!!V.firstTrip, { compact: true }), card ? null : routesNote()].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
+  $('strip').replaceChildren(...[card && V.stops.filter((x) => x.nights > 0).length > 1 ? strip() : null].filter(Boolean), ...[card ? allowTip(!!V.firstTrip, { compact: true }) : routesNote()].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
   arrive($('strip'), 'strip');
   if (card) {
     const nx = nextCard();
@@ -751,7 +751,7 @@ function listView() {
     rows.push(stopRow(x));
     for (const l of V.legs.filter((m) => m.after === x.index)) rows.push(legRow(l));
   }
-  return [changesBlock(), cheaperBlock(), !past && unplanned() ? planCallout() : null, past || unplanned() ? null : fillAll(),
+  return [changesBlock(), cheaperBlock(), !past && unplanned() ? planCallout() : null, past || unplanned() ? null : fillAll(), allowTip(!!V.firstTrip, { compact: true }),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
     h('section', { class: 'trip-more', 'aria-label': 'More for this trip' }, h('h3', { text: 'More for this trip' }), past ? null : tasteCard({ folded: true }), budgetRow(V, false, () => pick({ kind: 'budget' })),
       unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
