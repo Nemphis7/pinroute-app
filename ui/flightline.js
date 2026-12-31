@@ -1,11 +1,11 @@
 // The times in a flight's line, as it is saved: "QR 70, 21:10 FRA → 06:00 DOH, QR 970, 08:30 DOH → 19:15 SGN (+1)". A
 // flight with a change is often written flight by flight, so the first arrival in the line can be the stopover's: read for
 // a leg of the trip (from FRA to SGN) it leaves at 21:10 and lands at 19:15. Pure, so the server and the planner share it.
-const HM = '([01]?\\d|2[0-3]):([0-5]\\d)', PLUS = '(?:\\s*\\(?\\+\\s*(\\d)(?![\\d:])\\)?)?', CODE = '(?:\\s*([A-Z]{3})\\b)?';
+const HM = '([01]?\\d|2[0-3]):([0-5]\\d)', LANDS = '([01]?\\d|2[0-3]|24(?=:00)):([0-5]\\d)', PLUS = '(?:\\s*\\(?\\+\\s*(\\d)(?![\\d:])\\)?)?', CODE = '(?:\\s*([A-Z]{3})\\b)?';
 const TO = '\\s*(?:→|->|–|—|-|to|,?\\s*arr(?:ives?)?\\.?)\\s*';
 // "21:10 FRA → 13:40 SGN (+1)", "FRA 21:10 → SGN 13:40" or "FRA–SGN 21:10–13:40", with the airports when it names them. The
 // arrival is only looked at, so in "21:10 FRA → 06:00 DOH → 19:15 SGN" it is read again as where the next flight starts
-const HOP = new RegExp(`(?:\\b(?:([A-Z]{3})\\s*(?:→|->|–|-)\\s*)?([A-Z]{3})\\s+)?\\b${HM}${PLUS}${CODE}${PLUS}${TO}(?=(?:([A-Z]{3})\\s+)?${HM}${PLUS}${CODE}${PLUS}(\\s*(?:h|hrs?|hours?)\\b)?)`, 'g');
+const HOP = new RegExp(`(?:\\b(?:([A-Z]{3})\\s*(?:→|->|–|-)\\s*)?([A-Z]{3})\\s+)?\\b${HM}${PLUS}${CODE}${PLUS}${TO}(?=(?:([A-Z]{3})\\s+)?${LANDS}${PLUS}${CODE}${PLUS}(\\s*(?:h|hrs?|hours?)\\b)?)`, 'g');
 // Three letters beside a time that are a time zone or an airline: an airport only when the leg says so
 const NOT_AIRPORT = new Set('CET EET WET GMT UTC BST EST EDT CST CDT MST MDT PST PDT ICT JST KST SGT MSK GST WIB AST KLM SAS TAP LOT ANA JAL ITA'.split(' '));
 
@@ -37,7 +37,7 @@ function hopsIn(line, leg) {
     end = m.index + m[0].length;
     if (again && length) continue;   // "→ 08:55 HND – 12:10 h": how long it takes
     if (/\bvia\s+(?:\p{L}+\s+)?\(?$/iu.test(line.slice(0, m.index))) continue;   // "via DOH 06:00–08:30": the wait there
-    const hop = { dep: +h1 * 60 + +m1, arr: +h2 * 60 + +m2, from: code([c1, r1 || r2], leg.from), to: code([c3, c2, r1 && r2], leg.to), plus: plus != null ? +plus : null };
+    const hop = { dep: +h1 * 60 + +m1, arr: (+h2 % 24) * 60 + +m2, from: code([c1, r1 || r2], leg.from), to: code([c3, c2, r1 && r2], leg.to), plus: plus != null ? +plus : null };
     if (hop.from && hop.from === hop.to) continue;   // "06:00 DOH – 08:30 DOH": the wait there
     list.push(hop);
   }

@@ -226,7 +226,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     if (utc && utc[0] && utc[1]) { start = utc[0]; fin = utc[1]; }
     // Without the zones the times stay as written, and Tokyo 17:00 to Los Angeles 10:00 the same day would end before it
     // starts, which a calendar doesn't take: the end goes to the next time that clock shows
-    else if (t?.arr) for (let n = 1; fin <= start; n += 1) fin = at(addDays(day, n), t.arr);
+    else if (t?.arr) for (let n = 0; fin <= start; n += 1) fin = at(addDays(day, n), t.arr);
     const fromName = l.mode === 'flight' ? l.from : l.fromName, toName = l.mode === 'flight' ? l.to : l.toName;
     const ride = l.mode !== 'flight' && RIDE[chosen?.ride], free = ['drive', 'walk'].includes(chosen?.ride);
     const what = ride ? chosenWord(l, chosen) : l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'By road';

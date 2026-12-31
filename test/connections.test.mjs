@@ -141,3 +141,20 @@ test('a flight over the date line never ends before it starts in the calendar', 
   const e = tripEvents(trip).events.find((x) => x.summary.includes('NRT → LAX'));
   assert.deepEqual([e.start, e.end], ['20270306T170000', '20270307T100000']);
 });
+
+test('a flight just after midnight that lands the day before stays on its day in the calendar', () => {
+  const trip = { id: 'trp_early', name: 'Tokyo', start: '2027-03-01', adults: 1, home: 'LAX', stops: [{ place: 'Tokyo', nights: 4, iata: 'HND', lat: 35.68, lon: 139.69 }], choices: {} };
+  trip.choices[legs(trip)[1].key] = { summary: 'NH 106, 00:05 HND → 17:00 LAX', price: 500, currency: 'USD' };
+  const e = tripEvents(trip).events.find((x) => x.summary.includes('HND → LAX'));
+  assert.deepEqual([e.start, e.end], ['20270305T000500', '20270305T170000']);
+});
+
+test('a landing written as 24:00 is midnight, also at a stopover', () => {
+  assert.equal(times('22:00 BKK → 24:00 CNX', { from: 'BKK', to: 'CNX' }), '22:00 00:00');
+  assert.equal(times('TK 1, 20:00 FRA → 24:00 IST, TK 2, 02:00 IST → 17:00 SGN'), '20:00 17:00');
+  assert.equal(times('24:30 FRA → 19:15 SGN'), null);
+  const trip = { id: 'trp_24', name: 'Saigon', start: '2027-03-01', adults: 2, home: 'FRA', stops: [{ place: 'Ho Chi Minh City', nights: 5, iata: 'SGN', lat: 10.78, lon: 106.7 }], choices: {} };
+  trip.choices[legs(trip)[0].key] = { summary: 'TK 1, 20:00 FRA → 24:00 IST, TK 2, 02:00 IST → 17:00 SGN', price: 700, currency: 'EUR' };
+  const e = tripEvents(trip).events.find((x) => x.summary.includes('FRA → SGN'));
+  assert.deepEqual([e.start, e.end], [utcFrom('20270301T200000', 'Europe/Berlin'), utcFrom('20270302T170000', 'Asia/Ho_Chi_Minh')]);
+});
