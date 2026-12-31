@@ -156,7 +156,8 @@ test('trains outside the big networks: Sweden, Kenya, Valparaíso, Taiwan\'s eas
   assert.equal(modeOf('TW', 'Kaohsiung', 'Xiaoliuqiu'), 'ferry', 'the island off the coast has no station');
   assert.equal(modeOf('BE', 'Ypres', 'Ostend'), 'road', 'the train goes the long way round by Kortrijk');
   const hengchun = { name: 'Hengchun', iata: 'KHH', lat: 22.0, lon: 120.75 }, tianxiang = { name: 'Tianxiang', iata: 'HUN', lat: 24.18, lon: 121.49 };
-  assert.deepEqual([leg(place('TW', 'Kaohsiung'), hengchun).mode, leg(place('TW', 'Hualien'), tianxiang).mode], ['road', 'road'], 'no train runs down the southern tip or up the gorge');
+  assert.deepEqual([leg(place('TW', 'Kaohsiung'), hengchun).mode, leg(place('TW', 'Hualien'), tianxiang).mode, leg(place('TW', 'Taipei'), hengchun).mode],
+    ['road', 'road', 'train'], 'no train runs down the southern tip or up the gorge; from far off it is the train and a bus at the end');
 });
 
 test('over land nobody flies from an airport without a flight inside the country', () => {

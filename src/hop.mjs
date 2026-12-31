@@ -13,9 +13,8 @@
 const RAIL = {
   jp: { in: [[31, 129.5, 45.6, 146]] },
   kr: { in: [[34.6, 126, 38.4, 129.5]] },
-  // Taiwan's line runs all the way round, down to Fangliao; the islands off its coast, the peninsula south of the line (Hengchun,
-  // Kenting), the harbour of Donggang and the gorge of Taroko up to Tianxiang are left out
-  tw: { in: [[21.9, 120, 25.3, 122]], out: [[22.6, 121.45, 22.7, 121.55], [21.95, 121.5, 22.1, 121.6], [22.31, 120.34, 22.37, 120.4], [21.85, 120.65, 22.25, 120.95], [22.42, 120.41, 22.5, 120.5], [24.13, 121.4, 24.3, 121.58]] },
+  // Taiwan's line runs all the way round; the islands off its coast are left out
+  tw: { in: [[21.9, 120, 25.3, 122]], out: [[22.6, 121.45, 22.7, 121.55], [21.95, 121.5, 22.1, 121.6], [22.31, 120.34, 22.37, 120.4]] },
   // China's high-speed network: the east and the south, Chengdu and Xi'an included; Tibet and the far west are left out
   // Taiwan, Macau and the far north of Vietnam are left out
   cn: { in: [[21, 103.5, 41.5, 122.5]], out: [[21.8, 120, 25.4, 122.1], [22.1, 113.5, 22.25, 113.65], [21, 103.5, 23.4, 107.6]] },
@@ -89,10 +88,14 @@ export function railArea(p) {
 // Gard, Bastogne), up to the distance where the train and a bus at the end are what people take (Paris to Mont-Saint-Michel);
 // and not where the train goes a long way round (Málaga to Ronda). A stop says both itself, in `travel` (travelOf in roads.mjs)
 const BUS_KM = 220;
+// Corners of those networks the line does not run into, for stops the lists don't know: Taiwan's peninsula south of Fangliao
+// (Hengchun), the harbour of Donggang and the gorge of Taroko up to Tianxiang
+const NO_TRAIN = [[21.85, 120.65, 22.25, 120.95], [22.42, 120.41, 22.5, 120.5], [24.13, 121.4, 24.3, 121.58]];
+const trainless = (p) => p.travel?.noTrain || inAny(p, NO_TRAIN);
 function onRails(a, b, dist) {
   const rail = railArea(a), x = a.travel, y = b.travel;
   if (!rail || rail !== railArea(b) || x?.round?.some((i) => y?.round?.includes(i))) return false;
-  return !((x?.noTrain || y?.noTrain) && dist != null && dist <= BUS_KM);
+  return !((trainless(a) || trainless(b)) && dist != null && dist <= BUS_KM);
 }
 // Places with no road in: the only way there is the train (Machu Picchu's town is reached from Ollantaytambo or Cusco)
 const RAIL_ONLY = [{ name: 'Aguas Calientes', lat: -13.155, lon: -72.525, km: 12 }];
