@@ -13,12 +13,13 @@ import { ticketsOf } from './days.js';
 const KIND = { flight: ['Flights', Plane], transfer: ['Getting around'], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
 
-// What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place }.
+// What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place },
+// and what stood in it when it opened (was).
 // Each trip has its own, so a form left open on one never shows on another
 const formsOf = new Map();
 let forms = {};
 export const formsFor = (tripId) => { if (!formsOf.has(tripId)) formsOf.set(tripId, {}); forms = formsOf.get(tripId); };
-export const openForm = (key, init = {}) => { forms[key] = { ...init, open: true }; };
+export const openForm = (key, init = {}) => { forms[key] = { ...init, was: init, open: true }; };
 const closeForm = (key) => { delete forms[key]; };
 const formOpen = (key) => !!forms[key]?.open;
 const idOf = (key, name) => `f-${key.replace(/[^a-z0-9]+/gi, '-')}-${name}`;
@@ -89,8 +90,9 @@ export function budgetRow(V, on, onOpen) {
 }
 
 // A booked leg, hotel or activity: its confirmation and price paid, or the form to add them.
-// item: { ref, price, currency } as saved; onSave({ ref, price, currency }) saves. own: a place of their own, which needs
-// neither, so nothing is called missing.
+// item: { ref, price, currency } as saved; onSave({ ref, paid }) saves what was changed in the form: ref is left out when it
+// wasn't and '' when it was cleared, paid is {}, { price: null } for a price cleared, or { price, currency }. own: a place
+// of their own, which needs neither, so nothing is called missing.
 export function bookingInfo(key, item, onSave, own = false) {
   const f = forms[key];
   if (f?.open) {
@@ -104,8 +106,10 @@ export function bookingInfo(key, item, onSave, own = false) {
         h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
           const ref = String(f.ref || '').trim(), paid = priceOf(key, cur(f.currency) || item.currency || 'EUR');
           if (!paid) return;
-          const { price, currency } = paid;
-          const r = await onSave({ ref: ref || null, price, currency });
+          const { price, currency } = paid, typed = (x, name) => String(x?.[name] ?? '').trim(), changed = (name) => typed(f, name) !== typed(f.was, name);
+          // Saved with nothing changed, the price goes as it stands: it holds for everyone who travels now (headsFor)
+          const sum = changed('price') || (price != null && (changed('currency') || !changed('ref')));
+          const r = await onSave({ ...(changed('ref') && { ref }), paid: !sum ? {} : price == null ? { price } : { price, currency } });
           if (r) { closeForm(key); render(); }
         } }, icon(Check), 'Save details'),
         h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Not now')));
@@ -275,8 +279,8 @@ function activityCard(V, ctx, a) {
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
     a.moved ? movedDay(V, ctx, a) : a.shifted ? shiftedDay(V, ctx, a) : null,
     party ? h('p', { class: 'note warn', text: party }) : null,
-    a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency }) =>
-      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}) }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
+    a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, paid }) =>
+      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref != null && { confirmation: ref }), ...paid }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
     h('div', { class: 'acts tour-acts' },
       h('button', { 'aria-pressed': String(!!a.booked), disabled: ui.busy, onclick: async () => {
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, booked: !a.booked }, `the traveller marked ${a.name} in ${a.place} as ${a.booked ? 'not booked yet' : 'booked'}.`);

@@ -1320,7 +1320,7 @@ function hotelBlock(x) {
       c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
       h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
-    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref != null && { note: withRef(c.note, d.ref, 160) }), ...d.paid },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
     ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
@@ -1453,7 +1453,7 @@ function prefsWords(st) {
 // A hotel marked booked is asked about first: its confirmation number goes too
 const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
 const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...change }, told);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))) }, told);
 const setStayBooked = async (st, booked) => {
   const r = await saveStay(st, { booked }, `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(st.chosen.note)) { openForm(`stay|${st.key}`, { price: typedAmount(st.chosen.price, st.chosen.currency), currency: st.chosen.currency || 'EUR' }); render(); }
@@ -1543,7 +1543,7 @@ function lastNightAt(a, b) {
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
 // A booked leg's confirmation number and what was paid, or the form to add them
 const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l.note), price: l.paid?.price ?? null, currency: l.paid?.currency || l.chosen?.currency || null },
-  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: withRef(l.note, d.ref, 120) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref != null && { note: withRef(l.note, d.ref, 120) }), ...d.paid },
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 

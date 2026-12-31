@@ -143,3 +143,52 @@ test('an activity whose day fell outside its stay after the nights changed is mo
   const a = (await server()).outings.find((x) => x.name === 'Similan Islands snorkel day');
   assert.deepEqual([a.date, a.moved], [addDays(START, 5), null]);
 });
+
+test('a booking corrected in its form: a number added keeps what the note says, what is cleared is taken out, and only what was changed is sent', { skip }, async () => {
+  const ok = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r.structuredContent; };
+  const t = await ok('create_trip', THAILAND_TRIP), trip_id = t.trip.id, leg_key = t.legs.find((l) => l.mode !== 'flight').key, stay_key = t.stays.find((x) => x.place === 'Koh Lanta').key;
+  await ok('mark_leg', { trip_id, leg_key, booked: true, note: 'Leaves the pier 14:30, arrives 17:20' });
+  await ok('choose_stay', { trip_id, stay_key, name: 'Lanta Sand Resort', price: 480, currency: 'EUR', booked: true, note: 'Confirmation BK-778, free cancellation until 3 May' });
+  await ok('save_activity', { trip_id, place: 'Khao Lak', name: 'Snorkel day', price: 60, currency: 'EUR', booked: true, confirmation: 'WRONG-1' });
+  const p = await browser.newPage({ viewport: { width: 1200, height: 1400 } }), f = p.frameLocator('#planner'), d = f.locator('.detail'), sent = [];
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.route(srv.url, (route) => { const c = JSON.parse(route.request().postData() || '{}').params; if (['mark_leg', 'choose_stay', 'save_activity'].includes(c?.name)) sent.push(c.arguments); return route.continue(); });
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, trip_id]);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  const now = () => ok('open_planner', { trip_id }), leg = async () => { const l = (await now()).legs.find((x) => x.key === leg_key); return [l.note, l.paid && l.paid.price]; };
+  const edit = async (box, number, price, meanwhile) => {
+    await box.locator('.booking-info button').click();
+    await meanwhile?.();
+    if (number != null) await box.getByLabel('Confirmation number').fill(number);
+    if (price != null) await box.getByLabel('Price paid').fill(price);
+    await box.getByRole('button', { name: 'Save details' }).click();
+    await box.locator('.bform').waitFor({ state: 'detached' });
+    return sent.at(-1);
+  };
+  // A ferry: the departure time in its note stays, and so does a price the assistant saves while the form is open
+  await f.locator(`.row[data-leg="${leg_key}"]`).click();
+  assert.deepEqual(await edit(d, 'CP-5521', '48'), { trip_id, leg_key, booked: true, note: 'Confirmation CP-5521, Leaves the pier 14:30, arrives 17:20', price: 48, currency: 'EUR' });
+  assert.deepEqual(await edit(d, 'CP-5522', null, () => ok('mark_leg', { trip_id, leg_key, booked: true, price: 52, currency: 'EUR' })), { trip_id, leg_key, booked: true, note: 'Confirmation CP-5522, Leaves the pier 14:30, arrives 17:20' });
+  assert.deepEqual(await leg(), ['Confirmation CP-5522, Leaves the pier 14:30, arrives 17:20', 52]);
+  await edit(d, '', '');
+  assert.deepEqual(await leg(), ['Leaves the pier 14:30, arrives 17:20', null]);
+  // An activity, and a hotel, which is saved as a whole
+  await f.locator('#budget-open').click();
+  const card = d.locator('.acts-block .pick', { hasText: 'Snorkel day' });
+  assert.deepEqual(await edit(card, '', ''), { trip_id, place: 'Khao Lak', name: 'Snorkel day', confirmation: '', price: null });
+  await card.getByText('No confirmation number saved.').waitFor();
+  assert.deepEqual((await now()).outings.map((a) => [a.booked, a.confirmation, a.price]), [[true, null, null]]);
+  await d.locator('.bline', { hasText: 'Lanta Sand Resort' }).click();
+  const hotel = async () => { const c = (await now()).stays.find((x) => x.key === stay_key).chosen; return [c.booked, c.note, c.price, c.heads]; };
+  await edit(d.locator('.stay'), '');
+  assert.deepEqual(await hotel(), [true, 'free cancellation until 3 May', 480, 2]);
+  // Someone joins: the same price saved again, with nothing changed, says it holds for all three
+  await ok('update_trip', { trip_id, adults: 3 });
+  await edit(d.locator('.stay'));
+  assert.deepEqual(await hotel(), [true, 'free cancellation until 3 May', 480, 3]);
+  await edit(d.locator('.stay'), null, '');
+  assert.deepEqual(await hotel(), [true, 'free cancellation until 3 May', null, 3]);
+  assert.deepEqual((await now()).budget.totals, []);
+  await p.close();
+});

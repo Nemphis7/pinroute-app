@@ -14,12 +14,14 @@ export function headsOfFare(trip, { adults, children }) {
 // The number to keep with a pick saved now, { heads }. `was`: the same pick as it stood before. At the same price it keeps
 // its number when only its booked mark or its notes changed (a confirmation number typed later); saved again just as it
 // was (looked up again, or booked anew for everyone) it is for the travellers of now, as at another price. `kept`: it moved
-// here as it was (another date, a card picked), so it was not looked up again.
+// here as it was (another date, a card picked), so it was not looked up again. A booking whose price is taken out is still for
+// those it was made for.
 const NOTES = ['note', 'confirmation'];
 export function headsFor(trip, x, was, kept = false) {
   const same = !!was && (was.price ?? null) === (x.price ?? null) && (x.price == null || was.currency === x.currency);
   const marked = same && (!!was.booked !== !!x.booked || NOTES.some((k) => (was[k] || '') !== (x[k] || '')));
-  const heads = same && (kept || marked) ? was.heads : headsOf(trip);
+  const out = !!was?.booked && !!x.booked && was.price != null && x.price == null;
+  const heads = out || (same && (kept || marked)) ? was.heads : headsOf(trip);
   return heads ? { heads } : {};
 }
 
