@@ -2,6 +2,7 @@
 // calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
 import { linkKind } from './linkkind.js';
+import { track } from './late.js';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
@@ -17,10 +18,10 @@ export function plain(text) {
   return t.split(/(?<=[.!?])\s+/).filter((x) => x && !RAW.test(x)).join(' ') || 'That did not work. Try again in a moment.';
 }
 const callTool = app.callServerTool.bind(app);
-app.callServerTool = async (params) => {
+app.callServerTool = (params) => track(params, async () => {
   const r = await callTool(params).catch((e) => { throw new Error(plain(e?.message || e)); });
   return r?.isError ? { ...r, content: [{ type: 'text', text: plain(textOf(r)) }] } : r;
-};
+});
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);

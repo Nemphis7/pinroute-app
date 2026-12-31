@@ -261,9 +261,9 @@ async function decide(x, it, status) {
     const r = it.type === 'tour' ? await app.callServerTool({ name: 'save_local_picks', arguments: { place: x.place, picks: [tourPick(it.a)] } })
       : await app.callServerTool({ name: 'plan_local_picks', arguments: { place: x.place, choices: [{ name: it.name, status }] } });
     if (r.isError) throw new Error(textOf(r) || 'Could not save that.');
-    V.picks[x.place] = r.structuredContent?.picks || V.picks[x.place];
+    C.takePicks(x.place, r);
     showError('');
-    if (!toDecide(x).length) tell(`the traveller sorted the picks for ${x.place}: kept ${V.picks[x.place].filter((p) => p.status === 'keep').map((p) => p.name).join(', ') || 'none'}.`);
+    if (!toDecide(x).length) tell(`the traveller sorted the picks for ${x.place}: kept ${(C.view().picks[x.place] || []).filter((p) => p.status === 'keep').map((p) => p.name).join(', ') || 'none'}.`);
   } catch (e) {
     V.picks[x.place] = before;
     d.last = null;
@@ -286,22 +286,26 @@ async function undo(x) {
   await choose(x, [{ name: last.name, status: null, date: null, slot: null }]);
 }
 
-// Saves choices on saved picks, showing them at once and putting them back if the save fails
-async function choose(x, choices, line) {
-  const V = C.view();
-  const list = V.picks[x.place] || [];
-  const before = list.map((p) => ({ ...p }));
+// Choices on a place's picks, as they show before the server has answered
+export function lay(list = [], choices = []) {
   for (const c of choices) {
     const p = list.find((q) => lc(q.name) === lc(c.name));
     if (!p) continue;
     for (const f of ['status', 'date', 'slot']) if (c[f] !== undefined) { if (c[f] === null) delete p[f]; else p[f] = c[f]; }
     if (p.status === 'skip') { delete p.date; delete p.slot; }
   }
+}
+// Saves choices on saved picks, showing them at once and putting them back if the save fails
+async function choose(x, choices, line) {
+  const V = C.view();
+  const list = V.picks[x.place] || [];
+  const before = list.map((p) => ({ ...p }));
+  lay(list, choices);
   C.render();
   try {
     const r = await app.callServerTool({ name: 'plan_local_picks', arguments: { place: x.place, choices } });
     if (r.isError) throw new Error(textOf(r) || 'Could not save that.');
-    V.picks[x.place] = r.structuredContent?.picks || V.picks[x.place];
+    C.takePicks(x.place, r);
     showError('');
     if (line) tell(line);
   } catch (e) {
