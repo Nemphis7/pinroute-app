@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
-import { startServer, connect, rpc, THAILAND_TRIP, KBV_BKK } from './helpers.mjs';
+import { startServer, connect, rpc, THAILAND_TRIP, KBV_BKK, addDays } from './helpers.mjs';
 
 const PUBLIC = 'https://pinroute.test';
 const RESOURCE = `${PUBLIC}/mcp`;
@@ -177,5 +177,39 @@ test('a pinned sight is read back against the caller\'s own trips only', async (
   const hers = (await tool(ana, 'get_local_picks', { place: 'Rome' })).content[0].text;
   assert.match(hers, new RegExp(`kept, ${day} morning`), 'Ben\'s trip without dates does not number Ana\'s days');
   assert.doesNotMatch(hers, /Day \d/);
+  await ana.close(); await ben.close();
+});
+
+test('two people with a trip to the same town: a ticket, a choice or new dates of one change nothing at the other’s places', async () => {
+  const ana = await connect(srv.url, await token('user_ana_town'));
+  const ben = await connect(srv.url, await token('user_ben_town'));
+  const tool = async (c, name, args = {}) => { const r = await c.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content[0].text); return r.structuredContent; };
+  const pick = (name, kind = 'activity') => ({ name, kind, why: 'Worth it.', source_url: 'https://example.com/a' });
+  const places = async (c) => (await tool(c, 'get_local_picks', { place: 'Rome' })).picks, of = async (c, name) => (await places(c)).find((p) => p.name === name);
+  // hers has no dates yet, his has: both stay on the same days for now
+  await tool(ana, 'plan_new_trip', { reset: true, country: 'Italy', adults: 2, min_nights: 4, max_nights: 4, focus: [{ country: 'Italy', area: 'Rome', airports: ['FCO', 'CIA'] }] });
+  const { trip: hers } = await tool(ana, 'start_trip_without_flights'), day = (n) => addDays(hers.start, n);
+  await tool(ben, 'create_trip', { name: 'Rome', start: hers.start, adults: 2, stops: [{ place: 'Rome', nights: 4, lat: 41.9028, lon: 12.4964 }] });
+  for (const c of [ana, ben]) {
+    await tool(c, 'save_local_picks', { place: 'Rome', picks: [pick('Colosseum'), pick('Pantheon', 'other')] });
+    await tool(c, 'plan_local_picks', { place: 'Rome', choices: [{ name: 'Pantheon', status: 'keep', date: day(1), slot: 'morning' }] });
+  }
+  const his = JSON.stringify(await places(ben));
+  // her ticket keeps her idea, her choice moves her sight, and her trip gets its dates
+  await tool(ana, 'save_activity', { trip_id: hers.id, place: 'Rome', name: 'Skip the line: Colosseum tickets', date: day(1), booked: true });
+  await tool(ana, 'save_activity', { trip_id: hers.id, place: 'Rome', name: 'Castel Sant’Angelo', date: day(2), booked: true });
+  await tool(ana, 'plan_local_picks', { place: 'Rome', choices: [{ name: 'Pantheon', date: day(3), slot: 'afternoon' }] });
+  await tool(ana, 'update_trip', { trip_id: hers.id, start: day(9) });
+  assert.equal((await of(ana, 'Colosseum')).status, 'keep');
+  assert.equal((await of(ana, 'Pantheon')).date, day(12));
+  assert.equal(JSON.stringify(await places(ben)), his, 'his are as they were');
+  // a sight only she has a ticket for stays an idea with him, and her trip takes no ticket of his
+  await tool(ben, 'save_local_picks', { place: 'Rome', picks: [pick('Castel Sant’Angelo')] });
+  assert.ok(!(await of(ben, 'Castel Sant’Angelo')).status);
+  const refused = await ben.callTool({ name: 'save_activity', arguments: { trip_id: hers.id, place: 'Rome', name: 'Pantheon', date: day(10) } });
+  assert.ok(refused.isError);
+  const kept = JSON.stringify(await places(ben));
+  await tool(ana, 'delete_my_data', { confirm: true });
+  assert.equal(JSON.stringify(await places(ben)), kept, 'and her account gone leaves his');
   await ana.close(); await ben.close();
 });

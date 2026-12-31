@@ -78,9 +78,11 @@ export const railLine = (a, b, dist) => lineOf(a, b, dist) != null;
 const inBox = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
 const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
+// An island people reach by boat: said to be one, or a small one that the server knows by where the stop lies (`isle`, travelOf in roads.mjs)
+const onIsle = (p) => !!p.island || p.travel?.isle != null;
 // The rail network a place is on, or null
 export function railArea(p) {
-  if (!has(p) || p.island) return null;
+  if (!has(p) || onIsle(p)) return null;
   for (const [id, r] of Object.entries(RAIL)) if (r.in.some((b) => inBox(p, b)) && !(r.out || []).some((b) => inBox(p, b))) return id;
   return null;
 }
@@ -89,8 +91,8 @@ export function railArea(p) {
 // and not where the train goes a long way round (Málaga to Ronda). A stop says both itself, in `travel` (travelOf in roads.mjs)
 const BUS_KM = 220;
 // Corners of those networks the line does not run into, for stops the lists don't know: Taiwan's peninsula south of Fangliao
-// (Hengchun), the harbour of Donggang and the gorge of Taroko up to Tianxiang
-const NO_TRAIN = [[21.85, 120.65, 22.25, 120.95], [22.42, 120.41, 22.5, 120.5], [24.13, 121.4, 24.3, 121.58]];
+// (Hengchun), the harbour of Donggang and the gorge of Taroko up to Tianxiang; and Skye
+const NO_TRAIN = [[21.85, 120.65, 22.25, 120.95], [22.42, 120.41, 22.5, 120.5], [24.13, 121.4, 24.3, 121.58], [57.03, -6.8, 57.72, -5.75]];
 const trainless = (p) => p.travel?.noTrain || inAny(p, NO_TRAIN);
 function onRails(a, b, dist) {
   const rail = railArea(a), x = a.travel, y = b.travel;
@@ -170,14 +172,19 @@ const bigIsland = (p) => (has(p) && !inAny(p, BOAT_ONLY) ? BIG_ISLANDS.findIndex
 export const onBigIsland = (p) => bigIsland(p) >= 0;
 // Drake Bay, which people reach by boat or plane, has a road to the towns on the other side of its own peninsula
 const TOGETHER = [[[8.6, -83.75, 8.75, -83.6], [8.35, -83.5, 8.6, -83.2]]];
-export const sameIsland = (a, b) => { const i = bigIsland(a); return i >= 0 ? i === bigIsland(b) : has(a) && has(b) && TOGETHER.some((t) => onIsland(a, t) && onIsland(b, t)); };
+export const sameIsland = (a, b) => { const x = a.travel?.isle, i = bigIsland(a); return x != null || b.travel?.isle != null ? x === b.travel?.isle : i >= 0 ? i === bigIsland(b) : has(a) && has(b) && TOGETHER.some((t) => onIsland(a, t) && onIsland(b, t)); };
 // Coasts and islands one hop apart by plane, with no ferry between them or one few people take: Hawaii's, Hispaniola and
 // Puerto Rico, the two sides of the Red Sea (Hurghada to Luxor, and the south of Sinai), the Azores (Sao Miguel, Santa Maria, Terceira,
-// Graciosa, Flores; Pico, Faial and Sao Jorge have a ferry between them), Penang and Langkawi, and San Andres and Providencia
+// Graciosa, Flores; Pico, Faial and Sao Jorge have a ferry between them), Penang and Langkawi, and San Andres and Providencia.
+// Then Mauritius and Reunion; Barbados, St Lucia, St Vincent and Grenada (Martinique and Dominica have a ferry to St Lucia);
+// Aruba, Curacao and Bonaire; Sao Tome and Principe; and Nassau, Exuma, Abaco and Grand Bahama
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
   [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
   [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
-  [5.2, 100.15, 5.5, 100.4], [6.2, 99.6, 6.5, 99.95], [12.45, -81.75, 12.65, -81.65], [13.3, -81.42, 13.42, -81.33]];
+  [5.2, 100.15, 5.5, 100.4], [6.2, 99.6, 6.5, 99.95], [12.45, -81.75, 12.65, -81.65], [13.3, -81.42, 13.42, -81.33],
+  [-20.55, 57.28, -19.97, 57.83], [-21.42, 55.2, -20.85, 55.86], [13.04, -59.66, 13.34, -59.41], [13.7, -61.09, 14.12, -60.87], [13.11, -61.29, 13.39, -61.11], [11.97, -61.81, 12.24, -61.57],
+  [12.4, -70.07, 12.63, -69.86], [12.03, -69.17, 12.4, -68.73], [12.02, -68.42, 12.32, -68.19], [0, 6.45, 0.42, 6.78], [1.52, 7.3, 1.72, 7.47],
+  [24.98, -77.57, 25.1, -77.25], [23.4, -76.1, 23.75, -75.6], [25.8, -77.95, 27.0, -76.95], [26.4, -79.05, 26.8, -78.1]];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
@@ -255,7 +262,7 @@ const noRoad = (p) => has(p) && (inAny(p, ROADLESS) || NO_ROAD.some(([lat, lon, 
 export const FLY_KM = 250;
 const airports = (a, b) => !!a.iata && !!b.iata && a.iata !== b.iata;
 const OWN_AIRPORT = 45;                          // at most so many minutes from the stop
-const landsThere = (p) => !p.island || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
+const landsThere = (p) => !onIsle(p) || bigIsland(p) >= 0 || !(p.travel?.air > OWN_AIRPORT);
 // Over land they fly where it saves time: door to door, with the ride to each airport, two and a half hours for check-in,
 // security and getting out again, and as much once more for a change of planes, the plane has to be an hour and a half quicker
 // than the road. On a drive of six hours or more it only has to be quicker, with a change on one of twelve. Nobody flies under
@@ -315,7 +322,7 @@ export function hopMode(a, b, dist, road = null, shut = false) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road, nonstop(a, b), LONG_DRIVE));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
-  if (acrossStrait(a, b) || ((a.island || b.island) && !sameIsland(a, b))) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
+  if (acrossStrait(a, b) || ((onIsle(a) || onIsle(b)) && !sameIsland(a, b))) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
   if (!far && (railOnly(a) || railOnly(b))) return 'train';
   if (railLine(a, b, dist) || (dist != null && dist <= RAIL_KM && onRails(a, b, dist))) return 'train';
   if (seaBetween(a, b)) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
@@ -326,7 +333,7 @@ export function hopMode(a, b, dist, road = null, shut = false) {
 // sea, else the road
 export function overlandMode(a, b, dist) {
   if (acrossStrait(a, b)) return 'ferry';
-  if ((a.island || b.island) && !sameIsland(a, b)) return 'ferry';
+  if ((onIsle(a) || onIsle(b)) && !sameIsland(a, b)) return 'ferry';
   if (railOnly(a) || railOnly(b) || railLine(a, b, dist) || onRails(a, b, dist)) return 'train';
   return seaBetween(a, b) ? 'ferry' : 'road';
 }

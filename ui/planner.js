@@ -33,6 +33,7 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
+import { driveTime } from './days.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -1040,10 +1041,9 @@ function legState(l) {
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
-// A line too long for the list breaks before the day, not inside it
+// A line too long for the list breaks before the day or the drive's time, not inside them
 const legLine = (l) => [`${l.mode === 'flight' ? `${l.from} → ${l.to}` : l.selfDrive ? 'Drive' : legWord(l)} · `,
-  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : null];
+  h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.selfDrive && l.minutes ? [' · ', h('span', { class: 'nw', text: driveTime(l.minutes) })] : null];
 
 function legRow(l) {
   const on = isSel('leg', l.key), st = legState(l), up = todo()[0]?.leg?.key === l.key;
@@ -1136,7 +1136,7 @@ const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today, takePicks });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), takePicks, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), takePicks, today, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.

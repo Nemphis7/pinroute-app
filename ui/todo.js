@@ -8,7 +8,7 @@
 // under way goes by date instead: what comes next is what matters then, and what is only to book still comes after it.
 // A ride that arrives too late for the flight home (clash, from the server) comes before everything, booked or not.
 // A drive in one's own car, a walk, and anything that is over never show.
-import { SLOTS, stopPlan } from './days.js';
+import { SLOTS, stopPlan, ticketsOf } from './days.js';
 import { refOf } from './note.js';
 
 const NOTHING_TO_BOOK = ['drive', 'walk'];
@@ -65,12 +65,13 @@ export function todoList(v, now) {
     add(2, { what: 'hotel', stay, stop, date, picked: false });
     if (bare && stay.stale) see();
   }
-  const have = new Set((v.outings || []).map((a) => `${a.place}|${a.name.toLowerCase()}`));
   for (const a of v.outings || []) {
     // At a place visited twice, a tour without a day belongs to the visit still ahead
     const at = (v.stays || []).filter((x) => x.place === a.place), st = (a.date && at.find((x) => a.date >= x.checkin && a.date <= x.checkout)) || at.find((x) => !over(x)) || at[0], date = a.date || st?.checkin || start;
     if (!a.booked && !a.moved && (a.link || a.price > 0) && (a.date ? a.date >= now : !over(st))) add(9, { what: 'ticket', activity: a, stop: st?.stop, date, on: a.date || null, picked: false });
   }
+  // A sight with a ticket saved for it is on the list as that ticket, whatever it is called ("Skip the line: Louvre tickets")
+  const have = new Set((v.stays || []).flatMap((st) => [...ticketsOf(v.picks?.[st.place] || [], (v.outings || []).filter((a) => a.place === st.place)).keys()].map((name) => `${st.place}|${name.toLowerCase()}`)));
   const plans = new Map(), planAt = (st) => { if (!plans.has(st)) plans.set(st, planOf(v, stops[st.stop])); return plans.get(st); };
   for (const st of v.stays || []) {
     if (over(st)) continue;
@@ -98,7 +99,7 @@ export function todoList(v, now) {
 // The days of a stop as its own page shows them (ui/days.js), and the day something is on there, or null
 const planOf = (v, x) => (x?.arrive && x.nights ? stopPlan(v, x).days : null);
 const dayIn = (days, name) => days?.find((d) => SLOTS.some((s) => d.slots[s].some((p) => p.name === name)))?.date || null;
-export const plannedDay = (v, x, name) => dayIn(planOf(v, x), name);
+export const plannedDay = (v, x, name, plans = new Map()) => { if (!plans.has(x)) plans.set(x, planOf(v, x)); return dayIn(plans.get(x), name); };   // plans: the stays laid out already, for more than one name
 
 // How much is settled, counted from the list, so a number in the header is the rows the traveller finds under it:
 // { open: still to settle, book: only to book, share: 0 to 1, and { done, all } for flights, rides, stays and see }

@@ -124,7 +124,8 @@ test('three letters: a big airport\'s code comes first, a small one\'s follows t
 test('a place name is not an airport code, and airstrips without flights are left out', async () => {
   const { resolvePlace, findAirports } = await import('../src/geo.mjs');
   assert.notEqual(resolvePlace('Goa').iata, 'GOA');
-  assert.equal(resolvePlace('Ica').iata, null, 'a short name is not any airport that contains it');
+  assert.equal(resolvePlace('Ica').region, 'Peru', 'Ica is by Huacachina on the list, not Chicago');
+  for (const part of ['Cago', 'Ondo', 'Aris']) assert.equal(resolvePlace(part).iata, null, 'a short name is not any airport that contains it');
   assert.ok(!findAirports('lisb').some((a) => a.code === 'LUR'));
   assert.ok(findAirports('lisb').some((a) => a.code === 'LIS'));
 });
