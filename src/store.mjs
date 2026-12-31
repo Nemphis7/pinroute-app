@@ -16,7 +16,7 @@ export const LOCAL = 'local';
 // Worked out on first use, after .env has been read.
 export const dataDir = () => resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || new URL('../data', import.meta.url).pathname);
 
-let db = null, whole = false, made = false;   // whole: every table is there and an old store.json is in; made: there was no database before this process
+let db = null, whole = false, made = false, sound = false;   // whole: every table is there and an old store.json is in; made: there was no database before this process; sound: every page was read
 function open(again = false) {
   if (db && !again) return db;
   const dir = dataDir(), file = join(dir, 'pinroute.db');
@@ -50,7 +50,7 @@ function open(again = false) {
   } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
-  try { importJson(dir); } catch (e) { throw new Error(`store.json cannot be imported (${e.message})`); }
+  try { importJson(dir); } catch (e) { throw new Error(`store.json cannot be imported (${e.syscall ? `${e.syscall} ${e.code}` : e.message})`); }   // no path in it: /status shows it to everyone
   whole = true;
   return db;
 }
@@ -70,7 +70,8 @@ function importJson(dir) {
   const file = join(dir, 'store.json');
   if (!existsSync(file)) return;
   let old;
-  try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { return; }
+  const text = readFileSync(file, 'utf8');
+  try { old = JSON.parse(text); } catch { throw new Error('it is not JSON'); }   // JSON's own words quote the file
   tx((d) => {
     const putT = d.prepare('INSERT OR IGNORE INTO trips (id, owner, data, created, updated) VALUES (?, ?, ?, ?, ?)');
     for (const t of Object.values(old.trips || {})) {
@@ -276,6 +277,8 @@ export function databaseTrouble() {
   try { open(!whole); } catch (e) { part = e; }
   try { any = trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
   try { setMeta('checked', new Date().toISOString()); } catch (e) { return { is: 'cannot save', what: e.message }; }
+  // Every page is read once: a damaged index or last page stops everyone's saving, and none of the lines above sees it
+  if (!part && !sound) try { sound = open().prepare('PRAGMA quick_check(1)').get().quick_check === 'ok'; if (!sound) part = new Error('some pages are damaged'); } catch (e) { part = e; }
   if (part) return { is: 'works only in part', what: part.message };
   return made && !any ? { is: 'was not there', what: 'a new, empty one was made', at: dataDir() } : null;
 }

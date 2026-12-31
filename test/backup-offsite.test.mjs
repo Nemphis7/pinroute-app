@@ -245,6 +245,17 @@ test('an old database that cannot be read is kept with the changes in its -wal f
   assert.deepEqual(kept(), [], 'and after the days a backup is kept both go');
 }));
 
+test('changes in a -wal file whose database is empty or gone are kept too', () => restoring(async ({ bucket, trips, start, live, data }) => {
+  const wal = Buffer.from('changes that were never folded in');
+  for (const [day, make] of [['2026-12-01', () => writeFileSync(live, '')], ['2026-12-02', () => rmSync(live, { force: true })]]) {
+    bucket(day, day); make(); writeFileSync(`${live}-wal`, wal);
+    assert.equal(await start(`pinroute-${day}.db.gz`), true);
+    assert.equal(trips(), day);
+    const kept = readdirSync(data).filter((f) => /before-restore-.*-wal$/.test(f));
+    assert.equal(kept.length, 1, day); assert.ok(readFileSync(join(data, kept[0])).equals(wal)); rmSync(join(data, kept[0]));
+  }
+}));
+
 test('a restore that fails leaves no copy behind, and one that was cut off is cleared up; a data folder that is not there yet is made', () => restoring(async ({ bucket, save, trips, start, live, data }) => {
   const tmp = join(data, 'pinroute.restore.tmp');
   save('today');

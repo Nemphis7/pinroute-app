@@ -57,13 +57,15 @@ export async function restoreAtStart(env = process.env, log = console) {
     note();
     return already(r.key);
   }
-  if (existsSync(live)) {
+  const wal = `${live}-wal`, size = (f) => (existsSync(f) ? statSync(f).size : 0);
+  if (existsSync(live) || size(wal)) {
     let old = null;
-    try { old = new DatabaseSync(live); old.exec('PRAGMA wal_checkpoint(TRUNCATE)'); old.close(); old = null; } catch (e) { log.log(`The old database cannot be read (${e.message}). It is kept as it is, together with its -wal file if there is one.`); }
+    // An empty file is not opened: SQLite deletes a -wal it finds beside one
+    if (size(live)) try { old = new DatabaseSync(live); old.exec('PRAGMA wal_checkpoint(TRUNCATE)'); old.close(); old = null; } catch (e) { log.log(`The old database cannot be read (${e.message}). It is kept as it is, together with its -wal file if there is one.`); }
     let kept = `${live}.before-restore-${new Date().toISOString().replace(/[-:]|\.\d{3}/g, '')}`;
     for (let i = 1; existsSync(kept); i++) kept = `${kept.replace(/-\d+$/, '')}-${i}`;
-    renameSync(live, kept);
-    if (existsSync(`${live}-wal`) && statSync(`${live}-wal`).size) renameSync(`${live}-wal`, `${kept}-wal`);   // changes not folded in: a repair needs them
+    if (existsSync(live)) renameSync(live, kept);
+    if (size(wal)) renameSync(wal, `${kept}-wal`);                                                            // changes not folded in: a repair needs them
     old?.close();                                                                                            // only now: before, SQLite would write them into a file it can't read, and delete them
     const now = new Date();
     for (const f of [kept, `${kept}-wal`]) if (existsSync(f)) utimesSync(f, now, now);                          // the days it is kept count from today, not from its last change

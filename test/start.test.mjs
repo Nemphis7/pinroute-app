@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, existsSync, readFileSync, writeFileSync, copyFileSync, openSync, writeSync, closeSync } from 'node:fs';
+import { mkdtempSync, existsSync, readFileSync, writeFileSync, copyFileSync, openSync, writeSync, closeSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -30,9 +30,10 @@ for (let i = 0; i < 16; i++) store.putTrip(i < 4 ? 'ana' : store.LOCAL, { id: `t
 store.closeDb();
 function copyOf(change) {
   const dir = folder(), file = join(dir, 'pinroute.db'); copyFileSync(join(healthy, 'pinroute.db'), file);
-  const db = new DatabaseSync(file), root = db.prepare("SELECT rootpage AS n FROM sqlite_master WHERE name = 'trips'").get().n, all = readFileSync(file), at = (root - 1) * 4096;
+  const db = new DatabaseSync(file), rootOf = (name) => db.prepare('SELECT rootpage AS n FROM sqlite_master WHERE name = ?').get(name).n, root = rootOf('trips'), all = readFileSync(file), at = (root - 1) * 4096;
   const damage = (page) => { const f = openSync(file, 'r+'); writeSync(f, Buffer.alloc(4096, 0xAB), 0, 4096, (page - 1) * 4096); closeSync(f); };
-  change({ dir, db, damage, root, first: all.readUInt32BE(at + all.readUInt16BE(at + 12)) });   // first: the page the root's first entry points to
+  // first: the page the root's first entry points to; last: the one new trips go to
+  change({ dir, db, damage, root, rootOf, first: all.readUInt32BE(at + all.readUInt16BE(at + 12)), last: all.readUInt32BE(at + 8) });
   db.close();
   return dir;
 }
@@ -80,13 +81,17 @@ test('a database that can be read starts the server, whatever else is wrong with
     'cannot save|database or disk is full': ({ db }) => db.exec("CREATE TRIGGER full BEFORE INSERT ON meta BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END"),
     'works only in part|there is already an index named shared': ({ db }) => db.exec('DROP TABLE shared; CREATE INDEX shared ON trips (created)'),   // a table that cannot be added
     "works only in part|store.json cannot be imported (Cannot read properties of null (reading 'trips'))": ({ dir }) => writeFileSync(join(dir, 'store.json'), 'null'),
+    'works only in part|store.json cannot be imported (it is not JSON)': ({ dir }) => writeFileSync(join(dir, 'store.json'), '{"trips": {"a": {"name": "Secret'),
+    'works only in part|store.json cannot be imported (read EISDIR)': ({ dir }) => mkdirSync(join(dir, 'store.json')),                                   // everyone can read this: no folder in it
     'works only in part|database disk image is malformed': ({ damage, first }) => damage(first),
+    'works only in part|some pages are damaged': ({ damage, last }) => damage(last),
+    'works only in part|some pages are damaged|index': ({ damage, rootOf }) => damage(rootOf('trips_by_owner')),
   })) {
     const dir = copyOf(change), old = existsSync(join(dir, 'store.json')), s = startServer(t, dir), base = await s.listens(), [is, why] = what.split('|');
     assert.ok(s.log.startsWith(`The database ${is}: ${why}\n`), s.log);
     const r = await fetch(`${base}/status`);
     assert.deepEqual([r.status, (await r.text()).split('\n')[1]], [200, `Database: ${is} (${why}).`]);
-    assert.equal(new Set((await tool(base, 'list_trips')).match(/trp_\d+/g)).size, 12, what);
+    if (why !== 'some pages are damaged') assert.equal(new Set((await tool(base, 'list_trips')).match(/trp_\d+/g)).size, 12, what);
     assert.equal(existsSync(join(dir, 'store.json')), old, 'what was not imported is not lost');
     s.child.kill('SIGTERM'); await s.ended;
   }
