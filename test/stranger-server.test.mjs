@@ -238,7 +238,7 @@ test('rides follow their two places, not each other: a place visited twice, a pi
   const two = (iata) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, iata, 2), stop(KYOTO, 'KIX', 2)] });
   const left = { ...two('NRT'), choices: { 'leg|HND|KIX|2027-03-03': ride('old'), 'leg|NRT|KIX|2027-03-03': ride('booked') }, marks: { 'leg|NRT|KIX|2027-03-03': { booked: true, note: 'B' } } };
   const moved = carryHops(left, { ...left, stops: two('HND').stops });
-  assert.deepEqual([moved.choices, moved.marks], [{ 'leg|HND|KIX|2027-03-03': ride('booked') }, { 'leg|HND|KIX|2027-03-03': { booked: true, note: 'B' } }]);
+  assert.deepEqual([moved.choices, moved.marks], [{ 'leg|HND|KIX|2027-03-03': ride('booked') }, { 'leg|HND|KIX|2027-03-03': { booked: true, note: 'B', names: ['Tokyo', 'Kyoto'] } }]);
   // Hops set to go over land stay so at both ends, and a flight keeps its own airports
   const north = (first, last, modes, choices = {}) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, first, 2), stop(SAPPORO, 'CTS', 2), stop(TOKYO, 'NRT', 2), stop(SAPPORO, last, 2)], choices, ...(modes && { modes }) });
   const land = north('NRT', 'CTS', { 'leg|NRT|CTS': true });
@@ -284,12 +284,17 @@ test('a booking the new dates leave behind is always said: a leg only marked boo
     return id;
   };
   const nights = (a, b, tokyo = TOKYO, kyoto = KYOTO) => [{ ...tokyo, nights: a }, { ...kyoto, nights: b }, { ...tokyo, nights: 5 }], named = new RegExp(`the ride Tokyo → Kyoto on ${addDays(START, 5)}`);
-  // Only the airport: the mark goes along, nothing to say. Other nights too, or only those: no ride to show, so it is named
+  // Only the airport: the mark goes along, nothing to say. Other nights too, or only those: it waits on its old day with its note and
+  // price, as a ride chosen does, and the reply names it with them. It is on the route still, so nothing says that it is not
   const airport = await call('update_trip', { trip_id: await make(), stops: nights(5, 4, { ...TOKYO, airport: 'HND' }) });
   assert.deepEqual([between(airport.structuredContent)[0].booked, between(airport.structuredContent)[0].note], [true, 'ABC123']);
   assert.doesNotMatch(said(airport), named);
-  assert.match(said(await call('update_trip', { trip_id: await make(), stops: nights(6, 3, { ...TOKYO, airport: 'HND' }) })), named);
-  assert.match(said(await call('update_trip', { trip_id: await make(), stops: nights(6, 3) })), named);
+  for (const stops of [nights(6, 3, { ...TOKYO, airport: 'HND' }), nights(6, 3)]) {
+    const moved = await call('update_trip', { trip_id: await make(), stops }), waits = between(moved.structuredContent)[0].stale;
+    assert.deepEqual([waits.date, waits.booked, waits.note, waits.price, waits.currency], [addDays(START, 5), true, 'ABC123', 200, 'EUR']);
+    assert.match(said(moved), new RegExp(`the train Tokyo → Kyoto \\(saved for ${addDays(START, 5)}, marked booked, ABC123, EUR 200;`));
+    assert.doesNotMatch(said(moved), /no longer on the route/);
+  }
   // A route option with another airport and other nights: the train is on its old day, and the reply says so
   const id = await make(true);
   await call('suggest_routes', { trip_id: id, options: [{ name: 'Longer in Kyoto', stops: nights(3, 6, TOKYO, { ...KYOTO, airport: 'ITM' }) }] });

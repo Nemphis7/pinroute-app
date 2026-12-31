@@ -6,10 +6,10 @@ import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkl
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
-import { h, icon, day, dayNo, days as between, money } from './dom.js';
+import { h, icon, day, dayNo, days as between, span, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
-import { SLOTS, stopPlan, closedText, isClosed } from './days.js';
+import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
 import { dayStops } from './city.js';
 import { eatBlock } from './taste.js';
 
@@ -21,7 +21,7 @@ const SLOT_ICON = { morning: Sunrise, afternoon: Sun, evening: Moon };
 const lc = (s) => String(s || '').toLowerCase();
 
 // ---------------------------------------------------------------- the section on a stop
-let C = null;                  // the planner's hooks: { view, render, refresh, askPicks, findTours, tourState, skeleton }
+let C = null;                  // the planner's hooks: { view, render, today, refresh, askPicks, findTours, tourState, skeleton }
 export const initPicks = (ctx) => { C = ctx; };
 
 const deck = {};               // place → { last: the last choice, to undo: { name, tour } }
@@ -54,11 +54,11 @@ export function picksSection(x) {
   const picks = V.picks[x.place] || [];
   const queue = toDecide(x);
   const t = C.tourState(x);
-  const { kept, outings, open, left, closedOut, eatReady, days } = planOf(x, queue);
+  const { kept, outings, open, left, closedOut, eatReady, days, other } = planOf(x, queue);
   const skipped = picks.filter((p) => p.status === 'skip');
   const researching = waiting[`picks|${x.place}`];
   const deckEl = queue.length ? deckBlock(x, queue, picks.length + (t.list?.length || 0)) : null;
-  const plan = days ? daysBlock(x, days, kept, open, left, closedOut) : kept.length && !x.nights ? keptList(x, kept) : null;
+  const plan = days ? daysBlock(x, days, kept, open, left, closedOut, other) : kept.length && !x.nights ? keptList(x, kept) : null;
   const undated = outings.filter((a) => !a.date || !days);
   const see = [
     undated.length ? ticketsBlock(x, undated) : null,
@@ -147,7 +147,7 @@ function card(x, it, depth) {
     h('span', { class: 'stamp keep', text: 'Keep' }), h('span', { class: 'stamp skip', text: 'Skip' }),
     h('div', { class: 'dbody' },
       h('div', { class: 'dtags' },
-        h('span', { class: 'ktag' }, icon(it.type === 'tour' ? Ticket : KIND_ICON[kind]), it.type === 'tour' ? 'Tour' : KIND[kind]),
+        it.type === 'tour' || kind !== 'other' ? h('span', { class: 'ktag' }, icon(it.type === 'tour' ? Ticket : KIND_ICON[kind]), it.type === 'tour' ? 'Tour' : KIND[kind]) : null,
         p?.area ? h('span', { class: 'small', text: p.area }) : null,
         a?.rating ? h('span', { class: 'small rating' }, icon(Star), ` ${a.rating.toFixed(1)}${a.reviews ? ` (${a.reviews.toLocaleString('en-GB')})` : ''}`) : null),
       h('h4', { class: 'dname', text: it.name }),
@@ -254,8 +254,9 @@ async function decide(x, it, status) {
   }
   const list = V.picks[x.place] || (V.picks[x.place] = []);
   const before = list.map((p) => ({ ...p }));
-  if (it.type === 'pick') { const p = list.find((q) => lc(q.name) === lc(it.name)); if (p) p.status = status; }
-  d.last = { name: it.name, tour: it.type === 'tour' };
+  const p = it.type === 'pick' ? list.find((q) => lc(q.name) === lc(it.name)) : null;
+  d.last = { name: it.name, tour: it.type === 'tour', date: p?.date ?? null, slot: p?.slot ?? null };
+  if (p) p.status = status;
   saving.add(x.place);
   C.render(); focusTop();
   try {
@@ -284,7 +285,7 @@ async function undo(x) {
   d.last = null;
   const t = C.tourState(x);
   if (last.tour && (t.skipped || []).includes(last.name)) { t.skipped = t.skipped.filter((n) => n !== last.name); C.render(); return; }
-  await choose(x, [{ name: last.name, status: null, date: null, slot: null }]);
+  await choose(x, [{ name: last.name, status: null, date: last.date ?? null, slot: last.slot ?? null }]);
 }
 
 // Saves choices on saved picks, showing them at once and putting them back if the save fails
@@ -293,10 +294,11 @@ async function choose(x, choices, line) {
   const list = V.picks[x.place] || [];
   const before = list.map((p) => ({ ...p }));
   for (const c of choices) {
-    const p = list.find((q) => lc(q.name) === lc(c.name));
+    const p = list.find((q) => lc(q.name) === lc(c.name)), was = { ...p };
     if (!p) continue;
     for (const f of ['status', 'date', 'slot']) if (c[f] !== undefined) { if (c[f] === null) delete p[f]; else p[f] = c[f]; }
     if (p.status === 'skip') { delete p.date; delete p.slot; }
+    Object.assign(p, movedPick(p, was, '9999', list));       // as the server will save it: what goes with it stays where it is
   }
   C.render();
   try {
@@ -323,22 +325,23 @@ function doneBlock(x, kept, skipped) {
 }
 
 // ---- the plan: one card per day, the parts of the day down it
-function daysBlock(x, days, kept, open = [], left = [], closedOut = []) {
+function daysBlock(x, days, kept, open = [], left = [], closedOut = [], other = []) {
   const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
   const placed = items.filter((p) => !p.suggested).length;
   const shown = C.day?.(x) || null;                         // the day the city map shows
   // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards; so does one that is closed on
   // the days with room
   const over = left.length - closedOut.length;
-  const calm = [over ? `One or two things a day, as you take it slow; ${over === 1 ? 'one more is' : `${over} more are`} on the cards.` : null,
+  const calm = [!items.length && other.some((d) => SLOTS.some((s) => d.slots[s].length)) ? `Your plans for ${x.place} are in your other days here, ${span(other[0].date, other.at(-1).date)}. Tap one there to move it to these.` : null,
+    over ? `One or two things a day, as you take it slow; ${over === 1 ? 'one more is' : `${over} more are`} on the cards.` : null,
     closedOut.length === 1 ? `${closedOut[0].name} is ${closedText(closedOut[0])}, so it waits on the cards.` : closedOut.length ? `${closedOut.length} are closed on the days with room and wait on the cards.` : null].filter(Boolean).join(' ');
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Your days in ${x.place}` }),
-      h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')} · tap one to move it` })),
+      h('span', { class: 'small', text: `${days.length} days · ${[placed || !open.length ? `${placed} plan${placed === 1 ? '' : 's'}` : null, open.length ? `${open.length} suggested` : null].filter(Boolean).join(' · ')}${items.length ? ' · tap one to move it' : ''}` })),
     open.length ? h('div', { class: 'acts suggest-acts' },
       h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
       h('span', { class: calm ? 'small calm' : 'small', text: `${calm || 'A first plan from what was found.'} Keep or skip each one ${calm ? 'there' : 'on the cards'}, or tap one here.` })) : calm ? h('p', { class: 'small calm', text: calm }) : null,
-    dayList(x, days, { shown }),
+    dayList(x, days, { shown, other }),
     C.credits?.(x));
 }
 
@@ -347,19 +350,19 @@ const nth = (date) => dayNo(date) || between(C.view().trip.start, date) + 1;
 // The days of a stop, one under the other: a heading, then what is planned as photo cards in the order of the day. Shown on
 // the stop's page and, with trip, on the page of the whole trip, where each heading and card is also a mark the map
 // follows (ui/follow.js), and the days they arrive and leave show only with something on them, as the ride has its own row
-function dayList(x, days, { shown = null, trip = false } = {}) {
+function dayList(x, days, { shown = null, trip = false, other = [] } = {}) {
   const all = C.view().picks[x.place] || [], last = days.length - 1, now = C.today?.();
   const mark = (kind, date, more = {}) => (trip ? { 'data-mark': [kind, x.index, date, more['data-plan']].filter((v) => v != null).join('|'), 'data-kind': kind, 'data-in': x.index, 'data-day': date } : {});
   return h('ol', { class: 'days' }, days.map((d, i) => {
     const slots = SLOTS.filter((s) => d.slots[s].length), nos = new Map(dayStops(d, all).map((p) => [p.name, p.n]));
     if (trip && !slots.length && last && (i === last || !i)) return null;
-    return h('li', { class: `pday${d.date === shown ? ' on' : ''}${slots.length ? '' : ' free'}`, 'data-day': d.date, style: `--delay:${Math.min(i, 8) * 60}ms` },
+    return h('li', { class: `pday${d.date === shown ? ' on' : ''}${slots.length ? '' : ' free'}`, 'data-day': d.date, 'aria-current': d.date === now ? 'date' : null, style: `--delay:${Math.min(i, 8) * 60}ms` },
       h('div', { class: 'pday-head', ...mark('day', d.date) },
         h('h4', { class: 'pday-date', text: `Day ${nth(d.date)}` }),
         h('span', { class: 'pday-when', text: [dayNo(d.date) ? null : day(d.date), d.tag, slots.length ? null : 'nothing planned'].filter(Boolean).join(' · ') }),
         d.date === now ? h('span', { class: 'pday-now', text: 'Today' }) : null,
         !slots.length && trip ? h('button', { class: 'ghost icon pday-add', 'aria-label': `Find something for day ${nth(d.date)} in ${x.place}`, title: `What to do in ${x.place}`, onclick: () => C.openSee?.(x) }, icon(Plus)) : null),
-      slots.map((s) => h('div', { class: `slot s-${s}` }, d.slots[s].map((p) => planItem(x, p, days, d.date, nos.get(p.name), trip && mark('spot', d.date, { 'data-plan': p.name }))))));
+      slots.map((s) => h('div', { class: `slot s-${s}` }, d.slots[s].map((p) => planItem(x, p, days, d.date, nos.get(p.name), trip && mark('spot', d.date, { 'data-plan': p.name }), other)))));
   }));
 }
 
@@ -367,9 +370,9 @@ function dayList(x, days, { shown = null, trip = false } = {}) {
 // has been asked for every stop at once; asked: the page offers that already
 export function stopDays(x, { filling = false, asked = false } = {}) {
   if (!x.nights) return null;
-  const { days, picks, outings } = planOf(x);
+  const { days, picks, outings, other } = planOf(x);
   if (filling || waiting[`picks|${x.place}`]) { if (!picks.length) return h('div', { class: 'fill wait' }, C.skeleton(`Your assistant is looking for things to do in ${x.place}`, 2)); }
-  if (days) return dayList(x, days, { trip: true });
+  if (days) return dayList(x, days, { trip: true, other });
   if (asked) return null;
   const sorted = picks.length > 0;                          // all skipped: nothing is on the days, and nothing is left to decide
   return h('div', { class: 'fill' },
@@ -397,7 +400,7 @@ function ticketsBlock(x, list) {
 
 // One plan as a card: its photo, the part of the day, the name and why it is worth it. A tap opens what can be done with
 // it, right there; a suggestion is kept with one tap on its check
-function planItem(x, p, days, at, n, mark) {
+function planItem(x, p, days, at, n, mark, other = []) {
   if (p.fixed) return ticketItem(x, p, at, n, mark);
   const kind = KIND[p.kind] ? p.kind : 'other';
   const key = `${x.place}|${lc(p.name)}`;
@@ -409,13 +412,13 @@ function planItem(x, p, days, at, n, mark) {
         h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),
         h('span', { class: 'pname', text: p.name }),
         p.why ? h('span', { class: 'why', text: p.why }) : null,
-        h('span', { class: 'kind', text: [KIND[kind], p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
+        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
         p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
     p.suggested && !open ? h('button', { class: 'pi-keep', 'aria-label': `Keep ${p.name}`, title: 'Keep', disabled: ui.busy, onclick: () => choose(x, [{ name: p.name, status: 'keep' }], `the traveller kept ${p.name} in ${x.place}.`) }, icon(Check)) : null,
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
-      at ? h('div', { class: 'chips' }, days.map((d) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
+      at ? h('div', { class: 'chips' }, [...days, ...other].map((d) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
         onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `Day ${nth(d.date)} · ${day(d.date).split(' ')[0]}${isClosed(p, d.date) ? ' · closed' : ''}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s, p.suggested) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,

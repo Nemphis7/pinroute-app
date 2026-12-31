@@ -33,6 +33,7 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, stopDays, daysOnMap, openPlan, pickQ } from './picks.js';
+import { driveTime } from './days.js';
 import { initTaste, tasteCard, likeChips } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -796,7 +797,8 @@ function changes() {
         run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
     } else {
       out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${sentence(staleNoun(l))} ${l.fromName} → ${l.toName}`,
-        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, keep: true, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
+        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, open: { kind: 'leg', key: l.key },
+        ...(o.alone ? { fix: `Mark booked for ${day(l.date)}`, run: () => rebook(l, true) } : { fix: `Keep it on ${day(l.date)}`, keep: true, run: () => keepRide(l) }) });
     }
   }
   for (const st of V.stays || []) {
@@ -1025,7 +1027,7 @@ function routeDetail(o) {
   return [h('div', { class: 'content' }, body)];
 }
 function useRoute(o) {
-  const gone = offRoute(o.stops, o.legs.map((l) => l.key));
+  const gone = offRoute(o.stops, o.legs);
   if (!gone.length) return switchRoute(o);
   openConfirm({ title: `Switch to "${o.name}"?`, text: keptText(gone), action: 'Switch route', run: () => switchRoute(o) });
 }
@@ -1041,12 +1043,14 @@ async function switchRoute(o) {
 // Flights, dates and travellers stay; only the stops in between change. Anything chosen on the route now that a new
 // route leaves out is named first: Got a Plan keeps it, and it shows again if the route comes back.
 const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
-function offRoute(stops, legKeys) {
-  const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
+function offRoute(stops, legs) {
+  const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), places = new Set(stops.map((x) => x.place));
+  // Towns share an airport, so a ride is told by its day and its two places, a flight by its key
+  const joins = (l) => `${l.date}|${l.fromName}|${l.toName}`, on = new Set(legs.flatMap((l) => [l.key, joins(l)]));
   const ride = (l) => (l.mode === 'flight' ? 'flight' : legNoun(l));
   return [
     ...(V.stays || []).filter((x) => x.chosen && !stays.has(x.key)).map((x) => `your stay${x.chosen.name ? ` at ${x.chosen.name}` : ''} in ${x.place}${x.chosen.booked ? ' (marked booked)' : ''}`),
-    ...V.legs.filter((l) => (l.chosen || l.booked) && !legs.has(l.key)).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
+    ...V.legs.filter((l) => (l.chosen || l.booked) && !on.has(l.mode === 'flight' ? l.key : joins(l))).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
     ...(V.outings || []).filter((a) => !places.has(a.place)).map((a) => `${a.name} in ${a.place}${a.booked ? ' (marked booked)' : ''}`),
     ...[...new Set(V.stops.map((x) => x.place))].filter((p) => !places.has(p) && (V.picks[p] || []).length).map((p) => `${V.picks[p].length} local pick${V.picks[p].length === 1 ? '' : 's'} for ${p}`),
   ];
@@ -1082,7 +1086,7 @@ function startOver() {
   const ends = V.stops.length > 1 && last.nights === 0;
   const stop = (x, nights) => ({ place: x.place, nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) });
   const stops = ends ? [stop(first, total), stop(last, 0)] : [stop(first, total)];
-  const kept = V.legs.filter((l) => l.kind === 'out' || l.kind === 'home').map((l) => l.key);
+  const kept = V.legs.filter((l) => l.kind === 'out' || l.kind === 'home');
   const gone = offRoute([{ place: first.place, nights: total, arrive: first.arrive, depart: ends ? last.arrive : V.trip.end }, ...(ends ? [{ place: last.place, nights: 0 }] : [])], kept);
   const was = V.stops.filter((x, i) => x.nights > 0 || i === V.stops.length - 1).map((x) => x.place).join(' → ');
   const both = ends && last.place !== first.place;
@@ -1137,18 +1141,18 @@ function legState(l) {
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
-const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
 // A ride on the trip's page: where it goes, then when and how
 const legName = (l) => { const w = l.mode === 'flight' ? 'Flight' : legWord(l), how = w === 'Road' ? 'Ride' : w; return l.kind === 'home' ? `${how} home` : `${how} to ${l.toName}`; };
-const legWhen = (l) => [day((l.mode === 'flight' && l.leaves) || l.date), l.mode === 'flight' ? `${l.from} → ${l.to}` : null, l.selfDrive && l.minutes ? driveTime(l.minutes) : null,
-  ...(l.access || []).map((x) => (x.side === 'from' ? `${accessWord(x)} to ${x.code} first` : `then ${accessWord(x)} to ${x.place}`))].filter(Boolean).join(' · ');
+// A line too long for the list breaks before the day or the drive's time, not inside them
+const legWhen = (l) => [h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.mode === 'flight' ? `${l.from} → ${l.to}` : null, l.selfDrive && l.minutes ? h('span', { class: 'nw', text: driveTime(l.minutes) }) : null,
+  ...(l.access || []).map((x) => (x.side === 'from' ? `${accessWord(x)} to ${x.code} first` : `then ${accessWord(x)} to ${x.place}`))].filter(Boolean).flatMap((w, i) => (i ? [' · ', w] : [w]));
 
 function legRow(l) {
   const st = legState(l), up = todo()[0]?.leg?.key === l.key;
   return h('li', { class: `rl rl-leg ${st.tone}${l.mode === 'flight' ? ' fly' : ''}${up ? ' up' : ''}` }, h('button', { class: 'row leg', 'data-leg': l.key, id: `row-leg-${l.key}`, 'data-mark': `leg|${l.key}`, 'data-kind': 'leg', 'data-in': Math.min(l.after + 1, V.stops.length - 1), 'data-day': l.date, onclick: () => pick({ kind: 'leg', key: l.key }),
     onmouseenter: () => link(null, true, l.key), onmouseleave: () => link(null, false, l.key) },
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
-    h('span', { class: 'main' }, h('span', { text: legName(l) }), h('span', { class: 'sub', text: legWhen(l) }),
+    h('span', { class: 'main' }, h('span', { text: legName(l) }), h('span', { class: 'sub' }, ...legWhen(l)),
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
     up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
     st.text ? h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null));
@@ -1817,12 +1821,20 @@ const staleNoun = (l) => (l.stale?.ride ? chosenWord(l, l.stale).toLowerCase() :
 const sentence = (s) => s[0].toUpperCase() + s.slice(1);
 function staleRide(l) {
   const o = l.stale;
+  // Booked with no ride chosen: its note says what it is, and only the company can put it on another day
+  if (o.alone) return h('div', { class: 'note warn stale-ride' },
+    h('span', { text: `${sentence(staleNoun(l))} booked for ${day(o.date)}, before the dates moved${[o.note, o.price != null && money(o.price, o.currency)].filter(Boolean).map((x, i) => `${i ? ', ' : ': '}${x}`).join('')}. This leg is now on ${day(l.date)}, so change the day with the company, then mark it booked again.` }),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', disabled: ui.busy, onclick: () => rebook(l, true) }, icon(Check), `Mark booked for ${day(l.date)}`),
+      h('button', { class: 'link', disabled: ui.busy, onclick: () => rebook(l, false) }, 'Not booked any more')));
   return h('div', { class: 'note warn stale-ride' },
     h('span', { text: `${sentence(staleNoun(l))} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: () => keepRide(l) }, icon(Check), `Keep it on ${day(l.date)}`),
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove it')));
 }
+const rebook = (l, booked) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked },
+  `the traveller says the ${staleNoun(l)} ${l.fromName} → ${l.toName}, booked for ${l.stale.date} before the dates moved, is ${booked ? `booked for ${l.date} now` : 'not booked any more'}.`);
 const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, same_ride: true },
   `the traveller kept the ${staleNoun(l)} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
 

@@ -145,3 +145,21 @@ test('a hotel kept for a longer stay keeps its meals but not its price, which wa
   assert.doesNotMatch(now.chosen.note || '', /Price from the earlier dates/);
   assert.match(await page.evaluate(() => JSON.stringify([window.__messages, window.__context])), /Its price was for 3 nights and the stay is 4 nights now, so it has no price until one is found/);
 });
+
+test('a ferry only marked booked says so on its old day, with its note and price, and one tap marks it for the new day', { skip }, async () => {
+  const hop = async () => (await server()).legs.find((l) => l.toName === 'Koh Lanta'), was = await hop(), f = frame();
+  await call('mark_leg', { trip_id: tripId, leg_key: was.key, booked: true, note: 'Green Planet 11:00, ref GP-7', price: 1200, currency: 'THB' });
+  await call('set_nights', { trip_id: tripId, stop: 0, nights: (await server()).stops[0].nights + 1 });
+  const now = await hop(), row = f.locator('.changes .ch-row', { hasText: `${was.fromName} → Koh Lanta` });
+  assert.notEqual(now.date, was.date);
+  await row.waitFor({ timeout: 40000 });
+  assert.match(await row.textContent(), new RegExp(`Booked for ${shortDay(was.date)} · now ${shortDay(now.date)}`));
+  await row.locator('button').first().click();
+  const note = f.locator('.stale-ride');
+  await note.waitFor();
+  assert.match(await note.textContent(), /booked for .*, before the dates moved: Green Planet 11:00, ref GP-7, .*1,200.* change the day with the company, then mark it booked again/);
+  await note.getByRole('button', { name: `Mark booked for ${shortDay(now.date)}` }).click();
+  await note.waitFor({ state: 'detached' });
+  const after = await hop();
+  assert.deepEqual([after.key, after.booked, after.note, after.paid.price, after.stale], [now.key, true, 'Green Planet 11:00, ref GP-7', 1200, null]);
+});

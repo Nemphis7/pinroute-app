@@ -19,9 +19,9 @@ const thing = (name, lat, lon, kind = 'activity') => ({ name, kind, area: 'Centr
 const until = async (p, ok) => { for (let i = 0; i < 60 && !(await ok()); i++) await p.waitForTimeout(100); return ok(); };
 const PLACES = [thing('Alfama', 38.7118, -9.1300), thing('Belém Tower', 38.6916, -9.2160, 'view'), thing('LX Factory', 38.7035, -9.1786), thing('Graça', 38.7190, -9.1310, 'view'), thing('Chiado', 38.7107, -9.1424), thing('Estrela', 38.7139, -9.1600), { ...thing('Sintra', 38.7876, -9.3906), day_trip: true }];
 const trip = async (name, stops, more = {}) => (await call('create_trip', { name, start: addDays(START, 20), adults: 2, stops, ...more })).trip.id;
-const keep = async (id, place, picks) => {
+const keep = async (id, place, picks, dayOf = () => null) => {
   await call('save_local_picks', { trip_id: id, place, picks });
-  await call('plan_local_picks', { trip_id: id, place, choices: picks.map((x) => ({ name: x.name, status: 'keep' })) });
+  await call('plan_local_picks', { trip_id: id, place, choices: picks.map((x, i) => ({ name: x.name, status: 'keep', ...(dayOf(i) && { date: dayOf(i) }) })) });
 };
 const LISBON = { airport: 'LIS', lat: 38.7223, lon: -9.1393 }, PORTO = { place: 'Porto', nights: 2, airport: 'OPO' }, ON_MAP = { class: 'city', name: 'Porto', rank: 5, lat: 41.1494, lon: -8.6108 };
 // An old town: a few steps from one to the next
@@ -43,7 +43,7 @@ before(async () => {
   lisbon = await trip('Lisbon', [{ place: 'Lisbon', nights: 3, ...LISBON }]);
   await keep(lisbon, 'Lisbon', PLACES);
   longer = await trip('A week and Porto', [{ place: 'Old town', nights: 6, ...LISBON }, PORTO]);       // its days are more than a phone's map is wide
-  await keep(longer, 'Old town', OLD);
+  await keep(longer, 'Old town', OLD, (i) => addDays(START, 20 + (i % 7)));       // something on each of them
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 

@@ -70,6 +70,30 @@ test('a booked hotel on a removed second visit is named, and a booked flight is 
   assert.ok((await call('set_nights', { trip_id: u.trip.id, stop: 0, nights: 3 })).isError);
 });
 
+test('when one of two visits leaves the route, its own booked hotel is named and the other visit keeps its hotel', async () => {
+  const L = (nights) => ({ place: 'Lisbon', nights }), P = { place: 'Porto', nights: 3 };
+  const waits = (v) => v.stays.map((s) => `${s.place} ${s.nights}: ${s.chosen?.name || (s.stale ? `waits: ${s.stale.name}` : '-')}`);
+  const booked = async () => {
+    const t = await trip([L(2), P, L(2)]);
+    for (const [n, name] of [[0, 'Hotel First'], [2, 'Hotel Second']]) await call('choose_stay', { trip_id: t.trip.id, stay_key: t.stays[n].key, name, price: 300, currency: 'EUR', booked: true });
+    return t.trip.id;
+  };
+  const named = (r) => /These were booked and are no longer on the route[^:]*: ([^.]*)\./.exec(text(r))?.[1] || null;
+  for (const [tool, change] of [['update_trip', { stops: [P, L(2)] }], ['set_nights', { stop: 0, nights: 0 }]]) {
+    const id = await booked(), r = await call(tool, { trip_id: id, ...change });
+    assert.deepEqual(waits(r.structuredContent), ['Porto 3: -', 'Lisbon 2: waits: Hotel Second'], tool);
+    assert.equal(named(r), `Hotel First in Lisbon (${START} to ${addDays(START, 2)})`, 'not the hotel of the visit that stays');
+    const back = (await call('update_trip', { trip_id: id, stops: [L(2), P, L(2)] })).structuredContent;
+    assert.deepEqual(waits(back), ['Lisbon 2: Hotel First', 'Porto 3: -', 'Lisbon 2: Hotel Second'], 'and both are there again with the route');
+  }
+  const last = await call('update_trip', { trip_id: await booked(), stops: [L(2), P] });
+  assert.deepEqual([waits(last.structuredContent), named(last)], [['Lisbon 2: Hotel First', 'Porto 3: -'], `Hotel Second in Lisbon (${addDays(START, 5)} to ${addDays(START, 7)})`]);
+  // One visit more, ahead of both: each hotel waits at the visit it was booked for, not at the new one
+  const more = await call('update_trip', { trip_id: await booked(), start: addDays(START, -1), stops: [L(1), { ...P, nights: 1 }, L(2), P, L(2)] });
+  assert.deepEqual(waits(more.structuredContent), ['Lisbon 1: -', 'Porto 1: -', 'Lisbon 2: waits: Hotel First', 'Porto 3: -', 'Lisbon 2: waits: Hotel Second']);
+  assert.equal(named(more), null);
+});
+
 test('a ride picked for one hop between island places is not pinned on another hop that shares the airport', async () => {
   const S = (place, nights, lat, lon) => ({ place, nights, airport: 'PMI', lat, lon });
   const t = await trip([S('Alcúdia', 2, 39.853, 3.121), S('Palma', 2, 39.57, 2.65), S('Cala Millor', 2, 39.59, 3.38)]);
