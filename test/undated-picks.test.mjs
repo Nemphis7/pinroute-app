@@ -31,6 +31,16 @@ test('a sight pinned on a trip without dates is read back as its day number, and
   assert.doesNotMatch(d.content[0].text, /Day \d|no dates yet/);
 });
 
+test('a ticket changed to another day before the trip had dates keeps both days with it once it gets them', async () => {
+  await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
+  const { trip } = (await call('start_trip_without_flights', {})).structuredContent, ticket = (n) => call('save_activity', { trip_id: trip.id, place: 'Rome', name: 'Galleria Borghese', date: addDays(trip.start, n), time: '09:00' });
+  await ticket(1);
+  await ticket(3);
+  const start = addDays(START, 40), a = (await call('update_trip', { trip_id: trip.id, start })).structuredContent.outings.find((x) => x.name === 'Galleria Borghese');
+  assert.deepEqual([a.date, a.was.map((w) => w.date)], [addDays(start, 3), [addDays(start, 1)]]);
+  await call('delete_trip', { trip_id: trip.id });
+});
+
 test('a trip with real dates on the same day wins: the date is said as it is', async () => {
   await call('plan_new_trip', { ...rome, min_nights: 4, max_nights: 4 });
   const made = (await call('start_trip_without_flights', {})).structuredContent;

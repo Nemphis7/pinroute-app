@@ -4,7 +4,7 @@
 // planner (picks.js); this row only says yes.
 import { Check, Plus } from 'lucide';
 import { app, textOf, showError, tell } from './core.js';
-import { h, icon } from './dom.js';
+import { h, icon, today } from './dom.js';
 import { picture, creditsFor } from './photo.js';
 import { KIND } from './picks.js';
 import { hotelsOf } from './where.js';
@@ -20,13 +20,15 @@ export const shown = (V, place) => sights(V, place).slice(0, MOST);
 // What the card is about: where something was found last, while that stay is still ahead or under way, and what it was:
 // { x: the stop, kind: 'see' | 'area' | 'hotel', st: its stay }. Talking about Lisbon's sights shows Lisbon, also on a trip
 // that starts in Porto; the areas to stay in, and then the hotels, take their place once they are what is talked about.
-// While the trip is under way the sights are those of the stop the traveller is in today, not of one further on.
+// While the trip is under way the sights are those of the stop the traveller is in today, not of one further on, unless these
+// were found today: "what shall we see tomorrow?" is about the next town.
 export function cardFocus(V) {
   const now = C.today(), last = (list) => list.reduce((m, p) => (String(p.saved || '') > m ? String(p.saved) : m), '');
   const here = V.stops.find((x) => x.arrive <= now && now < x.depart) || V.stops.findLast((x) => x.nights > 0 && now === x.depart);
+  const mine = (x) => !here || here.index === x.index || today(last(sights(V, x.place))) >= now;
   const found = V.stops.filter((x) => x.depart >= now).flatMap((x) => {
     const st = V.stays?.find((s) => s.stop === x.index), open = st && !st.chosen?.booked, hotels = open ? hotelsOf(st) : [];
-    return [sights(V, x.place).length && (!here || here.index === x.index) ? { x, st, kind: 'see', at: last(sights(V, x.place)) } : null,
+    return [sights(V, x.place).length && mine(x) ? { x, st, kind: 'see', at: last(sights(V, x.place)) } : null,
       open && !st.chosen && st.areas?.list.length ? { x, st, kind: 'area', at: st.areas.at || '' } : null,
       hotels.length ? { x, st, kind: 'hotel', at: [last(hotels), st.chosen?.at || ''].sort().at(-1) } : null].filter(Boolean);
   });

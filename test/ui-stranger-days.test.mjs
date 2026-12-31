@@ -56,12 +56,15 @@ const ROME = [pick('Vatican Museums', 'activity', 41.9065, 12.4536), pick('Colos
   pick('Trevi Fountain', 'view', 41.9009, 12.4833), pick("St. Peter's Basilica", 'other', 41.9022, 12.4539), pick('Piazza Navona', 'other', 41.8992, 12.4731), pick("Campo de' Fiori market", 'shop', 41.8956, 12.4722)];
 const FIVE = { arrive: '2027-04-17', depart: '2027-04-21', nights: 4 };
 
-test('a plan moved to any other day or part of the day moves nothing else', () => {
+test('a plan moved to any other day or part of the day moves nothing else; a whole-day outing changes places with that day', () => {
   for (const picks of [TOKYO, ROME]) for (const opts of [{}, { arriveAt: '16:30' }, { relaxed: true }]) {
     const first = where(planDays(FIVE, picks, opts));
     for (const p of picks) for (let i = 0; i <= 4; i++) for (const slot of SLOTS) {
       const date = addDays(FIVE.arrive, i), w = where(planDays(FIVE, picks.map((q) => (q === p ? moved(q, date, slot) : q)), opts));
-      assert.deepEqual(w, { ...first, [p.name]: `${date} ${slot}` }, `${p.name} to ${date} ${slot}`);
+      // the outing has the day to itself: what was there in the morning or afternoon has the day it left, in the same part
+      const left = first[p.name].slice(0, 10), swaps = p.day_trip && slot === 'morning' && date !== left;
+      const rest = Object.fromEntries(Object.entries(first).map(([name, on]) => [name, swaps && on.startsWith(date) && !on.endsWith('evening') ? on.replace(date, left) : on]));
+      assert.deepEqual(w, { ...rest, [p.name]: `${date} ${slot}` }, `${p.name} to ${date} ${slot}`);
     }
   }
 });
@@ -280,6 +283,17 @@ test('on holiday the card shows the sights of the town they are in today, and to
   const [p, f] = await planner(id, { now: `${addDays(START, -20)}T09:00:00Z`, stop: 1 });
   assert.equal(await f.locator('.plan .days', { hasText: 'Today' }).count(), 0);
   await p.close();
+});
+
+test('on holiday, what they ask about the next town today is on the card, as the reply says; tomorrow it is today’s town again', { skip }, async () => {
+  const today = new Date().toISOString().slice(0, 10), stops = [{ place: 'Porto', nights: 3, lat: 41.1579, lon: -8.6291 }, { place: 'Braga', nights: 2, lat: 41.5454, lon: -8.4265 }];
+  const id = (await call('create_trip', { name: 'Under way', start: addDays(today, -1), adults: 2, stops })).structuredContent.trip.id;
+  await call('save_local_picks', { place: 'Porto', picks: [pick('Ribeira', 'other', 41.1406, -8.613)] });
+  const title = async (now) => { const [p, f] = await planner(id, { card: true, now }); const t = await f.locator('.see-head b').allTextContents(); await p.close(); return t.join(); };
+  assert.equal(await title(), 'What you want to see in Porto');
+  assert.match((await call('save_local_picks', { place: 'Braga', picks: [pick('Bom Jesus', 'view', 41.5547, -8.377)] })).content[0].text, /on the map of Braga/);
+  assert.equal(await title(), 'What you want to see in Braga');
+  assert.equal(await title(`${addDays(today, 1)}T09:00:00Z`), 'What you want to see in Porto');
 });
 
 test('the days of driving on say so, with how long: on the chips and in the reply', { skip }, async () => {

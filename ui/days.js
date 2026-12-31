@@ -13,12 +13,14 @@ const SUITS = { food: ['evening', 'afternoon'], drink: ['evening'], beach: ['aft
 const plain = (...t) => plainLetters(t.map((x) => x || '').join(' ').normalize('NFD').replace(/\p{M}/gu, '')).toLowerCase();
 export const isThing = (p) => !['food', 'drink'].includes(p.of || p.kind);   // of: what a booked ticket is for
 // Words for what is there after dark, whatever its kind: a night market, fado, fireworks, stars. A sunset or a dinner alone is
-// not enough: a temple is closed by then, and "closes in the evening" says the opposite
-const DARK = '(?:at|by) night|after dark|evenings?|nightlife|night (?:markets?|bazaars?|safaris?|tours?|walks?|hikes?|shows?|cruises?|sky)|fireworks?|light shows?|star ?gazing|under the stars|milky way|northern lights|aurora|live fado|(?:fado|flamenco) (?:shows?|houses?|nights?)';
+// not enough: a temple is closed by then, and "closes in the evening" says the opposite. A weekday's evenings ("open late on
+// Friday evenings") say when a museum is open, not when to go
+const EVENINGS = '(?<!\\b(?:(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun|week)(?:days?)?|weekends?),? )evenings?';
+const DARK = `(?:at|by) night|after dark|${EVENINGS}|nightlife|night (?:markets?|bazaars?|safaris?|tours?|walks?|hikes?|shows?|cruises?|sky)|fireworks?|light shows?|star ?gazing|under the stars|milky way|northern lights|aurora|live fado|(?:fado|flamenco) (?:shows?|houses?|nights?)`;
 const AFTER_DARK = new RegExp(`\\b(?:${DARK})\\b`), EVENING = new RegExp(`\\b(?:sunsets?|dinners?|cocktails?|${DARK})\\b`);
 // Words that keep a place out of the evening: "by day", "not safe after dark", "the gates close at 6 pm"
 const EARLY_PM = '(?:[2-6](?:[:.][0-5]\\d)? ?pm|1[4-8][:.][0-5]\\d)';
-const NOT_THEN = new RegExp(`\\b(?:clos(?:es?|ed|ing)|shuts?|(?:until|till)(?! late)|before|back|returns?|avoid|unsafe|never|don.?t(?! miss)|not (?:open|safe|lit|at|after|in the))\\b[^.;,]{0,16}\\b(?:night|dark|evenings?)\\b|\\b(?:clos(?:es?|ing)|shuts?|until|till|last (?:entry|admission))\\b[^.;,]{0,12}\\b${EARLY_PM}`);
+const NOT_THEN = new RegExp(`\\b(?:clos(?:es?|ed|ing)|shuts?|(?:until|till)(?! late)|before|back|returns?|avoid|unsafe|never|don.?t(?! miss)|not (?:open|safe|lit|at|after|in the))\\b[^.;,]{0,16}\\b(?:night|dark|${EVENINGS})\\b|\\b(?:clos(?:es?|ing)|shuts?|until|till|last (?:entry|admission))\\b[^.;,]{0,12}\\b${EARLY_PM}`);
 const BY_DAY = /\b(?:by day|(?:during|in) the day|in daylight|daytime|daylight)\b/, BY_NIGHT = /\bby night\b/;
 // A view over a town (a rooftop, a tower, a miradouro) is for the evening too. Anything else saved as a view (a waterfall, a
 // canyon, ruins, a street of painted houses) is for daylight, unless its own words say sunset
@@ -154,6 +156,11 @@ export function movedPick(p, was, until, all = []) {
 const foundAt = (p) => p.found || p.saved || '';                    // found: when it was first saved, once it was saved again
 const firstAt = (p) => (p.was || [])[0] || p;
 const placeAt = (p, found) => (found && (p.was || []).find((w) => w.until > found)) || p;
+// The same for a ticket (save_activity keeps found and was too): the day it was for at that time, null before they had it. One
+// that doesn't say when it was saved is taken as the later one
+const ticketAt = (a, then) => (!(a?.found || a?.at) || (a.found || a.at) > then ? null : (then && (a.was || []).find((w) => w.until > then)) || { date: a.date, slot: slotAt(a.time) });
+// Where the traveller first saw a pick: on the day of the ticket they had before it was found, else on the day it came with
+const startOf = (p, a) => ticketAt(a, foundAt(p)) || firstAt(p);
 // How full a day is: the things to do in it, a whole day out as two. Places to eat and drink don't count
 export const CALM = 2;
 export const thingsOn = (d) => SLOTS.reduce((a, s) => a + d.slots[s].filter(isThing).reduce((m, q) => m + (q.wholeDay ? 2 : 1), 0), 0);
@@ -177,14 +184,20 @@ const NUMBER = /^\d+(?:st|nd|rd|th|h|am|pm|min)?$/;
 // The words of a name in turn, with a join (a comma, "and", a dash, a bracket) as "&"
 const nameWords = (t) => plain(t).replace(/['’`]/g, '').replace(/\bw\/|[,&+|:;()/–—]| - /g, ' & ').split(/[^\p{L}\p{N}&]+/u).filter(Boolean).map((w) => (JOINS.has(w) ? '&' : w));
 const extra = (w) => TICKET_WORDS.has(w) || NUMBER.test(w);
-// How surely a ticket is for a pick: 3 its very name ("Skip the line: Colosseum tickets"), 2 the name and then more of the
-// ticket or a join ("Machu Picchu ticket, Circuit 2", "Alhambra General with Nasrid Palaces"), 1 the name after a join, or
-// its short name ("Louvre" for "Louvre Museum"); 0 another outing ("Acropolis Museum" is not the Acropolis)
+// The part of the day a name speaks of. A sunset cruise is no day cruise and Petra by Night not the day in Petra: two plans.
+// "Angkor Wat sunrise tour" is for Angkor Wat all the same
+const PART = { morning: 'am', sunrise: 'am', afternoon: 'pm', sunset: 'evening', evening: 'evening', night: 'night', nights: 'night' };
+const partIn = (l) => [...new Set(l.map((w) => PART[w]).filter(Boolean))].sort().join();
+// How surely a ticket is for a pick: 4 its very name, 3 the name with words of a ticket around it ("Skip the line: Colosseum
+// tickets"), 2 the name and then more of the ticket or a join ("Machu Picchu ticket, Circuit 2", "Alhambra General with Nasrid
+// Palaces"), 1 the name after a join, or its short name ("Louvre" for "Louvre Museum"); 0 another outing ("Acropolis Museum"
+// is not the Acropolis)
 function ticketFits(p, a) {
   const town = new Set(nameWords(a.place || '')), core = (l) => l.filter((w) => w !== '&' && !extra(w));
   const mine = nameWords(p.name).filter((w) => !['the', 'a', 'of'].includes(w)), its = nameWords(a.name).filter((w) => !['the', 'a', 'of'].includes(w));
-  const own = core(mine), all = core(its);
-  if (mine.length && mine.join(' ') === its.join(' ')) return 3;
+  const own = core(mine), all = core(its), [when, then] = [partIn(mine), partIn(its)];
+  if (mine.length && mine.join(' ') === its.join(' ')) return 4;
+  if (when !== then && (when || (mine.includes('day') && /evening|night/.test(then)) || (then.includes('night') && daytimeOnly(p)))) return 0;
   if (!own.length || !all.length) return 0;                                       // "Walking tour" says nothing about another ticket
   if (own.join(' ') === all.join(' ')) return 3;
   if (own.every((w) => town.has(w)) && [...town].every((w) => w === '&' || own.includes(w))) return 0;   // nor does the town's own name
@@ -208,10 +221,11 @@ export function ticketsOf(picks, tickets) {
   return own;
 }
 // In a part of the day everything stands by the clock: what has an hour at that hour, the rest where it usually is (in
-// minutes): breakfast or lunch, then what there is to do, a coffee after it, dinner, what is there after dark, and the bar
+// minutes): breakfast or lunch, then what there is to do, a coffee after it, dinner, what is there after dark, and the bar.
+// On a whole day out the place to eat is lunch on the way, unless its words say morning
 const USUAL = { morning: { meal: 510, thing: 630, snack: 690 }, afternoon: { meal: 765, thing: 900, snack: 990, bar: 1000 }, evening: { thing: 1095, meal: 1185, snack: 1230, dark: 1245, bar: 1290 } };
-const hourOf = (p, s) => mins(p.time) ?? (s === 'morning' && saidFor(p) === 'morning' && eatsAs(p) ? USUAL.morning.meal : USUAL[s][s === 'evening' && isThing(p) && !p.fixed && afterDark(p) ? 'dark' : eatsAs(p) || 'thing'] ?? USUAL[s].thing);
-const inTurn = (list, s) => list.map((p) => ({ p, at: hourOf(p, s) })).sort((a, b) => a.at - b.at).map((x) => x.p);
+const hourOf = (p, s, out) => mins(p.time) ?? (s === 'morning' && eatsAs(p) && (out || saidFor(p) === 'morning') ? USUAL[saidFor(p) === 'morning' ? s : 'afternoon'].meal : USUAL[s][s === 'evening' && isThing(p) && !p.fixed && afterDark(p) ? 'dark' : eatsAs(p) || 'thing'] ?? USUAL[s].thing);
+const inTurn = (list, s) => list.map((p) => ({ p, at: hourOf(p, s, list.some((q) => q.wholeDay)) })).sort((a, b) => a.at - b.at).map((x) => x.p);
 
 // stop: { arrive, depart, nights }; picks as saved; next: where the trip goes after, for the leaving day.
 // fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Got a Plan.
@@ -240,7 +254,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   const kept = picks.filter((p) => p.status === 'keep' && p.kind !== 'stay');
   // A ticket with the name of a pick is that pick, booked: one plan, on the ticket's day and at its time. The others are
   // plans of their own, and a kept day trip that is the same outing is covered by one
-  const tickets = own || ticketsOf(kept, fixed.filter((a) => dates.includes(a.date))), ticketFor = (p) => (!p.away && tickets.get(p.name)) || null;
+  const tickets = own || ticketsOf(kept, fixed.filter((a) => dates.includes(a.date))), ticketOf = (p) => tickets.get(p.name) || null, ticketFor = (p) => (p.away ? null : ticketOf(p));
   const loose = fixed.filter((a) => dates.includes(a.date) && ![...tickets.values()].includes(a)), covered = new Set();
   const covers = new Map(loose.map((a) => {
     const same = kept.filter((p) => !p.away && !p.date && !p.suggested && !ticketFor(p) && !covered.has(p.name) && isDayTrip(p) && sameOuting(p, a, stop.place)).map((p) => p.name);
@@ -275,8 +289,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   const whole = (d) => !d.eatOnly && d.open.includes('morning') && d.open.includes('afternoon');
   const most = dates.map((_, i) => (!relaxed ? Infinity : (i === 0 && !wholeFirst) || (i === n && !wholeLast) ? 1 : CALM));
   const weight = (p) => (isDayTrip(p) ? 2 : 1);                      // a day trip needs a day to itself
-  // An idea takes only the room there is at a relaxed pace; one kept by putting it on a day was an idea until then
-  const isIdea = (p) => p.suggested || (!!firstAt(p).idea && (p.away || !!ticketFor(p) || !!dayOn(p.date)));
+  // An idea takes only the room there is at a relaxed pace; one kept by putting it on a day was an idea until then. With a
+  // later stay to come everything takes only the room there is, kept or not: the rest goes on to that one
+  const asIdea = (p) => p.suggested || (!!firstAt(p).idea && (p.away || !!ticketFor(p) || !!dayOn(p.date))), isIdea = (p) => !!spare || asIdea(p);
   const fits = (d, p) => !isThing(p) || thingsOn(d) + weight(p) <= most[d.i];
   const shut = (d, p) => weekdays && isClosed(p, d.date);
   const mark = (d, p) => (shut(d, p) ? { shut: true } : {});
@@ -291,8 +306,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   const daysFor = (p) => { const open = clash(p) ? days.filter((d) => !shut(d, p) && suited(d, p)) : days; return open.length || spare || (relaxed && isIdea(p)) ? open : days; };
   const put = (p, d, slot, more = {}) => { d.slots[slot].push({ ...p, pinned: false, slot, ...more, ...mark(d, p) }); if (more.wholeDay) d.open = d.open.filter((s) => s !== 'afternoon'); };
   // Puts a pick on the day it was given, by hand or by the assistant
+  const partOn = (p, d, at = p) => (SLOTS.includes(at.slot) ? at.slot : slotAt(p.time) || wants(p).find((s) => d.parts.includes(s)) || d.parts[0] || (d.i === 0 ? 'evening' : 'morning'));
   const pin = (p, d, at = p) => {
-    const slot = SLOTS.includes(at.slot) ? at.slot : slotAt(p.time) || wants(p).find((s) => d.parts.includes(s)) || d.parts[0] || (d.i === 0 ? 'evening' : 'morning');
+    const slot = partOn(p, d, at);
     put(p, d, slot, { pinned: true, ...(isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length && { wholeDay: true }) });
   };
   // Takes a pick out of the days again, and says where it was; the afternoon a day trip took is open again
@@ -356,7 +372,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   // has a seat for it. One lunch and one dinner a day, one bar an evening, and a coffee in the sight's own part of the day
   const laid = (q) => { for (const d of days) for (const s of SLOTS) if (d.slots[s].some((x) => x.name === q.name)) return { d, s }; return {}; };
   // Where a sight was at that time: on the day it had been moved to or booked for by then, else where it is laid
-  const stood = (q, then) => { const a = ticketFor(q), w = a && !((a.since || a.at) > then) ? { date: a.date, slot: slotAt(a.time) } : placeAt(q, then), d = dayOn(w.date); return d ? { d, s: w.slot || wants(q).find((z) => d.parts.includes(z)) || 'morning' } : laid(q); };
+  const stood = (q, then) => { const w = ticketAt(ticketFor(q), then) || placeAt(q, then), d = dayOn(w.date); return d ? { d, s: w.slot || wants(q).find((z) => d.parts.includes(z)) || 'morning' } : laid(q); };
   // The sights a place to eat is near, the nearest first, each where it was when the place was found
   const sightsBy = (p) => (!located(p) ? [] : todo.filter((q) => isThing(q) && within(p, q, CLOSE_KM)).map((q) => ({ q, k: km(p, q), ...stood(q, foundAt(p)) })).filter((x) => x.d).sort((a, b) => a.k - b.k));
   // The part of the day with a seat by a sight (q, in part s), or null: dinner where the day ends, else lunch
@@ -388,6 +404,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
         if (!best || score < best.score) best = { d, s, score };
       }
       if (!best && spare) { spare.push(p); continue; }
+      if (!best && relaxed && isIdea(p)) continue;                    // closed on all of them: it waits on the cards
       if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }
       put(p, best.d, best.s);
     }
@@ -395,9 +412,9 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
 
   // ---- 1. as if nothing had been moved
   const todo = kept.filter((p) => !covered.has(p.name)), base = todo.filter((p) => !p.guest);
-  const held = (p) => { const f = firstAt(p); return dayOn(f.date) && (p.away || ticketFor(p) || dayOn(p.date)) ? f : null; };   // on a day from the start
+  const held = (p) => { const f = startOf(p, ticketOf(p)); return dayOn(f.date) && (p.away || ticketFor(p) || dayOn(p.date)) ? f : null; };   // on a day from the start
   const things = base.filter((p) => isThing(p) && !held(p));
-  const hold = () => { days = start(); if (spare) spare.length = 0; for (const p of base) { const at = held(p); if (at && (!isIdea(p) || fits(dayOn(at.date), p))) pin(p, dayOn(at.date), at); } };
+  const hold = () => { days = start(); if (spare) spare.length = 0; for (const p of base) { const at = held(p); if (at && (!asIdea(p) || fits(dayOn(at.date), p))) pin(p, dayOn(at.date), at); } };
   hold();
   const spaceLeft = days.reduce((a, d) => a + (things.some((p) => partsFor(p)(d).length) ? Math.max(0, most[d.i] - thingsOn(d)) : 0), 0) - things.filter((p) => !isIdea(p)).reduce((a, p) => a + weight(p), 0);
   for (let pool = things.filter(isIdea), few = pool.length; ;) {
@@ -416,24 +433,49 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   for (const at of [...new Set(eats.map(foundAt))]) layEats(eats.filter((p) => foundAt(p) === at));
   // ---- 3. what was moved, to its day; an idea at a relaxed pace only while the day has room
   const same = (a, b) => a?.date === b.date && (a.slot || null) === (b.slot || null);
+  // A whole-day outing shares its morning and afternoon with nothing. So a day it comes to changes places with the day it left:
+  // what Got a Plan had put there goes to that one, and a place to eat at the outing's far end comes along. The same when
+  // something booked comes to the day of an outing that is not. What is booked, or was put there by hand, stays
+  const free = (x) => !x.pinned && !x.fixed, atFarEnd = (x, p) => !isThing(x) && within(x, p, CLOSE_KM), DAYTIME = ['morning', 'afternoon'];
+  const take = (d, which) => DAYTIME.flatMap((s) => d.slots[s].filter((x) => free(x) && which(x)).map((x) => { const p = todo.find((q) => q.name === x.name); lift(p); return { p, s }; }));
+  const land = (p, d, s, from, putIt) => {
+    if (from?.d === d) return putIt();
+    const mine = isDayTrip(p) && s === 'morning', trip = mine || !DAYTIME.includes(s) ? null : d.slots.morning.find((x) => free(x) && x.wholeDay);
+    const back = from && whole(from.d) ? from.d : null, clear = back && !DAYTIME.some((z) => back.slots[z].some((x) => !free(x) && isThing(x))), homeless = [];
+    const give = (list, to, at = (z) => z) => { for (const { p: q, s: z } of list) {
+      if (!to?.parts.includes(at(z)) || (shut(to, q) && days.some((x) => !shut(x, q))) || (isDayTrip(q) && !clear)) homeless.push(q);
+      else put(q, to, at(z), isDayTrip(q) && at(z) === 'morning' && !to.slots.afternoon.length ? { wholeDay: true } : {});
+    } };
+    const out = mine ? take(d, (x) => !atFarEnd(x, p)) : trip ? take(d, (x) => x === trip || atFarEnd(x, trip)) : [];
+    const along = mine && back ? take(back, (x) => atFarEnd(x, p)) : trip && clear ? take(back, () => true) : [];
+    give(out, back);
+    putIt();
+    give(along, d, (z) => (z === s && !mine && DAYTIME.includes(from.slot) ? from.slot : z));
+    if (homeless.length) { layThings(homeless.filter(isThing)); layEats(homeless.filter((q) => !isThing(q))); }
+  };
   base.filter((p) => p.later).forEach(lift);
-  const moved = todo.filter((p) => p.away || (!ticketFor(p) && dayOn(p.date) && !same(held(p), p)));
-  moved.forEach(lift);
-  for (const p of moved.filter((x) => !x.away).sort((a, b) => !!a.suggested - !!b.suggested)) if (!p.suggested || fits(dayOn(p.date), p)) pin(p, dayOn(p.date));
+  const moved = todo.filter((p) => p.away || (!ticketFor(p) && dayOn(p.date) && !same(held(p), p))), left = new Map(moved.map((p) => [p, lift(p)]));
+  for (const p of moved.filter((x) => !x.away).sort((a, b) => !!a.suggested - !!b.suggested)) {
+    const d = dayOn(p.date);
+    if (p.suggested && !fits(d, p)) continue;
+    if (isDayTrip(p)) land(p, d, partOn(p, d), left.get(p), () => pin(p, d)); else pin(p, d);
+  }
   // ---- 4. what is booked, to the day of its ticket
-  for (const p of todo) {
+  for (const p of [...todo].sort((a, b) => isDayTrip(b) - isDayTrip(a))) {
     const a = ticketFor(p), d = a && dayOn(a.date);
     if (!d) continue;
     const had = lift(p), was = had?.d === d ? had.slot : p.date === a.date && SLOTS.includes(p.slot) ? p.slot : null;
     const slot = slotAt(a.time) || was || wants(p).find((s) => d.parts.includes(s)) || d.parts[0] || 'morning';
-    const wholeDay = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
-    d.slots[slot].push({ ...a, name: p.name, area: p.area, lat: p.lat, lon: p.lon, kind: 'ticket', of: p.kind, fixed: true, pinned: true, slot, ...(wholeDay && { wholeDay }) });
-    if (wholeDay) d.open = d.open.filter((s) => s !== 'afternoon');
+    land(p, d, slot, had, () => {
+      const wholeDay = isDayTrip(p) && slot === 'morning' && d.open.includes('afternoon') && !d.slots.afternoon.length;
+      d.slots[slot].push({ ...a, name: p.name, area: p.area, lat: p.lat, lon: p.lon, kind: 'ticket', of: p.kind, fixed: true, pinned: true, slot, ...(wholeDay && { wholeDay }) });
+      if (wholeDay) d.open = d.open.filter((s) => s !== 'afternoon');
+    });
   }
   // What they kept is in the days, whatever else happens
   const there = names();
   for (const p of todo) if (!p.suggested && !p.away && !there.has(p.name) && !spare?.some((q) => q.name === p.name)) { const d = days.find((x) => partsFor(p)(x).length) || days[0]; put(p, d, partsFor(p)(d)[0] || 'morning'); }
-  if (relaxed && shutOut && !spare) shutOut.push(...things.filter((p) => p.suggested && !p.away && !there.has(p.name) && days.some((d) => shut(d, p) && suited(d, p) && fits(d, p))));
+  if (relaxed && shutOut && !spare) shutOut.push(...[...things, ...eats].filter((p) => p.suggested && !p.away && !p.later && !there.has(p.name) && days.some((d) => shut(d, p) && suited(d, p) && fits(d, p))));
   for (const d of days) for (const s of SLOTS) d.slots[s] = inTurn(d.slots[s], s);
   return days;
 }
@@ -479,7 +521,7 @@ function layVisits(visits, list, outingsOf, lay) {
   const tickets = [...new Set(visits.flatMap((v) => outingsOf(v).filter((a) => a.date)))], own = ticketsOf(list, tickets), loose = tickets.filter((a) => ![...own.values()].includes(a));
   const ticketFor = (p) => own.get(p.name) || (!p.date && !p.suggested && isDayTrip(p) && loose.find((a) => sameOuting(p, a, a.place))) || null;
   const home = (p) => { const a = ticketFor(p); return a ? holding(a.date, slotAt(a.time)) : holding(p.date, p.slot); };
-  const from = (p) => { const f = firstAt(p); return home(p) ? holding(f.date, f.slot) : null; };      // the stay it was found with a day of
+  const from = (p) => { const f = startOf(p, own.get(p.name)); return home(p) ? holding(f.date, f.slot) : null; };      // the stay it was first seen on a day of
   const fits = list.filter((p) => p.status === 'keep' && p.kind !== 'stay');
   const layIn = (v, mine, spare) => lay(v, [...mine.map((p) => (home(p) && home(p) !== v ? { ...p, away: true } : p)), ...fits.filter((p) => home(p) === v && !mine.includes(p)).map((p) => ({ ...p, guest: true }))],
     { own, spare, fixed: tickets.filter((a) => holding(a.date, slotAt(a.time)) === v) });

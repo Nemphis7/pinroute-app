@@ -2483,7 +2483,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const { undated, lengthOpen, ...rest } = t;   // with dates the length is the traveller's own
     const trip = { ...rest, start };
     for (const k of ['choices', 'rides', 'marks', 'stays', 'stayOptions']) if (trip[k]) trip[k] = rekey(trip[k]);
-    if (trip.activities) trip.activities = Object.fromEntries(Object.entries(trip.activities).map(([k, a]) => [k, a.date ? { ...a, date: addDays(a.date, by) } : a]));
+    if (trip.activities) trip.activities = Object.fromEntries(Object.entries(trip.activities).map(([k, a]) => [k, { ...a, ...(a.date && { date: addDays(a.date, by) }), ...(a.was && { was: a.was.map((w) => (w.date ? { ...w, date: addDays(w.date, by) } : w)) }) }]));
     // each place once, against the stays as they were: a place visited twice never moves a pick twice
     const rows = schedule(t), at = (place) => rows.filter((r) => r.place === place);
     const commit = () => { for (const place of by ? new Set(rows.map((r) => r.place)) : []) store.shiftPicks(owner, place, (date) => (at(place).some((r) => r.arrive <= date && date <= r.depart) ? addDays(date, by) : date)); };
