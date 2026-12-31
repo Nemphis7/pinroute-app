@@ -3,6 +3,7 @@
 // over the days; a pick the traveller put on a day goes there and moves nothing else. Pure, so the same picks always land
 // the same way.
 import { km } from './musts.js';
+import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 import { plainLetters } from '../src/letters.mjs';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
@@ -98,13 +99,34 @@ const FLIGHT_IN = 90, FLIGHT_OUT = 180, GROUND_IN = 30, GROUND_OUT = 60;
 const LATE_LANDING = 900, LATE_RIDE = 1080, LONG_RIDE = 360;
 // The times in a flight or ride summary: "TAP Air Portugal TP 555, 17:30 MUC → 20:15 LIS" leaves at 17:30 and lands at 20:15
 export function timesOf(summary) {
-  const t = String(summary || '');
+  const t = clock24(summary);
   const pair = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);
   if (pair) return { dep: `${pair[1]}:${pair[2]}`, arr: `${pair[3]}:${pair[4]}` };
   const one = /\b([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*(?:h\b|hrs?\b|min|EUR|USD|GBP|€|\$|£))/.exec(t);
   return one ? { dep: `${one[1]}:${one[2]}`, arr: null } : null;
 }
-const legTimes = (l) => timesOf(l?.chosen?.summary);
+// The same for a leg of the trip: a flight with a change leaves with its first flight and lands with its last
+const legTimes = (l) => { const f = l?.mode === 'flight' ? flightTimes(l.chosen?.summary, l) : null; return f ? { dep: hhmmOf(f.dep), arr: hhmmOf(f.arr) } : timesOf(l?.chosen?.summary); };
+// The flight that leaves no room for a tour or ticket: the one into its stop when it starts before the traveller can be in
+// town ({ lands, date }), the one out when it starts once it is time to set off ({ leaves, date }); null when it fits.
+// Without a time it only counts when nothing that day would do. A place visited twice in a day has room when either visit has
+export function flightClash(a, V) {
+  if (!a.date || V.trip?.undated) return null;
+  const at = (V.stops || []).filter((x) => x.place === a.place && x.arrive <= a.date && a.date <= x.depart).map((x) => clashAt(a, x, V));
+  return at.length && at.every(Boolean) ? at[0] : null;
+}
+function clashAt(a, x, V) {
+  // The flight into the stop (step -1) or out of it (1); an airport city passed through without a night is looked past
+  const flight = (after, step) => {
+    const l = (V.legs || []).find((y) => y.after === after);
+    return !l || l.mode === 'flight' ? l : V.stops[step < 0 ? after : after + 1]?.nights === 0 ? flight(after + step, step) : null;
+  };
+  const on = (date, t) => Date.parse(`${date}T00:00:00Z`) / 60000 + t, starts = mins(a.time);
+  const into = flight(x.index - 1, -1), lands = legTimes(into)?.arr, leaves = legTimes(flight(x.index, 1))?.dep, first = into?.lands || x.arrive;
+  if (lands && on(a.date, starts ?? 1439) < on(first, mins(lands) + FLIGHT_IN)) return { lands, date: first };
+  if (leaves && on(a.date, starts ?? 0) >= on(x.depart, mins(leaves) - FLIGHT_OUT)) return { leaves, date: x.depart };
+  return null;
+}
 // How long a leg on the ground takes, in minutes: the ride picked for it when its length is known, else the leg's own time
 const rideTime = (l) => (!l || l.mode === 'flight' ? null : l.rides?.find((o) => o.mode === l.chosen?.ride && (!o.depart || String(l.chosen.summary).includes(o.depart)))?.minutes ?? l.minutes ?? null);
 export const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60}` : ''}`);
@@ -124,9 +146,10 @@ const isWide = (picks, fixed) => { const all = [...picks, ...fixed].filter((p) =
 function groupsOf(picks, most, room) {
   const list = picks.filter((p) => located(p) && !isDayTrip(p)), group = new Map(list.map((p) => [p, [p]]));
   const pairs = list.flatMap((p, i) => list.slice(i + 1).map((q) => ({ p, q, k: km(p, q) }))).filter((x) => x.k <= CLOSE_KM).sort((a, b) => a.k - b.k);
-  for (const { p, q, k } of pairs) {
+  // Two next door to each other first; a third one, and two farther apart, only with the room that is left then
+  for (const { p, q, k, two } of [...pairs.filter((x) => x.k <= NEXT_KM).map((x) => ({ ...x, two: true })), ...pairs]) {
     const a = group.get(p), b = group.get(q), size = a.length + b.length;
-    if (a === b || size > Math.min(most, k <= NEXT_KM ? 3 : 2) || (room < 1 && (size > 2 || k > NEXT_KM))) continue;
+    if (a === b || size > Math.min(most, k <= NEXT_KM && !two ? 3 : 2) || (room < 1 && (size > 2 || k > NEXT_KM))) continue;
     const one = list.filter((x) => a.includes(x) || b.includes(x));
     one.forEach((x) => group.set(x, one));
     room--;
@@ -192,9 +215,9 @@ const partIn = (l) => [...new Set(l.map((w) => PART[w]).filter(Boolean))].sort()
 // tickets"), 2 the name and then more of the ticket or a join ("Machu Picchu ticket, Circuit 2", "Alhambra General with Nasrid
 // Palaces"), 1 the name after a join, or its short name ("Louvre" for "Louvre Museum"); 0 another outing ("Acropolis Museum"
 // is not the Acropolis)
-function ticketFits(p, a) {
-  const town = new Set(nameWords(a.place || '')), core = (l) => l.filter((w) => w !== '&' && !extra(w));
-  const mine = nameWords(p.name).filter((w) => !['the', 'a', 'of'].includes(w)), its = nameWords(a.name).filter((w) => !['the', 'a', 'of'].includes(w));
+function ticketFits(p, a, read = nameWords) {
+  const town = new Set(read(a.place || '')), core = (l) => l.filter((w) => w !== '&' && !extra(w));
+  const mine = read(p.name).filter((w) => !['the', 'a', 'of'].includes(w)), its = read(a.name).filter((w) => !['the', 'a', 'of'].includes(w));
   const own = core(mine), all = core(its), [when, then] = [partIn(mine), partIn(its)];
   if (mine.length && mine.join(' ') === its.join(' ')) return 4;
   if (when !== then && (when || (mine.includes('day') && /evening|night/.test(then)) || (then.includes('night') && daytimeOnly(p)))) return 0;
@@ -216,7 +239,8 @@ function ticketFits(p, a) {
 // before an idea's
 export function ticketsOf(picks, tickets) {
   const own = new Map(), used = new Set(), kept = (p) => p.status === 'keep' && !p.suggested;
-  const pairs = picks.filter((p) => p.status !== 'skip' && p.kind !== 'stay').flatMap((p) => tickets.map((a) => ({ p, a, fit: ticketFits(p, a) }))).filter((x) => x.fit);
+  const seen = new Map(), read = (t) => { if (!seen.has(t)) seen.set(t, nameWords(t)); return seen.get(t); };   // each name is read once
+  const pairs = picks.filter((p) => p.status !== 'skip' && p.kind !== 'stay').flatMap((p) => tickets.map((a) => ({ p, a, fit: ticketFits(p, a, read) }))).filter((x) => x.fit);
   for (const { p, a } of pairs.sort((x, y) => y.fit - x.fit || kept(y.p) - kept(x.p))) if (!own.has(p.name) && !used.has(a)) { own.set(p.name, a); used.add(a); }
   return own;
 }
@@ -488,7 +512,8 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const picks = V.picks?.[x.place] || [];
   const kept = picks.filter((p) => p.status === 'keep');
   // Tours and tickets saved for this stop (save_activity): with their day they sit in the plan, the rest are listed
-  const outingsOf = (v) => (V.outings || []).filter((a) => a.place === v.place && !a.moved && (!a.date || (v.arrive <= a.date && a.date <= v.depart)));
+  const saved = (V.outings || []).filter((a) => !a.moved).map((a) => ({ ...a, clash: flightClash(a, V) }));
+  const outingsOf = (v) => saved.filter((a) => a.place === v.place && (!a.date || (v.arrive <= a.date && a.date <= v.depart)));
   const outings = outingsOf(x), fixed = outings.filter((a) => a.date);
   const visits = V.stops.filter((v) => v.nights > 0 && sameName(v.place, x.place)), again = x.nights > 0 && visits.length > 1;
   // When the way in lands and the way out leaves, from the flight or ride chosen for those legs: a 20:15 landing has no

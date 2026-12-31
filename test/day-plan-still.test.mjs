@@ -219,6 +219,11 @@ test('a ticket saved for an idea keeps it, and another hour on it moves nothing 
   assert.equal(first.Luzzi.slice(0, 10), addDays(START, 2), 'found beside the ticket');
   await ticket({ time: '14:30' });
   assert.deepEqual(await days(), { ...first, Colosseum: `${addDays(START, 2)} afternoon` });
+  // a ticket of a trip that is over says nothing about this one: the library seen in 2023 is an idea again
+  const coimbra = (start) => call('create_trip', { name: 'Coimbra', start, adults: 2, stops: [{ place: 'Coimbra', nights: 3, lat: 40.2056, lon: -8.4195 }] });
+  await call('save_activity', { trip_id: (await coimbra('2023-05-02')).structuredContent.trip.id, place: 'Coimbra', name: 'Biblioteca Joanina ticket', date: '2023-05-03', booked: true });
+  await coimbra(START);
+  assert.ok(!(await call('save_local_picks', { place: 'Coimbra', picks: [{ ...pick('Biblioteca Joanina', 'other', 40.2073, -8.4263), status: undefined }] })).structuredContent.picks[0].status);
   // one ticket keeps one idea, the one it fits best
   await call('save_local_picks', { place: 'Rome', picks: [{ ...pick('Sistine Chapel', 'activity', 41.9029, 12.4545), status: undefined }] });
   await call('save_activity', { trip_id: id, place: 'Rome', name: 'Vatican Museums and Sistine Chapel tour', date: addDays(START, 1), booked: true });
