@@ -8,7 +8,7 @@ import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { plannedDay } from './todo.js';
-import { ticketsOf } from './days.js';
+import { ticketsOf, typedTime } from './days.js';
 
 const KIND = { flight: ['Flights', Plane], transfer: ['Getting around'], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
@@ -35,6 +35,13 @@ const input = (key, name, label, attrs = {}) => {
     h('input', { type: 'text', id, value: forms[key][name] ?? '', oninput: field(key, name), 'aria-invalid': err ? 'true' : null, 'aria-describedby': err ? `${id}-err` : null, ...attrs }));
   return err ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: err })) : el;
 };
+// What was typed can't be read: that is said under its field, with the cursor in it, and nothing is saved (false)
+function unread(key, name, text) {
+  forms[key].err = { name, text };
+  render();
+  document.getElementById(idOf(key, name))?.focus();
+  return false;
+}
 const MOST = 1e9;                              // the highest amount the server takes: a stay in Bali costs millions of rupiah
 // The price typed in a form, as { price, currency }: the currency typed with it, else the form's. Empty is no price
 // (null); one that can't be read, or is more than can be saved, says so under the field, and nothing is saved (false).
@@ -43,10 +50,7 @@ function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.
   if (!typed) return { price: null, currency };
   const a = readAmount(typed, currency), vague = a?.sign && !signFits(a.sign, currency), over = a && a.value > MOST;
   if (a && !vague && !over) return { price: a.value, currency: a.currency || currency };
-  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
-  render();
-  document.getElementById(idOf(key, 'price'))?.focus();
-  return false;
+  return unread(key, 'price', vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.');
 }
 const cur = (v) => (/^[A-Za-z]{3}$/.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : null);
 
@@ -239,8 +243,10 @@ function keptTickets(V) {
     return { x, p, date: on(x, p) };
   });
 }
-// The form for one of them, filled with what is known: its day in the plan and its price for everyone
-const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || 'EUR', date: date || '', time: p.time || '', booked: false, ...more });
+// The form for one of them, filled with what is known: its day in the plan, its price for everyone and when it starts (its
+// time can be "09:00–12:30")
+const startsAt = (time) => typedTime(/^(\d{1,2}[:.]\d{2})\s*[–—-]\s*\d{1,2}[:.]\d{2}$/.exec(String(time || '').trim())?.[1] || time) || '';
+const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || 'EUR', date: date || '', time: startsAt(p.time), booked: false, ...more });
 // The same from "Still to book", whose tap opens the ticket's page: the form waits here for the way back
 export function openKept(V, a) {
   const k = keptTickets(V).find(({ x, p }) => x.place === a.place && p.name === a.name);
@@ -331,7 +337,7 @@ function newActivityForm(V, ctx) {
           [...new Set(stays.map((x) => x.place))].map((p) => h('option', { value: p, selected: p === stop?.place ? 'selected' : null, text: p }))))),
     h('div', { class: 'bform-row' },
       h('label', { class: 'field' }, h('span', { text: 'Day' }), h('input', { type: 'date', id: idOf(key, 'date'), value: f.date || '', min: stop?.arrive, max: stop?.depart, oninput: field(key, 'date') })),
-      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '5' }),
+      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '12' }),
       input(key, 'price', 'Price, everyone', { inputmode: 'decimal' }),
       input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' })),
     h('div', { class: 'bform-row' },
@@ -341,9 +347,11 @@ function newActivityForm(V, ctx) {
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
         const name = String(f.name || '').trim();
         if (!name) { document.getElementById(idOf(key, 'name'))?.focus(); return; }
+        const time = typedTime(f.time);
+        if (!time && String(f.time || '').trim()) { unread(key, 'time', 'This time can\'t be read. Type it like 14:30 or 2:30 PM.'); return; }
         const cost = priceOf(key, cur(f.currency) || 'EUR');
         if (!cost) return;
-        const price = cost.price, time = /^\d{1,2}:\d{2}$/.test(String(f.time || '').trim()) ? String(f.time).trim() : null;
+        const price = cost.price;
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: stop.place, name, ...(f.date ? { date: f.date } : {}), ...(time ? { time } : {}),
           ...(price != null ? { price, currency: cost.currency } : {}), ...(f.link ? { link: f.link } : {}), booked: !!f.booked || !!String(f.ref || '').trim(),
           ...(String(f.ref || '').trim() ? { confirmation: String(f.ref).trim() } : {}) }, `the traveller added ${name} in ${stop.place} to the trip.`);

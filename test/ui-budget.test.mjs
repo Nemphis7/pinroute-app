@@ -192,3 +192,39 @@ test('a booking corrected in its form: a number added keeps what the note says, 
   assert.deepEqual((await now()).budget.totals, []);
   await p.close();
 });
+
+test('an activity\'s time is saved the way it was meant; one that can\'t be read says so under the box and nothing is saved', { skip }, async () => {
+  const ok = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r.structuredContent; };
+  const trip_id = (await ok('create_trip', THAILAND_TRIP)).trip.id, times = async () => Object.fromEntries((await ok('open_planner', { trip_id })).outings.map((a) => [a.name, a.time]));
+  await ok('save_local_picks', { place: 'Koh Lanta', picks: [{ name: 'Four islands boat', kind: 'activity', why: 'Clear water.', source_url: 'https://www.getyourguide.com/f', book_url: 'https://www.getyourguide.com/f', price_from: 40, currency: 'EUR', status: 'keep', time: '09:00–12:30' }] });
+  const p = await browser.newPage({ viewport: { width: 1200, height: 1400 } }), f = p.frameLocator('#planner'), d = f.locator('.detail'), form = d.getByRole('group', { name: 'Add an activity' });
+  p.on('pageerror', (e) => console.error('page error:', e.message));
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, trip_id]);
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator('#budget-open').click();
+  const box = form.getByLabel('Time', { exact: true }), saveIt = () => form.getByRole('button', { name: 'Save activity' }).click();
+  const add = async (name, time) => { await d.locator('#act-add').click(); await form.getByLabel('What').fill(name); await box.pressSequentially(time); await saveIt(); };
+  for (const [name, typed, want] of [['Tasting', '2:30 PM', '14:30'], ['Walk', '9am', '09:00'], ['Boat', '10:15 p.m.', '22:15'], ['Museum', '1430', '14:30'], ['Class', '', null]]) {
+    await add(name, typed);
+    await form.waitFor({ state: 'detached' });
+    assert.equal((await times())[name], want, typed);
+  }
+  await add('Dinner', '25:99');
+  const err = form.locator('.field-err');
+  assert.equal(await err.textContent(), "This time can't be read. Type it like 14:30 or 2:30 PM.");
+  assert.deepEqual([await box.inputValue(), await box.getAttribute('aria-invalid'), await box.evaluate((el) => el === document.activeElement)], ['25:99', 'true', true], 'what was typed stays, with the cursor in it');
+  assert.equal('Dinner' in await times(), false, 'nothing is saved');
+  await box.fill('8:15 pm');
+  assert.equal(await err.count(), 0, 'typing takes the message away');
+  await saveIt();
+  await form.waitFor({ state: 'detached' });
+  assert.equal((await times()).Dinner, '20:15');
+  // A tour kept with its hours: the form starts with when it begins, so it can be saved as it is
+  await d.locator('.kept-tours .bline', { hasText: 'Four islands boat' }).getByRole('button', { name: 'Add' }).click();
+  assert.equal(await box.inputValue(), '09:00');
+  await saveIt();
+  await form.waitFor({ state: 'detached' });
+  assert.equal((await times())['Four islands boat'], '09:00');
+  await p.close();
+});
