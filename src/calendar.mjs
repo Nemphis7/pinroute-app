@@ -12,6 +12,7 @@ import { schedule, legs, addDays, stayKey } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
+import { plainLetters } from './letters.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { ridesForAll } from './transport.mjs';
 
@@ -82,7 +83,7 @@ const placeLine = (s) => { const c = landOf(s); return c && !String(s.place).toL
 const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 // A flight's end on the shared page: the town, and where its airport is another town's, that airport and the town
-const plain = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const plain = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
 function flightEnd(town, code, way) {
   const a = airport(code);
   return !a || plain(town).includes(plain(a.city)) || plain(a.city).includes(plain(town)) ? town : `${a.city} airport (${a.code}), ${way} ${town}`;

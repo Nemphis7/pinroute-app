@@ -2,6 +2,7 @@
 // the leaving day a morning. Each kind goes where it suits (dinner in the evening, a beach in the afternoon), spread
 // over the days; a pick the traveller put on a day stays there. Pure, so the same picks always land the same way.
 import { km } from './musts.js';
+import { plainLetters } from '../src/letters.mjs';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
 const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // dinner and a drink after
@@ -91,7 +92,7 @@ export const thingsOn = (d) => SLOTS.reduce((a, s) => a + d.slots[s].filter(isTh
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
 export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
 const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours', 'visit', 'museum', 'palace', 'castle', 'tower', 'island', 'islands', 'market', 'church', 'with', 'from', 'trip']);
-const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
+const words = (t) => plainLetters(String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
 // A booked ticket that is the same outing as a kept pick: they share the place it is at or a distinctive word
 const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
 

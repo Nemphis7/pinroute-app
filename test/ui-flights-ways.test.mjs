@@ -70,6 +70,16 @@ test('three equal ways, Trip.com waits for a departure airport, then opens the f
   await t.click();
   await q.waitForFunction(() => /trip\.com/.test(window.__links.at(-1) || ''), null, { timeout: 15000 });
   await q.close();
+
+  // Free days that have begun: the link is for today on, as no flight is left for a day that has passed
+  const today = new Date().toISOString().slice(0, 10);
+  store.updateDraft(store.LOCAL, (cur) => ({ ...cur, from: addDays(today, -5) }));
+  const r = await openHost();
+  await frame(r).locator('.fway', { hasText: 'See flights on Trip.com' }).click();
+  await r.waitForFunction(() => /trip\.com/.test(window.__links.at(-1) || ''), null, { timeout: 15000 });
+  assert.match(await r.evaluate(() => window.__links.at(-1)), new RegExp(`ddate=${today}&rdate=${addDays(today, 10)}`));
+  await r.close();
+  store.updateDraft(store.LOCAL, (cur) => ({ ...cur, from: FROM }));
 });
 
 test('a not_connected report names the site in the head; Connect shows how, with Customize → Connectors', { skip }, async () => {

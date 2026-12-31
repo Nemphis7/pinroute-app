@@ -9,7 +9,7 @@
 //   Booking.com address goes, e.g. https://www.anrdoezrs.net/click-<PID>-<AID>?url={url}
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule, stayKey } from './trips.mjs';
+import { schedule, stayKey, stopsNamed, noStopAt } from './trips.mjs';
 import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
@@ -349,8 +349,8 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     if (!t) return noTrip(trip_id);
     if (!place && (areas || area !== undefined)) return fail('Areas belong to one stop: give place with them.');
     if (place) {
-      const at = t.stops.find((x) => String(x.place).toLowerCase() === place.toLowerCase());
-      if (!at) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(t.stops.map((x) => x.place))].join(', ')}.`);
+      const [at] = stopsNamed(t.stops, place);
+      if (!at) return fail(noStopAt(t, place));
       let said = '';
       if (areas || area !== undefined) {
         const { [at.place]: _was, ...rest } = t.stayAreas || {}, had = ownOf(t.stayAreas, at.place);
@@ -394,7 +394,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'),
       stay_key: z.string().max(160).describe('Key of one of the trip\'s stays, from the trip\'s stays, such as "stay|Porto|2027-05-10|2027-05-13"'),
       name: z.string().min(1).max(120).describe('Name of the hotel or other place to stay'),
-      price: z.number().nonnegative().max(1e6).optional().describe('Total for all nights and rooms'),
+      price: z.number().nonnegative().max(1e9).optional().describe('Total for all nights and rooms'),
       currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
       link: webLink().optional().describe('Web address of the place\'s page where it can be booked'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. Booking.com'),
@@ -461,7 +461,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         stars: z.number().int().min(1).max(5).optional().describe('Star rating, 1 to 5'),
         score: z.number().min(0).max(10).optional().describe('Review score out of 10'),
         reviews: z.number().int().min(0).max(1e6).optional().describe('Number of guest reviews behind the score'),
-        price: z.number().nonnegative().max(1e6).optional().describe('Total for all nights and rooms'),
+        price: z.number().nonnegative().max(1e9).optional().describe('Total for all nights and rooms'),
         currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
         meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
         note: z.string().max(160).optional().describe('Why it fits: area, pool, free cancellation'),

@@ -33,7 +33,7 @@ jobs:
           for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "Browser install failed ($i/3)"; sleep 10; done
           exit 1
       - run: npm run build
-      - run: node --disable-warning=ExperimentalWarning --test --test-shard=${{ matrix.part }}/4 test/*.test.mjs
+      - run: node --disable-warning=ExperimentalWarning --test --test-shard=${{ matrix.part }}/${{ strategy.job-total }} test/*.test.mjs
   # The rule for main asks for a check named `test`. It has to run whatever became of the parts: one that is skipped counts as passed
   test:
     needs: part

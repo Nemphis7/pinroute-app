@@ -30,6 +30,7 @@ test('the one place the words name, as whole words; none or two keep today\'s st
   assert.equal(namedPlace('IT', 'Italy', 'Four days in the city of Florence')?.name, 'Florence');
   for (const just of ['Florence', 'Florence, 5 days', '5 days Florence', 'florence - a long weekend']) assert.equal(namedPlace('IT', 'Italy', just)?.name, 'Florence', just);
   assert.equal(namedPlace('PL', 'Poland', '3 days in Lodz')?.name, 'Łódź', 'Ł is L');
+  for (const words of ['5 days in Mon island', '5 days in Møn island']) assert.equal(namedPlace('DK', 'Denmark', words)?.name, 'Møn island', words);
   assert.equal(namedPlace('IT', 'Italy', 'Italy road trip'), null);
   assert.equal(namedPlace('IT', 'Italy', 'Tuscany for wine and food'), null, 'a region is no place');
   assert.equal(namedPlace('IT', 'Italy', 'After Romania, a week of Italy'), null, '"Rome" is not in "Romania"');
