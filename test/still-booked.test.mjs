@@ -91,6 +91,12 @@ test('a ride booked for its old day is named, with or without the ride saved', a
   await call('set_nights', { trip_id: b, stop: 0, nights: 4 });
   await call('choose_transport', { trip_id: b, leg_key: leg.key.replace(day, addDays(day, 1)), same_ride: true });
   assert.match((await call('delete_trip', { trip_id: b })).content[0].text, line);
+  // a train booked, then a flight picked for the new day: what they hold for the old one is still the train
+  const [c] = await trip();
+  await call('mark_leg', { trip_id: c, leg_key: leg.key, booked: true, note: 'CP ref 88XYZ' });
+  await call('set_nights', { trip_id: c, stop: 0, nights: 4 });
+  await call('choose_flight', { trip_id: c, leg_key: leg.key.replace(day, addDays(day, 1)), summary: 'TAP TP1950, 09:00-10:00', price: 90, currency: 'EUR' });
+  assert.match((await call('delete_trip', { trip_id: c })).content[0].text, new RegExp(`Train Lisbon → Porto on ${day} \\[CP ref 88XYZ\\]`));
 });
 
 test('a place whose name has a | in it keeps its day, and the planner its question', async () => {

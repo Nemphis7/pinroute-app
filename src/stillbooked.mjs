@@ -10,9 +10,10 @@ import { ownStay } from '../ui/todo.js';        // pure too
 
 const any = (saved) => Object.values(saved || {}).some((x) => x?.booked);
 const isoDay = (d) => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? d : null);
-// The ride chosen, else the way the leg went when it was marked booked (mark.mode), whatever the map makes of it now
+// The ride or flight chosen, else the way the leg went when it was marked booked (mark.mode). The way it goes now (now: the
+// mark is on the leg's own day) says nothing about one left on an old day: a train booked, then a flight picked for the new one
 const WORD = { flight: 'Flight', ferry: 'Ferry', train: 'Train' };
-const rideWord = (l, c, mark) => (l.mode === 'flight' ? 'Flight' : c?.ride ? chosenWord(l, c) : WORD[mark.mode || l.mode] || 'Ride');
+const rideWord = (l, c, mark, now) => ((now && l.mode === 'flight') || (c && !c.ride) ? 'Flight' : c ? chosenWord(l, c) : WORD[mark.mode || l.mode] || 'Ride');
 
 // By day: [{ name, date, until, note }], until only for a hotel, date null on a trip without dates and for a tour without
 // a day. today: the earliest day anyone on Earth is still on, so a flight this evening is not over yet
@@ -33,7 +34,7 @@ export function stillBooked(trip, today = addDays(new Date().toISOString().slice
     // A night flight out leaves the day before the trip's first day
     const t = trip.ticket, day = key.split('|').at(-1);
     const night = l.kind === 'out' && key === l.key && t?.depart < day && (t.arrive || day) === day;
-    add(`${rideWord(l, c, mark)} ${l.fromName} → ${l.toName}`, c?.leaves || (night ? t.depart : day), [mark.note]);
+    add(`${rideWord(l, c, mark, key === l.key)} ${l.fromName} → ${l.toName}`, c?.leaves || (night ? t.depart : day), [mark.note]);
   }
   for (const s of stays(trip)) {
     const b = s.chosen?.booked ? { ...s.chosen, checkin: s.checkin, checkout: s.checkout } : s.stale;
