@@ -83,7 +83,7 @@ test('a ride booked for one hop is never shown or counted on another that comes 
   assert.deepEqual(shows(early.v), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] });
   assert.match(early.said, new RegExp(`the ferry Koh Phi Phi → Koh Lanta \\(saved for ${day}, marked booked`));
   assert.doesNotMatch(early.said, /no longer on the route|picked again/, 'it is on the route still');
-  assert.deepEqual(early.v.budget.lines.filter((x) => x.kind === 'transfer').map((x) => x.state), ['moved', 'open']);
+  assert.deepEqual(early.v.budget.lines.filter((x) => x.kind === 'transfer').map((x) => [x.state, !!x.moved]), [['booked', true], ['open', false]], 'paid for, on its old day');
   const saved = store.getTrip(store.LOCAL, id);
   assert.ok(tripEvents(saved).events.filter((e) => /Koh Lanta → Ao Nang/.test(e.summary)).every((e) => !/PP-LANTA|Chaokoh/.test(e.description)), 'nor on that hop in the calendar');
   assert.deepEqual(stillBooked(saved).map((b) => [b.name, b.date, b.note]), [['Ferry Koh Phi Phi → Koh Lanta', day, 'REF PP-LANTA']]);
