@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, setDayOne } from './dom.js';
+import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -21,7 +21,7 @@ import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, op
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 import { holdRedraw, leaveBox } from './hold.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
-const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (ages ${kids.join(', ')})` : ''}`; };
+const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (${agesOf(kids)})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
@@ -774,13 +774,30 @@ function changesBlock() {
   if (!list.length) return null;
   return h('section', { class: 'changes', 'aria-labelledby': 'changes-t' },
     h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
-      h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
+      h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', tabindex: '-1', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
         h('span', { class: 'small', text: `${list.every((c) => c.shifted) ? `Your dates moved, so ${list.length === 1 ? 'this is' : 'these are'} on another day of the stay.` : `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.`}${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
     list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep all ${list.filter((c) => c.keep).length} on the new dates`) : null,
     h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
       h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
         h('span', { class: 'ch-main' }, h('span', { class: 'ch-name', text: c.title }), h('span', { class: 'small', text: c.sub }))),
       h('button', { class: 'ch-fix', disabled: ui.busy, onclick: () => fixChange(c) }, c.fix)))));
+}
+
+// While a stop is open that list is a page away (phone) or may be scrolled out of its column (computer), and the nights
+// are changed right there. A booking left on its old day costs money when nobody notices, so the stop's header says so
+// where its number stands, with the way to the list. Things only saved wait in the list, and a stop nobody picked
+// (`auto`) has the list beside it.
+function leftBooked() {
+  const n = sel?.auto ? 0 : changes().filter((c) => c.booked).length;
+  return n ? h('div', { class: 'sh-late' }, h('button', { onclick: showChanges }, icon(CalendarClock), `${plural(n, 'booking')} on old dates`)) : null;
+}
+function showChanges() {
+  pane = 'list';
+  render();
+  const title = document.getElementById('changes-t');
+  if (!title) return;
+  title.focus({ preventScroll: true });
+  title.closest('section').scrollIntoView({ block: 'start' });
 }
 
 function planCallout() {
@@ -1075,7 +1092,7 @@ function stopDetail(x) {
     h('div', { class: 'dhead stop-hero' },
       h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) heroCredit.replaceChildren(creditEl(ph.credit)); } })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
-        h('span', { class: 'eyebrow', text: eyebrow }),
+        leftBooked() || h('span', { class: 'eyebrow', text: eyebrow }),
         h('h2', { text: x.place }),
         h('p', { class: 'meta', text: x.nights ? `${day(x.arrive)} to ${day(x.depart)}` : `Arrive ${day(x.arrive)}` })),
       h('div', { class: 'stepper', role: 'group', 'aria-label': `Nights in ${x.place}` },
@@ -1747,9 +1764,9 @@ async function findRides(l) {
 
 // The ways to make the leg: Claude works them out and saves them with Got a Plan, and the planner shows them as they land
 function askRides(l) {
-  const before = JSON.stringify(l.rides || null), n = V.trip.adults;
+  const before = JSON.stringify(l.rides || null);
   return ask(`route|${l.key}`,
-    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${n} adult${n === 1 ? '' : 's'}.${l.withCar ? ' We travel by car, so look for ferries that take it, with the price including the car, and say how long the drives to and from the ports are.' : ''} Got a Plan's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its mode (ferry, bus, train and so on), operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
+    `Find the ferries, buses, minivans or trains from ${l.fromName} to ${l.toName} on ${longDay(l.date)} for ${whoTravels()}.${l.withCar ? ' We travel by car, so look for ferries that take it, with the price including the car, and say how long the drives to and from the ports are.' : ''} Got a Plan's find_transport (trip_id "${V.trip.id}", leg_key "${l.key}") gives the booking searches for that day. From what you know, save the realistic ways to make this trip with save_transport_options (trip_id "${V.trip.id}", leg_key "${l.key}"): each with its mode (ferry, bus, train and so on), operator, usual departure and arrival times, journey length, usual price with currency and whether it is per person, where it leaves from and arrives, and a short note such as hotel pick-up or season. In the chat, one short line is enough; the planner I'm looking at shows them.`,
     { answer: false, poll: refresh, done: () => JSON.stringify(legByKey(l.key)?.rides || null) !== before });
 }
 

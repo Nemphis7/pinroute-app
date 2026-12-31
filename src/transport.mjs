@@ -60,20 +60,21 @@ export function slug(place) {
 const r2r = (place) => (spelt(slug(place)) ? slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
   : encodeURIComponent(String(place || '').toWellFormed().replace(/\(.*?\)/g, ' ').split(',')[0].trim()));
 
-export const twelveGoSearch = ({ from, to, date, adults = 1 }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, adults))}`;
+// 12Go counts everyone as a passenger, babies too
+export const twelveGoSearch = ({ from, to, date, adults = 1, children }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, headsOf({ adults, children })))}`;
 export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(from)}/${slug(to)}`;
 export const rome2rioSearch = ({ from, to }) => `https://www.rome2rio.com/map/${r2r(from)}/${r2r(to)}`;
 
 // The booking searches for one leg, best first. Rome2Rio is a guide, not a shop, so it is always last.
 // A leg across a border has two countries: a site that sells in either one is offered.
 // `opens` says how far the link takes them: to the 'day', to the 'route' without a day, or only to the site's 'front' page.
-export function searchSites({ from, to, date, adults, country, toCountry, mode }) {
+export function searchSites({ from, to, date, adults, children, country, toCountry, mode }) {
   const out = [];
   const ends = [country, toCountry].filter(Boolean), any = (set) => ends.some((c) => set.has(c));
   const ferryMed = mode === 'ferry' && ends.length && ends.every((c) => FERRY_MED.has(c));
   // 12Go and Omio find a place by its name in Latin letters: without one for both ends there is no search to open
   const named = spelt(slug(from)) && spelt(slug(to));
-  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults }), sells: true, opens: 'day' });
+  if (named && (!ends.length || any(ASIA))) out.push({ site: '12Go', what: 'Ferries, buses, minivans and trains, with times and prices for the day', url: twelveGoSearch({ from, to, date, adults, children }), sells: true, opens: 'day' });
   if (ferryMed) out.push({ site: 'Ferryhopper', what: 'Ferries between the Greek islands, Italy, Croatia, Spain and across to Turkey, Albania, Morocco and Tunisia, with times and prices', url: 'https://www.ferryhopper.com/en/', sells: true, opens: 'front' });
   else if (named && any(EUROPE)) out.push({ site: 'Omio', what: 'Trains and buses, with times and prices', url: omioSearch({ from, to }), sells: true, opens: 'route' });
   if (country === 'Peru' && PERU_RAIL.test(from) && PERU_RAIL.test(to)) {
@@ -135,11 +136,12 @@ export function rideLine(o, l) {
 
 const dur = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 const money = (n, c) => `${c} ${Number.isInteger(n) ? n : n.toFixed(2)}`;
+// One saved option as the assistant reads it: numbered for people, with the number choose_transport takes, which counts from 0
 export function optionText(o, i, l) {
   return `${i + 1}. ${[`${wayWord(o, l)}${o.operator ? ` with ${o.operator}` : ''}`,
     o.depart ? `${o.depart}${o.arrive ? `–${o.arrive}` : ''}` : null, dur(o.minutes),
     o.price != null ? `${money(o.price, o.currency)}${o.per_person ? ' each' : ''}` : null,
-    o.from_point ? `from ${o.from_point}` : null].filter(Boolean).join(', ')}`;
+    o.from_point ? `from ${o.from_point}` : null].filter(Boolean).join(', ')} (option ${i})`;
 }
 
 // A day of a trip as it is said: its date, or "Day 4" while the trip has no dates yet
@@ -178,7 +180,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       const { l, error } = legOf(t, leg_key, { flightOk: true });
       if (error) return error;
       if (t.undated) return fail(`This trip has no dates yet, and ferries, buses and trains are searched for a day: ask the traveller when they travel and set the first day with update_trip (start). Until then, say how ${l.fromName} → ${l.toName} is usually travelled, without a date.`);
-      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, ...(l.withCar && { withCar: true }), km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults };
+      leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, ...(l.withCar && { withCar: true }), km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults, ...(t.children?.length && { children: t.children }) };
       rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
@@ -243,7 +245,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
     // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
     t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
@@ -295,7 +297,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const oldKey = t.choices?.[l.key] ? null : movedKeys(t.choices, all).get(l.key), c = oldKey && t.choices[oldKey];
     if (!c) return fail(`No ride was chosen for ${l.fromName} → ${l.toName} before its date moved.`);
     const booked = !!t.marks?.[oldKey]?.booked;
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
     // Read the trip again after the wait, so a choice saved meanwhile is not written over
     t = store.getTrip(owner, t.id);
     if (!t) return fail('That trip was deleted.');
