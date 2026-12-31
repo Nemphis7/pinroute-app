@@ -11,9 +11,14 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  # Four machines share the test files: on one they took up to 20 minutes, which is where a run was cut off
+  part:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,4 +32,13 @@ jobs:
           npm install --no-save playwright@1.63.0
           for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "Browser install failed ($i/3)"; sleep 10; done
           exit 1
-      - run: npm test
+      - run: npm run build
+      - run: node --disable-warning=ExperimentalWarning --test --test-shard=${{ matrix.part }}/4 test/*.test.mjs
+  # The rule for main asks for a check named `test`. It has to run whatever became of the parts: one that is skipped counts as passed
+  test:
+    needs: part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.part.result }}" = success

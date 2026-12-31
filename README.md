@@ -87,6 +87,8 @@ When the dates have moved and the trip's flights came from a saved fare, the tri
 
 New dates can also slide a trip into a busy national holiday, or out of the season the traveller asked for. The fare cards say both while a trip is chosen; for a trip that exists, the reply to the change does (`seasonNote` in `src/season.mjs`): "The trip now runs into a busy time: Golden Week, 29 Apr – 5 May, during the stay in Kyoto", or that it no longer catches the cherry blossom they asked for, each with its days. It weighs every stay against the same list of times as the fare cards (`EVENTS` in `src/discover.mjs`), country by country, and against the trip as it was before the change, so it is said once, when it becomes true: on `update_trip` with a new first day or other stops, `set_nights`, `choose_route`, `set_trip_fare` and `add_booked_flight`, and for the first dates of a trip that had none. A season asked for counts by its name, whichever country on the route shows it, and a holiday whose days are already over on a trip under way is left out. A change made in the planner (nights, the first night, another fare, the route on the map) passes the same line on to the assistant with what the traveller did (`season` in the reply); like all the planner tells the assistant it is its latest word only, so another tap before the traveller writes replaces it, and the route map sends the route again without the line when a change takes the trip back out. Nothing is looked up.
 
+A trip that is off is deleted, and deleting it cancels nothing. The question before names what is marked booked on it and still ahead (`stillBooked` in `src/stillbooked.mjs`): flights, rides, hotels and tours with their day and what was noted with them, mostly the booking number. The reply to `delete_trip` gives the assistant the same list, since Got a Plan no longer keeps it. Things picked but not booked, a drive in one's own car, a place of their own to stay, past bookings, and bookings a change took off the route (named when that happened) are left out.
+
 A flight picked but not booked keeps the price of the day it was found. From the second day on, its ticket says how old the price is ("This price is from 6 days ago, on Kiwi.com") with one button that asks Claude to check it on the traveller's flight sites: a return fare is saved again with `save_flight_deals` and `set_trip_fare`, a single leg with `choose_flight`. Nothing is checked in the background, and a return fare whose dates are no longer the trip's has no note (its flight home is in the changes to sort). From the third day, opening the trip (`open_planner`, or the start screen when it shows that one trip) also tells the assistant, with how to check it again, so it can offer that once before the traveller books (`oldFareNote`). A short trip (4 nights or fewer) to one place has no "Redo route planning" entry on its route, since there is no route to plan again; the trip menu keeps it.
 
 The **Best time** step shows the cheapest fare found so far in every month, the off season too, and what the cheapest mixed or poor month saves against the cheapest good one. It reads the fares already found; nothing is searched in the background. A button asks Claude, once, to price the months still without a fare. While months are still being searched, the cheapest good month stays the one first shown, with a note, so it does not jump as fares arrive; it moves at most once, when the search is done.
@@ -140,7 +142,7 @@ All settings are environment variables: on Railway under **Variables**, locally 
 | `AUTH_AUDIENCE`, `AUTH_JWKS_URL` | Only for sign-in services that don't put the MCP address in the token's audience, or don't publish their keys in discovery. |
 | `OAUTH_REDIRECT_ALLOW` | With planning before signing up: extra return addresses Got a Plan may send sign-in codes to, separated by commas, each an exact address or an `https://` address ending in `*` (everything that starts with it). Built in: Claude (`https://claude.ai/api/mcp/auth_callback`, and the same on `claude.com`), ChatGPT (`https://chatgpt.com/connector_platform_oauth_redirect` and `https://chatgpt.com/connector/oauth/<id>`) and loopback addresses (`http://localhost`, `http://127.0.0.1`, any port; Claude Code). A client registering only other addresses is refused (others in its list are dropped), so a crafted sign-in link can't send someone's code to a stranger; a prefix with `*` stays on its own host; add another AI provider's address here. |
 | `RESTORE_FROM` | For one deploy: replaces the database with an off-volume backup (`latest` or a name); see Backups. Remove it afterwards. |
-| `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns them off). They sit on the same volume, so they don't help if the volume is lost: set the `BACKUP_S3_*` variables below as well. |
+| `BACKUP_DAYS` | Daily copies of the database in `<DATA_DIR>/backups`, the last 7 kept by default (`0` turns all backups off, the copy in the bucket too; left empty counts as not set). They sit on the same volume, so they don't help if the volume is lost: set the `BACKUP_S3_*` variables below as well. |
 | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_ACCESS_KEY_ID`, `BACKUP_S3_SECRET_ACCESS_KEY` | An S3-compatible bucket (a Railway Bucket works) for the off-volume copy: each day's backup is gzipped and uploaded over https, and the last `BACKUP_OFFSITE_DAYS` (default 14) kept. `BACKUP_S3_REGION` (default `auto`), `BACKUP_S3_PATH_STYLE=1` for stores that need path-style addresses. Unset = no off-volume copy. |
 | `HOSTING_REGION`, `PRIVACY_UPDATED`, `TERMS_UPDATED` | Wording on the privacy page and `/terms`: where the server runs (default "the United States") and the date of each page's last change. |
 | `PLACE_PHOTOS` | `off` stops the lookup of place photos at Wikipedia (`src/photos.mjs`); Got a Plan's own photos still show. On by default. `PHOTO_LIMIT_PER_DAY` (600) caps the places looked up for one person a day, `PHOTO_LIMIT_ALL_PER_DAY` (20000) for everyone together; photos already found are not counted. |
@@ -193,7 +195,7 @@ Amadeus has no low-cost airlines. Travelpayouts, Aviasales's partner network, fi
 
 Aviasales's recent prices name the airline by its IATA code ("VJ"), and so do some flight tools Claude uses. Got a Plan shows the name instead ("VietJet Air", "VietJet Air VJ 58") wherever a fare appears: the planner, the tool results Claude reads, and fares and flights saved with a code before. The names come from `src/airlines.mjs`, a curated list of about 240 airlines flying today; a code that isn't on it stays a code rather than risk a wrong name. Add an airline there when a code shows up in the planner.
 
-Set it up: create a Travelpayouts account, join the Aviasales program, then set `TRAVELPAYOUTS_TOKEN`, `TRAVELPAYOUTS_MARKER` and `TRAVELPAYOUTS_TRS` in Railway. The status page at `/` says when recent prices and partner links are on.
+Set it up: create a Travelpayouts account, join the Aviasales program, then set `TRAVELPAYOUTS_TOKEN`, `TRAVELPAYOUTS_MARKER` and `TRAVELPAYOUTS_TRS` in Railway. The status page at `/status` says when recent prices and partner links are on.
 
 ## Sign-in with WorkOS AuthKit
 
@@ -218,7 +220,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
    - `MCP_SECRET` until sign-in is on, then `AUTH_ISSUER`;
    - `OPERATOR_NAME`, `OPERATOR_ADDRESS` and `SUPPORT_EMAIL`.
 3. **Settings → Networking → Generate Domain**, and attach a **volume** to the service (any mount path, e.g. `/data`).
-4. Open `https://<your domain>/`. It says whether live fares and sign-in are on, and never shows a key or the secret.
+4. Open `https://<your domain>/status`. It says whether the database works and live fares and sign-in are on, and never shows a key or the secret. On the very first start the database "was not there", until the first trip is saved; later that line means that the volume is missing.
 5. In Claude, go to **Customize → Connectors → + Add → Add custom connector** and enter the address shown there.
 
 **Plans:**
@@ -232,7 +234,7 @@ Claude connects from Anthropic's servers, so the server needs a public HTTPS add
 4. Re-add the connector in Claude.
 
 **Data:**
-- Everything lives in `pinroute.db` on the volume.
+- Everything lives in `pinroute.db` on the volume. The newest changes can still be in `pinroute.db-wal` beside it: when you copy by hand, take both files (a daily copy is whole by itself).
 - Version 0.1's `store.json` is imported automatically, then kept as `store.json.imported`.
 - Backups: see below.
 
@@ -246,17 +248,17 @@ Cost: $0.015 per GB-month, operations and egress free; with a small database, ce
 
 **Restore** (for example onto a new, empty volume):
 1. Optional look first: `railway run node scripts/restore-backup.mjs list`, and `... get <name> restored.db` downloads and checks one on your computer.
-2. On the service, set `RESTORE_FROM=latest` (or a name like `pinroute-2026-11-30.db.gz`) and deploy. At start the server downloads that copy, checks it, keeps any existing `pinroute.db` beside it as `pinroute.db.before-restore-<time>` (removed after `BACKUP_DAYS` days) and puts the copy in place; the log says "Restored ...".
-3. A restore brings back anything people deleted since that backup, so use it only for real loss. It runs once per backup name, but remove `RESTORE_FROM` and redeploy anyway, so it doesn't run again. Do this before the next day's backup: a database with no trips is not uploaded while the bucket holds copies, but don't leave a fresh empty service running.
+2. On the service, set `RESTORE_FROM=latest` (or a name like `pinroute-2026-11-30.db.gz`) and deploy. At start the server downloads that copy, checks it, keeps any existing `pinroute.db` beside it as `pinroute.db.before-restore-<time>` (with its `-wal` file when it can't be read; both are removed `BACKUP_DAYS` days after the restore) and puts the copy in place; the log says "Restored ...".
+3. A restore brings back anything people deleted since that backup, so use it only for real loss. Each value of `RESTORE_FROM` works once: later starts with it (every deploy is one, and a roll back to this deploy brings the setting back) leave the database alone and don't need the bucket, and the log says "Already restored ...". Remove it anyway. To restore the same again, write a number behind it: `RESTORE_FROM=latest 2` (the log names the next free one). Restore before the next day's backup: a database with no trips is not uploaded while the bucket holds copies, but don't leave a fresh empty service running.
 
-Copies older than the retention are deleted from the bucket whenever the app runs with the bucket set; if you turn backups off, empty the bucket by hand.
+Copies older than the retention are deleted from the bucket as new ones arrive, but the last three always stay: after a gap in uploads, the first new copy doesn't cost all the old ones. If you turn backups off, empty the bucket by hand.
 
 ## Public pages
 
 | Path | What it is |
 | --- | --- |
 | `/` | The welcome page: what Got a Plan does, the "Add to Claude" install link, example prompts |
-| `/status` | The plain-text status note: version, fares, sign-in, the address for Claude |
+| `/status` | The plain-text status note: version, database, fares, sign-in, the address for Claude |
 | `/help` | Setup, example prompts, tools, support contact: the directory's documentation URL |
 | `/ai-trip-planner`, `/multi-stop-trip`, `/road-trip`, `/travel-connectors` | Plain answer pages for people and AI search: what the planner does, how to plan a multi-stop trip or a road trip, and what each travel connector for Claude does (re-check the list and its date in `src/pages.mjs` now and then) |
 | `/plan`, `/plan/<country>` | Trip guides by country for people and AI search (`/plan/japan`, `/plan/united-kingdom`): the best months to visit, the must-see places with what to do there, and example requests for the planner, built on first request and kept, from `src/data/places.json` and `destinations.json` only; `/plan` lists them by region |

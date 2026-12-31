@@ -48,6 +48,7 @@ import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
 import { needsEsim } from './partners.mjs';
 import { count, countOnce } from './stats.mjs';
 import { seasonNote } from './season.mjs';
+import { stillBooked, calledOffNote } from './stillbooked.mjs';
 
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
@@ -769,7 +770,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       screen: 'trip',
       trip: { id: trip.id, name: trip.name, kind: tripKind(trip.stops), start: trip.start, end: endDate(trip), adults: trip.adults, children: trip.children || [], home: trip.home || null, ...(trip.alsoFrom?.length && { alsoFrom: trip.alsoFrom.map((c) => ({ code: c, city: cityOf(airport(c)) })) }), choices, country: d ? d.name : null, countryId: trip.country || null,
         selfDrive: !!trip.selfDrive, there: thereOf(trip), thereSaid: !!trip.there && !trip.ticket, around: trip.around || (trip.selfDrive ? 'car' : null), ticket: trip.ticket ? namedFare(trip.ticket) : null, routed: !!trip.routed || (isShortTrip(trip) && !mustsFirst(trip)), ...(trip.undated && { undated: true }), ...(trip.lengthOpen && { lengthOpen: true }), wishes: trip.wishes || null, area: trip.area || null, budget: trip.budget || null,
-        style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [] },
+        style: trip.style || null, pace: trip.pace || null, interests: trip.interests || [], diet: trip.diet || [], ...bookingsOf(trip) },
       stops: rows.map((s, i) => ({ index: i, place: s.place, nights: s.nights, arrive: s.arrive, depart: s.depart, iata: s.iata, region: s.placeId ? s.region : landOf(s), island: !!s.island, lat: s.lat ?? null, lon: s.lon ?? null, ...(onMap(s).about && { about: true }) })),
       legs: legList,
       stays: stayList,
@@ -837,6 +838,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // planner's own call is not read by the model, so the planner passes it on with its next word to the assistant
   const withSeason = (r, season) => (season ? { ...r, structuredContent: { ...r.structuredContent, season: season.trim() } } : r);
 
+  // What is booked and still ahead goes with a trip where the planner can delete it: the question before names it
+  // A trip whose saved data is damaged names none, and still opens, lists and deletes like the others
+  const booked = (t) => { try { return stillBooked(t); } catch (e) { console.error(`Trip ${t.id}: its bookings cannot be read (${e.message}).`); return []; } };
+  const bookingsOf = (t) => { const bookings = booked(t); return bookings.length ? { bookings } : {}; };
+
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
   function homeResult() {
     const today = new Date().toISOString().slice(0, 10);
@@ -845,7 +851,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const rows = schedule(t);
       const here = rows.find((x) => x.arrive <= today && today < x.depart);
       return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
-        ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null }) };
+        ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null }), ...bookingsOf(t) };
     });
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
@@ -1260,8 +1266,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ trip_id }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
+    const note = calledOffNote(booked(t));
     store.deleteTrip(owner, trip_id);
-    return { content: [text(`Deleted the trip "${t.name}" (${trip_id}).`)], structuredContent: { deleted: trip_id } };
+    // note: the planner passes it on with its next word to the assistant, which does not read the planner's own calls
+    return { content: [text(`Deleted the trip "${t.name}" (${trip_id}).${note ? ` ${note}` : ''}`)], structuredContent: { deleted: trip_id, ...(note && { note }) } };
   }));
 
   server.registerTool('list_trips', {

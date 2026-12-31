@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, waiting, answers, answerKey, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -19,6 +19,7 @@ import { navBar, navTabs } from './nav.js';
 import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
+import { holdRedraw, leaveBox } from './hold.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (${agesOf(kids)})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -187,9 +188,9 @@ function art(key, make) {
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
 function render() {
-  if (!screen) return;
+  if (!screen || holdRedraw(render)) return;
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const mark = markOf(document.activeElement), from = mark ? document.activeElement.getBoundingClientRect().top : 0, caret = document.activeElement?.selectionStart;
+  const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -244,7 +245,12 @@ function render() {
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
-  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) { f.focus({ preventScroll: !dialog && !!shown }); try { if (caret != null && f.id === mark?.id) f.setSelectionRange(caret, caret); } catch { /* not a text field */ } }
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) {
+    f.focus({ preventScroll: ui.away || (!dialog && !!shown) });
+    // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
+    // what it had selected, so all of it is.
+    if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
+  }
 }
 onRender(render);
 holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
@@ -1972,7 +1978,8 @@ async function refresh(quiet) {
     const was = JSON.stringify(V);
     take(await call('open_planner', { trip_id: V.trip.id }));
     if (JSON.stringify(V) !== was) render();
-  } catch (e) { if (!quiet) showError(e.message || String(e)); }
+    return true;
+  } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
 
 function take(r) {
@@ -1985,6 +1992,7 @@ function take(r) {
 // A tool result picks the screen: the start screen, the new-trip planner, or a trip
 function showResult(r) {
   const sc = r.structuredContent || {};
+  misses = skip = 0;                      // the server answers
   if (sc.screen && sc.screen !== 'trip' && builderOn()) closeBuilder();
   if (sc.screen === 'home') { takeHome(sc); screen = 'home'; ui.scope = ''; setHere({ name: 'open_planner', args: {} }); }
   else if (sc.screen === 'new') { takeNew(sc); screen = 'new'; ui.scope = 'new|'; setHere({ name: 'plan_new_trip', args: {} }); }
@@ -1998,18 +2006,29 @@ function showResult(r) {
 
 // The open planner follows what Claude saves from the chat: while it is on screen it looks again every LIVE_MS, and
 // redraws only when the trip, the draft or an answer changed. So Claude doesn't need to show another planner card.
+// Older cards stay in the chat, far up and out of sight: they ask nothing, and look at once when they are back. A server
+// that doesn't answer is asked again after 30 s, 1 and then every 2 minutes, so that everyone's planner doesn't keep it down.
 const LIVE_MS = 15000;
-let live = false;
+let live = false, misses = 0, skip = 0;
 async function follow() {
-  if (live || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
+  if (live || ui.away || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
+  if (skip > 0) { skip -= 1; return; }
   live = true;
   try {
-    const [, fresh] = await Promise.all([screen === 'trip' ? refresh(true) : refreshNew(true), loadAnswers()]);
+    const [ok, fresh] = await Promise.all([screen === 'trip' ? refresh(true) : refreshNew(true), loadAnswers()]);
+    misses = ok ? 0 : Math.min(misses + 1, 3);
+    skip = 2 ** misses - 1;
     if (fresh) render();
   } finally { live = false; }
 }
+const back = () => { skip = 0; follow(); lookNow(); };
 setInterval(follow, LIVE_MS);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') follow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
+if (typeof IntersectionObserver === 'function') new IntersectionObserver((seen) => {
+  const was = ui.away;
+  ui.away = !seen.at(-1).isIntersecting;
+  if (was && !ui.away) back();
+}).observe($('app'));
 onShow(showResult);
 
 // ---------------------------------------------------------------- host context: theme, fonts, display mode
@@ -2037,7 +2056,7 @@ function applyContext(next) {
   applyColours(ui.ctx.styles?.variables);
   if (ui.ctx.styles?.css?.fonts) applyHostFonts(ui.ctx.styles.css.fonts);
   applyInsets(ui.ctx.safeAreaInsets);
-  if (drawn(ui.ctx) !== before) render();
+  if (drawn(ui.ctx) !== before) { leaveBox(); render(); }
 }
 
 // ---------------------------------------------------------------- start
@@ -2092,6 +2111,7 @@ let lastWidth = window.innerWidth;
 window.addEventListener('resize', () => {
   if (window.innerWidth === lastWidth) return;
   lastWidth = window.innerWidth;
+  leaveBox();
   render();
 });
 

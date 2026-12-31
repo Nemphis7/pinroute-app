@@ -95,7 +95,7 @@ test('compares the same dates from every departure airport to the airports chose
   await block.locator('thead .mx-h', { hasText: 'HAN' }).click();
   await block.getByRole('button', { name: `Compare ${on * 2} routes` }).click();
   await block.locator('td.win').waitFor({ timeout: 30000 });
-  assert.ok(await block.locator('td button.mx-c').count() >= on * 2 - 1, 'a price on (almost) every route switched on');
+  await block.locator('td button.mx-c').nth(on * 2 - 2).waitFor({ timeout: 30000 });   // a price on (almost) every route switched on
   assert.match(await block.locator('td.win').textContent(), /^€\d/);
   assert.match(await block.textContent(), /\d+ of 150 searches left today/);
 

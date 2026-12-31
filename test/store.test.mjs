@@ -24,6 +24,27 @@ test('moves version 0.1\'s store.json in once, as the local owner\'s', () => {
   assert.deepEqual(run(dir, 'return s.listTrips(s.LOCAL).length;'), 1, 'not imported twice');
 });
 
+test('what could not be done on opening is said on every check, stops nobody from reading, and is done once it can be', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pinroute-part-'));
+  const out = run(dir, `
+    const { DatabaseSync } = await import('node:sqlite'), { writeFileSync } = await import('node:fs');
+    const trip = (id) => ({ id, name: id, start: '2027-05-01', adults: 2, stops: [] }), old = (trips) => writeFileSync(${JSON.stringify(join(dir, 'store.json'))}, JSON.stringify({ trips }));
+    s.putTrip('ana', trip('trp_a')); s.closeDb();
+    const db = new DatabaseSync(${JSON.stringify(join(dir, 'pinroute.db'))});
+    db.exec('DROP TABLE shared; CREATE INDEX shared ON trips (created)');   // as good as no room for the table: it cannot be added
+    old([trip()]);
+    const checks = [s.databaseTrouble(), s.databaseTrouble()], read = s.listTrips('ana').length;
+    db.exec('DROP INDEX shared'); db.close();
+    checks.push(s.databaseTrouble());
+    old([trip('trp_old')]);
+    checks.push(s.databaseTrouble());
+    s.putShared('weather', 'dry');
+    return { checks: checks.map((c) => c && c.is + ': ' + c.what), read, shared: s.getShared('weather').data, old: s.listTrips(s.LOCAL).map((t) => t.id) };`);
+  const table = 'works only in part: there is already an index named shared';
+  assert.deepEqual(out, { checks: [table, table, 'works only in part: store.json cannot be imported (Provided value cannot be bound to SQLite parameter 1.)', null], read: 1, shared: 'dry', old: ['trp_old'] });
+  assert.ok(!existsSync(join(dir, 'store.json')));
+});
+
 test('never lets one owner read, overwrite or delete another\'s trip', () => {
   const dir = mkdtempSync(join(tmpdir(), 'pinroute-own-'));
   const out = run(dir, `

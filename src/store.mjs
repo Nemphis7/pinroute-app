@@ -16,15 +16,17 @@ export const LOCAL = 'local';
 // Worked out on first use, after .env has been read.
 export const dataDir = () => resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || new URL('../data', import.meta.url).pathname);
 
-let db = null;
-function open() {
-  if (db) return db;
-  const dir = dataDir();
+let db = null, whole = false, made = false, sound = false;   // whole: every table is there and an old store.json is in; made: there was no database before this process; sound: every page was read
+function open(again = false) {
+  if (db && !again) return db;
+  const dir = dataDir(), file = join(dir, 'pinroute.db');
   mkdirSync(dir, { recursive: true });
-  db = new DatabaseSync(join(dir, 'pinroute.db'));
+  if (!db) { made = !existsSync(file) || !statSync(file).size; db = new DatabaseSync(file); }
+  whole = false;
+  // busy_timeout first: a passing lock, such as the server before this one closing, is waited for instead of an error
   db.exec(`
-    PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 3000;
+    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS trips (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS trips_by_owner ON trips (owner, updated);
     CREATE TABLE IF NOT EXISTS picks (owner TEXT NOT NULL, place TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, place));
@@ -48,9 +50,13 @@ function open() {
   } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
-  importJson(dir);
+  try { importJson(dir); } catch (e) { throw new Error(`store.json cannot be imported (${e.syscall ? `${e.syscall} ${e.code}` : e.message})`); }   // no path in it: /status shows it to everyone
+  whole = true;
   return db;
 }
+
+// When the server stops: moves what is still in pinroute.db-wal into pinroute.db, which is whole by itself again
+export function closeDb() { const d = db; db = null; d?.close(); }
 
 function tx(fn) {
   const d = open();
@@ -64,7 +70,8 @@ function importJson(dir) {
   const file = join(dir, 'store.json');
   if (!existsSync(file)) return;
   let old;
-  try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { return; }
+  const text = readFileSync(file, 'utf8');
+  try { old = JSON.parse(text); } catch { throw new Error('it is not JSON'); }   // JSON's own words quote the file
   tx((d) => {
     const putT = d.prepare('INSERT OR IGNORE INTO trips (id, owner, data, created, updated) VALUES (?, ?, ?, ?, ?)');
     for (const t of Object.values(old.trips || {})) {
@@ -259,6 +266,22 @@ export function getMeta(key) { return open().prepare('SELECT value FROM meta WHE
 export function setMeta(key, value) {
   open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
 }
+// What is wrong with the database, or null when it opens and saves. is: in a few words, what: the error, read: not even one
+// trip can be read. That is judged by reading one, not by all that open() does: a table that cannot be added on a full disk
+// stops nobody from reading (every check tries it again). When the first trip cannot be read the last one is tried too: a
+// damaged page takes the trips on it, not everyone's. A database that was not there is right on the very first start only:
+// later it means a host that lost its volume, which looks as healthy as can be with everyone's trips gone.
+export function databaseTrouble() {
+  let part = null, any = null;
+  const trip = (way) => open().prepare(`SELECT data FROM trips ORDER BY rowid ${way} LIMIT 1`).get();
+  try { open(!whole); } catch (e) { part = e; }
+  try { any = trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
+  try { setMeta('checked', new Date().toISOString()); } catch (e) { return { is: 'cannot save', what: e.message }; }
+  // Every page is read once: a damaged index or last page stops everyone's saving, and none of the lines above sees it
+  if (!part && !sound) try { sound = open().prepare('PRAGMA quick_check(1)').get().quick_check === 'ok'; if (!sound) part = new Error('some pages are damaged'); } catch (e) { part = e; }
+  if (part) return { is: 'works only in part', what: part.message };
+  return made && !any ? { is: 'was not there', what: 'a new, empty one was made', at: dataDir() } : null;
+}
 export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 
 // ---- daily counters, for limits such as flight searches per person
@@ -425,12 +448,17 @@ export function dropGrants(identity, kind) { open().prepare('DELETE FROM oauth_g
 export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash); }
 
 // Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with
-// everything they planned (never one saved to an account); clients that registered over 30 days ago and hold no token.
+// everything they planned (never one saved to an account); clients that hold no token, 30 days after they registered
+// when they never had one, else 400 days after the last one. An AI app goes on using the id it registered, so someone
+// whose unused connection went can still connect again with it.
 // An identity that never planned anything goes after emptyDays (60) already.
 export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min(60, keepDays)) {
-  const cutoff = new Date(now - keepDays * 864e5).toISOString(), early = new Date(now - emptyDays * 864e5).toISOString();
+  const ago = (days) => new Date(now - days * 864e5).toISOString(), cutoff = ago(keepDays), early = ago(emptyDays);
+  // When a client last held a token, to the month, kept in its row as "used": '' for never, null for a damaged row
+  const used = "CASE WHEN json_valid(data) THEN COALESCE(json_extract(data, '$.used'), '') END";
   const planned = ['trips', 'picks', 'drafts', 'answers'].map((t) => `NOT EXISTS (SELECT 1 FROM ${t} WHERE owner = identities.id)`).join(' AND ');
   return tx((d) => {
+    d.prepare(`UPDATE oauth_clients SET data = json_set(data, '$.used', ?) WHERE id IN (SELECT client FROM oauth_grants WHERE kind = 'refresh') AND ${used} < ?`).run(ago(0), ago(30));
     const grants = d.prepare('DELETE FROM oauth_grants WHERE expires < ?').run(now).changes;
     const gone = d.prepare(`SELECT id FROM identities WHERE account IS NULL AND (seen < ? OR (seen < ? AND ${planned}))`).all(cutoff, early).map((r) => r.id);
     for (const id of gone) {
@@ -438,7 +466,7 @@ export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min
       d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
       d.prepare('DELETE FROM identities WHERE id = ?').run(id);
     }
-    const clients = d.prepare('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants)').run(new Date(now - 30 * 864e5).toISOString()).changes;
+    const clients = d.prepare(`DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants) AND COALESCE(${used}, '') < ?`).run(ago(30), ago(400)).changes;
     return { identities: gone.length, grants, clients };
   });
 }

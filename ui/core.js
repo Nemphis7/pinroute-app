@@ -35,7 +35,7 @@ app.openLink = ({ kind: given, ...params } = {}) => {
 };
 export const $ = (id) => document.getElementById(id);
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
-export const ui = { ctx: {}, busy: false, scope: '' };
+export const ui = { ctx: {}, busy: false, scope: '', away: false };   // away: the card is out of sight, far up the chat
 
 let paint = () => {}, open = () => {};
 export const onRender = (f) => { paint = f; };
@@ -107,7 +107,12 @@ export const tell = (line) => app.updateModelContext({ content: [{ type: 'text',
 // poll() fetches the latest state; done() says whether what was asked for has arrived. The grey "Claude is working" rows
 // go once the answer or what was asked for is in; polling goes on for done() so then() can follow. A follow-up asked under
 // the same key waits for its own answer: the question before it, still looked after, no longer ends that wait.
-export const waiting = {};
+// A wait belongs to the screen it began on: while another one is open (done() and then() would read and change that trip) or
+// the planner is out of sight it asks nothing, and it goes on when the traveller is back. One look is on its way at a time.
+const waits = {};
+export const waiting = new Proxy(waits, { get: (w, key) => w[answerKey(String(key))], set: (w, key, on) => { w[answerKey(key)] = on; return true; } });
+const looks = new Set();                  // the looks of the waits under way
+export const lookNow = () => { for (const look of looks) look(); };
 export const CHAT_NOTE = 'The chat may open over the planner while your assistant works; close the chat to come back.';
 export const answers = {};
 export const answerKey = (key) => `${ui.scope || ''}${key}`;
@@ -127,28 +132,35 @@ export async function loadAnswers(prefix = ui.scope) {
 export const OWN_TOOLS = ' Use only Got a Plan\'s own tools for flights, hotels, tours and getting between places.';
 export const noteFor = (key, { own = true, answer = true } = {}) => `${own ? OWN_TOOLS : ''} [Got a Plan planner${answer ? ` · answer key "${key}"` : ''}]`;
 // own: false leaves out the line that keeps Claude to Got a Plan's own tools, for a message that names the tools to use
-export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true } = {}) {
-  const scope = ui.scope || '', ak = scope + key, since = answers[ak]?.at || '', mine = {};
-  waiting[key] = mine;
+// scope: the screen it was asked on, when something was saved in between
+export async function ask(key, message, { poll, done, then, every = 8000, tries = 30, answer = true, own = true, scope = ui.scope || '' } = {}) {
+  const ak = scope + key, since = answers[ak]?.at || '', mine = {};
+  waits[ak] = mine;
   render();
   // A message Claude never received leaves nothing to wait for: the button comes back so the traveller can try again
   // (a host that declines answers with isError rather than failing the call)
   let sent = true;
   const res = await app.sendMessage({ role: 'user', content: [{ type: 'text', text: message + noteFor(ak, { own, answer }) }] }).catch(() => ({ isError: true }));
   if (res?.isError) { sent = false; showError('Your assistant did not get that message. Try again.'); }
-  if (!sent) { delete waiting[key]; render(); return false; }
-  if (!(poll && done) && !answer) { delete waiting[key]; render(); return true; }
-  let n = 0;
-  const timer = setInterval(async () => {
-    n += 1;
-    const [, fresh] = await Promise.all([poll ? poll(true) : null, answer ? loadAnswers(scope) : null]);
-    const got = (answers[ak]?.at || '') > since, finished = !!done?.();
-    const was = !!waiting[key];
+  if (!sent) { delete waits[ak]; render(); return false; }
+  if (!(poll && done) && !answer) { delete waits[ak]; render(); return true; }
+  let n = 0, looking = false;
+  const here = () => (ui.scope || '') === scope;
+  const end = () => { clearInterval(timer); looks.delete(look); };
+  const look = async () => {
+    if (looking || (n < tries && (ui.away || !here()))) return;
+    looking = true;
+    const [, fresh] = await Promise.all([poll && here() ? poll(true) : null, answer ? loadAnswers(scope) : null]);
+    looking = false;
+    const got = (answers[ak]?.at || '') > since, finished = here() && !!done?.();
+    const was = !!waits[ak];
     // After the last check the wait ends either way, so a Claude that never answers doesn't leave a spinner and a dead button
-    if (finished || (waiting[key] === mine && (got || n >= tries))) delete waiting[key];
-    if (finished || (got && !done) || n >= tries) { clearInterval(timer); if (finished) then?.(); }
+    if (finished || (waits[ak] === mine && (got || n >= tries))) delete waits[ak];
+    if (finished || (got && !done) || n >= tries) { end(); if (finished) then?.(); }
     // A look that found nothing new leaves the screen as it is (poll() redraws what it changed itself): a redraw on every
     // look would swap the buttons under a press under way, and start the waiting rows' late Refresh over each time
-    if (fresh || was !== !!waiting[key]) render();
-  }, every);
+    if (fresh || was !== !!waits[ak]) render();
+  };
+  const timer = setInterval(() => { n += 1; look(); }, every);
+  looks.add(look);
 }

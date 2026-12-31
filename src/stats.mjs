@@ -122,7 +122,7 @@ export function healthRows(env = process.env, now = Date.now()) {
     item('Second copy (bucket)', () => {
       if (!offsiteOn(env)) return 'Switched off';
       const m = store.getMeta('offsite'), [day, out] = m ? m.split('|') : [];
-      const word = { saved: 'saved', there: 'already there', skipped: 'skipped (database looked empty)', failed: 'failed' }[out];
+      const word = { saved: 'saved', there: 'already there', skipped: 'skipped (database looked empty or could not be read)', failed: 'failed' }[out];
       if (!word) return bad('switched on, no upload yet');
       const late = out === 'failed' || out === 'skipped' || day < yesterday;
       return `${late ? WARN : 'OK: '}switched on; last attempt ${day}: ${word}`;
