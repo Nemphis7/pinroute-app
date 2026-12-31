@@ -926,7 +926,7 @@ function routeDetail(o) {
   return [h('div', { class: 'content' }, body)];
 }
 function useRoute(o) {
-  const gone = offRoute(o.stops, o.legs.map((l) => l.key));
+  const gone = offRoute(o.stops, o.legs);
   if (!gone.length) return switchRoute(o);
   openConfirm({ title: `Switch to "${o.name}"?`, text: keptText(gone), action: 'Switch route', run: () => switchRoute(o) });
 }
@@ -942,12 +942,14 @@ async function switchRoute(o) {
 // Flights, dates and travellers stay; only the stops in between change. Anything chosen on the route now that a new
 // route leaves out is named first: Got a Plan keeps it, and it shows again if the route comes back.
 const stayKeyOf = (x) => `stay|${x.place}|${x.arrive}|${x.depart}`;
-function offRoute(stops, legKeys) {
-  const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), legs = new Set(legKeys), places = new Set(stops.map((x) => x.place));
+function offRoute(stops, legs) {
+  const stays = new Set(stops.filter((x) => x.nights > 0).map(stayKeyOf)), places = new Set(stops.map((x) => x.place));
+  // Towns share an airport, so a ride is told by its day and its two places, a flight by its key
+  const joins = (l) => `${l.date}|${l.fromName}|${l.toName}`, on = new Set(legs.flatMap((l) => [l.key, joins(l)]));
   const ride = (l) => (l.mode === 'flight' ? 'flight' : legNoun(l));
   return [
     ...(V.stays || []).filter((x) => x.chosen && !stays.has(x.key)).map((x) => `your stay${x.chosen.name ? ` at ${x.chosen.name}` : ''} in ${x.place}${x.chosen.booked ? ' (marked booked)' : ''}`),
-    ...V.legs.filter((l) => (l.chosen || l.booked) && !legs.has(l.key)).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
+    ...V.legs.filter((l) => (l.chosen || l.booked) && !on.has(l.mode === 'flight' ? l.key : joins(l))).map((l) => `the ${ride(l)} ${l.fromName} → ${l.toName}${l.booked ? ' (marked booked)' : ''}`),
     ...(V.outings || []).filter((a) => !places.has(a.place)).map((a) => `${a.name} in ${a.place}${a.booked ? ' (marked booked)' : ''}`),
     ...[...new Set(V.stops.map((x) => x.place))].filter((p) => !places.has(p) && (V.picks[p] || []).length).map((p) => `${V.picks[p].length} local pick${V.picks[p].length === 1 ? '' : 's'} for ${p}`),
   ];
@@ -983,7 +985,7 @@ function startOver() {
   const ends = V.stops.length > 1 && last.nights === 0;
   const stop = (x, nights) => ({ place: x.place, nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(x.lat != null && x.lon != null ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) });
   const stops = ends ? [stop(first, total), stop(last, 0)] : [stop(first, total)];
-  const kept = V.legs.filter((l) => l.kind === 'out' || l.kind === 'home').map((l) => l.key);
+  const kept = V.legs.filter((l) => l.kind === 'out' || l.kind === 'home');
   const gone = offRoute([{ place: first.place, nights: total, arrive: first.arrive, depart: ends ? last.arrive : V.trip.end }, ...(ends ? [{ place: last.place, nights: 0 }] : [])], kept);
   const was = V.stops.filter((x, i) => x.nights > 0 || i === V.stops.length - 1).map((x) => x.place).join(' → ');
   const both = ends && last.place !== first.place;

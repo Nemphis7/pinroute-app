@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, withoutLeg, settle, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -431,49 +431,32 @@ export function carryNightFlight(t, next) {
   const { [was.key]: _c, ...choices } = next.choices || {}, { [was.key]: mark, ...marks } = next.marks || {};
   return { ...next, choices: { ...choices, [now.key]: back ? plain : { ...c, leaves } }, ...((mark || next.marks) && { marks: { ...marks, ...(mark && { [now.key]: mark }) } }) };
 }
+// What a trip shows as saved for its legs (m: choices or marks), each with the day it is for: on the leg's own day, or left on another
+// by a change of dates
+function onLegs(trip, m, list) {
+  const left = movedKeys(trip.choices || {}, list);
+  return list.flatMap((l) => [l.key, left.get(l.key)].filter((k) => k && trip[m]?.[k]).map((k) => ({ l, k, x: trip[m][k], day: legDay(k) })));
+}
+// The same thing saved, before and after a change: its key can be another one then, but not what it says and when it was saved
+const sameSaved = (a, b) => a.at === b.at && a.note === b.note && a.summary === b.summary;
 // What a change of route or dates does to what the traveller booked. `moves`: booked flights that stay on the route
 // but whose day would change (the airline has to change them first). `dropped`: booked flights, hotels and tours whose
-// stop or hop is no longer on the route.
-// Islands share airport codes, so a pick saved for Alcúdia → Palma has the key of Pollença → Cala Millor when both
-// fall on the same day. A pick that knows its two places (names) is dropped from a leg between other places; one that
-// was booked is named so it is not lost without a word.
-export function dropForeignPicks(trip) {
-  const ls = legs(trip), lost = [], marks = { ...(trip.marks || {}) };
-  const norm = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase());
-  const stops = new Set(schedule(trip).map((r) => norm(r.place)));
-  const clean = (saved, what) => {
-    if (!saved) return saved;
-    return Object.fromEntries(Object.entries(saved).filter(([k, v]) => {
-      const l = ls.find((x) => x.key === k);
-      if (!l || l.mode === 'flight' || !v?.names || (norm(v.names[0]) === norm(l.fromName) && norm(v.names[1]) === norm(l.toName))) return true;
-      // Still a pair of stops of this route, now in another place on the route: not a renamed stop
-      if (!stops.has(norm(v.names[0])) && !stops.has(norm(v.names[1]))) return true;
-      if (what === 'choice') { if (marks[k]?.booked) lost.push(`${v.summary || 'the ride'} (${v.names[0]} → ${v.names[1]})`); delete marks[k]; }
-      return false;
-    }));
-  };
-  const choices = clean(trip.choices, 'choice'), rides = clean(trip.rides, 'ride');
-  return { trip: { ...trip, ...(trip.choices && { choices }), ...(trip.rides && { rides }), ...(trip.marks && { marks }) }, lost };
-}
-
+// stop or hop is no longer on the route, so that nothing on the trip shows them: a ride that another leg's stops took the key of
+// waits for its own two places (settle in trips.mjs), and is named here
 export function bookedFallout(t, next) {
-  const before = legs(t), after = legs(next), marks = t.marks || {}, carried = hopKeys(t, next);
-  // A ride between two places stays with them when one takes another airport (carried). One left on its old day, now or
-  // since the dates moved before, is shown with that day (the "dates moved" note) while its hop is on the route; one only
-  // marked booked, with no ride chosen, has nothing to show, so it is named here
-  const left = movedKeys(t.choices || {}, before), shown = new Set(movedKeys(next.choices || {}, after).values());
+  const before = legs(t), after = legs(next), shown = onLegs(next, 'marks', after).filter(({ x }) => x.booked);
   const moves = [], dropped = [], unseen = [];
-  for (const l of before) {
-    for (const k of [l.key, left.get(l.key)]) {
-      if (!k || !marks[k]?.booked || marks[k].drive) continue;   // a drive of their own is nothing to cancel
-      const to = carried.get(k) ?? k, kin = k === l.key && l.mode === 'flight' && after.find((x) => legRoute(x.key) === legRoute(k));
-      if (after.some((x) => x.key === to)) continue;
-      const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${legDay(k)}`;
-      // A flight that would move is refused: the airline changes the booking first. New flights there and back move it all
-      // the same (set_trip_fare): `unseen` when it was only marked booked, so nothing on the trip shows its old day
-      if (kin) { moves.push(`${what}, which would move to ${kin.date}`); if (!shown.has(to)) unseen.push(what); }
-      else if (!shown.has(to)) dropped.push(what);
-    }
+  for (const { l, k, x, day } of onLegs(t, 'marks', before)) {
+    if (!x.booked || x.drive) continue;   // a drive of their own is nothing to cancel
+    const flies = l.mode === 'flight' && k === l.key;
+    if (flies && after.some((n) => n.key === k)) continue;
+    const kin = flies && after.find((n) => legRoute(n.key) === legRoute(k)), stays = shown.some((y) => y.day === day && sameSaved(x, y.x));
+    const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${day}`;
+    // A flight that would move is refused: the airline changes the booking first. New flights there and back move it all
+    // the same (set_trip_fare): `unseen` when it was only marked booked, so nothing on the trip shows its old day. A ride left on
+    // its old day is shown with it (the "dates moved" note); one only marked booked, with no ride chosen, is not, so it is named here
+    if (kin) { moves.push(`${what}, which would move to ${kin.date}`); if (!stays) unseen.push(what); }
+    else if (!stays) dropped.push(what);
   }
   // A booked hotel, also one already left on old dates, is dropped when no stop of the new route takes it, on its dates or left on old ones
   const nowStays = hotels.stays(next);
@@ -493,14 +476,10 @@ export function bookedFallout(t, next) {
 // to another day of the same hop (a night flight out carried to the day it lands). The reply names them, for the
 // assistant to say what to pick again.
 export function lostPicks(t, next) {
-  const marks = t.marks || {}, was = legs(t), now = legs(next), choices = next.choices || {};
-  const shown = new Set([...now.map((l) => l.key).filter((k) => choices[k]), ...movedKeys(choices, now).values()]);
-  const before = movedKeys(t.choices || {}, was), carried = hopKeys(t, next), lost = [];
-  for (const l of was) {
-    const key = t.choices?.[l.key] ? l.key : before.get(l.key), c = key && t.choices[key];
-    const moved = now.some((n) => choices[n.key] && legRoute(n.key) === legRoute(key) && choices[n.key].summary === c.summary);
-    if (!c || marks[key]?.booked || shown.has(carried.get(key) ?? key) || moved) continue;
-    const word = l.mode === 'flight' ? 'flight' : c.ride ? chosenWord(l, c).toLowerCase() : legNoun(l);
+  const marks = t.marks || {}, was = legs(t), lost = [], shown = onLegs(next, 'choices', legs(next));
+  for (const { l, k, x } of onLegs(t, 'choices', was)) {
+    if (marks[k]?.booked || shown.some((y) => sameSaved(x, y.x))) continue;
+    const word = l.mode === 'flight' ? 'flight' : x.ride ? chosenWord(l, x).toLowerCase() : legNoun(l);
     lost.push(`the ${word} ${l.fromName} → ${l.toName}`);
   }
   const keyOf = (st) => (st.chosen ? st.key : st.stale ? hotels.stayKey({ place: st.place, arrive: st.stale.checkin, depart: st.stale.checkout }) : null);
@@ -1076,7 +1055,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const words = list.map((w) => w.trim()).filter((w, i, a) => w && a.findIndex((v) => v.toLowerCase() === w.toLowerCase()) === i);
       if (words.length) next[key] = words; else delete next[key];
     }
-    if (stops || home_airport) { next.stops = stops ? resolveStops(stops, t, { change: true, home: next.home }) : atHome(t.stops, next.home, t); Object.assign(next, carryHops(t, next)); }
+    if (stops || home_airport) next.stops = stops ? resolveStops(stops, t, { change: true, home: next.home }) : atHome(t.stops, next.home, t);
+    if (stops || start || home_airport) Object.assign(next, carryHops(t, next));
     // Not driving after all: a drive marked booked was no ticket, so the mark goes rather than show on a train or flight
     if (travel && next.marks && Object.values(next.marks).some((m) => m.drive)) {
       const driven = new Set(legs(next).filter((l) => l.selfDrive).map((l) => legRoute(l.key)));
@@ -1093,9 +1073,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // An overnight flight out stays the trip's flight when the first day moves to the day it lands
     const carried = start && !dated ? carryNightFlight(t, next) : next;
     if (carried !== next) { next.choices = carried.choices; if (carried.marks) next.marks = carried.marks; }
-    const gone = bookedFallout(carried !== next ? { ...t, marks: next.marks } : t, next);
+    // Its booking went along, so that is no flight that would move
+    const gone = bookedFallout(carried !== next ? { ...t, marks: Object.fromEntries(Object.entries(t.marks || {}).filter(([k]) => !k.startsWith('out|'))) } : t, next);
     if (gone.moves.length) return fail(movesRefusal('change the trip', gone));
-    if (stops) { const f = dropForeignPicks(next); next.choices = f.trip.choices; if (t.rides) next.rides = f.trip.rides; if (t.marks) next.marks = f.trip.marks; gone.dropped.push(...f.lost); }
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
@@ -1160,10 +1140,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const stops = pinEnds(atHome(named, t.home, t), t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
     const next = carryHops(t, { ...t, stops, options: t.options.map((x) => (x === o ? { ...o, stops: named } : x)), routed: true }), gone = bookedFallout(t, next);
     if (gone.moves.length) return fail(movesRefusal('choose the route', gone));
-    const f = dropForeignPicks(next);
-    gone.dropped.push(...f.lost);
-    const lost = lostPicks(t, f.trip);
-    const saved = store.putTrip(owner, f.trip), season = seasonNote(t, saved);
+    const lost = lostPicks(t, next);
+    const saved = store.putTrip(owner, next), season = seasonNote(t, saved);
     return withSeason(viewResult(saved, `"${saved.name}" now follows option ${o.id}, "${o.name}": ${stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}.${movedNote(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
   }));
 
@@ -1183,12 +1161,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (next && nights !== t.stops[stop].nights && (nights < 1 || rest < 1 || rest > 60)) return fail(`${nights < 1 ? t.stops[stop].place : next.place} would be left with${nights < 1 || rest < 1 ? 'out a night' : ' more than 60 nights'} (${t.stops[stop].place} has ${t.stops[stop].nights}, ${next.place} has ${next.nights}). Move fewer nights, or set the nights without swap_with_next.`);
     const set = ({ gate, lent, ...s }, n) => ({ ...s, nights: n });   // nights given by hand: a stay, no longer only the flights' airport stop
     const stops = t.stops.map((s, i) => (i === stop ? set(s, nights) : next && i === stop + 1 ? set(s, rest) : s));
-    const gone = bookedFallout(t, { ...t, stops });
-    if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
     const { lengthOpen, ...held } = t;   // nights set by hand: the trip has a length now
-    const lost = lostPicks(t, { ...t, stops });
-    const saved = store.putTrip(owner, { ...held, stops }), season = seasonNote(t, saved);
-    return withSeason(viewResult(saved, `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView({ ...t, stops }))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
+    const now = carryHops(t, { ...held, stops }), gone = bookedFallout(t, now);
+    if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
+    const lost = lostPicks(t, now);
+    const saved = store.putTrip(owner, now), season = seasonNote(t, saved);
+    return withSeason(viewResult(saved, `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
   }));
 
   // The planner tells the server that a booking link was opened: only which kind, never which link, trip or place
@@ -1375,8 +1353,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
     // and one marked on the ferry a car takes where the map would give a train (Naples to Palermo) keeps it that ferry
     const ferry = booked && (leg.withCar || (was?.booked && was.ferry));
+    // On the ground the mark is for its two places, as the ride is: towns share an airport. A flight is told by its airports, also
+    // when a stop goes by another name
+    const names = leg.mode !== 'flight' && [leg.fromName, leg.toName];
     const at = new Date().toISOString();
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), at } };
+    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), ...(names && { names }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
@@ -2381,7 +2362,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         const back = lent && !booked(near) && !legs(t).some((l) => l.after === rows.length - 2 && t.marks[l.key]?.booked);
         const rest = at ? [...t.stops.slice(0, -2), back ? { ...by, nights: by.nights + 1 } : by] : t.stops.slice(1);
         t = { ...t, start: at ? t.start : addDays(t.start, st.nights), stops: at ? [...rest, bare] : [bare, ...rest] };
-        const next = { ...t, stops: rest };
+        const next = settle({ ...t, stops: rest });
         if (!(st.gate ? takesAirport(next, at, ap) || !same(st, gateAt(ap)) : st.iata !== ap.code && (!sameCity(st, ap) || (by.iata === ap.code && same(st, by))))) break;
         const gone = bookedFallout(t, next);
         if (gone.dropped.length || gone.moves.length) break;

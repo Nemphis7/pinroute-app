@@ -69,3 +69,98 @@ test('a trip saved while two legs shared a key: a ride goes to the leg it was sa
   v = (await call('open_planner', { trip_id: id })).v;
   assert.deepEqual(shows(v), { 'Kyoto → Nara': [null, 'morning train', null], 'Nara → Osaka': [null, false, null] });
 });
+
+// Koh Phi Phi, Koh Lanta and Ao Nang are all KBV, so a change of dates or stops puts one hop on the key another one had
+const ISLANDS = [{ place: 'Koh Phi Phi', nights: 3 }, { place: 'Koh Lanta', nights: 3 }, { place: 'Ao Nang', nights: 2 }];
+const open = async (id) => (await call('open_planner', { trip_id: id })).v;
+const waits = (day) => `Chaokoh on ${day}`;
+
+test('a ride booked for one hop is never shown or counted on another that comes to its key when the dates move', async () => {
+  const { id, v } = await trip(ISLANDS), day = on(3);
+  await ride(id, hop(v, 'Koh Phi Phi', 'Koh Lanta').key, 'Chaokoh', 'REF PP-LANTA');
+  const early = await call('update_trip', { trip_id: id, start: on(-3) });
+  assert.equal(hop(early.v, 'Koh Lanta', 'Ao Nang').key, `leg|KBV|KBV|${day}`, 'the other hop has the day of the ferry now');
+  assert.deepEqual(shows(early.v), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] });
+  assert.match(early.said, new RegExp(`the ferry Koh Phi Phi → Koh Lanta \\(saved for ${day}, marked booked`));
+  assert.doesNotMatch(early.said, /no longer on the route|picked again/, 'it is on the route still');
+  assert.deepEqual(early.v.budget.lines.filter((x) => x.kind === 'transfer').map((x) => x.state), ['moved', 'open']);
+  const saved = store.getTrip(store.LOCAL, id);
+  assert.ok(tripEvents(saved).events.filter((e) => /Koh Lanta → Ao Nang/.test(e.summary)).every((e) => !/PP-LANTA|Chaokoh/.test(e.description)), 'nor on that hop in the calendar');
+  assert.deepEqual(stillBooked(saved).map((b) => [b.name, b.date, b.note]), [['Ferry Koh Phi Phi → Koh Lanta', day, 'REF PP-LANTA']]);
+  assert.deepEqual(shows((await call('update_trip', { trip_id: id, start: START })).v)['Koh Phi Phi → Koh Lanta'], ['Chaokoh', 'REF PP-LANTA', null], 'and it is there again with its day');
+  // The same with fewer nights, one stop after the other
+  await call('set_nights', { trip_id: id, stop: 0, nights: 1 });
+  const less = await call('set_nights', { trip_id: id, stop: 1, nights: 2 });
+  assert.deepEqual(shows(less.v), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] });
+  // What is booked for the other hop on that day stands beside it, each with its own reference
+  await ride(id, hop(less.v, 'Koh Lanta', 'Ao Nang').key, 'Tigerline', 'REF LANTA-AN');
+  assert.deepEqual(shows(await open(id)), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': ['Tigerline', 'REF LANTA-AN', null] });
+  await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
+  const both = await call('set_nights', { trip_id: id, stop: 1, nights: 3 });
+  assert.deepEqual(shows(both.v), { 'Koh Phi Phi → Koh Lanta': ['Chaokoh', 'REF PP-LANTA', null], 'Koh Lanta → Ao Nang': [null, false, `Tigerline on ${day}`] });
+});
+
+test('a booking for two places that are no longer joined is named, not left on the leg that has its key now, and is there again with them', async () => {
+  const { id, v } = await trip(ISLANDS), day = on(3), key = hop(v, 'Koh Phi Phi', 'Koh Lanta').key;
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true, note: 'Tigerline 10:00 REF 77', price: 900, currency: 'THB' });
+  const named = new RegExp(`These were booked and are no longer on the route, so they are not shown or counted: the ride Koh Phi Phi → Koh Lanta on ${day}\\.`);
+  const swapped = await call('update_trip', { trip_id: id, stops: [ISLANDS[1], ISLANDS[0], ISLANDS[2]] });
+  assert.equal(hop(swapped.v, 'Koh Lanta', 'Koh Phi Phi').key, key);
+  assert.deepEqual(shows(swapped.v), { 'Koh Lanta → Koh Phi Phi': [null, false, null], 'Koh Phi Phi → Ao Nang': [null, false, null] });
+  assert.match(swapped.said, named);
+  assert.equal(swapped.v.budget.totals.length, 0, 'the 900 baht are not counted for a hop nobody booked');
+  assert.deepEqual(shows((await call('update_trip', { trip_id: id, stops: ISLANDS })).v)['Koh Phi Phi → Koh Lanta'], [null, 'Tigerline 10:00 REF 77', null]);
+  // A ride chosen and booked, and a route option through other towns with the same airport
+  await ride(id, key, 'Chaokoh', 'REF PP-LANTA');
+  await call('suggest_routes', { trip_id: id, options: [{ name: 'Islands', stops: ISLANDS }, { name: 'Mainland', stops: [{ place: 'Krabi', nights: 3 }, { place: 'Ao Nang', nights: 3 }, { place: 'Koh Jum', nights: 2, airport: 'KBV', island: true }] }] });
+  const other = await call('choose_route', { trip_id: id, option: 'B' });
+  assert.deepEqual(shows(other.v), { 'Krabi → Ao Nang': [null, false, null], 'Ao Nang → Koh Jum': [null, false, null] });
+  assert.match(other.said, named);
+  assert.deepEqual(shows((await call('choose_route', { trip_id: id, option: 'A' })).v)['Koh Phi Phi → Koh Lanta'], ['Chaokoh', 'REF PP-LANTA', null]);
+});
+
+test('a stop that only goes by another name keeps its ride, one that merely shares the airport does not', () => {
+  const at = (place, lat, lon, iata = 'KBV') => ({ place, nights: 3, lat, lon, iata });
+  const phi = at('Koh Phi Phi', 7.74, 98.77), lanta = at('Koh Lanta', 7.62, 99.03), saved = { start: START, stops: [phi, lanta] }, key = `leg|KBV|KBV|${on(3)}`;
+  const names = ['Koh Phi Phi', 'Koh Lanta'], t = { ...saved, choices: { [key]: { summary: 'Ferry', ride: 'ferry', names } }, marks: { [key]: { booked: true, names } }, rides: { [key]: { options: [], names } } };
+  const kept = (stops) => { const x = carryHops(t, { ...t, stops }); return legs(x).filter((l) => x.choices[l.key] && x.marks[l.key]?.booked && x.rides[l.key]).map((l) => [x.choices[l.key].names, x.marks[l.key].names, x.rides[l.key].names].map((n) => n.join(' → ')).join(', ')); };
+  assert.deepEqual(kept([at('Tonsai Village', 7.741, 98.775), lanta]), [Array(3).fill('Tonsai Village → Koh Lanta').join(', ')], 'the same spot under another name');
+  assert.deepEqual(kept([phi, at('Koh Lanta Yai', 7.63, 99.04)]), [Array(3).fill('Koh Phi Phi → Koh Lanta Yai').join(', ')]);
+  assert.deepEqual(kept([at('Krabi', 8.09, 98.91), lanta]), [], 'Krabi is 40 km from Koh Phi Phi and has its airport');
+  assert.deepEqual(kept([phi, at('Ao Nang', 8.03, 98.82)]), []);
+  // Known only by its airport's position: two towns there are not one place
+  const ap = (place) => at(place, 8.0991, 98.9862), there = { start: START, stops: [ap('Krabi Town'), lanta], marks: { [key]: { booked: true, names: ['Krabi Town', 'Koh Lanta'] } } };
+  assert.ok(!carryHops(there, { ...there, stops: [ap('Khlong Thom'), lanta] }).marks[key]);
+  // Rome is Roma
+  const italy = [at('Florence', 43.77, 11.25, 'FLR'), at('Rome', 41.9, 12.49, 'FCO')], rail = `leg|FLR|FCO|${on(3)}`, it = { start: START, stops: italy, marks: { [rail]: { booked: true, names: ['Florence', 'Rome'] } } };
+  assert.deepEqual(carryHops(it, { ...it, stops: [italy[0], { ...italy[1], place: 'Roma', lat: undefined, lon: undefined }] }).marks[rail].names, ['Florence', 'Roma']);
+});
+
+test('a booked flight stays booked when the stop it goes to is another town of the same airport', async () => {
+  const { id, v } = await trip([{ place: 'Bangkok', nights: 3 }, { place: 'Krabi', nights: 3 }, { place: 'Koh Lanta', nights: 2 }]);
+  const flight = hop(v, 'Bangkok', 'Krabi');
+  assert.equal(flight.mode, 'flight');
+  await call('mark_leg', { trip_id: id, leg_key: flight.key, booked: true, note: 'TG 241' });
+  assert.equal(store.getTrip(store.LOCAL, id).marks[flight.key].names, undefined, 'a flight is told by its airports');
+  const r = await call('update_trip', { trip_id: id, stops: [{ place: 'Bangkok', nights: 3 }, { place: 'Ao Nang', nights: 3 }, { place: 'Koh Lanta', nights: 2 }] });
+  assert.equal(hop(r.v, 'Bangkok', 'Ao Nang').note, 'TG 241');
+  assert.doesNotMatch(r.said, /no longer on the route/);
+});
+
+// Saved before any of this: the ferry stayed under its key whatever two places the leg joined
+test('a trip saved before keeps showing what it showed, except a ride whose own hop is on the route', async () => {
+  const { id } = await trip(ISLANDS), day = on(3), key = `leg|KBV|KBV|${day}`, was = store.getTrip(store.LOCAL, id);
+  const ferry = (names) => ({ summary: `Ferry, Chaokoh, ${names.join(' → ')}`, price: 900, currency: 'THB', ride: 'ferry', names }), mark = { booked: true, note: 'REF 77' };
+  const read = async (more) => { store.putTrip(store.LOCAL, { ...was, choices: undefined, marks: undefined, rides: undefined, ...more }); return shows(await open(id)); };
+  // A renamed stop: no leg joins the two names any more. It is shown where it was, and goes by its leg's places from now on
+  assert.deepEqual((await read({ choices: { [key]: ferry(['Phi Phi Don', 'Lanta Old Town']) }, marks: { [key]: mark } }))['Koh Phi Phi → Koh Lanta'], ['Chaokoh', 'REF 77', null]);
+  const moved = await call('update_trip', { trip_id: id, start: on(-3) });
+  assert.deepEqual(shows(moved.v), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] }, 'and moves with that leg');
+  // The dates had moved before: the ferry of the first hop was shown on the second. It goes back to its own
+  assert.deepEqual(await read({ start: on(-3), choices: { [key]: ferry(['Koh Phi Phi', 'Koh Lanta']) }, marks: { [key]: mark } }), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] });
+  // A booking without a word on its places is for the leg it is on, and is known by its places once it was read
+  assert.deepEqual((await read({ marks: { [key]: mark } }))['Koh Phi Phi → Koh Lanta'], [null, 'REF 77', null]);
+  const swapped = await call('update_trip', { trip_id: id, stops: [ISLANDS[1], ISLANDS[0], ISLANDS[2]] });
+  assert.deepEqual(shows(swapped.v)['Koh Lanta → Koh Phi Phi'], [null, false, null]);
+  assert.match(swapped.said, /no longer on the route, so they are not shown or counted: the ride Koh Phi Phi → Koh Lanta/);
+});

@@ -408,6 +408,13 @@ const namesOf = (x) => { const q = norm(bareName(x)); return q ? [...new Set([q,
 const placed = (x) => Number.isFinite(x.lat) && Number.isFinite(x.lon);
 // An airport's own position stands in for a stop whose position nobody gave: the stop is somewhere around it, not there
 const atAirport = (x) => { const a = airport(x.iata); return !!a && (km(a, x) ?? 1e9) < 0.5; };
+// One place under two names: the name in another spelling or language ("Roma" and "Rome"), or the very same spot. Never by how near
+// they are alone, as Krabi and Koh Phi Phi share an airport 40 km apart, nor by a position that is only the airport's
+const SPOT_KM = 2;
+export function onePlace(a, b) {
+  const key = placeKey(a.place), name = asked(a.place);
+  return (!!key && key === placeKey(b.place)) || (!!name && name === asked(b.place)) || (placed(a) && placed(b) && !atAirport(a) && !atAirport(b) && km(a, b) <= SPOT_KM);
+}
 const within = (x, reach) => (q) => !placed(x) || km(q, x) < (atAirport(x) ? 300 : reach);
 let lists = null;
 function placeLists() {

@@ -91,7 +91,7 @@ export const newId = (p) => `${p}_${randomBytes(6).toString('base64url')}`;
 // with the leg it is for (settle in trips.mjs)
 function repairTrip(t) {
   if (Array.isArray(t.stops)) t.stops = t.stops.map(repairStop);
-  if (t.stops?.length && Date.parse(t.start)) { if (t.stays) noteVisits(t); Object.assign(t, settle(t)); }
+  if (t.stops?.length && Date.parse(t.start)) { if (t.stays) noteVisits(t); Object.assign(t, settle(t, { read: true })); }
   if (Array.isArray(t.options)) t.options = t.options.map((o) => (Array.isArray(o?.stops) ? { ...o, stops: o.stops.map(repairStop) } : o));
   return t;
 }
