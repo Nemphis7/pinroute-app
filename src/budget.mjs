@@ -7,6 +7,7 @@ import { webLink } from './links.mjs';
 import { schedule } from './trips.mjs';
 import { ownStay } from '../ui/todo.js';   // pure: no screen
 import { headsFor, otherHeads } from '../ui/heads.js';   // pure too
+import { ticketsOf } from '../ui/days.js';   // pure too
 import RATES from './data/rates.json' with { type: 'json' };
 
 // A sum in another currency, in the budget's, at the fixed approximate rates in data/rates.json (nothing is fetched);
@@ -204,13 +205,16 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
     Object.assign(a, headsFor(t, a, was.at ? was : null, price == null));   // no price given: the one saved before, for as many as then
-    // since when it is on this day and at this time (ui/days.js: places to eat found before that stay where they were)
-    a.since = was.at && was.date === a.date && was.time === a.time ? was.since || was.at : a.at;
+    // since when it is on this day (ui/days.js: places to eat found before that stay where they were); another hour is no other day
+    a.since = was.at && was.date === a.date ? was.since || was.at : a.at;
     // the day of the stay it is on, counted from its day while that is in a stay (so a tour saved before days of the
     // stay were kept gets one on its next save); once the dates moved it out, what was saved with it
     const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
     if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
+    // An idea on the cards that they have this ticket for is one they want
+    const want = store.getPicks(owner, a.place).filter((p) => !p.status && ticketsOf([p], [a]).size);
+    if (want.length) store.choosePicks(owner, a.place, want.map((p) => ({ name: p.name, status: 'keep' })));
     return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${t.undated ? `Day ${dayNo(a.date) - dayNo(t.start) + 1}` : a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
   }));
 

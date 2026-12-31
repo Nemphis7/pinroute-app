@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { repairStop, placeKey, oldPlaceKey } from './geo.mjs';
 import { noteVisits } from './trips.mjs';
+import { movedPick } from '../ui/days.js';   // pure, and the planner's own rule for a plan it moves
 
 export { placeKey };
 
@@ -140,16 +141,17 @@ export function getPicks(owner, place) {
   const r = picksRow(open(), owner, place);
   return r ? JSON.parse(r.data) : [];
 }
-// A pick put on another day or part of the day keeps where it was before, and until when: a place to eat found meanwhile
-// stays where the traveller saw it (ui/days.js)
-const moved = (p, was, now) => ((p.date || null) === (was.date || null) && (p.slot || null) === (was.slot || null) ? p : { ...p, was: [...(was.was || []), { until: now, date: was.date || null, slot: was.slot || null }].slice(-8) });
-// Adds new picks and updates ones with the same name; never drops what was saved before.
+// Adds new picks and updates ones with the same name; never drops what was saved before. One put on another day keeps where it
+// was (movedPick), and one saved again keeps when it was found.
 export function mergePicks(owner, place, picks) {
   const key = placeKey(place), now = new Date().toISOString();
   return tx((d) => {
     const r = picksRow(d, owner, place);
     const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
-    for (const p of picks) { const was = byName.get(p.name.toLowerCase()); byName.set(p.name.toLowerCase(), { ...moved({ ...was, ...p }, was || p, now), saved: now }); }
+    for (const p of picks) {
+      const id = p.name.toLowerCase(), was = byName.get(id);
+      byName.set(id, { ...movedPick({ ...was, ...p }, was || p, now, [...byName.values()]), saved: now, ...(was?.saved && { found: was.found || was.saved }) });
+    }
     const list = [...byName.values()];
     writePicks(d, owner, key, list, now);
     return list;
@@ -174,10 +176,20 @@ export function choosePicks(owner, place, choices) {
         if (c[f] === null) delete p[f]; else p[f] = c[f];
       }
       if (p.status === 'skip') { delete p.date; delete p.slot; }
-      Object.assign(p, moved(p, was, now));
+      Object.assign(p, movedPick(p, was, now, list));
     }
     if (r) writePicks(d, owner, key, list, now);
     return { picks: list, missing };
+  });
+}
+// A trip without dates got its first day: the day a pick is on, and those it was on before, become the ones `to` gives for
+// them. It stays on the same day of the stay, so none of this counts as a move.
+export function shiftPicks(owner, place, to) {
+  tx((d) => {
+    const r = picksRow(d, owner, place);
+    if (!r) return;
+    const list = JSON.parse(r.data).map((p) => ({ ...p, ...(p.date && { date: to(p.date) }), ...(p.was && { was: p.was.map((w) => (w.date ? { ...w, date: to(w.date) } : w)) }) }));
+    writePicks(d, owner, placeKey(place), list, new Date().toISOString());
   });
 }
 

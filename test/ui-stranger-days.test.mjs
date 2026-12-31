@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, START, addDays } from './helpers.mjs';
-import { planDays, stopPlan, SLOTS } from '../ui/days.js';
+import { planDays, stopPlan, movedPick, SLOTS } from '../ui/days.js';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -28,6 +28,8 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 // ---- helpers
 const pick = (name, kind, lat, lon, extra = {}) => ({ name, kind, why: 'Worth it.', source_url: 'https://example.com/a', status: 'keep', ...(lat != null && { lat, lon }), ...extra });
 const where = (days) => Object.fromEntries(days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].map((p) => [p.name, `${d.date} ${s}`]))));
+// Put on another day by the traveller, as the store and the planner keep it
+const moved = (p, date, slot) => movedPick({ ...p, date, slot }, p, '2027-01-02');
 const dayOf = (w, name) => { assert.ok(w[name], `${name} is in the days`); return w[name].slice(0, 10); };
 // Opens a trip in the planner at one of its stops; now: the browser's clock
 async function planner(id, { phone = true, theme = 'light', now, stop = 0, card = false } = {}) {
@@ -58,7 +60,7 @@ test('a plan moved to any other day or part of the day moves nothing else', () =
   for (const picks of [TOKYO, ROME]) for (const opts of [{}, { arriveAt: '16:30' }, { relaxed: true }]) {
     const first = where(planDays(FIVE, picks, opts));
     for (const p of picks) for (let i = 0; i <= 4; i++) for (const slot of SLOTS) {
-      const date = addDays(FIVE.arrive, i), w = where(planDays(FIVE, picks.map((q) => (q === p ? { ...q, date, slot } : q)), opts));
+      const date = addDays(FIVE.arrive, i), w = where(planDays(FIVE, picks.map((q) => (q === p ? moved(q, date, slot) : q)), opts));
       assert.deepEqual(w, { ...first, [p.name]: `${date} ${slot}` }, `${p.name} to ${date} ${slot}`);
     }
   }
@@ -140,11 +142,14 @@ test('sights next door to each other share a day, in a compact centre too and in
 
 const EAT = [pick('Asakusa Unana', 'food', 35.7125, 139.7955, { why: 'Grilled eel on rice.' }), pick('Kayaba Coffee', 'drink', 35.7215, 139.7708, { why: 'Egg sandwiches in an old house.' }), pick('Uobei Dogenzaka', 'food', 35.6592, 139.6975, { why: 'Sushi by rail.' }),
   pick('Sushi Zanmai', 'food', 35.6656, 139.7705, { why: 'Open late.' }), pick('Golden Gai bar', 'drink', 35.6841, 139.7085, { why: 'Six seats.' }), pick('Mensho', 'food', 35.6850, 139.7110, { why: 'A lunch spot.' })];
-test('a place to eat is on the day, and in the part of the day, of the sight it is nearest to', () => {
+test('a place to eat is on the day of the sight it is nearest to: lunch or dinner, a coffee beside the sight', () => {
   const sights = where(planDays(FIVE, TOKYO)), w = where(planDays(FIVE, [...EAT, ...TOKYO]));
   for (const [name] of Object.entries(sights)) assert.equal(w[name], sights[name], 'the sights are placed as without them');
-  for (const [eat, sight] of [['Asakusa Unana', 'Senso-ji'], ['Kayaba Coffee', 'Tokyo National Museum'], ['Uobei Dogenzaka', 'Shibuya Sky'], ['Sushi Zanmai', 'Tsukiji Outer Market']]) assert.equal(w[eat], w[sight], `${eat} by ${sight}`);
-  assert.equal(dayOf(w, 'Mensho'), dayOf(w, 'Shinjuku Gyoen'));
+  for (const [eat, sight] of [['Asakusa Unana', 'Senso-ji'], ['Uobei Dogenzaka', 'Shibuya Sky'], ['Sushi Zanmai', 'Tsukiji Outer Market'], ['Mensho', 'Shinjuku Gyoen']]) {
+    assert.equal(dayOf(w, eat), dayOf(w, sight), `${eat} by ${sight}`);
+    assert.doesNotMatch(w[eat], /morning$/, `${eat} is no breakfast`);
+  }
+  assert.equal(w['Kayaba Coffee'], w['Tokyo National Museum'], 'a coffee is in the same part of the day');
   assert.match(w.Mensho, /afternoon$/, 'its own words say lunch');
   // not on a day it is closed, and a bar waits for the evening
   const fri = where(planDays(FIVE, [...TOKYO, { ...EAT[0], closed: [['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${dayOf(w, 'Senso-ji')}T00:00:00Z`).getUTCDay()]] }]));
@@ -167,7 +172,8 @@ test('places to eat found after a sight was moved go to its new day; ones alread
   await move('Senso-ji', others[0], 'morning');
   await call('save_local_picks', { place: 'Tokyo', picks: EAT });
   const found = await days();
-  assert.equal(found['Asakusa Unana'], `${others[0]} morning`);
+  assert.equal(dayOf(found, 'Asakusa Unana'), others[0]);
+  assert.doesNotMatch(found['Asakusa Unana'], /morning$/);
   await move('Senso-ji', others[1], 'afternoon');
   assert.deepEqual(await days(), { ...found, 'Senso-ji': `${others[1]} afternoon` });
   await move('Senso-ji', null);
@@ -242,7 +248,7 @@ test('a thing put on a day by hand, or with a ticket, is in the visit that holds
   const [a, b] = twice(IST).map((p) => where(p.days)), day = '2027-03-16';
   const { 'Grand Bazaar': gone, ...rest } = a;
   assert.ok(gone);
-  assert.deepEqual(twice(IST.map((p) => (p.name === 'Grand Bazaar' ? { ...p, date: day, slot: 'morning' } : p))).map((p) => where(p.days)), [rest, { ...b, 'Grand Bazaar': `${day} morning` }]);
+  assert.deepEqual(twice(IST.map((p) => (p.name === 'Grand Bazaar' ? moved(p, day, 'morning') : p))).map((p) => where(p.days)), [rest, { ...b, 'Grand Bazaar': `${day} morning` }]);
   assert.deepEqual(twice(IST, { outings: [{ place: 'Istanbul', name: 'Grand Bazaar ticket', date: day, time: '15:00' }] }).map((p) => where(p.days)), [rest, { ...b, 'Grand Bazaar': `${day} afternoon` }]);
   const trips = twice(IST, { outings: [{ place: 'Istanbul', name: "Princes' Islands boat tour", date: day, time: '09:00' }] });
   assert.ok(!where(trips[0].days)["Princes' Islands"] && !where(trips[1].days)["Princes' Islands"]);

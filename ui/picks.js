@@ -9,7 +9,7 @@ import { adNote } from './newtrip.js';
 import { h, icon, day, dayNo, money } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
-import { SLOTS, stopPlan, closedText, isClosed } from './days.js';
+import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
 import { dayStops } from './city.js';
 import { eatBlock } from './taste.js';
 
@@ -253,8 +253,9 @@ async function decide(x, it, status) {
   }
   const list = V.picks[x.place] || (V.picks[x.place] = []);
   const before = list.map((p) => ({ ...p }));
-  if (it.type === 'pick') { const p = list.find((q) => lc(q.name) === lc(it.name)); if (p) p.status = status; }
-  d.last = { name: it.name, tour: it.type === 'tour' };
+  const p = it.type === 'pick' ? list.find((q) => lc(q.name) === lc(it.name)) : null;
+  d.last = { name: it.name, tour: it.type === 'tour', date: p?.date ?? null, slot: p?.slot ?? null };
+  if (p) p.status = status;
   saving.add(x.place);
   C.render(); focusTop();
   try {
@@ -283,7 +284,7 @@ async function undo(x) {
   d.last = null;
   const t = C.tourState(x);
   if (last.tour && (t.skipped || []).includes(last.name)) { t.skipped = t.skipped.filter((n) => n !== last.name); C.render(); return; }
-  await choose(x, [{ name: last.name, status: null, date: null, slot: null }]);
+  await choose(x, [{ name: last.name, status: null, date: last.date ?? null, slot: last.slot ?? null }]);
 }
 
 // Saves choices on saved picks, showing them at once and putting them back if the save fails
@@ -292,10 +293,11 @@ async function choose(x, choices, line) {
   const list = V.picks[x.place] || [];
   const before = list.map((p) => ({ ...p }));
   for (const c of choices) {
-    const p = list.find((q) => lc(q.name) === lc(c.name));
+    const p = list.find((q) => lc(q.name) === lc(c.name)), was = { ...p };
     if (!p) continue;
     for (const f of ['status', 'date', 'slot']) if (c[f] !== undefined) { if (c[f] === null) delete p[f]; else p[f] = c[f]; }
     if (p.status === 'skip') { delete p.date; delete p.slot; }
+    Object.assign(p, movedPick(p, was, '9999', list));       // as the server will save it: what goes with it stays where it is
   }
   C.render();
   try {

@@ -2,11 +2,13 @@
 // day staying there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planDays, stopPlan, thingsOn, SLOTS } from '../ui/days.js';
+import { planDays, stopPlan, thingsOn, movedPick, SLOTS } from '../ui/days.js';
 
 const stop = { arrive: '2027-06-19', depart: '2027-06-22', nights: 3 };
 const pick = (name, kind, extra = {}) => ({ name, kind, why: 'x', source_url: 'https://example.com', status: 'keep', ...extra });
 const where = (days) => Object.fromEntries(days.flatMap((d) => ['morning', 'afternoon', 'evening'].flatMap((s) => d.slots[s].map((p) => [p.name, `${d.date} ${s}`]))));
+// Put on another day by the traveller, as the store and the planner keep it
+const moved = (p, date, slot) => movedPick({ ...p, date, slot }, p, '2027-01-02');
 
 test('a day per date of the stay: the arrival from the afternoon, the leaving day a morning', () => {
   const days = planDays(stop, [], { next: 'Favignana' });
@@ -115,7 +117,7 @@ test('in a spread-out city, sights a short walk apart share a day and far ones d
 
 test('a plan the traveller puts on a day goes there, and the sights near it stay where they were', () => {
   const s4 = { arrive: '2027-06-19', depart: '2027-06-23', nights: 4 }, before = where(planDays(s4, lisbon()));
-  const w = where(planDays(s4, lisbon().map((p) => (p.name === 'Oceanário' ? { ...p, date: '2027-06-20', slot: 'morning' } : p))));
+  const w = where(planDays(s4, lisbon().map((p) => (p.name === 'Oceanário' ? moved(p, '2027-06-20', 'morning') : p))));
   assert.deepEqual(w, { ...before, 'Oceanário': '2027-06-20 morning' });
 });
 
@@ -158,7 +160,7 @@ test('plans put on late days leave the others on their days', () => {
   const s5 = { arrive: '2027-06-19', depart: '2027-06-24', nights: 5 };
   const picks = [pick('Oceanário', 'activity', at(38.7635, -9.0937)), pick('Jerónimos', 'activity', at(38.6979, -9.2068)), pick('Castle', 'activity', at(38.7139, -9.1335)), pick('Pavilhão', 'activity', at(38.7667, -9.0945))];
   const before = where(planDays(s5, picks)), hand = { 'Oceanário': '2027-06-22', 'Jerónimos': '2027-06-23' };
-  const w = where(planDays(s5, picks.map((p) => (hand[p.name] ? { ...p, date: hand[p.name], slot: 'morning' } : p))));
+  const w = where(planDays(s5, picks.map((p) => (hand[p.name] ? moved(p, hand[p.name], 'morning') : p))));
   assert.deepEqual(w, { ...before, 'Oceanário': '2027-06-22 morning', 'Jerónimos': '2027-06-23 morning' });
 });
 

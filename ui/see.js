@@ -23,7 +23,7 @@ export const shown = (V, place) => sights(V, place).slice(0, MOST);
 // While the trip is under way the sights are those of the stop the traveller is in today, not of one further on.
 export function cardFocus(V) {
   const now = C.today(), last = (list) => list.reduce((m, p) => (String(p.saved || '') > m ? String(p.saved) : m), '');
-  const here = V.stops.find((x) => x.arrive <= now && now < x.depart) || V.stops.findLast((x) => x.arrive <= now && now === x.depart);
+  const here = V.stops.find((x) => x.arrive <= now && now < x.depart) || V.stops.findLast((x) => x.nights > 0 && now === x.depart);
   const found = V.stops.filter((x) => x.depart >= now).flatMap((x) => {
     const st = V.stays?.find((s) => s.stop === x.index), open = st && !st.chosen?.booked, hotels = open ? hotelsOf(st) : [];
     return [sights(V, x.place).length && (!here || here.index === x.index) ? { x, st, kind: 'see', at: last(sights(V, x.place)) } : null,
