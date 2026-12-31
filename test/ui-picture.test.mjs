@@ -44,7 +44,7 @@ const until = async (p, ok) => { for (let i = 0; i < 40 && !(await ok()); i++) a
 test('the wishes card asks the pace only once the traveller travels around, and saves it', { skip }, async () => {
   const [p, f] = await open();
   const card = f.locator('section.taste');
-  await card.waitFor();
+  await card.getByRole('button', { name: 'Tell us' }).click();             // one line at the end of the trip's page until they want to
   assert.equal(await card.getByRole('button', { name: 'See a lot' }).count(), 0, 'no pace before they say they travel around');
   await card.getByRole('button', { name: 'Travel around' }).click();
   const fast = card.getByRole('button', { name: 'See a lot' });
@@ -116,7 +116,7 @@ test('a hotel wish tapped while a look at the server is under way stays picked',
   const quiet = stay.locator('.hprefs').getByRole('button', { name: 'Quiet' });
   await quiet.click();
   release();
-  await f.locator('#name', { hasText: 'Portugal in May' }).waitFor();
+  await f.locator('#bar', { hasText: 'Portugal in May' }).waitFor();
   assert.equal(await quiet.getAttribute('aria-pressed'), 'true', 'the older answer does not undo the tap');
   assert.equal(await stay.locator('.hp-title').textContent(), 'What matters to you');
   save();
@@ -135,7 +135,7 @@ test('Your trip: one tap on Car makes the way there drives, the stop drops its a
       await client.callTool({ name: 'set_hotel_prefs', arguments: { trip_id: id, price: null, wants: [] } });
       const [p, f] = await open({ phone });
       const card = f.locator('section.taste');
-      await card.waitFor();
+      await card.getByRole('button', { name: /^(Tell us|Change)$/ }).click();
       assert.match(await card.textContent(), /“a calm area, small places”/, 'their own words');
       // a short trip to one place: not asked how they get around or whether they travel around
       for (const name of ['Getting around', 'Where you will be', 'How fast you travel']) assert.equal(await card.getByRole('group', { name }).count(), 0, name);

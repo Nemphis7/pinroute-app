@@ -304,7 +304,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 
 /* ---- the planner: one page (the trip day by day, or the stop or leg opened from it) beside the map, or on a phone below
    it. How the two share the room is further down, after the map */
-#app[data-layout="app"] .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, clamp(340px, 37%, 460px)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#app[data-layout="app"] .panes { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, var(--page-w)) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 #app[data-layout="app"] .panel { min-width: 0; overflow-y: auto; overscroll-behavior-y: contain; padding: var(--s-5) var(--s-5) var(--s-6); }
 .list, .detail { min-width: 0; }
 .detail .content, #app[data-narrow="true"] .detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: start; min-width: 0; }
@@ -315,8 +315,11 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .panes ol { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .list .hint { margin: var(--s-3) var(--s-2) 0; }
 #app[data-pane="list"]:not([data-choose="true"]) .detail, #app[data-pane="detail"][data-choose="false"] .list { display: none; }
-/* The name, the dates and what is next stand over the trip's own page only */
-#app:is([data-pane="detail"], [data-build="true"]) .panel > :is(.trip-head, #progress, #strip, #status) { display: none; }
+/* The name, the dates and what is next stand over the trip's own page only. Over the map a route is built on and the
+   routes compared, which can be all there is of a new trip, its dates and its menu stay */
+#app[data-pane="detail"][data-choose="false"] .panel > :is(.trip-head, #progress, #strip, #status),
+#app:is([data-build="true"], [data-choose="true"]) .panel > :is(#progress, #status), #app:is([data-build="true"], [data-choose="true"]) .trip-head h1 { display: none; }
+#app[data-choose="true"] .panel > .list { margin-top: var(--s-4); }
 #app[data-narrow="true"][data-choose="true"][data-pane="list"] .detail, #app[data-narrow="true"][data-choose="true"][data-pane="detail"] .list { display: none; }
 #app[data-narrow="false"][data-choose="true"] .detail { margin-top: var(--s-5); padding-top: var(--s-5); border-top: 1px solid var(--line); }
 .trip-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 var(--s-3); }
@@ -942,28 +945,28 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stage .pin-s { transform: scale(var(--k, 1)); }
 .stage .ghost { cursor: pointer; animation: fade 800ms var(--ease) both; }
 .stage .ghost-hit { fill: none; stroke: transparent; stroke-width: 18; vector-effect: non-scaling-stroke; }
-.stage .ghost-route { fill: none; stroke: var(--ink-3); stroke-opacity: 0.55; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity var(--fast) var(--ease); }
-.stage .ghost:hover .ghost-route { stroke-opacity: 0.95; stroke: var(--accent); }
-.stage .ghost-dot { fill: var(--paper); stroke: var(--ink-3); stroke-width: 1.5; }
-.stage .ghost:hover .ghost-dot { stroke: var(--accent); }
-.stage .ghost-tag { font-size: 11px; font-weight: var(--semibold); fill: var(--ink-2); font-family: var(--font); pointer-events: none; }
+.stage .ghost-route { fill: none; stroke: #c9d6c6; stroke-opacity: 0.55; stroke-width: 2; stroke-dasharray: 2 6; stroke-linecap: round; vector-effect: non-scaling-stroke; transition: stroke-opacity var(--fast) var(--ease); }
+.stage .ghost:hover .ghost-route { stroke-opacity: 0.95; stroke: var(--gold); }
+.stage .ghost-dot { fill: var(--night); stroke: #c9d6c6; stroke-width: 1.5; }
+.stage .ghost:hover .ghost-dot { stroke: var(--gold); }
+.stage .ghost-tag { font-size: 11px; font-weight: var(--semibold); fill: #e6efe6; font-family: var(--font); pointer-events: none; }
 .stage .pin .pin-s { animation: drop 600ms calc(var(--d, 0s) + var(--hold, 0s)) var(--spring) both; }
 @keyframes drop { from { scale: 0; opacity: 0; } 60% { opacity: 1; } }
 .stage .route.flight { animation: draw 1s calc(var(--d, 0s) + var(--hold, 0s)) var(--ease) both; }
 .stage .route.ground, .stage .route-halo { animation: fade 800ms calc(var(--d, 0s) + var(--hold, 0s)) var(--ease) both; }
 .stage.held { --hold: 2.5s; }              /* the real map is on its way: it draws the route, unless it takes too long (HOLD in stage.js) */
-/* In the evening green and gold of the real map, so one gives way to the other without a jump */
-.stage:not(.bm) { background: #10342a; }
-.stage:not(.bm) .sea-0 { stop-color: #0d2b39; } .stage:not(.bm) .sea-1 { stop-color: #0a2230; }
-.stage:not(.bm) .grid { stroke: #c9d6c6; } .stage:not(.bm) .land { fill: #10342a; stroke: #24584a; }
-.stage:not(.bm) .borders { stroke: rgb(201 214 198 / 0.35); } .stage:not(.bm) .cname { fill: #c9d6c6; } .stage:not(.bm) .waves path { stroke-opacity: 0.12; }
-.stage:not(.bm) .route { stroke: #e3c677; } .stage:not(.bm) .route-halo { stroke: #ffe9b0; opacity: 0.22; }
-.stage:not(.bm) .pin .dot { fill: #e3c677; stroke: #fff; } .stage:not(.bm) .pin :is(.num, .num:not(.label)) { fill: #14392c; }
-.stage:not(.bm) .pin .label { fill: #fff; stroke: rgb(8 26 20 / 0.6); }
-.stage .pin .num { font-size: 11px; font-weight: var(--semibold); fill: var(--ink); font-family: var(--font); pointer-events: none; }
-.stage .pin.sel .num { fill: var(--on-accent); }
+/* In the evening green and gold of the real map, so one gives way to the other without a jump, and the map a route is
+   built on looks the same as the one it will be seen on */
+.stage { background: #10342a; }
+.stage .sea-0 { stop-color: #0d2b39; } .stage .sea-1 { stop-color: #0a2230; }
+.stage .grid { stroke: #c9d6c6; } .stage .land { fill: #10342a; stroke: #24584a; }
+.stage .borders { stroke: rgb(201 214 198 / 0.35); } .stage .cname { fill: #c9d6c6; } .stage .waves path { stroke-opacity: 0.12; }
+.stage .route { stroke: var(--gold); } .stage .route-halo { stroke: #ffe9b0; opacity: 0.22; }
+.stage .pin .dot { fill: var(--gold); stroke: #fff; }
+.stage .pin .num { font-size: 11px; font-weight: var(--semibold); fill: var(--night); font-family: var(--font); pointer-events: none; }
+.stage .pin .label { fill: #fff; stroke: rgb(8 26 20 / 0.6); }
 .stage .pin .label { display: block; font-size: 13px; opacity: 0; transition: opacity 200ms var(--ease); }
-.stage .pin .label.sub { font-size: 11px; font-weight: var(--medium); fill: var(--ink-2); }
+.stage .pin .label.sub { font-size: 11px; font-weight: var(--medium); fill: #c9d6c6; }
 .stage .pin.sel .label, .stage .pin.hl .label, .stage .pin.play .label { opacity: 1; }
 .stage .pin.play .dot { fill: var(--sun); stroke: var(--paper); r: 13; }
 .stage .pin.play .num { fill: var(--on-sun); }
@@ -1301,53 +1304,48 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 #app[data-layout="stacked"][data-build="true"] .bm { height: 420px; }
 .bm-wrap { touch-action: none; cursor: grab; }
 .bm-wrap:active { cursor: grabbing; }
-.bm .borders { fill: none; stroke: color-mix(in srgb, var(--accent) 30%, var(--line-2)); stroke-width: 0.8; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.bm .borders { fill: none; stroke-width: 0.8; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .bm .land { vector-effect: non-scaling-stroke; stroke-width: 1; }
 .bm .pz { transform: scale(var(--k, 1)); }
 .bm .route, .bm .route-halo { vector-effect: non-scaling-stroke; }
-.bm .route { stroke-width: 2.5; stroke: color-mix(in srgb, var(--accent) 75%, var(--ink-3)); }
+.bm .route { stroke-width: 2.5; }
 .bm .route-halo { stroke-width: 7; }
 .bm .route.flight { stroke-dasharray: none; animation: none; }
-.bm .m-ferry .route { stroke: #1993b5; }
 .bm .m-train .route { stroke-dasharray: 6 3; }
-.bm .bleg.near .route { stroke: var(--sun-edge); stroke-width: 3.5; }
+.bm .bleg.near .route { stroke: var(--gold-2); stroke-width: 3.5; }
 .bm .bleg.new .route { stroke-dasharray: 100; animation: draw 900ms var(--ease) both; }
 .bm .bleg.new .route.ground { animation: draw 700ms var(--ease) both; }
 .bm .bleg.new .leg-badge .pz { animation: drop 500ms 450ms var(--spring) both; }
-.bm .leg-badge circle { fill: var(--paper); stroke: color-mix(in srgb, var(--accent) 60%, var(--line-2)); stroke-width: 1.5; }
-.bm .leg-badge svg { color: var(--accent); }
-.bm .m-ferry .leg-badge svg { color: #1993b5; }
-.bm .m-road .leg-badge svg { color: var(--ink-2); }
+.bm .leg-badge circle { fill: var(--night); stroke: var(--gold); stroke-width: 1.5; }
+.bm .leg-badge svg { color: var(--gold-2); }
 .bm .cand { cursor: pointer; outline: none; }
 .bm .cand .hit { fill: transparent; }
-.bm .cand .dot { fill: var(--paper); stroke: var(--sun-edge); stroke-width: 2; transition: r var(--fast) var(--spring), fill var(--fast) var(--ease); }
-.bm .cand.from-claude .dot { stroke: #8a5cf5; }
-.bm .cand .ring { fill: none; stroke: var(--paper); stroke-width: 2.5; pointer-events: none; transition: stroke var(--fast) var(--ease); }
-.bm .cand.from-claude .ring { stroke: #8a5cf5; }
-.bm .cand:hover .ring, .bm .cand:focus-visible .ring { stroke: var(--sun); }
+.bm .cand .dot { fill: var(--night); stroke: var(--gold); stroke-width: 2; transition: r var(--fast) var(--spring), fill var(--fast) var(--ease); }
+.bm .cand.from-claude .dot { stroke: #b79cff; }
+.bm .cand .ring { fill: none; stroke: #fff; stroke-width: 2.5; pointer-events: none; transition: stroke var(--fast) var(--ease); }
+.bm .cand.from-claude .ring { stroke: #b79cff; }
+.bm .cand:hover .ring, .bm .cand:focus-visible .ring { stroke: var(--gold); }
 .bm .cand .ph { pointer-events: none; }
 .pc-credit { margin: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 11px; line-height: 15px; color: var(--ink-3); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .pc-credit .link { font: inherit; color: inherit; cursor: pointer; text-decoration-color: color-mix(in srgb, var(--ink-3) 40%, transparent); }
 .pc-credit .link:active, .pic-by .link:active, .pic-credit .link:active { opacity: .6; }
-.bm .cand .plus { stroke: var(--sun-edge); stroke-width: 1.6; stroke-linecap: round; }
-.bm .cand.from-claude .plus { stroke: #8a5cf5; }
-.bm .cand:hover .dot, .bm .cand:focus-visible .dot { r: 9; fill: var(--sun); }
-.bm .cand.from-claude:hover .dot, .bm .cand.from-claude:focus-visible .dot { fill: #8a5cf5; }
-.bm .cand:hover .plus, .bm .cand:focus-visible .plus { stroke: var(--on-sun); }
-.bm .cand .label { font-size: 11.5px; font-weight: var(--medium); fill: var(--ink-2); font-family: var(--font); paint-order: stroke; stroke: var(--paper); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
-.bm .cand:hover .label, .bm .cand:focus-visible .label { fill: var(--ink); font-weight: var(--semibold); }
+.bm .cand .plus { stroke: var(--gold-2); stroke-width: 1.6; stroke-linecap: round; }
+.bm .cand.from-claude .plus { stroke: #d5c6ff; }
+.bm .cand:hover .dot, .bm .cand:focus-visible .dot { r: 9; fill: var(--gold); }
+.bm .cand.from-claude:hover .dot, .bm .cand.from-claude:focus-visible .dot { fill: #b79cff; }
+.bm .cand:is(:hover, :focus-visible, .must) .plus { stroke: var(--night); }
+.bm .cand .label { font-size: 11.5px; font-weight: var(--medium); fill: #dce8dd; font-family: var(--font); paint-order: stroke; stroke: rgb(8 26 20 / 0.72); stroke-width: 3.5px; stroke-linejoin: round; pointer-events: none; }
+.bm .cand:hover .label, .bm .cand:focus-visible .label { fill: #fff; font-weight: var(--semibold); }
 .bm .nolabel:not(:hover):not(:focus-visible) .label { display: none; }
 .bm .bstop { cursor: pointer; outline: none; }
-.bm .bstop .dot { fill: var(--accent); stroke: var(--paper); stroke-width: 2.5; }
-.bm .bstop .num { font-size: 11px; font-weight: var(--semibold); fill: var(--on-accent); font-family: var(--font); pointer-events: none; }
+.bm .bstop .dot { stroke-width: 2.5; }
+.bm .bstop .num { font-size: 11px; font-weight: var(--semibold); font-family: var(--font); pointer-events: none; }
 .bm .bstop .label { display: block; font-size: 13px; }
-.bm .bstop .label.sub { font-size: 11px; font-weight: var(--medium); fill: var(--ink-2); }
-.bm .bstop.sel .dot { fill: var(--sun); r: 14; }
-.bm .bstop.sel .num { fill: var(--on-sun); }
+.bm .bstop.sel .dot { fill: #fff; r: 14; } .bm .bstop.sel text.num { fill: var(--night); }
 .bm .bstop .pulse { opacity: 0; animation: none; }
-.bm .bstop.sel .pulse { fill: var(--sun); animation: pulse 2s var(--ease) infinite; }
+.bm .bstop.sel .pulse { fill: var(--gold-2); animation: pulse 2s var(--ease) infinite; }
 .bm .bstop.new .pz { animation: drop 600ms var(--spring) both; }
-.bm .bstop:focus-visible .dot { stroke: var(--ink); }
+.bm .bstop:focus-visible .dot { stroke: var(--gold-2); stroke-width: 4; }
 .bm-tip { position: absolute; left: var(--s-3); bottom: var(--s-3); max-width: calc(100% - 2 * var(--s-3)); padding: 6px 12px; border-radius: 999px; font-size: 12.5px; line-height: 18px; color: var(--ink);
   background: rgb(255 255 255 / 0.88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: var(--sh-2); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :root[data-theme="dark"] .bm-tip { background: color-mix(in srgb, var(--paper) 85%, transparent); }
@@ -1379,7 +1377,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 @media (prefers-reduced-motion: reduce) { .bm-card { animation: card-fade 150ms linear both; } .bm-card.out { animation: card-gone 120ms linear both; } }
 @keyframes card-gone { to { opacity: 0; } }
 @media (prefers-reduced-transparency: reduce) { .pc-x { background: #fff; } }
-.bm-load { position: absolute; inset: 0; display: grid; place-content: center; gap: var(--s-2); justify-items: center; color: var(--ink-2); font-size: 13px; }
+.bm-load { position: absolute; inset: 0; display: grid; place-content: center; gap: var(--s-2); justify-items: center; color: #c9d6c6; font-size: 13px; }
 .bm svg.spin, .bl-save svg.spin { animation: spin 1s linear infinite; }
 /* the list */
 .bl-head h2 { margin: 0; font-size: 20px; line-height: 26px; font-weight: var(--semibold); }
@@ -1679,8 +1677,8 @@ button.round.undo svg.i { width: 18px; height: 18px; stroke-width: 2; }
 .pi-main .why { max-width: none; font-size: 13.5px; line-height: 18px; color: var(--t2); transition: color 160ms var(--ease); }
 .pi-main .kind { font-size: 12.5px; line-height: 17px; color: var(--t2); transition: color 160ms var(--ease); }
 .pi-main .kind.shut { color: var(--warn); }
-.pi-main :is(.pname, .why, .kind) { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.pi-main .pname { -webkit-line-clamp: 3; }
+.pi-main .pname { overflow-wrap: anywhere; }      /* read in full, however long */
+.pi-main :is(.why, .kind) { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .pi-main:has(.why) .kind:not(.shut) { display: none; }      /* why it is worth it says more than what kind of thing it is; that is a tap away */
 .pi-n { position: absolute; left: -5px; top: -5px; min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box; display: grid; place-items: center; border-radius: 999px; background: var(--gold); color: var(--night);
   border: 2px solid var(--paper); font: var(--semibold) 12px/1 var(--font); font-style: normal; font-variant-numeric: tabular-nums; transition: border-color 160ms var(--ease); }
@@ -2123,7 +2121,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
    the screen, and the page comes over its lower edge like a sheet: it stays there while the days are read, and on a
    stop's page it goes and comes back for its days. The traveller can make the map larger or hide it. The route builder
    has a map of its own (.bm). */
-#app { --map-h: clamp(140px, 40vh, 420px); --lip: 0px; }
+#app { --page-w: clamp(340px, 37%, 460px); --map-h: clamp(140px, 40vh, 420px); --lip: 0px; }
 #app[data-layout="app"][data-screen="trip"] > #screen { padding: 0; }
 #app[data-layout="app"][data-narrow="false"][data-fares="true"] .panes { grid-template-columns: minmax(0, clamp(420px, 56%, 820px)) minmax(0, 1fr); }
 #app[data-layout="app"] .stage { border-radius: 0; box-shadow: none; }
@@ -2145,10 +2143,11 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .fold-btn svg.i { transition: rotate 200ms var(--ease); }
 .fold-btn[aria-expanded="true"] svg.i { rotate: 180deg; }
 .answer-text.fold { max-height: 7.2em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-/* a larger map: on a computer the page gives way, on a phone the page keeps its first lines */
+/* a larger map: on a computer the page gives way, though it keeps its place out of sight, so the bar still finds its days
+   and it comes back at the one the map went to; on a phone the page keeps its first lines */
 #app[data-narrow="true"][data-map="large"] { --map-h: min(76vh, calc(100vh - 210px)); }
-#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="large"] .panes { grid-template-columns: minmax(0, 1fr); }
-#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="large"] .panel { display: none; }
+#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="large"] .panes { position: relative; grid-template-columns: minmax(0, 1fr); }
+#app[data-layout="app"][data-narrow="false"][data-build="false"][data-map="large"] .panel { position: absolute; inset: 0 auto 0 0; width: var(--page-w); visibility: hidden; }
 #app[data-narrow="true"][data-build="false"] .stage:not(.bm) { transition: height 220ms var(--ease); }
 /* hidden: only the button that brings it back is left, over the page on a computer, as a row on top on a phone */
 #app[data-build="false"][data-map="hidden"] .stage:not(.bm) :is(.stage-map, .stage-live, .stage-cap, .stage-days, .trip-bar, .stage-ctl > :not(.stage-show)), #app[data-build="false"][data-map="hidden"] .stage:not(.bm)::after { display: none; }
@@ -2343,10 +2342,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .taste-l { font-size: 12px; line-height: 16px; font-weight: var(--semibold); letter-spacing: 0.01em; }
 .taste-words { margin: 0; font-style: italic; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .taste-sum .small { overflow-wrap: anywhere; }
-.bm .cand.fit .dot { stroke: var(--accent); stroke-width: 3.5; }
-.bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--accent); }
+.bm .cand.fit .dot { stroke: var(--gold-2); stroke-width: 3.5; }
+.bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--gold); }
 .pc-fit { color: var(--accent); font-weight: var(--semibold); margin: 0; }
-.bm .cand.must .dot { fill: var(--accent); stroke: var(--accent); }
+.bm .cand.must .dot { fill: var(--gold); stroke: var(--gold); }
 .bl-musts { display: grid; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line)); }
 .bl-musts .chips { display: flex; flex-wrap: wrap; gap: var(--s-2); }

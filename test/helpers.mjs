@@ -61,3 +61,10 @@ export const THAILAND_TRIP = {
     { place: 'Ao Nang', nights: 2 }, { place: 'Bangkok', nights: 0 },
   ],
 };
+
+// The planner shows one page at a time: from the page of a stop, a ride or the budget, Back leads to the trip's own page,
+// with the days, the rides between them and what the trip has at its end (f: the planner's frame in Playwright)
+export async function toTrip(f) {
+  if (await f.locator('#app[data-pane="detail"]').count()) await f.locator('#bar').getByRole('button', { name: 'Back', exact: true }).click();
+  await f.locator('#app[data-pane="list"]').waitFor();
+}

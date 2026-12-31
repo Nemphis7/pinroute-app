@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP, START, KBV_BKK, addDays } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, START, KBV_BKK, addDays, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -75,6 +75,7 @@ test('a booked hotel keeps its confirmation number and the price paid', { skip }
 
 test('a booked ferry keeps its confirmation and what was paid, in its own currency', { skip }, async () => {
   const hop = (await server()).legs.find((l) => l.mode !== 'flight');
+  await toTrip(frame());
   await frame().locator(`.row[data-leg="${hop.key}"]`).click();
   const d = frame().locator('.detail');
   await d.getByRole('button', { name: 'Mark booked' }).click();
@@ -88,6 +89,7 @@ test('a booked ferry keeps its confirmation and what was paid, in its own curren
 });
 
 test('activities: a kept tour added, booked with its confirmation, in the total', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('#budget-open').click();
   const d = frame().locator('.detail');
   const kept = d.locator('.kept-tours .bline', { hasText: 'Similan Islands snorkel day' });

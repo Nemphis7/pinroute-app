@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, toTrip } from './helpers.mjs';
 import { fakeAmadeus } from './fake-amadeus.mjs';
 
 let chromium = null;
@@ -40,6 +40,7 @@ test('with Amadeus off the stop offers tour search links, not a tour list', { sk
   assert.equal(await frame().getByText('No tours found').count(), 0);
   assert.equal(await frame().getByRole('button', { name: 'Tour links for Koh Lanta' }).count(), 0, 'no button to tap first: the links load when the stop opens');
   // another stop gets its own links the same way
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Ao Nang' }).click();
   await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).waitFor();
   assert.equal(am.calls.length, 0, 'nothing reached Amadeus');

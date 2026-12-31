@@ -6,7 +6,7 @@
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
+import { CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
@@ -36,7 +36,7 @@ import { initPicks, picksSection, stopDays, daysOnMap, openPlan, pickQ } from '.
 import { initTaste, tasteCard, likeChips } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
-import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, hotelsOf, nearText, optionArgs } from './where.js';
+import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
 import { noteRest, refOf, withRef } from './note.js';
@@ -67,8 +67,6 @@ const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
 const legIcon = (l) => (l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
-// How they reach a stop, for its first day: a car for a trip by car, a plane only when they fly in
-const arriveIcon = (x) => { const l = V.legs.find((m) => m.after === x.index - 1); return !l ? null : l.mode === 'flight' ? PlaneLanding : legIcon(l); };
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
 const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
@@ -431,19 +429,19 @@ function renderTrip(L) {
     $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
   }
   if (L === 'card') { fillTripCard(); return; }
+  const page = L === 'app' ? pageEl() : null;
   if (builderOn()) {
     $('list').replaceChildren(...builderList());
     updateBuilderMap();
   } else if (choosing()) {
     const o = shownOption(), others = V.options.filter((x) => x.id !== o.id);
     $('list').replaceChildren(...routesList(o));
-    const det = $('detail'), fresh = arrive(det, 'detail', `route|${o.id}`);
-    det.replaceChildren(...routeDetail(o));
+    arrive($('detail'), 'detail', `route|${o.id}`);
+    $('detail').replaceChildren(...routeDetail(o));
     updateStage({ V: { ...V, stops: o.stops, legs: o.legs }, M: ROUTES ? { w: ROUTES.w, h: ROUTES.h, land: ROUTES.land, borders: ROUTES.borders, names: ROUTES.names, points: ROUTES.points[o.id] || [], lonlat: ROUTES.lonlat?.[o.id] || [] } : null, sel: null,
       settled: () => false, onPick: () => {}, onHover: () => {}, ghosts: ROUTES ? others.map((x) => ({ id: x.id, name: x.name, points: ROUTES.points[x.id], lonlat: ROUTES.lonlat?.[x.id] || [] })) : [], onGhost: previewRoute });
-    if (fresh) det.scrollTop = 0;
   } else {
-    const det = $('detail'), page = L === 'app' ? pageEl() : null, was = page?.dataset.shows, shows = `${V.trip.id}|${pane}`;
+    const det = $('detail');
     if (pane === 'list') {
       $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
       det.replaceChildren();                       // one page at a time: what isn't on screen is not drawn, nor asks for its photos
@@ -458,14 +456,19 @@ function renderTrip(L) {
       if (fresh && page) page.scrollTop = 0;
     }
     paintStage();
-    // A stop or leg opens at its top; the days come back where they were, and those of a trip under way open on today
-    if (page && was !== shows) {
-      page.dataset.shows = shows;
-      if (pane === 'list') { const same = was?.startsWith(`${V.trip.id}|`); page.scrollTop = same ? listAt : 0; if (!same) toToday(); }
-    }
-    holdPart();
-    look();
   }
+  if (page) turnPage(page);
+  if (!builderOn() && !choosing()) { holdPart(); look(); }
+}
+// Another page opens at its top (a stop, a leg, the map a route is built on, a route to compare). The days come back where
+// they were, and those of a trip under way open on today
+function turnPage(page) {
+  const was = page.dataset.shows, shows = `${V.trip.id}|${builderOn() ? 'build' : choosing() ? `routes${narrow() && pane === 'detail' ? shownOption().id : ''}` : pane}`;
+  if (was === shows) return;
+  page.dataset.shows = shows;
+  const same = was?.startsWith(`${V.trip.id}|`);
+  page.scrollTop = onTrip() && same ? listAt : 0;
+  if (onTrip() && !same) toToday();
 }
 
 // A trip started from a flight is one stop (or two) until its route is planned; a short trip, or one the traveller
@@ -893,7 +896,7 @@ function showChanges() {
   const title = document.getElementById('changes-t');
   if (!title) return;
   title.focus({ preventScroll: true });
-  title.closest('section').scrollIntoView({ block: 'start' });
+  goTo(title.closest('section'), { jump: true });
 }
 
 function planCallout() {
@@ -1029,7 +1032,7 @@ function useRoute(o) {
 async function switchRoute(o) {
   const r = await save('choose_route', { trip_id: V.trip.id, option: o.id }, `the traveller picked route ${o.id}, "${o.name}": ${chain(o)}.`);
   if (!r) return;
-  comparing = false; previewId = null; sel = null; pane = 'list';
+  comparing = false; previewId = null; sel = null; pane = 'list'; at = null; listAt = 0;       // a new route, from its start
   render();
   celebrate(`Route set: ${o.name}`);
 }
@@ -1098,7 +1101,7 @@ function startOver() {
 
 // Each stop's picture: a real photo of the place, small (ui/photo.js). A photo that arrives later adds its credit below.
 const stopQ = (x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region || undefined, kind: 'stop' });
-const stopArt = (x) => picture(stopQ(x), { small: true, onPhoto: creditsSoon });
+const stopArt = (x, fine = false) => picture(stopQ(x), { small: true, fine, onPhoto: creditsSoon });
 // "Photo credits" at the end of a page: who took the photos on it and under what licence. On the trip's page those of the
 // stops (and of a leg's end that is no stop, such as the city the trip flies home to) and of the places on its days; under
 // a stop's days, of its places
@@ -1117,7 +1120,7 @@ function stopRow(x) {
   const when = x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : x.index === V.stops.length - 1 && V.legs.some((l) => l.kind === 'home') ? `${day(x.arrive)} · departure` : day(x.arrive);
   return h('li', { class: `rl rl-stop${x.nights ? '' : ' pass'}` }, h('button', { class: 'row stop', 'data-stop': x.index, id: `row-stop-${x.index}`, 'data-mark': `stop|${x.index}`, 'data-kind': 'stop', 'data-in': x.index, 'data-day': x.arrive, onclick: () => pick({ kind: 'stop', index: x.index }),
     onmouseenter: () => link(x.index, true), onmouseleave: () => link(x.index, false) },
-    h('span', { class: 'row-pic' }, stopArt(x)),
+    h('span', { class: 'row-pic' }, stopArt(x, true)),
     h('span', { class: 'badge-n', text: String(x.index + 1) }),
     h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: when }), where ? h('span', { class: 'sub stay-at' }, icon(BedDouble), where) : null),
     icon(ChevronRight)), stopDays(x, { filling: !!waiting.fill, asked: untouched() && toFill().length === 1 && !unplanned() }));
@@ -1229,7 +1232,7 @@ const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.

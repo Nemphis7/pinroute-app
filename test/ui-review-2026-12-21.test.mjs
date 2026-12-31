@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, START, addDays } from './helpers.mjs';
+import { startServer, connect, START, addDays, toTrip } from './helpers.mjs';
 import { checkedAt } from '../ui/dom.js';
 
 let chromium = null;
@@ -71,7 +71,7 @@ test('a dialog opened while a toast shows covers the toast: its Next is not tapp
     await f.getByRole('button', { name: 'Mark booked' }).click();
     const toast = f.locator('.toast', { hasText: 'booked' });
     await toast.waitFor();
-    if (phone) await f.locator('button.back', { hasText: 'Route' }).click();
+    await toTrip(f);
     await f.getByRole('button', { name: 'Trip', exact: true }).click();
     await f.getByRole('menuitem', { name: 'Rename and details…' }).click();
     await f.locator('#ed-name').waitFor();

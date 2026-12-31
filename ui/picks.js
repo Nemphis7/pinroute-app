@@ -2,7 +2,7 @@
 // skip (a swipe, the two round buttons, or the arrow keys), and the ones kept arranged into the days of the stay:
 // morning, afternoon and evening, the arrival day from the afternoon, the leaving day a morning. A pick the traveller
 // moves to another day or part of the day stays there (plan_local_picks); the rest follow Got a Plan's arrangement.
-import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Plus, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, MapPin, Luggage, Trash2 } from 'lucide';
+import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Plus, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, Trash2 } from 'lucide';
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
@@ -383,7 +383,7 @@ const mapNo = (n) => (n ? h('i', { class: 'pi-n', 'aria-hidden': 'true', text: S
 function ticketItem(x, p, at, n, mark) {
   return h('div', { class: 'plan-item k-ticket', 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
     h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
-      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, onPhoto: C.creditsSoon }), mapNo(n)),
+      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, fine: true, onPhoto: C.creditsSoon }), mapNo(n)),
       h('span', { class: 'pick-t' }, h('span', { class: 'when', text: [at && SLOT[p.slot], p.time].filter(Boolean).join(' · ') || 'Ticket' }), h('span', { class: 'pname', text: p.name }),
         h('span', { class: 'kind', text: [p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') }),
         p.clash ? h('span', { class: 'kind shut', text: `Your flight ${p.clash.lands ? `lands at ${p.clash.lands}` : `leaves at ${p.clash.leaves}`}${p.clash.date !== p.date ? ` on ${day(p.clash.date)}` : ''}` }) : null),
@@ -404,7 +404,7 @@ function planItem(x, p, days, at, n, mark) {
   const open = editing === key;
   return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
     h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at, x.index); C.render(); } },
-      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, onPhoto: C.creditsSoon }), mapNo(n)),
+      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, fine: true, onPhoto: C.creditsSoon }), mapNo(n)),
       h('span', { class: 'pick-t' },
         h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),
         h('span', { class: 'pname', text: p.name }),

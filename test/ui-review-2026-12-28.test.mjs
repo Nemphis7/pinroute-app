@@ -98,7 +98,7 @@ test('asking for ferries and buses says who travels, children too', { skip }, as
 });
 
 test('nights that leave a booking on its old day say so in the open stop, with the way to the list', { skip }, async () => {
-  const open = async (trip_id, place, phone) => { const [p, f] = await host(trip_id, { phone }); await f.locator('.row', { hasText: place }).first().click(); await f.locator('.stop-hero h2', { hasText: place }).waitFor(); return [p, f]; };
+  const open = async (trip_id, place, phone) => { const [p, f] = await host(trip_id, { phone }); await f.locator('.row.stop', { hasText: place }).first().click(); await f.locator('.stop-hero h2', { hasText: place }).waitFor(); return [p, f]; };
   const nights = async (f, name, n) => { await f.getByRole('button', { name }).click(); await f.locator('.stop-hero .val', { hasText: `${n} nights` }).waitFor(); };
   const plus = (f) => f.getByRole('button', { name: 'One night more' }).boundingBox();
   // The long name puts the nights on a line below it on a phone
@@ -137,11 +137,9 @@ test('nights that leave a booking on its old day say so in the open stop, with t
     assert.ok(seen, `${where}: the list is on the screen`);
     await p.close();
 
-    // Opened anew on a computer, the first stop shows by itself with the list at the top beside it: said once is enough
-    if (phone) continue;
-    [p, f] = await host(trip_id);
+    // Opened anew, the trip's own page has the list: said once is enough
+    [p, f] = await host(trip_id, { phone });
     await f.locator('#changes-t').waitFor();
-    assert.equal(await f.locator('.stop-hero').count(), 1);
     assert.equal(await late().count(), 0);
     await p.close();
   }

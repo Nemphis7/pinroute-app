@@ -13,7 +13,7 @@ import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
 import { tripBar, setBar } from './tripbar.js';
-import { seek, settle } from './follow.js';
+import { seek, settle, look } from './follow.js';
 import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 
 const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false, away: false, flown: new Set(), runs: 0, byDay: false };
@@ -30,10 +30,10 @@ export function stageEl() {
   S.cap = h('div', { class: 'stage-cap', hidden: true, 'aria-live': 'polite' });
   S.play = h('button', { class: 'stage-btn', title: 'Play your trip', 'aria-label': 'Play your trip', onclick: () => (S.playing ? stopPlay() : inDays() ? playDays() : playTrip()) }, icon(Play), h('span', { text: 'Play your trip' }));
   S.fit = h('button', { class: 'stage-btn icon', title: 'Whole route', 'aria-label': 'Show the whole route', onclick: () => { stopPlay(); if (S.o?.day) S.o.onDay?.(null, { played: true }); camFull(); } }, icon(Expand));
-  // The map's size: larger (the plan gives way to it) and back, hide it, and, when hidden on a phone, bring it back
+  // The map's size: larger (the page gives way to it) and back, hide it and bring it back, at what is being read by then
   S.big = h('button', { class: 'stage-btn icon', onclick: () => { lay.map = lay.map === 'large' ? 'normal' : 'large'; render(); } });
-  S.hide = h('button', { class: 'stage-btn icon stage-hide', title: 'Hide the map', 'aria-label': 'Hide the map', onclick: () => { stopPlay(); lay.map = 'hidden'; render(); (document.getElementById('map-toggle') || S.show).focus(); } }, icon(EyeOff));
-  S.show = h('button', { class: 'stage-btn stage-show', onclick: () => { lay.map = 'normal'; render(); S.hide.focus(); } }, icon(MapIcon), h('span', { text: 'Show map' }));
+  S.hide = h('button', { class: 'stage-btn icon stage-hide', title: 'Hide the map', 'aria-label': 'Hide the map', onclick: () => { stopPlay(); lay.map = 'hidden'; render(); S.show.focus(); } }, icon(EyeOff));
+  S.show = h('button', { class: 'stage-btn stage-show', onclick: () => { lay.map = 'normal'; render(); S.hide.focus(); look(true); } }, icon(MapIcon), h('span', { text: 'Show map' }));
   S.wrap = h('div', { class: 'stage-map' });
   S.liveEl = h('div', { class: 'stage-live' });
   S.days = h('div', { class: 'stage-days', role: 'group', 'aria-label': 'Days on the map', hidden: true });
@@ -185,7 +185,7 @@ function playName() {
   S.fit.title = one ? `All of ${one}` : 'Whole route';
   S.fit.ariaLabel = one ? `Show all of ${one}` : 'Show the whole route';
   S.fit.hidden = S.play.hidden = !!S.o?.bar;              // on the trip's page the bar goes to any day, and to the whole route
-  if (!S.o?.bar) S.play.hidden = !!S.o?.city?.one && !inDays();       // one place and no days yet: nowhere to fly to
+  if (!S.o?.bar) S.play.hidden = !!S.o?.ghosts || (!!S.o?.city?.one && !inDays());       // routes compared are for looking at; one place and no days yet: nowhere to fly to
   if (S.playing) return;
   S.play.title = S.play.ariaLabel = S.play.lastChild.textContent = inDays() ? 'Play your days' : 'Play your trip';
 }
