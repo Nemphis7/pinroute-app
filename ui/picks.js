@@ -140,6 +140,8 @@ const toursBtn = (x, t) => {
 function deckBlock(x, queue, total) {
   const d = deck[x.place] || (deck[x.place] = {});
   const done = Math.max(0, total - queue.length);
+  // Still in the air, and to decide again (not saved, or undone): it is a card like the others, the one in the air goes
+  for (const it of queue) { const k = `${x.place}|${it.name}`; if (loose.get(k)?.classList.contains('fly')) loose.delete(k); }
   const top = queue[0], out = [...loose].filter(([k, el]) => k.startsWith(`${x.place}|`) && el.classList.contains('fly')).map(([, el]) => el);
   return h('section', { class: 'block pickdeck' },
     h('div', { class: 'block-head' }, h('h3', { text: `Pick what you like in ${x.place}` }),

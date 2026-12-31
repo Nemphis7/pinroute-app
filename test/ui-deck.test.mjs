@@ -172,6 +172,23 @@ test('a save that fails brings back its own card, with a word, and no other', { 
   assert.equal(await name(), 'Sight 3');
 });
 
+test('a save that fails while its card is still in the air brings the card back to the front, ready to swipe; Undo in the air does too', { skip, timeout: 30000 }, async () => {
+  await sights('Tavira');
+  hold({ fails: true }).go();
+  await swipe(1);
+  await until('it says that something went wrong', async () => (await frame().locator('#error').innerText()).trim());
+  await page.waitForTimeout(900);                               // longer than a card is in the air
+  assert.equal(await name(), 'Sight 1');
+  assert.equal(await frame().locator('.pickdeck .dcard').count(), 3, 'the card in the air is gone');
+  await swipe(1);
+  await frame().getByRole('button', { name: 'Undo: Sight 1' }).click();
+  await page.waitForTimeout(900);
+  assert.equal(await name(), 'Sight 1');
+  await swipe(1);
+  await until('swiped again, it is kept', async () => (await onServer('Tavira'))['Sight 1'] === 'keep');
+  assert.equal(await name(), 'Sight 2');
+});
+
 test('the arrow keys go on from card to card, and a key held down decides one', { skip, timeout: 30000 }, async () => {
   await sights('Evora');
   hold();                                                        // the first save never comes back

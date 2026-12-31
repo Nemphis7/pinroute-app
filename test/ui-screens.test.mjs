@@ -114,6 +114,12 @@ test('a link the host does not open says so, and the words go once one opens', {
     await link.click();
     await until('and is quiet again', async () => (await error()) === '');
   }
+  // A host that opens the page and never answers has refused nothing
+  await page.evaluate(() => { window.__asked = 0; window.__bridge.onopenlink = () => { window.__asked += 1; return new Promise(() => {}); }; });
+  await link.click();
+  await until('the host was asked', () => page.evaluate(() => window.__asked === 1));
+  await page.clock.runFor(65000);
+  assert.equal(await error(), '');
 });
 
 test('an activity left outside its stay is offered a day of the stay as it is now, also when the dates move once more', { skip, timeout }, async () => {
