@@ -2,7 +2,7 @@
 // nights add up to what the flights leave. Also which wishes a place fits.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { routeFromMusts, withHome, shortestOrder, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
+import { routeFromMusts, withHome, shortestOrder, travelled, nearPins, mustRoom, reachable, wayBack } from '../ui/musts.js';
 import { fits } from '../src/places.mjs';
 
 const stop = (place, nights, lat = 13.7, lon = 100.5) => ({ place, nights, lat, lon, iata: null, island: false, region: null });
@@ -145,6 +145,20 @@ test('the order counts the way back: a round trip does not leave its farthest pl
   const many = Array.from({ length: 11 }, (_, i) => ({ place: `P${i}`, lat: 38 + (i * 7) % 5, lon: -9 + (i * 3) % 4 }));
   assert.equal(new Set(shortestOrder(lisbon, many, lisbon).map((x) => x.place)).size, 11);
   assert.deepEqual(shortestOrder(lisbon, [{ place: 'A' }, { place: 'B' }], lisbon).map((x) => x.place), ['A', 'B']);
+});
+
+test('the shortest order is the shortest with many places too, the way back counted', () => {
+  // twelve places from Rome and back, the best order given: it comes out the same, also when they come in another order
+  const [rome, ...italy] = [['Rome', 41.9, 12.5], ['Siena', 43.3, 11.3], ['Bologna', 44.5, 11.3], ['Verona', 45.4, 11], ['Milan', 45.5, 9.2], ['Cinque Terre', 44.1, 9.7], ['Lucca', 43.8, 10.5],
+    ['Cagliari', 39.2, 9.1], ['Syracuse', 37.1, 15.3], ['Taormina', 37.9, 15.3], ['Tropea', 38.7, 15.9], ['Lecce', 40.4, 18.2], ['Naples', 40.9, 14.3]].map(([place, lat, lon]) => ({ place, lat, lon }));
+  const names = (list) => list.map((x) => x.place), byName = (list) => [...list].sort((a, b) => a.place.localeCompare(b.place));
+  assert.deepEqual(names(shortestOrder(rome, italy, rome)), names(italy));
+  assert.deepEqual(names(shortestOrder(rome, byName(italy), rome)), names(italy));
+  // fifteen towns round a long lake: the nearest one left is always across the water, the shortest way is once round
+  const [first, ...towns] = Array.from({ length: 16 }, (_, i) => ({ place: `T${i}`, lat: 45 - 4 * Math.cos((i * Math.PI) / 8), lon: 10 + 0.8 * Math.sin((i * Math.PI) / 8) }));
+  const round = shortestOrder(first, [...towns].sort((a, b) => a.lon - b.lon), first);
+  assert.equal(Math.round(travelled([first, ...round, first])), Math.round(travelled([first, ...towns, first])));
+  assert.equal(travelled([rome, { place: 'X' }, rome]), 0, 'a place with no position counts for nothing');
 });
 
 test('with few nights the place that fits the wishes best keeps its nights longest', () => {

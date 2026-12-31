@@ -1,7 +1,7 @@
 // A trip as a page anyone with its link can read: for sharing with the people you travel with, and for printing or
 // saving as a PDF. It is the same secret link as the trip's calendar (calendar_link), so making a new link or switching
 // it off in the planner does both. The page holds what the calendar holds, minus booking confirmation numbers, and is
-// kept out of search engines (src/server.mjs sends noindex; robots.txt keeps crawlers off /trip/).
+// kept out of search engines (src/server.mjs sends noindex, and robots.txt lets crawlers in to read it).
 import { createHash } from 'node:crypto';
 import { page } from './pages.mjs';
 import { tripEvents } from './calendar.mjs';

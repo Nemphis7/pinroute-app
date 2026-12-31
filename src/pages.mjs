@@ -13,6 +13,7 @@ import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
 import { PROGRAMMES, withKind } from './partners.mjs';
+import { esimOn } from './esim.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
@@ -29,11 +30,13 @@ export const EXAMPLE_PROMPTS = [
   'Delete my Got a Plan data.',
 ];
 
-const OWN_SEARCH_TOOLS = new Set(['scan_flight_deals', 'search_flights']);
+// Tools the assistant has only where something is switched on; the table leaves them out elsewhere
+const ONLY_WITH = { scan_flight_deals: ownSearchOn, search_flights: ownSearchOn, find_esim: esimOn, save_to_account: anonOf };
 const TOOLS = [
   ['open_planner', 'Shows the start screen, or the planner for a saved trip', 'Reads'],
   ['plan_new_trip', `Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks ${COUNTRY_COUNT} countries by the weather then`, 'Writes / replaces'],
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes / replaces'],
+  ['country_weather', 'Shows a country\'s weather month by month: warmth by day and night, rain, sunshine and, where there are beaches, the sea', 'Reads'],
   ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
   ['save_flight_deals', 'Keeps return fares your assistant found with any flight search, for one country', 'Writes / replaces'],
   ['add_booked_flight', 'Saves flights you booked yourself (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
@@ -42,6 +45,8 @@ const TOOLS = [
   ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays that are not booked', 'Changes'],
   ['create_trip', 'Saves a new multi-stop trip; dates and legs are worked out', 'Writes'],
   ['update_trip', 'Changes a trip: name, start, travellers, home airport or route', 'Changes'],
+  ['suggest_routes / choose_route', 'Saves up to three routes for a trip, to compare on the planner\'s map, and makes the one you pick the trip\'s route; the others stay, so you can switch back', 'Writes / replaces'],
+  ['save_route_ideas', 'Saves places worth a stop on a trip, shown as pins to tap on the planner\'s map', 'Writes / replaces'],
   ['show_answer', 'Shows your assistant\'s answer inside the planner, next to the question you asked there', 'Writes / replaces'],
   ['delete_trip', 'Deletes one trip', 'Deletes'],
   ['list_trips', 'Lists your saved trips', 'Reads'],
@@ -60,9 +65,12 @@ const TOOLS = [
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
   ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside your own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
   ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
+  ['save_activity / clear_activity', 'Saves or removes a tour, ticket or activity you plan or booked at a stop, with its day, time, price and confirmation number', 'Writes / replaces / deletes'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes / replaces'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
+  ['plan_local_picks', 'Keeps or skips the local favourites saved for a place, and sets the day and part of the day for the ones you keep', 'Changes'],
   ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes, plus the same trip as a page to share or print; can be renewed or switched off', 'Writes / replaces'],
+  ['save_to_account', 'Gives a link to Got a Plan\'s own sign-in page, where what you planned is saved to an account', 'Writes'],
   ['delete_my_data', 'Deletes everything you saved in Got a Plan', 'Deletes'],
 ];
 
@@ -590,9 +598,14 @@ export function planCountryPage(slug, env = process.env) {
   return pages.get(c.slug);
 }
 
-// What search engines and AI crawlers may read, and the list of pages worth reading
+// What search engines and AI crawlers may read, and the list of pages worth reading. A shared trip and its calendar are not
+// forbidden here: they answer noindex, which a crawler has to be let in to read. Kept out, it can still list the address it
+// found on some other page, and that address is the key to the trip
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /trip/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+// Crawlers that collect pages for AI models and archives go by this file and by no noindex, so they stay off shared trips
+const COLLECTORS = ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'meta-externalagent', 'Bytespider', 'Amazonbot', 'PerplexityBot'];
+const RULES = 'Allow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /authorize\nDisallow: /go/\n';
+export const robotsTxt = (env = process.env) => `User-agent: *\n${RULES}\n${COLLECTORS.map((b) => `User-agent: ${b}\n`).join('')}${RULES}Disallow: /trip/\nDisallow: /calendar/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {
@@ -643,7 +656,7 @@ ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own ro
 <details class="dev"><summary>For developers: every tool</summary>
 <h2>What Got a Plan can do</h2>
 <div class="table tools"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
-${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
+${TOOLS.filter(([n]) => !ONLY_WITH[n] || ONLY_WITH[n](env)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
 </tbody></table></div>
 </details>
 <h2>Your data</h2>

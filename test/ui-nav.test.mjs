@@ -13,8 +13,9 @@ const skip = !chromium && 'Playwright not installed';
 let srv, client, browser, hostJs;
 const today = new Date().toISOString().slice(0, 10);
 
-async function openHost(args, full, more = {}) {
+async function openHost(args, full, more = {}, now = null) {
   const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } });
+  if (now) await page.clock.setFixedTime(now);
   page.on('pageerror', (e) => console.error('page error:', e.message));
   await page.goto(`${srv.base}/__host`);
   await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, args, { inline: [760, 420], full, ...more }]);
@@ -185,4 +186,18 @@ test('on the start screen a trip has the picture of its own kind: a city for Par
     const hero = async (id) => { const h = await openHost({ trip_id: id }, [1100, 800]); await h.f.locator('#hero-art svg').first().waitFor(); const art = await h.f.locator('#hero-art svg').first().innerHTML(); await h.page.close(); return art.replace(/sc\d+/g, ''); };
     assert.notEqual(await hero(ids[0]), await hero(ids[1]));
   } finally { for (const id of ids) await client.callTool({ name: 'delete_trip', arguments: { trip_id: id } }); }
+});
+
+test('the start screen goes by the day on the traveller\'s device, like the list of trips: evening in Los Angeles is not yet the server\'s day', { skip }, async () => {
+  const make = (name, start, ...stops) => client.callTool({ name: 'create_trip', arguments: { name, start, adults: 2, stops: stops.map(([place, nights]) => ({ place, nights })) } });
+  await make('Two towns', addDays(today, -2), ['Krabi', 2], ['Ao Nang', 1]);
+  await make('Next morning', addDays(today, 1), ['Phuket', 3]);
+  for (const [day, name, said] of [[-1, 'Two towns', 'Under way · today in Krabi'], [0, 'Two towns', 'Under way · today in Ao Nang'], [1, 'Next morning', 'Under way · today in Phuket'], [2, 'Two towns', 'Done']]) {
+    const { page, f } = await openHost({}, [1100, 800], {}, new Date(Date.now() + day * 864e5));
+    await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+    assert.equal(await f.locator('.trip-li', { hasText: name }).locator('.state').textContent(), said, `day ${day}`);
+    const states = await f.locator('.trip-li').evaluateAll((l) => l.map((x) => ['now', 'ahead', 'done'].findIndex((c) => x.classList.contains(c))));
+    assert.deepEqual(states, states.slice().sort(), 'the ones under way first, the ones over last');
+    await page.close();
+  }
 });
