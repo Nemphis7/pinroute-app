@@ -33,6 +33,17 @@ test('a season the traveller asked for that the new dates no longer catch', () =
   assert.match(both, /^ The trip now runs into a busy time: Golden Week.* The trip no longer catches what the traveller asked for: the cherry blossom/);
 });
 
+test('a holiday counts for the country the stop is in, not for the one its airport is in; Wales is no whale', () => {
+  const trip = (start, stop, more = {}) => ({ id: 'trp_x', name: 'x', start, adults: 2, stops: [{ ...stop, nights: 5 }], ...more });
+  const berchtesgaden = { place: 'Berchtesgaden', iata: 'SZG', region: 'Austria', lat: 47.63, lon: 13.0 };
+  const note = seasonNote(trip('2027-11-02', berchtesgaden), trip('2027-12-22', berchtesgaden), TODAY);
+  assert.match(note, /shops in Germany shut/); assert.doesNotMatch(note, /Austria/);
+  const cape = { place: 'Cape Town', iata: 'CPT', region: 'South Africa', lat: -33.92, lon: 18.42 };
+  const wales = { wishes: 'We are a family from Wales' }, whales = { wishes: 'We want to see whales' };
+  assert.equal(seasonNote(trip('2027-09-02', cape, wales), trip('2027-04-02', cape, wales), TODAY), '');
+  assert.match(seasonNote(trip('2027-09-02', cape, whales), trip('2027-04-02', cape, whales), TODAY), /no longer catches what the traveller asked for: the whale season/);
+});
+
 test('the first dates of a trip that had none: every busy time is new, and a missed wish is said as these dates', () => {
   const undated = japan('2027-01-01', { undated: true, wishes: 'cherry blossom' });
   const note = seasonNote(undated, japan('2027-04-28', { wishes: 'cherry blossom' }), TODAY);

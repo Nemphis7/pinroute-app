@@ -2,7 +2,7 @@
 "ZA": [
 ["Cape_Town","Cape Town","CPT","Western Cape",0,"c","Mountain, beaches and winelands around a working harbour city.",["Ride the cableway up Table Mountain","Walk the V&A Waterfront","Eat in Bo-Kaap"],[-33.92,18.42]],
 ["Table_Mountain","Table Mountain","CPT","Western Cape",0,"s","The flat-topped peak that defines Cape Town's skyline and views.",["Take the rotating cableway to the top","Hike up Platteklip Gorge","Watch sunset from the summit"],[-33.96,18.4]],
-["Cape_Point","Cape Point","CPT","Western Cape",0,"s","Rocky headland at the end of the Cape Peninsula, inside a nature reserve.",["Walk to the old lighthouse","Spot baboons and ostriches","Drive Chapman's Peak"],[-34.36,18.5]],
+["Cape_Point","Cape Point","CPT","Western Cape",0,"s","Rocky headland at the end of the Cape Peninsula, inside a nature reserve.",["Walk to the old lighthouse","Stand at the Cape of Good Hope sign","Spot baboons and ostriches"],[-34.36,18.5]],
 ["Boulders_Beach","Boulders Beach","CPT","Western Cape",0,"s","Sheltered beach with a colony of African penguins close to Simon's Town.",["Walk the boardwalks past the penguins","Swim in the granite coves","Visit Simon's Town"],[-34.2,18.45]],
 ["Robben_Island","Robben Island","CPT","Western Cape",1,"s","Island prison where Nelson Mandela was held, now a museum and World Heritage Site.",["Take the ferry from the Waterfront","Tour led by former prisoners","See Mandela's cell"],[-33.81,18.37]],
 ["Stellenbosch","Stellenbosch","CPT","Western Cape",0,"c","Oak-lined university town in the heart of the Cape winelands.",["Taste wine at estates","Walk the Cape Dutch old town","Cycle the vineyards"],[-33.93,18.86]],
@@ -16,23 +16,24 @@
 ["Plettenberg_Bay","Plettenberg Bay","GRJ","Western Cape",0,"c","Resort town with long beaches and wildlife sanctuaries on the Garden Route.",["Visit the Birds of Eden aviary","Go whale and dolphin watching","Swim at Robberg beach"],[-34.05,23.37]],
 ["Tsitsikamma_National_Park","Tsitsikamma","GRJ","Eastern Cape",0,"s","Coastal forest park with gorges and a suspension bridge over the Storms River mouth.",["Cross the Storms River suspension bridge","Walk the Otter Trail section","Try the tree-top canopy tour"],[-34.02,23.89]],
 ["Addo_Elephant_National_Park","Addo Elephant Park","PLZ","Eastern Cape",0,"s","Park with a large elephant herd, plus lions, buffalo and a marine reserve.",["Self-drive to the waterholes","Join a dawn game drive","See elephants close to the car"],[-33.45,25.75]],
-["Port_Elizabeth","Gqeberha","PLZ","Eastern Cape",0,"c","Coastal city with beaches and a base for Addo and the Garden Route.",["Swim at Hobie Beach","Visit the Donkin Reserve","Walk the Baakens Valley"],[-33.96,25.6]],
+["Port_Elizabeth","Gqeberha","PLZ","Eastern Cape",0,"c","Coastal city with beaches and a base for Addo and the Garden Route.",["Swim at Hobie Beach","Walk the Route 67 art trail to the Donkin Reserve","Take a boat past the penguins of St Croix Island"],[-33.96,25.6]],
 ["Graaff-Reinet","Graaff-Reinet","PLZ","Eastern Cape",0,"c","Karoo town with many Cape Dutch buildings, ringed by Camdeboo National Park.",["Walk the old town","Drive up to the Valley of Desolation","Visit Camdeboo National Park"],[-32.25,24.54]],
-["Wild_Coast","Wild Coast","ELS","Eastern Cape",0,"s","Remote Transkei coastline of cliffs, empty beaches and Xhosa villages.",["Hike between the coastal villages","See the Hole in the Wall rock arch","Stay in a beach lodge"],[-32,29.2]],
-["Johannesburg","Johannesburg","JNB","Gauteng",0,"c","South Africa's largest city, with strong history museums and a lively food scene.",["Visit the Apartheid Museum","Browse Maboneng","Eat in Braamfontein"],[-26.2,28.05]],
+["Wild_Coast","Wild Coast","UTT","Eastern Cape",0,"c","Remote Transkei coastline of cliffs, empty beaches and Xhosa villages.",["Hike between the coastal villages","See the Hole in the Wall rock arch","Stay in a beach lodge"],[-31.978,29.135]],
+["Johannesburg","Johannesburg","JNB","Gauteng",0,"c","South Africa's largest city, with strong history museums and a lively food scene.",["Visit the Apartheid Museum","Tour the old prison at Constitution Hill","Eat in Braamfontein"],[-26.2,28.05]],
 ["Soweto","Soweto","JNB","Gauteng",0,"c","Township with Mandela's old house, Vilakazi Street and the Hector Pieterson memorial.",["Tour the Mandela House","Walk Vilakazi Street","See Orlando Towers"],[-26.27,27.86]],
 ["Pretoria","Pretoria","JNB","Gauteng",0,"c","Administrative capital known for its jacaranda trees and the Union Buildings.",["See the Union Buildings","Visit the Voortrekker Monument","Stroll Church Square"],[-25.75,28.19]],
 ["Cradle_of_Humankind","Cradle of Humankind","JNB","Gauteng",0,"s","World Heritage fossil site where important early human remains were found.",["Visit the Maropeng exhibition","Walk through the Sterkfontein Caves","Spot fossils with a guide"],[-26.02,27.79]],
 ["Pilanesberg_National_Park","Pilanesberg","JNB","North West",0,"s","Malaria-free game reserve in an ancient volcanic crater within easy reach of Johannesburg.",["Join a game drive for the Big Five","Use the birding hides","Stay at a lodge"],[-25.25,27.1]],
-["Kruger_National_Park","Kruger National Park","MQP","Mpumalanga",0,"s","South Africa's flagship safari park, with all of the Big Five.",["Self-drive the main roads","Join a night game drive","Stay in a rest camp"],[-24,31.5]],
+["Kruger_National_Park","Kruger National Park","MQP","Mpumalanga",0,"s","South Africa's flagship safari park, with all of the Big Five.",["Self-drive the main roads","Join a night game drive","Stay in a rest camp"],[-24.996,31.592]],
 ["Blyde_River_Canyon","Blyde River Canyon","MQP","Mpumalanga",0,"s","Green canyon with viewpoints at God's Window and the Three Rondavels.",["See the Three Rondavels","Visit Bourke's Luck Potholes","Walk to God's Window"],[-24.58,30.8]],
 ["Durban","Durban","DUR","KwaZulu-Natal",0,"c","Warm Indian Ocean city with a beachfront, Indian-influenced food and a Zulu heritage.",["Walk the Golden Mile","Eat a bunny chow","Browse the Victoria Street Market"],[-29.86,31.02]],
-["Drakensberg","Drakensberg","DUR","KwaZulu-Natal",0,"s","High basalt escarpment with trails, waterfalls and San rock art.",["Hike to the Amphitheatre","See rock paintings at Main Caves","Walk in Royal Natal park"],[-29.2,29.3]],
+["Drakensberg","Drakensberg","DUR","KwaZulu-Natal",0,"c","High basalt escarpment with trails, waterfalls and San rock art.",["Hike to the Amphitheatre","Join a guided walk to San rock paintings at Kamberg","Walk in Royal Natal park"],[-28.948,29.207]],
 ["Hluhluwe–Imfolozi_Park","Hluhluwe-Imfolozi","DUR","KwaZulu-Natal",0,"s","Oldest game reserve in Africa, known for its white rhino population.",["Self-drive for rhino and elephant","Join a guided walking safari","Stay in a bush camp"],[-28.2,31.95]],
 ["iSimangaliso_Wetland_Park","iSimangaliso Wetland Park","DUR","KwaZulu-Natal",0,"s","World Heritage coastal park with hippo, crocodiles, dunes and reefs.",["Take a St Lucia estuary boat cruise","Snorkel at Cape Vidal","Look for turtles at Sodwana"],[-28.35,32.42]],
 ["Bloemfontein","Bloemfontein","BFN","Free State",0,"c","Free State capital and a practical stop between Johannesburg and Cape Town.",["Visit the National Museum","Climb Naval Hill","See the Anglo-Boer War Museum"],[-29.12,26.21]],
-["Golden_Gate_Highlands_National_Park","Golden Gate Highlands","BFN","Free State",0,"s","Park of golden sandstone cliffs, grassland and wildlife near Lesotho.",["Hike to Wodehouse Kloof","See the Brandwag Buttress","Spot eland and zebra"],[-28.5,28.6]],
-["Kimberley,_Northern_Cape","Kimberley","KIM","Northern Cape",0,"c","Diamond rush city with the Big Hole, a vast hand-dug mine.",["View the Big Hole","Walk the Mine Museum","See the old town"],[-28.74,24.77]]
+["Golden_Gate_Highlands_National_Park","Golden Gate Highlands","JNB","Free State",0,"s","Park of golden sandstone cliffs, grassland and wildlife near Lesotho.",["Hike up Wodehouse Peak","See the Brandwag Buttress","Spot eland and zebra"],[-28.5,28.6]],
+["Kimberley,_Northern_Cape","Kimberley","KIM","Northern Cape",0,"c","Diamond rush city with the Big Hole, a vast hand-dug mine.",["View the Big Hole","Walk the Mine Museum","See the old town"],[-28.74,24.77]],
+["Kgalagadi_Transfrontier_Park","Kgalagadi Transfrontier Park","UTN","Northern Cape",0,"s","Red Kalahari dunes and dry riverbeds with black-maned lions, shared with Botswana.",["Self-drive the Nossob and Auob riverbeds","Look for lions, cheetahs and gemsbok","Stay at Twee Rivieren rest camp"],[-26.473,20.606]]
 ],
 "NA": [
 ["Windhoek","Windhoek","WDH","Khomas",0,"c","Compact capital with German colonial buildings and the usual starting point for a Namibia trip.",["Visit the Christuskirche","Eat at Joe's Beerhouse","Tour the Independence Memorial Museum"],[-22.56,17.08]],
@@ -101,12 +102,12 @@
 ],
 "MX": [
 ["Mexico_City","Mexico City","MEX","Mexico City",0,"c","Huge capital with Aztec ruins, great museums and a food scene.",["Visit the Zócalo","See the Frida Kahlo museum","Eat tacos al pastor"],[19.43,-99.13]],
-["Teotihuacan","Teotihuacan","MEX","State of Mexico",0,"s","Ancient city with the Pyramids of the Sun and Moon, about 50 km from the capital.",["Climb the Pyramid of the Sun","Walk the Avenue of the Dead","Fly over by balloon"],[19.69,-98.84]],
+["Teotihuacan","Teotihuacan","MEX","State of Mexico",0,"s","Ancient city with the Pyramids of the Sun and Moon, about 50 km from the capital.",["See the Pyramid of the Sun","Walk the Avenue of the Dead","Fly over by balloon"],[19.69,-98.84]],
 ["Xochimilco","Xochimilco","MEX","Mexico City",0,"s","Canals and floating gardens in south Mexico City, toured on painted boats.",["Ride a trajinera","Hear mariachi on the water","Visit the Dolores Olmedo museum"],[19.26,-99.1]],
 ["Cuernavaca","Cuernavaca","MEX","Morelos",0,"c","City of spring-like weather with Cortés's palace and Diego Rivera murals.",["See the Rivera murals","Walk the Jardín Borda","Visit the cathedral"],[18.92,-99.23]],
 ["Taxco","Taxco","MEX","Guerrero",0,"c","Hillside silver town with white houses, cobbled lanes and a baroque church.",["Visit Santa Prisca church","Shop for silver","Ride the cable car"],[18.56,-99.6]],
 ["Puebla,_Puebla","Puebla","PBC","Puebla",0,"c","Colonial city of talavera tiles, mole poblano and baroque churches.",["Try mole poblano","See the Rosary Chapel","Browse the Barrio del Artista"],[19.04,-98.2]],
-["Cholula,_Puebla","Cholula","PBC","Puebla",0,"s","Town with the widest pyramid in the world topped by a church.",["Climb to the Remedios church","Walk the tunnels","Drink at the Zócalo"],[19.06,-98.3]],
+["Cholula,_Puebla","Cholula","PBC","Puebla",0,"s","Town with the widest pyramid in the world topped by a church.",["Climb to the Remedios church","Tour the pyramid tunnels (due to reopen on 27 January 2027, book online)","Drink at the Zócalo"],[19.06,-98.3]],
 ["Oaxaca_City","Oaxaca","OAX","Oaxaca",0,"c","Colonial city known for mole, mezcal, markets and crafts.",["Taste mezcal","Eat in the 20 de Noviembre market","Visit Santo Domingo church"],[17.06,-96.73]],
 ["Monte_Albán","Monte Albán","OAX","Oaxaca",0,"s","Zapotec hilltop capital with plazas and tombs above Oaxaca.",["Walk the Great Plaza","See the carved Danzantes","Take in valley views"],[17.04,-96.77]],
 ["Hierve_el_Agua","Hierve el Agua","OAX","Oaxaca",0,"s","Petrified cascades and mineral pools on a mountain ledge.",["Swim in the cliff pools","Walk the rim trail","Combine with Mitla ruins"],[16.87,-96.28]],
@@ -114,7 +115,7 @@
 ["Huatulco","Huatulco","HUX","Oaxaca",0,"c","Resort area of nine bays with calm water for snorkelling.",["Snorkel at Maguey bay","Take a boat tour of the bays","Visit La Entrega beach"],[15.77,-96.13]],
 ["San_Cristóbal_de_las_Casas","San Cristóbal","TGZ","Chiapas",0,"c","Highland colonial town with markets and Maya villages nearby.",["Visit San Juan Chamula","Shop at the Santo Domingo market","Walk Real de Guadalupe"],[16.74,-92.64]],
 ["Sumidero_Canyon","Sumidero Canyon","TGZ","Chiapas",0,"s","Deep canyon on the Grijalva river with cliffs up to 1,000 m.",["Take the boat through the canyon","See crocodiles and monkeys","Visit the lookouts"],[16.83,-93.1]],
-["Palenque","Palenque","TGZ","Chiapas",0,"s","Maya ruins in the jungle with the Temple of Inscriptions.",["Climb the Temple of the Sun","See the Temple of Inscriptions","Swim at Misol-Ha"],[17.48,-92.05]],
+["Palenque","Palenque","VSA","Chiapas",0,"s","Maya ruins in the jungle with the Temple of Inscriptions.",["Climb the Temple of the Sun","See the Temple of Inscriptions","Swim at Misol-Ha"],[17.48,-92.05]],
 ["Cancún","Cancún","CUN","Quintana Roo",0,"c","Resort city on the Caribbean with a white-sand hotel zone.",["Swim at Playa Delfines","Snorkel at Isla Mujeres","See the Museo Maya"],[21.16,-86.85]],
 ["Isla_Mujeres","Isla Mujeres","CUN","Quintana Roo",1,"c","Small island near Cancún with calm beaches and sea turtle sites.",["Swim at Playa Norte","Snorkel at MUSA","Rent a golf cart"],[21.23,-86.73]],
 ["Playa_del_Carmen","Playa del Carmen","CUN","Quintana Roo",0,"c","Beach town with a lively pedestrian street and ferry to Cozumel.",["Walk Quinta Avenida","Swim in a cenote","Take a ferry to Cozumel"],[20.63,-87.08]],
@@ -139,6 +140,7 @@
 ["Monterrey","Monterrey","MTY","Nuevo León",0,"c","Northern industrial city set among mountains.",["Walk the Paseo Santa Lucía","Visit the Fundidora park","Hike at Chipinque"],[25.67,-100.31]],
 ["Veracruz,_Veracruz","Veracruz","VER","Veracruz",0,"c","Gulf port known for son jarocho music and seafood.",["Hear danzón at the zócalo","Eat fresh seafood","Visit San Juan de Ulúa"],[19.18,-96.14]],
 ["Pátzcuaro","Pátzcuaro","MLM","Michoacán",0,"c","Lakeside colonial town known for Day of the Dead festivities.",["See Janitzio island","Walk the plazas","Buy local crafts"],[19.51,-101.61]],
-["Morelia","Morelia","MLM","Michoacán",0,"c","Pink-stone colonial city with a cathedral and aqueduct.",["See the cathedral","Walk the aqueduct","Taste local sweets"],[19.7,-101.19]]
+["Morelia","Morelia","MLM","Michoacán",0,"c","Pink-stone colonial city with a cathedral and aqueduct.",["See the cathedral","Walk the aqueduct","Taste local sweets"],[19.7,-101.19]],
+["Isla_Holbox","Isla Holbox","CUN","Quintana Roo",1,"c","Car-free sandbar island north of Cancún with shallow turquoise water and whale sharks.",["Walk the low-tide sandbar towards Punta Mosquito","Swim with whale sharks in summer","See the glowing plankton at night"],[21.522,-87.378]]
 ]
 }

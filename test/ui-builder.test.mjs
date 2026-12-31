@@ -94,6 +94,19 @@ test('a stop picked on the map: nights, earlier or later, remove, and undo', { s
   assert.ok(await frame().locator('.bl-stop.sel').getByRole('button', { name: 'Later' }).isDisabled());
 });
 
+test('Shortest order changes a route once: pressed again there is nothing to change and nothing to undo', { skip }, async () => {
+  const was = await route(), order = () => frame().locator('.bl-stop .place').allTextContents(), before = await order(), button = frame().getByRole('button', { name: 'Shortest order' });
+  await button.click();
+  const put = await order();
+  assert.notDeepEqual(put, before);
+  assert.deepEqual([put[0], put.at(-1), [...put].sort()], ['Bangkok', 'Bangkok', [...before].sort()]);
+  await button.click();
+  assert.deepEqual(await order(), put);
+  await frame().getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await order(), before, 'one Undo brings the old order back');
+  await saved(was);
+});
+
 test('a place found by name joins the route', { skip }, async () => {
   await frame().locator('#bl-q').fill('Chiang M');
   await frame().locator('.bl-found .row', { hasText: 'Chiang Mai' }).first().click();
@@ -110,6 +123,18 @@ test('Claude adds places to tap; the map picks them up', { skip }, async () => {
   assert.match(msg, /use only Got a Plan's own tools[^\]]*\[Got a Plan planner\]$/i);
   await client.callTool({ name: 'save_route_ideas', arguments: { trip_id: tripId, places: [{ place: 'Khanom', lat: 9.2, lon: 99.86, why: 'Quiet beaches and pink dolphins' }] } });
   await frame().locator('.bm .cand.from-claude[aria-label^="Khanom"]').waitFor({ timeout: 15000 });
+});
+
+test('a stop at the South Pole leaves the drawing whole', { skip }, async () => {
+  const { trip } = (await client.callTool({ name: 'create_trip', arguments: { name: 'Antarctica', start: THAILAND_TRIP.start, adults: 2, stops: [{ place: 'Ushuaia', nights: 2, lat: -54.8, lon: -68.3 }, { place: 'South Pole', nights: 2, lat: -90, lon: 0 }] } })).structuredContent;
+  const own = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await own.goto(`${srv.base}/__host`);
+  await own.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, trip.id]);
+  const at = own.frameLocator('#planner');
+  await at.getByRole('button', { name: 'Open planner' }).click(); await at.locator('#build-open').click();
+  await at.locator('.bm .bstop').nth(1).waitFor();
+  assert.doesNotMatch(await at.locator('.bm').evaluate((e) => e.innerHTML), /NaN|Infinity/);
+  await own.close();
 });
 
 test('Done goes back to the route, which shows the stops added on the map', { skip }, async () => {

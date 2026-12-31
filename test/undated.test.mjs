@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import * as store from '../src/store.mjs';
+import { tripPage } from '../src/sharepage.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -132,6 +133,31 @@ test('several stops without dates: nothing is searched or said for the stand-in 
   assert.doesNotMatch(d.content[0].text, /dates moved|saved for/i);
 });
 
+test('no reply names the day a trip without dates only stands on for now', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Thailand', adults: 2, min_nights: 6, max_nights: 6 });
+  const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
+  const [fly, ferry] = (await call('update_trip', { trip_id: id, home_airport: 'FRA', stops: [{ place: 'Koh Samui', nights: 3 }, { place: 'Koh Phangan', nights: 3 }] })).structuredContent.legs;
+  assert.deepEqual([fly.kind, ferry.mode], ['out', 'ferry']);
+  const say = async (name, l, day, args) => {
+    const r = await call(name, { trip_id: id, leg_key: l.key, ...args });
+    assert.ok(!r.isError, r.content[0].text);
+    assert.match(r.content[0].text, new RegExp(` on ${day}\\b`), name);
+    assert.doesNotMatch(r.content[0].text, /\d{4}-\d{2}-\d{2}/, name);
+    return r;
+  };
+  await say('choose_flight', fly, 'Day 1', { summary: 'Thai Airways TG 923, 14:45 FRA → 11:15 USM (+1)', price: 1200, currency: 'EUR' });
+  await say('clear_flight', fly, 'Day 1');
+  await say('save_transport_options', ferry, 'Day 4', { options: [{ mode: 'ferry', operator: 'Lomprayah', depart: '11:15', arrive: '11:45' }] });
+  await say('mark_leg', ferry, 'Day 4', { booked: true });
+  await say('choose_transport', ferry, 'Day 4', { option: 0 });
+  // A night more in Koh Samui, and the same ferry kept; with dates, it is booked for its day there and on the shared page
+  const [, later] = (await call('update_trip', { trip_id: id, stops: [{ place: 'Koh Samui', nights: 4 }, { place: 'Koh Phangan', nights: 3 }] })).structuredContent.legs;
+  assert.match((await say('choose_transport', later, 'Day 5', { same_ride: true })).content[0].text, /now on Day 5 \(was Day 4\)/);
+  const start = addDays(START, 40), book = `https://12go.asia/en/travel/koh-samui/koh-phangan?date=${addDays(start, 4)}&people=2`;
+  assert.equal((await call('update_trip', { trip_id: id, start })).structuredContent.legs[1].chosen.link, book);
+  assert.ok(tripPage(store.getTrip(store.LOCAL, id), {}, {}).includes(`href="${book.replace('&', '&amp;')}"`), 'the shared page');
+});
+
 test('a first day in the past is refused', async () => {
   await call('plan_new_trip', { ...rome, min_nights: 2, max_nights: 2 });
   const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
@@ -171,6 +197,23 @@ test('a country with no dates and no length: must-sees with their nights in the 
   // with dates the length is the traveller's own again
   const d = await call('update_trip', { trip_id: v.trip.id, start: addDays(START, 40) });
   assert.ok(!d.structuredContent.trip.lengthOpen);
+});
+
+test('a sight listed before the town beside it is named for both: the Taj Mahal for Agra, no single fort', async () => {
+  await call('plan_new_trip', { reset: true, country: 'India', adults: 2, wishes: 'What should I see?' });
+  const r = await call('start_trip_without_flights', {});
+  assert.ok(!r.isError, r.content[0].text);
+  const said = r.content[0].text.split('Must-see places in India')[1] || '';
+  assert.match(said, /Taj Mahal \(/);
+  assert.match(said, /Jaipur \(/);
+  assert.doesNotMatch(said, /; Agra \(|Amer Fort|Red Fort|Golden Temple \(/);
+});
+
+test('the places a first visit is about are the ones named: Machu Picchu and Cusco in Peru', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Peru', adults: 2 });
+  const r = await call('start_trip_without_flights', {});
+  const named = (r.content[0].text.split('to name in your answer:')[1] || '').split('Day trips')[0];
+  assert.deepEqual(['Machu Picchu', 'Cusco', 'Sacred Valley', 'Arequipa'].filter((n) => !named.includes(`${n} (`)), [], named);
 });
 
 test('a length the traveller gave is kept: the trip is not open-ended', async () => {
