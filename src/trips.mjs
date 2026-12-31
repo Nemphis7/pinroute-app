@@ -59,6 +59,26 @@ export function noteVisits(trip) {
     if (hotel) Object.assign(hotel, { visit: visits.indexOf(s), visits: visits.length });
   }
 }
+// A place that is visited more or fewer times than before: which visit is which is told by the order of the stops, the longest run
+// of them both routes have (Lisbon, Porto, Lisbon without its first stop is Porto, Lisbon), so a hotel stays with the visit it was
+// saved for. The hotel of a visit that went only takes one that has none (stays in hotels.mjs)
+function carryVisits(was, next) {
+  if (!next.stays) return next;
+  const [a, b] = [was, next].map((t) => schedule(t).filter((s) => s.nights > 0)), at = (rows, place) => rows.filter((r) => r.place === place);
+  if (a.every((r) => at(a, r.place).length === at(b, r.place).length)) return next;
+  // most[i][j]: the stops that a from i on and b from j on have in common, in order; the same nights decide between equals
+  const alike = (i, j) => (a[i].place !== b[j].place ? 0 : a[i].nights === b[j].nights ? 101 : 100), most = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) most[i][j] = Math.max(most[i + 1][j], most[i][j + 1], alike(i, j) && alike(i, j) + most[i + 1][j + 1]);
+  const now = new Map();
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (alike(i, j) && most[i][j] === alike(i, j) + most[i + 1][j + 1]) now.set(a[i++], b[j++]);
+    else if (most[i][j] === most[i + 1][j]) i++; else j++;
+  }
+  return { ...next, stays: Object.fromEntries(Object.entries(next.stays).map(([k, hotel]) => {
+    const visits = at(a, k.split('|')[1]), to = hotel?.visits === visits.length && now.get(visits[hotel.visit]);
+    return [k, to ? { ...hotel, visit: at(b, to.place).indexOf(to), visits: at(b, to.place).length } : hotel];
+  })) };
+}
 
 // The legs of a trip: a flight from home to the first stop and from the last one home, and between the stops the way people
 // make each hop (hopMode in hop.mjs): a flight where it saves time over the road, a train on the fast rail networks, a ferry to
@@ -390,7 +410,9 @@ function hopTwins(was, next, before, after) {
 // its hop on the ground, also where the new airports would make it a flight (the ferry from Milos to Rhodes)
 export function carryHops(was, next) {
   const route = (t) => [t.home, ...(t.stops || []).map((s) => `${foldPlace(s.place)}|${s.iata}`)].join('>');
-  if (!was.stops?.length || !next.stops?.length || route(was) === route(next)) return settle(next);
+  if (!was.stops?.length || !next.stops?.length) return settle(next);
+  next = carryVisits(was, next);
+  if (route(was) === route(next)) return settle(next);
   const before = legs(was), after = legs(next), twins = hopTwins(was, next, before, after);
   if (!twins.length) return settle(next);
   const left = movedKeys(was.choices || {}, before), live = new Set(before.map((l) => l.key)), of = (k) => SAVED.map((m) => was[m]?.[k]).filter(Boolean);

@@ -157,6 +157,15 @@ test('the same stops sent again with other airports of their cities keep the rid
   assert.doesNotMatch(r.said, /no longer on the route|need a new pick/);
 });
 
+test('a booked ride and a booked hotel left on old dates are named when their stop leaves the route', async () => {
+  const { id, v } = await trip([{ place: 'Lisbon', nights: 2 }, { place: 'Porto', nights: 3 }, { place: 'Coimbra', nights: 1 }]);
+  await ride(id, hop(v, 'Porto', 'Coimbra').key, 'CP', 'seat 12', 'train');
+  await call('choose_stay', { trip_id: id, stay_key: v.stays[1].key, name: 'Hotel Douro', price: 300, currency: 'EUR', booked: true });
+  await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
+  const r = await call('update_trip', { trip_id: id, stops: [{ place: 'Lisbon', nights: 3 }, { place: 'Faro', nights: 4 }] });
+  assert.match(r.said, new RegExp(`no longer on the route, so they are not shown or counted: the ride Porto → Coimbra on ${on(5)}; Hotel Douro in Porto \\(${on(2)} to ${on(5)}\\)\\.`));
+});
+
 // Saved before any of this: the ferry stayed under its key whatever two places the leg joined
 test('a trip saved before keeps showing what it showed, except a ride whose own hop is on the route', async () => {
   const { id } = await trip(ISLANDS), day = on(3), key = `leg|KBV|KBV|${day}`, was = store.getTrip(store.LOCAL, id);
