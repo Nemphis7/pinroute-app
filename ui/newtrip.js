@@ -232,6 +232,7 @@ async function askWishes() {
   waiting.wish = true;                    // from the tap on: a second one while the words are saved sends no second message
   N.wish = text;
   if (!await save({ wishes: text })) { waiting.wish = false; render(); return; }   // not saved: the words stay in the box, to be sent again
+  if (N.wish === null) { waiting.wish = false; render(); return; }      // Start over was pressed meanwhile: these words were for the old draft
   N.wish = null;
   const since = N.d.updated;
   const where = N.d.way === 'where';

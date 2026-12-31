@@ -260,6 +260,36 @@ test('a change that could not be saved gives way when the route was changed in t
   assert.equal(await nightsOf(trip_id), '2,1,3,2', 'Done writes nothing over it');
 });
 
+test('a change that was saved while its answer got lost is not called unsaved, and one made on an older route gives way before it is sent', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  const looks = () => frame().locator('#app').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await openBuilder(trip_id, 3);
+  let look = null;                                             // holds the answer to a look back
+  await page.unroute(srv.url);
+  await page.route(srv.url, async (r) => {
+    const name = JSON.parse(r.request().postData() || '{}').params?.name;
+    if (name === 'update_trip') { await r.fetch(); return r.fulfill({ status: 503, body: 'busy' }); }
+    if (name !== 'open_planner' || !look) return r.continue();
+    const response = await r.fetch(); look.asked(); await look.gate;
+    return r.fulfill({ response });
+  });
+  await more('Split');
+  await unsaved().waitFor();
+  await looks();
+  await unsaved().waitFor({ state: 'detached' });
+  assert.ok(await frame().locator('#error').isHidden());
+  assert.match(await frame().locator('.bl-stop', { hasText: 'Split' }).textContent(), /4 nights/);
+
+  assert.ok(!(await client.callTool({ name: 'update_trip', arguments: { trip_id, stops: [['Zagreb', 2], ['Zadar', 1], ['Split', 4], ['Dubrovnik', 2]].map(([place, nights]) => ({ place, nights })) } })).isError);
+  look = {}; look.gate = new Promise((z) => { look.go = z; }); const asked = new Promise((z) => { look.asked = z; });
+  await looks(); await asked;
+  await more('Split'); look.go();
+  await frame().locator('.bl-stop', { hasText: 'Zadar' }).waitFor();
+  assert.match(await frame().locator('#error').innerText(), /was not saved: the route has changed since/);
+  await page.waitForTimeout(1000);                             // longer than a change waits to be sent
+  assert.equal(await nightsOf(trip_id), '2,1,4,2');
+});
+
 test('a route saved late leaves the trip opened meanwhile on the screen, and one that was not saved says which trip it was', { skip }, async () => {
   const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
   await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'The other one' } });

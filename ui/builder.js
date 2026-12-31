@@ -52,7 +52,7 @@ export async function openBuilder(V, hooks = {}) {
   const going = B.saving && B.trip?.id === V.trip.id;   // opened again before its last change was saved: that change stays on it
   if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
   Object.assign(B, { on: true, trip: V.trip, legs: saidBy(V), hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, saving: going, failed: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
-  if (!going) B.stops = V.stops.map(stopOf);
+  if (!going) { B.stops = V.stops.map(stopOf); B.sent = ''; }
   B.known = route(V.stops.map(stopOf));
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
@@ -122,11 +122,13 @@ export function builderSync(V) {
   B.legs = saidBy(V);
   const next = V.stops.map(stopOf);
   B.known = route(next);
-  if (B.timer || B.saving) return;
-  if (B.failed) {
-    if (B.own || B.known === B.from) { B.from = B.known; return; }
+  if (B.saving) return;
+  // Only the answer to the last save was lost: the server has the change
+  if (B.failed && !B.timer && B.known === B.sent) { B.failed = false; B.err = ''; B.saved = true; B.from = B.known; showError(''); }
+  if (B.timer || B.failed) {
+    if (B.own || B.known === B.from || B.known === B.sent) { B.from = B.known; return; }
     // Changed in the chat since: that is the route now, and the change made on the old one would take it back
-    B.failed = false; B.undo = [];
+    clearTimeout(B.timer); B.timer = 0; B.failed = false; B.undo = [];
     showError(notSaved(B.trip.name, 'the route has changed since.'));
   }
   B.total = allowed(V.trip, next);
@@ -256,7 +258,7 @@ function queueSave() {
 function saveNow() { clearTimeout(B.timer); B.timer = 0; B.last = save(); }
 async function save() {
   if (!B.stops.length) return;
-  B.saving = true; render();
+  B.saving = true; B.sent = route(B.stops); render();
   const { id, name } = B.trip, n = ++B.n;
   // Every save carries the whole route, so a later one has the say; and what is said on the map is about the trip on it
   const newest = () => n === B.n && B.trip.id === id, here = () => ui.scope === `${id}|`;

@@ -87,9 +87,11 @@ test('two countries ticked one after the other, the first save slow on its way: 
 test('a change that failed goes back at once and says so, and stays away with the next one; what was changed meanwhile stays', { skip }, async () => {
   await openWhen('where', { compare: ['Thailand'] });
   const [a, b, c] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 3);
-  slow = (n, args, i) => (n === 'plan_new_trip' && i === 1 ? wait(600).then(() => false) : n === 'plan_new_trip' ? wait(600) : null);
+  let fail; const both = new Promise((r) => { fail = r; });       // the first one fails only when the second has been made
+  slow = (n, args, i) => (n === 'plan_new_trip' && i === 1 ? both.then(() => false) : n === 'plan_new_trip' ? wait(600) : null);
   await country(a).locator('.dname').click();
   await country(b).locator('.dname').click();
+  fail();
   await until('it says that the first one failed', async () => (await error()) !== '');
   assert.deepEqual(await ticked(), ['Thailand', b].sort(), 'the first one is gone, the second stays');
   await until('the second is saved', async () => (await draft()).compare.length === 2);
@@ -299,6 +301,21 @@ test('Start over while changes are still being saved: the ones that have not lef
   const d = await draft();
   assert.deepEqual([d.step, d.compare], ['prompt', []]);
   assert.ok(await heading('Where do you want to go?').isVisible());
+});
+
+test('wishes still being saved when Start over is pressed are not sent to the assistant for the new draft', { skip }, async () => {
+  await openWhen('when');
+  let go; const gate = new Promise((r) => { go = r; });
+  slow = (n, args) => (n === 'plan_new_trip' && !args.reset ? gate : null);
+  const sent = () => page.evaluate(() => window.__messages.map((m) => m.content[0].text)), before = (await sent()).length;
+  await frame().locator('#wish').fill('only Sulawesi');
+  await frame().locator('#wish-go').click();
+  await startOver();
+  await frame().getByRole('dialog').getByRole('button', { name: 'Working…' }).waitFor();
+  go();
+  await heading('Where do you want to go?').waitFor();
+  await wait(500);
+  assert.deepEqual((await sent()).slice(before), []);
 });
 
 test('Start over counts as newer than a look on its way and than a change that failed; when it fails itself, the changes waiting are saved', { skip }, async () => {
