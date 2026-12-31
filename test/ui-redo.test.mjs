@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, START } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -94,4 +94,21 @@ test('starting over keeps the flights and the old route as an option, then opens
   assert.equal(v.legs.filter((l) => l.mode === 'flight' && l.booked).length, 2, 'the booked flights stay');
   assert.equal(v.stays.find((x) => x.place === 'Trapani').nights, 14);
   await page.waitForFunction(() => /started the route of "Sicily · June 2027".*kept as a route option/.test(window.__context.at(-1)?.content[0].text || ''));
+});
+
+// Koh Phi Phi, Koh Lanta, Krabi and Ao Nang are all KBV, so the first hop of both routes has the same key
+test('a ferry booked between two islands is named when the other route joins other towns of their airport that day', { skip }, async () => {
+  const islands = S([['Koh Phi Phi', 3, 1], ['Koh Lanta', 3, 1], ['Ao Nang', 2]]), v = await call('create_trip', { name: 'Islands', start: START, adults: 2, stops: islands });
+  await call('mark_leg', { trip_id: v.trip.id, leg_key: v.legs[0].key, booked: true, note: 'REF 77' });
+  await call('suggest_routes', { trip_id: v.trip.id, options: [{ name: 'Island hop', stops: islands }, { name: 'Mainland first', stops: S([['Krabi', 3], ['Ao Nang', 3], ['Koh Lanta', 2, 1]]) }] });
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [390, 700], full: [390, 844] }), [srv.url, v.trip.id]);
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#redo-open').click();
+  await frame().locator('#redo-options').click();
+  await frame().locator('.route-opt', { hasText: 'Mainland first' }).click();
+  await frame().getByRole('button', { name: 'Use this route' }).click();
+  const dlg = frame().locator('[role="dialog"]', { hasText: 'Switch to "Mainland first"?' });
+  await dlg.waitFor({ timeout: 10000 });
+  assert.match(await dlg.textContent(), /This takes the ferry Koh Phi Phi → Koh Lanta \(marked booked\) off your route/);
 });
