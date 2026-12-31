@@ -78,19 +78,40 @@ test('a server that fails is asked again after 30 s, 1 and then every 2 minutes,
   }
 });
 
-test('what the assistant is asked on one trip is not waited for on another: that one stays as it is', { skip }, async () => {
+test('looks that failed on one trip do not slow down the next one', { skip }, async () => {
+  const gone = await trip('Portugal', 'Lisbon', 'Porto'), next = await trip('Italy with friends', 'Rome', 'Naples');
+  await open('open_planner', { trip_id: gone }, true);
+  await call('delete_trip', { trip_id: gone });
+  await pass(4);
+  await frame().locator('#trips-tab').click();
+  await frame().locator('#trips-menu [role=menuitem]', { hasText: 'Italy with friends' }).first().click();
+  await frame().locator('#name', { hasText: 'Italy with friends' }).waitFor();
+  await call('update_trip', { trip_id: next, name: 'Italy by train' });
+  await pass(0.5);
+  assert.match(await frame().locator('#name').textContent(), /Italy by train/, 'what the assistant changed is there within half a minute');
+});
+
+test('what the assistant is asked on one trip is waited for there: not on another trip, and on after a look at Home', { skip }, async () => {
   const one = await trip('Portugal in spring', 'Lisbon', 'Porto'), two = await trip('Portugal again', 'Lisbon', 'Faro');
-  await call('suggest_routes', { trip_id: two, options: [[2, 4], [4, 2]].map((n, i) => ({ name: `Way ${i + 1}`, why: 'Slow', stops: [{ place: 'Lisbon', nights: n[0] }, { place: 'Faro', nights: n[1] }] })) });
+  const routes = (id, last) => call('suggest_routes', { trip_id: id, options: [[2, 4], [4, 2]].map((n, i) => ({ name: `Way ${i + 1}`, why: 'Slow', stops: [{ place: 'Lisbon', nights: n[0] }, { place: last, nights: n[1] }] })) });
+  await routes(two, 'Faro');
   await open('open_planner', { trip_id: one }, true);
   await frame().locator('#redo-open').click(); await frame().locator('#redo-ask').click();
   await frame().locator('#redo-open', { hasText: 'Your assistant is suggesting routes' }).waitFor();
   await frame().locator('#trips-tab').click();
   await frame().locator('#trips-menu [role=menuitem]', { hasText: 'again' }).first().click();
   await frame().locator('#name', { hasText: 'again' }).waitFor();
-  await pass(0.5);
-  assert.equal(await frame().getByText('Compare routes').count(), 0, 'it did not turn to the routes saved for it earlier');
   assert.doesNotMatch(await frame().locator('#redo-open').textContent(), /Your assistant is suggesting/);
-  assert.equal(await pass(2), 16, 'and asks no more than any other');
+  assert.equal(await pass(1), 8, 'it asks no more than any other');
+  assert.equal(await frame().getByText('Compare routes').count(), 0, 'and did not turn to the routes saved for it earlier');
+  await frame().getByRole('button', { name: 'Home', exact: true }).click();
+  await frame().locator('#app[data-screen="home"]').waitFor();
+  assert.equal(await pass(0.5), 0);
+  await frame().locator('#app').getByText('Portugal in spring').first().click();
+  await frame().locator('#redo-open', { hasText: 'Your assistant is suggesting routes' }).waitFor();
+  await routes(one, 'Porto');
+  await pass(0.25);
+  await frame().getByText('Compare routes').first().waitFor({ timeout: 2000 });
 });
 
 test('waiting for the assistant: one look on its way at a time, none out of sight, and the answer is there on coming back', { skip }, async () => {

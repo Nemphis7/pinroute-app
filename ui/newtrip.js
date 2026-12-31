@@ -167,7 +167,7 @@ async function askWishes() {
   const since = N.d.updated;
   const where = N.d.way === 'where';
   ask('wish', `Set up my new trip in Got a Plan from these words${where ? ' (I know the country)' : ''}: "${text}"`,
-    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45 });
+    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45, scope: 'new|' });
 }
 
 // ---------------------------------------------------------------- From the traveller's words (the usual start)

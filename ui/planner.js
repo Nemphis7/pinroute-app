@@ -246,7 +246,7 @@ function render() {
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
   if (f && f !== document.activeElement && (mark?.id || dialog || shown)) {
-    f.focus({ preventScroll: !dialog && !!shown });
+    f.focus({ preventScroll: ui.away || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -1992,6 +1992,7 @@ function take(r) {
 // A tool result picks the screen: the start screen, the new-trip planner, or a trip
 function showResult(r) {
   const sc = r.structuredContent || {};
+  misses = skip = 0;                      // the server answers
   if (sc.screen && sc.screen !== 'trip' && builderOn()) closeBuilder();
   if (sc.screen === 'home') { takeHome(sc); screen = 'home'; ui.scope = ''; setHere({ name: 'open_planner', args: {} }); }
   else if (sc.screen === 'new') { takeNew(sc); screen = 'new'; ui.scope = 'new|'; setHere({ name: 'plan_new_trip', args: {} }); }
