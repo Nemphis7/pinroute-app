@@ -134,3 +134,10 @@ test('an area name keeps clear of a stop and stays on its side while that side i
   assert.deepEqual(placeSides([area(150, 20, 80, { now: 'above' })], [], MAP), ['right'], 'not where the map ends');
   assert.deepEqual(placeSides([{ pin: null, w: 80, h: 18 }], [], MAP), [null]);
 });
+
+test('a stop at a pole is drawn at the map\'s edge, and leaves the map and the answer whole', () => {
+  for (const lat of [90, 89.9, -90]) {
+    const m = tripMap([{ lat: lat > 0 ? 78.22 : -54.8, lon: 15.63 }, { lat, lon: 0 }]), text = JSON.stringify(m);
+    assert.doesNotMatch(text, /NaN|\[null,null\]|Infinity/); assert.ok(text.length < 1e6, `${text.length} characters`);
+  }
+});

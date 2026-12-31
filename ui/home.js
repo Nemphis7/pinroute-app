@@ -3,6 +3,7 @@
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
+import { ordered } from './nav.js';
 import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
@@ -10,7 +11,7 @@ import { saveRow } from './account.js';
 import { destById, nightsWanted } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
-export function takeHome(sc) { H.view = sc; }
+export function takeHome(sc) { H.view = { ...sc, trips: ordered(sc.trips) }; }
 export const homeState = H;
 
 const when = (t) => {

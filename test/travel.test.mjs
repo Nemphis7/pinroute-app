@@ -2,7 +2,7 @@
 // public transport). The first and last legs follow the one, the legs between the places they stay the other.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, START } from './helpers.mjs';
 import { legs, thereOf, setTravel } from '../src/trips.mjs';
 import { groundLeg } from '../src/transport.mjs';
 
@@ -52,6 +52,61 @@ test('the home town as first and last stop next to the home airport is no flight
   const r = await call('create_trip', { ...weekend({ home_airport: 'CGN' }), stops: [S('Köln', 0, null, ...KOELN), S('Paris', 4, 'CDG', ...PARIS), S('Köln', 0, null, ...KOELN)] });
   assert.ok(!r.structuredContent.legs.some((l) => l.mode === 'flight'), modes(r).join(', '));
   assert.doesNotMatch(r.content[0].text, /flight home/);
+});
+
+test('the home town as first and last stop is flown from the airport they gave, not from the town\'s biggest', async () => {
+  const L = (airport) => ({ place: 'London', nights: 0, ...(airport && { airport }) }), rome = (nights) => ({ place: 'Rome', nights });
+  const flown = (r) => r.structuredContent.legs.map((l) => `${l.from} ${l.to}`), from = (code) => [`${code} FCO`, `FCO ${code}`];
+  const make = (home, end) => call('create_trip', { name: 'Rome', start: '2027-05-01', adults: 2, home_airport: home, stops: [L(end), rome(4), L(end)] });
+  const r = await make('LGW'), id = r.structuredContent.trip.id, change = (args, trip = id) => call('update_trip', { trip_id: trip, ...args });
+  assert.deepEqual(flown(r), from('LGW'));
+  assert.doesNotMatch(r.content[0].text, /guessed[^.]*London/, 'the airport they gave is no guess');
+  // the route sent again by its names, and another home airport, on its own or with the route: the flights follow
+  assert.deepEqual(flown(await change({ stops: [L(), rome(3), L()] })), from('LGW'));
+  assert.deepEqual(flown(await change({ home_airport: 'STN' })), from('STN'));
+  assert.deepEqual(flown(await change({ home_airport: 'LTN', stops: [L(), rome(3), L()] })), from('LTN'));
+  // an airport named for the town is the one, now and when the route comes again; so is one a flight is picked from
+  const back = await call('create_trip', { name: 'Rome', start: '2027-05-01', adults: 2, home_airport: 'LGW', stops: [rome(4), L('STN')] });
+  assert.deepEqual(flown(back), ['LGW FCO', 'FCO STN']);
+  assert.deepEqual(flown(await change({ stops: [rome(3), L()] }, back.structuredContent.trip.id)), ['LGW FCO', 'FCO STN']);
+  const named = await make('LGW', 'LHR'), picked = named.structuredContent.trip.id, [out] = named.structuredContent.legs;
+  assert.deepEqual(flown(named), from('LHR'));
+  await call('choose_flight', { trip_id: picked, leg_key: out.key, summary: 'BA 552, 10:00 LHR → 13:30 FCO', price: 120, currency: 'GBP' });
+  const again = await change({ home_airport: 'STN', stops: [L(), rome(3), L()] }, picked);
+  assert.deepEqual(flown(again), from('LHR'));
+  assert.match(again.structuredContent.legs[0].chosen.summary, /BA 552/);
+  // by train the rides saved for the way there go along
+  const train = (await call('create_trip', { name: 'Paris', start: '2027-05-01', adults: 2, getting_there: 'train', stops: [L(), { place: 'Paris', nights: 4 }, L()] })).structuredContent;
+  await call('save_transport_options', { trip_id: train.trip.id, leg_key: train.legs[0].key, options: [{ mode: 'train', operator: 'Eurostar', price: 90, currency: 'EUR' }] });
+  const way = (await change({ home_airport: 'LGW' }, train.trip.id)).structuredContent.legs[0];
+  assert.deepEqual([way.from, way.mode, way.rides?.map((x) => x.operator)], ['LGW', 'train', ['Eurostar']]);
+  // nights there, or a town far from that airport: its own airport
+  const stay = await call('create_trip', { name: 'Rome', start: '2027-05-01', adults: 2, home_airport: 'LGW', stops: [rome(4), { place: 'London', nights: 2 }] });
+  assert.ok(flown(stay).includes('FCO LHR'), flown(stay).join(', '));
+  const far = await call('create_trip', { name: 'Rome', start: '2027-05-01', adults: 2, home_airport: 'LGW', stops: [{ place: 'Manchester', nights: 0 }, rome(4)] });
+  assert.ok(flown(far).includes('MAN FCO'), flown(far).join(', '));
+});
+
+test('only an airport named for the home town keeps it from the home airport: nights there for a while, or a fare from another airport, do not', async () => {
+  const L = (nights = 0, airport) => ({ place: 'London', nights, ...(airport && { airport }) }), rome = { place: 'Rome', nights: 4 };
+  const flown = (r) => r.structuredContent.legs.map((l) => `${l.from} ${l.to}`), from = (code) => [`${code} FCO`, `FCO ${code}`];
+  const make = async (airport) => (await call('create_trip', { name: 'Rome', start: START, adults: 2, home_airport: 'LGW', stops: [L(0, airport), rome, L(0, airport)] })).structuredContent.trip.id;
+  const route = (id, ...stops) => call('update_trip', { trip_id: id, stops });
+  const id = await make();
+  await route(id, L(2, 'LHR'), rome);
+  assert.deepEqual(flown(await route(id, L(), rome, L())), from('LGW'));
+  const named = await make('LHR');
+  assert.deepEqual(flown(await route(named, L(), rome, L())), from('LHR'));
+  // A route option saved before the home airport changed goes by the new one too
+  const c = await make();
+  await call('suggest_routes', { trip_id: c, options: [{ name: 'Rome', stops: [L(), rome, L()] }, { name: 'Naples', stops: [L(), { place: 'Naples', nights: 4 }, L()] }] });
+  await call('update_trip', { trip_id: c, home_airport: 'STN' });
+  assert.deepEqual(flown(await call('choose_route', { trip_id: c, option: 'B' })), ['STN NAP', 'NAP STN']);
+  // The home airport becomes the fare's: the town goes with it, so there is no flight from one London airport to another
+  for (const trip of [id, named]) {
+    await call('update_trip', { trip_id: trip, home_airport: 'STN' });
+    assert.deepEqual(flown(await route(trip, L(), rome, L())), from('STN'));
+  }
 });
 
 test('self_drive is the short form for a car both ways, and false takes it back', async () => {

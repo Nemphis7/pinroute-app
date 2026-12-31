@@ -10,7 +10,7 @@ import { h, s, icon } from './dom.js';
 const MAX = 6;
 const P = { open: false, pin: null, km: 250, intl: true, list: [], map: null, sel: new Set(), have: [], onAdd: null, busy: false, err: '' };
 const rad = (d) => (d * Math.PI) / 180;
-const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2))];
+const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(Math.max(-85, Math.min(85, lat))) / 2))];
 const invert = (m, x, y) => ({ lon: (((x - m.tx) / m.k) * 180) / Math.PI, lat: ((2 * Math.atan(Math.exp((m.ty - y) / m.k)) - Math.PI / 2) * 180) / Math.PI });
 // The points `d` km from the centre all around, for the range circle
 function circle(c, d) {
