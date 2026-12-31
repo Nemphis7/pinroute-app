@@ -16,7 +16,6 @@ export const onMixed = (f) => { again = f; };
 export async function track({ name, arguments: args = {} }, send) {
   const change = CHANGE.test(name);
   if (!change && name !== 'open_planner') return send();
-  if (change && concerns(args)) await sure();
   const mine = { at: ++count, name, args, change };
   mixed ||= [...out].some((c) => c.change || change);
   out.add(mine);
@@ -39,23 +38,6 @@ export function mayShow(r, on = null, opens = false) {
   if (id && id !== on) { if (!opens) return false; }                                   // about a trip that was left meanwhile
   else if (c && c.at < shown) return false;                                            // a later call has been answered already
   else if (c && !c.change && (changed > c.at || [...out].some((x) => x.change))) return false;   // a look that may not know of a tap
-  if (c) { shown = c.at; if (id) doubt = null; }
+  if (c) shown = c.at;
   return true;
-}
-
-// A plan the host hands over has no call of its own, and its age is unknown: a chat opened again brings the card's first
-// answer once more. A look tells, and what it brings is shown when the plan is another one by now. A change made before
-// that waits here, and goes out only when the plan it was made on is still the plan there is: it would write the old one back.
-let doubt = null;
-export const OLD_PLAN = 'This plan has changed since the card was made. Now you see it as it is: tap again if you still want that.';
-export function handedOver(plan, look, show) { doubt = { id: plan.trip.id, was: Object.fromEntries(Object.entries(plan).map(([k, v]) => [k, JSON.stringify(v)])), look, show, on: null }; }
-const concerns = (args) => doubt && (args.trip_id ? args.trip_id === doubt.id : !!args.place);
-export async function sure() {
-  const d = doubt;
-  if (!d) return;
-  d.on ||= d.look().finally(() => { d.on = null; });
-  const r = await d.on, now = r.structuredContent || {};
-  d.same ??= Object.keys(now).every((k) => JSON.stringify(now[k]) === d.was[k]);
-  if (doubt === d) { doubt = null; if (!d.same) d.show(r); }
-  if (!d.same) throw new Error(OLD_PLAN);
 }

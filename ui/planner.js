@@ -20,7 +20,7 @@ import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 import { holdRedraw, leaveBox } from './hold.js';
-import { mayShow, onMixed, onTheWay, handedOver, sure } from './late.js';
+import { mayShow, onMixed, onTheWay } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (${agesOf(kids)})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -2119,11 +2119,10 @@ function noteShown() {
 app.ontoolresult = async (r) => {
   noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
-  const now = await soleTripFrom(await tripMadeFrom(r)), id = now === r && r.structuredContent?.trip?.id;
-  // The plan of a chat opened again is from when the card was made: the look at how it is now sets off at once
-  if (id) handedOver(r.structuredContent, () => call('open_planner', { trip_id: id }), (t) => { if (take(t)) render(); });
+  const now = await soleTripFrom(await tripMadeFrom(r));
   showError(''); showResult(now);
-  if (id && !ui.away) sure().catch(() => {});
+  // The plan of a chat opened again is from when the card was made: the look at how it is now sets off at once
+  if (now === r && r.structuredContent?.trip && !ui.away) refresh(true);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A host that names no theme follows the device: light by day, dark at dusk

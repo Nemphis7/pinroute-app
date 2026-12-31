@@ -53,6 +53,7 @@ export async function openBuilder(V, hooks = {}) {
   if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
   Object.assign(B, { on: true, trip: V.trip, legs: saidBy(V), hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, saving: going, failed: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
   if (!going) B.stops = V.stops.map(stopOf);
+  B.known = route(V.stops.map(stopOf));
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
   B.note = '';
@@ -114,12 +115,20 @@ function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 &
 
 // The trip changed somewhere else: Claude saved a route, or it got its dates. The stops follow only while nothing here is
 // waiting to be saved
+const route = (l) => JSON.stringify(l.map(({ travel, ...x }) => x));
 export function builderSync(V) {
   if (!B.on || V.trip.id !== B.trip.id) return;
   B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
   B.legs = saidBy(V);
-  if (B.timer || B.saving || B.failed) return;
-  const next = V.stops.map(stopOf), route = (l) => JSON.stringify(l.map(({ travel, ...x }) => x));
+  const next = V.stops.map(stopOf);
+  B.known = route(next);
+  if (B.timer || B.saving) return;
+  if (B.failed) {
+    if (B.own || B.known === B.from) { B.from = B.known; return; }
+    // Changed in the chat since: that is the route now, and the change made on the old one would take it back
+    B.failed = false; B.undo = [];
+    showError(notSaved(B.trip.name, 'the route has changed since.'));
+  }
   B.total = allowed(V.trip, next);
   // The same route: what is open on the map stays as it is
   if (route(next) === route(B.stops)) B.stops.forEach((x, i) => { x.travel = next[i].travel; });
@@ -136,7 +145,7 @@ export function closeBuilder() {
 
 // Done: a change that could not be saved is tried once more first, and the map stays, with the change on it, until it is saved
 async function done() {
-  if (!B.failed) return closeBuilder();
+  if (!B.failed || !B.stops.length) return closeBuilder();
   const { id } = B.trip;
   if (!B.saving) saveNow();
   await B.last;
@@ -238,7 +247,9 @@ function undo() {
   queueSave(); render();
 }
 
+const notSaved = (name, why) => `The last change to the route of "${name}" was not saved: ${why}`;
 function queueSave() {
+  if (!B.timer && !B.saving && !B.failed) B.from = B.known;      // the route as it was when the change was made
   clearTimeout(B.timer);
   B.timer = setTimeout(saveNow, 700);
 }
@@ -257,7 +268,7 @@ async function save() {
     const season = r?.structuredContent?.season || '';
     if (season) delete r.structuredContent.season;
     if (newest()) { if (B.failed) showError(''); B.err = ''; B.failed = false; B.saved = !B.timer; }
-    if (here()) B.hooks.onSaved?.(r);      // another trip opened meanwhile stays on the screen
+    if (here()) { B.own = true; B.hooks.onSaved?.(r); B.own = false; B.from = B.known; }      // another trip opened meanwhile stays on the screen
     // A route already sent goes again when this save brings a line, and when the one sent carried a line this save no
     // longer does (the night taken back), so the assistant isn't left with a holiday the trip has moved out of
     if (B.trip.id === id) { B.season = season; if (!told && (season || B.said)) tellRoute(); }
@@ -265,7 +276,7 @@ async function save() {
     const why = e.message || String(e);
     // Closed just now: the map opens again with the change on it. The traveller who has gone on is told which route it was
     if (newest() && here() && (B.on || Date.now() - B.left < 1e4)) { B.on = true; B.failed = true; showError(why); }
-    else if (n === B.n || B.trip.id !== id) showError(`The last change to the route of "${name}" was not saved: ${why}`);
+    else if (n === B.n || B.trip.id !== id) showError(notSaved(name, why));
   }
   if (newest()) B.saving = false;
   render();

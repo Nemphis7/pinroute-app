@@ -50,28 +50,3 @@ test('an answer about a trip that was left is not shown, and opening a trip alwa
   assert.equal(late.mayShow(saved.r, 'B'), false);
   assert.equal(late.mayShow(saved.r, null), false, 'nor on the start screen');
 });
-
-test('a change of a plan the host handed over waits for the first look, and is held back when the plan is another one by now', async () => {
-  const plan = (nights) => ({ trip: { id: 'A' }, stops: [{ place: 'Lisbon', nights }] });
-  const shown = [], sent = [];
-  const tap = (args) => late.track({ name: 'set_nights', arguments: args }, async () => { sent.push(args.trip_id); return { structuredContent: plan(3) }; });
-  const handed = (now) => late.handedOver({ ...plan(3), note: 'only in the first answer' }, async () => ({ structuredContent: plan(now) }), (r) => shown.push(r.structuredContent.stops[0].nights));
-  handed(3); await tap({ trip_id: 'A' });
-  assert.deepEqual([sent, shown], [['A'], []], 'the same plan: the tap goes out, nothing is drawn');
-  handed(6);
-  await tap({ trip_id: 'B' });
-  assert.deepEqual(sent, ['A', 'B'], 'another trip has nothing to do with it');
-  await assert.rejects(tap({ trip_id: 'A' }), { message: late.OLD_PLAN });
-  assert.deepEqual([sent, shown], [['A', 'B'], [6]], 'the tap stays here, the plan as it is now is shown');
-  await tap({ trip_id: 'A' });
-  assert.equal(sent.length, 3, 'the next tap is made on that plan');
-});
-
-test('a first look that fails lets no change out, and the next tap asks again', async () => {
-  let up = false; const sent = [];
-  late.handedOver({ trip: { id: 'A' } }, async () => { if (!up) throw new Error('down'); return { structuredContent: { trip: { id: 'A' } } }; }, () => {});
-  const tap = () => late.track({ name: 'set_nights', arguments: { trip_id: 'A' } }, async () => { sent.push(1); return {}; });
-  await assert.rejects(tap(), { message: 'down' });
-  up = true; await tap();
-  assert.equal(sent.length, 1);
-});

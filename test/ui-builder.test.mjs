@@ -243,6 +243,23 @@ test('a change that could not be saved is not dropped at Done: it is tried again
   }
 });
 
+test('a change that could not be saved gives way when the route was changed in the chat since, and says so', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  await openBuilder(trip_id, 3);
+  await savesAre(() => false);
+  await more('Split');
+  await unsaved().waitFor();
+  await savesAre(() => null);
+  assert.ok(!(await client.callTool({ name: 'update_trip', arguments: { trip_id, stops: [['Zagreb', 2], ['Zadar', 1], ['Split', 3], ['Dubrovnik', 2]].map(([place, nights]) => ({ place, nights })) } })).isError);
+  await frame().locator('#app').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await frame().locator('.bl-stop', { hasText: 'Zadar' }).waitFor();
+  assert.match(await frame().locator('#error').innerText(), /was not saved: the route has changed since/);
+  assert.ok(await unsaved().isHidden());
+  await frame().locator('#bl-done').click();
+  await frame().locator('#app[data-build="false"]').waitFor();
+  assert.equal(await nightsOf(trip_id), '2,1,3,2', 'Done writes nothing over it');
+});
+
 test('a route saved late leaves the trip opened meanwhile on the screen, and one that was not saved says which trip it was', { skip }, async () => {
   const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
   await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'The other one' } });
