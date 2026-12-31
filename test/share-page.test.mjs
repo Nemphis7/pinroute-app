@@ -55,8 +55,11 @@ test('the trip\'s link opens a page to share or print, without confirmation numb
 
   // A crawler that robots.txt keeps out never reads the noindex, and can still list an address it found elsewhere
   const robots = await (await fetch(`${srv.base}/robots.txt`)).text();
-  assert.match(robots, /^Disallow: \/mcp$/m);
-  assert.doesNotMatch(robots, /Disallow: \/(?:trip|calendar)/);
+  const [all, collectors] = robots.split('\n\n');
+  assert.match(all, /^User-agent: \*$/m); assert.match(all, /^Disallow: \/mcp$/m);
+  assert.doesNotMatch(all, /Disallow: \/(?:trip|calendar)/);
+  // One that goes by robots.txt alone stays off them, and off all the others stay off
+  for (const line of ['User-agent: GPTBot', 'User-agent: CCBot', 'Disallow: /trip/', 'Disallow: /calendar/', ...all.split('\n').slice(1)]) assert.ok(collectors.split('\n').includes(line), line);
   const old = links.page.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A'));
   for (const [url, status] of [[links.page, 200], [links.ics, 200], [old, 404], [`${old.replace('/trip/', '/calendar/')}.ics`, 404], [links.ics.replace(/[^/]+$/, 'x'), 404]]) {
     const r = await fetch(local(url));

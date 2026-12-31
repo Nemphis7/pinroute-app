@@ -2,7 +2,7 @@
 // public transport). The first and last legs follow the one, the legs between the places they stay the other.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, START } from './helpers.mjs';
 import { legs, thereOf, setTravel } from '../src/trips.mjs';
 import { groundLeg } from '../src/transport.mjs';
 
@@ -85,6 +85,23 @@ test('the home town as first and last stop is flown from the airport they gave, 
   assert.ok(flown(stay).includes('FCO LHR'), flown(stay).join(', '));
   const far = await call('create_trip', { name: 'Rome', start: '2027-05-01', adults: 2, home_airport: 'LGW', stops: [{ place: 'Manchester', nights: 0 }, rome(4)] });
   assert.ok(flown(far).includes('MAN FCO'), flown(far).join(', '));
+});
+
+test('only an airport named for the home town keeps it from the home airport: nights there for a while, or a fare from another airport, do not', async () => {
+  const L = (nights = 0, airport) => ({ place: 'London', nights, ...(airport && { airport }) }), rome = { place: 'Rome', nights: 4 };
+  const flown = (r) => r.structuredContent.legs.map((l) => `${l.from} ${l.to}`), from = (code) => [`${code} FCO`, `FCO ${code}`];
+  const make = async (airport) => (await call('create_trip', { name: 'Rome', start: START, adults: 2, home_airport: 'LGW', stops: [L(0, airport), rome, L(0, airport)] })).structuredContent.trip.id;
+  const route = (id, ...stops) => call('update_trip', { trip_id: id, stops });
+  const id = await make();
+  await route(id, L(2, 'LHR'), rome);
+  assert.deepEqual(flown(await route(id, L(), rome, L())), from('LGW'));
+  const named = await make('LHR');
+  assert.deepEqual(flown(await route(named, L(), rome, L())), from('LHR'));
+  // The home airport becomes the fare's: the town goes with it, so there is no flight from one London airport to another
+  for (const trip of [id, named]) {
+    await call('update_trip', { trip_id: trip, home_airport: 'STN' });
+    assert.deepEqual(flown(await route(trip, L(), rome, L())), from('STN'));
+  }
 });
 
 test('self_drive is the short form for a car both ways, and false takes it back', async () => {

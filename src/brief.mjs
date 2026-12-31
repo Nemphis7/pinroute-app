@@ -19,7 +19,7 @@ const INTEREST_WORDS = { beach: /\b(beach|beaches|diving|snorkell?ing|surf(?:ing
 // "7 to 10 days", "4k", "1,500"
 const CHILD = '(?:kids?|children|child|daughters?|sons?)';
 const COUNTS = 'days?|nights?|weeks?|months?|hours?|adults?|people|persons?|travell?ers?|of us|grown[- ]?ups?|parents|grandparents|friends|(?:bed)?rooms?|stars?|km|euros?|eur|pounds|gbp|dollars|usd';
-const AGE = `\\d{1,2}(?: ?(?:yo|years?(?: old)?))?\\b(?!,\\d{3}|\\.\\d| ?[€£$]|(?: ?(?:-|–|to|or) ?\\d{1,2})?[ -](?:${COUNTS})\\b)`;
+const AGE = `\\d{1,2}(?: ?(?:yo|years?(?: old)?))?\\b(?!,\\d{3}|\\.\\d| ?[€£$*]|(?: ?(?:-|–|to|or) ?\\d{1,2})?[ -](?:${COUNTS})\\b)`;
 const AGES = new RegExp(`\\b${CHILD}\\b[^.,;]*?\\b(?:aged?|are|is|of)\\b ?(${AGE}(?:(?:\\s*(?:,|and|&))+\\s*${AGE})*)`);
 const HOW_MANY = new RegExp(`\\b(${NUMW}) (?:(?:young|small|little|teenage|older|younger) )?${CHILD}\\b(?![- ]friendly)`, 'g');
 

@@ -601,7 +601,10 @@ export function planCountryPage(slug, env = process.env) {
 // forbidden here: they answer noindex, which a crawler has to be let in to read. Kept out, it can still list the address it
 // found on some other page, and that address is the key to the trip
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+// Crawlers that collect pages for AI models and archives go by this file and by no noindex, so they stay off shared trips
+const COLLECTORS = ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'meta-externalagent', 'Bytespider', 'Amazonbot', 'PerplexityBot'];
+const RULES = 'Allow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /authorize\nDisallow: /go/\n';
+export const robotsTxt = (env = process.env) => `User-agent: *\n${RULES}\n${COLLECTORS.map((b) => `User-agent: ${b}\n`).join('')}${RULES}Disallow: /trip/\nDisallow: /calendar/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {

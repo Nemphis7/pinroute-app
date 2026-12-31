@@ -117,14 +117,36 @@ const day = (n, time) => `${addDays(START, n).replace(/-/g, '')}T${time.replace(
 test('what goes past midnight ends the next day, also when only its start is known', () => {
   const ev = events(tripCalendar({ ...TWICE, activities: { a: { place: 'Bangkok', name: 'Night market', date: addDays(START, 1), time: '23:30' } },
     choices: { [`leg|BKK|USM|${addDays(START, 5)}`]: { summary: 'Bangkok Airways PG 191, dep 23:10' } } },
-  { Bangkok: [{ name: 'Rooftop bar', date: addDays(START, 1), time: '22:00–01:00' }, { name: 'Jazz club', date: addDays(START, 2), time: '22:30' }, { name: 'Dance show', date: addDays(START, 2), time: '22:00' }, { name: 'Boat tour', date: addDays(START, 2), time: '09:00–16:00' }] }));
+  { Bangkok: [{ name: 'Rooftop bar', date: addDays(START, 1), time: '22:00–01:00' }, { name: 'Jazz club', date: addDays(START, 2), time: '22:30' }, { name: 'Dance show', date: addDays(START, 2), time: '22:00' }, { name: 'Boat tour', date: addDays(START, 2), time: '09:00–16:00' },
+    { name: 'Late show', date: addDays(START, 1), time: '20:00–24:00' }, { name: 'Tea house', date: addDays(START, 1), time: '10:00–10:00' }] }));
   const at = (name) => { const e = ev.find((x) => x.SUMMARY.includes(name)); return [e.DTSTART, e.DTEND]; };
   assert.deepEqual(at('Rooftop bar'), [day(1, '22:00'), day(2, '01:00')]);
   assert.deepEqual(at('Night market'), [day(1, '23:30'), day(2, '01:30')]);
   assert.deepEqual(at('Jazz club'), [day(2, '22:30'), day(3, '00:30')], 'two hours, not one');
   assert.deepEqual(at('Dance show'), [day(2, '22:00'), day(3, '00:00')]);
   assert.deepEqual(at('Boat tour'), [day(2, '09:00'), day(2, '16:00')], 'by day as before');
+  assert.deepEqual(at('Late show'), [day(1, '20:00'), day(2, '00:00')]);
+  assert.deepEqual(at('Tea house'), [day(1, '10:00'), day(1, '12:00')], 'two equal times say no end, not a day long');
   assert.deepEqual(at('BKK → USM'), [day(5, '23:10'), day(6, '01:10')]);
+});
+
+test('a long way east lands two days on, when the airline\'s line does not say so', () => {
+  const FCO = { place: 'Rome', iata: 'FCO', lat: 41.8, lon: 12.25 }, AKL = { place: 'Auckland', iata: 'AKL', lat: -37, lon: 174.8 };
+  const flight = (summary) => events(tripCalendar({ id: 'trp_nz', name: 'NZ', start: START, adults: 2, home: null, stops: [{ ...FCO, nights: 2 }, { ...AKL, nights: 9 }], choices: { [`leg|FCO|AKL|${addDays(START, 2)}`]: { summary } } })).find((e) => e.SUMMARY.includes('FCO → AKL'));
+  const landed = (n, time) => utcFrom(day(n, time), 'Pacific/Auckland');
+  for (const [line, n, time] of [['QR 132, 22:00 FCO → 05:45 AKL', 4, '05:45'], ['QR 132, 22:00 FCO → 05:45 AKL (+2)', 4, '05:45'], ['QR 116, 09:00 FCO → 17:30 AKL', 3, '17:30']]) {
+    const e = flight(line);
+    assert.deepEqual([e.DTSTART < e.DTEND, e.DTEND], [true, landed(n, time)], line);
+  }
+});
+
+test('a tour on a day trip is in the calendar, and a booked tour stays in beside an old pick of the same name', () => {
+  const trip = { ...TWICE, activities: { a: { place: 'Ayutthaya', name: 'Temple bike tour', date: addDays(START, 3), time: '09:00', booked: true }, b: { place: 'Bangkok', name: 'Cooking class', date: addDays(START, 1), time: '10:00', booked: true } } };
+  const picks = { Ayutthaya: [{ name: 'Boat lunch', date: addDays(START, 3), time: '12:00' }], Bangkok: [{ name: 'Cooking class', date: addDays(START, -300), time: '18:00' }] };
+  const ev = events(tripCalendar(trip, picks)), named = (x) => ev.filter((e) => e.SUMMARY === `🎟️ ${x}`).map((e) => e.DTSTART);
+  assert.deepEqual([named('Temple bike tour'), named('Boat lunch'), named('Cooking class')], [[day(3, '09:00')], [day(3, '12:00')], [day(1, '10:00')]]);
+  assert.ok(!ev.some((e) => e.SUMMARY.startsWith('📍 Ayutthaya')), 'no stay where no night is');
+  assert.match(tripPage(trip, picks, {}), /Temple bike tour/);
 });
 
 test('what is planned for the day between two stays at one place comes once, in the calendar and on the shared page', () => {

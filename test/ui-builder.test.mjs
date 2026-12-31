@@ -125,6 +125,18 @@ test('Claude adds places to tap; the map picks them up', { skip }, async () => {
   await frame().locator('.bm .cand.from-claude[aria-label^="Khanom"]').waitFor({ timeout: 15000 });
 });
 
+test('a stop at the South Pole leaves the drawing whole', { skip }, async () => {
+  const { trip } = (await client.callTool({ name: 'create_trip', arguments: { name: 'Antarctica', start: THAILAND_TRIP.start, adults: 2, stops: [{ place: 'Ushuaia', nights: 2, lat: -54.8, lon: -68.3 }, { place: 'South Pole', nights: 2, lat: -90, lon: 0 }] } })).structuredContent;
+  const own = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await own.goto(`${srv.base}/__host`);
+  await own.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, trip.id]);
+  const at = own.frameLocator('#planner');
+  await at.getByRole('button', { name: 'Open planner' }).click(); await at.locator('#build-open').click();
+  await at.locator('.bm .bstop').nth(1).waitFor();
+  assert.doesNotMatch(await at.locator('.bm').evaluate((e) => e.innerHTML), /NaN|Infinity/);
+  await own.close();
+});
+
 test('Done goes back to the route, which shows the stops added on the map', { skip }, async () => {
   await frame().locator('#bl-done').click();
   await frame().locator('#app[data-build="false"]').waitFor();

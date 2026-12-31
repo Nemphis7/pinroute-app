@@ -49,6 +49,7 @@ test('children\'s ages end where another number starts: travellers, days, a budg
     ['Spain in July with our kids aged 5 and 8, 2 adults, 10 days', [5, 8], 2, 9], ['our son is 7, 10 days in Denmark in July', [7], undefined, 9], ['Greece in June, two kids aged 6 and 9, 2 weeks', [6, 9], undefined, 13],
     ['Two adults with children aged 6, 9 and 12, 12 nights, Croatia in June', [6, 9, 12], 2, 11], ['kids aged 5 and 8 and 2 adults to Spain in July', [5, 8], 2], ['kids aged 5 & 8. 7-10 days in Spain in July', [5, 8], undefined, 7],
     ['Italy in May, kids aged 5 years and 8 years, 7 to 10 days', [5, 8], undefined, 7], ['Italy in May, our kids are 5, 8, and 11, 4k budget', [5, 8, 11]], ['Italy in May, kids aged 5, 8 and 11, 1,500 euros', [5, 8, 11]], ['Italy in May with kids aged 5, 8 in one room, 3 rooms', [5, 8]],
+    ['Greece with kids aged 5 and 8, 5* hotels, 10 days in June', [5, 8], undefined, 9],
     ['Italy in May, a son and two daughters aged 4, 7 and 9', [4, 7, 9]], ['Italy in May, a child-friendly hotel, our kids are 4, 7 and 9', [4, 7, 9]]]) {
     const b = read(w);
     assert.deepEqual([b.fields.children, b.fields.adults, b.fields.minNights], [children, adults, nights], w);

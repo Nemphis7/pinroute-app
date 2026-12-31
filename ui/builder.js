@@ -18,7 +18,7 @@ const B = { musts: new Set(), filter: null, on: false, trip: null, M: null, plac
 const MODE_IC = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 const MODE_WORD = { flight: 'flight', ferry: 'ferry', train: 'train', road: 'road' };
 const rad = (d) => (d * Math.PI) / 180;
-const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2))];
+const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(Math.max(-85, Math.min(85, lat))) / 2))];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 export function km(a, b) {
   if (!has(a) || !has(b)) return null;
