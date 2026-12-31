@@ -289,8 +289,8 @@ function briefLine() {
   if (!d.wishes || !(said.found || names.length || dep) || ['prompt', 'when', 'country'].includes(d.step)) return null;   // the steps that set these themselves, and drafts not from words
   const f = said.fields, c = d.country ? destById(d.country) : null;
   const cmp = !c && (d.compare || []).length > 1 ? d.compare.map((id) => destById(id)?.name).filter(Boolean).slice(0, 2).join(', ') + (d.compare.length > 2 ? ` +${d.compare.length - 2}` : '') : null;
-  const bits = [c ? c.name : cmp, d.datesSet === false ? null : said.understood.find((x) => /^(New Year|Christmas)/.test(x)) || monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children ? travellers(d.adults, d.children) : null,
-    f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : dep ? `from ${dep}` : null,
+  const bits = [c ? c.name : cmp, d.datesSet === false ? null : said.understood.find((x) => /^(New Year|Christmas)/.test(x)) || monthNames(), f.minNights ? `${nightsRange()} nights` : null, f.adults || f.children || d.children?.length || d.adults !== 2 ? travellers(d.adults, d.children) : null,
+    d.budget || f.budget ? money(d.budget || f.budget, draftCurrency(d, home()?.country)) : null, N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : dep ? `from ${dep}` : null,
     ...said.understood.filter((x) => /^(By |No flights|Ferries|Island hopping|Road trip)/.test(x)), ...names].filter(Boolean);
   if (!bits.length) return null;
   return h('button', { class: 'brief', title: 'Change these', 'aria-label': `Your trip so far: ${bits.join(', ')}. Change`, onclick: () => goStep(d.way === 'where' && !d.datesSet ? 'country' : 'when') },
@@ -613,7 +613,7 @@ function flightsStep() {
     c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
     // Once fares are in, the best deal is what the traveller came for: it leads, above the search card, so it is in view
     // at laptop height instead of below the fold
-    top ? bestBanner(top) : null,
+    top ? bestBanner(top, rows) : null,
     searchCard(rows, scanning),
     flightWays(rows) || noFlightLine(rows),
     rows.length ? results(rows, scanning)
@@ -763,12 +763,14 @@ function fareFacts(d, x) {
   if (x.hours && !notes.some(([, t]) => / h one way/.test(t))) notes.push(['', `Up to ${Math.round(x.hours)} h one way`]);
   return notes.length ? h('ul', { class: 'fc-notes' }, notes.map(([k, t]) => h('li', { class: `small ${k}`, text: t }))) : null;
 }
-function bestBanner(x) {
+function bestBanner(x, rows) {
+  // The best value for its country can cost more than another country's cheapest: "cheapest" only when it is
+  const cheapest = rows.every((r) => r.list.every((y) => !(y.price > 0) || dealPPeur(y) >= dealPPeur(x.best)));
   const dl = dealLabel(dealRatio(x.best));
   const notes = fareNotes(x.d, x.best, N.d.wishes).filter(([k]) => k === 'warn');
   return h('section', { class: 'banner art' },
     h('div', { class: 'hero-art' }, destArt(x.d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
-    h('p', { class: 'eyebrow', text: dl?.[0] === 'dealx' ? 'Cheapest fare found' : 'Best deal right now' }),
+    h('p', { class: 'eyebrow', text: cheapest && dl?.[0] === 'dealx' ? 'Cheapest fare found' : dl?.[0] === 'dealx' ? 'Closest to its usual price' : 'Best deal right now' }),
     h('div', { class: 'bhead' }, h('h3', { text: `${x.d.name} from ${money(dealPP(x.best), x.best.currency)} per person` }), dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
     h('p', { class: 'meta', text: `${x.wished ? fareNotes(x.d, x.best, N.d.wishes).find(([k]) => k === 'ok')[1] : fitLabel(x.fit)[1]} · ${day(x.best.depart)} → ${day(x.best.return)} · ${x.best.from} → ${x.best.to} · ${x.best.airline} · via ${x.best.source}` }),
     notes.length ? h('p', { class: 'meta bnotes', text: notes.map(([, t]) => t).join(' · ') }) : null,

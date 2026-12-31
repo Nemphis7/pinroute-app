@@ -29,7 +29,7 @@ import { stageEl, updateStage, watchStage, stopPlay, playing, playRoute, cityLiv
 import { initFollow, look, goTo, stay, fits } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
-import { flightTimes, hhmmOf, clock24 } from './flightline.js';
+import { flightTimes, hhmmOf, clock24, daysOnWay } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
 import { driveTime } from './days.js';
@@ -1115,14 +1115,15 @@ function stopDetail(x) {
   ];
 }
 
-// The chosen flight out lands a day after the trip's first day: the first stop's first night is spent in the air. One
-// short line on that stop, and one tap that starts the stop on the landing day with that night fewer, so every later
-// date stays. Only the line when the stop would be left without a night, the hotel there is marked booked, or the trip's
+// The way into a stop gets there a day after its first: a flight that lands the next day, a night train or bus. That night
+// is spent on it, which one short line says. For the flight out one tap starts the first stop on the landing day with that
+// night fewer, so every later date stays. Only the line when the stop would be left without a night, the hotel there is marked booked, or the trip's
 // days come from a return fare. Anything else (keep the nights, move the whole trip) is said in the chat or set with the stepper.
 function lostNight(x) {
-  const out = x.index === 0 ? V.legs.find((l) => l.kind === 'out') : null;
+  const out = V.legs.find((l) => l.after === x.index - 1);
   if (!out?.lands || !x.nights || out.lands <= x.arrive || out.lands < today()) return null;      // not once it has landed
-  const n = days(x.arrive, out.lands), left = x.nights - n;
+  const n = days(x.arrive, out.lands), left = x.nights - n, flies = out.mode === 'flight';
+  if (x.index || !flies) return h('p', { class: 'note lost-night', text: `Your ${flies ? 'flight lands' : `${legNoun(out)} arrives`} on ${day(out.lands)}, so ${n === 1 ? `the night of ${day(x.arrive)} is` : `the first ${n} nights are`} spent on the way.` });
   const can = left >= 1 && !V.trip.ticket && !V.trip.undated && !stayOf(x)?.chosen?.booked;
   const go = () => save('update_trip', { trip_id: V.trip.id, start: out.lands, stops: V.stops.map((st) => ({ place: st.place, nights: st.index === 0 ? left : st.nights, ...(st.iata && { airport: st.iata }), ...(st.lat != null && st.lon != null && { lat: st.lat, lon: st.lon }), ...(st.island && { island: true }) })) },
     `the traveller's flight out lands on ${longDay(out.lands)}, so they moved the start of ${x.place} to that day (${nightsTxt(left)} there now); every later date stayed.`);
@@ -1646,7 +1647,7 @@ function results(l) {
 function ticket(c, l) {
   const t = flightTimes(c.summary, l), m = t?.arr != null ? t : null, changes = m ? m.hops.length - 1 : 0;
   const plus = m ? Math.max(0, ...m.hops.map((x) => x.plus || 0)) : 0;
-  const later = plus ? h('sup', { class: 'plus', title: plus === 1 ? 'Lands the next day' : `Lands ${plus} days later`, 'aria-label': plus === 1 ? ', the next day' : `, ${plus} days later`, text: `+${plus}` }) : null;
+  const later = laterDay(plus, 'Lands');
   const airline = (c.summary || '').split(',')[0].trim().replace(/\b([A-Z0-9]{2}) (\d)/g, '$1\u00a0$2');   // "Thai AirAsia FD 3104": the flight number never breaks
   return h('div', { class: `ticket${c.own ? ' own-ticket' : ''}` },
     h('div', { class: 'tmain' },
@@ -1740,24 +1741,28 @@ const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: 
 const mins = (m) => (m == null ? null : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
 function rideCard(l, o, i) {
   const price = o.price != null ? (o.mode === 'drive' ? `about ${money(o.price, o.currency)} fuel and tolls` : `${money(o.price, o.currency)}${o.per_person === false ? '' : ' each'}`) : null;
+  const facts = [mins(o.minutes), price].filter(Boolean).join(' · ');
   const picked = l.chosen && l.chosen.summary && o.operator && l.chosen.summary.includes(o.operator) && (!o.depart || l.chosen.summary.includes(o.depart));
   return h('li', { class: `pick ride${picked ? ' on' : ''}`, style: `animation-delay:${i * 50}ms` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(RIDE[o.mode] || Car)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: [wayWord(o, l), o.operator].filter(Boolean).join(' · ') }),
-        h('span', { class: 'kind', text: [o.depart ? `${o.depart}${o.arrive ? ` → ${o.arrive}` : ''}` : null, mins(o.minutes), price].filter(Boolean).join(' · ') || ' ' }))),
+        h('span', { class: 'kind' }, ...(o.depart ? [`${o.depart}${o.arrive ? ` → ${o.arrive}` : ''}`, laterDay(o.arrive ? daysOnWay(clockMin(o.depart), clockMin(o.arrive), o.minutes) : 0), facts && ' · '] : []), facts || (o.depart ? null : ' ')))),
     o.from_point || o.to_point || o.note ? h('p', { class: 'why', text: [o.from_point || o.to_point ? `${o.from_point || l.fromName} → ${o.to_point || l.toName}` : null, o.note].filter(Boolean).join(' · ') }) : null,
     h('div', { class: 'acts tour-acts' },
       picked ? h('span', { class: 'small kept' }, icon(Check), ' Chosen') : h('button', { disabled: ui.busy, onclick: () => chooseRide(l, o, i) }, 'Choose'),
       o.book?.url ? h('button', { class: 'ghost', onclick: () => app.openLink({ kind: 'ground', url: o.book.url }) }, icon(ExternalLink), `Check on ${o.book.site}`) : null));
 }
 
+// "+1" beside the time a flight or ride gets there, when that is the next day
+const laterDay = (n, gets = 'Arrives') => (n > 0 ? h('sup', { class: 'plus', title: n === 1 ? `${gets} the next day` : `${gets} ${n} days later`, 'aria-label': n === 1 ? ', the next day' : `, ${n} days later`, text: `+${n}` }) : null);
+const clockMin = (t) => { const [a, b] = String(t || '').split(':').map(Number); return Number.isFinite(a + b) ? a * 60 + b : null; };
 // The chosen ride as a stub: its times when the summary has them ("Ferry, Opal Marine, 08:00–10:30, A → B"), what and where
 function rideTicket(l, c) {
   const m = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(clock24(c.summary));
   const parts = String(c.summary || '').split(', ').filter((p) => !/\d{1,2}:\d{2}/.test(p));
   return h('div', { class: 'ticket ride-ticket' },
     h('div', { class: 'tmain' },
-      h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(legIcon(l))), m ? `${m[1]} → ${m[2]}` : parts[0] || c.summary),
+      h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(legIcon(l))), ...(m ? [`${m[1]} → ${m[2]}`, laterDay(l.lands ? days(l.date, l.lands) : 0)] : [parts[0] || c.summary])),
       h('p', { class: 'small', text: [...(m ? parts : parts.slice(1)), c.source && !noBooking(l) ? `book on ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
     c.price != null ? h('div', { class: 'tside' }, h('span', { class: 'price', text: money(c.price, c.currency) }), h('span', { class: 'small', text: c.ride === 'drive' ? 'about, fuel and tolls' : noBooking(l) ? 'about' : `usual, ${forHeads(c)}` })) : null);
 }

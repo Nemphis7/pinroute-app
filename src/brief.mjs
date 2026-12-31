@@ -194,13 +194,22 @@ export function placeNames(words) {
   const text = String(words || ''), found = [...text.matchAll(/[\p{L}\p{N}'-]+/gu)], toks = found.map((m) => m[0]), out = [];
   const opens = (i) => i === 0 || /[.!?;:\n…]\s*$/.test(text.slice(found[i - 1].index + toks[i - 1].length, found[i].index));
   const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !(opens(i) && OPENER.test(w)) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !/^(from|leaving|departing)$/i.test(toks[i - 1] || '') && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''));
+  // The words of one name have a space between them (Lake Como, Costa Brava); a comma starts the next one. A short first
+  // word is part of the name after it: St. Louis, La Paz, Da Nang
+  const gap = (i) => text.slice(found[i].index + toks[i].length, found[i + 1]?.index ?? text.length);
+  const leads = (i) => i + 1 < toks.length && ok(toks[i + 1], i + 1) && (/^(St|Ste|Mt)$/.test(toks[i]) ? /^\.? ?$/ : /^(El|La|Le|Lo|Al|Ko|Da|Ho|Rio)$/.test(toks[i]) ? /^ $/ : /^\b$/).test(gap(i));
   for (let i = 0; i < toks.length; i++) {
-    if (!ok(toks[i], i)) continue;
+    if (!ok(toks[i], i) && !leads(i)) continue;
     let name = toks[i];
-    while (i + 1 < toks.length && ok(toks[i + 1], i + 1)) name += ` ${toks[++i]}`;   // Lake Como, Costa Brava
-    if (!out.includes(name)) out.push(name);
+    if (!ok(toks[i], i)) name += `${gap(i) || ' '}${toks[++i]}`;
+    for (;;) {
+      const at = /^(de|do|da|dos|del|di|du)$/.test(toks[i + 1] || '') && gap(i) === ' ' ? i + 2 : i + 1;   // Rio de Janeiro, Playa del Carmen
+      if (at >= toks.length || !ok(toks[at], at) || !/^[ \t-]+$/.test(gap(at - 1)) || !/^[ \t-]+$/.test(gap(i))) break;
+      name += ` ${toks.slice(i + 1, at + 1).join(' ')}`; i = at;
+    }
+    if (!out.includes(name) && !destByName(name)) out.push(name);
   }
-  return out.slice(0, 3);
+  return out.slice(0, 6);
 }
 export function departureName(words) {
   const m = String(words || '').match(/(\S+ )?\b(?:from|leaving|departing)\s+(\p{Lu}[\p{L}'.-]+(?:\s+\p{Lu}[\p{L}'.-]+)?)/u);

@@ -14,8 +14,8 @@ import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { plainLetters } from './letters.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { flightTimes, clock24 } from '../ui/flightline.js';   // pure: no screen and no imports
-import { ridesForAll } from './transport.mjs';
+import { flightTimes, clock24, daysOnWay } from '../ui/flightline.js';   // pure: no screen and no imports
+import { ridesForAll, rideMinutes } from './transport.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -78,7 +78,7 @@ function daysOn(h, from, to, date) {
   const zs = [zoneOf(from), zoneOf(to)];
   if (zs[0] && zs[1]) {
     const left = utcFrom(at(date, hAndM(h.dep)), zs[0]);
-    let n = 0;
+    let n = -1;
     while (n < 2 && utcFrom(at(addDays(date, n), hAndM(h.arr)), zs[1]) <= left) n += 1;
     return n;
   }
@@ -100,6 +100,8 @@ export function landsOn(date, hops, leg = {}) {
   });
   return addDays(date, day);
 }
+// The day a ride that leaves on `date` gets there; `minutes` is how long it takes, where that is known (rideMinutes)
+export const rideEnds = (date, t, minutes = null) => (t ? addDays(date, t.plus ?? daysOnWay(inMin(t.dep), t.arr && inMin(t.arr), minutes)) : date);
 // When something ends that starts on `day`: at the time given, or `hours` later when only its start is known. Past midnight
 // ("22:00–01:00", a night market at 23:30) that is the next day
 function endOf(day, { dep, arr, plus }, hours) {
@@ -216,7 +218,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       start = at(day, t.dep);
       if (t.arr) {
         const hops = f ? f.hops : [{ dep: inMin(t.dep), arr: inMin(t.arr), plus: t.plus }];
-        const lands = hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l.mode === 'flight' ? l : {});
+        const lands = l.mode !== 'flight' ? rideEnds(day, t, rideMinutes(trip, l.key)) : hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l);
         fin = at(lands, t.arr);
       } else fin = endOf(day, t, l.mode === 'flight' ? 2 : 1);
     }

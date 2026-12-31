@@ -760,7 +760,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen, l) : 0;
       // A flight between two stops over midnight lands after the day the next stay starts
       const over = l.mode === 'flight' && l.kind !== 'out' && l.kind !== 'home' ? flightTimes(chosen?.summary, l) : null;
-      const lands = late ? addDays(l.date, late) : over?.arr != null ? cal.landsOn(l.date, over.hops, l) : null;
+      // and so does a night train, bus or ferry
+      const lands = late ? addDays(l.date, late) : over?.arr != null ? cal.landsOn(l.date, over.hops, l) : l.mode !== 'flight' && chosen ? cal.rideEnds(l.date, cal.timesIn(chosen.summary), transport.rideMinutes(trip, l.key)) : null;
       return { ...l, ...(leaves && { leaves }), ...(lands > l.date && { lands }), chosen, stale: old ? { ...old[1], date: legDay(old[0]), booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const flyHome = legList.find((l) => l.kind === 'home');
@@ -1037,6 +1038,20 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return r;
   }));
 
+  // A trip saved with other dates or nights. The days its stays' picks were put on go along with each stay, so a sight on the
+  // second day stays on the second day; its day is kept per person and place, not with the trip. A place visited more or fewer
+  // times than before keeps its days as they are, and so does a ticket, which is for one day (the changes to sort name it)
+  function putMoved(was, next) {
+    const saved = store.putTrip(owner, next);
+    if (was.undated || saved.undated) return saved;
+    const [a, b] = [was, saved].map((t) => schedule(t).filter((r) => r.nights > 0));
+    for (const place of new Set(a.map((r) => r.place))) {
+      const from = a.filter((r) => r.place === place), to = b.filter((r) => r.place === place), by = from.map((r, i) => (to[i] ? diffDays(r.arrive, to[i].arrive) : 0));
+      if (from.length !== to.length || !by.some(Boolean)) continue;
+      store.shiftPicks(owner, place, (date) => { const i = from.findIndex((r) => r.arrive <= date && date <= r.depart); return i < 0 ? date : addDays(date, by[i]); });
+    }
+    return saved;
+  }
   server.registerTool('update_trip', {
     title: 'Change a trip',
     description: 'Changes a saved trip. Fields left out stay as they are; "stops", when given, replaces the whole route. Flights chosen for legs that no longer exist stay saved but are not shown; a hotel chosen for a stop whose dates moved shows as needing a new choice. A change that would move a flight the traveller marked booked is refused (mark_leg with booked false first, once the booking is changed); booked hotels and tours that leave the route are named in the reply.',
@@ -1112,7 +1127,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
     Object.assign(next, forEveryone(next, t));
     dated?.commit();
-    const saved = store.putTrip(owner, next);
+    const saved = putMoved(t, next);
     // Someone joins or drops out: what was picked or booked before is named. The planner's details dialog passes
     // `party` on to the assistant, since a reply to the planner's own call is not read by the model.
     const v = joined || gone.dropped.length ? tripView(saved) : null;
@@ -1171,7 +1186,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const next = carryHops(t, { ...t, stops, options: t.options.map((x) => (x === o ? { ...o, stops: named } : x)), routed: true }), gone = bookedFallout(t, next);
     if (gone.moves.length) return fail(movesRefusal('choose the route', gone));
     const lost = lostPicks(t, next);
-    const saved = store.putTrip(owner, next), season = seasonNote(t, saved);
+    const saved = putMoved(t, next), season = seasonNote(t, saved);
     return withSeason(viewResult(saved, `"${saved.name}" now follows option ${o.id}, "${o.name}": ${stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}.${movedNote(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
   }));
 
@@ -1195,7 +1210,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const now = carryHops(t, { ...held, stops }), gone = bookedFallout(t, now);
     if (gone.moves.length) return fail(movesRefusal('set the nights', gone));
     const lost = lostPicks(t, now);
-    const saved = store.putTrip(owner, now), season = seasonNote(t, saved);
+    const saved = putMoved(t, now), season = seasonNote(t, saved);
     return withSeason(viewResult(saved, `${t.stops[stop].place}: ${nights} night${nights === 1 ? '' : 's'}${next ? `, ${next.place}: ${rest}; the later dates stay` : ''}. ${summary(tripView(saved))}${droppedNote(gone)}${lostNote(lost)}${season}`), season);
   }));
 
@@ -2568,9 +2583,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() }, { selfDrive: self_drive || undefined });
     const saved = store.putTrip(owner, trip);
+    // With no place in the words that the list knows, the stop is a guess: a town they did name takes its place
+    const guess = !area && trip.wishes ? ` ${place.place} is only ${d.name}'s main city: if their wishes name another place, put the trip there first (update_trip with that stop).` : '';
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: d.id, at: new Date().toISOString(), of } }), freshDraft);
     if (undated) return viewResult(saved, `Created "${saved.name}" (${saved.id}) with no dates yet: ${plural(nights, 'night')} in ${place.place}, shown as Day 1 to Day ${nights + 1}${dr.nightsSet ? '' : ' (a first guess at the length, since the traveller gave none; set_nights changes it)'}.${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} Don't ask for dates or an airport now. Next, the things to see and do: save the well-known sights and a few places to eat for ${place.place} with save_local_picks, and the planner lays them out over the days at once. Hotel, flight and calendar links wait until the traveller gives dates; update_trip with start then sets the first day.${area ? '' : mustSeesNote(saved, d.name)}${pictureNote(saved)}`, false);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.${pictureNote(saved)}`, false);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}) without flights: ${plural(nights, 'night')} from ${dr.from}, one stop so far in ${place.place}.${nights < dr.minNights ? ` The dates leave only ${plural(nights, 'night')}, fewer than the ${dr.minNights} wanted.` : ''}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''}${guess} ${isShortTrip(saved) ? (guess ? 'A short trip: one place is the route, and the planner asks for no route options.' : ROUTED_NOTE) : 'The route is still one stop; update_trip with the stops in travel order plans it.'} Don't ask for an airport.${pictureNote(saved)}`, false);
   }));
 
   server.registerTool('set_trip_fare', {
@@ -2588,7 +2605,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     fit.commit();
     // Starting routes saved before they were retired are fitted to the old flights, so they go
     const kept = t.options?.filter((o) => !o.starter);
-    const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
+    const saved = putMoved(t, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });
     const moved = saved.start !== t.start || endDate(saved) !== endDate(t), season = seasonNote(t, saved);
     return withSeason(viewResult(saved, `"${saved.name}" now flies ${x.from} → ${x.to} on ${x.depart} and home from ${x.back_from || x.to} on ${x.return} (${x.airline}, ${x.currency} ${Math.round(x.price)} for ${x.adults ? dealHeads(x) : headsOf(saved)}).${fareWho(x, saved)}${moved ? ` The trip now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.` : ''}${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`), season);
   }));
@@ -2713,7 +2730,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         const fit = fitDated(t, (y) => fitOwn(y, { ...money, ...(end === 'out' ? { out: f } : { back: f }) }));
         if (fit.error) return fail(fit.error);
         fit.commit();
-        const saved = store.putTrip(owner, fit.trip), season = seasonNote(t, saved);
+        const saved = putMoved(t, fit.trip), season = seasonNote(t, saved);
         return withSeason(viewResult(saved, `Saved your booked flight ${end === 'out' ? 'out' : 'home'}: ${ownLine(f)} on ${f.date}, marked booked. "${saved.name}" runs ${saved.start} to ${endDate(saved)}.${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`, false), season);
       }
       if (t.undated) return fail(`This trip has no dates yet, so the leg ${l.fromName} → ${l.toName} has no day: set the trip's first day with update_trip (start) so the leg falls on ${f.date}, then save the flight.`);
@@ -2730,7 +2747,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const fit = fitDated(t, (y) => fitOwn({ ...y, adults: adults || y.adults }, { out, back, ...money }));
       if (fit.error) return fail(fit.error);
       fit.commit();
-      const saved = store.putTrip(owner, forEveryone(fit.trip, t)), season = seasonNote(t, saved);
+      const saved = putMoved(t, forEveryone(fit.trip, t)), season = seasonNote(t, saved);
       return withSeason(viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`, false), season);
     }
 
