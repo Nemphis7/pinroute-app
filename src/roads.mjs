@@ -13,6 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { km, airport, countryOf, inUse, inlandLinks, linksAbroad, placePicks, pickCountries } from './geo.mjs';
 import { landWay, countryAt } from './landway.mjs';
 import { onBigIsland, throughTunnel } from './hop.mjs';
+import { isleOf } from './isles.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from './norail.mjs';
 
 // Km an hour along the straight line on level ground, bends, towns and traffic included, by country: over the first 80 km, and
@@ -120,6 +121,7 @@ function stand(p) {
 //   hub, abroad  how well the airport is linked inside that country, and with others (inlandLinks and linksAbroad in geo.mjs)
 //   noTrain    true where no station is near, though the place lies in a country people travel by train (norail.mjs)
 //   round      the hops from here whose train goes a long way round, by number: a hop between two stops with the same one is a road
+//   isle       the small island without a bridge it is on, by number (isles.mjs)
 // Remembered per place and airport.
 // The airport is the one that has flights (inUse), and at a listed place the list's own where that is nearer. A trip saved before the
 // list was put right (Da Lat by Cam Ranh, Pokhara by its old airport) keeps its own, and the picks stored under it, and is still
@@ -136,7 +138,7 @@ export function travelOf(p) {
   const here = stand(p), ap = airportOf(p, here), d = ap && km(p, ap), speed = highUp(p.lat, p.lon) || speedOf(countryHere(p)), up = climbAround(p.lat, p.lon, here?.sight ? 2 : 0);
   const [near, far] = [0, 1].map((i) => Math.round(((60 * up[i]) / speed[i]) * 100) / 100);
   const round = here ? TRAIN_GOES_ROUND.flatMap(([cc, ...ends], i) => (cc === here.cc && ends.includes(here.name) ? [i] : [])) : [];
-  const t = { near, far,
+  const isle = isleOf(p), t = { near, far, ...(isle != null && { isle }),
     ...(ap && { air: d < AT_AIRPORT_KM ? GOING : driveMinutes(d, p, ap), cc: countryOf(ap.code), hub: inlandLinks(ap.code), abroad: linksAbroad(ap.code) }),
     ...(here && NO_STATION[here.cc]?.includes(here.name) && { noTrain: true }), ...(round.length && { round }) };
   if (KNOWN.size >= 20000) KNOWN.clear();
