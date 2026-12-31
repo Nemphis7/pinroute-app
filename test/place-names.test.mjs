@@ -468,3 +468,48 @@ test('places Claude suggests in another script are separate pins on the route ma
   const ids = places.filter((p) => p.from === 'claude').map((p) => p.id);
   assert.deepEqual(ids, ['idea-日光', 'idea-鎌倉', 'idea-hakone']);
 });
+
+test('a place that comes with its airport but no position is put where the list has it, not at the airport', () => {
+  const at = { Kyoto: ['KIX', 35.01, 135.77], Sapa: ['HAN', 22.34, 103.84], 'Halong Bay': ['HAN', 20.91, 107.18], 'Zion National Park': ['LAS', 37.3, -113.03], Skye: ['EDI', 57.3, -6.3], Granada: ['AGP', 37.18, -3.59], 'Rothenburg ob der Tauber': ['MUC', 49.38, 10.18],
+    Varanasi: ['DEL', 25.3, 83], 'Mount Fuji': ['HND', 35.5, 138.76], 'Lake Constance': ['ZRH', 47.66, 9.18], 'Palma de Mallorca': ['PMI', 39.57, 2.65] };
+  for (const [name, [code, lat, lon]] of Object.entries(at)) {
+    const p = resolvePlace(name, code);
+    assert.ok(Math.abs(p.lat - lat) < 0.2 && Math.abs(p.lon - lon) < 0.3, `${name}: ${p.lat}, ${p.lon}`);
+    assert.deepEqual([p.place, p.iata], [name, code]);
+  }
+  assert.equal(resolvePlace('Capri', 'NAP').island, true);
+  // Another town of that name in the same country is not it: Portland in Maine, Kyoto's name says nothing about Springfield
+  const maine = resolvePlace('Portland', 'PWM');
+  assert.ok(Math.abs(maine.lat - 43.65) < 0.1 && Math.abs(maine.lon + 70.31) < 0.1, `${maine.lat}, ${maine.lon}`);
+  // Granada in Nicaragua stays there, with its own country's list
+  assert.ok(Math.abs(resolvePlace('Granada', 'MGA').lat - 11.93) < 0.1);
+});
+
+test('a stop nobody knows by name is said to sit at its airport, and keeps the position the trip has when it is sent again', async () => {
+  const stops = [{ place: 'Las Vegas', airport: 'LAS', nights: 2 }, { place: 'Moab', airport: 'LAS', nights: 2 }, { place: 'Zion', airport: 'LAS', nights: 1 }];
+  const made = await call('create_trip', { name: 'Canyons', start: START, adults: 2, stops });
+  assert.match(made.content[0].text, /at the airport given, and the ways there are wrong: Moab \(LAS\)\. Give lat and lon for it with update_trip/);
+  const trip_id = made.structuredContent.trip.id, spot = (r) => { const m = r.structuredContent.stops.find((s) => s.place === 'Moab'); return [m.lat, m.lon, m.iata]; };
+  const put = await call('update_trip', { trip_id, stops: stops.map((s) => (s.place === 'Moab' ? { ...s, lat: 38.573, lon: -109.55 } : s)) });
+  assert.doesNotMatch(put.content[0].text, /at the airport given/);
+  assert.deepEqual(spot(put), [38.573, -109.55, 'LAS']);
+  const again = await call('update_trip', { trip_id, stops: stops.map((s) => ({ ...s, nights: s.nights + 1 })) });
+  assert.doesNotMatch(again.content[0].text, /at the airport given/);
+  assert.deepEqual(spot(again), [38.573, -109.55, 'LAS']);
+  const routes = await call('suggest_routes', { trip_id, options: [{ name: 'Parks', stops: [...stops, { place: 'Page', airport: 'LAS', nights: 1 }] }] });
+  assert.match(routes.content[0].text, /ways there are wrong: Page \(LAS\)/);
+});
+
+test('a trip started without flights begins in the town, and names the sights people travel for and the real day trips', async () => {
+  const note = async (country) => { await call('plan_new_trip', { reset: true, country, adults: 2 }); const r = await call('start_trip_without_flights', {}); return { first: r.structuredContent.stops[0], text: r.content[0].text, trips: r.content[0].text.match(/Day trips from [^:]+: ([^.]+)\./)?.[1] || '' }; };
+  const vn = await note('Vietnam');
+  assert.match(vn.text, /Ha Long Bay \(/);
+  assert.match(vn.trips, /Cu Chi Tunnels/);
+  assert.match((await note('Tanzania')).text, /Serengeti \([^)]*\); /);
+  const hr = await note('Croatia');
+  assert.match(hr.text, /Hvar \(/);
+  assert.doesNotMatch(hr.trips, /Hvar/, 'an island is no day trip by road');
+  const jp = await note('Japan');
+  assert.equal(jp.first.place, 'Tokyo');
+  assert.ok(Math.abs(jp.first.lat - 35.68) < 0.05 && Math.abs(jp.first.lon - 139.77) < 0.05, `${jp.first.lat}, ${jp.first.lon}: the city, not the airport`);
+});

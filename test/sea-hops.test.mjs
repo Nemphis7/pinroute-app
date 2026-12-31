@@ -95,7 +95,8 @@ test('a stop resolved from its airport alone counts too: Mykonos with JMK, and a
   assert.equal(hop(at('Athens', 'ATH'), at('Mykonos', 'JMK')), 'ferry');
   assert.equal(hop(at('Bacolod', 'BCD'), at('Dumaguete', 'DGT')), 'road');
   assert.equal(hop(at('Santorini', 'JTR'), stop('Oia')), 'road');
-  assert.equal(hop(at('Naples', 'NAP'), at('Palermo', 'PMO')), 'train', 'the train crosses to Sicily');
+  assert.equal(hop(at('Naples', 'NAP'), at('Palermo', 'PMO')), 'flight', 'as from the list, which knows Palermo is on an island');
+  assert.equal(hop({ iata: 'NAP', lat: 40.85, lon: 14.27 }, { iata: 'PMO', lat: 38.12, lon: 13.36 }), 'train', 'the train crosses to Sicily');
 });
 
 test('a ferry leg in South America is not sent to a bus site', () => {

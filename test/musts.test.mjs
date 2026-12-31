@@ -176,3 +176,17 @@ test('the way back to the airport is flagged when it is long, and only for a clo
   assert.equal(wayBack(a, { place: 'Chiang Mai', lat: 18.8, lon: 98.99, nights: 0 }), null, 'too short');
   assert.equal(wayBack(a, { place: 'X', nights: 0 }), null, 'no position');
 });
+
+test('the city they land in keeps two nights while every kept place still gets one', () => {
+  const spots = [['Ayutthaya', 14.35, 100.57], ['Sukhothai', 17.02, 99.82], ['Chiang Mai', 18.79, 98.98], ['Pai', 19.36, 98.44]].map(([name, lat, lon]) => ({ name, lat, lon, fit: [], do: ['a'] }));
+  const nights = (total) => routeFromMusts([stop('Bangkok', total), stop('Bangkok', 0)], spots, total).map((x) => x.nights);
+  assert.equal(nights(6)[0], 2);
+  assert.equal(nights(6).reduce((a, b) => a + b), 6);
+  assert.deepEqual(nights(5), [1, 1, 1, 1, 1, 0], 'five nights for five places');
+});
+
+test('of places alike, the one further down the list gives up its night first', () => {
+  const spots = ['One', 'Two', 'Three'].map((name, i) => ({ name, lat: 14.5 + i, lon: 100.5, fit: [], do: ['a'] }));
+  const r = routeFromMusts([stop('Bangkok', 7), stop('Bangkok', 0)], spots, 7);
+  assert.deepEqual(['Bangkok', 'One', 'Two', 'Three'].map((n) => r.find((x) => x.place === n).nights), [2, 2, 2, 1]);
+});

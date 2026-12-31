@@ -11,6 +11,7 @@ import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
+import { isleOf } from './isles.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
 import { landOf, landCode, nationOf } from './land.mjs';
@@ -625,7 +626,14 @@ function fareLine(f) {
 // What Got a Plan is for, read by Claude when the connector loads. It says when the tools fit; it never asks Claude
 // to prefer them over other tools, which the Claude directory does not allow.
 // A trip this short is one base: the planner asks for no route to plan between the flights, whatever the fare's dates
-const DAY_TRIP_KM = 60;   // a place this near the start is a day trip from it, not a stop
+// A place this near the start, by road or train, is a day trip from it, not a stop, and a sight also when the drive takes longer
+// (the tunnels of Cu Chi); one across the water or behind the mountains (Hvar from Split, Manuel Antonio from San José) is a
+// stop of its own
+const DAY_TRIP_KM = 60, DAY_TRIP_MIN = { place: 80, sight: 120 };
+function dayTrip(a, b) {
+  const d = km(a, b) ?? 1e9, mode = d <= DAY_TRIP_KM && hopMode({ ...a, travel: travelOf(a) }, { ...b, travel: travelOf(b) }, d);
+  return mode === 'train' || (mode === 'road' && driveMinutes(d, a, b) <= (DAY_TRIP_MIN[b.kind] || DAY_TRIP_MIN.place));
+}
 const UNDATED_NIGHTS = 3;   // the first stay of a trip started with neither dates nor a length; such a trip's length is open (lengthOpen): it follows from the places kept. It stays open while places are added on the map (a new place adds its nights and squeezes no stay) and ends when the traveller sets nights (set_nights) or gives dates
 // The one place in a country that a one-city request names ("5 days in Florence", "a week at Lake Como", or just
 // "Florence, 5 days"): a place to stay on Got a Plan's list for that country (single sights aside), as whole words in
@@ -915,12 +923,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // else to go by, the country most of the names are in on their own (Lisbon, Lagos, Porto: Portugal). A name that is
   // already a stop of the trip there, in whatever spelling, keeps that stop's position and airport, and its name as the
   // trip has it (nameOnTrip), so a route sent again changes nothing.
-  const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const hasSpot = (s) => Number.isFinite(s.lat) && Number.isFinite(s.lon), bare = (s) => !s.airport && !hasSpot(s);
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const BESIDE_KM = 600;
   const resolveStops = (stops, trip, { change = false } = {}) => {
     // The country a stop given with a position stands in is read off the map: its airport is looked for there first
-    const landAt = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s) : null);
+    const landAt = (s) => (hasSpot(s) ? countryAt(s) : null);
     const sure = stops.filter((s) => !bare(s)).map((s) => landCode({ ...s, iata: s.airport?.toUpperCase() }) || landAt(s) || countryOf(resolvePlace(s.place, s.airport, s).iata));
     let countries = [...new Set([...(trip ? tripCountries(trip) : []), ...sure].filter(Boolean))];
     if (!countries.length) {
@@ -936,6 +944,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const was = bare(s) && trip && stopsNamed(trip.stops, s.place).find((x) => x.iata && known(x));
       const at = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island }
         : resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) });
+      // Sent again with an airport but no position, a stop the lists don't know keeps the one it has on the trip, if that is no
+      // further from the airport than people travel
+      const kept = trip && atAirport(s, at) && stopsNamed(trip.stops, s.place).find((x) => hasSpot(x) && km(x, at) <= BESIDE_KM);
+      if (kept) Object.assign(at, { region: kept.region, lat: kept.lat, lon: kept.lon, island: s.island ?? !!kept.island });
       return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights };
     }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
   };
@@ -983,6 +995,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     return read.length ? ` Read by the trip's country: ${read.join('; ')}. If another was meant, give that stop's lat, lon and airport.` : '';
   };
 
+  // A stop that came with its airport but no position, under a name neither Got a Plan's list nor the airport's own town has
+  // (Moab with Las Vegas'), sits at that airport until its position is given: said in the reply, since the ways there are off
+  const atAirport = (s, x) => { const a = s.airport && !hasSpot(s) && x.iata && !x.placeId && airport(x.iata); return !!a && x.lat === a.lat && x.lon === a.lon && !findAirports(s.place, 40, { byCode: false }).some((y) => y.code === a.code); };
+  const placedNote = (stops, resolved) => {
+    const off = [...new Set(resolved.filter((x, i) => atAirport(stops[i], x)).map((x) => `${x.place} (${x.iata})`))];
+    return off.length ? ` Not known by name, so on the map at the airport given, and the ways there are wrong: ${off.join(', ')}. Give lat and lon for ${off.length === 1 ? 'it' : 'each'} with update_trip.` : '';
+  };
+
   const SELF_DRIVE_TEXT = 'True when the traveller drives themselves (own or rental car): every leg a car can make over land becomes a drive, with a drive time and nothing to book, train legs included, and flights up to 1,500 km within one country or one rail network; sea crossings stay ferries or flights, and so does a flight already chosen';
   server.registerTool('create_trip', {
     title: 'Create a trip route',
@@ -1009,7 +1029,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const resolved = resolveStops(stops);
     const trip = store.putTrip(owner, setTravel({ id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), ...(home_airport ? flownFrom({}, home_airport.toUpperCase()) : { home: null }), stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), ...(pace && { pace }), ...(wishes?.trim() && { wishes: wishes.trim() }), created: new Date().toISOString() }, { there: getting_there, around: getting_around, selfDrive: self_drive || undefined }));
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
-    const r = viewResult(trip, undefined, true, pastNote(trip) + thereNote(trip) + pictureNote(trip));
+    const r = viewResult(trip, undefined, true, pastNote(trip) + thereNote(trip) + pictureNote(trip) + placedNote(stops, resolved));
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
     // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
     const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
@@ -1098,7 +1118,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const party = joined ? partyNote(v, t) : '';
     // Other dates or places: a busy holiday the trip now runs into, or a season asked for that it no longer catches
     const season = start || stops ? seasonNote(dated ? null : t, saved) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
     return withSeason(party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r, season);
   }));
 
@@ -1131,7 +1151,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (off) return fail(`"${off.name}" has ${plural(totalNights(off.stops), 'night')}; the trip's flights leave room for ${want}. Each option keeps the same nights.`);
     const saved = store.putTrip(owner, { ...t, options: options.map((o, i) => ({ id: 'ABC'[i], name: o.name.trim(), why: (o.why || '').trim(), stops: resolveStops(o.stops, t) })) });
     const tight = tripView(saved).options.filter((o) => o.legs.some((l) => l.tight));
-    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}${namesakeNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}`);
+    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}${namesakeNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}${placedNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}`);
   }));
 
   server.registerTool('choose_route', {
@@ -2338,7 +2358,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // An airport is a stop's own when it serves the place and lies on the same land, or is another airport of the same city. One
   // on another island, or across the water, is not, however near (Phuket's for Ao Nang or Koh Phi Phi, Lanzarote's for Corralejo)
-  const sameLand = (st, x) => sameIsland(st, x) || !(st.island || onBigIsland(st) || onBigIsland(x));
+  const sameLand = (st, x) => { const isle = isleOf(st), its = isleOf(x); return isle != null || its != null ? isle === its : sameIsland(st, x) || !(st.island || onBigIsland(st) || onBigIsland(x)); };
   const sameCity = (st, x) => (servesPlace(x.code, st) && sameLand(st, x)) || (!!st.iata && countryOf(st.iata) === countryOf(x.code) && sameName(unaccent(st.place), unaccent(cityOf(x))));
   // The stop an airport of another town adds in front of or behind the route: only there for the flights (`gate`), with no nights
   const gateAt = (ap) => ({ ...resolvePlace(cityOf(ap), ap.code), nights: 0, gate: true });
@@ -2487,9 +2507,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   function mustSeesNote(trip, country) {
     const start = trip.stops[0], fold = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const far = (p) => km(start, p) ?? 1e9;
-    // towns to stay in, or a sight with its town, not single sights; not the start itself or a place beside it; the day trips from the start apart
-    const all = routePlaces(trip).places.filter((p) => p.why && (p.kind !== 'sight' || p.town) && fold(p.name) !== fold(start.place) && far(p) >= 12);
-    const stops = all.filter((p) => far(p) > DAY_TRIP_KM), near = all.filter((p) => far(p) <= DAY_TRIP_KM).slice(0, 3);
+    // towns to stay in, and the sights with none of them near that people go to all the same (Ha Long Bay, the Serengeti, the
+    // Grand Canyon); not the start itself or a place beside it; the day trips from the start apart
+    const all = [];
+    for (const p of routePlaces(trip).places) {
+      if (!p.why || fold(p.name) === fold(start.place) || far(p) < 12) continue;
+      if (p.kind !== 'sight' || p.town || !all.some((q) => (km(p, q) ?? 1e9) <= DAY_TRIP_KM)) all.push(p);
+    }
+    const stops = all.filter((p) => !dayTrip(start, p)), near = all.filter((p) => dayTrip(start, p)).slice(0, 3);
     if (!stops.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
     // the first eight, as the list starts with the places a first visit is about, or the ones that fit the wishes best
     const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.slice(0, 8);
@@ -2537,7 +2562,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // Without a focus, a short one-city request ("5 days in Florence") starts in the one place the traveller's words name
     const named = focus || nights > SHORT_TRIP_NIGHTS ? null : namedPlace(d.cc, d.name, dr.wishes), area = focus?.area || named?.name || null;
     const main = arrivalsOf(d, dr.focus)[0], a = main ? airport(main.code) : null;
-    const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? { lat: a.lat, lon: a.lon } : { lat: d.lat, lon: d.lon, land: d.cc });
+    const place = named ? resolvePlace(named.name, null, { countries: [d.cc] }) : resolvePlace(a ? cityOf(a) : d.name, a?.code, a ? {} : { lat: d.lat, lon: d.lon, land: d.cc });
     const trip = setTravel({ id: store.newId('trp'), name: name || (undated ? (dr.nightsSet ? `${area || d.name} · ${plural(nights + 1, 'day')}` : area || d.name) : `${area || d.name} · ${MONTHS[monthOf(dr.from)]} ${dr.from.slice(0, 4)}`), start: dr.from, ...(undated && { undated: true, ...(area && { routed: true }), ...(!dr.nightsSet && { lengthOpen: true }) }), adults: dr.adults, ...(dr.children?.length && { children: dr.children }),
       home: null, stops: [{ ...place, nights }], choices: {}, country: d.id, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area,
       ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, d.cc) } : {}), created: new Date().toISOString() }, { selfDrive: self_drive || undefined });

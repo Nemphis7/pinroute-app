@@ -5,6 +5,7 @@ import { airport, countryOf, countryName, countryCodes, curatedPlaces, findAirpo
 import { outlines } from './map.mjs';
 import { numberOf } from './landway.mjs';
 import { sameIsland, islandAndMainland, overlandMode } from './hop.mjs';
+import { isleOf } from './isles.mjs';
 
 // The outlines are drawn a little off: with its airport's country this close, a place may be on either side of the border
 const EDGE_KM = 2;
@@ -163,13 +164,16 @@ const BRIDGED = {
 // Islands in a lake, which the map draws as land: Ometepe, the Isla del Sol, Taquile and Amantani, Samosir, Mackinac
 const IN_A_LAKE = [[11.5, -85.6, 20], [-16.02, -69.16, 8], [-15.72, -69.69, 10], [2.62, 98.8, 22], [45.865, -84.62, 4]];
 const among = (list, p) => Object.values(list).some(([lat, lon, wide]) => km(p, { lat, lon }) <= wide);
-// Whether the way on from an airport to a stop is a boat: known seas and big islands by hop.mjs; a stop said to be an island
+// Whether the way on from an airport to a stop is a boat: known small islands by isles.mjs, seas and big ones by hop.mjs; a stop said to be an island
 // where the map draws the two on different pieces of land (Hvar and Split), or the stop on none (Capri). An island with its
 // own airport is on one piece with it, also when it is said to be one "reached by boat" (Mauritius); one too small for the
 // map has it where the airport is named after it, or within a few km (Exuma, Lampedusa)
 const crossed = new Map(), SMALL_KM = 10;
 export function overWater(stop, ap) {
-  if (![stop?.lat, stop?.lon, ap?.lat, ap?.lon].every(Number.isFinite) || sameIsland(stop, ap)) return false;
+  if (![stop?.lat, stop?.lon, ap?.lat, ap?.lon].every(Number.isFinite)) return false;
+  const isle = isleOf(stop), its = isleOf(ap);
+  if (isle != null || its != null) return isle !== its;
+  if (sameIsland(stop, ap)) return false;
   if (islandAndMainland(stop, ap) || overlandMode({ ...stop, island: false }, ap, km(stop, ap)) === 'ferry') return true;
   if (!stop.island) return false;
   const key = `${stop.lat},${stop.lon},${ap.lat},${ap.lon},${stop.place}`;

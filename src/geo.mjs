@@ -25,6 +25,8 @@ const CITY = {
   FLR: 'Florence', GOA: 'Genoa', TRN: 'Turin', VRN: 'Verona', ADB: 'Izmir', CHQ: 'Chania', CFU: 'Corfu', FUE: 'Fuerteventura',
   ACE: 'Lanzarote', MAH: 'Menorca', DJE: 'Djerba', OUD: 'Oujda', DMM: 'Dammam', MRU: 'Mauritius', SID: 'Sal', BVC: 'Boa Vista',
   RUN: 'Réunion', SEZ: 'Mahé', ANU: 'Antigua', VRA: 'Varadero', MVD: 'Montevideo', IAD: 'Washington', EWR: 'New York',
+  OST: 'Ostend', KLU: 'Klagenfurt', EFL: 'Kefalonia', KGS: 'Kos', CJU: 'Jeju', YQB: 'Quebec City',
+  BRC: 'Bariloche', TUC: 'Tucumán', SCU: 'Santiago de Cuba',
   GIG: 'Rio de Janeiro', SDJ: 'Sendai', FSZ: 'Shizuoka', IBR: 'Ibaraki', SPN: 'Saipan', KUT: 'Kutaisi', NYO: 'Stockholm', EMA: 'East Midlands', MLA: 'Malta', FEZ: 'Fes',
 };
 const plainCity = (s) => String(s).replace(/\s*\(.*\)\s*$/, '').split(/\s*\/\s*/)[0].split(',')[0].trim() || String(s);
@@ -73,7 +75,7 @@ const ALIAS = {
   nurnberg: 'nuremberg', nuernberg: 'nuremberg', hanover: 'hannover', moskau: 'moscow', moskva: 'moscow', moscou: 'moscow', moscu: 'moscow',
   'sankt petersburg': 'st petersburg', 'saint petersburg': 'st petersburg', 'san petersburgo': 'st petersburg',
   korfu: 'corfu', corfou: 'corfu', kreta: 'heraklion', crete: 'heraklion', creta: 'heraklion', teneriffa: 'tenerife', mallorca: 'palma de mallorca', majorca: 'palma de mallorca',
-  tokio: 'tokyo', pekin: 'beijing', seul: 'seoul', hongkong: 'hong kong', singapur: 'singapore', singapour: 'singapore', delhi: 'new delhi', 'neu delhi': 'new delhi', 'nueva delhi': 'new delhi',
+  tokio: 'tokyo', pekin: 'beijing', seul: 'seoul', hongkong: 'hong kong', singapur: 'singapore', singapour: 'singapore', delhi: 'new delhi', 'neu delhi': 'new delhi', 'nueva delhi': 'new delhi', francfort: 'frankfurt am main', francoforte: 'frankfurt am main',
   katmandu: 'kathmandu', 'ha noi': 'hanoi', kairo: 'cairo', 'le caire': 'cairo', 'el cairo': 'cairo', 'il cairo': 'cairo', kapstadt: 'cape town', 'le cap': 'cape town', 'ciudad del cabo': 'cape town',
   algier: 'algiers', alger: 'algiers', argel: 'algiers', 'nueva york': 'new york', 'new york city': 'new york', 'mexiko stadt': 'mexico city', 'ciudad de mexico': 'mexico city',
   havanna: 'havana', 'la habana': 'havana', 'la havane': 'havana', 'santiago de chile': 'santiago',
@@ -129,15 +131,41 @@ function curatedFor(text) {
     || null;
 }
 
+// The place of that name on Got a Plan's list of a country: under its own name, under another one for the same town ("Marrakech"
+// for Marrakesh, "New Delhi" for Delhi), or, near an airport, without what kind of place it is and written in one piece ("Zion
+// National Park" for Zion, "Skye" for the Isle of Skye, "Halong Bay" for Ha Long Bay)
+const plain = (n) => norm(String(n).replace(/\s*\(.*?\)/g, '').split(',')[0]);
+const PARK = /\b(national park|np)\b/g, KIND = /\b(the|national reserve|(game|nature|biosphere) reserve|islands?|isles? of|isla|ilha|ile|archipelago|peninsula|lakes?|mount|mt|glacier|crater|valley|gorge|falls|bay|beach|desert|caves?|tunnels|salt mine|rice terraces|castle|fort|monastery|temples?|ruins|ruinas|city|town)\b/g;
+const core = (n) => { const all = plain(n).replace(PARK, ' '), bare = all.replace(KIND, ' ').replace(/ /g, ''); return bare.length > 2 ? bare : all.replace(/ /g, ''); };
+// Names people use for a place that is on the list of its country under another one
+const LISTED_AS = {
+  ES: { granada: 'alhambra' }, JP: { 'mount fuji': 'kawaguchiko', 'mt fuji': 'kawaguchiko', fuji: 'kawaguchiko', 'fuji five lakes': 'kawaguchiko', 'mount koya': 'koyasan' },
+  KE: { 'masai mara': 'maasai mara' }, MY: { melaka: 'malacca', penang: 'george town' }, IN: { alappuzha: 'alleppey', amritsar: 'golden temple' }, CZ: { pilsen: 'plzen' },
+  DK: { helsingor: 'kronborg castle', elsinore: 'kronborg castle' }, AU: { 'ayers rock': 'uluru', yulara: 'uluru', katoomba: 'blue mountains' }, NZ: { 'mount cook': 'aoraki mount cook', paihia: 'bay of islands', russell: 'bay of islands' },
+  CN: { 'great wall': 'mutianyu great wall', 'great wall of china': 'mutianyu great wall', huashan: 'mount hua', longsheng: 'longji rice terraces' }, PA: { 'san blas': 'guna yala', 'san blas islands': 'guna yala' },
+  GE: { stepantsminda: 'kazbegi' }, CH: { jungfrau: 'jungfraujoch' }, PH: { bohol: 'panglao' }, ID: { 'gili trawangan': 'gili islands', 'gili air': 'gili islands', 'gili meno': 'gili islands' },
+  ZA: { 'cape winelands': 'stellenbosch', 'garden route': 'knysna' }, EG: { 'st catherine': 'saint catherine s monastery', 'saint catherine': 'saint catherine s monastery' }, MT: { gozo: 'victoria' }, BZ: { 'ambergris caye': 'san pedro' },
+  SN: { 'lac rose': 'lake retba', 'sine saloum': 'saloum delta', 'sine saloum delta': 'saloum delta' }, TT: { tobago: 'scarborough' }, MZ: { vilanculos: 'vilanculo' }, TR: { urgup: 'goreme', uchisar: 'goreme' },
+  RO: { transylvania: 'brasov' }, PE: { nazca: 'nazca lines', nasca: 'nazca lines', ica: 'huacachina', urubamba: 'sacred valley' }, MA: { 'atlas mountains': 'imlil', 'high atlas': 'imlil', 'sahara desert': 'merzouga' },
+  IS: { 'golden circle': 'geysir', 'diamond beach': 'jokulsarlon' }, NO: { geiranger: 'geirangerfjord' }, GB: { portree: 'isle of skye', skye: 'isle of skye', windermere: 'lake district', keswick: 'lake district' },
+  VN: { 'mekong delta': 'can tho', 'tam coc': 'ninh binh' }, SI: { 'soca valley': 'soca river' },
+};
+const row = (p, cc) => ({ region: COUNTRY[cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island });
+function listed(text, cc, ap = null) {
+  const key = plain(text), q = LISTED_AS[cc]?.[key] || asked(key), list = key ? curatedPlaces(cc) : [];
+  const near = (l) => [...l].sort((x, y) => (km(x, ap) ?? 1e9) - (km(y, ap) ?? 1e9))[0];
+  const p = list.find((x) => plain(x.name) === key) || list.find((x) => asked(plain(x.name)) === q) || (ap && near(list.filter((x) => core(x.name) === core(q))));
+  return p ? row(p, cc) : null;
+}
 // A place by its name within the given countries: one Got a Plan knows there, else the city of that name with an
 // airport there
 function placeIn(text, countries) {
-  const q = asked(text), bare = (n) => norm(String(n).replace(/\s*\(.*\)/, '')), key = bare(text);
+  const q = asked(text);
   if (!q) return null;
   for (const cc of countries) {
     if (cc === 'TH') continue;                                   // Thailand's own list is read below, with its looser names
-    const p = key && curatedPlaces(cc).find((x) => bare(x.name) === key);
-    if (p) return { place: String(text).trim(), placeId: null, region: COUNTRY[cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island };
+    const p = listed(text, cc);
+    if (p) return { place: String(text).trim(), placeId: null, ...p };
   }
   const a = findAirports(text, 40, { byCode: false }).find((x) => countries.includes(countryOf(x.code)) && norm(x.city) === q);   // the city itself: "Porto" in Brazil is not Porto Alegre
   return a && countryOf(a.code) !== 'TH' ? { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: false } : null;
@@ -151,13 +179,28 @@ function knownPlace(text) {
     known = new Map();
     for (const cc of new Set([...Object.keys(PICKS), ...Object.keys(SIGHTS)])) {
       if (cc === 'TH') continue;
-      for (const p of curatedPlaces(cc)) { const k = norm(String(p.name).replace(/\s*\(.*\)/, '')); if (k) known.set(k, [...(known.get(k) || []), { ...p, cc }]); }
+      for (const p of curatedPlaces(cc)) for (const k of new Set([plain(p.name), asked(plain(p.name))])) if (k) known.set(k, [...(known.get(k) || []), { ...p, cc }]);
     }
   }
-  const list = known.get(norm(String(text).replace(/\s*\(.*\)/, ''))) || [];
+  const key = plain(text), list = known.get(key) || known.get(asked(key)) || [];
   const p = list[0];
   if (!p || list.some((x) => x.cc !== p.cc)) return null;
   return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
+}
+
+// Where the lists put a place that came with its airport but no position: Kyoto with Kansai's airport is Kyoto, not the airport's
+// island 75 km away. It is looked for in the airport's country, unless the airport's own town has that name (Portland in Maine), then
+// on any one country's list, not further off than people travel from an airport (Lake Constance with Zurich's). Last, a town not
+// far from the airport whose name begins with the one given, or the other way round ("Ibiza" for Ibiza Town, "Palma de Mallorca" for
+// Palma, "Rothenburg ob der Tauber" for Rothenburg)
+const SAME_LAND_KM = 1200, FROM_AIRPORT_KM = 350, NAMED_KM = 250;
+function listedFor(text, ap) {
+  const cc = countryOf(ap.code), q = plain(text), off = (p) => (p ? km(p, ap) ?? 1e9 : 1e9), its = norm(ap.city) === asked(q);
+  const here = listed(text, cc, ap), else_ = off(here) <= (its ? FROM_AIRPORT_KM : SAME_LAND_KM) ? null : knownPlace(text);
+  if (else_ ? off(else_) <= FROM_AIRPORT_KM : off(here) <= (its ? FROM_AIRPORT_KM : SAME_LAND_KM)) return else_ || here;
+  const begins = (n) => n !== q && (`${n} `.startsWith(`${q} `) || `${q} `.startsWith(`${n} `));
+  const town = q && !its && curatedPlaces(cc).filter((x) => begins(plain(x.name)) && off(x) <= NAMED_KM).sort((x, y) => off(x) - off(y))[0];
+  return town ? row(town, cc) : null;
 }
 
 // The airport given for a place, or the busiest of the same town where that one has no flights any more: Claude may still
@@ -188,6 +231,8 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
+  const there = hint && listedFor(text, hint);
+  if (there) return { place: String(text).trim(), placeId: null, region: there.region, lat: there.lat, lon: there.lon, iata: hint.code, island: there.island || !!island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
   // The airport search also finds an airport by its own name or a word behind its city ("Oxford" finds Waterford
   // Oxford County in the US, "Tikal" the airport at Flores), and by the first letters of its city ("Taba" finds
