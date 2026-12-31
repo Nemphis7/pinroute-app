@@ -8,6 +8,7 @@ import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { plannedDay } from './todo.js';
+import { ticketsOf } from './days.js';
 
 const KIND = { flight: ['Flights', Plane], transfer: ['Getting around'], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
@@ -223,9 +224,9 @@ function targetForm(V, ctx) {
 // Tickets and tours kept at a stop that are not on the trip's list yet, each once, with the day the stop's plan has it on.
 // One skipped in the day plan is not kept; a day of another trip to the same place is no day here.
 function keptTickets(V) {
-  const stays = V.stops.filter((x) => x.nights > 0), have = new Set((V.outings || []).map((a) => `${a.place}|${a.name.toLowerCase()}`));
+  const stays = V.stops.filter((x) => x.nights > 0), have = (place, picks) => ticketsOf(picks, (V.outings || []).filter((a) => a.place === place));
   const on = (x, p) => (V.trip.undated ? null : p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : plannedDay(V, x, p.name));
-  return [...new Set(stays.map((x) => x.place))].flatMap((place) => (V.picks[place] || []).filter((p) => p.book_url && p.status !== 'skip' && !have.has(`${place}|${p.name.toLowerCase()}`)).map((p) => {
+  return [...new Set(stays.map((x) => x.place))].flatMap((place) => (V.picks[place] || []).filter((p) => p.book_url && p.status === 'keep' && !have(place, V.picks[place]).has(p.name)).map((p) => {
     const visits = stays.filter((x) => x.place === place), x = visits.find((v) => on(v, p)) || visits[0];
     return { x, p, date: on(x, p) };
   }));

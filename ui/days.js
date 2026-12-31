@@ -11,26 +11,45 @@ const SUITS = { food: ['evening', 'afternoon'], drink: ['evening'], beach: ['aft
   activity: ['morning', 'afternoon'], shop: ['afternoon', 'morning'], other: ['afternoon', 'morning'] };
 const plain = (...t) => t.map((x) => x || '').join(' ').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export const isThing = (p) => !['food', 'drink'].includes(p.of || p.kind);   // of: what a booked ticket is for
-// Words for what is there after dark, whatever its kind: a night market, fado, fireworks. A sunset or a dinner alone is not
-// enough: a temple is closed by then, and "closes in the evening" says the opposite
-const DARK = '(?:at|by) night|after dark|evenings?|nightlife|night (?:markets?|bazaars?|safaris?|tours?|walks?|shows?|cruises?)|fireworks?|light shows?|live fado|(?:fado|flamenco) (?:shows?|houses?|nights?)';
+// Words for what is there after dark, whatever its kind: a night market, fado, fireworks, stars. A sunset or a dinner alone is
+// not enough: a temple is closed by then, and "closes in the evening" says the opposite
+const DARK = '(?:at|by) night|after dark|evenings?|nightlife|night (?:markets?|bazaars?|safaris?|tours?|walks?|hikes?|shows?|cruises?|sky)|fireworks?|light shows?|star ?gazing|under the stars|milky way|northern lights|aurora|live fado|(?:fado|flamenco) (?:shows?|houses?|nights?)';
 const AFTER_DARK = new RegExp(`\\b(?:${DARK})\\b`), EVENING = new RegExp(`\\b(?:sunsets?|dinners?|cocktails?|${DARK})\\b`);
-const NOT_THEN = /\b(?:clos(?:es?|ed|ing)|shuts?|until|till|before|back|returns?|avoid|unsafe|not (?:open|safe|lit))\b[^.;,]{0,16}\b(?:night|dark|evenings?)\b/;
+// Words that keep a place out of the evening: "by day", "not safe after dark", "the gates close at 6 pm"
+const EARLY_PM = '(?:[2-6](?:[:.][0-5]\\d)? ?pm|1[4-8][:.][0-5]\\d)';
+const NOT_THEN = new RegExp(`\\b(?:clos(?:es?|ed|ing)|shuts?|(?:until|till)(?! late)|before|back|returns?|avoid|unsafe|never|don.?t(?! miss)|not (?:open|safe|lit|at|after|in the))\\b[^.;,]{0,16}\\b(?:night|dark|evenings?)\\b|\\b(?:clos(?:es?|ing)|shuts?|until|till|last (?:entry|admission))\\b[^.;,]{0,12}\\b${EARLY_PM}`);
+const BY_DAY = /\b(?:by day|(?:during|in) the day|in daylight|daytime|daylight)\b/, BY_NIGHT = /\bby night\b/;
+// A view over a town (a rooftop, a tower, a miradouro) is for the evening too. Anything else saved as a view (a waterfall, a
+// canyon, ruins, a street of painted houses) is for daylight, unless its own words say sunset
+const OVER_TOWN = /\b(?:roof ?tops?|sky ?(?:lines?|decks?|walks?)?|observation|observatory|towers?|mirador(?:es)?|miradouros?|belvederes?|look ?outs?|view ?points?|views? (?:of|over|across)|panoram\w*|terrace|city lights|illuminated|lit up|from above|(?:over|above|across) the (?:whole |old |entire )?(?:city|town|bay|harbou?r|river|roofs))\b/;
+const WILD = /\b(?:(?:water)?falls?|cascadas?|cataratas?|national park|nature|reserves?|reservas?|wildlife|bird ?(?:life|watching|ing)|volcano(?:es)?|volcan|canyons?|gorges?|glaciers?|lagoons?|lagunas?|salt|caves?|swim\w*|snorkel\w*|hik(?:e|es|ing)|trek\w*|trails?|ruins?)\b/;
 // A coffee, a bakery or an ice cream is no dinner and no evening drink, unless its words speak of wine or the night
 const COFFEE = /(?<![a-z])(?:coffees?|caff?es?|espressos?|teas?|teahouse|tearoom|breakfasts?|brunch)(?![a-z])/, BAKES = /(?<![a-z])(?:baker(?:y|ies)|boulangeries?|patisseries?|pastr(?:y|ies)|croissants?|pasteis|gelat[oi]|gelaterias?|ice cream|breakfasts?|brunch)(?![a-z])/;
 const DRINKS = /(?<![a-z])(?:cocktails?|martinis?|wines?|beers?|brewer(?:y|ies)|taproom|pubs?|gin|whiske?ys?|absinthe|aperitivos?|jazz|nightcaps?|rooftop|speakeasy|dinners?|(?:open|until|till) late)(?![a-z])/;
+const OPENS_LATE = /\b(?:(?:opens?(?: at| from)?|from) (?:[5-9](?:[:.][0-5]\d)? ?pm|1[7-9][:.][0-5]\d)|(?:dinner|evenings?) only)\b/;
+const wordsOf = (p) => plain(p.why, p.name);
 const isSnack = (p) => { const t = plain(p.name, p.why); return !isThing(p) && ((p.of || p.kind) === 'drink' ? COFFEE : BAKES).test(t) && !DRINKS.test(t) && !AFTER_DARK.test(t); };
 // What a place to eat or drink is there for: a 'meal', a 'snack' or a 'bar'; null for a thing to do
 const eatsAs = (p) => (isThing(p) ? null : isSnack(p) ? 'snack' : (p.of || p.kind) === 'drink' ? 'bar' : 'meal');
-const afterDark = (p) => { const t = plain(p.why, p.name); return !isDayTrip(p) && AFTER_DARK.test(t) && !NOT_THEN.test(t) && timeSaid(t, !isThing(p)) === 'evening'; };
-// What closes or goes dark by evening (a temple, garden or museum is saved as "other") is never put there by Got a Plan; a
-// bar, and what is there after dark, nowhere else
-const daytimeOnly = (p) => isDayTrip(p) || isSnack(p) || (!afterDark(p) && (['other', 'beach', 'shop'].includes(p.kind) || !SUITS[p.kind]));
+const byDay = (t) => NOT_THEN.test(t) || (BY_DAY.test(t) && !BY_NIGHT.test(t));
+const afterDark = (p) => { const t = wordsOf(p); return !isDayTrip(p) && !isSnack(p) && !byDay(t) && ((AFTER_DARK.test(t) && timeSaid(t, !isThing(p)) === 'evening') || OPENS_LATE.test(t)); };
+// What closes or goes dark by evening is never put there by Got a Plan, and that is every sight and activity unless its own
+// words say otherwise; a bar, and what is there after dark, is put nowhere else
+const daytimeOnly = (p) => {
+  const t = wordsOf(p), as = eatsAs(p);
+  if (as) return as === 'snack' || (as === 'meal' && byDay(t));
+  if (isDayTrip(p) || byDay(t)) return true;
+  if (afterDark(p)) return false;
+  return p.kind === 'view' ? timeSaid(t) !== 'evening' && (!OVER_TOWN.test(t) || WILD.test(t)) : p.kind !== 'activity' || timeSaid(t) !== 'evening';
+};
 const nightOnly = (p) => eatsAs(p) === 'bar' || afterDark(p);
 // The part of the day a pick's own words ask for, unless they ask for an evening it must not have
-const saidFor = (p) => { const said = timeSaid(plain(p.why, p.name), !isThing(p)); return said === 'evening' && daytimeOnly(p) ? null : said; };
+const saidFor = (p) => { const said = timeSaid(wordsOf(p), !isThing(p)); return said === 'evening' && daytimeOnly(p) ? null : said; };
 // The parts of the day it suits, best first: the one its words ask for, then its kind's
-const wants = (p) => { const said = saidFor(p), kind = isSnack(p) ? ['morning', 'afternoon'] : SUITS[p.kind] || SUITS.other; return said ? [said, ...kind.filter((s) => s !== said)] : kind; };
+const wants = (p) => {
+  const said = saidFor(p), kind = isSnack(p) ? ['morning', 'afternoon'] : p.kind === 'view' && daytimeOnly(p) ? SUITS.other : SUITS[p.kind] || SUITS.other;
+  return said ? [said, ...kind.filter((s) => s !== said)] : kind;
+};
 
 const addDays = (iso, n) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
@@ -71,8 +90,9 @@ const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Mat
 // the leaving day's parts can end before the way to the airport or station begins
 const START_BY = { morning: 600, afternoon: 930, evening: 1290 }, END_AT = { morning: 630, afternoon: 900, evening: 1200 };
 const FLIGHT_IN = 90, FLIGHT_OUT = 180, GROUND_IN = 30, GROUND_OUT = 60;
-// After a landing later than this, or a ride this long, the day of arriving has room for a place to eat and nothing else
-const LATE_LANDING = 900, LONG_RIDE = 360;
+// After a landing or a ride in later than this, or a ride this long, the day of arriving has room for a place to eat and
+// nothing else
+const LATE_LANDING = 900, LATE_RIDE = 1080, LONG_RIDE = 360;
 // The times in a flight or ride summary: "TAP Air Portugal TP 555, 17:30 MUC → 20:15 LIS" leaves at 17:30 and lands at 20:15
 export function timesOf(summary) {
   const t = String(summary || '');
@@ -142,22 +162,56 @@ const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours
 const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
 // A booked ticket that is the same outing as a kept pick: they share the place it is at or a distinctive word
 const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
-// A ticket with the very name of a kept pick ("Louvre Museum", "Skip the line: Louvre Museum ticket") is that pick, booked
-const TICKET_WORDS = new Set(['ticket', 'tickets', 'entry', 'entrance', 'admission', 'timed', 'priority', 'the', 'a', 'to', 'for', 'of']);
-const plainName = (t) => plain(t).replace(/skip[- ]the[- ]lines?|fast[- ]track/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w && !TICKET_WORDS.has(w)).join(' ');
-// Which picks have a ticket: Map of a pick's name to its ticket. One ticket is one pick's, a kept one's before an idea's
+// Words a ticket's name has beside the name of what it is for
+const TICKET_WORDS = new Set(`ticket tickets entry entrance admission access timed priority reserved reservation booking voucher skip line lines fast track the a an to for of in on at from by
+  general standard basic full adult adults child children student senior family small group private shared guided guide guides tour tours visit visits walking walk audio audioguide app official online
+  day half hour hours hr hrs h min mins minute minutes am pm morning afternoon evening night sunrise sunset circuit route slot summit top dome rooftop climb floor level express direct hosted pass combo package experience`.split(/\s+/));
+const JOINS = new Set(['and', 'with', 'w', 'plus', 'incl', 'including', 'includes', '&']);
+// What is one more word of a sight's name: "Louvre" and "Louvre Museum" are one, where nothing else has that very name
+const SORT = /^(?:museums?|museo|musee|galler(?:y|ies)|palaces?|palazzo|castle|cathedral|basilica|church|mosque|temple|monastery|abbey|towers?|fort|fortress|citadel|stadium|park|gardens?|zoo|aquarium)$/;
+// ... but beside these ruins stands a museum of the same name
+const SITES = new Set('acropolis ephesus delphi olympia troy knossos mycenae corinth akrotiri paestum'.split(' ')), SMALL = new Set('de del della di da do du des der la el le il las los les'.split(' '));
+const VAGUE = new Set('national old new royal grand great city central modern state natural history art arts maritime war science main'.split(' '));
+const NUMBER = /^\d+(?:st|nd|rd|th|h|am|pm|min)?$/;
+// The words of a name in turn, with a join (a comma, "and", a dash, a bracket) as "&"
+const LETTERS = { ı: 'i', ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe' };
+const nameWords = (t) => plain(t).replace(/[ıøłđßæœ]/g, (c) => LETTERS[c]).replace(/['’`]/g, '').replace(/\bw\/|[,&+|:;()/–—]| - /g, ' & ').split(/[^\p{L}\p{N}&]+/u).filter(Boolean).map((w) => (JOINS.has(w) ? '&' : w));
+const extra = (w) => TICKET_WORDS.has(w) || NUMBER.test(w);
+// How surely a ticket is for a pick: 3 its very name ("Skip the line: Colosseum tickets"), 2 the name and then more of the
+// ticket or a join ("Machu Picchu ticket, Circuit 2", "Alhambra General with Nasrid Palaces"), 1 the name after a join, or
+// its short name ("Louvre" for "Louvre Museum"); 0 another outing ("Acropolis Museum" is not the Acropolis)
+function ticketFits(p, a) {
+  const town = new Set(nameWords(a.place || '')), core = (l) => l.filter((w) => w !== '&' && !extra(w));
+  const mine = nameWords(p.name).filter((w) => !['the', 'a', 'of'].includes(w)), its = nameWords(a.name).filter((w) => !['the', 'a', 'of'].includes(w));
+  const own = core(mine), all = core(its);
+  if (mine.length && mine.join(' ') === its.join(' ')) return 3;
+  if (!own.length || !all.length) return 0;                                       // "Walking tour" says nothing about another ticket
+  if (own.join(' ') === all.join(' ')) return 3;
+  if (own.every((w) => town.has(w)) && [...town].every((w) => w === '&' || own.includes(w))) return 0;   // nor does the town's own name
+  for (let i = its.indexOf(mine[0]); i >= 0; i = its.indexOf(mine[0], i + 1)) {
+    if (!mine.every((w, j) => its[i + j] === w)) continue;
+    const before = its.slice(0, i), after = its.slice(i + mine.length), next = after.find((w) => !extra(w) && !town.has(w)), last = before.filter((w) => !extra(w) && !town.has(w)).at(-1);
+    if (next && next !== '&') continue;
+    if (!last || (last === '&' && before.every((w) => w === '&' || extra(w) || town.has(w)))) return 2;
+    if (last === '&') return 1;
+  }
+  const bare = (l) => l.filter((w) => !SMALL.has(w)), short = (l) => { const c = bare(l).filter((w) => !town.has(w)); while (c.length > 1 && SORT.test(c.at(-1))) c.pop(); while (c.length > 1 && SORT.test(c[0])) c.shift(); return c.join(' '); };
+  const name = short(own), sort = (l) => [...new Set(l.filter((w) => SORT.test(w)).map((w) => w.slice(0, 3)))].join(), [one, two] = [sort(own), sort(all)];
+  return name && name === short(all) && !name.split(' ').every((w) => VAGUE.has(w)) && (one === two || (!(one && two) && !SITES.has(name))) ? 1 : 0;
+}
+// Which picks have a ticket: Map of a pick's name to its ticket. One ticket is one pick's: the one it fits best, a kept one's
+// before an idea's
 export function ticketsOf(picks, tickets) {
-  const own = new Map(), list = picks.filter((p) => p.status !== 'skip' && p.kind !== 'stay' && plainName(p.name)).sort((a, b) => (a.status === 'keep' && !a.suggested ? 0 : 1) - (b.status === 'keep' && !b.suggested ? 0 : 1));
-  for (const a of tickets) { const p = list.find((q) => !own.has(q.name) && plainName(q.name) === plainName(a.name)); if (p) own.set(p.name, a); }
+  const own = new Map(), used = new Set(), kept = (p) => p.status === 'keep' && !p.suggested;
+  const pairs = picks.filter((p) => p.status !== 'skip' && p.kind !== 'stay').flatMap((p) => tickets.map((a) => ({ p, a, fit: ticketFits(p, a) }))).filter((x) => x.fit);
+  for (const { p, a } of pairs.sort((x, y) => y.fit - x.fit || kept(y.p) - kept(x.p))) if (!own.has(p.name) && !used.has(a)) { own.set(p.name, a); used.add(a); }
   return own;
 }
-// In a part of the day: breakfast and lunch first, then what there is to do, a coffee after it, dinner and the bar at the end.
-// Things with an hour stand in the order of their hours
-function inTurn(list, s) {
-  const turn = (p) => { const as = eatsAs(p); return !as ? 1 : (s === 'afternoon' && as === 'meal') || (s === 'morning' && saidFor(p) === 'morning') ? 0 : as === 'bar' ? 3 : 2; };
-  const all = [...list].sort((a, b) => turn(a) - turn(b)), timed = all.filter((p) => isThing(p) && mins(p.time) != null), next = [...timed].sort((a, b) => mins(a.time) - mins(b.time));
-  return all.map((p) => (timed.includes(p) ? next.shift() : p));
-}
+// In a part of the day everything stands by the clock: what has an hour at that hour, the rest where it usually is (in
+// minutes): breakfast or lunch, then what there is to do, a coffee after it, dinner, what is there after dark, and the bar
+const USUAL = { morning: { meal: 510, thing: 630, snack: 690 }, afternoon: { meal: 765, thing: 900, snack: 990, bar: 1000 }, evening: { thing: 1095, meal: 1185, snack: 1230, dark: 1245, bar: 1290 } };
+const hourOf = (p, s) => mins(p.time) ?? (s === 'morning' && saidFor(p) === 'morning' && eatsAs(p) ? USUAL.morning.meal : USUAL[s][s === 'evening' && isThing(p) && !p.fixed && afterDark(p) ? 'dark' : eatsAs(p) || 'thing'] ?? USUAL[s].thing);
+const inTurn = (list, s) => list.map((p) => ({ p, at: hourOf(p, s) })).sort((a, b) => a.at - b.at).map((x) => x.p);
 
 // stop: { arrive, depart, nights }; picks as saved; next: where the trip goes after, for the leaving day.
 // fixed: tours and tickets saved for a day (save_activity), placed first at their time and never moved by Got a Plan.
@@ -204,7 +258,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
     const drive = i === 0 ? driveIn : i === n ? driveOut : null;
     const tag = whole && !at && !drive ? null : i === 0 ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : `Arrive${drive ? ` · ${drive}` : ''}`)
       : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : drive ? ` · ${drive}` : ''}` : null;
-    const eatOnly = i === 0 && (arriveBy === 'flight' ? lands > LATE_LANDING : rideMinutes >= LONG_RIDE);
+    const eatOnly = i === 0 && (arriveBy === 'flight' ? lands > LATE_LANDING : lands > LATE_RIDE || rideMinutes >= LONG_RIDE);
     const d = { date, i, open, tag, eatOnly, slots: { morning: [], afternoon: [], evening: [] } };
     for (const a of loose.filter((x) => x.date === date)) {
       const said = timeSaid(a.name), slot = slotAt(a.time) || (d.open.includes(said) ? said : null) || d.open.find((s) => s !== 'evening') || d.open[0] || 'morning', same = covers.get(a);
@@ -300,14 +354,16 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
 
   // ---- places to eat and drink, once the things to do are in: each on the day of the sight it is nearest to, while that day
   // has a seat for it. One lunch and one dinner a day, one bar an evening, and a coffee in the sight's own part of the day
-  const beside = new Map();                          // which sight each one went with
-  const sightsBy = (p) => (!located(p) ? [] : days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s].filter((q) => !q.fixed && isThing(q)).map((q) => ({ d, s, q, k: km(p, q) }))))
-    .filter((x) => x.k != null && x.k <= CLOSE_KM).sort((a, b) => a.k - b.k));
+  const laid = (q) => { for (const d of days) for (const s of SLOTS) if (d.slots[s].some((x) => x.name === q.name)) return { d, s }; return {}; };
+  // Where a sight was at that time: on the day it had been moved to or booked for by then, else where it is laid
+  const stood = (q, then) => { const a = ticketFor(q), w = a && !((a.since || a.at) > then) ? { date: a.date, slot: slotAt(a.time) } : placeAt(q, then), d = dayOn(w.date); return d ? { d, s: w.slot || wants(q).find((z) => d.parts.includes(z)) || 'morning' } : laid(q); };
+  // The sights a place to eat is near, the nearest first, each where it was when the place was found
+  const sightsBy = (p) => (!located(p) ? [] : todo.filter((q) => isThing(q) && within(p, q, CLOSE_KM)).map((q) => ({ q, k: km(p, q), ...stood(q, foundAt(p)) })).filter((x) => x.d).sort((a, b) => a.k - b.k));
   // The part of the day with a seat by a sight (q, in part s), or null: dinner where the day ends, else lunch
   const seat = (p, d, q, s) => {
     const as = eatsAs(p), said = saidFor(p), taken = (z) => d.slots[z].some((x) => eatsAs(x) === as);
     if (shut(d, p)) return null;
-    if (q.wholeDay && as !== 'bar' && !taken('morning')) return 'morning';   // at the far end of a day trip, during it
+    if (isDayTrip(q) && s === 'morning' && d.parts.includes(s) && as !== 'bar' && !taken(s)) return s;   // at the far end of a day trip, during it
     const end = SLOTS.flatMap((z) => [...d.slots[z].filter((x) => x.name !== q.name), ...(z === s ? [q] : [])]).filter((x) => located(x) && isThing(x)).at(-1);
     const parts = said ? [said] : as === 'bar' ? ['evening'] : as === 'snack' ? (s === 'morning' ? ['morning', 'afternoon'] : ['afternoon', 'morning']) : within(p, end, CLOSE_KM) ? ['evening', 'afternoon'] : ['afternoon', 'evening'];
     return parts.find((z) => allowed(d, p).includes(z) && !taken(z)) || null;
@@ -319,9 +375,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
     for (const p of list) {
       if (spare && goesOn(p)) { spare.push(p); continue; }
       const at = sightsBy(p).map((x) => ({ ...x, z: seat(p, x.d, x.q, x.s) })).find((x) => x.z);
-      if (!at) { rest.push(p); continue; }
-      put(p, at.d, at.z);
-      beside.set(p.name, at.q.name);
+      if (at) put(p, at.d, at.z); else rest.push(p);
     }
     // The others are spread over the days, the way they suit
     for (const p of rest) {
@@ -336,15 +390,6 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
       if (!best && spare) { spare.push(p); continue; }
       if (!best) { const d = days.find((x) => x.open.length) || days[0]; best = { d, s: d.open[0] || 'morning' }; }
       put(p, best.d, best.s);
-    }
-    // One found after its sight was moved goes with it, to where the sight was at that time
-    for (const p of list) {
-      const q = beside.has(p.name) && todo.find((x) => x.name === beside.get(p.name));
-      if (!q) continue;
-      const a = ticketFor(q), at = a && !((a.since || a.at) > foundAt(p)) ? { date: a.date, slot: slotAt(a.time) } : placeAt(q, foundAt(p)), d = dayOn(at.date);
-      if (!d || SLOTS.some((s) => d.slots[s].some((x) => x.name === q.name))) continue;
-      const s = seat(p, d, q, at.slot || wants(q).find((z) => d.open.includes(z)) || 'morning');
-      if (s) { lift(p); put(p, d, s); }
     }
   };
 

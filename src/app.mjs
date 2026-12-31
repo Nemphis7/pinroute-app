@@ -2894,8 +2894,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
     // One they have a ticket for already is no question any more
     const tickets = store.listTrips(owner).flatMap((t) => Object.values(t.activities || {})).filter((a) => store.placeKey(a.place) === store.placeKey(place));
-    const booked = ticketsOf(picks.filter((p) => !p.status && !have.find((q) => q.name.toLowerCase() === p.name.toLowerCase())?.status), tickets);
-    const saved = store.mergePicks(owner, place, picks.map((p, i) => ({ ...p, ...(p.book_url && { book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner }), ...(booked.has(p.name) && { status: 'keep' }) })));
+    const was = (p) => have.find((q) => q.name.toLowerCase() === p.name.toLowerCase());
+    const own = ticketsOf([...have.filter((q) => !picks.some((p) => was(p) === q)), ...picks.map((p) => ({ ...was(p), ...p }))], tickets), booked = (p) => !p.status && !was(p)?.status && own.has(p.name);
+    const saved = store.mergePicks(owner, place, picks.map((p, i) => ({ ...p, ...(p.book_url && { book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner }), ...(booked(p) && { status: 'keep' }) })));
     const sights = aheadStay(place) && picks.some((p) => !['food', 'drink', 'stay'].includes(p.kind)) ? ` The planner in the chat shows the things to see as photos on the map of ${place}, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat.` : '';
     return { content: [text(`${saved.length} local picks saved for ${place}.${sights}${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
   }));

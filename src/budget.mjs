@@ -213,8 +213,8 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
     // An idea on the cards that they have this ticket for is one they want
-    const want = store.getPicks(owner, a.place).filter((p) => !p.status && ticketsOf([p], [a]).size);
-    if (want.length) store.choosePicks(owner, a.place, want.map((p) => ({ name: p.name, status: 'keep' })));
+    const picks = store.getPicks(owner, a.place), own = ticketsOf(picks, [a]), idea = picks.find((p) => !p.status && own.has(p.name));
+    if (idea) store.choosePicks(owner, a.place, [{ name: idea.name, status: 'keep' }]);
     return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${t.undated ? `Day ${dayNo(a.date) - dayNo(t.start) + 1}` : a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
   }));
 

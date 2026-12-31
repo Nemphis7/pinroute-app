@@ -143,7 +143,8 @@ test('sights next door to each other share a day, in a compact centre too and in
 const EAT = [pick('Asakusa Unana', 'food', 35.7125, 139.7955, { why: 'Grilled eel on rice.' }), pick('Kayaba Coffee', 'drink', 35.7215, 139.7708, { why: 'Egg sandwiches in an old house.' }), pick('Uobei Dogenzaka', 'food', 35.6592, 139.6975, { why: 'Sushi by rail.' }),
   pick('Sushi Zanmai', 'food', 35.6656, 139.7705, { why: 'Open late.' }), pick('Golden Gai bar', 'drink', 35.6841, 139.7085, { why: 'Six seats.' }), pick('Mensho', 'food', 35.6850, 139.7110, { why: 'A lunch spot.' })];
 test('a place to eat is on the day of the sight it is nearest to: lunch or dinner, a coffee beside the sight', () => {
-  const sights = where(planDays(FIVE, TOKYO)), w = where(planDays(FIVE, [...EAT, ...TOKYO]));
+  const late = { leaveAt: '23:55' };                                  // a last day with room for lunch and dinner
+  const sights = where(planDays(FIVE, TOKYO, late)), w = where(planDays(FIVE, [...EAT, ...TOKYO], late));
   for (const [name] of Object.entries(sights)) assert.equal(w[name], sights[name], 'the sights are placed as without them');
   for (const [eat, sight] of [['Asakusa Unana', 'Senso-ji'], ['Uobei Dogenzaka', 'Shibuya Sky'], ['Sushi Zanmai', 'Tsukiji Outer Market'], ['Mensho', 'Shinjuku Gyoen']]) {
     assert.equal(dayOf(w, eat), dayOf(w, sight), `${eat} by ${sight}`);
@@ -152,7 +153,7 @@ test('a place to eat is on the day of the sight it is nearest to: lunch or dinne
   assert.equal(w['Kayaba Coffee'], w['Tokyo National Museum'], 'a coffee is in the same part of the day');
   assert.match(w.Mensho, /afternoon$/, 'its own words say lunch');
   // not on a day it is closed, and a bar waits for the evening
-  const fri = where(planDays(FIVE, [...TOKYO, { ...EAT[0], closed: [['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${dayOf(w, 'Senso-ji')}T00:00:00Z`).getUTCDay()]] }]));
+  const fri = where(planDays(FIVE, [...TOKYO, { ...EAT[0], closed: [['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${dayOf(w, 'Senso-ji')}T00:00:00Z`).getUTCDay()]] }], late));
   assert.notEqual(dayOf(fri, 'Asakusa Unana'), dayOf(fri, 'Senso-ji'));
   const gyoen = { ...TOKYO[2], date: '2027-04-19', slot: 'morning' };
   assert.equal(where(planDays(FIVE, [gyoen, EAT[4]]))['Golden Gai bar'], '2027-04-19 evening');
@@ -190,7 +191,7 @@ test('a ticket with the name of a kept sight is that sight, on the ticket\'s day
     assert.ok(!two && one.fixed && one.booked && one.time === '14:30' && one.price === 36);
   }
   // another outing, or a sight not kept yet, stays a plan of its own
-  assert.equal(Object.keys(where(planDays(FIVE, ROME, { fixed: [{ name: 'Colosseum by night', date: '2027-04-19', time: '20:00' }] }))).length, ROME.length + 1);
+  assert.equal(Object.keys(where(planDays(FIVE, ROME, { fixed: [{ name: 'Colosseum food tour', date: '2027-04-19', time: '20:00' }] }))).length, ROME.length + 1);
   // without a time it keeps the part of the day it had on that day; a day trip still takes its whole day
   const [day, slot] = first.Colosseum.split(' ');
   assert.equal(where(planDays(FIVE, ROME, { fixed: [{ name: 'Colosseum', date: day }] })).Colosseum, `${day} ${slot}`);

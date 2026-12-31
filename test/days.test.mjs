@@ -33,7 +33,7 @@ test('only kept picks, each where its kind suits, two dinners never on one day',
 test('a pick the traveller put on a day stays there; a day outside the stay is ignored', () => {
   const w = where(planDays(stop, [pick('Calvino', 'food', { date: '2027-06-21', slot: 'afternoon' }), pick('Erice', 'view', { date: '2027-06-20' }), pick('Old', 'food', { date: '2026-01-01' })]));
   assert.equal(w.Calvino, '2027-06-21 afternoon');
-  assert.equal(w.Erice, '2027-06-20 evening', 'its day kept, the part of the day its kind suits');
+  assert.equal(w.Erice, '2027-06-20 afternoon', 'its day kept, the part of the day its kind suits');
   assert.ok(w.Old && !w.Old.startsWith('2026'));
 });
 

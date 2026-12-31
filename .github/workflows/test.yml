@@ -11,9 +11,15 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  test:
+  half:
+    # On one machine the suite took up to 20 minutes, so each half has its own. Every test file is in exactly one of them
+    name: half ${{ matrix.half }} of 2
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,4 +33,13 @@ jobs:
           npm install --no-save playwright@1.63.0
           for i in 1 2 3; do npx playwright install --with-deps chromium && exit 0; echo "Browser install failed ($i/3)"; sleep 10; done
           exit 1
-      - run: npm test
+      # npm test, with half of its files
+      - run: node scripts/build-ui.mjs && node --disable-warning=ExperimentalWarning --test --test-shard=${{ matrix.half }}/2 test/*.test.mjs
+  test:
+    # The check the branch rule asks for: green only when both halves are, also when one was cancelled or ran out of time
+    needs: half
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.half.result }}" = success

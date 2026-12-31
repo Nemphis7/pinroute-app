@@ -85,8 +85,11 @@ test('while a move is being saved the plans stand where they will stand once it 
 test('what is there after dark goes in the evening whatever its kind, and what closes by then never does', () => {
   const on = (kind, name, why) => where(planDays(FIVE, [pick(name, kind, null, null, { why })]))[name].split(' ')[1];
   for (const [kind, name, why] of [['shop', 'Shilin Night Market', 'Street food and stalls.'], ['shop', 'Jalan Alor', 'A night market with grilled fish.'], ['other', 'Fado show', 'Live fado in Alfama.'], ['other', 'Symphony of Lights', 'A light show over the harbour.'],
-    ['activity', 'Ghost walk', 'The old town after dark.'], ['drink', 'Harry’s', 'Jazz and coffee cocktails.'], ['drink', 'Tea Room', 'A cocktail bar.'], ['view', 'Shibuya Sky', 'The city at night.']]) assert.equal(on(kind, name, why), 'evening', `${name}: ${why}`);
-  for (const [kind, name, why] of [['other', 'Senso-ji', 'Closed at night.'], ['other', 'Park', 'Beautiful at sunset.'], ['shop', 'Market hall', 'Closes in the evening.'], ['drink', 'Kayaba Coffee', 'Egg sandwiches.'], ['drink', 'Fuglen', 'The best coffee in town.'], ['food', 'Pastéis de Belém', 'Warm custard tarts, a bakery since 1837.']]) assert.notEqual(on(kind, name, why), 'evening', `${name}: ${why}`);
+    ['activity', 'Ghost walk', 'The old town after dark.'], ['drink', 'Harry’s', 'Jazz and coffee cocktails.'], ['drink', 'Tea Room', 'A cocktail bar.'], ['view', 'Shibuya Sky', 'The city at night.'],
+    ['activity', 'Stargazing at Mamalluca', 'The clearest night sky you will ever see, with telescopes and a guide.'], ['other', 'Night market', 'Don’t miss the night market.'], ['activity', 'Catamaran cruise', 'Three hours, back after sunset.'], ['view', 'Miradouro da Graça', 'The whole city below.'], ['food', 'Izakaya', 'Opens at 6 pm.']]) assert.equal(on(kind, name, why), 'evening', `${name}: ${why}`);
+  for (const [kind, name, why] of [['other', 'Senso-ji', 'Closed at night.'], ['other', 'Park', 'Beautiful at sunset.'], ['shop', 'Market hall', 'Closes in the evening.'], ['drink', 'Kayaba Coffee', 'Egg sandwiches.'], ['drink', 'Fuglen', 'The best coffee in town.'], ['food', 'Pastéis de Belém', 'Warm custard tarts, a bakery since 1837.'],
+    ['view', 'Caminito', 'Painted houses. Only go during the day, it is not safe after dark.'], ['view', 'Reserva Ecológica', 'Birds and river; the gates close at 6 pm.'], ['view', 'La Fortuna Waterfall', 'A pool under a 70 m fall, with a view of the valley.'], ['view', 'Arenal Volcano National Park', 'Old lava trails.'],
+    ['activity', 'Sacsayhuamán', 'Inca walls above the town.'], ['view', 'Rice terraces', 'A walk along the terraces.'], ['food', 'Mercado Central', 'Fish stew, closes at 4 pm.']]) assert.notEqual(on(kind, name, why), 'evening', `${name}: ${why}`);
 });
 
 test('a place to eat is lunch or dinner: its words about the queue or closing time are no morning', () => {
@@ -117,6 +120,28 @@ test('no whole day is left with nothing while another one has three sights', () 
   }
 });
 
+test('in a part of the day everything stands by the clock: a 07:30 ticket first, lunch before the afternoon’s sight, the bar last', () => {
+  const day = { date: '2027-04-18' }, days = planDays(FIVE, [pick('Wildlife centre', 'other', null, null, { ...day, slot: 'morning' }), pick('Trattoria', 'food', null, null, { ...day, slot: 'afternoon' }), pick('Beach', 'beach', null, null, { ...day, slot: 'afternoon' }),
+    pick('Harry’s Bar', 'drink', null, null, { ...day, slot: 'evening' }), pick('Osteria', 'food', null, null, { ...day, slot: 'evening' }), pick('Miradouro', 'view', null, null, { ...day, slot: 'evening' })],
+  { fixed: [{ name: 'Hanging bridges', date: day.date, time: '07:30' }, { name: 'Boat', date: day.date, time: '16:00' }, { name: 'Concert', date: day.date, time: '21:00' }] });
+  assert.deepEqual(SLOTS.map((s) => days[1].slots[s].map((p) => p.name)), [['Hanging bridges', 'Wildlife centre'], ['Trattoria', 'Beach', 'Boat'], ['Miradouro', 'Osteria', 'Concert', 'Harry’s Bar']]);
+});
+
+test('after a ride that gets in late there is time for dinner and no more', () => {
+  const first = (arriveAt) => SLOTS.flatMap((s) => planDays(FIVE, [...NAMES.slice(0, 8).map((n) => pick(n, 'other')), pick('Miradouro', 'view'), pick('Chicha', 'food')], { arriveBy: 'ground', arriveAt })[0].slots[s].map((p) => p.name));
+  assert.deepEqual(first('19:35'), ['Chicha']);
+  assert.ok(first('13:00').length > 1);
+});
+
+test('a ticket is its sight’s whatever else its name says, and another outing is not', () => {
+  const own = (name, ticket, place = 'Rome') => ticketsOf([pick(name, 'activity')], [{ name: ticket, place }]).size === 1;
+  for (const [name, ticket, place] of [['Machu Picchu', 'Machu Picchu ticket, Circuit 2', 'Aguas Calientes (Machu Picchu)'], ['Alhambra', 'Alhambra General with Nasrid Palaces', 'Granada'], ['Colosseum', 'Rome: Colosseum, Roman Forum, Palatine Hill Ticket w/ Audio App'], ['Roman Forum', 'Colosseum and Roman Forum guided tour'],
+    ['Louvre Museum', 'Louvre', 'Paris'], ['Uffizi', 'Uffizi Gallery priority entry', 'Florence'], ['Prado Museum', 'Museo del Prado', 'Madrid'], ['Topkapi Palace', 'Topkapı Palace', 'Istanbul'], ['Halong Bay', 'Halong Bay day tour', 'Hanoi'], ["St. Peter's Basilica", 'St Peter’s Basilica dome'], ['Alhambra', 'Alhambra Granada tickets', 'Granada'], ['Machu Picchu', 'Machu Picchu ticket, Circuit 2', 'Machu Picchu']]) assert.ok(own(name, ticket, place), `${ticket} is for ${name}`);
+  for (const [name, ticket, place] of [['Acropolis', 'Acropolis Museum', 'Athens'], ['Rome', 'Rome food tour'], ['Old Town', 'Old Town food tour', 'Tallinn'], ['Westminster Abbey', 'Westminster Cathedral', 'London'], ['Tower Bridge', 'Tower of London', 'London'], ['National Museum', 'National Gallery', 'London'], ['Blue Mosque', 'Mosque tour', 'Istanbul'], ['Lisbon Cathedral', 'Lisbon tram tour', 'Lisbon'], ['Walking tour', 'Food tour']]) assert.ok(!own(name, ticket, place), `${ticket} is not ${name}`);
+  // each to the one it fits best
+  assert.deepEqual([...ticketsOf(['Acropolis Museum', 'Acropolis'].map((n) => pick(n, 'activity')), [{ name: 'Acropolis ticket', place: 'Athens' }, { name: 'Acropolis Museum entry', place: 'Athens' }])].map(([n, a]) => `${n}: ${a.name}`), ['Acropolis Museum: Acropolis Museum entry', 'Acropolis: Acropolis ticket']);
+});
+
 test('one ticket is one sight’s: the kept one before an idea, with the words around its name left out', () => {
   const kept = pick('Colosseum', 'activity'), idea = pick('Vatican Museums', 'activity', null, null, { status: undefined });
   const own = ticketsOf([idea, kept], [{ name: 'Skip the line: Colosseum tickets' }, { name: 'Vatican Museums entry' }, { name: 'Colosseum' }]);
@@ -136,6 +161,10 @@ test('a ticket saved for an idea keeps it, and another hour on it moves nothing 
   assert.equal(first.Luzzi.slice(0, 10), addDays(START, 2), 'found beside the ticket');
   await ticket({ time: '14:30' });
   assert.deepEqual(await days(), { ...first, Colosseum: `${addDays(START, 2)} afternoon` });
+  // one ticket keeps one idea, the one it fits best
+  await call('save_local_picks', { place: 'Rome', picks: [{ ...pick('Sistine Chapel', 'activity', 41.9029, 12.4545), status: undefined }] });
+  await call('save_activity', { trip_id: id, place: 'Rome', name: 'Vatican Museums and Sistine Chapel tour', date: addDays(START, 1), booked: true });
+  assert.deepEqual((await view()).picks.Rome.filter((p) => p.kind === 'activity' && p.status === 'keep').map((p) => p.name).sort(), ['Colosseum', 'Vatican Museums']);
   // the other way round: an idea saved after its ticket is no question any more
   await call('save_activity', { trip_id: id, place: 'Rome', name: 'Castel Sant’Angelo', date: addDays(START, 3), booked: true });
   await call('save_local_picks', { place: 'Rome', picks: [{ ...pick("Castel Sant'Angelo", 'activity', 41.9031, 12.4663), status: undefined }] });
