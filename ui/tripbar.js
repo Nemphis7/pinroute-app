@@ -7,7 +7,7 @@ import { spring, project, tracker, reduced } from './motion.js';
 const B = { el: null, count: 0, parts: [], point: 0, key: '', drag: null, rest: null, ctx: null };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-// ctx: { seek(point), settle(day or 0), label(day or 0) }: the list goes to a point on the line, or to a day for good
+// ctx: { seek(point), settle(day or 0) }: the list goes to a point on the line, or to a day for good (0: the whole trip)
 export function tripBar(ctx) {
   B.ctx = ctx;
   B.track = h('div', { class: 'tb-track' });
@@ -45,7 +45,7 @@ function show(point) {
   });
   if (B.day === day && B.said === B.key) return;
   B.day = day; B.said = B.key;
-  const words = B.ctx.label(day);
+  const words = day ? `Day ${day} · ${B.parts.find((c) => day <= c.to)?.place}` : 'Whole trip';
   B.tip.textContent = words;
   B.el.setAttribute('aria-valuenow', day);
   B.el.setAttribute('aria-valuetext', words);

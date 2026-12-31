@@ -12,6 +12,8 @@ import { chosenWord, legNoun } from './rides.js';
 import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
+import { tripBar, setBar } from './tripbar.js';
+import { seek, settle } from './follow.js';
 import { flightTimes, hhmmOf, clock24 } from './flightline.js';
 
 const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null, V: null, o: null, playing: 0, cap: null, mover: null, live: null, liveOn: false, liveDead: false, away: false, flown: new Set(), runs: 0, byDay: false };
@@ -36,7 +38,8 @@ export function stageEl() {
   S.liveEl = h('div', { class: 'stage-live' });
   S.days = h('div', { class: 'stage-days', role: 'group', 'aria-label': 'Days on the map', hidden: true });
   S.rose = h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose());
-  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, S.rose, S.play, S.fit, S.big, S.hide, S.show), S.days, S.cap);
+  S.bar = tripBar({ seek: (point) => { stopPlay(); seek(point); }, settle: (day) => { stopPlay(); settle(day); } });
+  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, S.rose, S.play, S.fit, S.big, S.hide, S.show), S.days, S.bar, S.cap);
   gestures(S.wrap);
   window.addEventListener('resize', () => { if (S.svg && S.target && !G.touched) flyTo(S.target, 0); });
   return S.el;
@@ -47,7 +50,10 @@ export function stageEl() {
 // still: the map in the chat card, for looking only: no buttons, no gestures, and the camera on the picked stop's places
 // days: the picked stop's days to choose from, [{ date, top, text, name }]; day: the one shown; way: its places in order,
 // [lon, lat]; onDay(date or null); onPlace(name): a place on the map was tapped
-// slot: the part of the day being read, for the light; now: the plan being read, its pin grows; picOf(stop): its photo
+// bar: the stops as parts of the bar along the bottom (tripbar.js), on the page of the whole trip; there the map goes with
+// what is read: slot, the part of the day, gives the light; now, the plan being read, whose pin grows, and spot, where it
+// is, up close; nth: which day of the trip that is
+// picOf(stop): its photo
 export function updateStage(o) {
   stageEl();
   const still = !!o.still;
@@ -65,6 +71,8 @@ export function updateStage(o) {
   S.big.replaceChildren(icon(large ? Minimize2 : Maximize2));
   S.big.title = S.big.ariaLabel = large ? 'Smaller map' : 'Larger map';
   S.o = o; S.V = o.V; S.M = o.M;
+  setBar(still ? null : o.bar || null);
+  S.el.classList.toggle('has-bar', !still && !!o.bar);
   dayStrip(o);
   playName();
   if (!o.M) { S.wrap.replaceChildren(); S.svg = null; return; }
@@ -98,8 +106,8 @@ function cityOf(o) {
 const middle = (l) => (l.length ? [0, 1].map((k) => l.reduce((t, p) => t + p.lonlat[k], 0) / l.length) : null);
 // Where the real map's camera belongs for what is shown, and the flight there. In a city: on the day's places, else on all
 // of them; a place found, kept or skipped there later doesn't send the camera away again
-const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map, !!o.city, o.day || null, o.still ? (o.places || []).map((p) => p.lonlat) : [!!o.places?.length, (o.places || []).filter((p) => p.n || p.home).map((p) => p.lonlat)]]);
-const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : o.city ? S.live.city(o.city, o.way?.length ? o.way : (o.places || []).map((p) => p.lonlat), ms, { all: !!o.way?.length, day: o.day ? 1 + (o.days || []).findIndex((d) => d.date === o.day) : 0 }) : S.live.sel(o.sel, ms));
+const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, o.spot, lay.map, !!o.city, o.day || null, o.still ? (o.places || []).map((p) => p.lonlat) : [!!o.places?.length, (o.places || []).filter((p) => p.n || p.home).map((p) => p.lonlat)]]);
+const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : o.spot ? S.live.spot(o.spot, ms, o.nth) : o.city ? S.live.city(o.city, o.way?.length ? o.way : (o.places || []).map((p) => p.lonlat), ms, { all: !!o.way?.length, day: o.nth || 0 }) : S.live.sel(o.sel, ms));
 // The first look at a city flies in from the country around it; after that the map opens where it was
 function arriveAt(o) {
   const k = o.city && `${o.V.trip.id}|${o.city.place}`, first = !!k && !S.flown.has(k);
@@ -176,7 +184,8 @@ function playName() {
   const one = S.o?.city?.one && S.o.city.place;
   S.fit.title = one ? `All of ${one}` : 'Whole route';
   S.fit.ariaLabel = one ? `Show all of ${one}` : 'Show the whole route';
-  S.play.hidden = !!S.o?.city?.one && !inDays();          // one place and no days yet: nowhere to fly to
+  S.fit.hidden = S.play.hidden = !!S.o?.bar;              // on the trip's page the bar goes to any day, and to the whole route
+  if (!S.o?.bar) S.play.hidden = !!S.o?.city?.one && !inDays();       // one place and no days yet: nowhere to fly to
   if (S.playing) return;
   S.play.title = S.play.ariaLabel = S.play.lastChild.textContent = inDays() ? 'Play your days' : 'Play your trip';
 }

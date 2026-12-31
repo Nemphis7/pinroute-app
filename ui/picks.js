@@ -364,12 +364,13 @@ function dayList(x, days, { shown = null, trip = false } = {}) {
 }
 
 // On the trip's page: the days of a stop, or, with nothing found there yet, the way to fill them. filling: the assistant
-// has been asked for every stop at once
-export function stopDays(x, { filling = false } = {}) {
+// has been asked for every stop at once; asked: the page offers that already
+export function stopDays(x, { filling = false, asked = false } = {}) {
   if (!x.nights) return null;
   const { days, picks, outings } = planOf(x);
   if (filling || waiting[`picks|${x.place}`]) { if (!picks.length) return h('div', { class: 'fill wait' }, C.skeleton(`Your assistant is looking for things to do in ${x.place}`, 2)); }
   if (days) return dayList(x, days, { trip: true });
+  if (asked) return null;
   const sorted = picks.length > 0;                          // all skipped: nothing is on the days, and nothing is left to decide
   return h('div', { class: 'fill' },
     h('button', { class: 'fill-go', onclick: () => (sorted ? C.openSee?.(x) : C.askPicks(x)) }, icon(Sparkles), h('span', { class: 'fill-t' }, h('b', { text: sorted ? `Nothing kept in ${x.place}` : `Fill your days in ${x.place}` }),
@@ -402,7 +403,7 @@ function planItem(x, p, days, at, n, mark) {
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
   return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
-    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at); C.render(); } },
+    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at, x.index); C.render(); } },
       h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, onPhoto: C.creditsSoon }), mapNo(n)),
       h('span', { class: 'pick-t' },
         h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),

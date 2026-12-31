@@ -24,7 +24,7 @@ const CLOSE = 10.4;                                        // from this zoom on 
 const FAR = 8;                                             // below it the country around: a city's places are one spot there
 const WIDE = 9.2;                                          // how close a stop is looked at that is a whole region
 const CREDIT = 6000;                                       // how long the map's credit is read out before it folds into its (i)
-const TILT = { route: 24, city: 54 };                      // how far the camera leans, on the route and in a city
+const TILT = { route: 24, city: 54, spot: 58 };            // how far the camera leans: on the route, in a city, at one place in it
 const TURNS = [-18, 14, -10, 20];                          // which way it looks there: a little to the side, another way each day
 
 const OWN = ['ghosts', 'legs', 'way'];                      // the sources drawn on top of the map's own
@@ -40,9 +40,9 @@ const part = (points, f) => {                              // the first part of 
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onTurn(degrees), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', trip: '', drawn: 1, loaded: false, worn: [], base: new Map(), places: [], ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, light: '', holes: false };
-  let timer = 0, credit = 0, ro = null, mo = null, frame = 0, later = 0, walk = 0, pen = 0;
-  const halt = () => { clearTimeout(timer); clearTimeout(credit); clearTimeout(later); for (const id of [frame, walk, pen]) cancelAnimationFrame(id); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', trip: '', drawn: 1, loaded: false, worn: [], base: new Map(), places: [], ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, light: '', last: null, holes: false };
+  let timer = 0, refit = 0, credit = 0, ro = null, mo = null, frame = 0, later = 0, walk = 0, pen = 0;
+  const halt = () => { clearTimeout(timer); clearTimeout(refit); clearTimeout(credit); clearTimeout(later); for (const id of [frame, walk, pen]) cancelAnimationFrame(id); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } };
   const fail = () => { if (L.dead) return; L.dead = true; halt(); try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
   let map;
@@ -54,7 +54,13 @@ export function createLive(host, cb, start = []) {
   } catch { fail(); return null; }
   L.map = map;
   host.__map = map;                                       // for the tests and a look in the console
-  ro = new ResizeObserver(() => { if (!L.dead) map.resize(); });
+  // The map made larger or smaller shows the same places again, once it rests; a view the traveller chose stays as it is
+  ro = new ResizeObserver(() => {
+    if (L.dead) return;
+    map.resize();
+    clearTimeout(refit);
+    refit = setTimeout(() => { if (!L.dead && L.last) fly(L.last.points, 320, L.last.how); }, 120);
+  });
   ro.observe(host);
   map.touchZoomRotate.disableRotation();
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
@@ -63,7 +69,7 @@ export function createLive(host, cb, start = []) {
   wait();
   // A style that won't load, before or after the map was shown, ends the real map; a tile that fails is left to the wait
   map.on('error', (e) => { if (e.tile) L.holes = true; if (/style|sprite|glyph/i.test(String(e?.error?.message || e?.error || '')) && !map.isStyleLoaded()) fail(); });
-  for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) { L.seek += 1; cb.onGrab?.(); } });
+  for (const ev of ['dragstart', 'zoomstart', 'pitchstart']) map.on(ev, (e) => { if (e.originalEvent) { L.seek += 1; L.last = null; cb.onGrab?.(); } });
   // While the map moves or zooms, and after a resize, the stop names make room for each other again (once a frame)
   for (const ev of ['move', 'moveend', 'resize']) map.on(ev, () => soon());
   map.on('zoom', near);
@@ -348,7 +354,7 @@ export function createLive(host, cb, start = []) {
     if (!view || !named.length) return;
     if (oneDay) named.sort((a, b) => (a.n || 99) - (b.n || 99));
     const pins = named.map((m) => box(m.node)), stops = L.markers.length && getComputedStyle(L.markers[0].node).visibility === 'hidden' ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
-    const taken = [...stops, ...L.places.map((m) => seen.get(m)), ...['.maplibregl-ctrl-attrib', '.stage-days', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
+    const taken = [...stops, ...L.places.map((m) => seen.get(m)), ...['.maplibregl-ctrl-attrib', '.stage-days', '.trip-bar', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
     const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.tag.offsetWidth, h: m.tag.offsetHeight, now: m.node.dataset.side,
       first: (oneDay ? ['focus', 'now'] : ['want', 'home', 'focus', 'now']).some((k) => m.node.classList.contains(k)) })), taken, view, oneDay ? L.places.filter((m) => m.node.classList.contains('home')).map((m) => box(m.node)).filter(Boolean) : []);
     named.forEach((m, i) => { if (!pins[i]) return; m.node.classList.toggle('lm-quiet', !sides[i]); if (sides[i]) m.node.dataset.side = sides[i]; });
@@ -369,20 +375,23 @@ export function createLive(host, cb, start = []) {
     }
     return out;
   }
-  // Room for what lies over the map: its buttons at the top (none while it is docked over the days) or, on a low and wide
-  // map, beside the places; its credit or the days at the bottom
-  function pad(tall = 0) {
-    const w = host.clientWidth || 600, low = (host.clientHeight || 600) < 230, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
-    const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 : 0;
-    return { top: (low ? 20 : stage?.matches('.docked') ? 30 : 64) + (low ? Math.min(tall, 30) : tall), bottom: stage?.matches('.has-days') ? 76 : low ? 36 : 44, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
+  // Room for what lies over the map: its buttons at the top or, on a low one, beside the places; at the bottom the days or
+  // the bar of the trip, or the map's credit, over the edge of the page that covers a phone's map. tall: the photos that
+  // stand over their places; round: half the photo that lies on a stop
+  function pad(tall = 0, round = 0) {
+    const w = host.clientWidth || 600, h = host.clientHeight || 600, low = h < 340, half = h < 230 ? round / 2 : round, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
+    const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
+    const foot = ['.trip-bar', '.stage-days'].map((q) => stage?.querySelector(q)).find((e) => e?.offsetHeight);
+    return { top: (low ? 20 + (tall > 60 ? tall : Math.min(tall, 30)) : 64 + tall) + half, bottom: (foot ? h - foot.offsetTop + 12 : (low ? 36 : 44) + lip) + half, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }
   // The camera with some places in view, not closer than max, leaning and turned that much. In a city it leaves room for
-  // the photos that stand over their places
-  function see(points, { max = 12, tilt = 0, turn = 0 } = {}) { return fitCam(points, { w: host.clientWidth || 600, h: host.clientHeight || 400, pad: pad(tilt === TILT.city ? 56 : 0), pitch: tilt, bearing: turn, maxZoom: max }); }
+  // the photos over its places, and more for the one of the place that is read about
+  function see(points, { max = 12, tilt = 0, turn = 0 } = {}) { return fitCam(points, { w: host.clientWidth || 600, h: host.clientHeight || 400, pad: pad({ [TILT.city]: 56, [TILT.spot]: 104 }[tilt], tilt === TILT.route ? 24 : 0), pitch: tilt, bearing: turn, maxZoom: max }); }
   function fly(points, ms, how = {}) {
     const p = points.filter(lonlatOk);
     if (!p.length || !L.loaded) return Promise.resolve();
     map.resize();                                         // the map may just have changed size (chat card to full screen)
+    L.last = { points: p, how };
     const dur = reduced() ? 0 : ms, id = ++L.flight, view = { tilt: TILT.route, turn: 0, ...how };
     return new Promise((done) => {
       // Done when this flight ends (an earlier one cut short ends too, but isn't ours), or a little after it should have
@@ -449,6 +458,8 @@ export function createLive(host, cb, start = []) {
       // Its size is known once the names around it are there: a village is looked at closer than a city
       if (!hit && still()) { const there = await settled(1500); if (!still()) return; hit = locate(c, there && !c.island); if (hit && Math.abs(hit.zoom - map.getZoom()) > 0.5) await go(600); }
     },
+    // Up to a place that is read about, down among the houses; each day comes at it from another side
+    spot(at, ms = 1100, day = 0) { L.seek += 1; return fly([at], ms, { max: 15, tilt: TILT.spot, turn: TURNS[day % TURNS.length] }); },
     focus(f, ms = 1100) { L.seek += 1; return f?.lonlat ? fly([f.lonlat], ms, { max: 15.6, tilt: TILT.city, turn: map.getBearing() }) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
     // OpenStreetMap's credit is read out for a few seconds, then folds into the (i) in the corner that opens it again. On the
