@@ -6,7 +6,7 @@
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
-import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
+import { h, s, icon, nightsTxt, plural, span, day, isEnter } from './dom.js';
 import { tracker } from './motion.js';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
@@ -450,30 +450,44 @@ function wishBox() {
     h('button', { class: 'primary', type: 'submit', disabled: !!waiting.ideas }, 'Ask'));
 }
 
-function searchBox() {
+function found() {
   const q = B.q.trim().toLowerCase();
-  const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
+  if (!q) return [];
+  const pins = B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4);
   // Towns in the trip's own countries first: "Chan" on a trip to Greece is Chania, not Changsha
   const here = (a) => B.countries.includes(a.country);
   const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).sort((a, b) => here(b) - here(a)).slice(0, 5 - pins.length);
-  const list = [...pins.map((p) => ({ label: p.name, sub: p.region || p.why || '', go: () => addPlace(p) })),
+  return [...pins.map((p) => ({ label: p.name, sub: p.region || p.why || '', go: () => addPlace(p) })),
     ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country, travel: a.travel }) }))];
+}
+function foundList() {
+  const q = B.q.trim(), list = found();
+  if (list.length) return h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
+    icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub }))))));
+  // Only the pins and towns with an airport are known here; any other place the assistant can put on the map
+  return q && B.looked === q ? h('p', { class: 'small bl-none', role: 'status' }, `No pin or airport town called "${q}". `,
+    h('button', { class: 'link', disabled: !!waiting.ideas, onclick: () => askPlace(q) }, waiting.ideas ? 'Your assistant is looking for it' : 'Ask your assistant to put it on the map')) : null;
+}
+// While a name is typed only what is under the box is drawn: a new box would break off what the keyboard is composing
+// (accents, Korean, Japanese)
+function showFound() {
+  const box = document.querySelector('.bl-search');
+  box?.querySelector('.bl-found, .bl-none')?.remove();
+  box?.append(...[foundList()].filter(Boolean));
+}
+function searchBox() {
   return h('div', { class: 'bl-search' },
     h('label', { class: 'field-ic' }, icon(Search),
       h('input', { id: 'bl-q', type: 'search', placeholder: 'Add a place by name', autocomplete: 'off', value: B.q, 'aria-label': 'Add a place by name',
-        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); render(); },
-        onkeydown: (e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); pickFound(list[0]); } } })),
-    q && list.length ? h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
-      icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null,
-    // Only the pins and towns with an airport are known here; any other place the assistant can put on the map
-    q && !list.length && B.looked === B.q.trim() ? h('p', { class: 'small bl-none', role: 'status' }, `No pin or airport town called "${B.q.trim()}". `,
-      h('button', { class: 'link', disabled: !!waiting.ideas, onclick: () => askPlace(B.q.trim()) }, waiting.ideas ? 'Your assistant is looking for it' : 'Ask your assistant to put it on the map')) : null);
+        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); showFound(); },
+        onkeydown: (e) => { const first = isEnter(e) && found()[0]; if (first) { e.preventDefault(); pickFound(first); } } })),
+    foundList());
 }
 function pickFound(x) { B.q = ''; B.found = []; x.go(); }
 async function find() {
   const q = B.q.trim();
-  if (q.length < 2) { B.found = []; B.looked = null; render(); return; }
-  try { const r = await call('find_airports', { query: q, limit: 20 }); if (B.q.trim() === q) { B.found = (r.structuredContent?.airports || []).map((a) => ({ ...a, travel: r._meta?.travel?.[a.code] })); B.looked = q; render(); } }
+  if (q.length < 2) { B.found = []; B.looked = null; showFound(); return; }
+  try { const r = await call('find_airports', { query: q, limit: 20 }); if (B.q.trim() === q) { B.found = (r.structuredContent?.airports || []).map((a) => ({ ...a, travel: r._meta?.travel?.[a.code] })); B.looked = q; showFound(); } }
   catch { /* the pins still match */ }
 }
 

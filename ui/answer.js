@@ -2,7 +2,7 @@
 // its links, and a box to ask a follow-up, whose answer lands in the same place. Text goes through textContent only.
 import { MessageSquare, ExternalLink, Sparkles, ChevronDown } from 'lucide';
 import { app, ask, answers, answerKey, waiting, render } from './core.js';
-import { h, icon } from './dom.js';
+import { h, icon, isEnter } from './dom.js';
 
 // "**bold**" inside a line
 const inline = (t) => t.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((p) => (/^\*\*[^*]+\*\*$/.test(p) ? h('b', { text: p.slice(2, -2) }) : p));
@@ -59,6 +59,6 @@ export function answerBlock(key, follow = {}) {
       h('label', { class: 'sr-only', for: id, text: 'Ask your assistant a follow-up' }),
       h('textarea', { id, rows: 1, maxlength: 600, value: drafts[key] || '', placeholder: 'Ask a follow-up…',
         oninput: (e) => { drafts[key] = e.target.value; },
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
+        onkeydown: (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('button', { onclick: send, disabled: !!waiting[key] }, icon(MessageSquare), 'Ask')));
 }

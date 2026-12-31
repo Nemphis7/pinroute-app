@@ -73,4 +73,7 @@ export const checkedAt = (iso, now = new Date()) => {
   const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === now.toDateString() ? t : `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`;
 };
+// Enter, but not the one that picks a word while the keyboard still composes it (Japanese, Chinese, Korean): Safari ends
+// the composing before that key arrives and tells it by the code 229
+export const isEnter = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
