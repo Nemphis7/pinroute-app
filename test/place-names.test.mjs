@@ -9,7 +9,7 @@ import * as store from '../src/store.mjs';
 import * as transport from '../src/transport.mjs';
 import { photoKey } from '../src/photos.mjs';
 import { routePlaces } from '../src/places.mjs';
-import { findAirports, resolvePlace, curatedPhoto, curatedPlaces, pickCountries, nameKey } from '../src/geo.mjs';
+import { airport, findAirports, resolvePlace, curatedPhoto, curatedPlaces, pickCountries, nameKey } from '../src/geo.mjs';
 import { plainLetters } from '../src/letters.mjs';
 import { tripEvents } from '../src/calendar.mjs';
 import { findDest } from '../src/discover.mjs';
@@ -483,6 +483,10 @@ test('a place that comes with its airport but no position is put where the list 
   assert.ok(Math.abs(maine.lat - 43.65) < 0.1 && Math.abs(maine.lon + 70.31) < 0.1, `${maine.lat}, ${maine.lon}`);
   // Granada in Nicaragua stays there, with its own country's list
   assert.ok(Math.abs(resolvePlace('Granada', 'MGA').lat - 11.93) < 0.1);
+  // Kuta is Bali's, by Seminyak, unless it comes with Lombok's airport
+  for (const [code, lat, lon] of [['DPS', -8.69, 115.17], ['LOP', -8.89, 116.28], [undefined, -8.69, 115.17]]) { const p = resolvePlace('Kuta', code); assert.ok(Math.abs(p.lat - lat) < 0.05 && Math.abs(p.lon - lon) < 0.05, `Kuta ${code}: ${p.lat}, ${p.lon}`); }
+  // A namesake far from the airport given is not the one meant: these stay at the airport until their position comes
+  for (const [name, code] of [['Las Vegas', 'ABQ'], ['Suzhou', 'BFY'], ['Perito Moreno', 'CRD']]) { const p = resolvePlace(name, code), a = airport(code); assert.deepEqual([p.lat, p.lon], [a.lat, a.lon], name); }
 });
 
 test('a stop nobody knows by name is said to sit at its airport, and keeps the position the trip has when it is sent again', async () => {
@@ -498,6 +502,16 @@ test('a stop nobody knows by name is said to sit at its airport, and keeps the p
   assert.deepEqual(spot(again), [38.573, -109.55, 'LAS']);
   const routes = await call('suggest_routes', { trip_id, options: [{ name: 'Parks', stops: [...stops, { place: 'Page', airport: 'LAS', nights: 1 }] }] });
   assert.match(routes.content[0].text, /ways there are wrong: Page \(LAS\)/);
+});
+
+test('a stop the list knows keeps the position given for it too, and one saved at its airport is put in the town', async () => {
+  const kix = airport('KIX'), stops = [{ place: 'Osaka', airport: 'KIX', nights: 2 }, { place: 'Kyoto', airport: 'KIX', nights: 3 }];
+  const spot = (r) => { const k = r.structuredContent.stops.find((s) => s.place === 'Kyoto'); return [k.lat, k.lon]; };
+  const made = async (lat, lon) => { const r = await call('create_trip', { name: 'Kansai', start: START, adults: 2, stops: stops.map((s) => (s.place === 'Kyoto' ? { ...s, lat, lon } : s)) }); return r.structuredContent.trip.id; };
+  const again = async (trip_id) => spot(await call('update_trip', { trip_id, stops: stops.map((s) => ({ ...s, nights: s.nights + 1 })) }));
+  assert.deepEqual(await again(await made(35.013, 135.678)), [35.013, 135.678], 'Arashiyama stays Arashiyama');
+  const town = await again(await made(kix.lat, kix.lon));
+  assert.ok(Math.abs(town[0] - 35.01) < 0.05 && Math.abs(town[1] - 135.77) < 0.05, String(town));
 });
 
 test('a trip started without flights begins in the town, and names the sights people travel for and the real day trips', async () => {

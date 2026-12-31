@@ -37,6 +37,8 @@ test('a town is on its island, and the port across the water is not', () => {
     Palermo: [38.12, 13.36], Heraklion: [35.34, 25.13], Phuket: [7.88, 98.39], Portree: [57.41, -6.19], Funchal: [32.65, -16.91], Ilhabela: [-23.778, -45.358], 'Westerland (Sylt)': [54.91, 8.3] };
   for (const [name, [lat, lon]] of Object.entries(off)) assert.equal(nameAt(lat, lon), null, name);
   assert.notEqual(isleOf({ lat: 3.94, lon: 73.49 }), isleOf({ lat: 4.25, lon: 72.96 }), 'two islands of the Maldives');
+  assert.equal(isleOf(airport('GAN')), isleOf({ lat: -0.6, lon: 73.09 }), 'a causeway joins Gan and Hithadhoo');
+  assert.equal(isleOf(airport('FVM')), isleOf({ lat: -0.3, lon: 73.425 }), 'Fuvahmulah and its airport');
   for (const p of [null, {}, { lat: null, lon: null }, { lat: '43.1', lon: 16.4 }]) assert.equal(isleOf(p), null);
 });
 

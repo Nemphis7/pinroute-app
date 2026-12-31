@@ -139,7 +139,7 @@ test('a place Got a Plan knows by name stays that place, whatever airport has th
   assert.equal(resolvePlace('León', null, { countries: ['ES'] }).region, 'Spain', 'on a trip to Spain it is the one there');
   // and the first letters of a city still find it where nothing else is known
   assert.equal(resolvePlace('Frankf').iata, 'FRA');
-  assert.equal(resolvePlace('Ica').iata, null, 'not Chicago');
+  assert.equal(resolvePlace('Ica').region, 'Peru', 'the town by the oasis of Huacachina, not Chicago');
   const t = (await call('create_trip', { name: 'England', start: START, adults: 2, stops: [{ place: 'London', nights: 3 }, { place: 'Oxford', nights: 2 }, { place: 'Orkney', nights: 1 }] })).structuredContent;
   assert.deepEqual(t.stops.map((s) => [s.iata, s.region]), [['LHR', 'United Kingdom'], ['LHR', 'United Kingdom'], ['KOI', 'United Kingdom']]);
   assert.ok(t.stops.every((s) => Number.isFinite(s.lat)), 'each stop has its place on the map');

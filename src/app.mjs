@@ -953,9 +953,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const was = kept[i], end = (i === 0 || i === stops.length - 1) && !s.nights, named = s.airport ? end && home : was?.named;
       const at = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island }
         : resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) });
-      // Sent again with an airport but no position, a stop the lists don't know keeps the one it has on the trip, if that is no
-      // further from the airport than people travel
-      const spot = trip && atAirport(s, at) && stopsNamed(trip.stops, s.place).find((x) => hasSpot(x) && km(x, at) <= BESIDE_KM);
+      // Sent again with an airport but no position, a stop keeps the one it has on the trip, if that is no further from the
+      // airport than people travel. One the trip has at its airport is put where the lists know the place
+      const spot = trip && s.airport && !hasSpot(s) && stopsNamed(trip.stops, s.place).find((x) => hasSpot(x) && (km(x, airport(at.iata)) ?? 1e9) <= BESIDE_KM && (atAirport(s, at) || !onAirport(x)));
       if (spot) Object.assign(at, { region: spot.region, lat: spot.lat, lon: spot.lon, island: s.island ?? !!spot.island });
       return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights, ...(named && { named }) };
     }), home, trip), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
@@ -1014,7 +1014,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   // A stop that came with its airport but no position, under a name neither Got a Plan's list nor the airport's own town has
   // (Moab with Las Vegas'), sits at that airport until its position is given: said in the reply, since the ways there are off
-  const atAirport = (s, x) => { const a = s.airport && !hasSpot(s) && x.iata && !x.placeId && airport(x.iata); return !!a && x.lat === a.lat && x.lon === a.lon && !findAirports(s.place, 40, { byCode: false }).some((y) => y.code === a.code); };
+  const onAirport = (x) => { const a = x.iata && airport(x.iata); return !!a && x.lat === a.lat && x.lon === a.lon; };
+  const atAirport = (s, x) => !!s.airport && !hasSpot(s) && !x.placeId && onAirport(x) && !findAirports(s.place, 40, { byCode: false }).some((y) => y.code === x.iata);
   const placedNote = (stops, resolved) => {
     const off = [...new Set(resolved.filter((x, i) => atAirport(stops[i], x)).map((x) => `${x.place} (${x.iata})`))];
     return off.length ? ` Not known by name, so on the map at the airport given, and the ways there are wrong: ${off.join(', ')}. Give lat and lon for ${off.length === 1 ? 'it' : 'each'} with update_trip.` : '';
