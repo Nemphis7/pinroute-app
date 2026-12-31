@@ -697,7 +697,8 @@ function changes() {
         run: async () => { await openAt({ kind: 'leg', key: l.key }); findLeg(l); } });
     } else {
       out.push({ id: `leg|${l.key}`, date: l.date, ic: RIDE[o.ride] || MODE[l.mode] || Car, booked: o.booked, title: `${sentence(staleNoun(l))} ${l.fromName} → ${l.toName}`,
-        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, fix: `Keep it on ${day(l.date)}`, keep: true, open: { kind: 'leg', key: l.key }, run: () => keepRide(l) });
+        sub: `${was(day(o.date), o.booked)} · now ${day(l.date)}`, open: { kind: 'leg', key: l.key },
+        ...(o.alone ? { fix: `Mark booked for ${day(l.date)}`, run: () => rebook(l, true) } : { fix: `Keep it on ${day(l.date)}`, keep: true, run: () => keepRide(l) }) });
     }
   }
   for (const st of V.stays || []) {
@@ -1717,12 +1718,20 @@ const staleNoun = (l) => (l.stale?.ride ? chosenWord(l, l.stale).toLowerCase() :
 const sentence = (s) => s[0].toUpperCase() + s.slice(1);
 function staleRide(l) {
   const o = l.stale;
+  // Booked with no ride chosen: its note says what it is, and only the company can put it on another day
+  if (o.alone) return h('div', { class: 'note warn stale-ride' },
+    h('span', { text: `${sentence(staleNoun(l))} booked for ${day(o.date)}, before the dates moved${[o.note, o.price != null && money(o.price, o.currency)].filter(Boolean).map((x, i) => `${i ? ', ' : ': '}${x}`).join('')}. This leg is now on ${day(l.date)}, so change the day with the company, then mark it booked again.` }),
+    h('div', { class: 'acts' },
+      h('button', { class: 'primary', disabled: ui.busy, onclick: () => rebook(l, true) }, icon(Check), `Mark booked for ${day(l.date)}`),
+      h('button', { class: 'link', disabled: ui.busy, onclick: () => rebook(l, false) }, 'Not booked any more')));
   return h('div', { class: 'note warn stale-ride' },
     h('span', { text: `${sentence(staleNoun(l))} chosen for ${day(o.date)}, before the dates moved: ${o.summary}. ${o.booked ? 'It was marked booked, so change the day with the company too. ' : ''}This leg is now on ${day(l.date)}.` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary', disabled: ui.busy, onclick: () => keepRide(l) }, icon(Check), `Keep it on ${day(l.date)}`),
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove it')));
 }
+const rebook = (l, booked) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked },
+  `the traveller says the ${staleNoun(l)} ${l.fromName} → ${l.toName}, booked for ${l.stale.date} before the dates moved, is ${booked ? `booked for ${l.date} now` : 'not booked any more'}.`);
 const keepRide = (l) => save('choose_transport', { trip_id: V.trip.id, leg_key: l.key, same_ride: true },
   `the traveller kept the ${staleNoun(l)} ${l.fromName} → ${l.toName} (${l.stale.summary}) on its new day, ${l.date}; it was chosen for ${l.stale.date} before the dates moved.`);
 

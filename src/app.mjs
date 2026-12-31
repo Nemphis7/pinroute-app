@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, withoutLeg, settle, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, leftOver, withoutLeg, settle, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -434,7 +434,7 @@ export function carryNightFlight(t, next) {
 // What a trip shows as saved for its legs (m: choices or marks), each with the day it is for: on the leg's own day, or left on another
 // by a change of dates
 function onLegs(trip, m, list) {
-  const left = movedKeys(trip.choices || {}, list);
+  const left = leftOver(trip, list);
   return list.flatMap((l) => [l.key, left.get(l.key)].filter((k) => k && trip[m]?.[k]).map((k) => ({ l, k, x: trip[m][k], day: legDay(k) })));
 }
 // The same thing saved, before and after a change: its key can be another one then, but not what it says and when it was saved
@@ -454,7 +454,7 @@ export function bookedFallout(t, next) {
     const what = `the ${l.mode === 'flight' ? 'flight' : 'ride'} ${l.fromName} → ${l.toName} on ${day}`;
     // A flight that would move is refused: the airline changes the booking first. New flights there and back move it all
     // the same (set_trip_fare): `unseen` when it was only marked booked, so nothing on the trip shows its old day. A ride left on
-    // its old day is shown with it (the "dates moved" note); one only marked booked, with no ride chosen, is not, so it is named here
+    // its old day is shown with it (the "dates moved" note), also one only marked booked
     if (kin) { moves.push(`${what}, which would move to ${kin.date}`); if (!stays) unseen.push(what); }
     else if (!stays) dropped.push(what);
   }
@@ -508,6 +508,7 @@ export function movedNote(v) {
   const items = [
     ...v.legs.filter((l) => l.stale).map((l) => ({ booked: l.stale.booked, ride: !!l.mode && l.mode !== 'flight',
       text: !l.mode || l.mode === 'flight' ? `the flight ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)})`
+        : l.stale.alone ? `the ${legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, true)}${[l.stale.note, l.stale.price != null && `${l.stale.currency} ${l.stale.price}`].filter(Boolean).map((x) => `, ${x}`).join('')}; once the company has changed it, mark_leg with booked true puts it on ${l.date})`
         : `the ${l.stale.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => {
       const own = ownStay(s.stale), booked = s.stale.booked && !own;
@@ -735,10 +736,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const picks = Object.fromEntries(rows.map((s) => [s.place, store.getPicks(owner, s.place)]));
     const marks = trip.marks || {};
     const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...transport.shownRide(trip, c), summary: withAirlineName(c.summary) }]));
-    const all = legs(trip), moved = movedKeys(choices, all);
+    const all = legs(trip), moved = leftOver({ choices, marks }, all);
+    // Only a booking was noted, with no ride chosen: `alone`, with its note and what was paid
+    const noted = (m) => ({ alone: true, summary: null, note: m.note || null, price: m.paid?.price ?? null, currency: m.paid?.currency || null, ...(m.paid?.heads && { heads: m.paid.heads }) });
     const legList = all.map((l) => {
       const chosen = choices[l.key] || null;
-      const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
+      const from = moved.get(l.key), old = from ? [from, choices[from] || noted(marks[from])] : null;
       const rides = l.mode === 'flight' ? null : transport.shownRides(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
@@ -1344,7 +1347,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const all = legs(t), keys = all.map((l) => l.key);
     if (!keys.includes(leg_key)) return fail(`Trip ${trip_id} has no leg ${leg_key}. Its legs are: ${keys.join(', ')}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
-    const was = t.marks?.[leg_key];
+    // A booking noted for the leg's old day, with no ride chosen, comes along with its note and what was paid
+    const left = t.choices?.[leg_key] || t.marks?.[leg_key]?.booked ? null : leftOver(t, all).get(leg_key), alone = left && !t.choices?.[left] ? left : null;
+    const { [alone]: noted, ...rest } = t.marks || {}, was = noted || rest[leg_key];
     // What was paid is for who travels when it is typed; sent again with a confirmation number added, for as many as before
     const sum = price != null ? { price, currency: currency.toUpperCase() } : null;
     const paid = sum ? { ...sum, ...headsFor(t, { ...sum, booked, note: note ?? was?.note }, was?.paid && { ...was.paid, booked: was.booked, note: was.note }) } : booked ? was?.paid || null : null;
@@ -1357,7 +1362,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // when a stop goes by another name
     const names = leg.mode !== 'flight' && [leg.fromName, leg.toName];
     const at = new Date().toISOString();
-    const marks = { ...(t.marks || {}), [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), ...(names && { names }), at } };
+    const marks = { ...rest, [leg_key]: { booked, note: note ?? was?.note ?? null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), ...(names && { names }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));

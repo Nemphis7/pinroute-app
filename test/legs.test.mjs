@@ -166,6 +166,29 @@ test('a booked ride and a booked hotel left on old dates are named when their st
   assert.match(r.said, new RegExp(`no longer on the route, so they are not shown or counted: the ride Porto → Coimbra on ${on(5)}; Hotel Douro in Porto \\(${on(2)} to ${on(5)}\\)\\.`));
 });
 
+test('a ferry only marked booked waits on its old day with its note and price when the dates move, and is marked on the new one', async () => {
+  const { id, v } = await trip([{ place: 'Athens', nights: 2 }, { place: 'Naxos', nights: 3, island: true }, { place: 'Santorini', nights: 3, island: true }]);
+  const ferry = (x) => hop(x, 'Naxos', 'Santorini'), cost = (x) => x.budget.lines.filter((l) => l.kind === 'transfer' && l.key === ferry(x).key).map((l) => [l.state, l.price, l.currency, !!l.moved]);
+  await call('mark_leg', { trip_id: id, leg_key: ferry(v).key, booked: true, note: 'SeaJets 10:45, ref SJ-99812', price: 96, currency: 'EUR' });
+  const later = await call('set_nights', { trip_id: id, stop: 0, nights: 3 }), waiting = ferry(later.v).stale;
+  assert.deepEqual([ferry(later.v).booked, waiting.date, waiting.booked, waiting.note, waiting.price, waiting.currency], [false, on(5), true, 'SeaJets 10:45, ref SJ-99812', 96, 'EUR']);
+  assert.match(later.said, new RegExp(`The dates moved, so these need a new pick: the ferry Naxos → Santorini \\(saved for ${on(5)}, marked booked, SeaJets 10:45, ref SJ-99812, EUR 96; once the company has changed it, mark_leg with booked true puts it on ${on(6)}\\)`));
+  assert.doesNotMatch(later.said, /no longer on the route/);
+  assert.deepEqual(cost(later.v), [['booked', 96, 'EUR', true]], 'the money is spent all the same');
+  assert.deepEqual(stillBooked(store.getTrip(store.LOCAL, id)).map((b) => [b.name, b.date, b.note]), [['Ferry Naxos → Santorini', on(5), 'SeaJets 10:45, ref SJ-99812']]);
+  // Changed with the company: the note and the price come along, and nothing stays on the old day
+  const again = (await call('mark_leg', { trip_id: id, leg_key: ferry(later.v).key, booked: true })).v;
+  assert.deepEqual([ferry(again).booked, ferry(again).note, ferry(again).paid.price, ferry(again).stale], [true, 'SeaJets 10:45, ref SJ-99812', 96, null]);
+  assert.deepEqual(Object.keys(store.getTrip(store.LOCAL, id).marks), [ferry(again).key]);
+  // Given up instead, on the way back to the first dates; and one whose stop leaves the route is named
+  const back = (await call('set_nights', { trip_id: id, stop: 0, nights: 2 })).v, off = (await call('mark_leg', { trip_id: id, leg_key: ferry(back).key, booked: false })).v;
+  assert.deepEqual([ferry(back).stale.date, ferry(off).stale, ferry(off).booked, cost(off)[0][0]], [on(6), null, false, 'open']);
+  await call('mark_leg', { trip_id: id, leg_key: ferry(off).key, booked: true });
+  await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
+  const gone = await call('update_trip', { trip_id: id, stops: [{ place: 'Athens', nights: 3 }, { place: 'Naxos', nights: 3, island: true }] });
+  assert.match(gone.said, new RegExp(`no longer on the route, so they are not shown or counted: the ride Naxos → Santorini on ${on(5)}\\.`));
+});
+
 // Saved before any of this: the ferry stayed under its key whatever two places the leg joined
 test('a trip saved before keeps showing what it showed, except a ride whose own hop is on the route', async () => {
   const { id } = await trip(ISLANDS), day = on(3), key = `leg|KBV|KBV|${day}`, was = store.getTrip(store.LOCAL, id);

@@ -21,7 +21,7 @@ export function stillBooked(trip, today = addDays(new Date().toISOString().slice
   if (!any(trip.marks) && !any(trip.stays) && !any(trip.activities)) return [];
   const marks = trip.marks || {}, choices = trip.choices || {}, route = legs(trip), out = [], said = new Set();
   // What was booked for a leg's old day, also when only the mark stayed there: no ride was saved with it, or it moved on alone
-  const old = movedKeys(Object.fromEntries(Object.entries(marks).filter(([, m]) => m?.booked).map(([k]) => [k, { names: choices[k]?.names }])), route);
+  const old = movedKeys(Object.fromEntries(Object.entries(marks).filter(([, m]) => m?.booked).map(([k, m]) => [k, { names: choices[k]?.names || m.names }])), route);
   const add = (name, date, notes, until = null, last = until || date) => {
     if (!trip.undated && last < today) return;
     out.push({ name, date: trip.undated ? null : isoDay(date), ...(isoDay(until) && !trip.undated && { until }), note: notes.filter(Boolean).join('; ') || null });

@@ -372,6 +372,14 @@ export function movedKeys(saved, list) {
   }
   return out;
 }
+// What waits for a leg since its date moved, as movedKeys: the flight or ride chosen, and on the ground a booking noted with no ride
+// chosen (its company and times are in the note). A flight only marked booked doesn't move: the airline has to change it first
+export function leftOver(trip, list) {
+  const choices = trip.choices || {}, marks = trip.marks || {}, now = new Set(list.map((l) => l.key)), out = movedKeys(choices, list);
+  const alone = Object.fromEntries(Object.entries(marks).filter(([k, m]) => m?.booked && !m.drive && m.mode !== 'flight' && !choices[k] && !now.has(k)));
+  for (const [k, old] of movedKeys(alone, list.filter((l) => l.mode !== 'flight' && !choices[l.key] && !marks[l.key]?.booked && !out.has(l.key)))) out.set(k, old);
+  return out;
+}
 // A stop can take another airport of its city (the fare's, or one given for it), or go by another name. The keys or the places of
 // the hops beside it change then, though the train between the two is the same one. Hops between two stops, matched by the places
 // they join: the leg as it was and the one it is now, only where the airports or a name changed. Two places joined more than once
@@ -415,7 +423,7 @@ export function carryHops(was, next) {
   if (route(was) === route(next)) return settle(next);
   const before = legs(was), after = legs(next), twins = hopTwins(was, next, before, after);
   if (!twins.length) return settle(next);
-  const left = movedKeys(was.choices || {}, before), live = new Set(before.map((l) => l.key)), of = (k) => SAVED.map((m) => was[m]?.[k]).filter(Boolean);
+  const left = leftOver(was, before), live = new Set(before.map((l) => l.key)), of = (k) => SAVED.map((m) => was[m]?.[k]).filter(Boolean);
   const moves = twins.flatMap(([l, n]) => (l.mode === 'flight' ? [] : [l.key, left.get(l.key)].filter((k) => k && of(k).length && !(was.choices?.[k] && !was.choices[k].ride)).map((k) => [k, n])));
   const gone = new Set(moves.map(([k]) => k)), keys = new Map();
   const foreign = (k) => { const nm = of(k).find((x) => x.names)?.names; return !!nm && !twins.some(([, n]) => samePlace(nm[0], n.fromName) && samePlace(nm[1], n.toName)); };
