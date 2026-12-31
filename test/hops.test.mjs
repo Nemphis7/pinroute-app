@@ -94,7 +94,15 @@ test('a flight between two stops is one people can book: planes between small ai
 test('to an island by plane, or by boat where the airport is hours away', () => {
   assert.deepEqual([modeOf('KH', 'Siem Reap', 'Koh Rong'), modeOf('PH', 'Pagudpud', 'Batanes'), modeOf('VN', 'Ho Chi Minh City', 'Con Dao'), modeOf('CR', 'San José', 'Drake Bay')], ['flight', 'flight', 'flight', 'flight']);
   assert.deepEqual([modeOf('VN', 'Vung Tau', 'Con Dao'), modeOf('CR', 'Manuel Antonio', 'Drake Bay')], ['ferry', 'ferry']);
+  // An airport hours away still beats the road and the boat where those take most of a day
+  assert.deepEqual([modeOf('CR', 'Monteverde', 'Corcovado'), modeOf('TH', 'Ao Nang', 'Koh Kood')], ['flight', 'flight']);
+  assert.equal(modeOf('CR', 'Drake Bay', 'Osa Peninsula'), 'road', 'two towns on one peninsula');
   assert.equal(modeOf('PE', 'Lima', 'Ballestas Islands'), 'road', 'a boat tour from Paracas, not an island people travel to');
+});
+
+test('Hainan is an island with a fast railway of its own, and people fly there', () => {
+  const haikou = stop({ name: 'Haikou', iata: 'HAK', lat: 20.02, lon: 110.35 }), way = (a, b) => leg(a, b).mode;
+  assert.deepEqual([way(haikou, place('CN', 'Sanya')), way(haikou, place('CN', 'Guilin')), modeOf('CN', 'Guangzhou', 'Sanya')], ['train', 'flight', 'flight']);
 });
 
 test('Java by train: Borobudur to Mount Bromo by Yogyakarta, but over the hills from Semarang to Yogyakarta by road', () => {
