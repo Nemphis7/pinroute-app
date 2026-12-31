@@ -23,7 +23,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
-import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, ticketsOf, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
 import { headsOf, headsOfFare, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
@@ -2475,15 +2475,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const { undated, lengthOpen, ...rest } = t;   // with dates the length is the traveller's own
     const trip = { ...rest, start };
     for (const k of ['choices', 'rides', 'marks', 'stays', 'stayOptions']) if (trip[k]) trip[k] = rekey(trip[k]);
-    if (trip.activities) trip.activities = Object.fromEntries(Object.entries(trip.activities).map(([k, a]) => [k, a.date ? { ...a, date: addDays(a.date, by) } : a]));
+    if (trip.activities) trip.activities = Object.fromEntries(Object.entries(trip.activities).map(([k, a]) => [k, { ...a, ...(a.date && { date: addDays(a.date, by) }), ...(a.was && { was: a.was.map((w) => (w.date ? { ...w, date: addDays(w.date, by) } : w)) }) }]));
     // each place once, against the stays as they were: a place visited twice never moves a pick twice
-    const rows = schedule(t), writes = [];
-    for (const place of new Set(rows.map((r) => r.place))) {
-      const at = rows.filter((r) => r.place === place);
-      const pinned = store.getPicks(owner, place).filter((p) => p.date && at.some((r) => r.arrive <= p.date && p.date <= r.depart));
-      if (by && pinned.length) writes.push([place, pinned.map((p) => ({ name: p.name, date: addDays(p.date, by) }))]);
-    }
-    return { trip, commit: () => writes.forEach(([place, list]) => store.mergePicks(owner, place, list)) };
+    const rows = schedule(t), at = (place) => rows.filter((r) => r.place === place);
+    const commit = () => { for (const place of by ? new Set(rows.map((r) => r.place)) : []) store.shiftPicks(owner, place, (date) => (at(place).some((r) => r.arrive <= date && date <= r.depart) ? addDays(date, by) : date)); };
+    return { trip, commit };
   }
   // A country started without dates: its must-see places from Got a Plan's own list, with the nights each is worth, so
   // the first answer can name them and say how long they take together. The planner shows the same places to keep.
@@ -2903,8 +2899,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }).refine((p) => (p.lat == null) === (p.lon == null), { message: 'Give both lat and lon, or neither' });
   const SLOT = z.enum(['morning', 'afternoon', 'evening']);
 
-  // Whether a card can show what is found for the place: a stay on one of their trips that is not over
-  const aheadStay = (place) => { const key = store.placeKey(place), now = new Date().toISOString().slice(0, 10); return store.listTrips(owner).some((t) => schedule(t).some((r) => r.nights > 0 && store.placeKey(r.place) === key && (t.undated || r.depart >= now))); };
+  // Their trips with a stay at the place that is not over: only there a card can show what is found for it
+  const tripsAhead = (place) => { const key = store.placeKey(place), now = new Date().toISOString().slice(0, 10); return store.listTrips(owner).filter((t) => schedule(t).some((r) => r.nights > 0 && store.placeKey(r.place) === key && (t.undated || r.depart >= now))); };
   // The planner's own day plan for a place that is a stay with nights on one of the traveller's trips (the one changed
   // last), said back so Claude can write the days out, laid out as the planner lays them (stopPlan in ui/days.js); the
   // planner may still hold places to eat back while tours for the place are being looked up, so it is said loosely.
@@ -2919,13 +2915,14 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (t.pace === 'relaxed') return ` ${said}, more than the traveller's relaxed pace: offer to move or drop one.`;
     return open.length ? ` ${said}. If the traveller wants calmer days ("not too much"), update_trip (trip_id "${t.id}") with pace "relaxed" keeps the suggestions to one or two a day; "packed" when they like full days.` : '';
   }
+  // A place the trip comes back to is said as one plan, with the days of each stay: every pick is planned once
   function stayPlan(place) {
     const key = store.placeKey(place);
     for (const t of store.listTrips(owner)) {
-      const x = schedule(t).find((r) => r.nights > 0 && store.placeKey(r.place) === key);
-      if (!x) continue;
-      const v = tripView(t), stop = v.stops[x.i];
-      return { t, v, stop, ...stopPlan(v, stop) };
+      const all = schedule(t).filter((r) => r.nights > 0 && store.placeKey(r.place) === key);
+      if (!all.length) continue;
+      const v = tripView(t), plans = all.map((x) => stopPlan(v, v.stops[x.i])), days = plans.flatMap((p) => p.days || []);
+      return { t, v, stop: v.stops[all[0].i], ...plans[0], open: plans.flatMap((p) => p.open), days: days.length ? days : null };
     }
     return null;
   }
@@ -2950,7 +2947,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const label = (d) => `${transport.dayText(v.trip, d.date)}${d.tag ? ` (${d.tag.replace(' · ', ', ')})` : ''}`;
       const item = (p) => `${p.name}${p.fixed && p.time ? ` at ${p.time}` : ''}${p.shut ? ' (closed that day)' : ''}`;
       const busy = days.filter((d) => SLOTS.some((s) => d.slots[s].length)), free = days.filter((d) => !busy.includes(d));
-      const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s][0]?.wholeDay ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
+      const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s].some((p) => p.wholeDay) ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
       const later = picks.filter((p) => !p.status && (p.kind === 'food' || p.kind === 'drink') && !open.includes(p));
       return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ') || 'nothing in them yet'}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
         + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')
@@ -2977,8 +2974,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // A tour's booking page on a partner site that is switched on becomes a partner link, shown with the affiliate note;
     // the page as it was saved is kept beside it (book_raw), so it can be put back
     const made = await savedPartnerLinks(picks.map((p) => p.book_url || null), 'tour', env);
-    const saved = store.mergePicks(owner, at, picks.map((p, i) => (p.book_url ? { ...p, book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner } : p)));
-    const sights = aheadStay(place) && picks.some((p) => !['food', 'drink', 'stay'].includes(p.kind)) ? ` The planner in the chat shows the things to see as photos on the map of ${place}, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat.` : '';
+    // One they have a ticket for already, on a trip that is not over, is no question any more
+    const was = (p) => have.find((q) => q.name.toLowerCase() === p.name.toLowerCase()), ahead = tripsAhead(place);
+    const tickets = picks.some((p) => !p.status && !was(p)?.status) ? ahead.flatMap((t) => Object.values(t.activities || {})).filter((a) => store.placeKey(a.place) === store.placeKey(place)) : [];
+    const own = ticketsOf([...have.filter((q) => !picks.some((p) => was(p) === q)), ...picks.map((p) => ({ ...was(p), ...p }))], tickets), booked = (p) => !p.status && !was(p)?.status && own.has(p.name);
+    const saved = store.mergePicks(owner, at, picks.map((p, i) => ({ ...p, ...(p.book_url && { book_url: made[i].url, book_raw: made[i].url !== p.book_url ? p.book_url : null, partner: made[i].partner }), ...(booked(p) && { status: 'keep' }) })));
+    const sights = ahead.length && picks.some((p) => !['food', 'drink', 'stay'].includes(p.kind)) ? ` The planner in the chat shows the things to see as photos on the map of ${place}, for the traveller to tap the ones they want; plan_local_picks keeps the ones they name in the chat.` : '';
     return { content: [text(`${saved.length} local picks saved for ${place}.${sights}${dayPlanText(place)}`)], structuredContent: { place, picks: saved } };
   }));
 

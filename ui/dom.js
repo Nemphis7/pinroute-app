@@ -76,4 +76,4 @@ export const checkedAt = (iso, now = new Date()) => {
 // Enter, but not the one that picks a word while the keyboard still composes it (Japanese, Chinese, Korean): Safari ends
 // the composing before that key arrives and tells it by the code 229
 export const isEnter = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
-export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const today = (at) => { const d = at ? new Date(at) : new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

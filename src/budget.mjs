@@ -7,6 +7,7 @@ import { webLink } from './links.mjs';
 import { schedule, stopsNamed, noStopAt } from './trips.mjs';
 import { ownStay } from '../ui/todo.js';   // pure: no screen
 import { headsFor, otherHeads } from '../ui/heads.js';   // pure too
+import { ticketsOf, movedPick, slotAt } from '../ui/days.js';   // pure too
 import RATES from './data/rates.json' with { type: 'json' };
 
 // A sum in another currency, in the budget's, at the fixed approximate rates in data/rates.json (nothing is fetched);
@@ -203,11 +204,18 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
     Object.assign(a, headsFor(t, a, was.at ? was : null, price == null));   // no price given: the one saved before, for as many as then
+    // when it was first saved and, once it changed its day, where it was before (movedPick): what was found meanwhile, and what
+    // was laid out around it, stays where the traveller saw it (ui/days.js)
+    const on = (x) => ({ date: x.date, slot: slotAt(x.time), was: x.was, status: 'keep' }), moved = was.at ? movedPick(on({ ...a, was: was.was }), on(was), a.at, store.getPicks(owner, a.place)) : {};
+    Object.assign(a, { found: was.found || was.at || a.at, ...(moved.was && { was: moved.was }) });
     // the day of the stay it is on, counted from its day while that is in a stay (so a tour saved before days of the
     // stay were kept gets one on its next save); once the dates moved it out, what was saved with it
-    const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
-    if (on) Object.assign(a, { nth: on.nth, ...(Number.isInteger(on.visit) && { visit: on.visit }) });
+    const nth = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
+    if (nth) Object.assign(a, { nth: nth.nth, ...(Number.isInteger(nth.visit) && { visit: nth.visit }) });
     const saved = store.putTrip(owner, { ...t, activities: { ...(t.activities || {}), [key]: a } });
+    // An idea on the cards that they have this ticket for is one they want
+    const picks = store.getPicks(owner, a.place), own = ticketsOf(picks, [a]), idea = picks.find((p) => !p.status && own.has(p.name));
+    if (idea) store.choosePicks(owner, a.place, [{ name: idea.name, status: 'keep' }]);
     return viewResult(saved, `Saved ${a.name} in ${a.place}${a.date ? ` on ${t.undated ? `Day ${dayNo(a.date) - dayNo(t.start) + 1}` : a.date}${a.time ? ` at ${a.time}` : ''}` : ''}${a.price != null ? ` (${a.currency} ${a.price})` : ''}${a.booked ? `, booked${a.confirmation ? `, confirmation ${a.confirmation}` : ''}` : ''}.`);
   }));
 
