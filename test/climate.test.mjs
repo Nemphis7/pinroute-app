@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { startServer, connect, openMeteo } from './helpers.mjs';
 import { monthly, monthlySea, _clearClimateCache } from '../src/climate.mjs';
+import { weatherAsked } from '../src/app.mjs';
 import * as store from '../src/store.mjs';
 
 let srv, client;
@@ -61,17 +62,20 @@ test('country_weather: an airport in another country is refused, unless it is on
   // Lake Constance from Zurich: the planner shows the weather at the area's first airport, across the border as it is
   await client.callTool({ name: 'plan_new_trip', arguments: { reset: true, country: 'Germany', focus: [{ country: 'Germany', area: 'Lake Constance', airports: ['ZRH', 'FDH'] }] } });
   assert.equal((await ask('Germany', 'ZRH')).structuredContent.airport, 'ZRH');
-  assert.ok((await ask('Austria', 'ZRH')).isError, 'for that country only');
+  // Places on no list are looked up under the country they belong with, and an airport just over the border is the way to a country
+  for (const [country, airport, city] of [['China', 'HKG', 'Hong Kong'], ['France', 'RUN', 'Réunion'], ['Switzerland', 'BSL', 'Basel'], ['Slovenia', 'TRS', 'Trieste']]) assert.equal((await ask(country, airport)).structuredContent?.place, city);
+  assert.ok((await ask('Portugal', 'ZRH')).isError, 'for that country only');
 });
 
 test('country_weather: only look-ups the server does not have yet count toward the daily limit, and past it an older answer still serves', async () => {
-  const limit = store.usage(store.LOCAL, 'weather') + 2;
+  const asked = () => weatherAsked.by.get(store.LOCAL), limit = asked() + 2;
   const own = await startServer(null, { WEATHER_LIMIT_PER_DAY: String(limit) }), c = await connect(own.url);
   const ask = (country) => c.callTool({ name: 'country_weather', arguments: { country } });
   try {
     _clearClimateCache();   // as after a restart: the database has Thailand from before, so it doesn't count
     for (const country of ['Thailand', 'Peru', 'Kenya']) assert.ok(!(await ask(country)).isError, country);
-    assert.equal(store.usage(store.LOCAL, 'weather'), limit);
+    assert.equal(asked(), limit);
+    assert.equal(store.usage(store.LOCAL, 'weather'), 0, 'counted in memory only: the privacy page names what is kept');
     const calls = openMeteo.calls.length, no = await ask('Chile');
     assert.ok(no.isError);
     assert.equal(no.content[0].text, `Got a Plan's ${limit} weather look-ups for today are used up; places looked up before still answer. The count starts again at 00:00 UTC.`);
