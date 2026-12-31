@@ -796,6 +796,13 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .stop-hero .stepper button { background: transparent; color: #fff; }
 .stop-hero .stepper button:hover { background: rgb(255 255 255 / 0.2); }
 .stop-hero .stepper .val { color: #fff; font-weight: var(--semibold); }
+/* A booking on its old day: a button in place of the stop's number, as high as that and with no width of its own, so the
+   nights stay where they are tapped. Its touch area reaches past what is drawn. */
+.sh-late { display: flex; align-items: center; width: 0; height: 24px; margin-bottom: var(--s-1); }
+.sh-late button { position: relative; flex: none; min-height: 28px; padding: 0 var(--s-3); border: 0; border-radius: 999px; background: var(--sun); color: var(--on-sun); font-size: 13px; font-weight: var(--semibold); white-space: nowrap; }
+.sh-late button::after { content: ""; position: absolute; inset: -8px 0; }
+.sh-late button:hover { background: color-mix(in srgb, var(--sun) 88%, #fff); }
+.changes { scroll-margin-top: var(--s-3); }
 .moons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: calc(-1 * var(--s-2)); }
 .moons i { width: 10px; height: 10px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, color-mix(in srgb, var(--accent-2) 80%, #fff), var(--accent)); box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 40%, transparent); }
 .detail.enter .moons i { animation: pop 400ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--spring) both; }

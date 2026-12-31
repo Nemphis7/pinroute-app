@@ -6,7 +6,7 @@ import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
 import { dealPP, dealPPeur, toEur, addDays, diffDays, nightsWanted } from '../src/discover.mjs';
 import { app, inClaude } from './core.js';
-import { h, icon, money, day, plural } from './dom.js';
+import { h, icon, money, day, plural, agesOf } from './dom.js';
 
 // Where the traveller adds a connector in Claude
 export const CONNECT_URL = 'https://claude.ai/customize/connectors';
@@ -160,7 +160,7 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   const nights = nightsWanted(dr.minNights, dr.maxNights);
   const lines = [
     `Find flight deals for my new trip in Got a Plan with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Got a Plan\'s own search already runs in the planner)' : ''}.`,
-    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where the site lets me choose.`,
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (${agesOf(dr.children)}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
     (dr.children || []).length ? `Search with the children on every site, in the site's own way, and save each fare with adults ${dr.adults} and children ${dr.children.filter((a) => a >= 2).length} (the price is for all of them).` : null,
     `From: ${homes.join(', ')}.`,
@@ -206,7 +206,7 @@ export function assistantMessage(dr, { countries, homes, nearby = [], stops, exa
   const nights = nightsWanted(dr.minNights, dr.maxNights);
   return [
     'Find flight deals for my new trip in Got a Plan with whatever flight search you have, and save the best fares with Got a Plan\'s save_flight_deals.',
-    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where you can choose.`,
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (${agesOf(dr.children)}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where you can choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights). Keep only fares whose dates give ${nights}.`,
     `From: ${homes.join(', ')}.`,
     nearby.length ? `Also nearby, often cheaper on a long flight: ${nearby.join(', ')}.` : null,
