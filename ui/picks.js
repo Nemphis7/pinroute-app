@@ -121,11 +121,12 @@ function deckBlock(x, queue, total) {
     C.view().activities?.search && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
 }
 
+// What to ask a pick's photo by: its own name and place on the map, near its stop when it has none of its own
+export const pickQ = (x, p) => ({ name: p.name, lat: p.lat ?? x.lat, lon: p.lon ?? x.lon, wiki: p.wiki, hint: x.place, kind: 'todo' });
 // The picture on a card: a tour's own photo from its supplier, else a real photo of the place or thing (ui/photo.js),
 // found by its own position when it has one, else near the stop it is at. With none, a plain tile.
 function poster(x, it, front = true) {
-  // name: the pick's own; near the stop when the pick has no position of its own
-  const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place, kind: 'todo' };
+  const q = pickQ(x, { ...it.p, name: it.name });
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
       onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: front })) }));

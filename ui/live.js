@@ -2,6 +2,8 @@
 // names instead of enlarging a picture. It sits over the drawn stage (ui/stage.js), which stays as the first thing
 // on screen and as the fallback: if the tiles or WebGL don't come within a few seconds, nothing changes for the traveller.
 // The route (legs, pins, the other options) is laid on top as map layers and markers; the camera flies like the drawn one.
+// The route lies in the evening green with its way in gold; a city is seen at an angle, its houses standing up from the
+// streets, in the light of the part of the day being read (ui/light.js).
 import maplibregl from 'maplibre-gl';
 import { BedDouble } from 'lucide';
 import { icon } from './dom.js';
@@ -9,9 +11,12 @@ import { arc } from './arc.js';
 import { placeLabels, labelItems, placeSides } from './labels.js';
 import { townOf } from './town.js';
 import { cityOnMap, inTown, dayPath } from './city.js';
+import { fitCam } from './camera.js';
+import { lightFor, lightOf, paintOf, houses, housePaint, NOT_NEEDED } from './light.js';
+import { wantPhoto, creditText } from './photo.js';
 
 export const TILE_HOST = 'https://tiles.openfreemap.org';
-const STYLE = { light: `${TILE_HOST}/styles/positron`, dark: `${TILE_HOST}/styles/dark` };
+const STYLE = `${TILE_HOST}/styles/positron`;
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const dark = () => document.documentElement.dataset.theme === 'dark';
 const TIMEOUT = 9000;
@@ -19,27 +24,33 @@ const CLOSE = 10.4;                                        // from this zoom on 
 const FAR = 8;                                             // below it the country around: a city's places are one spot there
 const WIDE = 9.2;                                          // how close a stop is looked at that is a whole region
 const CREDIT = 6000;                                       // how long the map's credit is read out before it folds into its (i)
+const TILT = { route: 24, city: 54 };                      // how far the camera leans, on the route and in a city
+const TURNS = [-18, 14, -10, 20];                          // which way it looks there: a little to the side, another way each day
 
 const OWN = ['ghosts', 'legs', 'way'];                      // the sources drawn on top of the map's own
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-const TINT = {
-  light: { land: '#f4f1e8', water: '#cdddd8', green: '#dce6cd', town: '#f0ebdd', house: '#e9e1cf', wall: '#ddd2ba', road: '#ffffff', lane: '#fffdf8', path: '#e6dcc6', edge: '#e2d8c3', name: '#46534c', sea: '#5a7d80' },
-  dark: { land: '#171b19', water: '#22343b', green: '#1f2f26', town: '#1b201d', house: '#262c29', wall: '#323a36', road: '#46504a', lane: '#2f3733', path: '#2a312d', edge: '#262d29', name: '#a9b4ad', sea: '#76929c', street: '#828e87' },
-};
 const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
-// host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onReady(), onFail() }
+const SHARP = 2;                                           // dots drawn per pixel at most: a third is not seen on a map and costs a phone half its frames
+const part = (points, f) => {                              // the first part of a line, f of 1
+  const at = f * (points.length - 1), i = Math.floor(at), a = points[i], b = points[i + 1];
+  return b ? [...points.slice(0, i + 1), [a[0] + (b[0] - a[0]) * (at - i), a[1] + (b[1] - a[1]) * (at - i)]] : points;
+};
+
+// host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onTurn(degrees), onReady(), onFail() }
 // start: the points the map should open on (the trip), so it never loads the world first
 export function createLive(host, cb, start = []) {
-  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', loaded: false, base: new Map(), places: [], pending: null, ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, night: dark(), holes: false };
-  let timer = 0, credit = 0, ro = null, mo = null, frame = 0, walk = 0;
-  const fail = () => { if (L.dead) return; L.dead = true; clearTimeout(timer); clearTimeout(credit); cancelAnimationFrame(frame); cancelAnimationFrame(walk); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
+  const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', trip: '', drawn: 1, loaded: false, worn: [], base: new Map(), places: [], ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, light: '', holes: false };
+  let timer = 0, credit = 0, ro = null, mo = null, frame = 0, later = 0, walk = 0, pen = 0;
+  const halt = () => { clearTimeout(timer); clearTimeout(credit); clearTimeout(later); for (const id of [frame, walk, pen]) cancelAnimationFrame(id); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } };
+  const fail = () => { if (L.dead) return; L.dead = true; halt(); try { L.map?.remove(); } catch { /* gone */ } cb.onFail?.(); };
 
   let map;
   try {
-    const pts = start.filter(lonlatOk), box = pts.length ? pts.reduce((b, q) => b.extend(q), new maplibregl.LngLatBounds(pts[0], pts[0])) : null;
-    map = new maplibregl.Map({ container: host, style: STYLE[dark() ? 'dark' : 'light'], attributionControl: false, ...(box ? { bounds: box, fitBoundsOptions: { padding: pad(), maxZoom: 8.5 } } : { center: [10, 30], zoom: 2 }),
+    const pts = start.filter(lonlatOk);
+    map = new maplibregl.Map({ container: host, attributionControl: false, ...(pts.length ? { ...see(pts, { max: 8.5, tilt: TILT.route }), pitch: TILT.route } : { center: [10, 30], zoom: 2 }), pixelRatio: Math.min(window.devicePixelRatio || 1, SHARP),
       dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: reduced() ? 0 : 200, maxZoom: 17 });
+    map.setStyle(STYLE, { transformStyle: (_, next) => dress(next) });
   } catch { fail(); return null; }
   L.map = map;
   host.__map = map;                                       // for the tests and a look in the console
@@ -56,58 +67,58 @@ export function createLive(host, cb, start = []) {
   // While the map moves or zooms, and after a resize, the stop names make room for each other again (once a frame)
   for (const ev of ['move', 'moveend', 'resize']) map.on(ev, () => soon());
   map.on('zoom', near);
+  map.on('rotate', () => cb.onTurn?.(map.getBearing()));
   map.on('webglcontextlost', () => cb.onLost?.());         // the browser took it back for another map
-  map.on('load', () => { L.loaded = true; tint(); layers(); if (L.o) draw(); });
+  map.on('load', () => { L.loaded = true; layers(); if (L.o) draw(); else shine(); });
   // Ready only when tiles really drew: with no worker or no network the style loads but the map stays empty
   const settle = () => {
     if (L.dead || L.ready) return;
     let drawn = false;
     try { drawn = map.queryRenderedFeatures().some((f) => !OWN.includes(f.source)); } catch { /* not drawn yet */ }
-    if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
+    if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); trace(); } else map.once('idle', () => setTimeout(settle, 400));
   };
   const showCredit = (open) => { const c = host.querySelector('.maplibregl-ctrl-attrib'); c?.toggleAttribute('open', open); c?.classList.toggle('maplibregl-compact-show', open); };
   map.once('idle', settle);
-  // The theme changed (not just set again, as with every word from the host): the other style, then the route layers again
-  mo = new MutationObserver(() => { if (L.dead || L.night === dark()) return; L.night = dark(); L.loaded = false; map.setStyle(STYLE[dark() ? 'dark' : 'light']); map.once('styledata', () => { if (map.isStyleLoaded()) after(); else map.once('idle', after); }); })
+  // Dark or light look: the same map, turned down
+  mo = new MutationObserver(() => { if (!L.dead && L.loaded) shine(); });
   mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  const after = () => { L.loaded = true; L.base.clear(); L.key = L.way = ''; tint(); layers(); draw(); const go = L.pending; L.pending = null; go?.(); };
 
-  // The sea and land in the planner's own colours, so the map belongs to the page around it; in a city its parks are
-  // green, its houses warm and its streets stand out. Its names are quieter than the stops and places on top of it by day,
-  // and light enough to read by night
-  function tint() {
-    const night = dark(), c = night ? TINT.dark : TINT.light;
-    for (const l of map.getStyle().layers) {
-      const to = l.type === 'background' ? c.land : l.id === 'water' ? c.water : l.id === 'waterway' ? c.water : l.id === 'building' ? c.house
-        : /park|wood/.test(l.id) && l.type === 'fill' ? c.green : l.id === 'landuse_residential' ? c.town : /^(highway|tunnel)_/.test(l.id) && l.type === 'line' ? (/casing/.test(l.id) ? c.edge : /path/.test(l.id) ? c.path : /minor/.test(l.id) ? c.lane : /subtle/.test(l.id) ? c.edge : c.road) : null;
-      try {
-        const text = l.type === 'symbol' && l.paint?.['text-color'] && { place: c.name, water_name: c.sea, waterway: c.sea, transportation_name: c.street }[l['source-layer']];
-        if (text) { map.setPaintProperty(l.id, 'text-color', text); if (night) map.setPaintProperty(l.id, 'text-halo-color', c.land); }
-        if (!to) continue;
-        map.setPaintProperty(l.id, `${l.type}-color`, to);
-        if (l.id === 'building') map.setPaintProperty(l.id, 'fill-outline-color', c.wall);
-        if (l.type === 'fill' && l.paint?.['fill-pattern']) map.setPaintProperty(l.id, 'fill-pattern', undefined);
-      } catch { /* the style is another one by now */ }
-    }
+  // The map's own style in the planner's colours before any of it shows, without what a holiday doesn't need, and with its
+  // houses standing up
+  function dress(style) {
+    const c = lightFor('night', dark()), town = style.layers.find((l) => l['source-layer'] === 'building');
+    L.worn = style.layers.filter((l) => !NOT_NEEDED.test(l.id)).map((l) => { const { 'fill-pattern': _, ...paint } = l.paint || {}; return { ...l, paint: { ...paint, ...Object.fromEntries(paintOf(l, c)) } }; });
+    const names = L.worn.findIndex((l) => l.type === 'symbol'), at = names < 0 ? L.worn.length : names;
+    return { ...style, transition: { duration: reduced() ? 0 : 900, delay: 0 }, layers: [...L.worn.slice(0, at), ...(town ? [houses(town.source)] : []), ...L.worn.slice(at)] };
+  }
+  // The light on the map: the evening green over the route, daylight once the camera is down in a city, as the part of the
+  // day being read has it. It changes while the camera is on its way
+  function shine() {
+    const name = map.getZoom() >= (L.o?.city ? FAR : CLOSE) ? lightOf(L.o?.slot) : 'night', key = `${name}|${dark()}`;
+    if (key === L.light || !L.loaded) return;
+    L.light = key;
+    const c = lightFor(name, dark()), put = (id, prop, value) => { if (map.getLayer(id)) map.setPaintProperty(id, prop, value, { validate: false }); };
+    host.dataset.tone = c.tone;
+    for (const l of L.worn) for (const [prop, value] of paintOf(l, c)) put(l.id, prop, value);
+    put('houses', 'fill-extrusion-color', housePaint(c));
+    for (const id of ['leg-ground', 'leg-flight', 'way-line']) put(id, 'line-color', c.line);
+    for (const id of ['leg-glow', 'way-glow']) put(id, 'line-color', c.glow);
+    put('ghost-line', 'line-color', c.name);
+    map.setLight({ anchor: 'map', position: [1.4, { morning: 100, evening: 260 }[name] || 200, name === 'noon' ? 40 : 55], color: '#ffffff', intensity: 0.45 });       // from the east in the morning, from the west in the evening
   }
 
   function layers() {
-    for (const id of OWN) if (map.getSource(id)) { for (const l of map.getStyle().layers.filter((x) => x.source === id)) map.removeLayer(l.id); map.removeSource(id); }
-    const empty = { type: 'FeatureCollection', features: [] };
-    map.addSource('ghosts', { type: 'geojson', data: empty });
-    map.addSource('legs', { type: 'geojson', data: empty });
-    map.addSource('way', { type: 'geojson', data: empty });
-    const ink = dark() ? '#e8e6dc' : '#1f4d3a', halo = dark() ? '#1b1d1c' : '#ffffff';
-    map.addLayer({ id: 'ghost-line', type: 'line', source: 'ghosts', layout: { 'line-cap': 'round' }, paint: { 'line-color': dark() ? '#9a9a90' : '#6b6a60', 'line-opacity': 0.6, 'line-width': 2, 'line-dasharray': [0.5, 2.5] } });
-    map.addLayer({ id: 'ghost-hit', type: 'line', source: 'ghosts', paint: { 'line-color': '#000', 'line-opacity': 0, 'line-width': 20 } });
-    map.addLayer({ id: 'leg-halo', type: 'line', source: 'legs', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': halo, 'line-opacity': 0.85, 'line-width': ['case', ['get', 'sel'], 9, 6] } });
-    map.addLayer({ id: 'leg-ground', type: 'line', source: 'legs', filter: ['!', ['get', 'flight']], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4.5, 3] } });
-    map.addLayer({ id: 'leg-flight', type: 'line', source: 'legs', filter: ['get', 'flight'], layout: { 'line-cap': 'butt', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': ['case', ['get', 'sel'], 4, 2.5], 'line-dasharray': [2, 1.6] } });
-    // The way through a day in the city: dots from one place to the next
-    map.addLayer({ id: 'way-halo', type: 'line', source: 'way', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': halo, 'line-opacity': 0.8, 'line-width': 7 } });
-    map.addLayer({ id: 'way-dots', type: 'line', source: 'way', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ink, 'line-width': 3.5, 'line-dasharray': [0, 2] } });
-    if (L.ghostsBound) return;                              // the handlers belong to the layer's id and outlive a style change
-    L.ghostsBound = true;
+    const c = lightFor('night', dark());
+    for (const id of OWN) map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    const line = (id, source, paint, { filter, cap = 'round' } = {}) => map.addLayer({ id, type: 'line', source, ...(filter && { filter }), layout: { 'line-cap': cap, 'line-join': 'round' }, paint });
+    line('ghost-line', 'ghosts', { 'line-color': c.name, 'line-opacity': 0.6, 'line-width': 2, 'line-dasharray': [0.5, 2.5] });
+    line('ghost-hit', 'ghosts', { 'line-color': '#000', 'line-opacity': 0, 'line-width': 20 });
+    line('leg-glow', 'legs', { 'line-color': c.glow, 'line-opacity': 0.5, 'line-width': ['case', ['get', 'sel'], 17, 11], 'line-blur': 9 });
+    line('leg-ground', 'legs', { 'line-color': c.line, 'line-width': ['case', ['get', 'sel'], 5, 3.4] }, { filter: ['!', ['get', 'flight']] });
+    line('leg-flight', 'legs', { 'line-color': c.line, 'line-width': ['case', ['get', 'sel'], 4.4, 3], 'line-dasharray': [2, 1.4] }, { filter: ['get', 'flight'], cap: 'butt' });
+    // The way through a day in the city, from one place to the next
+    line('way-glow', 'way', { 'line-color': c.glow, 'line-opacity': 0.75, 'line-width': 16, 'line-blur': 12 });
+    line('way-line', 'way', { 'line-color': c.line, 'line-width': 4.5 });
     map.on('click', 'ghost-hit', (e) => { const id = e.features?.[0]?.properties?.id; if (id) cb.onGhost?.(id); });
     map.on('mouseenter', 'ghost-hit', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'ghost-hit', () => { map.getCanvas().style.cursor = ''; });
@@ -126,35 +137,53 @@ export function createLive(host, cb, start = []) {
     }
   }
 
-  function pinEl(x, i, n, num) {
-    const b = el('button', 'lm-pin'); b.type = 'button'; b.dataset.stop = i; b.setAttribute('aria-label', `${x.place}, stop ${num}`);
-    b.append(el('b', 'lm-n', num), el('span', 'lm-l', x.place), el('span', 'lm-s', x.sub || ''));
-    b.addEventListener('click', (e) => { e.stopPropagation(); cb.onPick?.({ kind: 'stop', index: i }); });
-    b.addEventListener('mouseenter', () => cb.onHover?.(i, true));
-    b.addEventListener('mouseleave', () => cb.onHover?.(i, false));
-    return b;
+  // A pin's photo, round, once it is there: a place without one keeps its number
+  function photo(node, q) {
+    wantPhoto(q, (p) => {
+      if (!p || L.dead) return;
+      const img = new Image(), box = el('span', 'lm-ph');
+      img.alt = ''; img.draggable = false; img.referrerPolicy = 'no-referrer';
+      if (p.credit) img.title = creditText(p.credit);
+      box.append(img);
+      img.addEventListener('load', () => { box.style.setProperty('--wait', `${Math.max(0, (Number(node.dataset.lands) || 0) - performance.now())}ms`); node.append(box); node.classList.add('photo'); soon(); }, { once: true });
+      img.src = p.thumb || p.photo;
+    });
+  }
+  function pin(x, id, at) {
+    const node = el('button', 'lm-pin'), m = { id, node, num: el('b', 'lm-n'), sub: el('span', 'lm-s'), index: 0, nums: [] };
+    node.type = 'button';
+    node.append(m.num, el('span', 'lm-l', x.place), m.sub);
+    node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPick?.({ kind: 'stop', index: m.index }); });
+    node.addEventListener('mouseenter', () => cb.onHover?.(m.index, true));
+    node.addEventListener('mouseleave', () => cb.onHover?.(m.index, false));
+    m.marker = new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(at).addTo(map);
+    return m;
   }
 
   function draw() {
     const o = L.o;
     if (!o || !L.loaded || L.dead) return;
     const stops = o.V.stops, ll = stops.map((x, i) => spot(i));
-    const key = JSON.stringify([o.V.trip.id, ll, stops.map((x) => [x.place, x.nights, x.arrive]), o.V.legs.map((l) => [l.key, l.mode]), (o.ghosts || []).map((g) => g.id)]);
+    const key = JSON.stringify([o.V.trip.id, ll, stops.map((x) => [x.place, x.nights, x.arrive]), o.V.legs.map((l) => [l.key, l.mode]), (o.ghosts || []).map((g) => g.id), !!o.still]);
     if (key !== L.key) {
       L.key = key;
-      for (const m of L.markers) m.marker.remove();
-      L.markers = [];
-      const seen = new Map();
+      // One pin per place, with the numbers of all its stops; those that were there stay
+      const was = new Map(L.markers.map((m) => [m.id, m])), here = new Map();
       stops.forEach((x, i) => {
-        const p = ll[i];
-        if (!lonlatOk(p)) return;
-        const k = p.join();
-        if (seen.has(k)) { const m = seen.get(k); m.nums.push(i + 1); m.node.querySelector('.lm-n').textContent = m.nums.join('·'); return; }
-        const node = pinEl({ place: x.place, sub: cb.subOf?.(x) }, i, stops.length, String(i + 1));
-        const marker = new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(p).addTo(map);
-        const m = { marker, node, index: i, nums: [i + 1] };
-        seen.set(k, m); L.markers.push(m);
+        if (!lonlatOk(ll[i])) return;
+        const at = ll[i].join(), id = `${x.place}|${at}`;
+        if (here.has(at)) { here.get(at).nums.push(i + 1); return; }
+        const m = was.get(id) || pin(x, id, ll[i]);
+        was.delete(id);
+        Object.assign(m, { index: i, nums: [i + 1] });
+        m.sub.textContent = cb.subOf?.(x) || '';
+        const pic = cb.picOf?.(x);                         // none on the card in the chat: no list there names the photographers
+        if (pic && !m.asked) { m.asked = true; photo(m.node, pic); }
+        here.set(at, m);
       });
+      for (const m of was.values()) m.marker.remove();
+      L.markers = [...here.values()];
+      for (const m of L.markers) { m.num.textContent = m.nums.join('·'); m.node.dataset.stop = m.index; m.node.setAttribute('aria-label', `${stops[m.index].place}, stop ${m.nums[0]}`); }
       quiet(stops.filter((x, i) => lonlatOk(ll[i])).map((x) => x.place));
       const gh = [];
       for (const g of o.ghosts || []) {
@@ -162,8 +191,9 @@ export function createLive(host, cb, start = []) {
         if (pts.length > 1) gh.push({ type: 'Feature', properties: { id: g.id }, geometry: { type: 'LineString', coordinates: pts } });
       }
       map.getSource('ghosts')?.setData({ type: 'FeatureCollection', features: gh });
+      trace();
     }
-    // The kept picks of the picked stop that have a position: small markers, the tapped one picked out
+  // The kept picks of the picked stop that have a position: small markers, the tapped one picked out
     // Diffed by name and place, so a change to the kept list brings in only what is new
     const places = (o.places || []).filter((q) => lonlatOk(q.lonlat)), wanted = new Map(places.map((q) => [`${q.name}|${q.lonlat}`, q]));
     for (const m of L.places) if (!wanted.has(m.id)) { m.marker.remove(); m.gone = true; }
@@ -171,8 +201,9 @@ export function createLive(host, cb, start = []) {
     for (const [id, q] of wanted) {
       if (L.places.some((m) => m.id === id)) continue;
       const node = el('button', 'lm-place'); node.type = 'button'; node.tabIndex = -1; node.append(el('i'), el('b', null, q.name));      // the list beside the map has them all for the keyboard
-      node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPlace?.(e.pointerType === 'mouse' || !e.detail ? q.name : under(e)); });
-      L.places.push({ id, name: q.name, node, dot: node.firstChild, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
+      node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPlace?.(e.pointerType === 'mouse' || !e.detail || e.target.closest('.lm-ph') ? q.name : under(e)); });
+      L.places.push({ id, name: q.name, node, dot: node.firstChild, tag: node.lastChild, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
+      if (q.pic) photo(node, q.pic);
     }
     // Wanted ones stand out; in the chat card each carries the number of its photo
     for (const m of L.places) {
@@ -184,7 +215,7 @@ export function createLive(host, cb, start = []) {
       m.node.ariaLabel = q.n ? `${q.n}, ${q.name}` : q.name;
       // A place taking its number for a day drops in again, one after the other, as the way reaches it
       const day = q.n && o.day ? `${o.day}|${q.n}` : '';
-      if (m.day !== day) { m.day = day; if (day) { m.dot.style.animation = 'none'; void m.dot.offsetWidth; m.dot.style.animation = ''; m.dot.style.animationDelay = `${Math.min(q.n, 8) * 90}ms`; } }
+      if (m.day !== day) { m.day = day; if (day) drop(m.node, Math.min(q.n, 8) * 110); }
     }
     way();
     near();
@@ -203,10 +234,41 @@ export function createLive(host, cb, start = []) {
   // Where a stop is on the map: a place that only had its airport's position stands where the map found it
   const known = (place, at) => `${place}|${at}`;
   const spot = (i) => { const at = (L.o.M.lonlat || [])[i], x = L.o.V.stops[i]; return (x?.about && L.found.get(known(x.place, at))?.at) || at; };
+  // A pin comes down on its place, after a while when the way has to get there first
+  function drop(node, wait = 0) {
+    node.classList.remove('drop');
+    void node.offsetWidth;
+    node.style.setProperty('--wait', `${Math.round(wait)}ms`);
+    node.dataset.lands = Math.round(performance.now() + wait);
+    node.classList.add('drop');
+  }
+  // A trip that comes on the map is drawn on it, once: the way goes from stop to stop, and each comes down as it is reached
+  function trace() {
+    const id = L.o?.V.trip.id;
+    if (!L.ready || !id || L.trip === id) return;
+    L.trip = id;
+    cancelAnimationFrame(pen);
+    L.drawn = 1;
+    const legs = legsData().features.length;
+    if (reduced() || !cb.fresh?.()) return;
+    const ms = Math.min(2400, 500 + legs * 420), t0 = performance.now() + 200;
+    for (const m of L.markers) drop(m.node, 100 + (ms * Math.min(m.index, legs)) / Math.max(1, legs));
+    if (!legs) return;
+    const step = (now) => {
+      if (L.dead) return;
+      const t = Math.min(1, Math.max(0, (now - t0) / ms));
+      L.drawn = t;
+      map.getSource('legs')?.setData(legsData());
+      if (t < 1) pen = requestAnimationFrame(step);
+    };
+    L.drawn = 0;
+    pen = requestAnimationFrame(step);
+  }
   // Close in on a city its own pin and the route's lines give way to its places and streets; zoomed out they are back
   function near() {
     const z = map.getZoom(), at = z >= CLOSE ? 'city' : z >= FAR ? 'around' : 'far';
     if (host.dataset.near !== at) host.dataset.near = at;
+    shine();
   }
   // The day's way draws itself once from place to place, then stays
   function way() {
@@ -237,7 +299,9 @@ export function createLive(host, cb, start = []) {
       const flight = l.mode === 'flight';
       out.push({ type: 'Feature', properties: { key: l.key, flight, sel: o.sel?.kind === 'leg' && o.sel.key === l.key }, geometry: { type: 'LineString', coordinates: flight ? arc(a, b) : [a, b] } });
     }
-    return { type: 'FeatureCollection', features: out };
+    if (L.drawn === 1) return { type: 'FeatureCollection', features: out };
+    const far = L.drawn * out.length;                      // still being drawn: as far as it has got, leg after leg
+    return { type: 'FeatureCollection', features: out.slice(0, Math.ceil(far)).map((f, i) => ({ ...f, geometry: { ...f.geometry, coordinates: part(f.geometry.coordinates, Math.min(1, far - i)) } })) };
   }
 
   // Selection and the pin being played, as classes and a fresh leg source
@@ -247,8 +311,8 @@ export function createLive(host, cb, start = []) {
     map.getSource('legs')?.setData(legsData());
     // In a city the lines to the other stops fade as the streets come near, on a day already in the country around it
     const gone = o.day ? FAR : CLOSE + 0.4;
-    for (const [id, full] of [['leg-halo', 0.85], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', o.city ? ['interpolate', ['linear'], ['zoom'], gone - 1.4, full, gone, 0] : full);
-    for (const m of L.places) m.node.classList.toggle('focus', o.focus?.name === m.name);
+    for (const [id, full] of [['leg-glow', 0.5], ['leg-ground', 1], ['leg-flight', 1]]) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', o.city ? ['interpolate', ['linear'], ['zoom'], gone - 1.4, full, gone, 0] : full);
+    for (const m of L.places) { m.node.classList.toggle('focus', o.focus?.name === m.name); m.node.classList.toggle('now', !o.focus && o.now === m.name); }
     for (const m of L.markers) {
       m.node.classList.toggle('sel', o.sel?.kind === 'stop' && o.sel.index === m.index);
       m.node.classList.toggle('play', L.playing === m.index);
@@ -259,51 +323,74 @@ export function createLive(host, cb, start = []) {
 
   // Stop names that would print over another name or another stop's badge give way (ui/labels.js); the badges all stay.
   // Measured on screen, after the markers have moved; a name not laid out yet (map hidden) keeps what it had.
-  function soon() { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; declutter(); }); }
+  // (a few times a second while the camera flies: measuring them all costs more than drawing the map)
+  function soon() {
+    if (frame || later) return;
+    if (map.isMoving() && !map.dragPan.isActive()) { later = setTimeout(() => { later = 0; declutter(); }, 120); return; }
+    frame = requestAnimationFrame(() => { frame = 0; declutter(); });
+  }
   function declutter() {
     if (L.dead) return;
     const box = (e) => { const r = e?.getBoundingClientRect(); return r && r.width ? { x: r.left, y: r.top, w: r.width, h: r.height } : null; };
     // The badge from the pin's own centre and the badge's laid-out size, not its drawn box: the badge drops in and grows
     // when picked, and a box measured mid-animation is smaller and higher than where it settles
     const badge = (m) => { const c = box(m.node), n = m.node.querySelector('.lm-n'); return c && n ? { x: c.x + c.w / 2 - n.offsetWidth / 2, y: c.y + c.h / 2 - n.offsetHeight / 2, w: n.offsetWidth, h: n.offsetHeight } : null; };
+    const seen = photos();
     const items = labelItems(L.markers.map((m) => {
       const picked = m.node.classList.contains('sel') || m.node.classList.contains('play');
-      return { badge: badge(m), label: box(m.node.querySelector('.lm-l')), sub: picked ? box(m.node.querySelector('.lm-s')) : null, nums: m.nums, picked };
+      return { badge: seen.get(m) || badge(m), label: box(m.node.querySelector('.lm-l')), sub: picked ? box(m.node.querySelector('.lm-s')) : null, nums: m.nums, picked };
     }));
     const shown = placeLabels(items);
     L.markers.forEach((m, i) => { if (items[i].label) m.node.classList.toggle('lm-quiet', !shown[i]); });
     // The areas, or their hotel, find room among each other and the stops that show (a town's own map hides its stop). On a
     // day its places do so in their order; one without room keeps its number, which the list explains
-    const stage = host.closest('.stage'), oneDay = !!stage?.matches('.one-day'), view = box(host), named = L.places.filter((m) => m.node.classList.contains('label'));
+    const stage = host.closest('.stage'), oneDay = !!stage?.matches('.one-day'), view = box(host), named = L.places.filter((m) => ['label', 'focus', 'now'].some((k) => m.node.classList.contains(k)));
     if (!view || !named.length) return;
     if (oneDay) named.sort((a, b) => (a.n || 99) - (b.n || 99));
     const pins = named.map((m) => box(m.node)), stops = L.markers.length && getComputedStyle(L.markers[0].node).visibility === 'hidden' ? [] : items.flatMap((it, i) => [it.badge, shown[i] ? it.label : null]);
-    const taken = [...stops, ...['.maplibregl-ctrl-attrib', '.stage-days', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
-    const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.node.lastChild.offsetWidth, h: m.node.lastChild.offsetHeight, now: m.node.dataset.side,
-      first: (oneDay ? ['focus'] : ['want', 'home', 'focus']).some((k) => m.node.classList.contains(k)) })), taken, view, oneDay ? L.places.filter((m) => m.node.classList.contains('home')).map((m) => box(m.node)).filter(Boolean) : []);
+    const taken = [...stops, ...L.places.map((m) => seen.get(m)), ...['.maplibregl-ctrl-attrib', '.stage-days', '.stage-ctl'].map((q) => box(stage?.querySelector(q)))].filter(Boolean);       // the map's credit, the days and the buttons stay readable too
+    const sides = placeSides(named.map((m, i) => ({ pin: pins[i], w: m.tag.offsetWidth, h: m.tag.offsetHeight, now: m.node.dataset.side,
+      first: (oneDay ? ['focus', 'now'] : ['want', 'home', 'focus', 'now']).some((k) => m.node.classList.contains(k)) })), taken, view, oneDay ? L.places.filter((m) => m.node.classList.contains('home')).map((m) => box(m.node)).filter(Boolean) : []);
     named.forEach((m, i) => { if (!pins[i]) return; m.node.classList.toggle('lm-quiet', !sides[i]); if (sides[i]) m.node.dataset.side = sides[i]; });
   }
 
+  // Photos that would lie on each other give way to their number: the one being read or picked is first, then the day's in
+  // their order. Gives the room each one takes, laid out and not as drawn while it comes down
+  function photos() {
+    const out = new Map(), kept = [], has = (m, ...names) => names.some((k) => m.node.classList.contains(k));
+    const rank = (m) => (has(m, 'now', 'focus', 'sel', 'play') ? -1 : m.n || m.nums?.[0] || 50);
+    for (const m of [...L.places, ...L.markers].filter((q) => has(q, 'photo') && !has(q, 'faint')).sort((a, b) => rank(a) - rank(b))) {
+      const r = m.node.getBoundingClientRect(), css = getComputedStyle(m.node), w = parseFloat(css.getPropertyValue('--ph')) || 0;
+      if (!r.width || !w || css.visibility === 'hidden') continue;
+      const b = { x: r.left + (r.width - w) / 2, y: r.top + r.height / 2 - (m.nums ? w / 2 : w + parseFloat(css.getPropertyValue('--stalk'))), w, h: w };      // a stop's lies on it, a place's stands over it
+      const lies = kept.some((k) => { const x = Math.min(k.x + k.w, b.x + w) - Math.max(k.x, b.x), y = Math.min(k.y + k.h, b.y + w) - Math.max(k.y, b.y); return x > 0 && y > 0 && x * y > w * w * 0.24; });
+      m.node.classList.toggle('bare', lies);
+      if (!lies) { kept.push(b); out.set(m, b); }
+    }
+    return out;
+  }
   // Room for what lies over the map: its buttons at the top (none while it is docked over the days) or, on a low and wide
   // map, beside the places; its credit or the days at the bottom
-  function pad() {
+  function pad(tall = 0) {
     const w = host.clientWidth || 600, low = (host.clientHeight || 600) < 230, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
     const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 : 0;
-    return { top: low ? 20 : stage?.matches('.docked') ? 30 : 64, bottom: stage?.matches('.has-days') ? 76 : low ? 36 : 44, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
+    return { top: (low ? 20 : stage?.matches('.docked') ? 30 : 64) + (low ? Math.min(tall, 30) : tall), bottom: stage?.matches('.has-days') ? 76 : low ? 36 : 44, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }
-  function fly(points, ms, maxZoom = 12) {
+  // The camera with some places in view, not closer than max, leaning and turned that much. In a city it leaves room for
+  // the photos that stand over their places
+  function see(points, { max = 12, tilt = 0, turn = 0 } = {}) { return fitCam(points, { w: host.clientWidth || 600, h: host.clientHeight || 400, pad: pad(tilt === TILT.city ? 56 : 0), pitch: tilt, bearing: turn, maxZoom: max }); }
+  function fly(points, ms, how = {}) {
     const p = points.filter(lonlatOk);
     if (!p.length || !L.loaded) return Promise.resolve();
-    const b = p.reduce((bb, q) => bb.extend(q), new maplibregl.LngLatBounds(p[0], p[0]));
     map.resize();                                         // the map may just have changed size (chat card to full screen)
-    const dur = reduced() ? 0 : ms, id = ++L.flight;
+    const dur = reduced() ? 0 : ms, id = ++L.flight, view = { tilt: TILT.route, turn: 0, ...how };
     return new Promise((done) => {
       // Done when this flight ends (an earlier one cut short ends too, but isn't ours), or a little after it should have
       const end = () => { map.off('moveend', onEnd); clearTimeout(t); done(); };
       const onEnd = (e) => { if (e.pinroute === id || !dur) end(); };
       const t = setTimeout(end, dur + 400);
       map.on('moveend', onEnd);
-      map.fitBounds(b, { padding: pad(), maxZoom, duration: dur, essential: false, curve: 1.3 }, { pinroute: id });
+      map.flyTo({ ...see(p, view), pitch: view.tilt, bearing: view.turn, duration: dur, essential: false, curve: 1.3 }, { pinroute: id });
     });
   }
   const all = () => { const o = L.o; return [...o.V.stops.map((x, i) => spot(i)), ...(o.ghosts || []).flatMap((g) => g.lonlat || [])]; };
@@ -333,38 +420,36 @@ export function createLive(host, cb, start = []) {
 
   return Object.assign(L, {
     update(o) { L.o = o; draw(); },
-    full(ms = 1100) { L.seek += 1; return L.o ? fly(all(), ms, 9) : Promise.resolve(); },
+    full(ms = 1100) { L.seek += 1; return L.o ? fly(all(), ms, { max: 9 }) : Promise.resolve(); },
     sel(sel, ms = 1100) {
       const o = L.o;
       if (!o) return Promise.resolve();
-      if (!L.loaded) { L.pending = () => L.sel(sel, ms); return Promise.resolve(); }      // the style is changing: fly when it is back
       const ll = o.V.stops.map((x, i) => spot(i));
       L.seek += 1;
-      if (!sel) return fly(all(), ms, 9);
-      if (sel.kind === 'stop') { const near = [sel.index - 1, sel.index, sel.index + 1].map((j) => ll[j]).filter(lonlatOk); return fly(near.length ? near : [ll[sel.index]], ms, 10); }
+      if (!sel) return fly(all(), ms, { max: 9 });
+      if (sel.kind === 'stop') { const near = [sel.index - 1, sel.index, sel.index + 1].map((j) => ll[j]).filter(lonlatOk); return fly(near.length ? near : [ll[sel.index]], ms, { max: 10 }); }
       const l = o.V.legs.find((x) => x.key === sel.key);
-      return l ? fly([ll[l.after], ll[l.after + 1]], ms, 10) : fly(all(), ms, 9);
+      return l ? fly([ll[l.after], ll[l.after + 1]], ms, { max: 10 }) : fly(all(), ms, { max: 9 });
     },
     // Into a stop's city: its places close enough to tell streets apart, or the city itself while none are found.
-    // c: { place, at, about, island }; list: the places to show ([lon, lat]); all: also the ones far out (a day trip)
-    async city(c, list = [], ms = 1100, { all: far = false } = {}) {
-      const again = () => L.city(c, list, ms, { all: far });
-      if (!L.loaded) { L.pending = again; return; }
-      const run = ++L.seek, still = () => { if (run !== L.seek || L.dead) return false; if (!L.loaded) L.pending = again; return L.loaded; };      // the style changing meanwhile starts it over
+    // c: { place, at, about, island }; list: the places to show ([lon, lat]); all: also the ones far out (a day trip);
+    // day: which day of the trip, as each looks at the city another way
+    async city(c, list = [], ms = 1100, { all: far = false, day = 0 } = {}) {
+      const run = ++L.seek, still = () => run === L.seek && !L.dead, from = { tilt: TILT.city, turn: TURNS[day % TURNS.length] }, over = { tilt: TILT.route };
       let hit = locate(c);
       L.holes = false;
       if (list.length) {                                    // its places say where to look, one or two together with the town they are in
         const town = far ? list : townOf(list), mid = c.about && !hit ? null : hit && c.about ? hit.at : c.at;
-        return fly(far || town.length > 2 || !mid || hit?.kind === 'region' ? town : [...town, mid], ms, 14);
+        return fly(far || town.length > 2 || !mid || hit?.kind === 'region' ? town : [...town, mid], ms, { max: 15.2, ...from });
       }
       // A stop known only by its airport: a look around it first, until the map names the place
-      if (!hit && c.about) { await fly([c.at], Math.min(ms, 600), 8); const there = await settled(1800); if (!still()) return; hit = locate(c, there); }
-      const go = (t) => fly([(c.about && hit?.at) || c.at], t, hit?.zoom || (c.about ? WIDE : c.island ? CLOSE : 12));
+      if (!hit && c.about) { await fly([c.at], Math.min(ms, 600), { max: 8 }); const there = await settled(1800); if (!still()) return; hit = locate(c, there); }
+      const go = (t) => { const max = hit?.zoom || (c.about ? WIDE : c.island ? CLOSE : 12); return fly([(c.about && hit?.at) || c.at], t, { max, ...(max > 11.5 ? from : over) }); };
       await go(ms);
       // Its size is known once the names around it are there: a village is looked at closer than a city
       if (!hit && still()) { const there = await settled(1500); if (!still()) return; hit = locate(c, there && !c.island); if (hit && Math.abs(hit.zoom - map.getZoom()) > 0.5) await go(600); }
     },
-    focus(f, ms = 1100) { L.seek += 1; return f?.lonlat ? fly([f.lonlat], ms, 15) : Promise.resolve(); },
+    focus(f, ms = 1100) { L.seek += 1; return f?.lonlat ? fly([f.lonlat], ms, { max: 15.6, tilt: TILT.city, turn: map.getBearing() }) : Promise.resolve(); },
     play(i) { L.playing = i; mark(); },
     // OpenStreetMap's credit is read out for a few seconds, then folds into the (i) in the corner that opens it again. On the
     // card in the chat, which can't be pressed, it stays open
@@ -377,6 +462,6 @@ export function createLive(host, cb, start = []) {
     },
     mark,
     declutter,
-    destroy() { L.dead = true; clearTimeout(credit); cancelAnimationFrame(frame); cancelAnimationFrame(walk); ro?.disconnect(); mo?.disconnect(); clearTimeout(timer); try { map.remove(); } catch { /* gone */ } },
+    destroy() { L.dead = true; halt(); try { map.remove(); } catch { /* gone */ } },
   });
 }

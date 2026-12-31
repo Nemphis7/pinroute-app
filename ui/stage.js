@@ -18,6 +18,7 @@ const S = { el: null, wrap: null, svg: null, key: '', vb: null, raf: 0, M: null,
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, combined: Bus, train: TrainFront, taxi: CarTaxiFront, drive: Car, walk: Footprints, flight: Plane };
 const rideOf = (l) => (l.mode !== 'flight' && l.chosen?.ride) || l.mode;
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const HOLD = 2500;                                          // ms the drawn map waits for the real one before it draws the route itself, so it is drawn only once (--hold in planner.css)
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 // The persistent element: the map, the caption and the two buttons
@@ -33,7 +34,8 @@ export function stageEl() {
   S.wrap = h('div', { class: 'stage-map' });
   S.liveEl = h('div', { class: 'stage-live' });
   S.days = h('div', { class: 'stage-days', role: 'group', 'aria-label': 'Days on the map', hidden: true });
-  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose()), S.play, S.fit, S.big, S.hide, S.show), S.days, S.cap);
+  S.rose = h('div', { class: 'stage-rose', 'aria-hidden': 'true' }, rose());
+  S.el = h('aside', { class: 'aside-map stage' }, S.wrap, S.liveEl, h('div', { class: 'stage-ctl' }, S.rose, S.play, S.fit, S.big, S.hide, S.show), S.days, S.cap);
   gestures(S.wrap);
   window.addEventListener('resize', () => { if (S.svg && S.target && !G.touched) flyTo(S.target, 0); });
   return S.el;
@@ -44,6 +46,7 @@ export function stageEl() {
 // still: the map in the chat card, for looking only: no buttons, no gestures, and the camera on the picked stop's places
 // days: the picked stop's days to choose from, [{ date, top, text, name }]; day: the one shown; way: its places in order,
 // [lon, lat]; onDay(date or null); onPlace(name): a place on the map was tapped
+// slot: the part of the day being read, for the light; now: the plan being read, its pin grows; picOf(stop): its photo
 export function updateStage(o) {
   stageEl();
   const still = !!o.still;
@@ -95,7 +98,7 @@ const middle = (l) => (l.length ? [0, 1].map((k) => l.reduce((t, p) => t + p.lon
 // Where the real map's camera belongs for what is shown, and the flight there. In a city: on the day's places, else on all
 // of them; a place found, kept or skipped there later doesn't send the camera away again
 const aimKey = (o) => JSON.stringify([o.V.trip.id, o.sel && { ...o.sel, auto: undefined }, o.M.lonlat, o.focus?.lonlat, lay.map, !!o.city, o.day || null, o.still ? (o.places || []).map((p) => p.lonlat) : [!!o.places?.length, (o.places || []).filter((p) => p.n || p.home).map((p) => p.lonlat)]]);
-const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : o.city ? S.live.city(o.city, o.way?.length ? o.way : (o.places || []).map((p) => p.lonlat), ms, { all: !!o.way?.length }) : S.live.sel(o.sel, ms));
+const aim = (o, ms) => (o.focus ? S.live.focus(o.focus, ms) : o.city ? S.live.city(o.city, o.way?.length ? o.way : (o.places || []).map((p) => p.lonlat), ms, { all: !!o.way?.length, day: o.day ? 1 + (o.days || []).findIndex((d) => d.date === o.day) : 0 }) : S.live.sel(o.sel, ms));
 // The first look at a city flies in from the country around it; after that the map opens where it was
 function arriveAt(o) {
   const k = o.city && `${o.V.trip.id}|${o.city.place}`, first = !!k && !S.flown.has(k);
@@ -130,14 +133,17 @@ function ensureLive() {
   if (S.live || S.liveDead || S.away || !S.M?.lonlat?.some(Boolean) || !S.el.isConnected || !S.el.getBoundingClientRect().width) return;
   S.live = createLive(S.liveEl, {
     subOf: (x) => (x.nights ? nightsTxt(x.nights) : day(x.arrive)),
+    picOf: (x) => S.o.picOf?.(x),
     onPick: (sel) => { stopPlay(); S.o.onPick(sel); },
     onHover: (i, on) => S.o.onHover(i, on),
     onGhost: (id) => { stopPlay(); S.o.onGhost?.(id); },
     onPlace: (name) => { stopPlay(); S.o.onPlace?.(name); },
     onGrab: () => { stopPlay(); },
+    onTurn: (deg) => { S.rose.style.rotate = `${-deg}deg`; },
+    fresh: () => performance.now() - S.since < HOLD,
     onLost: () => dropLive(),
     onReady: () => { S.liveOn = true; S.el.classList.add('live'); playName(); S.live.update(S.o); S.live.credit(!!S.o.still); S.liveSel = aimKey(S.o); aim(S.o, arriveAt(S.o)); },
-    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live', 'docked'); playName(); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
+    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live', 'docked', 'held'); playName(); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
   }, S.M.lonlat);
   if (!S.live) S.liveDead = true;
 }
@@ -249,7 +255,7 @@ function build() {
   for (const l of V.legs) {
     const d = legPath(l);
     if (!d) continue;
-    const delay = `animation-delay:${(0.25 + n * 0.32).toFixed(2)}s`;
+    const delay = `--d:${(0.25 + n * 0.32).toFixed(2)}s`;
     routes.append(s('path', { class: 'route-halo', d, style: delay }));
     routes.append(s('path', { class: `route ${l.mode === 'flight' ? 'flight' : 'ground'}${o.settled(l) ? ' ok' : ''}`, d, 'data-leg': l.key, ...(l.mode === 'flight' ? { pathLength: 100 } : {}), style: delay }));
     n += 1;
@@ -265,7 +271,7 @@ function build() {
     if (!p || seen.has(p.join())) return;
     seen.add(p.join());
     const g = s('g', { class: 'pin go', transform: `translate(${p[0]},${p[1]})`, 'data-stop': i });
-    const inner = s('g', { class: 'pin-s', style: `animation-delay:${(0.2 + i * 0.32).toFixed(2)}s` });
+    const inner = s('g', { class: 'pin-s', style: `--d:${(0.2 + i * 0.32).toFixed(2)}s` });
     inner.append(s('circle', { class: 'pulse', r: 11 }), s('circle', { class: 'dot', r: 11 }), s('text', { class: 'num', 'text-anchor': 'middle', dy: '0.35em' }, String(i + 1)),
       s('text', { class: 'label', x: 17, y: -1 }, x.place), s('text', { class: 'label sub', x: 17, y: 13 }, x.nights ? nightsTxt(x.nights) : day(x.arrive)), s('title', {}, x.place));
     g.append(inner);
@@ -277,6 +283,8 @@ function build() {
   svg.append(pins);
   S.svg = svg;
   S.wrap.replaceChildren(svg);
+  S.since = performance.now();
+  S.el.classList.toggle('held', !S.liveDead && !S.liveOn && !!M.lonlat?.some(Boolean));
   S.el.classList.remove('intro'); void S.el.offsetWidth; S.el.classList.add('intro');
   if (S.vb) apply(S.vb);
 }

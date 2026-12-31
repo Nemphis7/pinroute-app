@@ -30,7 +30,7 @@ import { initFollow, look, goTo, stay, fits } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { ownLink, ownPanel } from './ownflight.js';
-import { initPicks, picksSection, daysOnMap, openPlan } from './picks.js';
+import { initPicks, picksSection, daysOnMap, openPlan, pickQ } from './picks.js';
 import { initTaste, tasteCard } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -110,7 +110,7 @@ function focusPick(p, place, date) {
   if (focused && sel?.auto) sel = { kind: 'stop', index: sel.index };        // a stop shown only because it comes first is picked by a tap on one of its plans
   stay();
 }
-const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat] }));
+const placesAt = (x) => (V.picks?.[x.place] || []).filter((p) => p.status !== 'skip' && p.kind !== 'stay' && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ name: p.name, kind: p.kind, want: p.status === 'keep', lonlat: [p.lon, p.lat], pic: pickQ(x, p) }));
 // Where they could stay, or will: the hotel chosen; else the hotels found, numbered as their cards; else the areas suggested
 function stayPins(st) {
   if (!st) return [];
@@ -136,7 +136,7 @@ function stagePlaces() {
   if (focused && (focused.place !== x.place || !places.some((p) => p.name === focused.name))) focused = null;       // another stop, or the pick was skipped or lost its position
   return { places, focus: focused, days: days.map(dayChip), day: now?.date || null, way: now ? now.stops.map((p) => p.lonlat) : null, onDay: showDay, onPlace: placeTapped };
 }
-const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), ...stagePlaces() });
+const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pick, onHover: (i, on, k) => link(i, on, k), picOf: stopQ, ...stagePlaces() });
 // A day picked on the map, played there, or read in the list: the map goes to its places. Picked, the list goes there too,
 // the stop's page opening for it; played, it does so beside the map only, as on a phone the map would leave the screen
 function showDay(date, { read = false, played = false } = {}) {
