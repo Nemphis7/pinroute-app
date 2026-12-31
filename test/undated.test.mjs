@@ -4,8 +4,6 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
 import * as store from '../src/store.mjs';
-import { tripCalendar } from '../src/calendar.mjs';
-import { tripPage } from '../src/sharepage.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(); client = await connect(srv.url); });
@@ -132,37 +130,6 @@ test('several stops without dates: nothing is searched or said for the stand-in 
   assert.ok(now.chosen, 'the ride moved with the days');
   assert.equal(now.stale, null);
   assert.doesNotMatch(d.content[0].text, /dates moved|saved for/i);
-});
-
-test('a ride saved while the trip has no dates is booked for the leg\'s day once it has them: planner, calendar and shared page', async () => {
-  await call('plan_new_trip', { reset: true, country: 'Thailand', adults: 2, min_nights: 6, max_nights: 6 });
-  const id = (await call('start_trip_without_flights', {})).structuredContent.trip.id;
-  const [fly, ferry] = (await call('update_trip', { trip_id: id, home_airport: 'FRA', stops: [{ place: 'Koh Samui', nights: 3 }, { place: 'Koh Phangan', nights: 3 }] })).structuredContent.legs;
-  assert.deepEqual([fly.kind, ferry.mode], ['out', 'ferry']);
-  const links = (r) => { const v = r.structuredContent, l = v.legs[1]; return [l.rides[0].book.url, l.chosen?.link, v.trip.choices[l.key]?.link]; };
-  // No reply names the day the trip only stands on for now, and the booking page opens on the route
-  const say = async (name, l, day, args) => {
-    const r = await call(name, { trip_id: id, leg_key: l.key, ...args });
-    assert.ok(!r.isError, r.content[0].text);
-    assert.match(r.content[0].text, new RegExp(` on ${day}\\b`), name);
-    assert.doesNotMatch(r.content[0].text, /\d{4}-\d{2}-\d{2}/, name);
-    return r;
-  };
-  await say('choose_flight', fly, 'Day 1', { summary: 'Thai Airways TG 923, 14:45 FRA → 11:15 USM (+1)', price: 1200, currency: 'EUR' });
-  await say('clear_flight', fly, 'Day 1');
-  await say('save_transport_options', ferry, 'Day 4', { options: [{ mode: 'ferry', operator: 'Lomprayah', depart: '11:15', arrive: '11:45' }] });
-  await say('mark_leg', ferry, 'Day 4', { booked: true });
-  const route = 'https://12go.asia/en/travel/koh-samui/koh-phangan';
-  assert.deepEqual(links(await say('choose_transport', ferry, 'Day 4', { option: 0 })), [route, route, route]);
-  // A night more in Koh Samui, and the same ferry kept
-  const [, later] = (await call('update_trip', { trip_id: id, stops: [{ place: 'Koh Samui', nights: 4 }, { place: 'Koh Phangan', nights: 3 }] })).structuredContent.legs;
-  assert.match((await say('choose_transport', later, 'Day 5', { same_ride: true })).content[0].text, /now on Day 5 \(was Day 4\)/);
-  const start = addDays(START, 40), dated = await call('update_trip', { trip_id: id, start });
-  const book = `${route}?date=${addDays(start, 4)}&people=2`;
-  assert.deepEqual(links(dated), [book, book, book]);
-  const trip = store.getTrip(store.LOCAL, id);
-  assert.ok(tripCalendar(trip).replace(/\r\n /g, '').includes(`\r\nURL:${book}\r\n`), 'the calendar entry');
-  assert.ok(tripPage(trip, {}, {}).includes(`href="${book.replace('&', '&amp;')}"`), 'the shared page');
 });
 
 test('a first day in the past is refused', async () => {

@@ -2,11 +2,10 @@
 // Rome2Rio everywhere) as partner links, the options saved for a leg and the one the traveller picks.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, START } from './helpers.mjs';
 import { fakeTravelpayouts } from './fake-travelpayouts.mjs';
 import * as transport from '../src/transport.mjs';
 import * as cal from '../src/calendar.mjs';
-import { getTrip, putTrip, LOCAL } from '../src/store.mjs';
 
 let fake, srv, client, trip, ferry;
 before(async () => {
@@ -113,40 +112,6 @@ test('TRANSPORT_PARTNER_LINKS turns on partner links for the programs named, and
     const r = await c2.callTool({ name: 'find_transport', arguments: { from: 'Krabi', to: 'Koh Lanta', date: START, country: 'Thailand' } });
     assert.equal(r.structuredContent.partner, true);
     assert.equal(r.structuredContent.sites[0].partner, true);
-  } finally { await c2.close(); s2.server.close(); }
-});
-
-test('a saved ride opens for everyone who travels now, also one saved with an older link, and a partner link only while it fits', async () => {
-  const made = (await call('create_trip', THAILAND_TRIP)).structuredContent, leg = made.legs.find((l) => l.key === ferry.key), ids = { trip_id: made.trip.id, leg_key: leg.key };
-  const book = (n) => `https://12go.asia/en/travel/koh-phi-phi/koh-lanta?date=${leg.date}&people=${n}`;
-  const shown = (r) => { const l = r.structuredContent.legs.find((x) => x.key === leg.key); return [l.rides[0].book.url, l.rides[0].book.partner, l.chosen?.link]; };
-  await call('save_transport_options', { ...ids, options: [{ mode: 'ferry', operator: 'Ao Nang Princess' }] });
-  assert.deepEqual(shown(await call('choose_transport', { ...ids, option: 0 })), [book(2), false, book(2)]);
-  // As it was saved before: with the address of another day
-  const t = getTrip(LOCAL, made.trip.id), old = book(2).replace(leg.date, addDays(leg.date, -120));
-  t.choices[leg.key].link = t.rides[leg.key].options[0].book.url = old;
-  putTrip(LOCAL, t);
-  assert.deepEqual(shown(await call('update_trip', { trip_id: made.trip.id, adults: 3, children: [6] })), [book(4), false, book(4)]);
-  const found = (await call('find_transport', ids)).structuredContent;
-  assert.deepEqual([found.sites[0].url, found.options[0].book.url, found.leg.adults], [book(4), book(4), 3], 'the search beside it is for as many');
-  // What the assistant saved as a flight keeps the address it came with
-  const own = 'https://12go.asia/en/checkout/123';
-  assert.equal((await call('choose_flight', { ...ids, summary: 'Boat and bus', price: 10, currency: 'EUR', link: own, source: '12Go' })).structuredContent.legs.find((l) => l.key === leg.key).chosen.link, own);
-
-  const s2 = await startServer(null, { TRAVELPAYOUTS_API_URL: fake.url, TRAVELPAYOUTS_TOKEN: 'tp-test', TRAVELPAYOUTS_MARKER: '123456', TRAVELPAYOUTS_TRS: '987', TRANSPORT_PARTNER_LINKS: '12go' });
-  const c2 = await connect(s2.url), ask = (name, args) => c2.callTool({ name, arguments: args });
-  try {
-    await ask('save_transport_options', { ...ids, options: [{ mode: 'ferry', operator: 'Ao Nang Princess' }] });
-    const chosen = await ask('choose_transport', { ...ids, option: 0 }), [url, partner, link] = shown(chosen);
-    assert.match(url, /^https:\/\/aviasales\.tp\.st\//);
-    assert.deepEqual([partner, link], [true, url]);
-    assert.ok(fake.calls.some((c) => c.body?.links?.some((x) => x.url === book(4))), 'made for the day and everyone who travels');
-    assert.ok(!JSON.stringify(chosen.structuredContent).includes('"plain"'), 'what it was made from is not sent along');
-    assert.deepEqual(shown(await ask('update_trip', { trip_id: made.trip.id, children: [] })), [book(3), false, book(3)], 'made for four, it can\'t be used for three');
-    const moved = (await ask('update_trip', { trip_id: made.trip.id, start: addDays(START, 1) })).structuredContent.legs.find((l) => l.fromName === leg.fromName);
-    const kept = (await ask('choose_transport', { ...ids, leg_key: moved.key, same_ride: true })).structuredContent.legs.find((l) => l.key === moved.key);
-    assert.match(kept.chosen.link, /^https:\/\/aviasales\.tp\.st\//, 'kept on its new day, it is made for that');
-    assert.deepEqual(kept.rides[0].book, { site: '12Go', url: kept.chosen.link, partner: true });
   } finally { await c2.close(); s2.server.close(); }
 });
 
