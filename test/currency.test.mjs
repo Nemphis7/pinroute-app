@@ -1,7 +1,7 @@
 // A traveller who doesn't pay in euros: fares are told in their own currency, and the trip budget counts in it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, addDays, START } from './helpers.mjs';
 import { dealRatio, dealPPeur } from '../src/discover.mjs';
 import { tripBudget } from '../src/budget.mjs';
 const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
@@ -79,4 +79,30 @@ test('a saved budget keeps its currency: old rows stay euros, the pin survives a
   assert.equal(a.structuredContent.draft.budgetCurrency, 'JPY');
   const b = await call('plan_new_trip', { home_airports: ['FRA'] });
   assert.equal(b.structuredContent.draft.budgetCurrency, 'JPY', 'a new first airport does not change the budget\'s currency');
+});
+
+test('ordinary prices in rupiah, dong and won are taken as they are, and the budget counts them', async () => {
+  const v = (await call('create_trip', { name: 'Vietnam and Bali', start: START, adults: 2, children: [8], home_airport: 'FRA', budget: 4000, budget_currency: 'EUR', stops: [
+    { place: 'Hanoi', nights: 3, airport: 'HAN', lat: 21.03, lon: 105.85 }, { place: 'Sapa', nights: 2, airport: 'HAN', lat: 22.336, lon: 103.844 }, { place: 'Ubud', nights: 4, airport: 'DPS', lat: -8.507, lon: 115.263 }] })).structuredContent;
+  const trip_id = v.trip.id, stay = (place) => v.stays.find((x) => x.place === place).key, leg = (to) => v.legs.find((l) => l.toName === to).key;
+  await call('choose_stay', { trip_id, stay_key: stay('Ubud'), name: 'Ubud Villa', price: 4500000, currency: 'IDR' });
+  await call('save_stay_options', { trip_id, stay_key: stay('Hanoi'), options: [{ name: 'Old Quarter Hotel', price: 3600000, currency: 'VND' }] });
+  await call('save_transport_options', { trip_id, leg_key: leg('Sapa'), options: [{ mode: 'bus', operator: 'Sapa Express', price: 350000, currency: 'VND' }] });
+  await call('mark_leg', { trip_id, leg_key: leg('Sapa'), booked: true, price: 1050000, currency: 'VND' });
+  await call('choose_flight', { trip_id, leg_key: leg('Ubud'), summary: 'VN 641, 10:00', price: 9800000, currency: 'IDR' });
+  const b = (await call('save_activity', { trip_id, place: 'Hanoi', name: 'Ha Long Bay day cruise', price: 2400000, currency: 'VND' })).structuredContent.budget;
+  assert.deepEqual(Object.fromEntries(b.totals.map((t) => [t.currency, t.total])), { IDR: 14300000, VND: 3450000 });
+  assert.equal(b.target.uncounted, undefined, 'both have a rate');
+  assert.ok(b.target.left > 2900 && b.target.left < 3400, `about €840 spent, not ${4000 - b.target.left}`);
+  await call('save_local_picks', { place: 'Hanoi', picks: [{ name: 'Water puppets', kind: 'activity', why: 'An hour by the lake.', source_url: 'https://example.com/a', price_from: 150000, currency: 'VND' }] });
+  const fare = (await call('save_flight_deals', { country: 'Vietnam', deals: [{ from: 'ICN', to: 'HAN', depart: START, return: addDays(START, 10), price: 3300000, currency: 'KRW', adults: 3, airline: 'Korean Air', source: 'Kiwi.com' }] })).content[0].text;
+  assert.match(fare, /₩1,100,000 pp \(₩3,300,000 for 3\)/);
+  const own = (await call('add_booked_flight', { out: { from: 'SGN', to: 'DPS', date: START }, back: { from: 'DPS', to: 'SGN', date: addDays(START, 6) }, adults: 2, price: 14500000, currency: 'VND' })).structuredContent;
+  assert.equal(own.budget.totals[0].total, 14500000);
+  // No price field of any tool is left with a limit made for euros (find_activities asks for one in euros a person)
+  const low = (await client.listTools()).tools.flatMap((t) => { const out = [], walk = (x, at) => { for (const [k, y] of Object.entries(x?.properties || {})) { if (/price/.test(k) && y.maximum < 1e9) out.push(`${t.name}.${at}${k}`); walk(y, `${at}${k}.`); walk(y.items, `${at}${k}.`); } }; walk(t.inputSchema, ''); return out; });
+  assert.deepEqual(low, ['find_activities.max_price']);
+  // As many of the highest prices as a trip holds still add up exactly
+  const most = tripBudget({ adults: 3, target: 4000, targetCurrency: 'EUR', outings: Array.from({ length: 100 }, (_, i) => ({ key: `a${i}`, place: 'Hanoi', name: `Tour ${i}`, price: 1e9 - 1, currency: 'VND', booked: true })) });
+  assert.deepEqual([most.totals[0].total, most.totals[0].toPay, Number.isSafeInteger(most.target.left)], [1e11 - 100, 0, true]);
 });

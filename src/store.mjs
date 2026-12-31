@@ -135,27 +135,43 @@ export function deleteTrip(owner, id) {
 }
 
 // ---- local picks, per owner and place
-// A place in another script without a row of its own yet still reads the one it shared with the others until 27 Dec 2026
-// (see oldPlaceKey), so nothing saved there drops out of a plan; what is written goes to its own.
-function picksRow(d, owner, place) {
-  const row = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?'), old = oldPlaceKey(place);
-  return row.get(owner, placeKey(place)) || (old === null ? undefined : row.get(owner, old));
+// A place whose key changed on 27 Dec 2026 (see oldPlaceKey) still reads what was saved under the old one, so nothing drops
+// out of a plan. A key without its ø or ł ("troms") was the place's own: both rows are one list, and a pick in both is one,
+// with what the row changed last says. The key all names in another script shared is read until the place has its own row.
+const ownOldKey = (place) => { const old = oldPlaceKey(place); return /[a-z]/.test(old || '') ? old : null; };
+const picksRow = (d, owner, key) => d.prepare('SELECT data, updated FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+// The picks saved for a place, null when there are none
+function savedPicks(d, owner, place) {
+  const own = picksRow(d, owner, placeKey(place)), old = own ? ownOldKey(place) : oldPlaceKey(place), was = old === null ? undefined : picksRow(d, owner, old);
+  if (!own || !was) return own || was ? JSON.parse((own || was).data) : null;
+  const byName = new Map();
+  for (const r of was.updated > own.updated ? [own, was] : [was, own]) for (const p of JSON.parse(r.data)) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p });
+  return [...byName.values()];
 }
-const writePicks = (d, owner, key, list, now) => d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-  .run(owner, key, JSON.stringify(list), now);
+// What is written goes to the place's own key, and its old row goes with it, so that no second copy stays; but not while
+// another stop of theirs reads that row ("Troms" itself, or Sæby next to Søby)
+function writePicks(d, owner, place, list, now) {
+  const key = placeKey(place), old = ownOldKey(place);
+  d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
+    .run(owner, key, JSON.stringify(list), now);
+  if (old === null || !picksRow(d, owner, old)) return;
+  const others = listTrips(owner).flatMap((t) => t.stops || []).filter((s) => placeKey(s.place) !== key);
+  if (!others.some((s) => [placeKey(s.place), oldPlaceKey(s.place)].includes(old))) d.prepare('DELETE FROM picks WHERE owner = ? AND place = ?').run(owner, old);
+}
+// The name to look a typed place up by: "Tromso" is their stop "Tromsø" when they have one, as only its own spelling leads
+// to what was saved under its old key
+export const picksPlace = (owner, place) => (listTrips(owner).flatMap((t) => t.stops || []).find((s) => ownOldKey(s.place) !== null && placeKey(s.place) === placeKey(place)) || { place }).place;
 export function getPicks(owner, place) {
-  const r = picksRow(open(), owner, place);
-  return r ? JSON.parse(r.data) : [];
+  return savedPicks(open(), owner, place) || [];
 }
 // Adds new picks and updates ones with the same name; never drops what was saved before.
 export function mergePicks(owner, place, picks) {
-  const key = placeKey(place), now = new Date().toISOString();
+  const now = new Date().toISOString();
   return tx((d) => {
-    const r = picksRow(d, owner, place);
-    const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
+    const byName = new Map((savedPicks(d, owner, place) || []).map((p) => [p.name.toLowerCase(), p]));
     for (const p of picks) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p, saved: now });
     const list = [...byName.values()];
-    writePicks(d, owner, key, list, now);
+    writePicks(d, owner, place, list, now);
     return list;
   });
 }
@@ -163,10 +179,9 @@ export function mergePicks(owner, place, picks) {
 // The traveller's choices on saved picks, by name: keep or skip (null: undecided again), and the day and part of the
 // day it is planned for (null: back to Got a Plan's own plan). Returns the list and the names it did not find.
 export function choosePicks(owner, place, choices) {
-  const key = placeKey(place), now = new Date().toISOString();
+  const now = new Date().toISOString();
   return tx((d) => {
-    const r = picksRow(d, owner, place);
-    const list = r ? JSON.parse(r.data) : [];
+    const saved = savedPicks(d, owner, place), list = saved || [];
     const byName = new Map(list.map((p) => [p.name.toLowerCase(), p]));
     const missing = [];
     for (const c of choices) {
@@ -178,7 +193,7 @@ export function choosePicks(owner, place, choices) {
       }
       if (p.status === 'skip') { delete p.date; delete p.slot; }
     }
-    if (r) writePicks(d, owner, key, list, now);
+    if (saved) writePicks(d, owner, place, list, now);
     return { picks: list, missing };
   });
 }
@@ -340,12 +355,18 @@ export function moveOwner(from, to) {
 export function claimOwner(from, to) {
   if (!from || !to || from === to || from === LOCAL || to === LOCAL) return { trips: 0 };
   return tx((d) => {
+    // Rows still under an old key move to the place's own first, so that both lists meet there and the account's word counts.
+    // Only the stops with such a key are looked up, each owner's own first: the old row of its Sæby is not the other's Søby's
+    const now = new Date().toISOString(), changed = (o) => new Set(listTrips(o).flatMap((t) => t.stops || []).map((s) => s.place).filter((p) => ownOldKey(p) !== null));
+    const [theirs, mine] = [changed(from), changed(to)];
+    for (const [o, places] of [[from, [...theirs, ...mine]], [to, [...mine, ...theirs]]]) {
+      for (const p of places) if (picksRow(d, o, ownOldKey(p))) writePicks(d, o, p, savedPicks(d, o, p), now);
+    }
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
-    for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
-      const mine = picksRow(d, to, r.place);   // a place's key is its own key, so its name is not needed
-      const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
+    for (const r of d.prepare('SELECT place, data, updated FROM picks WHERE owner = ?').all(from)) {
+      const own = picksRow(d, to, r.place)?.updated || '', byName = new Map((savedPicks(d, to, r.place) || []).map((p) => [p.name.toLowerCase(), p]));   // a place's key is its own key, so its name is not needed
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());
+      writePicks(d, to, r.place, [...byName.values()], own > r.updated ? own : r.updated);   // not today's date: a newer choice kept under the place's other key still counts
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);

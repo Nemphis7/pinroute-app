@@ -39,6 +39,7 @@ function world({ busy = () => false } = {}) {
       'Secret Bar Bangkok': [page('Secret Bar', 1, { file: 'Paid.jpg', lat: 13.75, lon: 100.5 })],
       'Bangkok Kitchen': [page('Bangkok', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5 })],
       'Ubud Monkey Forest': [page('Ubud', 1, { file: 'Krabi_beach.jpg', lat: -8.5, lon: 115.26 }), page('Ubud Monkey Forest', 2, { file: 'Wat_Pho.jpg', lat: -8.52, lon: 115.26 })],
+      'Mons Klint': [page('Møns Klint', 1, { file: 'Krabi_beach.jpg', lat: 54.963, lon: 12.55 })],
       Mercury: [page('Mercury', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5, disambiguation: true })],
     };
     return json({ query: { pages: found[q.gsrsearch] || [] } });
@@ -56,6 +57,8 @@ test('a title names a place only when it is that place', () => {
   assert.ok(!namesPlace('Wat Arun', 'Wat Pho'));
   assert.ok(!namesPlace('Nan', 'Banana Beach'), 'not letters inside other words');
   assert.ok(namesPlace('Sensoji', 'Senso-ji'));
+  assert.ok(namesPlace('Møns Klint', 'Mons Klint'), 'an ø is an o');
+  assert.ok(!namesPlace('Sæby', 'Søby') && !namesPlace('Bodø', 'Bod'), 'and never no letter at all');
 });
 
 test('a place is found by name where it lies, with the photographer and the licence', async () => {
@@ -67,6 +70,7 @@ test('a place is found by name where it lies, with the photographer and the lice
   const asked = w.calls.length;
   assert.deepEqual(await w.photos.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), ph, 'the same place again');
   assert.equal(w.calls.length, asked, 'is answered from what was kept');
+  assert.equal((await w.photos.find({ name: 'Mons Klint', lat: 54.96, lon: 12.55 }))?.credit.by, 'Tom', 'typed without its ø');
 });
 
 test('the same name somewhere else, a page that only lists meanings, and a place with no position get no photo', async () => {
