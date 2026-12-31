@@ -855,9 +855,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const trips = store.listTrips(owner).map((t) => {
       const end = endDate(t);
       const rows = schedule(t);
-      const here = rows.find((x) => x.arrive <= today && today < x.depart);
+      const here = rows.find((x) => x.arrive <= today && today < x.depart), by = (n) => addDays(today, n);
       return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
-        ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null }), ...bookingsOf(t) };
+        ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null,
+          // The start screen goes by the traveller's own day, up to a day off this one: the stops around today, to say where they are
+          near: rows.filter((x) => x.arrive <= by(1) && by(-1) < x.depart).map((x) => ({ place: x.place, arrive: x.arrive, depart: x.depart })) }), ...bookingsOf(t) };
     });
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));

@@ -13,8 +13,9 @@ const M = { open: false, trips: null, error: '' };
 const stateOf = (t, now = today()) => (t.undated ? 'ahead' : t.start <= now && now <= t.end ? 'now' : t.start > now ? 'ahead' : 'done');
 const ORDER = { now: 0, ahead: 1, done: 2 };
 const STATE = { now: 'Under way', ahead: 'Coming up', done: 'Done' };
-function ordered(trips) {
-  return trips.map((t) => ({ ...t, state: stateOf(t) }))
+// By the day it is on the traveller's device
+export function ordered(trips) {
+  return trips.map((t) => ({ ...t, state: stateOf(t), here: t.near?.find((x) => x.arrive <= today() && today() < x.depart)?.place || null }))
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
 }
 
