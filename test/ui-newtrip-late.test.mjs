@@ -11,7 +11,7 @@ let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
 const skip = !chromium && 'Playwright not installed';
 
-let srv, client, browser, page, calls, slow;
+let srv, client, browser, page, calls, slow, hostPages;
 const frame = () => page.frameLocator('#planner');
 const call = async (name, args = {}) => { const r = await client.callTool({ name, arguments: args }); if (r.isError) throw new Error(r.content[0].text); return r.structuredContent; };
 const draft = async () => (await call('plan_new_trip')).draft;
@@ -21,24 +21,26 @@ const id = (name) => findDest(name).id;
 const FROM = addDays(START, 40), UNTIL = addDays(START, 62);
 
 // The planner on a page of its own. calls: the tool calls it makes, as [name, args], in the order the server gets them;
-// slow(name, args, n) holds one back on its way there (a promise) or fails it (false), n being the how-manieth change or call of that tool
-async function openHost(tool, args = {}) {
+// slow(name, args, n) holds one back on its way there (a promise), fails it (false) or changes its answer (a function of the
+// text), n being the how-manieth change or call of that tool. on: another server than the usual one
+async function openHost(tool, args = {}, on = srv) {
   await page?.context().close();
   page = await (await browser.newContext({ viewport: { width: 1280, height: 1100 } })).newPage();
   page.on('pageerror', (e) => console.error('page error:', e.message));
   calls = []; slow = null;
   const sent = {};
-  await page.route(srv.url, async (route) => {
+  await page.route(on.url, async (route) => {
     const p = JSON.parse(route.request().postData() || '{}').params;
     if (!p?.name) return route.continue();
     const a = p.arguments || {}, kind = p.name === 'plan_new_trip' && !Object.keys(a).length ? 'look' : p.name;
     const held = await slow?.(kind, a, sent[kind] = (sent[kind] || 0) + 1);
     if (held === false) return route.fulfill({ status: 503, body: 'busy' }).catch(() => {});
     calls.push([kind, a]);
+    if (typeof held === 'function') { const r = await route.fetch(); return route.fulfill({ response: r, body: held(await r.text()) }).catch(() => {}); }
     return route.continue().catch(() => {});
   });
-  await page.goto(`${srv.base}/__host`);
-  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, args, { inline: [760, 700], full: [1280, 1100], tool }]);
+  await page.goto(`${on.base}/__host`);
+  await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [on.url, args, { inline: [760, 700], full: [1280, 1100], tool }]);
   await frame().locator('#app[data-screen]').waitFor();
   await frame().getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
   await frame().locator('#app[data-layout="app"]').waitFor();
@@ -59,10 +61,11 @@ const ticked = async () => (await frame().locator('.picked .token b').allTextCon
 before(async () => {
   if (!chromium) return;
   const hostJs = (await build({ entryPoints: [new URL('./host/host.js', import.meta.url).pathname], bundle: true, format: 'iife', platform: 'browser', write: false })).outputFiles[0].text;
-  srv = await startServer((app) => {
+  hostPages = (app) => {
     app.get('/__host', (req, res) => res.type('html').send('<!doctype html><meta charset="utf-8"><body style="margin:0"><script src="/__host.js"></script>'));
     app.get('/__host.js', (req, res) => res.type('js').send(hostJs));
-  });
+  };
+  srv = await startServer(hostPages);
   client = await connect(srv.url);
   browser = await chromium.launch();
 });
@@ -178,4 +181,98 @@ test('wishes that could not be saved stay in their box and are not sent to the a
   slow = null;
   await frame().locator('#wish-go').click();
   await until('sent', async () => (await page.evaluate(() => window.__messages.length)) === 1);
+});
+
+// Holds back the changes made from here on until let() is called
+function holdSaves() { let go; const gate = new Promise((r) => { go = r; }); slow = (n) => (n === 'plan_new_trip' ? gate : null); return go; }
+const sent = () => page.evaluate(() => window.__messages.map((m) => m.content[0].text));
+const scans = () => calls.filter(([n]) => n === 'scan_flight_deals').map(([, a]) => a);
+
+test('Find flights pressed while a country just ticked is still being saved: it says so at once, and that country is searched too', { skip }, async () => {
+  await openWhen('where', { compare: ['Thailand'], home_airports: ['FRA'], flight_sites: ['pinroute', 'kiwi'] });
+  const [a] = await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents();
+  const go = holdSaves(), find = frame().locator('.fs-go');
+  await country(a).locator('.dname').click();
+  await frame().locator('.stepnav button.primary').click();
+  await find.click();
+  assert.equal((await find.textContent()).trim(), 'Searching…', 'the press shows at once');
+  assert.ok(await find.isDisabled(), 'and cannot be pressed twice');
+  assert.deepEqual([scans().length, (await sent()).length], [0, 0], 'nothing leaves before the country is saved');
+  go();
+  await until('the assistant is asked', async () => (await sent()).length === 1);
+  for (const name of ['Thailand', a]) assert.ok((await sent())[0].includes(name), name);
+  await until('Got a Plan looks in both', async () => new Set(scans().map((x) => x.country)).size === 2);
+  assert.deepEqual([...new Set(scans().map((x) => x.country))].sort(), [id('Thailand'), id(a)].sort());
+});
+
+test('the other searches say so at once too: the same dates from other airports, the days picked on the calendar, the months', { skip }, async () => {
+  const depart = addDays(FROM, 2), back = addDays(FROM, 14);
+  await call('save_new_trip_draft', { reset: true, way: 'when', free_from: FROM, free_until: UNTIL });
+  await call('save_new_trip_draft', { step: 'flights', compare: ['Thailand'], home_airports: ['FRA'], flight_sites: ['pinroute'] });
+  await call('save_flight_deals', { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart, return: back, price: 900, currency: 'EUR', adults: 2, airline: 'Test Air', source: 'Test Air', link: 'https://www.example.com/a' }] });
+  await openHost('plan_new_trip');
+  await frame().locator('.refine-btn').click();
+  const chip = (name) => frame().locator('.site-chip', { hasText: name }), compare = frame().locator('.compare .acts button');
+  await frame().locator('.compare summary').click();
+  let go = holdSaves();
+  await chip('Kiwi.com').click();
+  await compare.click();
+  assert.equal(await compare.textContent(), 'Comparing…');
+  assert.equal(scans().length, 0);
+  go();
+  await until('the route is searched', async () => scans().length === 1);
+  assert.deepEqual([scans()[0].origins, scans()[0].destinations, scans()[0].depart], [['FRA'], ['BKK'], depart]);
+  await compare.filter({ hasText: 'Compare 1 route' }).waitFor();
+
+  for (const day of [depart, back]) await frame().locator(`.pcal [data-day="${day}"]`).click();
+  go = holdSaves();
+  await chip('eDreams').click();
+  await frame().locator('.pc-go').click();
+  assert.equal((await frame().locator('.fs-go').textContent()).trim(), 'Searching…');
+  assert.ok(await frame().locator('.pc-go').isDisabled());
+  go();
+  await until('the assistant is asked', async () => (await sent()).length === 1);
+  assert.match((await sent())[0], /eDreams/, 'the site picked just before is in');
+  await until('those days are searched', async () => scans().some((x) => x.depart === depart && x.return === back && x.source === 'live'));
+
+  await call('save_new_trip_draft', { reset: true, way: 'where', country: 'Japan', home_airports: ['FRA'], flight_sites: ['pinroute'] });
+  await openHost('plan_new_trip');
+  go = holdSaves();
+  await frame().locator('#s-adults').fill('4'); await frame().locator('#s-adults').press('Enter');
+  const months = frame().locator('.acts button', { hasText: /Find flights|Searching…/ });
+  await months.click();
+  assert.equal((await months.textContent()).trim(), 'Searching…');
+  assert.equal(scans().length, 0);
+  go();
+  await until('the months are searched', async () => scans().length > 0);
+});
+
+test('without Got a Plan\'s own search: the assistant\'s months say so at once, and a search that finds no airport says that it did not start', { skip }, async () => {
+  const other = await startServer(hostPages, { FLIGHT_PROVIDER: '' }), c = await connect(other.url);
+  try {
+    const set = (args) => c.callTool({ name: 'save_new_trip_draft', arguments: args });
+    await set({ reset: true, way: 'where', country: 'Japan', home_airports: ['FRA'] });
+    await openHost('plan_new_trip', {}, other);
+    const go = holdSaves(), ask = frame().locator('.acts button', { hasText: /every month|pricing the months/ });
+    await frame().locator('#s-adults').fill('4'); await frame().locator('#s-adults').press('Enter');
+    await ask.click();
+    assert.match(await ask.textContent(), /pricing the months…/);
+    assert.equal((await sent()).length, 0);
+    go();
+    await until('the assistant is asked', async () => (await sent()).length === 1);
+    assert.match((await sent())[0], /, 4 travellers,/, 'with the number typed before');
+
+    await set({ reset: true, way: 'when', free_from: FROM, free_until: UNTIL });
+    await set({ step: 'flights', compare: ['Japan'], home_airports: ['FRA'] });
+    await openHost('plan_new_trip', {}, other);
+    slow = (n) => (n === 'plan_new_trip' || n === 'look' ? (t) => t.replace(/"arrivals":\{.*?\]\}/, '"arrivals":{}') : null);
+    await frame().locator('.refine-btn').click();
+    await frame().locator('.site-chip', { hasText: 'eDreams' }).click();
+    await until('the answer without airports is in', async () => saves().length === 1 && (await frame().locator('.site-chip.on').count()) === 2);
+    await wait(300);
+    await frame().locator('.fs-go').click();
+    await until('it says so', async () => /did not start/.test(await error()));
+    assert.match(await frame().locator('.fs-go').textContent(), /^\s*Find flights on/, 'and can be pressed again');
+    assert.equal((await sent()).length, 0);
+  } finally { await c.close(); other.server.close(); }
 });
