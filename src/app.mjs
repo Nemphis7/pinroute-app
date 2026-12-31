@@ -8,12 +8,12 @@ import { z } from 'zod';
 import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces, onMap } from './geo.mjs';
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
-import { zoneOf, utcFrom } from './tz.mjs';
 import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
 import { landOf, landCode, nationOf } from './land.mjs';
+import { flightTimes, clock24 } from '../ui/flightline.js';   // pure, no screen and no imports: when a saved flight leaves and lands
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
   SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes,
@@ -23,7 +23,7 @@ import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } 
 import { tripMap, regionMap, pickMap } from './map.mjs';
 import { routePlaces, tripCountries } from './places.mjs';
 import { richness } from '../ui/musts.js';   // pure: no screen and no imports of its own
-import { stopPlan, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
+import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
 import { headsOf, headsOfFare, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
@@ -245,7 +245,7 @@ export function tightNote(v) {
 export const CLASH_MIN = 120;
 export function clashOf(l, home) {
   if (!home || l.mode === 'flight' || l.date !== home.date || l.after !== home.after - 1 || !l.chosen) return null;
-  const t = flightClock(l.chosen.summary), f = flightClock(home.chosen?.summary) || flightClock(home.note);
+  const t = flightClock(l.chosen.summary), f = flightClock(home.chosen?.summary, home) || flightClock(home.note, home);
   if (t?.arr == null || !f || (f.from && f.from !== home.from)) return null;
   const nextDay = t.arr < t.dep, at = t.arr + (nextDay ? 1440 : 0);
   return f.dep - at < CLASH_MIN ? { arrives: clock(t.arr), leaves: clock(f.dep), late: at >= f.dep, ...(nextDay && { nextDay }) } : null;
@@ -273,8 +273,8 @@ export function accessNote(v, today = new Date().toISOString().slice(0, 10)) {
 // The same rides by the clock: a flight that lands late at night, or leaves early in the morning, from an airport a long
 // road ride from its stop. The ride then runs in the night, so the assistant gets the times and one line to offer a
 // night by the airport instead. Without clear times nothing is said: the flight's line (or its booking note) must give
-// one leg as "16:05 MAD → 22:50 LIM", or a time after "dep" for the leaving clock alone. A line with several legs (a
-// connection) only gives its first take-off, and an airport code that isn't the leg's own gives nothing. A stop whose
+// it as "16:05 MAD → 22:50 LIM", or a time after "dep" for the leaving clock alone. With a change on the way the landing at
+// the leg's own airport counts (ui/flightline.js), and an airport code that isn't the leg's gives nothing. A stop whose
 // hotel is booked for that night (also on old dates) is left alone: the traveller has settled it. A ride of more than
 // 400 km is a journey of its own, not a ride from the airport. Clocks are local at each end, as tickets give them.
 export const LATE_AT = 23 * 60 + 30, EARLY_AT = 6 * 60;   // at the stop after 23:30, or setting off before 6:00
@@ -284,26 +284,13 @@ const RIDE_KM = 400;
 const clock = (m) => { const d = (m % 1440 + 1440) % 1440; return `${String(Math.floor(d / 60)).padStart(2, '0')}:${String(d % 60).padStart(2, '0')}`; };
 const about = (m) => Math.round(m / 5) * 5;
 const lasts = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`);
-// "21:10 FRA → 13:40 SGN (+1)" or "FRA 21:10 → SGN 13:40": each leg of the line, with its airports when it names them
-const HM = '([01]?\\d|2[0-3]):([0-5]\\d)(?!\\s*[AaPp]\\.?[Mm]\\b)';
-const PAIR = new RegExp(`(?:\\b([A-Z]{3})\\s+)?\\b${HM}(?:\\s*([A-Z]{3})\\b)?\\s*(?:→|->|–|—|-|to)\\s*(?:([A-Z]{3})\\s+)?${HM}(?:\\s*([A-Z]{3})\\b)?(?:\\s*\\(?\\+\\s*(\\d)\\)?)?`, 'g');
-const DEP = new RegExp(`\\b(?:dep(?:arts?|arture)?|leaves?)\\.?:?\\s*(?:at\\s+)?${HM}`, 'i');
-export function flightClock(line) {
-  const s = String(line || ''), legs = [...s.matchAll(PAIR)].map((m) => ({ dep: +m[2] * 60 + +m[3], arr: +m[6] * 60 + +m[7], from: m[4] || m[1] || null, to: m[8] || m[5] || null, plus: m[9] != null ? +m[9] : null }));
-  if (legs.length) return { dep: legs[0].dep, from: legs[0].from, ...(legs.length === 1 && { arr: legs[0].arr, to: legs[0].to, plus: legs[0].plus }) };
-  const d = DEP.exec(s);
-  return d ? { dep: +d[1] * 60 + +d[2], from: null } : null;
+const DEP = /\b(?:dep(?:arts?|arture)?|leaves?)\.?:?\s*(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)/i;
+export function flightClock(line, l) {
+  const t = flightTimes(line, l), d = t ? null : DEP.exec(clock24(line));
+  return t || (d ? { dep: +d[1] * 60 + +d[2], from: null, arr: null } : null);
 }
-// The day a flight lands, as the calendar works it out: a night flight out is already on the trip's first day; else the
-// "(+1)"; else the airports' time zones; else a wall clock that went round
-function landingDay(l, t) {
-  if (l.lands) return l.lands;
-  if (l.kind === 'out' && l.leaves) return l.date;
-  if (t.plus != null) return addDays(l.date, t.plus);
-  const zs = [zoneOf(airport(l.from)), zoneOf(airport(l.to))], at = (m) => `${l.date.replace(/-/g, '')}T${clock(m).replace(':', '')}00`;
-  const u = zs[0] && zs[1] ? [utcFrom(at(t.dep), zs[0]), utcFrom(at(t.arr), zs[1])] : null;
-  return addDays(l.date, (u?.[0] && u[1] ? u[1] <= u[0] : t.arr <= t.dep) ? 1 : 0);
-}
+// The day a flight lands: a night flight out is already on the trip's first day, else as the calendar works it out
+const landingDay = (l, t) => l.lands || (l.kind === 'out' && l.leaves ? l.date : cal.landsOn(l.date, t.hops, l));
 // To and from an island the boat decides, not the road: few run in the evening or before the morning's first flights.
 const LAST_BOAT = 17 * 60, FIRST_BOAT = 11 * 60;
 export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
@@ -312,7 +299,7 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
   const list = [], boats = [];
   for (const l of v.legs) {
     if (l.mode !== 'flight' || !l.access?.length) continue;
-    const t = flightClock(l.chosen?.summary) || flightClock(l.note);
+    const t = flightClock(l.chosen?.summary, l) || flightClock(l.note, l);
     if (!t) continue;
     for (const a of l.access) {
       if (a.by === 'ferry') {
@@ -340,6 +327,16 @@ export function clockNote(v, today = new Date().toISOString().slice(0, 10)) {
   }
   const said = [list.length ? `Night ride: ${list.join('; ')}.` : '', boats.length ? `Ferry and flight: ${boats.join('; ')}.` : ''].filter(Boolean);
   return said.length ? ` ${said.join(' ')} Say it once in the conversation; update_trip with the stops makes the change.` : '';
+}
+
+// Tours and tickets the flights leave no room for: at a stop before the traveller can be in town after landing, or once it
+// is time to set off for the airport (flightClash in ui/days.js, which the planner's day plan marks them with). A flight
+// chosen, changed or moved to other times shows up here with the next answer, as does a tour saved for such a time.
+export function tourNote(v, today = new Date().toISOString().slice(0, 10)) {
+  const list = (v.outings || []).filter((a) => !a.moved && a.date >= today).map((a) => ({ a, c: flightClash(a, v) })).filter(({ c }) => c);
+  if (!list.length) return '';
+  const said = ({ a, c }) => `${a.name} in ${a.place} (${a.date}${a.time ? `, ${a.time}` : ''}${a.booked ? ', booked' : ''}): the ${c.lands ? `flight there lands at ${c.lands}` : `next flight leaves at ${c.leaves}`}${c.date !== a.date ? ` on ${c.date}` : ''}`;
+  return ` Tours that don't fit the flights, counting 1 h 30 min from landing into town and 3 h before take-off: ${list.map(said).join('; ')}. Name ${list.length === 1 ? 'it' : 'them'} once in the conversation and offer another day or time (save_activity with the new one)${list.some(({ a }) => a.booked) ? '; a booked one has to be changed with its provider first, Got a Plan does not do that' : ''}.`;
 }
 
 // Three or more one-night stays in a row: every day of that stretch starts with packing up and moving on. Route options
@@ -412,10 +409,16 @@ export function pictureNote(t) {
   return ` How the traveller pictures this trip, not saved yet: ${open.map(([q]) => q).join('; ')}. Save what they already said, in the chat or their wishes (${open.map(([, f]) => f).join('; ')}). Ask about the rest in one short message with this answer, never again what they said, and fit the route and the days to the answers.${t.pace || roams ? '' : ' If they say how full the days should be ("not too much", "as much as we can"), save that too (update_trip pace: "relaxed" is one or two things a day, "packed" is full days).'} What they want to see comes next, before any hotel.`;
 }
 
-// A flight out that lands a day or more after it leaves, read from its line ("21:10 FRA → 13:40 SGN (+1)")
 // Weather look-ups by person today: a limit against a flood, so in memory only and gone with the day or the next start
 export const weatherAsked = { day: '', by: new Map() };
-export const landsLater = (c) => { const m = /\(\+\s*(\d)\)/.exec(c?.summary || ''); return m ? Number(m[1]) : 0; };
+// How many days after it leaves a flight out lands, read from its line when that says so ("21:10 FRA → 13:40 SGN (+1)"). With
+// a change on the way each flight can carry its own "(+1)", so the days are counted as the calendar does
+export function landsLater(c, l) {
+  const t = l && flightTimes(c?.summary, l);
+  const said = [...String(c?.summary || '').matchAll(/\(\+\s*(\d)\)/g)].map((m) => Number(m[1])), plus = t?.hops.find((h) => h.plus)?.plus;   // "(+1)", or a bare "13:40+1"
+  if (!said.length && !plus) return 0;
+  return t?.hops.length > 1 ? diffDays(l.date, cal.landsOn(l.date, t.hops, l)) : said[0] ?? plus;
+}
 // The trip's first day moved to the day the chosen flight out lands: it is still that flight, not one "chosen before
 // the dates moved". Its choice and its booked mark follow to the leg's new day, and the choice keeps the day it leaves.
 export function carryNightFlight(t, next) {
@@ -423,7 +426,7 @@ export function carryNightFlight(t, next) {
   const c = was && t.choices?.[was.key];
   // Not for a flight the traveller added as booked or one from a return fare: their leg is already on the landing day
   if (!c || c.part || c.own || t.ticket || !now || was.key === now.key || legRoute(was.key) !== legRoute(now.key) || next.choices?.[now.key]) return next;
-  const leaves = c.leaves || was.date, n = landsLater(c);
+  const leaves = c.leaves || was.date, n = landsLater(c, was);
   // Forward to the day it lands, or back again to the day it leaves (the tap undone)
   const back = !!c.leaves && now.date === c.leaves;
   if (!n || (!back && addDays(leaves, n) !== now.date)) return next;
@@ -614,7 +617,7 @@ const flightNos = (b) => b.flights.map((x) => x.number).filter((n) => !/^XX/.tes
 const laterDay = (departs, arrives) => { const n = diffDays(String(departs).slice(0, 10), String(arrives).slice(0, 10)); return n > 0 ? ` (+${n})` : ''; };
 // A fare's line saved without it gets "(+N)" when it gives the times and says nothing yet of landing on a later day;
 // not for an arrival day more than 3 days on, which no flight takes (the readers take one digit)
-export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (String(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
+export const withLandingDay = (line, n) => (line && n > 0 && n <= 3 && (clock24(line).match(/\b\d{1,2}:\d{2}\b/g) || []).length >= 2 && !/\+\s*\d|next day/i.test(line) ? `${line} (+${n})` : line);
 
 function fareLine(f) {
   const b = f.bounds[0];
@@ -764,8 +767,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
-      const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen) : 0;
-      return { ...l, ...(leaves && { leaves }), ...(late && { lands: addDays(l.date, late) }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
+      const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen, l) : 0;
+      // A flight between two stops over midnight lands after the day the next stay starts
+      const over = l.mode === 'flight' && l.kind !== 'out' && l.kind !== 'home' ? flightTimes(chosen?.summary, l) : null;
+      const lands = late ? addDays(l.date, late) : over?.arr != null ? cal.landsOn(l.date, over.hops, l) : null;
+      return { ...l, ...(leaves && { leaves }), ...(lands > l.date && { lands }), chosen, stale: old ? { ...old[1], date: old[0].split('|')[3], booked: !!marks[old[0]]?.booked } : null, booked: !!marks[l.key]?.booked, note: marks[l.key]?.note || null, paid: marks[l.key]?.paid || null, ...(rides && { rides }) };
     });
     const flyHome = legList.find((l) => l.kind === 'home');
     for (const l of legList) { const clash = clashOf(l, flyHome); if (clash) l.clash = clash; }
@@ -836,7 +842,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + flyNote(v) + clockNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip), travel: trip.stops.map(travelOf) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + flyNote(v) + clockNote(v) + tourNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip), travel: trip.stops.map(travelOf) } };
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old
@@ -1331,7 +1337,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const choices = withoutLeg(t.choices, all, leg_key);
     choices[leg_key] = { summary: withAirlineName(line), price, currency: cur, heads: headsOf(t), link: link || null, source: source || null, at: new Date().toISOString() };
     // A flight out that lands a day later: the first stop's first night is spent in the air, and the planner says so there
-    const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key]) : 0, first = schedule(t)[0];
+    const leg = all.find((l) => l.key === leg_key), late = leg.kind === 'out' ? landsLater(choices[leg_key], leg) : 0, first = schedule(t)[0];
     const lost = late && first?.nights ? ` It lands on ${addDays(leg.date, late)}, so the first night in ${first.place} (${leg.date}) is lost: the planner says so on that stop${first.nights > late ? ` and offers to start it on ${addDays(leg.date, late)} with ${plural(first.nights - late, 'night')}, later dates unchanged (update_trip with that start and the stops does the same)` : ''}. Leave the dates as they are unless the traveller wants them changed. (This reads the flight as leaving on ${leg.date}, the trip's first day; if it leaves the day before and lands on ${leg.date}, tell the traveller no night is lost.)` : '';
     return viewResult(store.putTrip(owner, { ...t, choices }), `Saved for ${transport.legText(t, leg)}: ${choices[leg_key].summary} (${cur} ${price}).${t.undated ? '' : lost}`);
   }));
@@ -2316,7 +2322,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const from = x.from.toUpperCase(), to = x.to.toUpperCase(), back_from = (x.back_from || x.to).toUpperCase(), adults = x.adults || dr.adults;
       const link = x.link || searchLink(siteOf(x.source), { from, to, back_from, depart: x.depart, return: x.return, adults, children: x.children || 0 });
       // The landing day, from the "(+1)" in the line when it is not given on its own
-      const lands = x.arrive || addDays(x.depart, landsLater({ summary: x.out })), arrive = lands >= x.depart ? lands : x.depart, named = namedFare(x);
+      const lands = x.arrive || addDays(x.depart, landsLater({ summary: x.out }, { from, to, date: x.depart })), arrive = lands >= x.depart ? lands : x.depart, named = namedFare(x);
       const item = { ...named, id: store.newId('dl'), country: d.id, from, to, back_from, link: link || null,
         arrive, ...(named.out && { out: withLandingDay(named.out, diffDays(x.depart, arrive)) }), currency: x.currency.toUpperCase(), adults, ...(x.children && { children: x.children }), at: now, km: distOf(x.from, x.to) };
       bySource.set(item.source, [...(bySource.get(item.source) || []), item]);
