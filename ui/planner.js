@@ -1808,7 +1808,15 @@ function faresBlock(l, st) {
 }
 
 // ---------------------------------------------------------------- actions
+// A look-up that failed (the tour sites of a stop, the booking sites of a ride) is made again when the traveller opens the
+// stop or leg again. Not at every redraw: that would ask a server that is down over and over.
+function lookAgain(at) {
+  const tour = at?.kind === 'stop' && V.stops[at.index] && tours[tourKey(V.stops[at.index])];
+  if (tour?.state === 'none') tour.state = '';
+  if (at?.kind === 'leg' && rides[at.key]?.state === 'error') delete rides[at.key];
+}
 function pick(next) {
+  lookAgain(next);
   stopPlay();
   if (lay.map === 'large' && !narrow() && window.innerWidth >= 1200) lay.map = 'normal';       // a larger map hides the plan: picking something brings it back
   sel = next;
@@ -1822,6 +1830,7 @@ function pick(next) {
 let aim = null;                          // the section just opened: held in place while the rest of the stop is still coming in
 async function openAt(next, part = null) {
   if (next) sel = next;
+  lookAgain(sel);
   pane = next || window.innerWidth >= 720 ? 'detail' : 'list';
   aim = null;
   if (canFull() && !isFull()) await setMode('fullscreen');
