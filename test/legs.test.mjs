@@ -147,6 +147,16 @@ test('a booked flight stays booked when the stop it goes to is another town of t
   assert.doesNotMatch(r.said, /no longer on the route/);
 });
 
+test('the same stops sent again with other airports of their cities keep the ride and the booking between them', async () => {
+  const cities = [['Tokyo', 4, 'NRT', 35.68, 139.76], ['Kyoto', 3, 'ITM', 35.01, 135.76], ['Hiroshima', 2, 'HIJ', 34.39, 132.46]], { id, v } = await trip(cities.map(([place, nights]) => ({ place, nights })));
+  await ride(id, v.legs[0].key, 'JR Nozomi', 'seat 5A', 'train');
+  await call('mark_leg', { trip_id: id, leg_key: v.legs[1].key, booked: true, note: 'seat 7C' });
+  const r = await call('update_trip', { trip_id: id, stops: cities.map(([place, nights, airport, lat, lon]) => ({ place, nights, airport, lat, lon })) });
+  assert.deepEqual(r.v.legs.map((l) => l.key), [`leg|NRT|ITM|${on(4)}`, `leg|ITM|HIJ|${on(7)}`]);
+  assert.deepEqual(shows(r.v), { 'Tokyo → Kyoto': ['JR Nozomi', 'seat 5A', null], 'Kyoto → Hiroshima': [null, 'seat 7C', null] });
+  assert.doesNotMatch(r.said, /no longer on the route|need a new pick/);
+});
+
 // Saved before any of this: the ferry stayed under its key whatever two places the leg joined
 test('a trip saved before keeps showing what it showed, except a ride whose own hop is on the route', async () => {
   const { id } = await trip(ISLANDS), day = on(3), key = `leg|KBV|KBV|${day}`, was = store.getTrip(store.LOCAL, id);
