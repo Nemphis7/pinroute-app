@@ -210,3 +210,53 @@ test('a trip saved before keeps showing what it showed, except a ride whose own 
   assert.deepEqual(shows(swapped.v)['Koh Lanta → Koh Phi Phi'], [null, false, null]);
   assert.match(swapped.said, /no longer on the route, so they are not shown or counted: the ride Koh Phi Phi → Koh Lanta/);
 });
+
+test('a booking whose ride was kept on its new day waits for no leg any more, and is counted once', async () => {
+  const cities = await trip([{ place: 'Tokyo', nights: 2 }, { place: 'Kyoto', nights: 2 }, { place: 'Tokyo', nights: 2 }, { place: 'Kyoto', nights: 2 }]);
+  const keep = async (id, from, to) => {
+    const moved = (await call('update_trip', { trip_id: id, start: on(1) })).v, key = hop(moved, from, to).key;
+    return { key, said: (await call('choose_transport', { trip_id: id, leg_key: key, same_ride: true })).said, v: (await call('open_planner', { trip_id: id })).v };
+  };
+  const rides = (v) => v.legs.filter((l) => l.kind === 'ground').map((l) => [l.chosen?.summary.split(', ')[1] || null, l.booked, l.stale]), spent = (v) => v.budget.lines.filter((x) => x.kind === 'transfer' && x.price).map((x) => x.price);
+  await ride(cities.id, hop(cities.v, 'Tokyo', 'Kyoto').key, 'Nozomi', 'SEAT 5A', 'train');
+  const kept = await keep(cities.id, 'Tokyo', 'Kyoto');
+  assert.deepEqual([rides(kept.v), spent(kept.v)], [[['Nozomi', false, null], [null, false, null], [null, false, null]], [900]]);
+  assert.match(kept.said, /It was marked booked for the old day: change the booking with the company/);
+  assert.deepEqual(stillBooked(store.getTrip(store.LOCAL, cities.id)).map((b) => b.note), ['SEAT 5A'], 'nobody cancelled it, so deleting the trip still names it');
+  // Booked again for the new day and then given up: the old booking does not come back in its place
+  const { id, v } = await trip([{ place: 'Athens', nights: 2 }, { place: 'Naxos', nights: 3, island: true }, { place: 'Santorini', nights: 3, island: true }]);
+  await ride(id, hop(v, 'Naxos', 'Santorini').key, 'SeaJets', 'SJ-1');
+  const { key } = await keep(id, 'Naxos', 'Santorini');
+  await call('mark_leg', { trip_id: id, leg_key: key, booked: true, note: 'SJ-2' });
+  const open = (await call('clear_flight', { trip_id: id, leg_key: key })).v;
+  assert.deepEqual([hop(open, 'Naxos', 'Santorini').booked, hop(open, 'Naxos', 'Santorini').stale, spent(open)], [false, null, []]);
+});
+
+test('a booking marked before it said its two places: it goes with the leg it is on, and one on an old day is shown on no other leg', async () => {
+  const { id } = await trip(ISLANDS), mark = (note) => ({ booked: true, note, paid: { price: 900, currency: 'THB' }, mode: 'ferry', at: '2026-11-01T00:00:00.000Z' });
+  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, id), marks: { [`leg|KBV|KBV|${on(1)}`]: mark('REF OLD') } });
+  const first = (await call('open_planner', { trip_id: id })).v;
+  assert.deepEqual([first.legs.some((l) => l.stale), first.budget.totals], [false, []]);
+  const names = ISLANDS.map((x) => x.place), at = first.legs.find((l) => l.fromName === names[0]);
+  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, id), marks: { [at.key]: mark('REF 77') } });
+  const later = (await call('update_trip', { trip_id: id, start: on(1) })).v;
+  assert.deepEqual(later.legs.filter((l) => l.stale).map((l) => [l.fromName, l.toName, l.stale.note, l.stale.date]), [[names[0], names[1], 'REF 77', at.date]]);
+});
+
+test('a booking waits on its old day before a ride that was only picked, and given up its number is gone; a rental car waits too', async () => {
+  const { id, v } = await trip([{ place: 'Athens', nights: 2 }, { place: 'Naxos', nights: 3, island: true }, { place: 'Santorini', nights: 3, island: true }]), ferry = (x) => hop(x, 'Naxos', 'Santorini');
+  await ride(id, ferry(v).key, 'Blue Star');
+  const next = (await call('update_trip', { trip_id: id, start: on(1) })).v;
+  await call('mark_leg', { trip_id: id, leg_key: ferry(next).key, booked: true, note: 'REF NEWDAY', price: 96, currency: 'EUR' });
+  const again = await call('set_nights', { trip_id: id, stop: 0, nights: 3 });
+  assert.deepEqual([ferry(again.v).stale.note, ferry(again.v).stale.booked, ferry(again.v).stale.date], ['REF NEWDAY', true, ferry(next).date]);
+  assert.doesNotMatch(again.said, /no longer on the route/);
+  const off = ferry((await call('mark_leg', { trip_id: id, leg_key: ferry(again.v).key, booked: false })).v);
+  assert.deepEqual([off.booked, off.note], [false, null], 'the next ferry gets a number of its own');
+  const car = await trip([{ place: 'Florence', nights: 2 }, { place: 'Siena', nights: 2 }, { place: 'Rome', nights: 2 }], { getting_around: 'car' }), drive = (x) => hop(x, 'Florence', 'Siena');
+  assert.ok(drive(car.v).selfDrive);
+  await call('mark_leg', { trip_id: car.id, leg_key: drive(car.v).key, booked: true, note: 'Sixt ref 5521', price: 300, currency: 'EUR' });
+  const moved = await call('update_trip', { trip_id: car.id, start: on(1) });
+  assert.deepEqual([drive(moved.v).stale?.note, drive(moved.v).stale?.price], ['Sixt ref 5521', 300]);
+  assert.match(moved.said, /Sixt ref 5521/);
+});

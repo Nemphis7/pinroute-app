@@ -301,6 +301,7 @@ src/geo.mjs           airports (see "Airports" below), Got a Plan's Thailand pla
 src/data/             airports.json, places-th.json, destinations.json (121 countries: seasons, gateway, price level), relief.bin (how
                       steep the ground is)
 src/trips.mjs         dates and legs of a trip
+ui/flightline.js      when a saved flight leaves and lands, read from its line in either clock, and its changes on the way (day plan, calendar, fare cards, notes)
 src/hop.mjs           how two stops are joined (shared with the planner); src/roads.mjs how long a drive takes, src/landway.mjs the
                       way over land, src/norail.mjs places without a station
 src/land.mjs          the country a stop stands in, and whether water lies between it and its airport, from the map's outlines

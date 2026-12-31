@@ -19,7 +19,7 @@ const rideWord = (l, c, mark, now) => ((now && l.mode === 'flight') || (c && !c.
 // a day. today: the earliest day anyone on Earth is still on, so a flight this evening is not over yet
 export function stillBooked(trip, today = addDays(new Date().toISOString().slice(0, 10), -1)) {
   if (!any(trip.marks) && !any(trip.stays) && !any(trip.activities)) return [];
-  const marks = trip.marks || {}, choices = trip.choices || {}, route = legs(trip), out = [], said = new Set();
+  const marks = trip.marks || {}, choices = trip.choices || {}, route = legs(trip), out = [];
   // What was booked for a leg's old day, also when only the mark stayed there: no ride was saved with it, or it moved on alone
   const old = movedKeys(Object.fromEntries(Object.entries(marks).filter(([, m]) => m?.booked).map(([k, m]) => [k, { names: choices[k]?.names || m.names }])), route);
   const add = (name, date, notes, until = null, last = until || date) => {
@@ -29,8 +29,7 @@ export function stillBooked(trip, today = addDays(new Date().toISOString().slice
   for (const l of route) {
     const key = marks[l.key]?.booked ? l.key : old.get(l.key), mark = marks[key], c = choices[key];
     // A drive in one's own car has nothing to cancel; one with a note or a price paid is a rental car
-    if (!mark?.booked || said.has(key) || ((mark.drive || NO_BOOKING.has(c?.ride)) && !mark.note && !mark.paid)) continue;
-    said.add(key);                               // two hops that share their airports and day share one booking
+    if (!mark?.booked || ((mark.drive || NO_BOOKING.has(c?.ride)) && !mark.note && !mark.paid)) continue;
     // A night flight out leaves the day before the trip's first day
     const t = trip.ticket, day = legDay(key);
     const night = l.kind === 'out' && key === l.key && t?.depart < day && (t.arrive || day) === day;

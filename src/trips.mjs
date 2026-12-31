@@ -373,11 +373,15 @@ export function movedKeys(saved, list) {
   return out;
 }
 // What waits for a leg since its date moved, as movedKeys: the flight or ride chosen, and on the ground a booking noted with no ride
-// chosen (its company and times are in the note). A flight only marked booked doesn't move: the airline has to change it first
+// chosen (its company and times are in the note), before one that was only picked. A flight only marked booked doesn't move: the
+// airline has to change it first. Not one whose ride was kept on its new day (`kept`: only delete_trip still names it), nor one
+// that doesn't say its two places, as it could be for any hop between the same airports
+// A drive marked done has nothing to change with a company; one with a note or a price paid is a rental car
+export const ownDrive = (m) => !!m.drive && !m.note && !m.paid;
 export function leftOver(trip, list) {
   const choices = trip.choices || {}, marks = trip.marks || {}, now = new Set(list.map((l) => l.key)), out = movedKeys(choices, list);
-  const alone = Object.fromEntries(Object.entries(marks).filter(([k, m]) => m?.booked && !m.drive && m.mode !== 'flight' && !choices[k] && !now.has(k)));
-  for (const [k, old] of movedKeys(alone, list.filter((l) => l.mode !== 'flight' && !choices[l.key] && !marks[l.key]?.booked && !out.has(l.key)))) out.set(k, old);
+  const alone = Object.fromEntries(Object.entries(marks).filter(([k, m]) => m?.booked && m.names && !m.kept && !ownDrive(m) && m.mode !== 'flight' && !choices[k] && !now.has(k)));
+  for (const [k, old] of movedKeys(alone, list.filter((l) => l.mode !== 'flight' && !choices[l.key] && !marks[l.key]?.booked && !marks[out.get(l.key)]?.booked))) out.set(k, old);
   return out;
 }
 // A stop can take another airport of its city (the fare's, or one given for it), or go by another name. The keys or the places of
@@ -417,9 +421,13 @@ function hopTwins(was, next, before, after) {
 // (trip.modes) goes along, and stays where another hop between the old airports is still on the route. A ride chosen or booked keeps
 // its hop on the ground, also where the new airports would make it a flight (the ferry from Milos to Rhodes)
 export function carryHops(was, next) {
-  const route = (t) => [t.home, ...(t.stops || []).map((s) => `${foldPlace(s.place)}|${s.iata}`)].join('>');
+  const route = (t) => [t.home, ...(t.stops || []).map((s) => `${s.place}|${s.iata}`)].join('>');
   if (!was.stops?.length || !next.stops?.length) return settle(next);
   next = carryVisits(was, next);
+  // A booking marked before December 2026 says from now on which two places it is for: those of the leg it is on
+  const on = new Map(legs(was).filter((l) => l.mode !== 'flight').map((l) => [l.key, [l.fromName, l.toName]]));
+  const told = (t) => (t.marks ? { ...t, marks: Object.fromEntries(Object.entries(t.marks).map(([k, m]) => [k, m.names || !on.has(k) ? m : { ...m, names: on.get(k) }])) } : t);
+  [was, next] = [told(was), told(next)];
   if (route(was) === route(next)) return settle(next);
   const before = legs(was), after = legs(next), twins = hopTwins(was, next, before, after);
   if (!twins.length) return settle(next);

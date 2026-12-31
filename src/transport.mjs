@@ -347,7 +347,8 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
-    const moved = { ...t, choices: others, rides };   // not booked now, so at a price per person it counts for all who travel
+    // Not booked for the new day, so at a price per person it counts for all who travel. The old booking waits for no leg any more
+    const moved = { ...t, choices: others, rides, ...(booked && { marks: { ...t.marks, [oldKey]: { ...t.marks[oldKey], kept: true } } }) };
     const saved = store.putTrip(owner, ridesForAll(moved));
     return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${dayText(t, l.date)} (was ${dayText(t, legDay(oldKey))}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
