@@ -156,6 +156,10 @@ test('a trip saved before keeps showing what it showed, except a ride whose own 
   assert.deepEqual((await read({ choices: { [key]: ferry(['Phi Phi Don', 'Lanta Old Town']) }, marks: { [key]: mark } }))['Koh Phi Phi → Koh Lanta'], ['Chaokoh', 'REF 77', null]);
   const moved = await call('update_trip', { trip_id: id, start: on(-3) });
   assert.deepEqual(shows(moved.v), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] }, 'and moves with that leg');
+  // Rides looked up again since the stop was renamed are for its new name: they don't push the booked ferry off its leg
+  const since = await read({ choices: { [key]: ferry(['Phi Phi Don', 'Koh Lanta']) }, marks: { [key]: mark }, rides: { [key]: { options: [{ mode: 'ferry', operator: 'Tigerline' }], names: ['Koh Phi Phi', 'Koh Lanta'] } } });
+  assert.deepEqual(since['Koh Phi Phi → Koh Lanta'], ['Chaokoh', 'REF 77', null]);
+  assert.equal(hop(await open(id), 'Koh Phi Phi', 'Koh Lanta').rides?.length, 1, 'and they are there to choose from');
   // The dates had moved before: the ferry of the first hop was shown on the second. It goes back to its own
   assert.deepEqual(await read({ start: on(-3), choices: { [key]: ferry(['Koh Phi Phi', 'Koh Lanta']) }, marks: { [key]: mark } }), { 'Koh Phi Phi → Koh Lanta': [null, false, waits(day)], 'Koh Lanta → Ao Nang': [null, false, null] });
   // A booking without a word on its places is for the leg it is on, and is known by its places once it was read

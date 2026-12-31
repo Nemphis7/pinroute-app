@@ -194,7 +194,7 @@ export function settle(trip, { read = false } = {}) {
   for (const x of list) if (!x.to && (x.to = own(x).find((k) => plain(k) === plain(x.k) && !full.has(k)))) full.add(x.to);
   for (const x of list) {
     if (x.to) continue;
-    if (read && at.has(x.k) && !full.has(x.k) && !own(x).length) { full.add(x.k); x.now = at.get(x.k); }
+    if (read && at.has(x.k) && !own(x).length && !list.some((y) => y.to === x.k && y.k !== x.k)) x.now = at.get(x.k);   // also beside rides found since
     x.to = !at.has(x.k) || x.now ? x.k : numbered(plain(x.k), used);
   }
   const out = { ...trip, ...Object.fromEntries(SAVED.filter((m) => trip[m]).map((m) => [m, {}])) };
