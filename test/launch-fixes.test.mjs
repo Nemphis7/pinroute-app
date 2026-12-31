@@ -2,7 +2,9 @@
 // the currency the traveller thinks in, even for a one-way flight.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect } from './helpers.mjs';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { startServer, connect, addDays, START } from './helpers.mjs';
 import { fakeAmadeus } from './fake-amadeus.mjs';
 const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
@@ -23,11 +25,11 @@ test('tour searches stop for everyone at the shared daily limit, with a plain an
 });
 
 test('a one-way Trip.com link follows the traveller\'s currency: euros with nothing known, pounds from a London draft', async () => {
-  const args = { from: 'KIX', to: 'LHR', depart: '2027-04-20' };
+  const args = { from: 'KIX', to: 'LHR', depart: START };
   assert.match((await call('flight_link', args)).structuredContent.url, /curr=EUR/);
   await call('plan_new_trip', { reset: true, home_airports: ['LHR'] });
   assert.match((await call('flight_link', args)).structuredContent.url, /curr=GBP/);
-  assert.match((await call('flight_link', { ...args, return: '2027-05-04' })).structuredContent.url, /curr=GBP/);
+  assert.match((await call('flight_link', { ...args, return: addDays(START, 14) })).structuredContent.url, /curr=GBP/);
 });
 
 test('a deploy\'s SIGTERM closes the server, lets requests finish and exits cleanly, once', async () => {
@@ -41,6 +43,15 @@ test('a deploy\'s SIGTERM closes the server, lets requests finish and exits clea
   closed();
   assert.deepEqual(calls.at(-1), 'exit 0');
   assert.match(lines[0], /SIGTERM/);
+});
+
+test('a stop closes the database at the end, also when a request never finishes', async () => {
+  const { onShutdown } = await import('../src/server.mjs');
+  await call('plan_new_trip', { reset: true });
+  const wal = join(process.env.DATA_DIR, 'pinroute.db-wal');   // where the newest changes are until the database is closed
+  assert.ok(existsSync(wal));
+  const code = await new Promise((exit) => onShutdown({ close() {} }, { log: { log() {} }, exit, signals: [], graceMs: 1 })('SIGTERM'));
+  assert.deepEqual([code, existsSync(wal)], [0, false]);
 });
 
 test('after the dates move, the flight out does not show the old ticket\'s day as the day to be at the airport', async () => {

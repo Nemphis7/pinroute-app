@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { schedule, legs, hopRoute, movedKeys, withoutLeg } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { nationOf } from './land.mjs';
+import { plainLetters } from './letters.mjs';
 import * as tp from './providers/travelpayouts.mjs';
 import { active } from './partners.mjs';
 import { headsOf } from '../ui/heads.js';   // pure: no screen
@@ -48,9 +49,8 @@ export const countryOf = nationOf;
 // "Koh Phi Phi (Tonsai)" → "koh-phi-phi". Letters that have no accent to take off are written the way timetables
 // write them (Tromsø: tromso, Đà Nẵng: da-nang, Łódź: lodz). A name in another script has a spelling only when the
 // brackets give one (京都 (Kyoto): kyoto).
-const PLAIN = { đ: 'd', ħ: 'h', ø: 'o', ł: 'l', ı: 'i', ß: 'ss', æ: 'ae', œ: 'oe', þ: 'th', ð: 'd' };
-const latin = (s) => s.split(',')[0].normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase().replace(/[đħøłıßæœþð]/g, (c) => PLAIN[c]).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const latin = (s) => plainLetters(s.split(',')[0].normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()).replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const spelt = (s) => /[a-z]/.test(s.replace(/\band\b/g, ''));   // the "and" a lone & leaves is no name
 export function slug(place) {
   const name = String(place || ''), s = latin(name.replace(/\(.*?\)/g, ' '));
@@ -200,7 +200,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     depart: TIME.optional().describe('Usual departure, local time'),
     arrive: TIME.optional().describe('Usual arrival, local time'),
     minutes: z.number().int().min(5).max(4320).optional().describe('Journey length'),
-    price: z.number().nonnegative().max(1e5).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
+    price: z.number().nonnegative().max(1e9).optional().describe('Usual price; per person unless per_person is false; for a drive, the fuel and tolls per vehicle'),
     currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
     per_person: z.boolean().optional().describe('True when the price is per person, false for the whole group or vehicle'),
     from_point: z.string().max(80).optional().describe('Pier, station or pick-up, e.g. "Nopparat Thara pier"'),

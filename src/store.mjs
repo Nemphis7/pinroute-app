@@ -17,15 +17,17 @@ export const LOCAL = 'local';
 // Worked out on first use, after .env has been read.
 export const dataDir = () => resolve(process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || new URL('../data', import.meta.url).pathname);
 
-let db = null;
-function open() {
-  if (db) return db;
-  const dir = dataDir();
+let db = null, whole = false, made = false, sound = false;   // whole: every table is there and an old store.json is in; made: there was no database before this process; sound: every page was read
+function open(again = false) {
+  if (db && !again) return db;
+  const dir = dataDir(), file = join(dir, 'pinroute.db');
   mkdirSync(dir, { recursive: true });
-  db = new DatabaseSync(join(dir, 'pinroute.db'));
+  if (!db) { made = !existsSync(file) || !statSync(file).size; db = new DatabaseSync(file); }
+  whole = false;
+  // busy_timeout first: a passing lock, such as the server before this one closing, is waited for instead of an error
   db.exec(`
-    PRAGMA journal_mode = WAL;
     PRAGMA busy_timeout = 3000;
+    PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS trips (id TEXT PRIMARY KEY, owner TEXT NOT NULL, data TEXT NOT NULL, created TEXT NOT NULL, updated TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS trips_by_owner ON trips (owner, updated);
     CREATE TABLE IF NOT EXISTS picks (owner TEXT NOT NULL, place TEXT NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL, PRIMARY KEY (owner, place));
@@ -49,9 +51,13 @@ function open() {
   } catch (e) { console.error('Could not make the look-up indexes:', e.message); }
   // Databases made before the once-per-person counts have no firsts column yet
   if (!db.prepare('PRAGMA table_info(identities)').all().some((c) => c.name === 'firsts')) db.exec("ALTER TABLE identities ADD COLUMN firsts TEXT NOT NULL DEFAULT ''");
-  importJson(dir);
+  try { importJson(dir); } catch (e) { throw new Error(`store.json cannot be imported (${e.syscall ? `${e.syscall} ${e.code}` : e.message})`); }   // no path in it: /status shows it to everyone
+  whole = true;
   return db;
 }
+
+// When the server stops: moves what is still in pinroute.db-wal into pinroute.db, which is whole by itself again
+export function closeDb() { const d = db; db = null; d?.close(); }
 
 function tx(fn) {
   const d = open();
@@ -65,7 +71,8 @@ function importJson(dir) {
   const file = join(dir, 'store.json');
   if (!existsSync(file)) return;
   let old;
-  try { old = JSON.parse(readFileSync(file, 'utf8')); } catch { return; }
+  const text = readFileSync(file, 'utf8');
+  try { old = JSON.parse(text); } catch { throw new Error('it is not JSON'); }   // JSON's own words quote the file
   tx((d) => {
     const putT = d.prepare('INSERT OR IGNORE INTO trips (id, owner, data, created, updated) VALUES (?, ?, ?, ?, ?)');
     for (const t of Object.values(old.trips || {})) {
@@ -129,31 +136,47 @@ export function deleteTrip(owner, id) {
 }
 
 // ---- local picks, per owner and place
-// A place in another script without a row of its own yet still reads the one it shared with the others until 27 Dec 2026
-// (see oldPlaceKey), so nothing saved there drops out of a plan; what is written goes to its own.
-function picksRow(d, owner, place) {
-  const row = d.prepare('SELECT data FROM picks WHERE owner = ? AND place = ?'), old = oldPlaceKey(place);
-  return row.get(owner, placeKey(place)) || (old === null ? undefined : row.get(owner, old));
+// A place whose key changed on 27 Dec 2026 (see oldPlaceKey) still reads what was saved under the old one, so nothing drops
+// out of a plan. A key without its ø or ł ("troms") was the place's own: both rows are one list, and a pick in both is one,
+// with what the row changed last says. The key all names in another script shared is read until the place has its own row.
+const ownOldKey = (place) => { const old = oldPlaceKey(place); return /[a-z]/.test(old || '') ? old : null; };
+const picksRow = (d, owner, key) => d.prepare('SELECT data, updated FROM picks WHERE owner = ? AND place = ?').get(owner, key);
+// The picks saved for a place, null when there are none
+function savedPicks(d, owner, place) {
+  const own = picksRow(d, owner, placeKey(place)), old = own ? ownOldKey(place) : oldPlaceKey(place), was = old === null ? undefined : picksRow(d, owner, old);
+  if (!own || !was) return own || was ? JSON.parse((own || was).data) : null;
+  const byName = new Map();
+  for (const r of was.updated > own.updated ? [own, was] : [was, own]) for (const p of JSON.parse(r.data)) byName.set(p.name.toLowerCase(), { ...byName.get(p.name.toLowerCase()), ...p });
+  return [...byName.values()];
 }
-const writePicks = (d, owner, key, list, now) => d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
-  .run(owner, key, JSON.stringify(list), now);
+// What is written goes to the place's own key, and its old row goes with it, so that no second copy stays; but not while
+// another stop of theirs reads that row ("Troms" itself, or Sæby next to Søby)
+function writePicks(d, owner, place, list, now) {
+  const key = placeKey(place), old = ownOldKey(place);
+  d.prepare('INSERT INTO picks (owner, place, data, updated) VALUES (?, ?, ?, ?) ON CONFLICT (owner, place) DO UPDATE SET data = excluded.data, updated = excluded.updated')
+    .run(owner, key, JSON.stringify(list), now);
+  if (old === null || !picksRow(d, owner, old)) return;
+  const others = listTrips(owner).flatMap((t) => t.stops || []).filter((s) => placeKey(s.place) !== key);
+  if (!others.some((s) => [placeKey(s.place), oldPlaceKey(s.place)].includes(old))) d.prepare('DELETE FROM picks WHERE owner = ? AND place = ?').run(owner, old);
+}
+// The name to look a typed place up by: "Tromso" is their stop "Tromsø" when they have one, as only its own spelling leads
+// to what was saved under its old key
+export const picksPlace = (owner, place) => (listTrips(owner).flatMap((t) => t.stops || []).find((s) => ownOldKey(s.place) !== null && placeKey(s.place) === placeKey(place)) || { place }).place;
 export function getPicks(owner, place) {
-  const r = picksRow(open(), owner, place);
-  return r ? JSON.parse(r.data) : [];
+  return savedPicks(open(), owner, place) || [];
 }
 // Adds new picks and updates ones with the same name; never drops what was saved before. One put on another day keeps where it
 // was (movedPick), and one saved again keeps when it was found.
 export function mergePicks(owner, place, picks) {
-  const key = placeKey(place), now = new Date().toISOString();
+  const now = new Date().toISOString();
   return tx((d) => {
-    const r = picksRow(d, owner, place);
-    const byName = new Map((r ? JSON.parse(r.data) : []).map((p) => [p.name.toLowerCase(), p]));
+    const byName = new Map((savedPicks(d, owner, place) || []).map((p) => [p.name.toLowerCase(), p]));
     for (const p of picks) {
       const id = p.name.toLowerCase(), was = byName.get(id);
       byName.set(id, { ...movedPick({ ...was, ...p }, was || p, now, [...byName.values()]), saved: now, ...(was?.saved && { found: was.found || was.saved }) });
     }
     const list = [...byName.values()];
-    writePicks(d, owner, key, list, now);
+    writePicks(d, owner, place, list, now);
     return list;
   });
 }
@@ -161,10 +184,9 @@ export function mergePicks(owner, place, picks) {
 // The traveller's choices on saved picks, by name: keep or skip (null: undecided again), and the day and part of the
 // day it is planned for (null: back to Got a Plan's own plan). Returns the list and the names it did not find.
 export function choosePicks(owner, place, choices) {
-  const key = placeKey(place), now = new Date().toISOString();
+  const now = new Date().toISOString();
   return tx((d) => {
-    const r = picksRow(d, owner, place);
-    const list = r ? JSON.parse(r.data) : [];
+    const saved = savedPicks(d, owner, place), list = saved || [];
     const byName = new Map(list.map((p) => [p.name.toLowerCase(), p]));
     const missing = [];
     for (const c of choices) {
@@ -178,7 +200,7 @@ export function choosePicks(owner, place, choices) {
       if (p.status === 'skip') { delete p.date; delete p.slot; }
       Object.assign(p, movedPick(p, was, now, list));
     }
-    if (r) writePicks(d, owner, key, list, now);
+    if (saved) writePicks(d, owner, place, list, now);
     return { picks: list, missing };
   });
 }
@@ -186,10 +208,8 @@ export function choosePicks(owner, place, choices) {
 // them. It stays on the same day of the stay, so none of this counts as a move.
 export function shiftPicks(owner, place, to) {
   tx((d) => {
-    const r = picksRow(d, owner, place);
-    if (!r) return;
-    const list = JSON.parse(r.data).map((p) => ({ ...p, ...(p.date && { date: to(p.date) }), ...(p.was && { was: p.was.map((w) => (w.date ? { ...w, date: to(w.date) } : w)) }) }));
-    writePicks(d, owner, placeKey(place), list, new Date().toISOString());
+    const saved = savedPicks(d, owner, place);
+    if (saved) writePicks(d, owner, place, saved.map((p) => ({ ...p, ...(p.date && { date: to(p.date) }), ...(p.was && { was: p.was.map((w) => (w.date ? { ...w, date: to(w.date) } : w)) }) })), new Date().toISOString());
   });
 }
 
@@ -276,6 +296,22 @@ export function getMeta(key) { return open().prepare('SELECT value FROM meta WHE
 export function setMeta(key, value) {
   open().prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value').run(key, String(value));
 }
+// What is wrong with the database, or null when it opens and saves. is: in a few words, what: the error, read: not even one
+// trip can be read. That is judged by reading one, not by all that open() does: a table that cannot be added on a full disk
+// stops nobody from reading (every check tries it again). When the first trip cannot be read the last one is tried too: a
+// damaged page takes the trips on it, not everyone's. A database that was not there is right on the very first start only:
+// later it means a host that lost its volume, which looks as healthy as can be with everyone's trips gone.
+export function databaseTrouble() {
+  let part = null, any = null;
+  const trip = (way) => open().prepare(`SELECT data FROM trips ORDER BY rowid ${way} LIMIT 1`).get();
+  try { open(!whole); } catch (e) { part = e; }
+  try { any = trip('ASC'); } catch (e) { part = e; try { trip('DESC'); } catch { return { read: true, is: 'cannot be opened', what: e.message }; } }
+  try { setMeta('checked', new Date().toISOString()); } catch (e) { return { is: 'cannot save', what: e.message }; }
+  // Every page is read once: a damaged index or last page stops everyone's saving, and none of the lines above sees it
+  if (!part && !sound) try { sound = open().prepare('PRAGMA quick_check(1)').get().quick_check === 'ok'; if (!sound) part = new Error('some pages are damaged'); } catch (e) { part = e; }
+  if (part) return { is: 'works only in part', what: part.message };
+  return made && !any ? { is: 'was not there', what: 'a new, empty one was made', at: dataDir() } : null;
+}
 export function dbBytes() { return statSync(join(dataDir(), 'pinroute.db')).size; }
 
 // ---- daily counters, for limits such as flight searches per person
@@ -334,12 +370,18 @@ export function moveOwner(from, to) {
 export function claimOwner(from, to) {
   if (!from || !to || from === to || from === LOCAL || to === LOCAL) return { trips: 0 };
   return tx((d) => {
+    // Rows still under an old key move to the place's own first, so that both lists meet there and the account's word counts.
+    // Only the stops with such a key are looked up, each owner's own first: the old row of its Sæby is not the other's Søby's
+    const now = new Date().toISOString(), changed = (o) => new Set(listTrips(o).flatMap((t) => t.stops || []).map((s) => s.place).filter((p) => ownOldKey(p) !== null));
+    const [theirs, mine] = [changed(from), changed(to)];
+    for (const [o, places] of [[from, [...theirs, ...mine]], [to, [...mine, ...theirs]]]) {
+      for (const p of places) if (picksRow(d, o, ownOldKey(p))) writePicks(d, o, p, savedPicks(d, o, p), now);
+    }
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
-    for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
-      const mine = picksRow(d, to, r.place);   // a place's key is its own key, so its name is not needed
-      const byName = new Map((mine ? JSON.parse(mine.data) : []).map((p) => [p.name.toLowerCase(), p]));
+    for (const r of d.prepare('SELECT place, data, updated FROM picks WHERE owner = ?').all(from)) {
+      const own = picksRow(d, to, r.place)?.updated || '', byName = new Map((savedPicks(d, to, r.place) || []).map((p) => [p.name.toLowerCase(), p]));   // a place's key is its own key, so its name is not needed
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      writePicks(d, to, r.place, [...byName.values()], new Date().toISOString());
+      writePicks(d, to, r.place, [...byName.values()], own > r.updated ? own : r.updated);   // not today's date: a newer choice kept under the place's other key still counts
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);
@@ -442,12 +484,17 @@ export function dropGrants(identity, kind) { open().prepare('DELETE FROM oauth_g
 export function dropGrant(hash) { open().prepare('DELETE FROM oauth_grants WHERE hash = ?').run(hash); }
 
 // Clears out what is no longer needed: expired codes and tokens; anonymous identities not used for keepDays, with
-// everything they planned (never one saved to an account); clients that registered over 30 days ago and hold no token.
+// everything they planned (never one saved to an account); clients that hold no token, 30 days after they registered
+// when they never had one, else 400 days after the last one. An AI app goes on using the id it registered, so someone
+// whose unused connection went can still connect again with it.
 // An identity that never planned anything goes after emptyDays (60) already.
 export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min(60, keepDays)) {
-  const cutoff = new Date(now - keepDays * 864e5).toISOString(), early = new Date(now - emptyDays * 864e5).toISOString();
+  const ago = (days) => new Date(now - days * 864e5).toISOString(), cutoff = ago(keepDays), early = ago(emptyDays);
+  // When a client last held a token, to the month, kept in its row as "used": '' for never, null for a damaged row
+  const used = "CASE WHEN json_valid(data) THEN COALESCE(json_extract(data, '$.used'), '') END";
   const planned = ['trips', 'picks', 'drafts', 'answers'].map((t) => `NOT EXISTS (SELECT 1 FROM ${t} WHERE owner = identities.id)`).join(' AND ');
   return tx((d) => {
+    d.prepare(`UPDATE oauth_clients SET data = json_set(data, '$.used', ?) WHERE id IN (SELECT client FROM oauth_grants WHERE kind = 'refresh') AND ${used} < ?`).run(ago(0), ago(30));
     const grants = d.prepare('DELETE FROM oauth_grants WHERE expires < ?').run(now).changes;
     const gone = d.prepare(`SELECT id FROM identities WHERE account IS NULL AND (seen < ? OR (seen < ? AND ${planned}))`).all(cutoff, early).map((r) => r.id);
     for (const id of gone) {
@@ -455,7 +502,7 @@ export function sweepIdentities(keepDays, now = Date.now(), emptyDays = Math.min
       d.prepare('DELETE FROM oauth_grants WHERE identity = ?').run(id);
       d.prepare('DELETE FROM identities WHERE id = ?').run(id);
     }
-    const clients = d.prepare('DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants)').run(new Date(now - 30 * 864e5).toISOString()).changes;
+    const clients = d.prepare(`DELETE FROM oauth_clients WHERE created < ? AND id NOT IN (SELECT DISTINCT client FROM oauth_grants) AND COALESCE(${used}, '') < ?`).run(ago(30), ago(400)).changes;
     return { identities: gone.length, grants, clients };
   });
 }

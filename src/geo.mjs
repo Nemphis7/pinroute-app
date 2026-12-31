@@ -4,6 +4,7 @@
 // places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 import { creditOk } from './credit.mjs';
+import { plainLetters } from './letters.mjs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
 const AIR = load('airports.json');
@@ -33,20 +34,25 @@ for (const r of AIR.a) {
 }
 const BY = new Map(AIR.a.map((r) => [r[0], r]));
 const COUNTRY = AIR.c || {};
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => plainLetters(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
 
 // The key a place's saved things are kept under: "Koh Phi Phi (Tonsai)" is "koh-phi-phi-tonsai", "São Paulo" is
-// "sao-paulo". A name whose letters are all of another script (京都, Αθήνα, 東京 23区) keeps them, so that two such
-// places are two keys and not one empty one.
+// "sao-paulo", "Tromsø" is "tromso". A name whose letters are all of another script (京都, Αθήνα, 東京 23区) keeps them,
+// so that two such places are two keys and not one empty one.
 const latinKey = (s) => s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const flat = (place) => String(place || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 export function placeKey(place) {
-  const s = String(place || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), latin = latinKey(s);
+  const s = plainLetters(flat(place)), latin = latinKey(s);
   return /[a-z]/.test(latin) || !/\p{L}/u.test(s) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
 }
-// The key such a name had until 27 Dec 2026, one for all of them: empty, or only its digits. Null when it is the same.
+// What the stops of a trip are told apart by. The letters of every script count here: 札幌 (Hokkaido) is not 小樽 (Hokkaido),
+// though their picks share a key. The ʻ in Lānaʻi counts as the apostrophe people type
+export const nameKey = (place) => plainLetters(flat(place)).normalize('NFC').replace(/(?:[^\p{L}\p{M}\p{N}]|[\u02b0-\u02ff])+/gu, '-').replace(/^-|-$/g, '');
+// The key such a name had until 27 Dec 2026, null when it is the same: a name with ł, ø, đ and the like had one without
+// that letter ("troms"), names in another script shared one, empty or only their digits
 export function oldPlaceKey(place) {
-  const key = placeKey(place), old = latinKey(key);
-  return old === key ? null : old;
+  const old = latinKey(flat(place));
+  return old === placeKey(place) ? null : old;
 }
 
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
@@ -56,7 +62,7 @@ const ALIAS = {
   rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
-  constantinople: 'istanbul', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
+  constantinople: 'istanbul', baki: 'baku', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
   // the same cities as German, French, Spanish and Italian speakers write them
   mailand: 'milan', milano: 'milan', venedig: 'venice', venise: 'venice', venecia: 'venice', florenz: 'florence', neapel: 'naples', napoles: 'naples',
   torino: 'turin', genova: 'genoa', genua: 'genoa', nizza: 'nice', niza: 'nice', lissabon: 'lisbon', lisbonne: 'lisbon', vienne: 'vienna', viena: 'vienna',
@@ -186,8 +192,9 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
   // Then an airport whose full name of its town, or one of the names in brackets behind it, is what was typed
   // ("Dallas-Fort Worth", "Naha" for Okinawa, "Tocumen" for Panama City)
   const also = (a) => { const full = BY.get(a.code)[10]; return !!full && [full, ...(full.match(/\(([^)]*)\)/)?.[1].split(',') || [])].some((x) => norm(x) === q); };
-  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley
-  const a = hint || own || hits.find(also) || (hits[0] && norm(hits[0].city).startsWith(q) ? hits[0] : null);
+  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley. A name with an ø
+  // or ł is no such start: the towns Łeba and Ełk in Poland are not Lebanon and Elko in the US
+  const a = hint || own || hits.find(also) || (hits[0] && plainLetters(String(text)) === String(text) && norm(hits[0].city).startsWith(q) ? hits[0] : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
@@ -338,7 +345,7 @@ const PHOTOS = (() => { try { return Object.fromEntries(Object.entries(load('pho
 // The picture files Got a Plan hands out itself: a stored photo left out above is not served either
 const PHOTO_FILES = new Set(Object.values(PHOTOS).flatMap((p) => [p.f, p.s]).filter(Boolean));
 export const hasCuratedPhoto = (file) => PHOTO_FILES.has(file);
-const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const pickKey = (n) => norm(String(n).replace(/\s*\(.*\)/, ''));
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
 const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });
 // The places.json picks of one country, as they are (no airport cities added), and the countries that have them:

@@ -14,7 +14,8 @@ const call = async (name, args = {}) => client.callTool({ name, arguments: args 
 test('two-letter country codes find their own country, never a name that starts with them', () => {
   for (const [code, name] of [['ES', 'Spain'], ['CH', 'Switzerland'], ['DE', 'Germany'], ['MA', 'Morocco'], ['JP', 'Japan'], ['PT', 'Portugal'], ['MX', 'Mexico'], ['es', 'Spain']]) assert.equal(findDest(code)?.name, name, code);
   assert.equal(findDest('XX'), null, 'two letters that are no code are not the start of a name');
-  assert.equal(findDest('Ger')?.name, 'Germany', 'longer starts of a name still work');
+  assert.equal(findDest('Bosnia')?.name, 'Bosnia and Herzegovina', 'the first words of a name still work');
+  for (const q of ['Dominica', 'United', 'South', 'Ger']) assert.equal(findDest(q), null, `${q} is no country here: a whole word, and the start of one name only`);
   assert.equal(findDest('UK')?.name, 'United Kingdom');
 });
 

@@ -82,12 +82,13 @@ export async function refresh(quiet) {
   try {
     const seq = N.seq, was = JSON.stringify(N.view);
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return;
+    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return true;
     const made = sc.draft.made, news = made?.trip && !made.edited && made.at !== N.d?.made?.at;
     takeNew(sc);
-    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return; }
+    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return true; }
     render();
-  } catch (e) { if (!quiet) showError(e.message || String(e)); }
+    return true;
+  } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
 const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);
@@ -166,7 +167,7 @@ async function askWishes() {
   const since = N.d.updated;
   const where = N.d.way === 'where';
   ask('wish', `Set up my new trip in Got a Plan from these words${where ? ' (I know the country)' : ''}: "${text}"`,
-    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45 });
+    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45, scope: 'new|' });
 }
 
 // ---------------------------------------------------------------- From the traveller's words (the usual start)
@@ -422,8 +423,9 @@ function whenStep() {
     wishBox(),
     box(
       h('div', { class: 'grid2' },
-        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, ...(N.d.until <= v ? { until: addDays(v, Math.max(N.d.maxNights, 7)) } : {}) })), 'w-from'),
-        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v })), 'w-until')),
+        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, until: N.d.until > v ? N.d.until : addDays(v, Math.max(N.d.maxNights, 7)) })), 'w-from'),
+        // both days are on the screen: the one not touched goes along, or the server would work it out anew
+        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v, ...(N.d.from >= today() && { from: N.d.from }) })), 'w-until')),
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
       h('div', { class: 'grid2' },
         field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(N.d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
@@ -938,7 +940,7 @@ function flightWays(rows) {
   if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
   const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
-  const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
+  const depart = N.dates.out || (N.d.from > today() ? N.d.from : today()), back = N.dates.back || addDays(depart, N.d.minNights);
   const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : null;
   const tripSub = trip || `${from} → ${to}, ${dm(depart)} to ${dm(back)}. Change them there.`;
   const way = (ic, label, sub, props) => h('button', { class: 'fway', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));

@@ -3,13 +3,14 @@
 // over the days; a pick the traveller put on a day goes there and moves nothing else. Pure, so the same picks always land
 // the same way.
 import { km } from './musts.js';
+import { plainLetters } from '../src/letters.mjs';
 
 export const SLOTS = ['morning', 'afternoon', 'evening'];
 const ROOM = { morning: 1, afternoon: 1, evening: 2 };              // things to do; places to eat have seats of their own
 // The parts of the day each kind suits, best first
 const SUITS = { food: ['evening', 'afternoon'], drink: ['evening'], beach: ['afternoon', 'morning'], view: ['evening', 'morning'],
   activity: ['morning', 'afternoon'], shop: ['afternoon', 'morning'], other: ['afternoon', 'morning'] };
-const plain = (...t) => t.map((x) => x || '').join(' ').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const plain = (...t) => plainLetters(t.map((x) => x || '').join(' ').normalize('NFD').replace(/\p{M}/gu, '')).toLowerCase();
 export const isThing = (p) => !['food', 'drink'].includes(p.of || p.kind);   // of: what a booked ticket is for
 // Words for what is there after dark, whatever its kind: a night market, fado, fireworks, stars. A sunset or a dinner alone is
 // not enough: a temple is closed by then, and "closes in the evening" says the opposite
@@ -159,7 +160,7 @@ export const thingsOn = (d) => SLOTS.reduce((a, s) => a + d.slots[s].filter(isTh
 // A day trip is one outing that takes a whole day (the pick says so, or its name does)
 export const isDayTrip = (p) => p.day_trip === true || /\bday[- ]?trips?\b|\bexcursion\b/i.test(p.name || '');
 const GENERIC = new Set(['ticket', 'tickets', 'entry', 'guide', 'guided', 'tours', 'visit', 'museum', 'palace', 'castle', 'tower', 'island', 'islands', 'market', 'church', 'with', 'from', 'trip']);
-const words = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
+const words = (t) => plainLetters(String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !GENERIC.has(w));
 // A booked ticket that is the same outing as a kept pick: they share the place it is at or a distinctive word
 const sameOuting = (p, a, home = '') => { const skip = new Set(words(`${home} ${a.place || ''}`)), w = new Set(words(`${a.name}`).filter((x) => !skip.has(x))); return words(`${p.area || ''} ${p.name}`).filter((x) => !skip.has(x)).some((x) => w.has(x)); };
 // Words a ticket's name has beside the name of what it is for
@@ -174,8 +175,7 @@ const SITES = new Set('acropolis ephesus delphi olympia troy knossos mycenae cor
 const VAGUE = new Set('national old new royal grand great city central modern state natural history art arts maritime war science main'.split(' '));
 const NUMBER = /^\d+(?:st|nd|rd|th|h|am|pm|min)?$/;
 // The words of a name in turn, with a join (a comma, "and", a dash, a bracket) as "&"
-const LETTERS = { ı: 'i', ø: 'o', ł: 'l', đ: 'd', ß: 'ss', æ: 'ae', œ: 'oe' };
-const nameWords = (t) => plain(t).replace(/[ıøłđßæœ]/g, (c) => LETTERS[c]).replace(/['’`]/g, '').replace(/\bw\/|[,&+|:;()/–—]| - /g, ' & ').split(/[^\p{L}\p{N}&]+/u).filter(Boolean).map((w) => (JOINS.has(w) ? '&' : w));
+const nameWords = (t) => plain(t).replace(/['’`]/g, '').replace(/\bw\/|[,&+|:;()/–—]| - /g, ' & ').split(/[^\p{L}\p{N}&]+/u).filter(Boolean).map((w) => (JOINS.has(w) ? '&' : w));
 const extra = (w) => TICKET_WORDS.has(w) || NUMBER.test(w);
 // How surely a ticket is for a pick: 3 its very name ("Skip the line: Colosseum tickets"), 2 the name and then more of the
 // ticket or a join ("Machu Picchu ticket, Circuit 2", "Alhambra General with Nasrid Palaces"), 1 the name after a join, or

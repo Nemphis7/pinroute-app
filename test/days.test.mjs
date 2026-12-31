@@ -65,6 +65,11 @@ test('a day trip takes a whole free day, and a booked ticket for the same outing
   const all = one.flatMap((d) => ['morning', 'afternoon', 'evening'].flatMap((s) => d.slots[s]));
   assert.equal(all.length, 1);
   assert.deepEqual(all[0].covers, ['Sintra day trip']);
+  // A name with an ø, in the pick, the ticket or both
+  for (const [kept, ticket] of [['Røros day trip', 'Røros by train'], ['Røros day trip', 'Roros by train'], ['Roros day trip', 'Røros by train']]) {
+    const plan = planDays({ ...stop, place: 'Trondheim' }, [pick(kept, 'activity', { day_trip: true })], { fixed: [{ name: ticket, place: 'Trondheim', date: '2027-06-21', time: '10:00' }] });
+    assert.deepEqual(plan.flatMap((d) => ['morning', 'afternoon', 'evening'].flatMap((s) => d.slots[s])).map((p) => p.name), [ticket], `${kept} is ${ticket}`);
+  }
 });
 
 test('a pick pinned to a day with nothing open still lands somewhere', () => {

@@ -20,7 +20,7 @@ import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLi
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
 import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, notFoundPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds, databaseTrouble, closeDb } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -95,8 +95,9 @@ export function createApp(env = process.env) {
         : ['Got a Plan could not read this request.', -32600];
     res.status(status).json(rpcError(message, code));
   });
-  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else)
-  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599) countHealth('x_error'); }); next(); });
+  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else). A
+  // picture Wikimedia is too busy to hand out is none: one map asks for dozens, and they would hide the real ones.
+  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599 && !res.locals.busy) countHealth('x_error'); }); next(); });
   const rate = rateLimits(env);
   const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
   const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Got a Plan. Try again in ${wait} seconds.`));
@@ -126,7 +127,7 @@ export function createApp(env = process.env) {
           if (!found) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
           identity = found.identity;
           if (Date.now() - Date.parse(identity.seen) >= 3600_000) noteReturn(identity);   // before touchIdentity moves "seen"; at most once an hour
-          touchIdentity(identity);
+          try { touchIdentity(identity); } catch (e) { console.error('Could not note the visit:', e.message); }   // a full disk must not stop anyone from reading
           owner = ownerOf(identity);
         } else if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
@@ -386,7 +387,7 @@ export function createApp(env = process.env) {
     // A photo found for a place on demand (src/photos.mjs) is passed on from Wikimedia; only ones already found
     if (req.params.file.startsWith('wk-')) {
       const found = await photosFor(env, `${publicUrl(env)}/help`).image(req.params.file).catch(() => null);
-      if (found === 'busy') return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end();
+      if (found === 'busy') { res.locals.busy = true; return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end(); }
       if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
       return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
     }
@@ -417,12 +418,16 @@ export function createApp(env = process.env) {
   // The welcome page for travellers
   app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
   app.get('/pip-and-wren.jpg', (req, res) => res.type('image/jpeg').set(cache).send(PIP_AND_WREN));
-  // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
+  // A status page to check a deployment from a phone: says whether the database works and live fares and sign-in are on,
+  // never shows a key. The database is asked at most every ten seconds, however often the page is opened.
+  let asked = 0, trouble = null;
+  const troubleNow = () => { if (Math.abs(Date.now() - asked) > 10_000) { trouble = databaseTrouble(); asked = Date.now(); } return trouble; };
   app.get('/status', (req, res) => {
-    const p = flightProvider(env);
+    const p = flightProvider(env), bad = troubleNow();
     const site = `https://${req.headers.host || '<this domain>'}`;
-    res.set('X-Robots-Tag', 'noindex').type('text').send([
+    res.status(bad?.read ? 503 : 200).set('X-Robots-Tag', 'noindex').type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
+      `Database: ${bad ? `${bad.is} (${bad.what})` : 'ok'}.`,
       `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
@@ -463,16 +468,18 @@ export function moveAccount(env = process.env, log = console) {
   return moved;
 }
 
-// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then leave cleanly
+// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then close the database
+// and leave cleanly
 export function onShutdown(server, { log = console, exit = process.exit, signals = ['SIGTERM', 'SIGINT'], graceMs = 10_000 } = {}) {
   let closing = false;
+  const end = () => { try { closeDb(); } catch (e) { log.error('Could not close the database:', e.message); } exit(0); };
   const handler = (sig) => {
     if (closing) return;
     closing = true;
     log.log(`${sig}: finishing the requests under way, then stopping.`);
-    server.close(() => exit(0));
+    server.close(end);
     server.closeIdleConnections?.();
-    setTimeout(() => exit(0), graceMs).unref();
+    setTimeout(end, graceMs).unref();
   };
   for (const sig of signals) process.on(sig, handler);
   return handler;
@@ -493,7 +500,14 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
-  if (process.env.RESTORE_FROM) await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });
+  await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing without RESTORE_FROM
+  // Without its database the server would answer every traveller with an error and still look live: end here instead, so
+  // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) or works only in
+  // part, people can still read their plans: the server starts, /status says so and the deploy check goes red. So it does
+  // for one that was not there, until the first trip is saved.
+  const bad = databaseTrouble();
+  if (bad) console.error(`The database ${bad.is}: ${bad.what}${bad.at ? ` in ${bad.at}` : ''}`);
+  if (bad?.read) process.exit(1);
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();
