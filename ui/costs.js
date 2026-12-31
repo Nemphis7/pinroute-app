@@ -225,8 +225,8 @@ function targetForm(V, ctx) {
 // Tickets and tours kept at a stop that are not on the trip's list yet, each once, with the day the stop's plan has it on.
 // One skipped in the day plan is not kept; a day of another trip to the same place is no day here.
 function keptTickets(V) {
-  const stays = V.stops.filter((x) => x.nights > 0);
-  const on = (x, p) => (V.trip.undated ? null : p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : plannedDay(V, x, p.name));
+  const stays = V.stops.filter((x) => x.nights > 0), plans = new Map();
+  const on = (x, p) => (V.trip.undated ? null : p.date && x.arrive <= p.date && p.date <= x.depart ? p.date : plannedDay(V, x, p.name, plans));
   return [...new Set(stays.map((x) => x.place))].flatMap((place) => {
     const picks = V.picks[place] || [], have = ticketsOf(picks, (V.outings || []).filter((a) => a.place === place));
     return picks.filter((p) => p.book_url && p.status === 'keep' && !have.has(p.name)).map((p) => ({ place, p }));

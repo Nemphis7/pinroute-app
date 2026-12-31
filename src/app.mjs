@@ -2961,7 +2961,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const label = (d) => `${transport.dayText(v.trip, d.date)}${d.tag ? ` (${d.tag.replace(' · ', ', ')})` : ''}`;
       const item = (p) => `${p.name}${p.fixed && p.time ? ` at ${p.time}` : ''}${p.shut ? ' (closed that day)' : ''}`;
       const busy = days.filter((d) => SLOTS.some((s) => d.slots[s].length)), free = days.filter((d) => !busy.includes(d));
-      const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s][0]?.wholeDay ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
+      const lines = busy.slice(0, DAYS_SAID).map((d) => `${label(d)}: ${SLOTS.filter((s) => d.slots[s].length).map((s) => `${d.slots[s].some((p) => p.wholeDay) ? 'all day' : s} ${d.slots[s].map(item).join(', ')}`).join('; ')}`);
       const later = picks.filter((p) => !p.status && (p.kind === 'food' || p.kind === 'drink') && !open.includes(p));
       return `\nSuggested days for ${stop.place}, much as the planner lays them out (until the traveller changes them): ${lines.join(' / ') || 'nothing in them yet'}${busy.length > DAYS_SAID ? ` / and ${plural(busy.length - DAYS_SAID, 'more day')}` : ''}.`
         + (free.length ? ` Still free: ${free.slice(0, DAYS_SAID).map((d) => transport.dayText(v.trip, d.date)).join(', ')}.` : '')

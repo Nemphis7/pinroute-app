@@ -99,7 +99,7 @@ export function todoList(v, now) {
 // The days of a stop as its own page shows them (ui/days.js), and the day something is on there, or null
 const planOf = (v, x) => (x?.arrive && x.nights ? stopPlan(v, x).days : null);
 const dayIn = (days, name) => days?.find((d) => SLOTS.some((s) => d.slots[s].some((p) => p.name === name)))?.date || null;
-export const plannedDay = (v, x, name) => dayIn(planOf(v, x), name);
+export const plannedDay = (v, x, name, plans = new Map()) => { if (!plans.has(x)) plans.set(x, planOf(v, x)); return dayIn(plans.get(x), name); };   // plans: the stays laid out already, for more than one name
 
 // How much is settled, counted from the list, so a number in the header is the rows the traveller finds under it:
 // { open: still to settle, book: only to book, share: 0 to 1, and { done, all } for flights, rides, stays and see }

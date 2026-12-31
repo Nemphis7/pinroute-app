@@ -99,6 +99,17 @@ test('a whole-day outing that is moved or booked changes places with the day it 
   const date = FIVE.arrive.slice(0, 8) + (17 + circle), booked = daily(planDays(FIVE, [...ICELAND, ...EATS], { fixed: [{ name: 'Perlan', date, time: '10:00', at: '9' }] }));
   assert.ok(booked[circle].includes('Perlan') && !booked[circle].includes('Golden Circle'), JSON.stringify(booked));
   assert.equal(at(booked, 'Golden Circle'), at(first, 'Perlan'));
+  // booked for later in the day it is no whole day any more: lunch at its far end is beside it then, on that day or another
+  for (const [date, time, slot] of [['2027-04-18', '14:00', 'afternoon'], ['2027-04-20', '14:00', 'afternoon'], ['2027-04-20', '18:00', 'evening']]) {
+    const w = where(planDays(FIVE, [...ICELAND, ...EATS], { fixed: [{ name: 'Golden Circle', date, time, at: '9' }] }));
+    assert.equal(w['Friðheimar'], `${date} ${slot}`, `${date} ${time}`);
+    assert.equal(w['Friðheimar'], w['Golden Circle']);
+  }
+  // two at the far end: the dinner there comes along too, for the one in town
+  const two = (opts) => where(planDays(FIVE, [...ICELAND, ...EATS.map((p) => ({ ...p, saved: '1' })), pick('Efstidalur', 'food', 64.3103, -20.303, { saved: '1' })], opts)), was = two({}), is = two({ fixed: [{ name: 'Golden Circle', date: '2027-04-20', time: '08:00', at: '9' }] });
+  assert.deepEqual(['Friðheimar', 'Efstidalur'].map((n) => was[n].slice(11)), ['morning', 'evening']);
+  assert.deepEqual(['Friðheimar', 'Efstidalur'].map((n) => is[n]), ['2027-04-20 morning', '2027-04-20 evening']);
+  assert.equal(Object.values(is).filter((on) => on === '2027-04-20 evening').length, 1, JSON.stringify(is));
   // a museum closed on the day the outing left goes to one it is open
   const shut = [trip('Auschwitz', 50.0266, 19.2035), pick('Wawel Castle', 'other', 50.054, 19.9354), pick('Schindler Factory', 'activity', 50.0474, 19.9617, { closed: ['sun'] })];   // 18 April is a Sunday
   const krakow = planDays({ arrive: '2027-04-17', depart: '2027-04-20', nights: 3 }, shut, { fixed: [{ name: 'Auschwitz', date: '2027-04-19', at: '9' }] });
@@ -232,6 +243,12 @@ test('a ticket saved for an idea keeps it, and another hour on it moves nothing 
   await call('save_activity', { trip_id: id, place: 'Rome', name: 'Castel Sant’Angelo', date: addDays(START, 3), booked: true });
   await call('save_local_picks', { place: 'Rome', picks: [{ ...pick("Castel Sant'Angelo", 'activity', 41.9031, 12.4663), status: undefined }] });
   assert.equal((await view()).picks.Rome.find((p) => p.name.startsWith('Castel')).status, 'keep');
+});
+
+test('the reply says "all day" for a whole-day outing, also with a breakfast there before it', async () => {
+  await call('create_trip', { name: 'Lisbon', start: START, adults: 2, stops: [{ place: 'Lisbon', nights: 3, lat: 38.7223, lon: -9.1393 }] });
+  const said = (await call('save_local_picks', { place: 'Lisbon', picks: [trip('Sintra day trip', 38.7876, -9.3906), pick('Castle', 'other', 38.7139, -9.1335), pick('Cafe Saudade', 'food', 38.7877, -9.3905, { why: 'Breakfast before the palaces.' })] })).content[0].text;
+  assert.match(said, /all day Cafe Saudade, Sintra day trip/);
 });
 
 test('a ticket they had first holds its day, and once it is changed to another one the sights found meanwhile stay', async () => {

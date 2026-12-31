@@ -265,6 +265,27 @@ test('the reply for a city visited twice names each sight once, with the days of
   assert.match(said, new RegExp(`(${[1, 2].map((i) => addDays(START, i)).join('|')})[\\s\\S]*(${[5, 6, 7].map((i) => addDays(START, i)).join('|')})`));
 });
 
+test('in a city visited twice a plan can be moved to the other stay with a tap, and a stay without plans says where they are', { skip }, async () => {
+  const id = (await call('create_trip', { name: 'Thailand', start: START, adults: 2, stops: [{ place: 'Bangkok', nights: 3, lat: 13.7563, lon: 100.5018 }, { place: 'Chiang Mai', nights: 2, lat: 18.7883, lon: 98.9853 }, { place: 'Bangkok', nights: 2, lat: 13.7563, lon: 100.5018 }] })).structuredContent.trip.id;
+  await call('save_local_picks', { place: 'Bangkok', picks: [pick('Wat Pho', 'other', 13.7465, 100.4927), pick('Grand Palace', 'activity', 13.75, 100.4913), pick('Mahanakhon SkyWalk', 'view', 13.7235, 100.5284)] });
+  for (const phone of [true, false]) {
+    const [q, g] = await planner(id, { phone, stop: 2 });
+    if (phone) assert.match(await g.locator('.plan').innerText(), /Your plans for Bangkok are in your other days here, .+\. Tap one there to move it to these\./);
+    await q.close();
+    const [p, f] = await planner(id, { phone, stop: 0 }), item = f.locator('.plan .plan-item', { hasText: phone ? 'Mahanakhon SkyWalk' : 'Grand Palace' });
+    await item.locator('.pi-main').click();
+    const chips = item.locator('.chips').first().locator('.chip');
+    assert.equal(await chips.count(), 4 + 3, 'the days of both stays');
+    assert.ok(await chips.evaluateAll((els) => els.every((e) => e.getBoundingClientRect().right <= innerWidth)), 'inside the screen');
+    await chips.nth(5).click();
+    await item.waitFor({ state: 'detached' });
+    await p.close();
+  }
+  const v = (await call('open_planner', { trip_id: id })).structuredContent, there = where(stopPlan(v, v.stops[2]).days);
+  assert.deepEqual(Object.entries(there).map(([n, on]) => `${n} ${on.slice(0, 10)}`).sort(), [`Grand Palace ${addDays(START, 6)}`, `Mahanakhon SkyWalk ${addDays(START, 6)}`]);
+  assert.deepEqual(Object.keys(where(stopPlan(v, v.stops[0]).days)), ['Wat Pho']);
+});
+
 test('on holiday the card shows the sights of the town they are in today, and today is marked in its days', { skip }, async () => {
   const id = (await call('create_trip', { name: 'Portugal', start: START, adults: 2, stops: [{ place: 'Lisbon', nights: 2, lat: 38.7223, lon: -9.1393 }, { place: 'Évora', nights: 3, lat: 38.5714, lon: -7.9135 }, { place: 'Lagos', nights: 3, lat: 37.1028, lon: -8.6730 }] })).structuredContent.trip.id;
   await call('save_local_picks', { place: 'Évora', picks: [pick('Chapel of Bones', 'other', 38.5688, -7.9089), pick('Roman Temple', 'other', 38.5726, -7.9073)] });

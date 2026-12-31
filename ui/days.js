@@ -397,8 +397,8 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   const laid = (q) => { for (const d of days) for (const s of SLOTS) if (d.slots[s].some((x) => x.name === q.name)) return { d, s }; return {}; };
   // Where a sight was at that time: on the day it had been moved to or booked for by then, else where it is laid
   const stood = (q, then) => { const w = ticketAt(ticketFor(q), then) || placeAt(q, then), d = dayOn(w.date); return d ? { d, s: w.slot || wants(q).find((z) => d.parts.includes(z)) || 'morning' } : laid(q); };
-  // The sights a place to eat is near, the nearest first, each where it was when the place was found
-  const sightsBy = (p) => (!located(p) ? [] : todo.filter((q) => isThing(q) && within(p, q, CLOSE_KM)).map((q) => ({ q, k: km(p, q), ...stood(q, foundAt(p)) })).filter((x) => x.d).sort((a, b) => a.k - b.k));
+  // The sights a place to eat is near, the nearest first, each where it was when the place was found (now: where it is laid)
+  const sightsBy = (p, now) => (!located(p) ? [] : todo.filter((q) => isThing(q) && within(p, q, CLOSE_KM)).map((q) => ({ q, k: km(p, q), ...(now ? laid(q) : stood(q, foundAt(p))) })).filter((x) => x.d).sort((a, b) => a.k - b.k));
   // The part of the day with a seat by a sight (q, in part s), or null: dinner where the day ends, else lunch
   const seat = (p, d, q, s) => {
     const as = eatsAs(p), said = saidFor(p), taken = (z) => d.slots[z].some((x) => eatsAs(x) === as);
@@ -410,11 +410,11 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   };
   // With a later stay to come: the sight a place to eat is nearest to had no room here, so both go on to that one
   const goesOn = (p) => { const near = located(p) ? spare.filter((q) => isThing(q) && within(p, q, CLOSE_KM)).sort((a, b) => km(p, a) - km(p, b))[0] : null, here = sightsBy(p)[0]; return !!near && (!here || km(p, near) < here.k); };
-  const layEats = (list) => {
+  const layEats = (list, now = false) => {
     const rest = [];
     for (const p of list) {
       if (spare && goesOn(p)) { spare.push(p); continue; }
-      const at = sightsBy(p).map((x) => ({ ...x, z: seat(p, x.d, x.q, x.s) })).find((x) => x.z);
+      const at = sightsBy(p, now).map((x) => ({ ...x, z: seat(p, x.d, x.q, x.s) })).find((x) => x.z);
       if (at) put(p, at.d, at.z); else rest.push(p);
     }
     // The others are spread over the days, the way they suit
@@ -458,24 +458,32 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
   // ---- 3. what was moved, to its day; an idea at a relaxed pace only while the day has room
   const same = (a, b) => a?.date === b.date && (a.slot || null) === (b.slot || null);
   // A whole-day outing shares its morning and afternoon with nothing. So a day it comes to changes places with the day it left:
-  // what Got a Plan had put there goes to that one, and a place to eat at the outing's far end comes along. The same when
-  // something booked comes to the day of an outing that is not. What is booked, or was put there by hand, stays
-  const free = (x) => !x.pinned && !x.fixed, atFarEnd = (x, p) => !isThing(x) && within(x, p, CLOSE_KM), DAYTIME = ['morning', 'afternoon'];
-  const take = (d, which) => DAYTIME.flatMap((s) => d.slots[s].filter((x) => free(x) && which(x)).map((x) => { const p = todo.find((q) => q.name === x.name); lift(p); return { p, s }; }));
+  // what Got a Plan had put there goes to that one. The same when something booked comes to the day of an outing that is not.
+  // The places to eat at an outing's far end go wherever it goes, in the same part of the day (once it starts later: lunch or
+  // dinner beside it), and change places with the ones in town. What is booked, or was put there by hand, stays
+  const free = (x) => !x.pinned && !x.fixed, DAYTIME = ['morning', 'afternoon'];
+  const take = (d, which, parts = DAYTIME) => parts.flatMap((s) => d.slots[s].filter((x) => free(x) && which(x)).map((x) => { const p = todo.find((q) => q.name === x.name); lift(p); return { p, s }; }));
+  const near = (x, trips) => (isThing(x) ? null : trips.find((q) => isDayTrip(q) && within(x, q, CLOSE_KM))), closedFor = (d, p) => shut(d, p) && days.some((x) => !shut(x, p));
   const land = (p, d, s, from, putIt) => {
-    if (from?.d === d) return putIt();
-    const mine = isDayTrip(p) && s === 'morning', trip = mine || !DAYTIME.includes(s) ? null : d.slots.morning.find((x) => free(x) && x.wholeDay);
-    const back = from && whole(from.d) ? from.d : null, clear = back && !DAYTIME.some((z) => back.slots[z].some((x) => !free(x) && isThing(x))), homeless = [];
-    const give = (list, to, at = (z) => z) => { for (const { p: q, s: z } of list) {
-      if (!to?.parts.includes(at(z)) || (shut(to, q) && days.some((x) => !shut(x, q))) || (isDayTrip(q) && !clear)) homeless.push(q);
+    const stays = from?.d === d, mine = isDayTrip(p) && s === 'morning';
+    if (stays && (mine || !isDayTrip(p))) return putIt();
+    const along = (from ? take(from.d, (x) => near(x, [p]), SLOTS) : []).map((x, _, l) => ({ ...x, s: mine || x.s === 'evening' ? x.s : s === 'evening' && l.length > 1 ? 'afternoon' : s }));
+    const trip = stays || mine || !DAYTIME.includes(s) ? null : d.slots.morning.find((x) => free(x) && x.wholeDay);
+    const back = !stays && from && whole(from.d) ? from.d : null, clear = back && !DAYTIME.some((z) => back.slots[z].some((x) => !free(x) && isThing(x)));
+    // what leaves the day, and what comes to it from the other one
+    const out = stays ? [] : take(d, (x) => (mine ? isThing(x) : x === trip)), gone = [p, ...out.map((x) => x.p)], theirs = take(d, (x) => near(x, gone.slice(1)), SLOTS), come = trip && clear ? take(back, () => true) : [];
+    const inTown = (x) => !isThing(x) && !near(x, [p]), meals = new Set([...(mine ? DAYTIME : []), ...along.map((x) => x.s)]);
+    if (!stays) out.push(...take(d, inTown, SLOTS.filter((z) => meals.has(z))));
+    if (clear && theirs.some((x) => x.s === 'evening')) come.push(...take(back, inTown, ['evening']));
+    const homeless = [], give = (list, to, at = (z) => z) => { for (const { p: q, s: z } of list) {
+      if (!to?.parts.includes(at(z)) || closedFor(to, q) || (isDayTrip(q) && !clear)) homeless.push(q);
       else put(q, to, at(z), isDayTrip(q) && at(z) === 'morning' && !to.slots.afternoon.length ? { wholeDay: true } : {});
     } };
-    const out = mine ? take(d, (x) => !atFarEnd(x, p)) : trip ? take(d, (x) => x === trip || atFarEnd(x, trip)) : [];
-    const along = mine && back ? take(back, (x) => atFarEnd(x, p)) : trip && clear ? take(back, () => true) : [];
     give(out, back);
     putIt();
-    give(along, d, (z) => (z === s && !mine && DAYTIME.includes(from.slot) ? from.slot : z));
+    give(come, d, (z) => (z === s && DAYTIME.includes(from.slot) ? from.slot : z));
     if (homeless.length) { layThings(homeless.filter(isThing)); layEats(homeless.filter((q) => !isThing(q))); }
+    for (const { p: q, s: z } of [...along, ...theirs]) { const to = laid(near(q, gone)).d; if (to?.parts.includes(z) && !closedFor(to, q)) put(q, to, z); else layEats([q], true); }
   };
   base.filter((p) => p.later).forEach(lift);
   const moved = todo.filter((p) => p.away || (!ticketFor(p) && dayOn(p.date) && !same(held(p), p))), left = new Map(moved.map((p) => [p, lift(p)]));
@@ -535,7 +543,8 @@ export function stopPlan(V, x, { toursOpen = false } = {}) {
   const items = (list) => (list || []).flatMap((d) => SLOTS.flatMap((s) => d.slots[s])), inDays = new Set(items([...(plans?.values() || [])].filter(Boolean).flat()).map((p) => p.name)), here = new Set(items(days).filter((p) => p.suggested).map((p) => p.name));
   const left = days ? undecided.filter((p) => !inDays.has(p.name)) : [], open = days ? undecided.filter((p) => here.has(p.name)) : undecided;
   const closedOut = left.filter((p) => shutOut.some((q) => q.name === p.name));
-  return { picks, kept, outings, fixed, open, left, closedOut, eatReady, days };
+  // other: the days of the other stays at a place they come back to
+  return { picks, kept, outings, fixed, open, left, closedOut, eatReady, days, other: again ? [...(plans || [])].flatMap(([v, l]) => (v.index === x.index ? [] : l || [])) : [] };
 }
 const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 // A place with more than one stay on the trip: each pick is planned once, in the first stay with room for it, one with a day
