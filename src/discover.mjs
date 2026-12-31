@@ -3,6 +3,7 @@
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
 import DATA from './data/destinations.json' with { type: 'json' };
 import RATES from './data/rates.json' with { type: 'json' };
+import { plainLetters } from './letters.mjs';
 
 // One entry per country. months is January to December: G good season, o mixed or shoulder, x poor (monsoon, hurricanes,
 // extreme heat or deep winter). gw is the main gateway airport, tier the price level on the ground (1 cheap to 4).
@@ -28,15 +29,17 @@ const ALIAS = {
   budapest: '348', zurich: '756', swiss: '756', copenhagen: '208', brussels: '056', krakow: '616', munich: '276',
 };
 // A country by its name, a common other name, its ISO numeric code or its two-letter code ("ES" is Spain, never the
-// start of Estonia). Two letters that are no country's code are not read as the start of a name either.
+// start of Estonia), or the first words of its name when no other country starts so: "Bosnia" is one, "Dominica" is not
+// the Dominican Republic, and "United" is nobody.
 const BY_CC = new Map(DESTS.map((d) => [d.cc, d]));
 export function findDest(q) {
   const k = norm(q);
   if (!k) return null;
   const direct = BY_ID.get(String(q)) || BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k);
-  if (direct) return direct;
+  if (direct || plainLetters(String(q)) !== String(q)) return direct || null;   // no country's name has an ø or ł: the island Årø is not Argentina ("ar"), nor is Møn Montenegro
   if (/^[a-z]{2}$/.test(k)) return BY_CC.get(k.toUpperCase()) || null;
-  return DESTS.find((d) => norm(d.name).startsWith(k)) || null;
+  const starts = DESTS.filter((d) => norm(d.name).startsWith(`${k} `));
+  return starts.length === 1 ? starts[0] : null;
 }
 
 // A country only when the words are exactly its name or a common other name (no prefix matches): for reading free text

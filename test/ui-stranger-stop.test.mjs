@@ -103,9 +103,12 @@ test('a price paid typed as money is saved as typed; one that cannot be read say
   await form.getByRole('button', { name: 'Save details' }).click();
   await form.waitFor({ state: 'detached' });
   assert.deepEqual(await now(), [800, 'USD']);
-  // More than can be saved, as in dong or rupiah: the form says the limit, not that "something" does not fit
+  // Prices in dong or rupiah run into the millions; for more than can be saved the form says the limit, not that "something" does not fit
   await type('VND 3,500,000');
-  assert.equal(await text(form.locator('.field-err')), 'Amounts up to 1,000,000 can be saved. Type this one in another currency, such as USD or EUR.');
+  await form.waitFor({ state: 'detached' });
+  assert.deepEqual(await now(), [3500000, 'VND']);
+  await type('VND 3,500,000,000');
+  assert.equal(await text(form.locator('.field-err')), 'Amounts up to 1,000,000,000 can be saved. Type this one in another currency, such as USD or EUR.');
   await price.fill('€120');
   await form.getByRole('button', { name: 'Save details' }).click();
   await form.waitFor({ state: 'detached' });

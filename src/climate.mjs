@@ -72,19 +72,22 @@ export async function climateAt({ lat, lon, sea = false }, { env = process.env, 
   };
 }
 
-// The months for a place, cached: key names the place (a country id, or a country id and an airport)
-export async function climateFor(key, at, opts = {}) {
+// The months for a place, cached: key names the place (a country id, or a country id and an airport). spend: called before a
+// real look-up, to count it; when it throws, nothing is looked up and an older answer still serves
+export async function climateFor(key, at, { spend, ...opts } = {}) {
   const k = `${key}|${at.lat.toFixed(2)},${at.lon.toFixed(2)}`;
   const hit = mem.get(k);
   if (hit) return hit;
   const kept = store.getShared(`climate|${k}`);
   if (kept && Date.parse(kept.updated) > Date.now() - TTL) { mem.set(k, kept.data, TTL); return kept.data; }
   if (flying.has(k)) return flying.get(k);
-  const p = climateAt(at, opts).then((c) => {
+  const p = (async () => {
+    spend?.();
+    const c = await climateAt(at, opts);
     mem.set(k, c, TTL);
     store.putShared(`climate|${k}`, c);
     return c;
-  }).finally(() => flying.delete(k));
+  })().finally(() => flying.delete(k));
   flying.set(k, p);
   try { return await p; } catch (e) { if (kept) return kept.data; throw e; }
 }

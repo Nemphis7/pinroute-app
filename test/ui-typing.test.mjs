@@ -115,13 +115,15 @@ test('an answer that comes in the middle of a press waits for its end: the press
 
 test('a date typed is saved once, whole, and "27" as the year is 2027, here and in the trip\'s details', { skip }, async () => {
   await openWhen();
+  const { from } = await draft();
   await part('#w-until', 'month');
   await page.keyboard.type(`0620${YEAR}`, { delay: 60 });
   await part('#w-from', 'month');
   await page.keyboard.type(`0503${YY}`, { delay: 60 });
   await page.keyboard.press('Tab'); await page.keyboard.press('Tab');
   await until('both dates are saved', async () => { const d = await draft(); return d.from === `${YEAR}-05-03` && d.until === `${YEAR}-06-20`; });
-  assert.deepEqual(calls.filter(([, a]) => a.free_from || a.free_until).map(([, a]) => a.free_from || a.free_until), [`${YEAR}-06-20`, `${YEAR}-05-03`], 'no half-typed date was saved on the way');
+  assert.deepEqual(calls.filter(([, a]) => a.free_from || a.free_until).map(([, a]) => [a.free_from, a.free_until]),
+    [[from, `${YEAR}-06-20`], [`${YEAR}-05-03`, `${YEAR}-06-20`]], 'no half-typed date was saved on the way, and the day not touched went along');
   const { trip } = await call('create_trip', { name: 'Portugal', start: START, adults: 2, stops: [{ place: 'Lisbon', nights: 3 }, { place: 'Porto', nights: 3 }] });
   await openHost('open_planner', { trip_id: trip.id });
   await frame().locator('#trip-menu').click(); await frame().getByRole('menuitem', { name: /Rename and details/ }).click();

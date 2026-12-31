@@ -2,14 +2,14 @@
 // the places each day visits, in order. Pure, so it is tested without a browser.
 import { SLOTS } from './days.js';
 import { arc } from './arc.js';
+import { plainLetters } from '../src/letters.mjs';
 
 const seat = (p) => (Number.isFinite(p?.lat) && Number.isFinite(p?.lon) ? [p.lon, p.lat] : null);
 const apart = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos((a[1] * Math.PI) / 180), a[1] - b[1]) * 111.2;       // km, near enough within a region
 
 // ---- the city's own place, from the names on the map
 // A name as it is compared: "São Tomé" and "sao tome", "Đà Nẵng" and "Da Nang", "Tromsø" and "Tromso" are the same
-const LETTER = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i', ħ: 'h' };
-const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[øłđðþßæœıħ]/g, (c) => LETTER[c]).replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
+const plain = (s) => plainLetters(String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()).replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
 // What a stop may be called on the map: as it is typed, then its parts ("Bali (Ubud)", "Porto, Portugal")
 const called = (place) => [...new Set([place, ...String(place || '').split(/[(),/&]/)].map(plain).filter((n) => n.length > 1))];
 // The kinds of places the map names, the likeliest stop first: how far from its airport one may lie (km), and how close
