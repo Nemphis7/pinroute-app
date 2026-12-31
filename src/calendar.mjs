@@ -13,6 +13,7 @@ import { airport } from './geo.mjs';
 import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { zoneOf, utcFrom } from './tz.mjs';
+import { ridesForAll } from './transport.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -117,7 +118,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
   const rows = schedule(trip), list = [];
   const stays = trip.stays || {};
   const marks = trip.marks || {};
-  const choices = trip.choices || {};
+  const choices = ridesForAll(trip).choices || {};
   const end = rows.length ? rows.at(-1).depart : trip.start;
   const open = (link, booked) => (link && !(share && booked && ownLink(link)) ? link : null);
 

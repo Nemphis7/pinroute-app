@@ -127,27 +127,27 @@ export function groundLeg(trip, key) {
 export const legHeader = (l) => (l.country ? (l.toCountry && l.toCountry !== l.country ? `${l.country} to ${l.toCountry}` : l.country) : null);
 
 // 12Go's search opens on a day and for a number of people, and a saved ride keeps the link it was found with. This is that
-// link for the leg's day (the end of its key) and for `n` people, or for as many as it has with n null; the other sites'
-// searches carry neither. `search` is the plain search a partner link was made from, since a partner link's own address says
-// nothing: while it fits, the partner link stays, else the plain search takes its place.
+// link for the leg's day (the end of its key) and for `n` people, null where it is right already; the other sites' searches
+// carry neither. `search` is the plain search a partner link was made from, since a partner link's own address says nothing:
+// while it fits, the partner link stays, else the plain search takes its place.
 function linkFor({ url, search }, key, n) {
   const plain = search || url;
   if (!/^https:\/\/12go\.asia\//.test(plain || '')) return null;
-  const now = new URL(plain), day = key.split('|')[3];
-  now.searchParams.set('date', day);
-  if (n) now.searchParams.set('people', seats(n));
+  const now = new URL(plain);
+  now.searchParams.set('date', key.split('|').at(-1));
+  now.searchParams.set('people', seats(n));
   return now.href === new URL(plain).href ? null : now.href;
 }
 
-// The rides of a trip for who travels now and on the days its legs have, after the travellers changed or a trip without
-// dates got them: a ride chosen at a price per person (`each`) counts for everyone, and the booking links of the rides
-// chosen or saved to choose from open for them on that day. One booked keeps what was booked. Returns the trip.
+// The trip with its rides for who travels now, on the days its legs have: a ride chosen at a price per person (`each`)
+// counts for everyone, unless it is booked (it keeps what was booked), and the booking links of the rides chosen or saved
+// to choose from open for them on that day. Saved with a change of travellers, and worked out again whenever a trip is
+// shown: one planned without dates has its real days only later, and older trips were saved with links that stayed behind.
 export function ridesForAll(trip) {
   const n = headsOf(trip), all = (m, fn) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, fn(k, x)]));
   const chosen = (k, c) => {
-    const booked = !!trip.marks?.[k]?.booked, link = c.ride && linkFor({ url: c.link, search: c.search }, k, booked ? null : n);
-    const { search, ...rest } = c;
-    return { ...(link ? { ...rest, link } : c), ...(c.each != null && !booked && { price: c.each * n, heads: n }) };
+    const { search, ...rest } = c, link = c.ride && linkFor({ url: c.link, search }, k, n);
+    return { ...(link ? { ...rest, link } : c), ...(c.each != null && !trip.marks?.[k]?.booked && { price: c.each * n, heads: n }) };
   };
   const option = (k, o) => { const url = o.book && linkFor(o.book, k, n); return url ? { ...o, book: { site: o.book.site, url, partner: false } } : o; };
   return { ...trip, ...(trip.choices && { choices: all(trip.choices, chosen) }), ...(trip.rides && { rides: all(trip.rides, (k, r) => ({ ...r, options: r.options.map((o) => option(k, o)) })) }) };
@@ -214,7 +214,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (error) return error;
       if (t.undated) return fail(`This trip has no dates yet, and ferries, buses and trains are searched for a day: ask the traveller when they travel and set the first day with update_trip (start). Until then, say how ${l.fromName} → ${l.toName} is usually travelled, without a date.`);
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, ...(l.withCar && { withCar: true }), km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults, ...(t.children?.length && { children: t.children }) };
-      rides = shownRides(t, l.key);
+      rides = shownRides(ridesForAll(t), l.key);
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
@@ -289,7 +289,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, ridesForAll({ ...t, rides })), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map((o, i) => optionText(o, i, l2)).join('\n')}`);
+    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map((o, i) => optionText(o, i, l2)).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {

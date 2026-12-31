@@ -165,10 +165,10 @@ export function partyLink(link, was, now) {
   u.search = [...rest, `group_adults=${now.adults}`, `group_children=${kids(now).length}`, ...kids(now).map((age) => `age=${age}`)].join('&');
   return u.toString();
 }
-// The hotels chosen and not booked, and the ones saved to choose from, with their pages for who travels now: what of the
-// trip `next` changes, nothing when the travellers are the same as on `was`
+// The hotels chosen and the ones saved to choose from, with their pages for who travels now: what of the trip `next`
+// changes, nothing when the travellers are the same as on `was`
 export function linksForAll(next, was) {
-  const who = (t) => JSON.stringify([t.adults, t.children || []]), turn = (x) => (x.link && !x.booked ? { ...x, link: partyLink(x.link, was, next) } : x);
+  const who = (t) => JSON.stringify([t.adults, t.children || []]), turn = (x) => (x.link ? { ...x, link: partyLink(x.link, was, next) } : x);
   if (who(next) === who(was)) return {};
   const all = (m, fn) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, fn(x)]));
   return { ...(next.stays && { stays: all(next.stays, turn) }), ...(next.stayOptions && { stayOptions: all(next.stayOptions, (list) => list.map(turn)) }) };
