@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP, START, addDays } from './helpers.mjs';
-import { searchUrl, partnerUrl, tagHotelLink, keepRaw, redateLink, stays, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
+import { searchUrl, partnerUrl, tagHotelLink, keepRaw, redateLink, placeQuery, linksOn, bookingFilters, prefsAsk, cleanPrefs } from '../src/hotels.mjs';
 
 let srv, client, trip;
 const call = async (name, args) => client.callTool({ name, arguments: args });
