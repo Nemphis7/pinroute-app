@@ -155,8 +155,8 @@ function knownPlace(text) {
 }
 
 // The airport given for a place, or the busiest of the same town where that one has no flights any more: Claude may still
-// name Pokhara's old airport (PKR), which lost them all to the new one (PHH)
-function inUse(code) {
+// name Pokhara's old airport (PKR), which lost them all to the new one (PHH), and trips saved with it keep it
+export function inUse(code) {
   const a = airport(code), r = a && BY.get(a.code);
   if (!r || r[7]) return a;
   const next = AIR.a.filter((x) => x[7] && x[3] === r[3] && x[1] === r[1] && km(a, { lat: x[4], lon: x[5] }) < 80).sort((x, y) => (y[8] || 0) - (x[8] || 0))[0];

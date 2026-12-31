@@ -183,6 +183,13 @@ test('a sight listed before the town beside it is named for both: the Taj Mahal 
   assert.doesNotMatch(said, /; Agra \(|Amer Fort|Red Fort|Golden Temple \(/);
 });
 
+test('the places a first visit is about are the ones named: Machu Picchu and Cusco in Peru', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Peru', adults: 2 });
+  const r = await call('start_trip_without_flights', {});
+  const named = (r.content[0].text.split('to name in your answer:')[1] || '').split('Day trips')[0];
+  assert.deepEqual(['Machu Picchu', 'Cusco', 'Sacred Valley', 'Arequipa'].filter((n) => !named.includes(`${n} (`)), [], named);
+});
+
 test('a length the traveller gave is kept: the trip is not open-ended', async () => {
   await call('plan_new_trip', { reset: true, country: 'Portugal', adults: 2, min_nights: 9, max_nights: 9 });
   const r = await call('start_trip_without_flights', {});

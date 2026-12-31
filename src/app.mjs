@@ -2411,8 +2411,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const all = routePlaces(trip).places.filter((p) => p.why && (p.kind !== 'sight' || p.town) && fold(p.name) !== fold(start.place) && far(p) >= 12);
     const stops = all.filter((p) => far(p) > DAY_TRIP_KM), near = all.filter((p) => far(p) <= DAY_TRIP_KM).slice(0, 3);
     if (!stops.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
-    // the list runs through the country region by region: eight spread over it, or the ones that fit the wishes best
-    const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.filter((_, i) => i % Math.max(1, Math.ceil(stops.length / 8)) === 0).slice(0, 8);
+    // the first eight, as the list starts with the places a first visit is about, or the ones that fit the wishes best
+    const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.slice(0, 8);
     const names = `Must-see places in ${country} from Got a Plan's own list, to name in your answer: ${ranked.map((p) => `${p.name} (${p.why})`).join('; ')}.${near.length ? ` Day trips from ${start.place}, which need no night of their own: ${near.map((p) => p.name).join(', ')}.` : ''}`;
     if (!trip.lengthOpen) return ` ${names} The trip has ${plural(trip.stops.reduce((n, x) => n + x.nights, 0), 'night')}, as the traveller said: ask which places they want, and the route is fitted into those nights (update_trip with the stops in travel order, or the planner's map).`;
     return ` ${names} As a rule of thumb each place kept as a stop is worth about two nights, on top of the ${plural(start.nights, 'night')} in ${start.place}: say so when they ask how long they need, and ask which places they want. The planner opens on these places to keep and builds the route and its nights from the ones kept; or save the route yourself with update_trip (stops in travel order, with nights).`;

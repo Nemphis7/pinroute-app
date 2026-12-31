@@ -107,7 +107,7 @@
 ["Cuernavaca","Cuernavaca","MEX","Morelos",0,"c","City of spring-like weather with Cortés's palace and Diego Rivera murals.",["See the Rivera murals","Walk the Jardín Borda","Visit the cathedral"],[18.92,-99.23]],
 ["Taxco","Taxco","MEX","Guerrero",0,"c","Hillside silver town with white houses, cobbled lanes and a baroque church.",["Visit Santa Prisca church","Shop for silver","Ride the cable car"],[18.56,-99.6]],
 ["Puebla,_Puebla","Puebla","PBC","Puebla",0,"c","Colonial city of talavera tiles, mole poblano and baroque churches.",["Try mole poblano","See the Rosary Chapel","Browse the Barrio del Artista"],[19.04,-98.2]],
-["Cholula,_Puebla","Cholula","PBC","Puebla",0,"s","Town with the widest pyramid in the world topped by a church.",["Climb to the Remedios church","Tour the pyramid tunnels (book online)","Drink at the Zócalo"],[19.06,-98.3]],
+["Cholula,_Puebla","Cholula","PBC","Puebla",0,"s","Town with the widest pyramid in the world topped by a church.",["Climb to the Remedios church","Tour the pyramid tunnels (due to reopen on 27 January 2027, book online)","Drink at the Zócalo"],[19.06,-98.3]],
 ["Oaxaca_City","Oaxaca","OAX","Oaxaca",0,"c","Colonial city known for mole, mezcal, markets and crafts.",["Taste mezcal","Eat in the 20 de Noviembre market","Visit Santo Domingo church"],[17.06,-96.73]],
 ["Monte_Albán","Monte Albán","OAX","Oaxaca",0,"s","Zapotec hilltop capital with plazas and tombs above Oaxaca.",["Walk the Great Plaza","See the carved Danzantes","Take in valley views"],[17.04,-96.77]],
 ["Hierve_el_Agua","Hierve el Agua","OAX","Oaxaca",0,"s","Petrified cascades and mineral pools on a mountain ledge.",["Swim in the cliff pools","Walk the rim trail","Combine with Mitla ruins"],[16.87,-96.28]],
@@ -141,6 +141,6 @@
 ["Veracruz,_Veracruz","Veracruz","VER","Veracruz",0,"c","Gulf port known for son jarocho music and seafood.",["Hear danzón at the zócalo","Eat fresh seafood","Visit San Juan de Ulúa"],[19.18,-96.14]],
 ["Pátzcuaro","Pátzcuaro","MLM","Michoacán",0,"c","Lakeside colonial town known for Day of the Dead festivities.",["See Janitzio island","Walk the plazas","Buy local crafts"],[19.51,-101.61]],
 ["Morelia","Morelia","MLM","Michoacán",0,"c","Pink-stone colonial city with a cathedral and aqueduct.",["See the cathedral","Walk the aqueduct","Taste local sweets"],[19.7,-101.19]],
-["Isla_Holbox","Isla Holbox","CUN","Quintana Roo",1,"c","Car-free sandbar island north of Cancún with shallow turquoise water and whale sharks.",["Walk the sandbar to Punta Mosquito","Swim with whale sharks in summer","See the glowing plankton at night"],[21.522,-87.378]]
+["Isla_Holbox","Isla Holbox","CUN","Quintana Roo",1,"c","Car-free sandbar island north of Cancún with shallow turquoise water and whale sharks.",["Walk the low-tide sandbar towards Punta Mosquito","Swim with whale sharks in summer","See the glowing plankton at night"],[21.522,-87.378]]
 ]
 }

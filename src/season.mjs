@@ -5,14 +5,16 @@
 // true and not again; nothing is looked up.
 import { schedule } from './trips.mjs';
 import { countryOf } from './geo.mjs';
+import { landOf } from './land.mjs';
 import { EVENTS, findDest, destByName, tripEvents, wishedEvents, MON } from './discover.mjs';
 
 const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
 const dayMonth = (md) => `${+md.slice(3)} ${MON[+md.slice(0, 2) - 1]}`;
 const span = (e) => (e.from === e.to ? dayMonth(e.from) : `${dayMonth(e.from)} – ${dayMonth(e.to)}`);
-// The country a stop is in, by its airport, else by the country saved with it; only countries the list knows
+// The country a stop is in (Berchtesgaden is in Germany, though its airport is Salzburg), else its airport's, else the one saved
+// with it; only countries the list knows
 const destOf = (s) => {
-  const d = s.placeId ? findDest('TH') : (s.iata && countryOf(s.iata) && findDest(countryOf(s.iata))) || destByName(s.region);
+  const d = s.placeId ? findDest('TH') : destByName(landOf(s)) || (s.iata && countryOf(s.iata) && findDest(countryOf(s.iata))) || destByName(s.region);
   return d && EVENTS[+d.id] ? d : null;
 };
 // The stays of a trip in each such country, in travel order. A stop only passed through (0 nights) is no stay, and a

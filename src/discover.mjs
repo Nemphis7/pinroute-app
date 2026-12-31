@@ -289,7 +289,7 @@ export const EVENTS = {
   156: [
     { from: '05-01', to: '05-05', name: 'Labour Day holiday', busy: 'China’s May holiday: trains, hotels and sights are full and dearer' },
     { from: '10-01', to: '10-07', name: 'Golden Week', busy: 'China’s national holiday: trains, hotels and sights are full and dearer' },
-    { from: '12-20', to: '02-15', name: 'Harbin ice festival', as: 'the Harbin ice festival', words: ['harbin', 'ice festival', 'ice and snow', 'snow festival'] },
+    { from: '12-20', to: '02-15', name: 'Harbin ice festival', as: 'the Harbin ice festival', words: ['harbin ice', 'ice festival', 'ice and snow', 'snow festival', 'ice sculpture'] },
   ],
   158: [{ from: '04-03', to: '04-06', name: 'Tomb Sweeping holiday', busy: 'Taiwan’s spring long weekend: trains fill up, motorways jam and hotels are fuller and dearer' }],
   764: [
@@ -298,7 +298,7 @@ export const EVENTS = {
   ],
   704: [{ from: '04-29', to: '05-03', name: 'Reunification and Labour Day', busy: 'Vietnam’s long holiday weekend: domestic flights, trains and beach and mountain hotels are full and dearer' }],
   116: [{ from: '04-13', to: '04-16', name: 'Khmer New Year', as: 'Khmer New Year', words: ['khmer new year'], busy: 'buses and coast hotels in Cambodia sell out, and many shops and restaurants close' }],
-  458: [{ from: '12-18', to: '01-03', name: 'Year-end holidays', busy: 'Malaysia’s school and New Year holidays: hotels in Penang, Langkawi and the hill towns are full and dearer' }],
+  458: [{ from: '12-04', to: '01-03', name: 'Year-end holidays', busy: 'Malaysia’s school and New Year holidays: hotels in Penang, Langkawi and the hill towns are full and dearer' }],
   360: [{ from: '12-18', to: '01-04', name: 'Christmas and New Year', busy: 'Indonesia’s year-end holidays: trains and flights on Java sell out, and Bali, Yogyakarta and Bromo are crowded and dearer' }],
   608: [
     { from: '10-30', to: '11-03', name: 'All Saints’ Day', busy: 'buses, ferries and flights inside the Philippines are full as families travel home' },
@@ -310,16 +310,16 @@ export const EVENTS = {
     { from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'hotels on Sri Lanka’s south coast and in the hills are full, far dearer and often want a stay of several nights' },
   ],
   784: [
-    { from: '12-05', to: '01-12', name: 'Dubai Shopping Festival', as: 'the Dubai Shopping Festival', words: ['shopping festival'] },
+    { from: '12-04', to: '01-17', name: 'Dubai Shopping Festival', as: 'the Dubai Shopping Festival', words: ['shopping festival'] },
     { from: '12-20', to: '01-05', name: 'Christmas and New Year', busy: 'hotels in Dubai are nearly full and much dearer, above all on 31 December' },
   ],
   818: [{ from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'Nile cruises, hotels in Luxor and Aswan and flights inside Egypt sell out months ahead and are dearer' }],
   504: [{ from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'the busiest and dearest weeks in Marrakesh and the Sahara camps: riads and camps sell out months ahead' }],
   792: [{ from: '04-24', to: '04-25', name: 'Anzac Day', as: 'Anzac Day', words: ['anzac', 'dawn service'] }],
   380: [
-    { from: '04-25', to: '05-01', name: 'April and May long weekends', busy: 'two public holidays a week apart: Italy’s art cities, trains and coast are full' },
+    { from: '04-25', to: '05-01', name: 'Spring holidays', busy: 'Italy has public holidays on 25 April and 1 May: its art cities, trains and coast are full, most of all when they make a long weekend' },
     { from: '08-10', to: '08-20', name: 'Ferragosto', busy: 'Italy’s own summer holiday: beaches and hotels are full and dearer, and many city shops and restaurants close' },
-    { from: '12-24', to: '01-06', name: 'Christmas and New Year', busy: 'the big sights in Italy close on 25 December and 1 January, and cities and ski resorts are full and dearer until 6 January' },
+    { from: '12-24', to: '01-06', name: 'Christmas and New Year', busy: 'the big sights in Italy close on 25 December and some, such as the Vatican Museums and the Uffizi, on 1 January too, and cities and ski resorts are full and dearer until 6 January' },
   ],
   300: [{ from: '08-11', to: '08-18', name: 'Mid-August holiday', busy: 'Greece’s own summer holiday: ferries and island rooms sell out weeks ahead and cost more' }],
   191: [
@@ -372,14 +372,14 @@ export const EVENTS = {
     { ...XMAS, from: '11-27', to: '01-03' },
   ],
   276: [
-    { from: '09-19', to: '10-04', name: 'Oktoberfest', as: 'Oktoberfest', words: ['oktoberfest', 'wiesn'] }, XMAS,
-    { from: '12-24', to: '12-26', name: 'Christmas', busy: 'shops in Germany shut from the afternoon of the 24th to the 26th, the markets are over and many sights close' },
+    { from: '09-18', to: '10-04', name: 'Oktoberfest', as: 'Oktoberfest', words: ['oktoberfest', 'wiesn'] }, XMAS,
+    { from: '12-24', to: '12-26', name: 'Christmas', busy: 'shops in Germany shut from the afternoon of the 24th to the 26th, most Christmas markets are over and many sights close' },
   ],
   40: [
-    { ...XMAS, from: '11-20' },
+    { ...XMAS, from: '11-13', to: '01-01' },
     { from: '12-24', to: '01-06', name: 'Christmas and New Year', busy: 'Austria’s ski resorts and Vienna are full and at their dearest, and shops close on the public holidays' },
   ],
-  756: [XMAS],
+  756: [{ ...XMAS, from: '11-19', to: '12-24' }],
   203: [{ ...XMAS, from: '11-28', to: '01-06' }],
   348: [
     { from: '08-19', to: '08-20', name: 'St Stephen’s Day', busy: 'Hungary’s national holiday: central Budapest is packed, Danube bridges close for the evening show and most shops shut' },
@@ -392,7 +392,7 @@ export const EVENTS = {
   250: [
     { from: '06-20', to: '07-20', name: 'Lavender season', words: ['lavender', 'lavande', 'lavendel'] },
     { from: '07-14', to: '08-20', name: 'Summer holidays', busy: 'France’s own summer holidays: coast and mountain hotels and trains are full and dearer, and many small Paris restaurants close in August' },
-    XMAS,
+    { ...XMAS, from: '11-20', to: '12-30' },
   ],
   724: [
     { from: '03-15', to: '03-19', name: 'Las Fallas', as: 'Las Fallas', words: ['fallas'] },
@@ -405,7 +405,7 @@ export const EVENTS = {
     { from: '10-15', to: '03-15', name: 'Big-wave season', words: ['big wave', 'giant wave', 'nazaré wave', 'waves of nazaré', 'waves at nazaré', 'waves in nazaré'] },
   ],
   372: [
-    { from: '03-15', to: '03-17', name: 'St Patrick’s Festival', as: 'St Patrick’s Festival', words: ['st patrick', 'saint patrick', 'st. patrick', 'paddy’s day', 'paddys day'] },
+    { from: '03-13', to: '03-17', name: 'St Patrick’s Festival', as: 'St Patrick’s Festival', words: ['st patrick', 'saint patrick', 'st. patrick', 'paddy’s day', 'paddys day'] },
     { from: '12-24', to: '12-26', name: 'Christmas', busy: 'no trains run in Ireland on 25 and 26 December, no buses on the 25th, and most sights are closed' },
   ],
   826: [
@@ -421,24 +421,24 @@ export const EVENTS = {
     { from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'beach hotels, hire cars and shuttles in Costa Rica sell out and cost the most' },
   ],
   214: [
-    { from: '01-15', to: '03-31', name: 'Whale season', words: ['whale', 'humpback', 'ballena', 'buckelwal', 'wale'] },
+    { from: '01-15', to: '03-31', name: 'Whale season', words: ['whale', 'humpback', 'ballena', 'buckelwal', 'walbeobachtung'] },
     { from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'beach hotels and flights are full and at their dearest, and many Dominicans living abroad fly home' },
   ],
   170: [
-    { from: '08-01', to: '08-10', name: 'Medellín Flower Festival', as: 'the Medellín Flower Festival', words: ['feria de las flores', 'flower festival', 'flower fair', 'silleteros'] },
-    { from: '12-15', to: '01-15', name: 'Christmas and New Year', busy: 'Colombia’s main holiday season: the Caribbean coast, the islands and domestic flights are full and dearer' },
+    { from: '07-30', to: '08-09', name: 'Medellín Flower Festival', as: 'the Medellín Flower Festival', words: ['feria de las flores', 'flower festival', 'flower fair', 'silleteros'] },
+    { from: '12-15', to: '01-15', name: 'Christmas and New Year', busy: 'Colombia’s main holiday season: the Caribbean coast, the islands and domestic flights are at their busiest and dearest' },
   ],
   604: [
     { from: '06-24', to: '06-24', name: 'Inti Raymi', as: 'Inti Raymi', words: ['inti raymi'] },
     { from: '07-25', to: '07-31', name: 'Fiestas Patrias', busy: 'Peru’s national holiday: buses, flights, hotels and Machu Picchu tickets sell out and are dearer' },
   ],
   76: [
-    { from: '07-01', to: '07-31', name: 'July school holidays', busy: 'flights and hotels in Brazil are full and dearer, most of all at Lençóis Maranhenses and in the mountain towns' },
+    { from: '06-24', to: '07-31', name: 'July school holidays', busy: 'flights and hotels in Brazil are full and dearer, most of all at Lençóis Maranhenses and in the mountain towns (in 2027 also in the host cities of the Women’s World Cup, 24 June to 25 July)' },
     { from: '12-20', to: '01-31', name: 'Summer school holidays', busy: 'beach hotels and flights in Brazil are full and much dearer, most of all around New Year' },
   ],
   32: [
     { from: '07-05', to: '07-31', name: 'Winter school holidays', busy: 'flights and hotels in Bariloche, Iguazú and the north of Argentina are full and dearer' },
-    { from: '12-26', to: '01-31', name: 'Summer school holidays', busy: 'Argentina’s own holidays: beach towns, Bariloche and Ushuaia are full and dearer' },
+    { from: '12-20', to: '02-28', name: 'Summer school holidays', busy: 'Argentina’s own holidays: beach towns, Bariloche and Patagonia are full and dearer, most of all in January and over Carnival' },
   ],
   152: [
     { from: '01-15', to: '02-20', name: 'Summer holidays', busy: 'Chile’s own summer holiday: the Lake District, the coast and Patagonia are full and dearer' },
@@ -449,11 +449,11 @@ export const EVENTS = {
     { from: '12-16', to: '01-03', name: 'Christmas and New Year', busy: 'trains to Mombasa, flights inside Kenya and hotels on the coast sell out and are far dearer' },
   ],
   834: [
-    { from: '07-15', to: '10-15', name: 'Mara crossing season', words: ['river crossing', 'mara crossing', 'mara river'] },
+    { from: '07-15', to: '10-15', name: 'Mara crossing season', as: 'the Mara crossing season', words: ['river crossing', 'mara crossing', 'mara river'] },
     { from: '12-20', to: '01-05', name: 'Christmas and New Year', busy: 'buses, trains and flights in Tanzania fill up, and Zanzibar and the safari lodges charge their highest rates' },
   ],
   710: [
-    { from: '07-01', to: '11-30', name: 'Whale season', words: ['whale', 'wale', 'walbeobachtung'] },
+    { from: '06-01', to: '11-30', name: 'Whale season', words: ['whale', 'walbeobachtung'] },
     { from: '12-10', to: '01-12', name: 'Summer school holidays', busy: 'coast hotels and safari camps in South Africa are full and dearer' },
   ],
 };

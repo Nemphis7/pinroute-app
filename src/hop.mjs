@@ -13,8 +13,9 @@
 const RAIL = {
   jp: { in: [[31, 129.5, 45.6, 146]] },
   kr: { in: [[34.6, 126, 38.4, 129.5]] },
-  // Taiwan's line runs all the way round, down to Fangliao; the islands off its coast are left out
-  tw: { in: [[21.9, 120, 25.3, 122]], out: [[22.6, 121.45, 22.7, 121.55], [21.95, 121.5, 22.1, 121.6], [22.31, 120.34, 22.37, 120.4]] },
+  // Taiwan's line runs all the way round, down to Fangliao; the islands off its coast, the peninsula south of the line (Hengchun,
+  // Kenting), the harbour of Donggang and the gorge of Taroko up to Tianxiang are left out
+  tw: { in: [[21.9, 120, 25.3, 122]], out: [[22.6, 121.45, 22.7, 121.55], [21.95, 121.5, 22.1, 121.6], [22.31, 120.34, 22.37, 120.4], [21.85, 120.65, 22.25, 120.95], [22.42, 120.41, 22.5, 120.5], [24.13, 121.4, 24.3, 121.58]] },
   // China's high-speed network: the east and the south, Chengdu and Xi'an included; Tibet and the far west are left out
   // Taiwan, Macau and the far north of Vietnam are left out
   cn: { in: [[21, 103.5, 41.5, 122.5]], out: [[21.8, 120, 25.4, 122.1], [22.1, 113.5, 22.25, 113.65], [21, 103.5, 23.4, 107.6]] },
@@ -275,17 +276,17 @@ export const CHANGES = ['AGAERH', 'DBVPUY', 'ERHRAK', 'ERHTNG', 'HAVHOG', 'HBEHR
 function nonstop(a, b) {
   const x = travels(a), y = travels(b), pair = a.iata < b.iata ? a.iata + b.iata : b.iata + a.iata;
   if (!x.cc || !y.cc || NONSTOP.includes(pair)) return true;
-  return !CHANGES.includes(pair) && (x.cc === y.cc ? x.hub * y.hub >= LINKED : x.abroad * y.abroad >= LINKED_ABROAD);
+  return !CHANGES.includes(pair) && (x.cc === y.cc ? (x.hub ?? 1) * (y.hub ?? 1) >= LINKED : (x.abroad ?? 1) * (y.abroad ?? 1) >= LINKED_ABROAD);
 }
 const inland = (a, b) => { const x = travels(a), y = travels(b); return !x.cc || x.cc !== y.cc || (x.hub !== 0 && y.hub !== 0); };
 const byRoad = (a, b, dist) => { const x = travels(a), y = travels(b); return 10 + (Math.min(dist, NEAR_KM) * (x.near + y.near) + Math.max(0, dist - NEAR_KM) * (x.far + y.far)) / 2; };
-function byPlane(a, b, dist) {
-  return travels(a).air + travels(b).air + AT_AIRPORTS + dist / KM_A_MINUTE + (nonstop(a, b) ? 0 : CHANGE);
+function byPlane(a, b, dist, direct = nonstop(a, b)) {
+  return travels(a).air + travels(b).air + AT_AIRPORTS + dist / KM_A_MINUTE + (direct ? 0 : CHANGE);
 }
-function quicker(a, b, dist, road, long = nonstop(a, b) ? LONG_DRIVE : WHOLE_DAY) {
+function quicker(a, b, dist, road, direct = nonstop(a, b), long = direct ? LONG_DRIVE : WHOLE_DAY) {
   if (!airports(a, b) || dist == null) return airports(a, b);
   const drive = road ?? byRoad(a, b, dist);
-  return dist >= NEVER_KM && inland(a, b) && drive - byPlane(a, b, dist) >= (drive >= long ? 0 : SAVES);
+  return dist >= NEVER_KM && inland(a, b) && drive - byPlane(a, b, dist, direct) >= (drive >= long ? 0 : SAVES);
 }
 // Whether a hop that hopMode leaves on the ground can be a flight when the traveller wants one (Athens to Thessaloniki): two
 // airports far enough apart, and not on one fast rail network, where the train is the quicker way. And whether that is worth
@@ -305,15 +306,17 @@ export function flownThen(a, b, dist) {
   if (LINES_THEN.includes(lineOf(a, b, dist)) || (dist != null && dist <= RAIL_KM && railThen(a) && railThen(a) === railThen(b))) return false;
   return far || (seaBetween(a, b) && [bigIsland(a), bigIsland(b)].some((i) => i >= 0 && BY_AIR.includes(i)));
 }
-export function hopMode(a, b, dist, road = null) {
-  const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road, LONG_DRIVE));
+// How a hop of `dist` km is made. `road`: the minutes the drive really takes, where the server worked them out. `shut`: nobody drives
+// across the border between the two, so a flight with a change of planes counts like one without
+export function hopMode(a, b, dist, road = null, shut = false) {
+  const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road, nonstop(a, b), LONG_DRIVE));
   if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
   if (acrossStrait(a, b) || ((a.island || b.island) && !sameIsland(a, b))) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
   if (!far && (railOnly(a) || railOnly(b))) return 'train';
   if (railLine(a, b, dist) || (dist != null && dist <= RAIL_KM && onRails(a, b, dist))) return 'train';
   if (seaBetween(a, b)) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
-  return quicker(a, b, dist, road) || railOnly(a) || railOnly(b) ? 'flight' : 'road';
+  return quicker(a, b, dist, road, shut || nonstop(a, b)) || railOnly(a) || railOnly(b) ? 'flight' : 'road';
 }
 
 // A leg the traveller wants overland though it is long: the train on a fast rail network, a ferry to an island or across the

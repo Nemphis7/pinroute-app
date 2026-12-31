@@ -10,7 +10,7 @@
 // third of it, half within 12 %. test/fixtures/hops.json keeps those, test/drive-time.test.mjs a sample of long ones.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { km, airport, countryOf, inlandLinks, linksAbroad, placePicks, pickCountries } from './geo.mjs';
+import { km, airport, countryOf, inUse, inlandLinks, linksAbroad, placePicks, pickCountries } from './geo.mjs';
 import { landWay, countryAt } from './landway.mjs';
 import { onBigIsland, throughTunnel } from './hop.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from './norail.mjs';
@@ -74,7 +74,7 @@ function countryHere(p) {
 const AT_KM = 4;
 let LISTED = null;
 function listed(p) {
-  LISTED ||= pickCountries().flatMap((cc) => placePicks(cc).map((q) => ({ cc, name: q.name, lat: q.lat, lon: q.lon, sight: q.kind === 'sight' })));
+  LISTED ||= pickCountries().flatMap((cc) => placePicks(cc).map((q) => ({ cc, name: q.name, lat: q.lat, lon: q.lon, iata: q.iata, sight: q.kind === 'sight' })));
   let best = null, far = AT_KM;
   for (const q of LISTED) { if (Math.abs(q.lat - p.lat) > 0.05) continue; const d = km(q, p); if (d <= far && (!best || d < far)) { best = q; far = d; } }
   return best;
@@ -121,12 +121,19 @@ function stand(p) {
 //   noTrain    true where no station is near, though the place lies in a country people travel by train (norail.mjs)
 //   round      the hops from here whose train goes a long way round, by number: a hop between two stops with the same one is a road
 // Remembered per place and airport.
+// The airport is the one that has flights (inUse), and at a listed place the list's own where that is nearer. A trip saved before the
+// list was put right (Da Lat by Cam Ranh, Pokhara by its old airport) keeps its own, and the picks stored under it, and is still
+// shown the way people go
 const KNOWN = new Map(), AT_AIRPORT_KM = 5;
+function airportOf(p, here) {
+  const own = p.iata ? inUse(p.iata) : null, list = own && here?.iata ? airport(here.iata) : null;
+  return list && km(p, list) < km(p, own) ? list : own;
+}
 export function travelOf(p) {
   if (!has(p)) return null;
   const k = `${p.lat},${p.lon},${p.iata || ''}`;
   if (KNOWN.has(k)) return KNOWN.get(k);
-  const ap = p.iata ? airport(p.iata) : null, d = ap && km(p, ap), here = stand(p), speed = highUp(p.lat, p.lon) || speedOf(countryHere(p)), up = climbAround(p.lat, p.lon, here?.sight ? 2 : 0);
+  const here = stand(p), ap = airportOf(p, here), d = ap && km(p, ap), speed = highUp(p.lat, p.lon) || speedOf(countryHere(p)), up = climbAround(p.lat, p.lon, here?.sight ? 2 : 0);
   const [near, far] = [0, 1].map((i) => Math.round(((60 * up[i]) / speed[i]) * 100) / 100);
   const round = here ? TRAIN_GOES_ROUND.flatMap(([cc, ...ends], i) => (cc === here.cc && ends.includes(here.name) ? [i] : [])) : [];
   const t = { near, far,

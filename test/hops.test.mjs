@@ -109,6 +109,20 @@ test('Java by train: Borobudur to Mount Bromo by Yogyakarta, but over the hills 
   assert.deepEqual([modeOf('ID', 'Borobudur', 'Mount Bromo'), modeOf('ID', 'Jakarta', 'Semarang'), modeOf('ID', 'Semarang', 'Yogyakarta')], ['train', 'train', 'road']);
 });
 
+test('a trip saved with an airport the lists no longer use goes the way people go: Pokhara by its closed airport, Da Lat by Cam Ranh', () => {
+  const saved = (cc, a, b, iata) => legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [stop(place(cc, a)), { ...stop(place(cc, b)), iata }] }).find((l) => l.kind !== 'out' && l.kind !== 'home');
+  const pokhara = saved('NP', 'Kathmandu', 'Pokhara', 'PKR'), dalat = saved('VN', 'Hue', 'Da Lat', 'CXR');
+  assert.deepEqual([pokhara.mode, pokhara.to, dalat.mode, dalat.to], ['flight', 'PKR', 'flight', 'CXR'], 'each keeps the airport its picks are stored under');
+});
+
+test('nobody is sent by road over a border people do not drive across', () => {
+  const at2 = (name, iata, lat, lon) => ({ place: name, iata, lat, lon, island: false, nights: 2 });
+  const way = (a, b) => legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [a, b] }).find((l) => l.kind !== 'out' && l.kind !== 'home').mode;
+  assert.equal(way(at2('Yerevan', 'EVN', 40.18, 44.51), at2('Baku', 'GYD', 40.41, 49.87)), 'flight', 'by Tbilisi, with a change of planes');
+  assert.equal(way(at2('Chiang Mai', 'CNX', 18.79, 98.99), at2('Inle Lake', 'HEH', 20.55, 96.92)), 'flight');
+  assert.equal(way(at2('Split', 'SPU', 43.51, 16.44), at2('Tirana', 'TIA', 41.33, 19.82)), 'road', 'open borders all the way');
+});
+
 test('what a stop says about its roads: an island of its own, a mountain valley, an airport far away', () => {
   assert.equal(travelOf({ place: 'Somewhere' }), null);
   const paris = travelOf(at(48.86, 2.35, 'CDG')), paracas = travelOf(at(-13.83, -76.25, 'LIM'));
@@ -141,6 +155,8 @@ test('trains outside the big networks: Sweden, Kenya, Valparaíso, Taiwan\'s eas
   assert.equal(modeOf('KE', 'Tsavo East', 'Mombasa'), 'road');
   assert.equal(modeOf('TW', 'Kaohsiung', 'Xiaoliuqiu'), 'ferry', 'the island off the coast has no station');
   assert.equal(modeOf('BE', 'Ypres', 'Ostend'), 'road', 'the train goes the long way round by Kortrijk');
+  const hengchun = { name: 'Hengchun', iata: 'KHH', lat: 22.0, lon: 120.75 }, tianxiang = { name: 'Tianxiang', iata: 'HUN', lat: 24.18, lon: 121.49 };
+  assert.deepEqual([leg(place('TW', 'Kaohsiung'), hengchun).mode, leg(place('TW', 'Hualien'), tianxiang).mode], ['road', 'road'], 'no train runs down the southern tip or up the gorge');
 });
 
 test('over land nobody flies from an airport without a flight inside the country', () => {
