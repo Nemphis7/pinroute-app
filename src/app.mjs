@@ -17,8 +17,7 @@ import { landOf, landCode, nationOf } from './land.mjs';
 import { flightTimes, clock24 } from '../ui/flightline.js';   // pure, no screen and no imports: when a saved flight leaves and lands
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes,
-} from './discover.mjs';
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes, tripCurrency } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
@@ -779,7 +778,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       legs: legList,
       stays: stayList,
       outings,
-      budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults + (trip.children?.length || 0), target: trip.budget || null, targetCurrency: trip.budget ? trip.budgetCurrency || 'EUR' : null }),
+      budget: costs.tripBudget({ legs: legList, stays: stayList, outings, adults: trip.adults + (trip.children?.length || 0), target: trip.budget || null, targetCurrency: trip.budget ? trip.budgetCurrency || 'EUR' : null, usual: tripCurrency(homeCountry(trip), transport.countryOf(rows[0])) }),
       picks,
       // sites: the flight-search connectors the traveller picked on the new-trip planner, for a leg's Find flights to ask Claude
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', partnerLinks: tp.linksOn(env),

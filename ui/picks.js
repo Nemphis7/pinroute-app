@@ -6,7 +6,7 @@ import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkl
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
-import { h, icon, day, dayNo, span, money } from './dom.js';
+import { h, icon, day, dayNo, span, money, fromPrice } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
@@ -381,7 +381,7 @@ function planItem(x, p, days, at, n, other = []) {
     h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at); C.render(); } },
       h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind]), mapNo(n)),
       h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
+        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, fromPrice(p.price_from, p.currency, C.view().budget?.adults > 1)].filter(Boolean).join(' · ') }),
         p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
     open ? h('div', { class: 'pi-edit' },

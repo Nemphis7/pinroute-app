@@ -19,3 +19,14 @@ export const noteRest = (note) => read(note).rest || null;
 // The note with this confirmation number, and what else it says kept. most: how long a note may be. Several numbers are
 // joined without a comma, so they are read back as one
 export const withRef = (note, ref, most) => [`Confirmation ${String(ref).split(/\s*[,;·]\s*/).filter(Boolean).join(' + ')}`, noteRest(note)].filter(Boolean).join(', ').slice(0, most);
+
+// The trip's list of what is marked booked (trip.bookings, src/stillbooked.mjs). What of it belongs to a place: a hotel or
+// tour there ("Casa Amora, Lisbon"), a ride or flight to or from it ("Train Lisbon → Porto")
+export const bookedAt = (bookings, place) => (bookings || []).filter((b) => {
+  const [from, to] = b.name.split(' → ');
+  return to != null ? to === place || from.endsWith(` ${place}`) : b.name.endsWith(`, ${place}`);
+});
+// What was on that list before a change of the route and is not after it: taking a stop out cancels nothing, so the
+// traveller reads what is left to call off, and the assistant hears it
+export const offList = (was, now) => (was || []).filter((b) => !(now || []).some((n) => n.name === b.name && n.note === b.note));
+export const offLine = (gone) => (gone.length ? ` Marked booked and no longer on the route: ${gone.map((b) => `${b.name}${b.date ? `, ${b.date}${b.until ? ` to ${b.until}` : ''}` : ''}${b.note ? ` [${b.note}]` : ''}`).join('; ')}. Got a Plan cancels nothing, so remind the traveller to change or cancel ${gone.length === 1 ? 'it' : 'them'}.` : '');

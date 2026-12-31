@@ -3,7 +3,7 @@
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
-import { h, icon, day, money, plural, isEnter } from './dom.js';
+import { h, icon, day, money, paidMoney, fromPrice, plural, isEnter } from './dom.js';
 import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
@@ -17,7 +17,9 @@ const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['
 // Each trip has its own, so a form left open on one never shows on another
 const formsOf = new Map();
 let forms = {};
-export const formsFor = (tripId) => { if (!formsOf.has(tripId)) formsOf.set(tripId, {}); forms = formsOf.get(tripId); };
+// usual: the currency the trip is counted in, which an amount without one is taken for
+let usual = 'EUR';
+export const formsFor = (tripId, currency) => { if (!formsOf.has(tripId)) formsOf.set(tripId, {}); forms = formsOf.get(tripId); usual = currency || 'EUR'; };
 export const openForm = (key, init = {}) => { forms[key] = { ...init, open: true }; };
 const closeForm = (key) => { delete forms[key]; };
 const formOpen = (key) => !!forms[key]?.open;
@@ -45,6 +47,18 @@ function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.
   f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
   render();
   document.getElementById(idOf(key, 'price'))?.focus();
+  return false;
+}
+// The time typed in a form, as "09:30": "9", "9.30" and "7 pm" are read too. Empty is no time (null); one that can't be
+// read says so under the field, and nothing is saved (false).
+function timeOf(key) {
+  const f = forms[key], typed = String(f.time ?? '').trim(), m = /^(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(?:([ap])\.?m\.?|h|uhr)?$/i.exec(typed);
+  if (!typed) return null;
+  const hour = m && (m[3] ? (Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0) : Number(m[1]));
+  if (m && hour < 24 && Number(m[2] || 0) < 60 && !(m[3] && Number(m[1]) > 12)) return `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
+  f.err = { name: 'time', text: 'This time can\'t be read. Type it like 09:30.' };
+  render();
+  document.getElementById(idOf(key, 'time'))?.focus();
   return false;
 }
 const cur = (v) => (/^[A-Za-z]{3}$/.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : null);
@@ -90,28 +104,37 @@ export function budgetRow(V, on, onOpen) {
 
 // A booked leg, hotel or activity: its confirmation and price paid, or the form to add them.
 // item: { ref, price, currency } as saved; onSave({ ref, price, currency }) saves. own: a place of their own, which needs
-// neither, so nothing is called missing.
-export function bookingInfo(key, item, onSave, own = false) {
+// neither, so nothing is called missing. when: { date, time, min, max } for a tour, whose day and time can be changed too,
+// also before it is booked (planned: only those)
+export function bookingInfo(key, item, onSave, own = false, when = null, planned = false) {
   const f = forms[key];
+  const open = () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || usual, ...(when && { date: when.date || '', time: when.time || '' }) }); render(); };
   if (f?.open) {
-    return h('div', { class: 'bform', role: 'group', 'aria-label': 'Booking details' },
-      h('p', { class: 'small', text: 'Keep the confirmation number and what you paid. Both are optional; the price counts in the trip\'s budget.' }),
-      h('div', { class: 'bform-row' },
+    if (when && f.date === undefined) Object.assign(f, { date: when.date || '', time: when.time || '' });      // opened by "Mark booked"
+    return h('div', { class: 'bform', role: 'group', 'aria-label': planned ? 'Day and time' : 'Booking details' },
+      planned ? null : h('p', { class: 'small', text: 'Keep the confirmation number and what you paid. Both are optional; the price counts in the trip\'s budget.' }),
+      when ? h('div', { class: 'bform-row' },
+        h('label', { class: 'field' }, h('span', { text: 'Day' }), h('input', { type: 'date', id: idOf(key, 'date'), value: f.date || '', min: when.min, max: when.max, oninput: field(key, 'date') })),
+        input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '8' })) : null,
+      planned ? null : h('div', { class: 'bform-row' },
         input(key, 'ref', 'Confirmation number', { maxlength: '60', autocomplete: 'off' }),
         input(key, 'price', 'Price paid', { inputmode: 'decimal' }),
         input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' })),
       h('div', { class: 'acts' },
         h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
-          const ref = String(f.ref || '').trim(), paid = priceOf(key, cur(f.currency) || item.currency || 'EUR');
+          const ref = String(f.ref || '').trim(), paid = planned ? { price: null } : priceOf(key, cur(f.currency) || item.currency || usual);
           if (!paid) return;
+          const time = when ? timeOf(key) : null;
+          if (time === false) return;
           const { price, currency } = paid;
-          const r = await onSave({ ref: ref || null, price, currency });
+          const r = await onSave({ ref: ref || null, price, currency, ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== when.time && { time }) }) });
           if (r) { closeForm(key); render(); }
-        } }, icon(Check), 'Save details'),
+        } }, icon(Check), planned ? 'Save' : 'Save details'),
         h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Not now')));
   }
-  const bits = [item.ref ? `Confirmation ${item.ref}` : null, item.price != null ? `paid ${money(item.price, item.currency)}` : null].filter(Boolean);
-  const edit = (text) => h('button', { class: 'link', onclick: () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || 'EUR' }); render(); } }, text);
+  const bits = [item.ref ? `Confirmation ${item.ref}` : null, item.price != null ? `paid ${paidMoney(item.price, item.currency)}` : null].filter(Boolean);
+  const edit = (text) => h('button', { class: 'link', onclick: open }, text);
+  if (planned) return h('p', { class: 'small booking-info' }, edit(when.date ? 'Change day or time' : 'Set a day'));
   if (own) return h('p', { class: 'small booking-info' }, edit('Add a price or confirmation number'));
   return h('p', { class: 'small booking-info' }, icon(Receipt), h('span', { text: bits.length ? bits.join(' · ') : 'No confirmation number saved.' }), edit(bits.length ? 'Edit' : 'Add it'));
 }
@@ -206,7 +229,7 @@ function lineRow(x, ic, onclick) {
 // The trip's budget, in the currency of the trip: set, changed or cleared
 function targetForm(V, ctx) {
   const key = 'budget-target';
-  const cur = V.budget?.currency || 'EUR';
+  const cur = V.budget?.currency || usual;
   const f = forms[key];
   if (!f?.open) return h('div', { class: 'acts' }, h('button', { class: 'link', id: 'budget-set', onclick: () => { openForm(key, { price: typedAmount(V.trip.budget, cur) }); render(); } }, V.trip.budget ? 'Change budget' : 'Set a budget for the trip'));
   return h('div', { class: 'bform-row target' },
@@ -236,7 +259,7 @@ function keptTickets(V) {
   });
 }
 // The form for one of them, filled with what is known: its day in the plan and its price for everyone
-const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || 'EUR', date: date || '', time: p.time || '', booked: false, ...more });
+const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || usual, date: date || '', time: p.time || '', booked: false, ...more });
 // The same from "Still to book", whose tap opens the ticket's page: the form waits here for the way back
 export function openKept(V, a) {
   const k = keptTickets(V).find(({ x, p }) => x.place === a.place && p.name === a.name);
@@ -257,15 +280,17 @@ function activitiesBlock(V, ctx, lines) {
     kept.length ? h('div', { class: 'kept-tours' }, h('p', { class: 'small', text: 'Tickets and tours you kept at your stops' }),
       h('ul', { class: 'blines' }, kept.map((k) => h('li', { 'data-act': `${k.x.place}|${k.p.name}` }, h('div', { class: 'bline' },
         h('span', { class: 'leg-ic' }, icon(Ticket)),
-        h('span', { class: 'main' }, h('span', { text: k.p.name }), h('span', { class: 'small', text: [k.x.place, k.date ? day(k.date) : null, k.p.price_from != null ? `from ${money(k.p.price_from, k.p.currency)} each` : null].filter(Boolean).join(' · ') })),
+        h('span', { class: 'main' }, h('span', { text: k.p.name }), h('span', { class: 'small', text: [k.x.place, k.date ? day(k.date) : null, fromPrice(k.p.price_from, k.p.currency)].filter(Boolean).join(' · ') })),
         h('button', { class: 'ghost', onclick: () => { fillKept(V, k); render(); document.getElementById(idOf('act-new', 'name'))?.scrollIntoView?.({ block: 'center' }); } }, icon(Plus), 'Add'))))))
       : null,
-    forms['act-new']?.open ? newActivityForm(V, ctx) : h('div', { class: 'acts' }, h('button', { id: 'act-add', onclick: () => { openForm('act-new', { place: stays[0]?.place || '', currency: 'EUR', booked: true }); render(); } }, icon(Plus), 'Add an activity')));
+    forms['act-new']?.open ? newActivityForm(V, ctx) : h('div', { class: 'acts' }, h('button', { id: 'act-add', onclick: () => { openForm('act-new', { place: stays[0]?.place || '', currency: usual, booked: true }); render(); } }, icon(Plus), 'Add an activity')));
 }
 
 function activityCard(V, ctx, a) {
   const key = `act|${a.key}`, party = headsNote(a, V.budget.adults, { booked: a.booked, who: 'provider' });
   const stop = V.stops.find((x) => x.place === a.place);
+  const at = V.stops.filter((x) => x.place === a.place && x.nights > 0);
+  const when = a.moved || !at.length || V.trip.undated ? null : { date: a.date, time: a.time, min: at[0].arrive, max: at.at(-1).depart };
   const drop = () => ctx.save('clear_activity', { trip_id: V.trip.id, place: a.place, name: a.name }, `the traveller removed ${a.name} from ${a.place}.`);
   return h('li', { class: 'pick k-activity', 'data-act': `${a.place}|${a.name}` },
     h('div', { class: 'pick-head' }, h('span', { class: 'kind-ic' }, icon(Ticket)),
@@ -275,12 +300,13 @@ function activityCard(V, ctx, a) {
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
     a.moved ? movedDay(V, ctx, a) : a.shifted ? shiftedDay(V, ctx, a) : null,
     party ? h('p', { class: 'note warn', text: party }) : null,
-    a.booked ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency }) =>
-      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}) }, `the traveller saved the booking details of ${a.name} in ${a.place}.`)) : null,
+    a.booked || when ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency, date, time }) =>
+      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}), ...(date && { date }), ...(time && { time }) },
+        date || time ? `the traveller moved ${a.name} in ${a.place} to ${date || a.date || 'its day'}${time || a.time ? ` at ${time || a.time}` : ''}.` : `the traveller saved the booking details of ${a.name} in ${a.place}.`), false, when, !a.booked) : null,
     h('div', { class: 'acts tour-acts' },
       h('button', { 'aria-pressed': String(!!a.booked), disabled: ui.busy, onclick: async () => {
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, booked: !a.booked }, `the traveller marked ${a.name} in ${a.place} as ${a.booked ? 'not booked yet' : 'booked'}.`);
-        if (r && !a.booked && !a.confirmation) { openForm(key, { price: typedAmount(a.price, a.currency), currency: a.currency || 'EUR' }); render(); }
+        if (r && !a.booked && !a.confirmation) { openForm(key, { price: typedAmount(a.price, a.currency), currency: a.currency || usual }); render(); }
       } }, icon(Check), a.booked ? 'Booked' : 'Mark booked'),
       a.link ? h('button', { class: 'ghost', onclick: () => ctx.open(a.link) }, icon(ExternalLink), 'Booking page') : null,
       stop ? h('button', { class: 'ghost', onclick: () => ctx.pick({ kind: 'stop', index: stop.index }) }, a.place) : null,
@@ -327,7 +353,7 @@ function newActivityForm(V, ctx) {
           [...new Set(stays.map((x) => x.place))].map((p) => h('option', { value: p, selected: p === stop?.place ? 'selected' : null, text: p }))))),
     h('div', { class: 'bform-row' },
       h('label', { class: 'field' }, h('span', { text: 'Day' }), h('input', { type: 'date', id: idOf(key, 'date'), value: f.date || '', min: stop?.arrive, max: stop?.depart, oninput: field(key, 'date') })),
-      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '5' }),
+      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '8' }),
       input(key, 'price', 'Price, everyone', { inputmode: 'decimal' }),
       input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' })),
     h('div', { class: 'bform-row' },
@@ -337,9 +363,10 @@ function newActivityForm(V, ctx) {
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
         const name = String(f.name || '').trim();
         if (!name) { document.getElementById(idOf(key, 'name'))?.focus(); return; }
-        const cost = priceOf(key, cur(f.currency) || 'EUR');
+        const cost = priceOf(key, cur(f.currency) || usual);
         if (!cost) return;
-        const price = cost.price, time = /^\d{1,2}:\d{2}$/.test(String(f.time || '').trim()) ? String(f.time).trim() : null;
+        const price = cost.price, time = timeOf(key);
+        if (time === false) return;
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: stop.place, name, ...(f.date ? { date: f.date } : {}), ...(time ? { time } : {}),
           ...(price != null ? { price, currency: cost.currency } : {}), ...(f.link ? { link: f.link } : {}), booked: !!f.booked || !!String(f.ref || '').trim(),
           ...(String(f.ref || '').trim() ? { confirmation: String(f.ref).trim() } : {}) }, `the traveller added ${name} in ${stop.place} to the trip.`);

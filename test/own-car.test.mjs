@@ -303,7 +303,7 @@ test('the planner: a train leg offers "I\'ll drive myself", which makes it a dri
   await f.getByText(/^You drive this one: /).waitFor();   // saved: asked before that, the server still has the train
   const drive = hop((await call('open_planner', { trip_id: id })).structuredContent.legs, 'Köln', 'Paris');
   assert.ok(drive.selfDrive && Math.abs(drive.minutes - 300) <= 20, `Köln to Paris in ${drive.minutes} minutes`);
-  await f.getByText(new RegExp(`You drive this one: about \\d+ km, about ${Math.floor(drive.minutes / 60)} h${drive.minutes % 60 ? ` ${drive.minutes % 60}` : ''} on the road`)).waitFor();
+  await f.getByText(new RegExp(`You drive this one: about ${Math.floor(drive.minutes / 60)} h${drive.minutes % 60 ? ` ${String(drive.minutes % 60).padStart(2, '0')}` : ''} on the road`)).waitFor();
   assert.equal(await f.getByRole('button', { name: /Find trains|Mark booked/ }).count(), 0);
   await page.close();
 });

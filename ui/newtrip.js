@@ -606,16 +606,17 @@ function flightsStep() {
   const d = N.d, rows = rowsFor();
   const top = bestDeal(rows.slice());
   const scanning = rows.some((x) => N.scan[x.d.id] === 'loading');
-  const c = d.way === 'where' ? destById(d.country) : null;
+  const c = d.way === 'where' ? destById(d.country) : null, ground = groundFirst(c || onlyCountry(rows)?.d);
   return [
     c ? head(`Best time and flights for ${d.focus?.[c.id]?.area || c.name}`, `Pick the month, then the flights: return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}.`)
       : head('Find a flight deal', `Return flights for ${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}. ${viaAssistant() ? 'Your assistant searches and the fares land here in one list.' : 'Every site you pick is searched at once and the fares land in one list.'}`),
     c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
     // Once fares are in, the best deal is what the traveller came for: it leads, above the search card, so it is in view
     // at laptop height instead of below the fold
+    ground,
     top ? bestBanner(top, rows) : null,
     searchCard(rows, scanning),
-    flightWays(rows) || noFlightLine(rows),
+    flightWays(rows) || (ground ? null : noFlightLine(rows)),
     rows.length ? results(rows, scanning)
       : h('div', { class: 'empty' }, h('p', { text: 'No countries to compare yet.' }), h('button', { onclick: () => goStep(d.way === 'where' ? 'country' : 'where') }, 'Choose countries')),
     ownLine(),
@@ -836,7 +837,9 @@ async function compareRoutes(d, x, m) {
 // opens the site it was found on; planning the country with it is the second button.
 function fareCard(d, x, { lead = false, cheapest = false, picked = false, place = false } = {}) {
   const dl = dealLabel(dealRatio(x));
-  const cost = N.d.budget ? roughCost(d, { adults: x.adults + (x.children || 0), nights: dealNights(x), flightTotal: toEur(x.price, x.currency) ?? x.price }) : null;
+  // The budget is for everyone who travels: a fare found for one of four counts four times
+  const of = x.adults + (x.children || 0), all = N.d.adults + (N.d.children?.length || 0);
+  const cost = N.d.budget ? roughCost(d, { adults: all, nights: dealNights(x), flightTotal: ((toEur(x.price, x.currency) ?? x.price) * all) / of }) : null;
   const priced = toEur(1, x.currency) != null;
   const bf = cost && priced && budgetFit(cost, budgetEur(N.d, home()?.country));
   const site = siteOf(x.source), book = bookOn(x);
@@ -966,7 +969,9 @@ function noFlightLine(rows) {
   return only ? h('p', { class: 'small own-line' }, 'No flight needed? ', h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)) : null;
 }
 async function startWithout(c) {
-  const r = await go('start_trip_without_flights', { country: c.id });
+  const said = saidGround();
+  let r = await go('start_trip_without_flights', { country: c.id, ...(said.ground && said.drive && { self_drive: true }) });
+  if (r && said.ground && said.there) r = (await go('update_trip', { trip_id: r.structuredContent.trip.id, getting_there: said.there })) || r;
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
 }
 // Flights later: they will fly, so the airport they typed goes onto the trip and the flights there and back stay on its
@@ -981,6 +986,14 @@ async function startLater(c) {
   tell(`the traveller started the trip "${name}" (trip_id "${id}") in ${c.name} and adds the flights later. ${on
     ? `The flights from ${from} and back are on its route, still to choose${more.length ? `; they can also leave from ${more.join(', ')}` : ''}.`
     : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.`);
+}
+// Their own words said by car, by train or no flights: the trip without a fare comes first, the search stays below it
+const saidGround = () => (N.d.wishes ? readBrief(N.d.wishes, today()).fields : {});
+function groundFirst(c) {
+  return c && saidGround().ground ? h('section', { class: 'banner', 'aria-label': 'Without flights' },
+    h('h3', { text: 'You need no flight for this trip' }),
+    h('p', { class: 'meta', text: 'The route starts right away, with the way there on it. The fares below are for when you change your mind.' }),
+    h('div', { class: 'acts' }, h('button', { class: 'primary', id: 'no-flights', disabled: ui.busy, onclick: () => startWithout(c) }, `Plan ${c.name} without flights`, icon(ArrowRight)))) : null;
 }
 const ownLine = () => h('p', { class: 'small own-line' }, 'Booked your flights already? ', ownLink('new', 'Start from your flights'));
 const ownTrip = {
@@ -1102,6 +1115,7 @@ function seasonStep() {
   const unpriced = ms.filter((mo) => !cheapest(mo));
   return [
     head(`When is best for ${N.d.focus?.[d.id] ? `${N.d.focus[d.id].area}, ${d.name}` : d.name}?`, `${d.why} Weather by month for the next year, and the cheapest fare found from ${N.homes.map((a) => a.code).join(' or ') || 'your airport'}${N.d.focus?.[d.id] ? ` to ${N.d.focus[d.id].airports[0]}` : ''} in each month.`),
+    groundFirst(d),
     N.d.datesSet === false ? daysFirst(d) : null,
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     monthGrid(d),

@@ -80,8 +80,9 @@ export function outings(trip) {
 
 const money = (n, c) => `${c} ${Math.round(n).toLocaleString('en-GB')}`;
 
-// view: the trip view's legs, stays and outings; adults; target: the trip's budget and its currency, if one was set
-export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null, targetCurrency = null }) {
+// view: the trip view's legs, stays and outings; adults; target: the trip's budget and its currency, if one was set;
+// usual: the currency they most likely think in, while nothing is priced
+export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null, targetCurrency = null, usual = 'EUR' }) {
   const lines = [];
   // A price found for another number of travellers than the trip has now says for how many (`heads`)
   const forOther = (x) => (x?.price > 0 && otherHeads(x, adults) ? { heads: x.heads } : {});
@@ -131,7 +132,7 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar && !x.own).length;
   // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
   const rated = totals.filter((t) => RATES.perEuro[t.currency]);
-  const dominant = [...(rated.length ? rated : totals)].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
+  const dominant = [...(rated.length ? rated : totals)].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || usual;
   const currency = (targetCurrency || dominant).toUpperCase();
   // Costs in other currencies count at approximate rates, so "left" is then "about"; one in a currency without a rate is named, not counted
   let spent = 0;
@@ -142,7 +143,8 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     if (v == null) uncounted.push({ currency: t.currency, total: t.total });
     else { spent += v; converted.push({ currency: t.currency, total: t.total, value: Math.round(v) }); }
   }
-  const goal = target ? { amount: target, currency, left: Math.round(target - spent), over: spent > target, ...(converted.length && { approx: true, converted, ratesOf: RATES.asOf }), ...(uncounted.length && { uncounted }) } : null;
+  // What is left goes with the total as it is shown, in whole amounts: the two add up to the budget
+  const goal = target ? { amount: target, currency, left: target - Math.round(spent), over: Math.round(spent) > target, ...(converted.length && { approx: true, converted, ratesOf: RATES.asOf }), ...(uncounted.length && { uncounted }) } : null;
   // Prices in several currencies as one sum, the same way: `approx` when some of it is converted, `uncounted` beside it
   const sum = totals.length > 1 && uncounted.length < totals.length ? { currency, total: Math.round(spent), perPerson: Math.round(spent / n), ...(converted.length && { approx: true }), ...(uncounted.length && { uncounted }) } : null;
   return { adults: n, totals, ...(sum && { sum }), lines, open, unpriced, currency, target: goal };
