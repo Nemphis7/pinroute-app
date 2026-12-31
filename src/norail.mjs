@@ -29,14 +29,15 @@ export const NO_STATION = {
   SE: ['Kullaberg'],
   SI: ['Triglav National Park', 'Predjama Castle', 'Piran', 'Portorož', 'Bovec', 'Kobarid', 'Soca River', 'Logar Valley', 'Velika Planina', 'Ribcev Laz', 'Idrija', 'Lake Cerknica', 'Kostanjevica na Krki', 'Lendava', 'Kranjska Gora', 'Vršič Pass', 'Lipica', 'Loka Valley', 'Zelenci Nature Reserve'],
   SK: ['Spiš Castle', 'Levoča', 'Vlkolínec', 'Malá Fatra', 'Čunovo Water Sports Centre', 'Devín Castle', 'Červený Kláštor', 'Zuberec'],
-  TW: ['Yangmingshan', 'Lukang', 'Sun Moon Lake', 'Cingjing Farm', 'Hehuanshan', 'Wulai', 'Daxi Old Street', 'Beipu', 'Puli', 'Fo Guang Shan', 'Sanxiantai'],
+  TW: ['Yangmingshan', 'Lukang', 'Sun Moon Lake', 'Cingjing Farm', 'Hehuanshan', 'Wulai', 'Daxi Old Street', 'Beipu', 'Puli', 'Fo Guang Shan', 'Sanxiantai', 'Kenting', 'Yehliu Geopark', 'Qingshui Cliff'],
 };
 
 // Two places that both have a station, where the train goes a long way round and people drive or take the bus: [country, place, place]
 export const TRAIN_GOES_ROUND = [
+  ['BE', 'Ypres', 'Diksmuide'], ['BE', 'Diksmuide', 'Ostend'], ['BE', 'Ypres', 'Ostend'], ['BE', 'Waterloo', 'Hallerbos'], ['BE', 'Spa', 'Eupen'], ['BE', 'Lessines', 'Oudenaarde'], ['BE', 'Oudenaarde', 'Tournai'],
   ['CH', 'Engelberg', 'Andermatt'], ['CZ', 'Prague', 'Karlovy Vary'], ['CZ', 'Český Krumlov', 'Karlovy Vary'], ['CZ', 'Brno', 'Český Krumlov'],
   ['DE', 'Garmisch-Partenkirchen', 'Neuschwanstein Castle'], ['DE', 'Neuschwanstein Castle', 'Lake Constance'],
   ['ES', 'San Sebastián', 'Bilbao'], ['ES', 'Pamplona', 'San Sebastián'], ['ES', 'Málaga', 'Ronda'], ['ES', 'Ávila', 'Segovia'],
   ['FR', 'Chenonceau', 'Amboise'], ['HR', 'Zagreb', 'Rijeka'], ['HU', 'Szilvásvárad', 'Miskolc'], ['IT', 'Alberobello', 'Matera'],
-  ['JP', 'Hakone', 'Kawaguchiko (Mount Fuji)'], ['JP', 'Hiroshima', 'Izumo'], ['PT', 'Braga', 'Guimarães'],
+  ['JP', 'Hakone', 'Kawaguchiko (Mount Fuji)'], ['JP', 'Hiroshima', 'Izumo'], ['PT', 'Braga', 'Guimarães'], ['TW', 'Hualien', 'Taroko Gorge'],
 ];

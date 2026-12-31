@@ -7,8 +7,8 @@
 //   For the few airports OurAirports does not have yet (opened in the last months), and for a city OurAirports leaves
 //   empty, the name, city and position it gives are used as well.
 // - scripts/airports-notes.json holds what was checked by hand: airports with flights the schedules do not list (island
-//   hoppers, airports opened in the last weeks), codes that are no airport to fly to, and the name travellers use for a
-//   place where the municipality is another one.
+//   hoppers, airports opened in the last weeks), codes that are no airport to fly to, airports whose flights from abroad are no
+//   way into the country they are in, and the name travellers use for a place where the municipality is another one.
 //
 // An airport already in the list keeps its row, so nothing a saved trip points at disappears: one with no flights left is
 // kept with scheduled 0. New ones come in when they have a route today. Heliports and seaplane bases stay out.
@@ -119,7 +119,7 @@ const out = [...rows.values()].map((r) => {
   if (notes.city[code]) r[1] = notes.city[code];
   if (!countries[r[3]]) countries[r[3]] = routes[code]?.country || r[3];
   if (n) live += 1;
-  return [...r, n ? 1 : 0, n ? n[0] : 0, n ? n[1] : 0];
+  return [...r, n ? 1 : 0, n ? n[0] : 0, n && !(code in notes.noWayIn) ? n[1] : 0];
 }).sort((a, b) => (a[0] < b[0] ? -1 : 1));
 const src = 'OurAirports (public domain): airports with an IATA code, no heliports or seaplane bases. Field 6 = large airport (for airports listed before 2026: large, or International in its name); field 7 = scheduled passenger flights today; fields 8/9 = airports served / foreign airports served, counted from airline-route-data (github.com/Jonty/airline-route-data, published schedules) and from scripts/airports-notes.json where checked by hand. Built by scripts/build-airports.mjs.';
 writeFileSync(file, `${JSON.stringify({ a: out, c: countries, src })}\n`);
@@ -130,5 +130,5 @@ const lost = out.filter((r) => !r[7] && was.get(r[0])?.[7] && (was.get(r[0])[8] 
 if (addedCodes.length) console.log(`added: ${addedCodes.sort().join(' ')}`);
 if (movedCodes.length) console.log(`moved to a new site: ${movedCodes.join(' ')}`);
 if (lost.length) console.log(`no flights any more: ${lost.join(' ')}`);
-const unknown = ['counts', 'none', 'city'].flatMap((k) => Object.keys(notes[k]).filter((c) => !rows.has(c) && k !== 'none').map((c) => `${k}.${c}`));
+const unknown = ['counts', 'none', 'noWayIn', 'city'].flatMap((k) => Object.keys(notes[k]).filter((c) => !rows.has(c) && k !== 'none').map((c) => `${k}.${c}`));
 if (unknown.length) console.log(`notes for codes that are not in the list (nothing done with them): ${unknown.join(' ')}`);

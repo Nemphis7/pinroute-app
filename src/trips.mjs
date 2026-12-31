@@ -85,7 +85,7 @@ const withAccess = (leg, a, b) => {
 // two whose border people cross in their own car as a matter of course. On one big island they are, also where the straight
 // line crosses a bay (Auckland to Wellington), and so are two places with a road round the water between them.
 // A border left out here (closed, or one a car needs its own permit for: India and Pakistan, Thailand and Cambodia, Israel and
-// Jordan) keeps the flight; a traveller who drives there all the same says so for that leg (overland)
+// Jordan) keeps the flight, also one with a change of planes; a traveller who drives there all the same says so for that leg (overland)
 export const OPEN_BORDERS = [
   ['Albania', 'Andorra', 'Austria', 'Belgium', 'Bosnia and Herzegovina', 'Bulgaria', 'Croatia', 'Czech Republic', 'Denmark', 'Estonia', 'Finland', 'France', 'Georgia', 'Germany', 'Gibraltar', 'Greece', 'Hungary', 'Ireland', 'Italy',
     'Kosovo', 'Latvia', 'Liechtenstein', 'Lithuania', 'Luxembourg', 'Moldova', 'Monaco', 'Montenegro', 'Netherlands', 'North Macedonia', 'Norway', 'Poland', 'Portugal', 'Romania', 'San Marino', 'Serbia', 'Slovakia', 'Slovenia',
@@ -117,7 +117,7 @@ const WEIGHED_KM = 1000;
 const roadOf = (a, b, dist) => (a.iata && b.iata && a.iata !== b.iata && dist <= WEIGHED_KM ? roadMinutes(a, b, dist) : null);
 const byLandAt = (a, b, x, y) => !!x && !!y && landWay(x, y, through(a, b), LONG_WAY) != null;
 const hopOf = (a, b, dist) => {
-  const mode = hopMode(a, b, dist, roadOf(a, b, dist));
+  const mode = hopMode(a, b, dist, roadOf(a, b, dist), !openBorder(nation(a), nation(b)));
   if ((mode !== 'road' && mode !== 'ferry') || !couldFly(a, b, dist)) return mode;
   return (mode === 'road' ? byLandAt(a, b, a, b) : byLandAt(a, b, airport(a.iata), airport(b.iata))) ? mode : 'flight';
 };

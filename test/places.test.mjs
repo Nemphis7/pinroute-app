@@ -14,7 +14,11 @@ test('a stop whose name only contains a Thai place is not taken for it', () => {
   assert.equal(resolvePlace('Pai').placeId, 'pai');
   assert.equal(resolvePlace('Khao Sok').placeId, 'khao-sok');
   assert.equal(resolvePlace('Koh Lanta Yai').placeId, 'koh-lanta');
-  assert.equal(resolvePlace('Railay').placeId, 'ao-nang');
+  assert.equal(resolvePlace('Ao Nang & Railay').placeId, 'ao-nang');
+  // Railay is a place of its own that only a boat reaches; one saved while it was part of Ao Nang's entry stays as it was saved
+  assert.deepEqual([resolvePlace('Railay').placeId, resolvePlace('Railay Beach').island], ['railay', true]);
+  const before = { place: 'Railay', placeId: 'ao-nang', region: 'Andaman coast', lat: 8.032, lon: 98.823, iata: 'KBV', nights: 2 };
+  assert.equal(repairStop(before), before);
 });
 
 test('a position or airport far from the Thai place of that name wins', () => {

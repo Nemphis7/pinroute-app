@@ -21,16 +21,19 @@ const BRIDGES = [
   [37.47, 126.45, 37.42, 126.65], [32.45, 130.15, 32.55, 130.45], [32.55, 130.45, 32.62, 130.65], [24.53, 118.12, 24.65, 118],               // Seoul's airport at Incheon, Amakusa, Xiamen
   [29.94, 122.35, 30.02, 122.1], [30.02, 122.1, 30.05, 121.85], [30.05, 121.85, 29.95, 121.7], [22.31, 113.93, 22.35, 114.1], [22.35, 114.1, 22.45, 114.1], // Zhoushan, Hong Kong's airport on Lantau
   [18.65, -91.8, 18.6, -92.2], [22.2, -78.5, 22.55, -78.4], [22.45, -79.45, 22.7, -79], [-27.6, -48.5, -27.6, -48.7],                  // Ciudad del Carmen, Cayo Coco, Cayo Santa Maria, Florianopolis
+  [-41.78, -73.5, -41.85, -73.5], [58.58, 23.55, 58.56, 23.3], [58.55, 23.2, 58.5, 23], [-8.12, 114.35, -8.2, 114.5],                            // Chiloe, Saaremaa by Muhu, and Java to Bali (car ferries all day)
   [1.3, 103.8, 1.6, 103.7], [5.35, 100.3, 5.35, 100.5], [7.95, 98.35, 8.3, 98.35], [26.1, 50.55, 26.3, 50.1], [35.05, 128.35, 34.8, 128.45], // Singapore, Penang, Phuket, Bahrain, Tongyeong
 ];
 // Mountains and canyons without a road over them, that people drive a long way round: the Southern Alps from Arthur's Pass to
 // Haast Pass, and on to Milford Sound; the highlands of Iceland, open to few cars and only in summer; the Grand Canyon from
-// Hoover Dam to Marble Canyon; the Alps behind Nice, which the motorway goes round by Aix
+// Hoover Dam to Marble Canyon; the Alps behind Nice, which the motorway goes round by Aix; the Pantanal south of Porto Jofre, where the
+// Transpantaneira ends; and the sea between Cayo Guillermo and Cayo Santa Maria, each on a causeway of its own
 const WALLS = [
   [-43.05, 171.5, -43.35, 170.75], [-43.35, 170.75, -43.6, 170.15], [-43.6, 170.15, -44.03, 169.45], [-44.2, 169.15, -44.4, 168.75], [-44.4, 168.75, -44.05, 168.45], [-44.4, 168.75, -44.7, 168.2], [-44.7, 168.2, -45.35, 168.15],
   [64.55, -20.6, 64.8, -18.8], [64.8, -18.8, 64.7, -17.9], [64.7, -17.9, 64.45, -17], [64.45, -17, 64.5, -15.5],
   [36.15, -114.55, 36.15, -111.95], [36.15, -111.95, 36.75, -111.85],
   [44.1, 7.75, 44.25, 7.1], [44.25, 7.1, 44.3, 6.5], [44.3, 6.5, 43.8, 5.85],
+  [-17.45, -58.4, -17.45, -55], [22.45, -78.85, 22.75, -78.85],
 ];
 const BRIDGE = 255;
 // Names the map has in another form

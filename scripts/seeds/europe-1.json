@@ -10,7 +10,7 @@
 ["Coimbra","Coimbra","OPO","Centro",0,"c","University city on a hill above the Mondego river.",["Visit the Joanina Library","Hear fado at a Coimbra venue","Walk up through the old town"],[40.21,-8.43]],
 ["Aveiro,_Portugal","Aveiro","OPO","Centro",0,"c","Canal town with painted moliceiro boats and Art Nouveau houses.",["Take a moliceiro boat ride","Eat ovos moles","See the striped houses of Costa Nova"],[40.64,-8.65]],
 ["Porto","Porto","OPO","Norte",0,"c","Steep riverside city of azulejos, bridges and port wine cellars.",["Taste port in Vila Nova de Gaia","Cross the Dom Luís I bridge","Visit Livraria Lello"],[41.15,-8.61]],
-["Alto_Douro_Wine_Region","Douro Valley","OPO","Norte",0,"s","Terraced vineyards along the Douro river, the oldest demarcated wine region.",["Take a river cruise from Pinhão","Taste wine at a quinta","Ride the Douro train line"],[41.16,-7.79]],
+["Alto_Douro_Wine_Region","Douro Valley","OPO","Norte",0,"c","Terraced vineyards along the Douro river, the oldest demarcated wine region.",["Take a river cruise from Pinhão","Taste wine at a quinta","Ride the Douro train line"],[41.16,-7.79]],
 ["Braga","Braga","OPO","Norte",0,"c","Religious capital of Portugal with baroque churches and gardens.",["Climb the stairs of Bom Jesus do Monte","Visit the Sé cathedral","Stroll the old centre cafes"],[41.55,-8.42]],
 ["Guimarães","Guimarães","OPO","Norte",0,"c","Medieval town often called the birthplace of Portugal.",["Visit Guimarães Castle","Walk around Largo da Oliveira","Take the cable car up Penha"],[41.44,-8.3]],
 ["Peneda-Gerês_National_Park","Peneda-Gerês","OPO","Norte",0,"s","Portugal's only national park, with granite peaks, waterfalls and wild ponies.",["Hike to Cascata do Arado","Swim in river pools","Visit the village of Soajo"],[41.75,-8.15]],
@@ -24,8 +24,9 @@
 ["Sagres","Sagres","FAO","Algarve",0,"c","Windy headland town at the south-western tip of Europe.",["Visit Sagres Fortress","Watch sunset at Cabo de São Vicente","Surf at Praia do Tonel"],[37.01,-8.94]],
 ["Funchal","Funchal","FNC","Madeira",1,"c","Madeira's hillside capital with a flower market and cable car.",["Ride the cable car to Monte","Taste Madeira wine","Visit the Mercado dos Lavradores"],[32.65,-16.91]],
 ["Pico_do_Arieiro","Pico do Arieiro","FNC","Madeira",1,"s","Mountain peak above the clouds with the start of a famous ridge hike.",["Watch sunrise from the summit","Hike to Pico Ruivo","Look across the central massif"],[32.73,-16.93]],
-["Ponta_Delgada","Ponta Delgada","PDL","Azores",1,"c","Main town of São Miguel, a base for exploring the island.",["Walk the black and white old town","Take a whale-watching trip","Visit the Gorreana tea plantation"],[37.74,-25.67]],
-["Sete_Cidades","Sete Cidades","PDL","Azores",1,"s","Twin crater lakes, one blue and one green, in a volcanic caldera.",["Walk the rim from Vista do Rei","Paddle on the lake","Visit the village in the crater"],[37.86,-25.79]]
+["Ponta_Delgada","Ponta Delgada","PDL","Azores",1,"c","Main town of São Miguel, a base for exploring the island.",["Walk the black and white old town","Take a whale-watching trip","Visit a pineapple greenhouse plantation"],[37.74,-25.67]],
+["Sete_Cidades","Sete Cidades","PDL","Azores",1,"s","Twin crater lakes, one blue and one green, in a volcanic caldera.",["Walk the rim from Vista do Rei","Paddle on the lake","Visit the village in the crater"],[37.86,-25.79]],
+["Sanctuary_of_Fátima","Fátima","LIS","Centro",0,"s","Catholic pilgrimage site with a vast sanctuary square where the 1917 apparitions were reported.",["Visit the Chapel of the Apparitions","See the two basilicas on the sanctuary square","Join the evening candlelight procession"],[39.632,-8.673]]
 ],
 "ES": [
 ["Madrid","Madrid","MAD","Madrid",0,"c","Spain's capital of big art museums, plazas and late dinners.",["See Guernica at the Reina Sofía","Walk through Retiro Park","Eat churros at San Ginés"],[40.42,-3.7]],
@@ -60,7 +61,7 @@
 "FR": [
 ["Paris","Paris","CDG","Île-de-France",0,"c","The French capital of great museums, cafes and river walks.",["Visit the Louvre","Climb the Eiffel Tower","Stroll Montmartre"],[48.86,2.35]],
 ["Palace_of_Versailles","Versailles","CDG","Île-de-France",0,"s","The former royal palace with its Hall of Mirrors and large gardens.",["Tour the Hall of Mirrors","Rent a rowing boat on the Grand Canal","Watch the fountain show"],[48.8,2.12]],
-["Reims","Reims","CDG","Grand Est",0,"c","Champagne city with a coronation cathedral and deep chalk cellars.",["See Reims Cathedral","Tour a champagne house cellar","Visit the Palace of Tau"],[49.26,4.03]],
+["Reims","Reims","CDG","Grand Est",0,"c","Champagne city with a coronation cathedral and deep chalk cellars.",["See Reims Cathedral","Tour a champagne house cellar","Visit the Basilica of Saint-Remi"],[49.26,4.03]],
 ["Mont-Saint-Michel","Mont-Saint-Michel","RNS","Normandy",0,"s","Abbey on a tidal island, reached by a causeway.",["Walk up to the abbey","Cross the bay at low tide with a guide","Walk the ramparts"],[48.64,-1.51]],
 ["Étretat","Étretat","CDG","Normandy",0,"s","Seaside village with chalk cliffs and natural sea arches.",["Walk the cliff-top path","See the Falaise d'Aval arch","Eat seafood on the shingle beach"],[49.71,0.2]],
 ["Saint-Malo","Saint-Malo","RNS","Brittany",0,"c","Walled port town on the Brittany coast with tidal islands.",["Walk the ramparts","Reach Grand Bé at low tide","Eat galettes in the old town"],[48.65,-2.01]],
@@ -75,7 +76,7 @@
 ["Marseille","Marseille","MRS","Provence",0,"c","Old Mediterranean port with a lively harbour and nearby calanques.",["Eat bouillabaisse","Visit Notre-Dame de la Garde","Hike to the Calanque de Sormiou"],[43.3,5.37]],
 ["Aix-en-Provence","Aix-en-Provence","MRS","Provence",0,"c","Provençal town of fountains, plane-lined Cours Mirabeau and Cézanne's studio.",["Walk the Cours Mirabeau","Visit Cézanne's studio","Shop at the morning market"],[43.53,5.45]],
 ["Gordes","Gordes","MRS","Provence",0,"c","Hilltop village in the Luberon, with stone houses and lavender fields nearby.",["Visit Sénanque Abbey","Walk the village lanes","See the bories stone huts"],[43.91,5.2]],
-["Pont_du_Gard","Pont du Gard","FNI","Occitanie",0,"s","Three-tier Roman aqueduct bridge across the Gardon river.",["Walk across the upper level","Swim in the river below","Visit the museum"],[43.95,4.54]],
+["Pont_du_Gard","Pont du Gard","FNI","Occitanie",0,"s","Three-tier Roman aqueduct bridge across the Gardon river.",["Walk across the bridge at the lower level","Swim in the river below","Visit the museum"],[43.95,4.54]],
 ["Nice","Nice","NCE","Provence-Alpes-Côte d'Azur",0,"c","Riviera city with a pebble beach and a bright old town.",["Walk the Promenade des Anglais","Browse Cours Saleya market","Climb Castle Hill"],[43.7,7.27]],
 ["Cannes","Cannes","NCE","Provence-Alpes-Côte d'Azur",0,"c","Riviera resort known for its film festival and beaches.",["Walk La Croisette","Explore Le Suquet old town","Take a boat to Îles de Lérins"],[43.55,7.01]],
 ["Verdon_Gorge","Verdon Gorge","NCE","Provence-Alpes-Côte d'Azur",0,"s","Turquoise river canyon with steep limestone cliffs.",["Drive the Route des Crêtes","Paddle on Lac de Sainte-Croix","Hike the Sentier Blanc-Martel"],[43.75,6.35]],
@@ -85,7 +86,7 @@
 ["Biarritz","Biarritz","BIQ","Nouvelle-Aquitaine",0,"c","Atlantic resort and surf town near the Spanish border.",["Surf or watch at Grande Plage","Walk to Rocher de la Vierge","Eat Basque food in Bayonne"],[43.48,-1.56]],
 ["Toulouse","Toulouse","TLS","Occitanie",0,"c","The pink brick city, home of French aerospace.",["Walk the Capitole square","Visit the Cité de l'Espace","Eat cassoulet"],[43.6,1.44]],
 ["Carcassonne","Carcassonne","CCF","Occitanie",0,"c","Fortified medieval city with 52 towers.",["Walk the double ramparts","Visit the Château Comtal","Eat cassoulet in the old city"],[43.21,2.35]],
-["Bonifacio,_Corse-du-Sud","Bonifacio","FSC","Corsica",0,"c","Clifftop old town on southern Corsica, facing Sardinia.",["Walk the old town","Take a boat below the white cliffs","Hike to the lighthouse"],[41.39,9.16]]
+["Bonifacio,_Corse-du-Sud","Bonifacio","FSC","Corsica",1,"c","Clifftop old town on southern Corsica, facing Sardinia.",["Walk the old town","Take a boat below the white cliffs","Hike to the lighthouse"],[41.39,9.16]]
 ],
 "HR": [
 ["Dubrovnik","Dubrovnik","DBV","Dalmatia",0,"c","Walled Adriatic old town with stone streets and sea views.",["Walk the city walls","Ride the cable car up Srđ","Take a sea kayak around the walls"],[42.64,18.11]],
@@ -94,10 +95,10 @@
 ["Mljet_National_Park","Mljet","DBV","Dalmatia",1,"s","Forested island national park with two saltwater lakes and an islet monastery.",["Cycle around the lakes","Swim in Veliko Jezero","Visit St Mary's islet"],[42.78,17.37]],
 ["Split,_Croatia","Split","SPU","Dalmatia",0,"c","Port city built into the Roman palace of Diocletian.",["Explore Diocletian's Palace","Walk Marjan hill","Eat on the Riva promenade"],[43.51,16.44]],
 ["Trogir","Trogir","SPU","Dalmatia",0,"c","Small island old town of Romanesque and Venetian buildings.",["Visit St Lawrence Cathedral","Walk the waterfront","See Kamerlengo Fortress"],[43.52,16.25]],
-["Krka_National_Park","Krka National Park","SPU","Dalmatia",0,"s","River park of cascading waterfalls and wooden walkways.",["Walk the boardwalk at Skradinski Buk","Swim at designated spots","Visit Visovac island"],[43.8,15.97]],
+["Krka_National_Park","Krka National Park","SPU","Dalmatia",0,"s","River park of cascading waterfalls and wooden walkways.",["Walk the boardwalk at Skradinski Buk","See Roški slap and its old watermills","Visit Visovac island"],[43.8,15.97]],
 ["Šibenik","Šibenik","SPU","Dalmatia",0,"c","Old Dalmatian town with a stone cathedral built without mortar.",["See St James Cathedral","Climb St Michael's Fortress","Walk the narrow lanes"],[43.73,15.89]],
 ["Omiš","Omiš","SPU","Dalmatia",0,"c","Small town at the mouth of the Cetina river, with pirate history.",["Zipline over the Cetina canyon","Climb to Fortica","Raft the river"],[43.44,16.69]],
-["Makarska","Makarska","SPU","Dalmatia",0,"c","Beach resort backed by the steep Biokovo mountains.",["Swim at Punta Rata beach","Drive up Biokovo Sky Walk","Stroll the harbour"],[43.3,17.02]],
+["Makarska","Makarska","SPU","Dalmatia",0,"c","Beach resort backed by the steep Biokovo mountains.",["Swim at Punta Rata beach in Brela","Drive up Biokovo Sky Walk","Stroll the harbour"],[43.3,17.02]],
 ["Hvar_(town)","Hvar","SPU","Dalmatia",1,"c","Island town with a Venetian harbour and a hilltop fortress.",["Climb to the Spanish Fortress","Take a boat to the Pakleni islands","Walk the main square"],[43.17,16.44]],
 ["Bol,_Croatia","Bol","SPU","Dalmatia",1,"c","Brač island town beside the Zlatni Rat spit beach.",["Walk to Zlatni Rat","Windsurf in the afternoon wind","Hike Vidova Gora"],[43.26,16.65]],
 ["Vis_(town)","Vis","SPU","Dalmatia",1,"c","Remote island, once a military base, with quiet bays and wine.",["Visit the Blue Cave by boat","Swim at Stiniva","Taste Vugava wine"],[43.06,16.18]],
@@ -105,14 +106,14 @@
 ["Paklenica_National_Park","Paklenica","ZAD","Dalmatia",0,"s","Karst canyons below Velebit, popular for climbing and hiking.",["Hike the Velika Paklenica canyon","Climb limestone walls","Visit Manita Peć cave"],[44.33,15.47]],
 ["Kornati_National_Park","Kornati","ZAD","Dalmatia",1,"s","Archipelago of bare islands and sea cliffs, best seen by boat.",["Join a day boat trip","Swim in a bay","Eat fresh fish in a konoba"],[43.8,15.3]],
 ["Plitvice_Lakes_National_Park","Plitvice Lakes","ZAG","Central Croatia",0,"s","Sixteen terraced lakes joined by waterfalls and wooden walkways.",["Walk the lower lakes trail","Take the boat across Kozjak","Visit in autumn colour"],[44.88,15.62]],
-["Zagreb","Zagreb","ZAG","Central Croatia",0,"c","Capital with Austro-Hungarian squares and a lively cafe scene.",["Ride the funicular to the Upper Town","Visit the Museum of Broken Relationships","Browse Dolac market"],[45.81,15.98]],
-["Varaždin","Varaždin","ZAG","Central Croatia",0,"c","Baroque town with a castle and tidy squares.",["Visit the Old Town castle","Walk the Špancirfest streets","See Varaždin Cemetery"],[46.31,16.34]],
+["Zagreb","Zagreb","ZAG","Central Croatia",0,"c","Capital with Austro-Hungarian squares and a lively cafe scene.",["Ride the funicular to the Upper Town","Visit the Museum of Broken Relationships","Pass the Stone Gate to see St Mark's tiled roof (its square is fenced off)"],[45.81,15.98]],
+["Varaždin","Varaždin","ZAG","Central Croatia",0,"c","Baroque town with a castle and tidy squares.",["Visit the Old Town castle","Stroll the Baroque centre (Špancirfest in late August)","See Varaždin Cemetery"],[46.31,16.34]],
 ["Pula","Pula","PUY","Istria",0,"c","Istrian port with a Roman amphitheatre by the sea.",["Tour the Pula Arena","See the Temple of Augustus","Swim at Verudela"],[44.87,13.85]],
 ["Rovinj","Rovinj","PUY","Istria",0,"c","Istrian fishing town on a peninsula, crowned by a church tower.",["Climb St Euphemia's tower","Walk Grisia street","Swim at Zlatni Rt Forest Park"],[45.08,13.64]],
 ["Motovun","Motovun","PUY","Istria",0,"c","Hilltop town in truffle country.",["Walk the town walls","Hunt truffles with a guide","Taste Malvazija wine"],[45.34,13.83]],
 ["Opatija","Opatija","RJK","Kvarner",0,"c","Seaside Habsburg-era resort with villas and a coastal path.",["Walk the Lungomare","Visit the Villa Angiolina park","Eat in Volosko"],[45.34,14.31]],
 ["Krk","Krk","RJK","Kvarner",0,"c","Kvarner island linked to the mainland by bridge, with a walled old town.",["Walk Krk town","Visit Vrbnik wine cellars","Swim at Baška beach"],[45.03,14.58]],
-["Osijek","Osijek","OSI","Slavonia",0,"c","Slavonian city on the Drava with a 18th-century fortress.",["Walk the Tvrđa fortress","Cycle the Drava promenade","Eat fiš paprikaš"],[45.55,18.69]],
-["Kopački_Rit","Kopački Rit","OSI","Slavonia",0,"s","Wetland nature park of flooded forest and many birds.",["Take a boat trip","Watch birds from a tower","Walk the educational trail"],[45.6,18.95]]
+["Osijek","Osijek","OSI","Slavonia",0,"c","Slavonian city on the Drava with an 18th-century fortress.",["Walk the Tvrđa fortress","Cycle the Drava promenade","Eat fiš paprikaš"],[45.55,18.69]],
+["Kopački_Rit","Kopački Rit","OSI","Slavonia",0,"s","Wetland nature park of flooded forest and many birds.",["Take a boat trip","Watch birds from a tower","Walk the educational trail"],[45.608,18.789]]
 ]
 }

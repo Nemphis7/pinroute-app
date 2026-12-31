@@ -78,9 +78,10 @@ const codeOf = (name) => (CODES ||= new Map(countryCodes().map((cc) => [countryN
 const beside = (p) => lands().filter(({ name, box }) => name && p.lat > box[0] - 0.1 && p.lat < box[1] + 0.1 && p.lon > box[2] - 0.2 && p.lon < box[3] + 0.2 && kmOff(name, p) < EDGE_KM).map((l) => l.name);
 // Got a Plan's own lists know which side of a border a place is on, where the outlines run up to 8 km off (Iguacu Falls,
 // Ban Gioc, Narva): the countries that have one of this name near there, and whether one has any right beside it.
-// SHARED: sights on both sides that only one side has on its list, with the others: theirs by an airport there. AT_BORDER:
-// towns right at a border that their airport, or the outline, would put across it
-const SHARED = { 'lake titicaca': ['Bolivia'], 'lake skadar': ['Albania'], 'itaipu dam': ['Brazil'], 'wadden sea': ['Germany', 'Netherlands'] };
+// SHARED: sights on both sides that only one side has on its list, or whose pin lay across the border until the end of 2026 (the
+// trips saved then keep it), with the countries that have them by an airport of theirs. AT_BORDER: towns right at a border that
+// their airport, or the outline, would put across it
+const SHARED = { 'lake titicaca': ['Bolivia', 'Peru'], 'lake skadar': ['Albania'], 'itaipu dam': ['Brazil'], 'wadden sea': ['Germany', 'Netherlands'], 'dead sea': ['Israel', 'Jordan'], drakensberg: ['South Africa'], 'mount elgon': ['Kenya', 'Uganda'] };
 const AT_BORDER = {
   Konstanz: ['Germany', 47.66, 9.18], Constance: ['Germany', 47.66, 9.18], Görlitz: ['Germany', 51.15, 14.99], Freilassing: ['Germany', 47.84, 12.98], Riehen: ['Switzerland', 47.58, 7.65], 'Divonne-les-Bains': ['France', 46.36, 6.14],
   Gorizia: ['Italy', 45.94, 13.62], Devín: ['Slovakia', 48.17, 16.98], Komárno: ['Slovakia', 47.76, 18.13], 'Český Těšín': ['Czech Republic', 49.75, 18.63], Vaals: ['Netherlands', 50.77, 6.02], Rømø: ['Denmark', 55.13, 8.53], Valença: ['Portugal', 42.03, -8.64],
@@ -97,7 +98,7 @@ function listedIn(s, home) {
     for (const [name, [country, lat, lon]] of Object.entries(AT_BORDER)) add(plain(name), country, { lat, lon });
   }
   const name = plain(bareName(s)), found = [...new Set((NAMED.get(name) || []).filter(({ p }) => (km(p, s) ?? 1e9) <= 25).map((x) => x.country))];
-  return found.length && SHARED[name]?.includes(home) ? [home] : found;
+  return Object.hasOwn(SHARED, name) && SHARED[name].includes(home) ? [home] : found;
 }
 const listedBy = (country, s, reach) => { const cc = codeOf(country); return !!cc && curatedPlaces(cc).some((p) => (km(p, s) ?? 1e9) <= reach); };
 // The town of an airport's name, where they fly to another one: Macau or Shenzhen by Hong Kong
