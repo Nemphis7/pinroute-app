@@ -9,7 +9,7 @@ import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryA
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, thereOf, setTravel, fitNights } from './trips.mjs';
+import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, hopRoute, endDate, movedKeys, withoutLeg, hopKeys, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
 import { hopMode, sameIsland, onBigIsland, islandAndMainland } from './hop.mjs';
 import { driveMinutes, travelOf } from './roads.mjs';
 import { countryAt } from './landway.mjs';
@@ -917,7 +917,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const bare = (s) => !s.airport && !(Number.isFinite(s.lat) && Number.isFinite(s.lon));
   const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
   const BESIDE_KM = 600;
-  const resolveStops = (stops, trip, { change = false } = {}) => {
+  const resolveStops = (stops, trip, { change = false, home = trip?.home } = {}) => {
     // The country a stop given with a position stands in is read off the map: its airport is looked for there first
     const landAt = (s) => (Number.isFinite(s.lat) && Number.isFinite(s.lon) ? countryAt(s) : null);
     const sure = stops.filter((s) => !bare(s)).map((s) => landCode({ ...s, iata: s.airport?.toUpperCase() }) || landAt(s) || countryOf(resolvePlace(s.place, s.airport, s).iata));
@@ -931,12 +931,21 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // A stop already on the trip stays as it is where it fits the trip: in one of its countries, or beside another stop (Kotor
     // from Dubrovnik on a trip named for Croatia). One read on the other side of the world is read again (Lagos, for Portugal)
     const known = (x) => countries.includes(landCode(x)) || countries.includes(countryOf(x.iata)) || trip.stops.some((y) => y !== x && (km(x, y) ?? 1e9) <= BESIDE_KM);
-    return pinEnds(stops.map((s) => {
-      const was = bare(s) && trip && stopsNamed(trip.stops, s.place).find((x) => x.iata && known(x));
+    const kept = stops.map((s) => bare(s) && trip && stopsNamed(trip.stops, s.place).find((x) => x.iata && known(x)));
+    return pinEnds(atHome(stops.map((s, i) => {
+      const was = kept[i], end = (i === 0 || i === stops.length - 1) && !s.nights, named = s.airport ? end && home : was?.named;
       const at = was ? { place: String(s.place).trim(), placeId: was.placeId ?? null, region: was.region ?? null, lat: was.lat, lon: was.lon, iata: was.iata, island: s.island ?? !!was.island }
         : resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) });
-      return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights };
-    }), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
+      return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights, ...(named && { named }) };
+    }), home, trip), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
+  };
+  // The town they start from or come back to, with no nights there, is flown from the home airport they gave: London from Gatwick,
+  // not from its biggest. The airport stays where something is picked or booked from it, or where one was named for the stop while
+  // the home airport was this one (`named`: that home airport)
+  const atHome = (list, home, trip) => {
+    const ap = home && airport(home), held = Object.keys({ ...trip?.choices, ...trip?.marks }).flatMap((k) => k.split('|').slice(1, 3));
+    const takes = (s, i) => (i === 0 || i === list.length - 1) && !s.nights && s.named !== home && (km(s, ap) ?? 1e9) < HOME_NEAR_KM && !held.includes(s.iata);
+    return list.map((s, i) => (ap && takes(s, i) ? { ...s, iata: ap.code } : s));
   };
   // The first and last stop keep the airports of the flights picked for the trip when those serve the same place: a fare
   // into Narita stays the trip's flight when the route says "Tokyo", also when it names Haneda as Tokyo's airport. Also
@@ -1005,13 +1014,13 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }, mine(async ({ name, start, adults, children, home_airport, stops, budget: target, budget_currency, pace, self_drive, getting_there, getting_around, wishes }) => {
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
     if (home_airport && !airport(home_airport)) return fail(noAirport(home_airport));
-    const resolved = resolveStops(stops);
+    const resolved = resolveStops(stops, null, { home: home_airport?.toUpperCase() });
     const trip = store.putTrip(owner, setTravel({ id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), ...(home_airport ? flownFrom({}, home_airport.toUpperCase()) : { home: null }), stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), ...(pace && { pace }), ...(wishes?.trim() && { wishes: wishes.trim() }), created: new Date().toISOString() }, { there: getting_there, around: getting_around, selfDrive: self_drive || undefined }));
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
     const r = viewResult(trip, undefined, true, pastNote(trip) + thereNote(trip) + pictureNote(trip));
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
     // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
-    const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
+    const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(x.iata === trip.home && !x.nights) && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
     if (guessed.length) r.content[0].text += ` Airport guessed from the name only: ${guessed.join(', ')}. Check each, and give "airport", lat and lon for any that is wrong.`;
     return r;
   }));
@@ -1064,7 +1073,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const words = list.map((w) => w.trim()).filter((w, i, a) => w && a.findIndex((v) => v.toLowerCase() === w.toLowerCase()) === i);
       if (words.length) next[key] = words; else delete next[key];
     }
-    if (stops) { next.stops = resolveStops(stops, t, { change: true }); Object.assign(next, carryHops(t, next)); }
+    if (stops || home_airport) { next.stops = stops ? resolveStops(stops, t, { change: true, home: next.home }) : atHome(t.stops, next.home, t); Object.assign(next, carryHops(t, next)); }
     // Not driving after all: a drive marked booked was no ticket, so the mark goes rather than show on a train or flight
     if (travel && next.marks && Object.values(next.marks).some((m) => m.drive)) {
       const driven = new Set(legs(next).filter((l) => l.selfDrive).map((l) => legRoute(l.key)));

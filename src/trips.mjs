@@ -150,7 +150,8 @@ export function setTravel(trip, { there, around, selfDrive } = {}) {
 // A home airport this close to the home town a trip starts or ends in (a stop with no nights) is not a flight away: Köln
 // has Düsseldorf as its nearest big airport, and Cologne's own as the traveller's home. Going by car or train the home
 // town can be further from the airport they usually fly from: the trip starts in the town
-const HOME_NEAR_KM = 100, HOME_TOWN_KM = 300;
+export const HOME_NEAR_KM = 100;
+const HOME_TOWN_KM = 300;
 // Up to here a flight from or to home can be moved to the ground when the traveller says so, though Got a Plan would fly it
 const HOME_GROUND_KM = 2500;
 // Shorter than this the way there stays on the ground, also for a traveller who flies there
