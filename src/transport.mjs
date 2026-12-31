@@ -60,8 +60,9 @@ export function slug(place) {
 const r2r = (place) => (spelt(slug(place)) ? slug(place).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join('-')
   : encodeURIComponent(String(place || '').toWellFormed().replace(/\(.*?\)/g, ' ').split(',')[0].trim()));
 
-// 12Go counts everyone as a passenger, babies too
-export const twelveGoSearch = ({ from, to, date, adults = 1, children }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${Math.max(1, Math.min(9, headsOf({ adults, children })))}`;
+// 12Go counts everyone as a passenger, babies too, and takes nine at most
+const seats = (n) => String(Math.max(1, Math.min(9, n)));
+export const twelveGoSearch = ({ from, to, date, adults = 1, children }) => `https://12go.asia/en/travel/${slug(from)}/${slug(to)}?date=${date}&people=${seats(headsOf({ adults, children }))}`;
 export const omioSearch = ({ from, to }) => `https://www.omio.com/trains/${slug(from)}/${slug(to)}`;
 export const rome2rioSearch = ({ from, to }) => `https://www.rome2rio.com/map/${r2r(from)}/${r2r(to)}`;
 
@@ -106,6 +107,13 @@ export async function withPartnerLinks(sites, ctx = {}) {
   });
 }
 
+// Where a leg's rides are booked, as it is kept with each of them: the best of its searches, on the leg's day and for everyone
+async function bookingFor(t, l, env) {
+  const [plain] = searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode });
+  const [{ site, url, partner }] = await withPartnerLinks([plain], { env });
+  return { site, url, partner, ...(partner && { search: plain.url }) };
+}
+
 // The ground legs of a trip, each with the country it is in and the options saved for it
 export function groundLeg(trip, key) {
   const l = legs(trip).find((x) => x.key === key);
@@ -118,15 +126,40 @@ export function groundLeg(trip, key) {
 // "Greece to Turkey" for a leg across a border, else the country; null when no stop has one
 export const legHeader = (l) => (l.country ? (l.toCountry && l.toCountry !== l.country ? `${l.country} to ${l.toCountry}` : l.country) : null);
 
-// The travellers changed: a ride chosen at a price per person (`each`) counts for everyone who travels now. One booked keeps
-// what was booked. Returns the trip's choices.
+// 12Go's search opens on a day and for a number of people, and a saved ride keeps the link it was found with. This is that
+// link for the leg's day (the end of its key) and for `n` people, null where it is right already; the other sites' searches
+// carry neither. `search` is the plain search a partner link was made from, since a partner link's own address says nothing:
+// while it fits, the partner link stays, else the plain search takes its place.
+function linkFor({ url, search }, key, n) {
+  const plain = search || url;
+  if (!/^https:\/\/12go\.asia\//.test(plain || '')) return null;
+  const now = new URL(plain);
+  now.searchParams.set('date', key.split('|').at(-1));
+  now.searchParams.set('people', seats(n));
+  return now.href === new URL(plain).href ? null : now.href;
+}
+
+// The trip with its rides for who travels now, on the days its legs have: a ride chosen at a price per person (`each`)
+// counts for everyone, unless it is booked (it keeps what was booked), and the booking links of the rides chosen or saved
+// to choose from open for them on that day. Saved with a change of travellers, and worked out again whenever a trip is
+// shown: one planned without dates has its real days only later, and older trips were saved with links that stayed behind.
 export function ridesForAll(trip) {
-  const n = headsOf(trip);
-  return Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, c.each != null && !trip.marks?.[k]?.booked ? { ...c, price: c.each * n, heads: n } : c]));
+  const n = headsOf(trip), all = (m, fn) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, fn(k, x)]));
+  const chosen = (k, c) => {
+    const { search, ...rest } = c, link = c.ride && linkFor({ url: c.link, search }, k, n);
+    return { ...(link ? { ...rest, link } : c), ...(c.each != null && !trip.marks?.[k]?.booked && { price: c.each * n, heads: n }) };
+  };
+  const option = (k, o) => { const url = o.book && linkFor(o.book, k, n); return url ? { ...o, book: { site: o.book.site, url, partner: false } } : o; };
+  return { ...trip, ...(trip.choices && { choices: all(trip.choices, chosen) }), ...(trip.rides && { rides: all(trip.rides, (k, r) => ({ ...r, options: r.options.map((o) => option(k, o)) })) }) };
 }
 
 // The saved options of a leg, on its current date only: options for an earlier date of the same hop are not shown
 export const ridesFor = (trip, key) => trip.rides?.[key]?.options || null;
+// The same options, and a ride chosen, as the planner and the assistant see them. A drive in the traveller's own car or a
+// walk has nothing to book: no link or booking site, also on ones saved with one. On a trip without dates the days are only
+// stand-ins, so no link opens on one. The plain search kept beside a partner link stays here.
+export const shownRides = (trip, key) => ridesFor(trip, key)?.map(({ book, ...o }) => (!book || trip.undated || NO_BOOKING.has(o.mode) ? o : { ...o, book: { site: book.site, url: book.url, partner: book.partner } })) || null;
+export const shownRide = (trip, { search, ...c }) => (NO_BOOKING.has(c.ride) ? { ...c, link: null, source: null } : c.ride && trip.undated ? { ...c, link: null } : c);
 
 // One line for the chosen ride, with its times where calendar.mjs finds them: "Ferry, Opal Marine, 08:00–10:30, Ao Nang → Koh Lanta"
 export function rideLine(o, l) {
@@ -181,7 +214,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
       if (error) return error;
       if (t.undated) return fail(`This trip has no dates yet, and ferries, buses and trains are searched for a day: ask the traveller when they travel and set the first day with update_trip (start). Until then, say how ${l.fromName} → ${l.toName} is usually travelled, without a date.`);
       leg = { key: l.key, from: l.fromName, to: l.toName, date: l.date, mode: l.mode, ...(l.withCar && { withCar: true }), km: l.km ?? null, country: l.country, toCountry: l.toCountry || null, adults: adults || t.adults, ...(t.children?.length && { children: t.children }) };
-      rides = ridesFor(t, l.key)?.map((o) => { if (!NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
+      rides = shownRides(ridesForAll(t), l.key);
     } else {
       if (!from || !to || !date) return fail('Give trip_id and leg_key, or from, to and date.');
       leg = { key: null, from, to, date, mode: null, km: null, country: country || null, adults: adults || 1 };
@@ -245,14 +278,14 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!options?.length) return fail('Give options, or overland to switch the leg.');
     const { l, error } = legOf(t, leg_key);
     if (error) return error;
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    const book = await bookingFor(t, l, env);
     // Read the trip again after the wait: a flight chosen while it ran must not be written over with the older copy
     t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const again = legOf(t, leg_key);
     if (again.error) return again.error;
     const l2 = again.l;
-    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, ...(!NO_BOOKING.has(o.mode) && { book: { site: book.site, url: book.url, partner: book.partner } }) }));
+    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, ...(!NO_BOOKING.has(o.mode) && { book }) }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
@@ -279,7 +312,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
     const single = o.price != null && o.per_person !== false && o.mode !== 'drive', total = o.price == null ? null : single ? o.price * headsOf(t) : o.price;
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, ...(o.mode === 'combined' && { word: wayWord(o, l) }), price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    others[leg_key] = { summary: line, ...(o.mode === 'combined' && { word: wayWord(o, l) }), price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, ...(!NO_BOOKING.has(o.mode) && o.book?.search && { search: o.book.search }), source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
     // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
     // chosen yet, the choice says which one they booked. The same company, times and places are the same ride, whatever its
@@ -297,7 +330,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const oldKey = t.choices?.[l.key] ? null : movedKeys(t.choices, all).get(l.key), c = oldKey && t.choices[oldKey];
     if (!c) return fail(`No ride was chosen for ${l.fromName} → ${l.toName} before its date moved.`);
     const booked = !!t.marks?.[oldKey]?.booked;
-    const [book] = await withPartnerLinks(searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode }).slice(0, 1), { env });
+    const book = await bookingFor(t, l, env);
     // Read the trip again after the wait, so a choice saved meanwhile is not written over
     t = store.getTrip(owner, t.id);
     if (!t) return fail('That trip was deleted.');
@@ -305,14 +338,15 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (error) return error;                                                          // its day moved again meanwhile
     if (!t.choices?.[oldKey]) return fail(`The ride chosen for ${l.fromName} → ${l.toName} was removed meanwhile.`);
     const others = withoutLeg(t.choices, legs(t), l.key);
-    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book: { site: book.site, url: book.url, partner: book.partner } });
-    others[l.key] = { ...c, link: c.link && !NO_BOOKING.has(c.ride) ? book.url : null, source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book });
+    const { search, ...rest } = c, linked = c.link && !NO_BOOKING.has(c.ride);
+    others[l.key] = { ...rest, link: linked ? book.url : null, ...(linked && book.search && { search: book.search }), source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const moved = { ...t, choices: others, rides };   // not booked now, so at a price per person it counts for all who travel
-    const saved = store.putTrip(owner, { ...moved, choices: ridesForAll(moved) });
+    const saved = store.putTrip(owner, ridesForAll(moved));
     return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }
