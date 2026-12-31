@@ -48,7 +48,7 @@ test('the children go into the flight links', () => {
 });
 
 test('through the server: find_transport on the Strait leg offers Ferryhopper, flight_link carries the children', async () => {
-  const { startServer, connect } = await import('./helpers.mjs');
+  const { startServer, connect, START } = await import('./helpers.mjs');
   const srv = await startServer(), client = await connect(srv.url);
   try {
     const call = async (name, args) => (await client.callTool({ name, arguments: args }));
@@ -58,8 +58,10 @@ test('through the server: find_transport on the Strait leg offers Ferryhopper, f
     assert.equal(leg.mode, 'ferry');
     const f = await call('find_transport', { trip_id: t.id, leg_key: leg.key });
     assert.deepEqual(f.structuredContent.sites.map((x) => x.site), ['Ferryhopper', 'Rome2Rio']);
+    assert.equal(f.structuredContent.sites[0].opens, 'front', 'Ferryhopper has no address for two ports and a day');
+    assert.match(f.content[0].text, /Ferryhopper \(ferries .*; the link opens its front page, so say which places and day to put in\): https/);
     assert.match(f.content[0].text, /Morocco to Spain/);
-    const l = await call('flight_link', { from: 'AMS', to: 'CPH', depart: '2027-05-13', adults: 2, children: 1, infants: 1 });
+    const l = await call('flight_link', { from: 'AMS', to: 'CPH', depart: START, adults: 2, children: 1, infants: 1 });
     assert.match(l.structuredContent.url, /childqty=1&babyqty=1/);
   } finally { await client.close(); srv.server.close(); }
 });

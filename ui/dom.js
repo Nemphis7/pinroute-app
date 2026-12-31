@@ -57,6 +57,8 @@ export const nightsTxt = (n) => `${n} night${n === 1 ? '' : 's'}`;
 export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 // "2 adults and 2 children", or "3 travellers" with none
 export const travellers = (adults, kids = []) => (kids.length ? `${plural(adults, 'adult')} and ${plural(kids.length, 'child', 'children')}` : plural(adults, 'traveller'));
+// The children's ages in brackets after them: "age 7", "ages 4, 7"
+export const agesOf = (kids) => `${kids.length === 1 ? 'age' : 'ages'} ${kids.join(', ')}`;
 export const money = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
 // A stay's nights with what one night costs: "3 nights · €84 a night"; a single night or no price gives the nights only.
 // Hotel sites and budgets think per night, a stay total alone hides that a longer stop costs less each night.
@@ -71,4 +73,7 @@ export const checkedAt = (iso, now = new Date()) => {
   const t = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === now.toDateString() ? t : `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}, ${t}`;
 };
+// Enter, but not the one that picks a word while the keyboard still composes it (Japanese, Chinese, Korean): Safari ends
+// the composing before that key arrives and tells it by the code 229
+export const isEnter = (e) => e.key === 'Enter' && !e.isComposing && e.keyCode !== 229;
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

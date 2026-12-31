@@ -19,8 +19,8 @@ import { publicUrl, authConfig, resourceMetadata, challenge, bearer, verifyToken
 import { anonConfig, makeProvider, identityFor, isOwnToken, saveGrant, endSaveLinks, sendCode, checkCode, SAVE_TTL, googleUrl, googleState, takeGoogleState, linkHash, linkAlive, checkGoogle, joinKey, takeJoin } from './oauth.mjs';
 import { tripPage, PRINT_JS_HASH } from './sharepage.mjs';
 import { INDEXNOW_KEY, KEY_PATH, pingIndexNow } from './indexnow.mjs';
-import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
-import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds } from './store.mjs';
+import { welcomePage, addPage, aiPlannerPage, multiStopPage, roadTripPage, connectorsPage, planIndexPage, planCountryPage, robotsTxt, sitemapXml, addTarget, startChatUrl, helpPage, savePage, notFoundPage, privacyPage, termsPage, impressumPage, ICON_SVG, ICON_DARK_SVG } from './pages.mjs';
+import { LOCAL, tripByCalendar, getPicks, moveOwner, ownerOf, touchIdentity, sweepIdentities, getIdentity, linkIdentity, countTrips, listTrips, bumpUsage, accountHolds, databaseTrouble, closeDb } from './store.mjs';
 import { tripCalendar, TOKEN } from './calendar.mjs';
 import { schedule } from './trips.mjs';
 import { configured as recentOn, setLinkReporter } from './providers/travelpayouts.mjs';
@@ -33,6 +33,7 @@ const onRailway = (env) => !!(env.RAILWAY_PROJECT_ID || env.RAILWAY_ENVIRONMENT_
 export const defaultHost = (env = process.env) => env.HOST || (onRailway(env) ? '0.0.0.0' : '127.0.0.1');
 
 const rpcError = (message, code = -32000) => ({ jsonrpc: '2.0', error: { code, message }, id: null });
+const MAX_BATCH = 4;   // messages in one JSON-RPC array; the assistants' apps send one message per request
 
 export function createApp(env = process.env) {
   const host = defaultHost(env);
@@ -65,10 +66,13 @@ export function createApp(env = process.env) {
   if (local || host === '::1') app.use(localhostHostValidation());
   else if (allowed.length) app.use(hostHeaderValidation(allowed));
   else console.warn(`Warning: listening on ${host} with no allowed host names. Set PUBLIC_URL or ALLOWED_HOSTS so only requests addressed to this server are answered.`);
-  app.use(express.json());
   // Railway's edge proxy is the one hop in front: the address it saw is the visitor's, one a visitor wrote is not
   if (onRailway(env)) app.set('trust proxy', 1);
-  // Security headers on every answer. The pages are plain HTML with inline CSS and the icon: nothing else may load,
+  // Express's own last-resort error answer lists this server's files and line numbers unless it is told it runs for
+  // real: it then gives the status in two words (the error itself still goes to the log)
+  app.set('env', 'production');
+  // Security headers on every answer, before the body is read, so that an answer to a body that cannot be read has
+  // them too. The pages are plain HTML with inline CSS and the icon: nothing else may load,
   // nothing may frame them, and no address leaks to the sites people go on to.
   app.use((req, res, next) => {
     res.set({
@@ -81,8 +85,19 @@ export function createApp(env = process.env) {
     });
     next();
   });
-  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else)
-  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599) countHealth('x_error'); }); next(); });
+  app.use(express.json());
+  // A body that is not JSON, or is too large, is answered in one line like every other refusal here
+  app.use((err, req, res, next) => {
+    const status = Number(err?.status);
+    if (res.headersSent || !err?.type || !(status >= 400 && status < 500)) return next(err);
+    const [message, code] = err.type === 'entity.too.large' ? ['This request is too large for Got a Plan.', -32600]
+      : err.type === 'entity.parse.failed' ? ['Got a Plan could not read this request: it is not valid JSON.', -32700]
+        : ['Got a Plan could not read this request.', -32600];
+    res.status(status).json(rpcError(message, code));
+  });
+  // Server errors are counted as they end, for the Health block of the private stats page (a number, nothing else). A
+  // picture Wikimedia is too busy to hand out is none: one map asks for dozens, and they would hide the real ones.
+  app.use((req, res, next) => { res.on('finish', () => { if (res.statusCode >= 500 && res.statusCode <= 599 && !res.locals.busy) countHealth('x_error'); }); next(); });
   const rate = rateLimits(env);
   const perAccount = makeLimiter({ limit: rate.account }), perAddress = makeLimiter({ limit: rate.address });
   const tooMany = (res, wait) => res.status(429).set('Retry-After', String(wait)).json(rpcError(`Too many requests to Got a Plan. Try again in ${wait} seconds.`));
@@ -94,8 +109,15 @@ export function createApp(env = process.env) {
 
   app.post(path, async (req, res) => {
     try {
-      const busy = perAddress(req.ip || 'unknown');
+      // One request is one message, as MCP has asked since 2025-06-18. A JSON-RPC array is still read for older
+      // clients, but only a short one, and every message in it counts towards the limits: a hundred "send the
+      // planner" in one 9 KB request were 246 MB of answer, counted as one request.
+      // An array that is too long counts as one message more than is read, not as its length: it is refused anyway,
+      // and must not use up the minute of everyone else behind the same address.
+      const messages = Array.isArray(req.body) ? Math.min(Math.max(1, req.body.length), MAX_BATCH + 1) : 1;
+      const busy = perAddress(req.ip || 'unknown', messages);
       if (busy) return tooMany(res, busy);
+      if (messages > MAX_BATCH) return res.status(400).json(rpcError(`Got a Plan reads at most ${MAX_BATCH} messages in one request. Send them one at a time.`, -32600));
       let owner = auth ? null : LOCAL;               // null: not signed in, only the open tools work
       let identity = null;                           // Got a Plan's own identity behind the token, saved to an account or not
       if (auth) {
@@ -105,7 +127,7 @@ export function createApp(env = process.env) {
           if (!found) return unauthorized(res, 'Your Got a Plan sign-in has expired or is not valid');
           identity = found.identity;
           if (Date.now() - Date.parse(identity.seen) >= 3600_000) noteReturn(identity);   // before touchIdentity moves "seen"; at most once an hour
-          touchIdentity(identity);
+          try { touchIdentity(identity); } catch (e) { console.error('Could not note the visit:', e.message); }   // a full disk must not stop anyone from reading
           owner = ownerOf(identity);
         } else if (token) {
           try { owner = (await verifyToken(auth, token)).sub; } catch (e) {
@@ -115,7 +137,7 @@ export function createApp(env = process.env) {
           }
         }
         if (!owner && (needsSignIn(req.body) || signInFirst(req))) return unauthorized(res);
-        const wait = owner ? perAccount(owner) : 0;
+        const wait = owner ? perAccount(owner, messages) : 0;
         if (wait) return tooMany(res, wait);
       }
       const server = buildServer({ owner, env, account: anon ? { identity, keepDays: anon.keepDays, cfg: anon } : null });
@@ -147,6 +169,10 @@ export function createApp(env = process.env) {
     app.use('/.well-known/oauth-authorization-server', (req, res, next) => { const json = res.json.bind(res); res.json = (b) => json(b && b.issuer ? { ...b, authorization_response_iss_parameter_supported: true } : b); next(); });
     // ... and every redirect from /authorize, errors included, carries it
     app.use('/authorize', (req, res, next) => { const go = res.redirect.bind(res); res.redirect = (...a) => { const to = a.pop(); try { const u = new URL(to); u.searchParams.set('iss', new URL(auth.base).href); a.push(u.href); } catch { a.push(to); } return go(...a); }; next(); });
+    // The sign-in window is opened by a link. A form posted from another site arrives without this browser's device
+    // cookie, so it would be given a new identity whose cookie replaces the browser's own, and the plans not yet
+    // saved to an account would not come back on the next connect.
+    app.post('/authorize', (req, res) => res.status(405).set('Allow', 'GET').json({ error: 'invalid_request', error_description: 'Open the sign-in address with GET.' }));
     app.use(mcpAuthRouter({
       provider: makeProvider(anon),
       issuerUrl: new URL(auth.base),
@@ -154,7 +180,9 @@ export function createApp(env = process.env) {
       serviceDocumentationUrl: new URL(`${auth.base}/help`),
       scopesSupported: [...SCOPES, 'offline_access'],
       resourceName: 'Got a Plan Trip Planner',
-      clientRegistrationOptions: per(600, 3600_000),
+      // A client that registers with a secret keeps it: the library's default ends it after 30 days, and with it
+      // every connection of that client, which could then never refresh its tokens again
+      clientRegistrationOptions: { ...per(600, 3600_000), clientSecretExpirySeconds: 0 },
       tokenOptions: per(3000, 900_000),
       revocationOptions: per(600, 900_000),
       authorizationOptions: per(60, 900_000),
@@ -279,16 +307,19 @@ export function createApp(env = process.env) {
     });
   }
 
+  const notFound = (res, why) => res.status(404).type('html').send(notFoundPage(env, why));
+
   // A trip's calendar, for the calendar apps subscribed to it. The secret token in the address is the key, as with
   // a private calendar address in Google Calendar: calendar apps can't sign in. calendar_link makes, renews or stops it.
   app.get('/calendar/:file', (req, res) => {
+    res.set('X-Robots-Tag', 'noindex');
     const m = /^(.+)\.ics$/.exec(req.params.file);
     const found = m && TOKEN.test(m[1]) ? tripByCalendar(m[1]) : null;
     if (!found) return res.status(404).type('text').send('No calendar at this address. The link may have been renewed or switched off in Got a Plan.');
     const { owner, trip } = found;
     const picks = Object.fromEntries(schedule(trip).map((s) => [s.place, getPicks(owner, s.place)]));
     const name = String(trip.name).replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'trip';
-    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `inline; filename="${name}.ics"`, 'Cache-Control': 'private, max-age=300', 'X-Robots-Tag': 'noindex' }).send(tripCalendar(trip, picks));
+    res.set({ 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': `inline; filename="${name}.ics"`, 'Cache-Control': 'private, max-age=300' }).send(tripCalendar(trip, picks));
   });
 
   // The same trip as a page anyone with the link can read, share or print (src/sharepage.mjs). Same secret token as the
@@ -296,7 +327,7 @@ export function createApp(env = process.env) {
   app.get('/trip/:token', (req, res) => {
     const found = TOKEN.test(req.params.token) ? tripByCalendar(req.params.token) : null;
     res.set({ 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, max-age=60' });
-    if (!found) return res.status(404).type('text').send('No trip at this address. The link may have been renewed or switched off in Got a Plan.');
+    if (!found) return notFound(res, 'No trip at this address. The link may have been renewed or switched off in Got a Plan.');
     const { owner, trip } = found;
     const picks = Object.fromEntries(schedule(trip).map((s) => [s.place, getPicks(owner, s.place)]));
     res.set('Content-Security-Policy', `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src '${PRINT_JS_HASH}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`);
@@ -326,8 +357,10 @@ export function createApp(env = process.env) {
   // Trip guides by country; an unknown country gets the site's usual 404
   app.get('/plan', (req, res) => res.type('html').send(planIndexPage(env)));
   app.get('/plan/:country', (req, res, next) => {
-    const html = planCountryPage(req.params.country, env);
-    return html ? res.type('html').send(html) : next();
+    const slug = req.params.country.toLowerCase(), html = planCountryPage(slug, env);
+    if (!html) return next();
+    const ask = req.url.indexOf('?');
+    return slug === req.params.country ? res.type('html').send(html) : res.redirect(301, `/plan/${slug}${ask < 0 ? '' : req.url.slice(ask)}`);
   });
   // IndexNow's key file: the search engines read it to check that the pings about our pages come from us (src/indexnow.mjs)
   app.get(KEY_PATH, (req, res) => res.type('text').send(INDEXNOW_KEY));
@@ -338,7 +371,7 @@ export function createApp(env = process.env) {
     const want = Buffer.from(String(env.STATS_TOKEN));
     app.get('/stats/:token', (req, res) => {
       const got = Buffer.from(String(req.params.token));
-      if (got.length !== want.length || !timingSafeEqual(got, want)) return res.status(404).type('text').send('Not found');
+      if (got.length !== want.length || !timingSafeEqual(got, want)) return notFound(res);
       res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }).type('html').send(statsPage(12, { env }));
     });
   }
@@ -355,7 +388,7 @@ export function createApp(env = process.env) {
     // A photo found for a place on demand (src/photos.mjs) is passed on from Wikimedia; only ones already found
     if (req.params.file.startsWith('wk-')) {
       const found = await photosFor(env, `${publicUrl(env)}/help`).image(req.params.file).catch(() => null);
-      if (found === 'busy') return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end();
+      if (found === 'busy') { res.locals.busy = true; return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '30' }).end(); }
       if (!found) return res.status(404).set({ 'Cache-Control': 'no-store' }).end();
       return res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(found);
     }
@@ -364,7 +397,7 @@ export function createApp(env = process.env) {
     res.type('image/jpeg').set({ 'Cache-Control': 'public, max-age=604800', 'Cross-Origin-Resource-Policy': 'cross-origin' }).send(img);
   });
   // PNG copies for places that do not take SVG: the connector and directory listing (512) and iPhone home screens (180)
-  for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png']]) {
+  for (const [path, file] of [['/icon.png', 'icon-512.png'], ['/apple-touch-icon.png', 'icon-180.png'], ['/favicon.ico', 'icon-180.png']]) {
     const png = readFileSync(new URL(`./assets/${file}`, import.meta.url));
     app.get(path, (req, res) => res.type('image/png').set(cache).send(png));
   }
@@ -386,12 +419,16 @@ export function createApp(env = process.env) {
   // The welcome page for travellers
   app.get('/', (req, res) => res.type('html').send(welcomePage(env)));
   app.get('/pip-and-wren.jpg', (req, res) => res.type('image/jpeg').set(cache).send(PIP_AND_WREN));
-  // A status page to check a deployment from a phone: says whether live fares and sign-in are on, never shows a key
+  // A status page to check a deployment from a phone: says whether the database works and live fares and sign-in are on,
+  // never shows a key. The database is asked at most every ten seconds, however often the page is opened.
+  let asked = 0, trouble = null;
+  const troubleNow = () => { if (Math.abs(Date.now() - asked) > 10_000) { trouble = databaseTrouble(); asked = Date.now(); } return trouble; };
   app.get('/status', (req, res) => {
-    const p = flightProvider(env);
+    const p = flightProvider(env), bad = troubleNow();
     const site = `https://${req.headers.host || '<this domain>'}`;
-    res.set('X-Robots-Tag', 'noindex').type('text').send([
+    res.status(bad?.read ? 503 : 200).set('X-Robots-Tag', 'noindex').type('text').send([
       `Got a Plan MCP server ${VERSION} is running.${env.RAILWAY_GIT_COMMIT_SHA ? ` Build ${env.RAILWAY_GIT_COMMIT_SHA.slice(0, 7)}.` : ''}${env.RAILWAY_ENVIRONMENT_NAME && env.RAILWAY_ENVIRONMENT_NAME !== 'production' ? ` Environment: ${env.RAILWAY_ENVIRONMENT_NAME} (test copy, not live).` : ''}`,
+      `Database: ${bad ? `${bad.is} (${bad.what})` : 'ok'}.`,
       `Flights: ${p.name}; Got a Plan's own fare search ${ownSearchOn(env) ? 'shown to travellers' : 'hidden (AMADEUS_FLIGHTS is not on): Trip.com and the flight-search sites give the prices'}.`,
       `Recent prices (Aviasales via Travelpayouts): ${recentOn(env) ? 'on' : 'off (AVIASALES_PRICES is not on)'}. Partner links: ${env.TRAVELPAYOUTS_MARKER ? `on${env.TRAVELPAYOUTS_TRS ? '' : ' (marker only; TRAVELPAYOUTS_TRS is not set)'}` : 'off (TRAVELPAYOUTS_MARKER is not set)'}.`,
       `Hotels (Booking.com links): partner links ${bookingLinksOn(env) ? 'on' : 'off (BOOKING_LINK_TEMPLATE or BOOKING_AID is not set)'}.`,
@@ -401,6 +438,9 @@ export function createApp(env = process.env) {
       `Help: ${site}/help · Privacy: ${site}/privacy · Terms: ${site}/terms`,
     ].join('\n'));
   });
+  // Any other address a person opens: a page of the site, not Express's bare "Cannot GET". Addresses under /__ are left
+  // for the tests and screenshot scripts, which add their stand-in pages after this.
+  app.use((req, res, next) => ((req.method === 'GET' || req.method === 'HEAD') && !req.path.startsWith('/__') ? notFound(res) : next()));
   return { app, path, auth, anon };
 }
 
@@ -429,16 +469,18 @@ export function moveAccount(env = process.env, log = console) {
   return moved;
 }
 
-// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then leave cleanly
+// A deploy sends SIGTERM: stop taking new requests, let the ones under way finish (at most 10 s), then close the database
+// and leave cleanly
 export function onShutdown(server, { log = console, exit = process.exit, signals = ['SIGTERM', 'SIGINT'], graceMs = 10_000 } = {}) {
   let closing = false;
+  const end = () => { try { closeDb(); } catch (e) { log.error('Could not close the database:', e.message); } exit(0); };
   const handler = (sig) => {
     if (closing) return;
     closing = true;
     log.log(`${sig}: finishing the requests under way, then stopping.`);
-    server.close(() => exit(0));
+    server.close(end);
     server.closeIdleConnections?.();
-    setTimeout(() => exit(0), graceMs).unref();
+    setTimeout(end, graceMs).unref();
   };
   for (const sig of signals) process.on(sig, handler);
   return handler;
@@ -459,7 +501,14 @@ export function start({ port = Number(process.env.PORT ?? 3000), host = defaultH
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   loadDotEnv();
-  if (process.env.RESTORE_FROM) await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });
+  await restoreAtStart().catch((e) => { console.error('Restore failed:', e.message); process.exit(1); });   // does nothing without RESTORE_FROM
+  // Without its database the server would answer every traveller with an error and still look live: end here instead, so
+  // that the host shows the deploy as failed and starts it again. When it only cannot save (a full disk) or works only in
+  // part, people can still read their plans: the server starts, /status says so and the deploy check goes red. So it does
+  // for one that was not there, until the first trip is saved.
+  const bad = databaseTrouble();
+  if (bad) console.error(`The database ${bad.is}: ${bad.what}${bad.at ? ` in ${bad.at}` : ''}`);
+  if (bad?.read) process.exit(1);
   moveAccount();
   // The log shows the address without the secret: logs are read in more places than the settings
   scheduleBackups();

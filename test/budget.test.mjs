@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
-import { tripBudget, budgetLine } from '../src/budget.mjs';
+import { tripBudget, budgetLine, convert } from '../src/budget.mjs';
 import { tripEvents } from '../src/calendar.mjs';
 
 let srv, client, trip;
@@ -33,7 +33,7 @@ test('picks add up per currency and per person; booked and paid prices count', a
   let r = await call('mark_leg', { trip_id: trip.trip.id, leg_key: hop.key, booked: true, note: 'Booking reference 12GO-77', price: 1800, currency: 'thb' });
   assert.ok(!r.isError, r.content[0].text);
   const leg = r.structuredContent.legs.find((l) => l.key === hop.key);
-  assert.deepEqual([leg.booked, leg.note, leg.paid], [true, 'Booking reference 12GO-77', { price: 1800, currency: 'THB' }]);
+  assert.deepEqual([leg.booked, leg.note, leg.paid], [true, 'Booking reference 12GO-77', { price: 1800, currency: 'THB', heads: 2 }]);
   let b = r.structuredContent.budget;
   const eur = b.totals.find((t) => t.currency === 'EUR'), thb = b.totals.find((t) => t.currency === 'THB');
   assert.deepEqual([eur.total, eur.booked, eur.flights, eur.hotels, eur.perPerson, eur.toPay], [260, 140, 120, 140, 130, 120]);
@@ -129,4 +129,40 @@ test('a leg by their own car has nothing to pay: not "in the return fare", not a
   ] });
   assert.deepEqual(b.lines.map((x) => [x.inFare, !!x.byCar, x.price, x.state]), [[false, true, null, 'chosen'], [false, false, 60, 'chosen']]);
   assert.deepEqual([b.unpriced, b.open.transfers], [0, 0]);
+});
+
+test('prices in several currencies come to one approximate sum in the budget\'s, or in the one most of it is priced in', () => {
+  const flight = { key: 'a', mode: 'flight', from: 'SYD', to: 'LIM', date: START, chosen: { price: 2856, currency: 'USD' }, booked: true };
+  const bus = (price, currency) => ({ key: currency, mode: 'road', fromName: 'Lima', toName: 'Cusco', date: addDays(START, 3), chosen: { price, currency } });
+  const stay = (price, currency) => ({ key: `stay|${currency}`, place: 'Lima', checkin: START, checkout: addDays(START, 3), chosen: { name: 'Casa', price, currency } });
+  const parts = { adults: 2, legs: [flight, bus(300, 'PEN')], stays: [stay(2652, 'PEN')], target: 16000, targetCurrency: 'AUD' };
+  const b = tripBudget(parts), aud = (n, c) => convert(n, c, 'AUD');
+  assert.deepEqual(b.sum, { currency: 'AUD', total: Math.round(aud(2856, 'USD') + aud(2952, 'PEN')), perPerson: Math.round((aud(2856, 'USD') + aud(2952, 'PEN')) / 2), approx: true });
+  assert.equal(b.target.left, 16000 - b.sum.total);
+  assert.match(budgetLine(b), /Cost so far: PEN 2,952 .* \+ USD 2,856 .*, about AUD 5,\d{3} in all \(AUD 2,\d{3} per person\) at fixed approximate rates\..*Budget AUD 16,000: about AUD 10,\d{3} left/);
+  // Without a budget: the currency most of it is priced in
+  const free = tripBudget({ ...parts, target: null, targetCurrency: null });
+  assert.deepEqual([free.sum.currency, free.currency, free.target], ['PEN', 'PEN', null]);
+  // One currency is itself, not "about"
+  assert.equal(tripBudget({ legs: [flight], adults: 2 }).sum, undefined);
+
+  // Cuban pesos have no rate worth the name: named beside the sum, and what is left of the budget isn't claimed to be known
+  const odd = tripBudget({ ...parts, stays: [stay(2652, 'PEN'), stay(9000, 'CUP')] });
+  assert.deepEqual([odd.sum.total, odd.sum.uncounted], [b.sum.total, [{ currency: 'CUP', total: 9000 }]]);
+  assert.match(budgetLine(odd), /in all .* at fixed approximate rates, without CUP 9,000 \(no rate\)\..*Budget AUD 16,000: at least about AUD 5,\d{3} of it spent/);
+  assert.doesNotMatch(budgetLine(odd), / left/);
+  // Most of it in a currency without a rate: the sum is in one that has one. With none at all nothing is converted, so nothing is "about"
+  assert.equal(tripBudget({ legs: [flight], stays: [stay(9000, 'CUP'), stay(100, 'CUP')] }).sum.currency, 'USD');
+  const none = tripBudget({ stays: [stay(9000, 'CUP'), stay(100, 'MMK')] });
+  assert.deepEqual([none.sum.total, none.sum.approx, none.sum.uncounted], [9000, undefined, [{ currency: 'MMK', total: 100 }]]);
+  assert.doesNotMatch(budgetLine(none), /about|in all/);
+});
+
+test('something free in another currency is no second currency, and a price for another number of travellers no share for each', () => {
+  const stay = { key: 'a', place: 'Lima', checkin: START, checkout: addDays(START, 3), chosen: { name: 'Casa', price: 300, currency: 'EUR', heads: 2 } }, walk = { key: 'b', place: 'Lima', name: 'Free walk', price: 0, currency: 'USD', heads: 2 };
+  const b = tripBudget({ stays: [stay], outings: [walk], adults: 2 });
+  assert.deepEqual([b.totals.map((t) => t.currency), b.sum], [['EUR'], undefined]);
+  assert.match(budgetLine(b), /^ Cost so far: EUR 300 \(EUR 150 per person\)\./);
+  assert.deepEqual(tripBudget({ outings: [walk], adults: 2 }).totals.map((t) => [t.currency, t.total]), [['USD', 0]], 'all of it free is still a cost of nothing');
+  assert.match(budgetLine(tripBudget({ stays: [stay], outings: [walk], adults: 3 })), /^ Cost so far: EUR 300\. 1 of these prices is for another number of travellers than 3\./);
 });

@@ -3,74 +3,131 @@
 // header full screen; the start screen's trip rows have Rename and Delete.
 import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, CalendarPlus, Copy, Download, Smartphone, Share2, ExternalLink, TrainFront } from 'lucide';
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
+import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
-import { h, icon, day, money, nightsTxt, days, plural, travellers, today } from './dom.js';
+import { h, icon, day, dmy, money, nightsTxt, days, plural, travellers, today, isEnter } from './dom.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
 const M = { open: false };                      // the trip menu
 const close = () => { D.kind = null; render(); };
+// Opens a page in the browser; a host that refuses says so in its own words, which are not for the traveller
+const openPage = (url) => app.openLink({ url }).catch(() => ({ isError: true })).then((r) => { if (r?.isError) throw new Error('The page did not open. Try again.'); });
 const busy = (on) => { D.busy = on; render(); };
 
 // ---------------------------------------------------------------- the trip menu, in the trip's header
-// more: extra items from the planner, [{ icon, label, run }], listed first
-export function tripMenu(trip, more = []) {
-  const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; fn(); } }, icon(ic), label);
+// It works like the list of trips in the top row (nav.js): opening it goes to its first item, the arrows move through it,
+// Escape and Tab close it, and the focus is back on its button, also when a dialog it opened is closed
+const menuButton = () => document.getElementById('trip-menu');
+const closeMenu = () => { M.open = false; render(); menuButton()?.focus(); };
+function toggleMenu() {
+  if (M.open) { closeMenu(); return; }
+  M.open = M.fresh = true; render(); M.fresh = false;
+  document.querySelector('.trip-menu [role="menuitem"]')?.focus();
+}
+// more: extra items from the planner, [{ icon, label, run }], listed first; edited(result): once its details are saved
+export function tripMenu(trip, more = [], edited) {
+  const item = (ic, label, fn) => h('button', { role: 'menuitem', class: 'mi row-mi', onclick: () => { M.open = false; menuButton()?.focus(); fn(); } }, icon(ic), label);
   return h('div', { class: 'trips-wrap trip-menu' },
-    trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip) }, icon(CalendarPlus), 'Add dates')
+    trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip, edited) }, icon(CalendarPlus), 'Add dates')
       : h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
-    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: () => { M.open = !M.open; M.fresh = M.open; render(); M.fresh = false; } }, icon(MoreHorizontal), 'Trip'),
-    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip' },
+    h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: toggleMenu }, icon(MoreHorizontal), 'Trip'),
+    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip', onkeydown: (e) => menuKeys(e, closeMenu) },
       ...more.map((x) => item(x.icon, x.label, x.run)),
-      item(Pencil, 'Rename and details…', () => openEdit(trip)),
-      trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
+      item(Pencil, 'Rename and details…', () => openEdit(trip, edited)),
+      trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip, edited)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),
       trip.undated ? null : item(Share2, 'Share or print…', () => openShare(trip)),
       trip.ticket && !trip.ticket.own && trip.countryId ? item(Plane, 'Change flights…', () => openFares(trip)) : null,
       item(Trash2, 'Delete trip…', () => openDelete(trip))) : null);
 }
 // A tap anywhere else closes the menu, on click so the button tapped still gets it (see nav.js)
 document.addEventListener('click', (e) => { if (M.open && !e.target.closest('.trip-menu')) { M.open = false; render(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && M.open) { e.preventDefault(); closeMenu(); } });
 
 // ---------------------------------------------------------------- rename and details
 // trip: { id, name, start, adults, home, ticket? }; onDone(result) when saved
 // fill: { start, note } opens it with another first night filled in (not saved until Save) and a line on what it does;
 // then Save takes the focus, so a phone's keyboard doesn't rise and push the line out of sight
 export function openEdit(trip, onDone, fill = {}) {
-  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' } });
+  Object.assign(D, { kind: 'edit', trip, onDone: onDone || show, busy: false, err: '', bad: null, past: null, note: fill.note || '', f: { name: trip.name, start: fill.start || (trip.undated ? '' : trip.start), adults: trip.adults, kids: (trip.children || []).join(', '), home: trip.home || '' }, list: null, listFor: '', picked: null });
   render();
+}
+// The home airport in the details: a town or a code, picked from the airports found for it, so nobody saves the first
+// letters of a town that happen to be some airport's code. One exact match counts as picked; a code only when no busier
+// city that starts so comes before it ("Mun" lists Munich ahead of MUN, Maturín).
+const cityOf = (a) => String(a.city).replace(/\s*\(.*\)\s*$/, '');
+async function editAirports(q) {
+  const list = (await call('find_airports', { query: q, limit: 5 })).structuredContent?.airports || [];
+  if (D.kind === 'edit' && D.f.home.trim() === q) { D.list = list; D.listFor = q; }
+  return list;
+}
+const pickHome = (a) => { D.f.home = `${cityOf(a)} (${a.code})`; D.picked = a.code; D.list = null; D.err = ''; render(); };
+async function homeCode() {
+  if (D.picked) return D.picked;
+  const q = D.f.home.trim(), hits = (q.length < 2 ? [] : D.listFor === q ? D.list || [] : await editAirports(q)).filter((a, i) => (a.code === q.toUpperCase() && !i) || cityOf(a).toLowerCase() === q.toLowerCase());
+  return hits.length === 1 ? hits[0].code : null;
+}
+let editTimer = null;
+function typeHome(e) {
+  D.f.home = e.target.value; D.picked = null; D.err = '';
+  clearTimeout(editTimer);
+  const q = D.f.home.trim();
+  if (q.length < 2 || q.toUpperCase() === D.trip.home) { D.list = null; render(); return; }
+  editTimer = setTimeout(async () => {
+    if (D.kind !== 'edit' || D.f.home.trim() !== q || D.picked) return;
+    try { await editAirports(q); } catch { return; }              // Save asks again and says what is wrong
+    render();
+  }, 220);
 }
 function editDialog() {
   const t = D.trip, f = D.f, detail = t.start != null;
   const set = (k) => (e) => { f[k] = e.target.value; };
+  // What has to change is said under its field, which gets the focus
+  const wrong = (id, text) => { D.err = ''; D.bad = { id, text }; render(); document.getElementById(id)?.focus(); };
   const save = async () => {
     const args = { trip_id: t.id };
     if (f.name.trim() && f.name.trim() !== t.name) args.name = f.name.trim();
     if (detail && f.start && (t.undated || f.start !== t.start)) {
-      if (t.undated && f.start < today()) { D.err = 'The first day has to be today or later.'; render(); return; }
+      if (t.undated && f.start < today()) { wrong('ed-start', 'The first day has to be today or later.'); return; }
+      // Often a slip in the year: a day in the past is asked about once, and saved when Save is pressed again
+      if (f.start < today() && D.past !== f.start) {
+        D.past = f.start;
+        const real = (d) => { const t = Date.parse(`${d}T00:00:00Z`); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d; };   // 29 February is not in every year
+        const next = [0, 1].map((n) => `${Number(today().slice(0, 4)) + n}${f.start.slice(4)}`).find((d) => d >= today() && real(d));
+        wrong('ed-start', `${dmy(f.start)} is in the past.${next ? ` Did you mean ${next.slice(0, 4)}?` : ''} To keep ${f.start.slice(0, 4)}, press Save again.`);
+        return;
+      }
       args.start = f.start;
     }
+    if (detail && !/^[1-9]$/.test(String(f.adults).trim())) { wrong('ed-adults', 'Adults is a number from 1 to 9.'); return; }
     if (detail && Number(f.adults) !== t.adults) args.adults = Number(f.adults);
     if (detail) {
-      const typed = String(f.kids).split(/[,\s]+/).filter(Boolean);
-      if (!typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) || typed.length > 8) { D.err = 'Children\'s ages are numbers from 0 to 17, up to 8, like 6, 9.'; render(); return; }
+      const typed = String(f.kids).split(/[,.\s]+/).filter(Boolean);
+      if (!typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) || typed.length > 8) { wrong('ed-kids', 'Children\'s ages are numbers from 0 to 17, up to 8, like 6, 9.'); return; }
       if (typed.map(Number).join(',') !== (t.children || []).join(',')) args.children = typed.map(Number);
     }
     if (detail && f.home.trim().toUpperCase() !== (t.home || '')) {
-      if (!/^[A-Za-z]{3}$/.test(f.home.trim())) { D.err = 'The home airport is a 3-letter code, such as FRA.'; render(); return; }
-      args.home_airport = f.home.trim().toUpperCase();
+      if (!f.home.trim()) { wrong('ed-home', 'The home airport can be changed here, not removed.'); return; }
+      let code = null;
+      busy(true);
+      try { code = await homeCode(); } catch (e) { busy(false); wrong('ed-home', 'The airport could not be looked up. Try again in a moment.'); return; }
+      busy(false);
+      if (!code) { wrong('ed-home', D.list?.length ? 'Pick your home airport from the list.' : 'No airport found with that name. Try the nearest bigger town.'); return; }
+      if (code !== t.home) args.home_airport = code;
     }
     if (Object.keys(args).length === 1) { close(); return; }
+    D.err = ''; D.bad = null;
     busy(true);
     try {
       const r = await call('update_trip', args);
       // Someone joined or dropped out: the server's word on what was picked or booked before goes along to the
       // assistant (kept out of the trip view). Like every tell(), it is the planner's latest word only: a later change
       // in the planner before the traveller writes replaces it, an accepted limit of the host's model context.
-      const party = r?.structuredContent?.party;
-      if (party) delete r.structuredContent.party;
+      // New dates: a busy holiday the trip now runs into, or a season asked for that it misses (`season`), the same way
+      const said = ['party', 'season'].map((k) => { const s = r?.structuredContent?.[k]; if (s) delete r.structuredContent[k]; return s; }).filter(Boolean);
       D.kind = null;
       await D.onDone(r);
-      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${party ? ` ${party}` : ''}`);
+      tell(`the traveller changed the trip "${t.name}" (${t.id}): ${Object.keys(args).filter((k) => k !== 'trip_id').map((k) => `${k} ${args[k]}`).join(', ')}.${said.map((s) => ` ${s}`).join('')}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
@@ -80,8 +137,10 @@ function editDialog() {
     detail ? h('div', { class: 'grid2' },
       field(t.undated ? 'First day (no dates yet)' : 'First night', h('input', { id: 'ed-start', type: 'date', value: f.start, ...(t.undated && { min: today() }), oninput: set('start') }), 'ed-start'),
       field('Adults', h('input', { id: 'ed-adults', type: 'number', min: 1, max: 9, value: String(f.adults), oninput: set('adults') }), 'ed-adults')) : null,
-    detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
-    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 3, value: f.home, placeholder: 'FRA', autocapitalize: 'characters', autocorrect: 'off', oninput: set('home') }), 'ed-home') : null,
+    detail ? field('Children\'s ages (optional)', h('input', { id: 'ed-kids', type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9', value: f.kids, oninput: set('kids') }), 'ed-kids') : null,
+    detail ? field('Home airport', h('input', { id: 'ed-home', type: 'text', maxlength: 60, value: f.home, placeholder: 'e.g. Munich or MUC', autocomplete: 'off', autocorrect: 'off', oninput: typeHome }), 'ed-home') : null,
+    detail && D.list?.length ? h('ul', { class: 'bl-found home-found', 'aria-label': 'Airports' }, D.list.map((a) => h('li', {}, h('button', { class: 'row', id: `ed-home-${a.code}`, disabled: D.busy, onclick: () => pickHome(a) }, icon(Plane),
+      h('span', { class: 'main' }, h('span', { class: 'place', text: `${cityOf(a)} (${a.code})` }), h('span', { class: 'sub', text: `${a.name}, ${a.country}` })))))) : null,
     t.undated ? h('p', { class: 'small', text: 'With a first day, Day 1 and the days after become real dates, and hotel searches and your calendar open up. Leave it empty to keep planning without dates.' }) : null,
     detail && t.ticket ? h('p', { class: 'small', text: `Your flights are for ${day(t.ticket.depart)} to ${day(t.ticket.return)}. Moving the first night moves the route but not the flights; to move to other flights, use Change flights.` }) : null,
   ], [h('button', { class: 'ghost', onclick: close }, 'Cancel'), h('button', { class: 'primary', disabled: D.busy, onclick: save, ...(D.note && { 'data-focus': '' }) }, D.busy ? 'Saving…' : 'Save')]);
@@ -131,7 +190,7 @@ function homeDialog() {
   const list = (D.list || []).slice(0, 5), exact = (q) => list.filter((a) => city(a).toLowerCase() === q.toLowerCase() || (!train && a.code === q.toUpperCase())), named = exact(town).length > 0;
   // Enter takes the one place that is exactly what is typed now: not a list from a shorter word, nor one of two namesakes
   const enter = (e) => {
-    if (e.key !== 'Enter') return;
+    if (!isEnter(e)) return;
     e.preventDefault();
     const q = e.target.value.trim(), hits = D.listFor === q ? exact(q) : [];
     if (hits.length === 1 && !D.busy) use(hits[0]);
@@ -147,8 +206,9 @@ function homeDialog() {
 }
 
 // ---------------------------------------------------------------- a question before something that can't be undone
-export function openConfirm({ title, text, action, run }) {
-  Object.assign(D, { kind: 'confirm', title, text, action, run, busy: false, err: '' });
+// more: anything to show under the text
+export function openConfirm({ title, text, action, run, more = null }) {
+  Object.assign(D, { kind: 'confirm', title, text, more, action, run, busy: false, err: '' });
   render();
 }
 function confirmDialog() {
@@ -157,18 +217,24 @@ function confirmDialog() {
     try { await D.run(); D.kind = null; } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
-  return box(D.title, [h('p', { class: 'meta', text: D.text })],
+  return box(D.title, [h('p', { class: 'meta', text: D.text }), D.more?.()],
     [h('button', { class: 'ghost', id: 'dlg-keep', onclick: close }, 'Keep'), h('button', { class: 'danger', disabled: D.busy, onclick: go }, D.busy ? 'Working…' : D.action)]);
 }
+// trip.bookings: what is marked booked on it and still ahead (src/stillbooked.mjs), named before the numbers are gone
 export function openDelete(trip, after) {
+  const booked = trip.bookings || [];
   openConfirm({
     title: `Delete "${trip.name}"?`,
     text: 'Its route, the flights chosen for it and the bookings marked go for good. Local picks for its places stay.',
+    more: () => (booked.length ? h('section', { class: 'still-booked', 'aria-labelledby': 'still-booked' },
+      h('h3', { id: 'still-booked', text: 'Still booked' }),
+      h('p', { class: 'meta', text: 'Deleting the trip cancels none of these. If you are not going, cancel them where you booked.' }),
+      h('ul', {}, booked.map((b) => h('li', {}, h('b', { text: b.name }), h('span', { class: 'small', text: [b.date && `${day(b.date)}${b.until ? ` to ${day(b.until)}` : ''}`, b.note].filter(Boolean).join(' · ') }))))) : null),
     action: 'Delete trip',
     run: async () => {
-      await call('delete_trip', { trip_id: trip.id });
+      const r = await call('delete_trip', { trip_id: trip.id }), note = r?.structuredContent?.note;
       nav.back = nav.back.filter((p) => p.args?.trip_id !== trip.id);      // Back never leads to a deleted trip
-      tell(`the traveller deleted the trip "${trip.name}" (${trip.id}).`);
+      tell(`the traveller deleted the trip "${trip.name}" (${trip.id}).${note ? ` ${note}` : ''}`);
       if (after) await after(); else show(await call('open_planner', {}));
     },
   });
@@ -197,9 +263,11 @@ function faresDialog() {
     busy(true);
     try {
       const r = await call('set_trip_fare', { trip_id: t.id, deal_id: x.id });
+      const season = r?.structuredContent?.season;
+      if (season) delete r.structuredContent.season;
       D.kind = null;
       show(r);
-      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).`);
+      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).${season ? ` ${season}` : ''}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
@@ -228,7 +296,7 @@ function faresDialog() {
       h('button', { disabled: D.busy, onclick: () => use(x) }, 'Use this fare', icon(ArrowRight)));
   };
   return box('Change flights', [
-    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${t.adults + (t.children?.length || 0)}` }),
+    h('p', { class: 'meta', text: `Now: ${k.from} → ${k.to} ${day(k.depart)}, back ${day(k.return)} · ${k.airline} · ${money(k.price, k.currency)} for ${k.adults ? k.adults + (k.children || 0) : t.adults + (t.children?.length || 0)}` }),
     h('p', { class: 'small', text: 'The trip moves to the fare you pick: nights change where nothing is booked, and a new arrival or departure airport joins the route.' }),
     D.fares == null ? h('p', { class: 'meta busy', text: 'Loading the fares you have saved…' })
       : list.length ? h('ul', { class: 'fare-list' }, list.map(row))
@@ -266,7 +334,7 @@ async function calendarCall(action) {
 function calendarDialog() {
   const L = D.links, t = D.trip;
   const open = async (url, what) => {
-    try { await app.openLink({ url }); tell(`the traveller added "${t.name}" (${t.id}) to ${what}.`); } catch (e) { D.err = e.message || String(e); render(); }
+    try { await openPage(url); tell(`the traveller added "${t.name}" (${t.id}) to ${what}.`); } catch (e) { D.err = e.message || String(e); render(); }
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(L.ics); D.copied = true; } catch { document.getElementById('cal-url')?.select(); }
@@ -306,7 +374,7 @@ export async function openShare(trip) {
 function shareDialog() {
   const L = D.links, t = D.trip;
   const open = async () => {
-    try { await app.openLink({ url: L.page }); tell(`the traveller opened the shared page of "${t.name}" (${t.id}).`); } catch (e) { D.err = e.message || String(e); render(); }
+    try { await openPage(L.page); tell(`the traveller opened the shared page of "${t.name}" (${t.id}).`); } catch (e) { D.err = e.message || String(e); render(); }
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(L.page); D.copied = true; } catch { document.getElementById('share-url')?.select(); }
@@ -367,10 +435,16 @@ export function openPanel({ title, body, actions }) {
 export const closeDialog = () => { if (D.kind) close(); };
 
 // ---------------------------------------------------------------- the dialog frame
-const field = (label, control, id) => h('label', { class: 'field', for: id }, h('span', { text: label }), control);
+// D.bad: what has to change in one field, said right under it
+function field(label, control, id) {
+  const bad = D.bad?.id === id && D.bad;
+  if (bad) { control.setAttribute('aria-invalid', 'true'); control.setAttribute('aria-describedby', `${id}-bad`); }
+  const el = h('label', { class: 'field', for: id }, h('span', { text: label }), control);
+  return bad ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-bad`, role: 'alert', text: bad.text })) : el;
+}
 function box(title, body, actions) {
   return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget && !D.busy) close(); } },
-    h('section', { class: 'am-box dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } },
+    h('section', { class: 'am-box dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title' },
       h('header', { class: 'am-head' }, h('h2', { id: 'dlg-title', text: title }), h('button', { class: 'ghost icon', id: 'dlg-close', 'aria-label': 'Close', onclick: close }, icon(X))),
       h('div', { class: 'dlg-body' }, ...body.filter(Boolean)),
       D.err ? h('p', { class: 'note warn', text: D.err }) : null,

@@ -2,17 +2,18 @@
 // (Thailand, Japan's sights), the cities with scheduled flights elsewhere, and the places Claude suggested for the trip
 // (save_route_ideas). One pin per place: a stop already on the route, or a place Claude named, wins over a city
 // close to it.
-import { countryOf, countryName, countryCities, curatedPlaces, km } from './geo.mjs';
+import { countryName, countryCities, curatedPlaces, km, placeKey as slug } from './geo.mjs';
+import { landCode } from './land.mjs';
 import { destById } from './discover.mjs';
+import { plainLetters } from './letters.mjs';
 
-const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // The countries the trip is in: the one it was planned for, else those of its stops, most nights first
 export function tripCountries(trip) {
   const d = trip.country ? destById(trip.country) : null;
   if (d?.cc) return [d.cc];
   const nights = {};
-  for (const s of trip.stops) { const cc = countryOf(s.iata); if (cc) nights[cc] = (nights[cc] || 0) + (s.nights || 0) + 0.1; }
+  for (const s of trip.stops) { const cc = landCode(s); if (cc) nights[cc] = (nights[cc] || 0) + (s.nights || 0) + 0.1; }
   return Object.entries(nights).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([cc]) => cc);
 }
 
@@ -63,7 +64,7 @@ const ALIAS = {
   stadt: 'cities', ciudad: 'cities', ville: 'cities', citta: 'cities',
   schnorcheln: 'diving', snorkelling: 'diving', sci: 'skiing', erholung: 'relaxing', detente: 'relaxing', relajacion: 'relaxing',
 };
-const plain = (w) => String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\u00df/g, 'ss').trim();
+const plain = (w) => plainLetters(String(w).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')).trim();
 // The tick a word stands for: "Strände" and "beach" are both beaches; a word of the traveller's own stands for itself
 const tick = (w) => { const raw = String(w).toLowerCase().trim(), p = plain(w); return Object.hasOwn(WORDS, raw) ? raw : Object.hasOwn(ALIAS, p) ? ALIAS[p] : raw; };
 // Which of the traveller's wishes a place fits, by name, as they ticked it
@@ -72,11 +73,11 @@ export function fits(place, interests) {
   return (interests || []).filter((w) => {
     const k = tick(w);
     if (Object.hasOwn(WORDS, k)) return WORDS[k].test(text);
-    const word = k.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+    const word = plain(k).replace(/[^a-z0-9 ]/g, '').trim();
     // "waterfalls" is a wish for a place with a waterfall: the word as said, then without its plural ending
     // (a whole word there, so "cats" is no wish for catacombs)
     const forms = [word.replace(/ies$/, 'y'), word.replace(/(ch|sh|ss|x|o)es$/, '$1'), word.replace(/s$/, '')].filter((f, i, a) => f.length >= 3 && f !== word && a.indexOf(f) === i);
-    const hay = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const hay = plain(text);
     return word.length >= 3 && (new RegExp(`\\b${word}`).test(hay) || forms.some((f) => new RegExp(`\\b${f}(?:e?s)?\\b`).test(hay)));
   });
 }
@@ -101,7 +102,12 @@ export function routePlaces(trip, { limit = 28 } = {}) {
   const ccs = tripCountries(trip);
   const out = [];
   const near = (p, within) => out.find((q) => q.name.toLowerCase() === p.name.toLowerCase() || (km(q, p) ?? 1e9) < within);
-  const add = (p, within) => { if (Number.isFinite(p.lat) && Number.isFinite(p.lon) && !near(p, within)) out.push(p); };
+  // A sight listed before the town beside it stands for both, and says so: the Taj Mahal for Agra, Ephesus for Selcuk
+  const add = (p, within) => {
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return;
+    const q = near(p, within);
+    if (!q) out.push(p); else if (q.kind === 'sight' && p.kind === 'place') q.town ||= p.name;
+  };
   for (const i of trip.ideas || []) add({ id: `idea-${slug(i.place)}`, name: i.place, lat: i.lat, lon: i.lon, iata: i.iata || null, island: !!i.island, region: i.region || null, why: i.why || null, ...(i.wiki ? { wiki: i.wiki } : {}), from: 'claude' }, 2);
   for (const cc of ccs) for (const p of curatedPlaces(cc)) add({ ...p, from: 'pinroute' }, 4);
   const per = Math.max(8, Math.round(limit / Math.max(1, ccs.length)));

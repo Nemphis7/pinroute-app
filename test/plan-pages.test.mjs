@@ -132,7 +132,10 @@ test('each guide answers "how many days": two nights a stop, example stops a rea
   assert.match(pt, /Plan about two nights for each place you stay at/);
   assert.match(pt, /A week covers three places, such as Lisbon, /);
   const ptWeek = pt.match(/A week covers three places[^<]*/)[0];
-  assert.doesNotMatch(ptWeek, /Sintra|Cascais/, 'day trips from Lisbon are not given as stops of their own');
+  assert.doesNotMatch(ptWeek, /Sintra|Cascais|Pena Palace/, 'day trips from Lisbon are not given as stops of their own');
+  // A sight far from any town is a place to stay at; one inside a city is not
+  assert.match((await get('/plan/jordan')).text, /A week covers three places, such as Petra, Wadi Rum and Amman;/);
+  assert.doesNotMatch((await get('/plan/china')).text.match(/A week covers three places[^<]*/)[0], /Forbidden City|Great Wall/);
   assert.doesNotMatch(pt, /lie up to about/, 'Portugal is not spread out enough to warn');
   const ma = (await get('/plan/morocco')).text;
   assert.match(ma, /The places below lie up to about [\d,]+ km apart, so on a trip of less than two weeks keep to one part of Morocco/);

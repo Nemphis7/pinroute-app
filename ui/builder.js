@@ -1,17 +1,16 @@
 // Building a trip's route on the map: tap a place to add it as a stop where it fits best, tap a stop to pick it, then
 // set its nights, move it or take it out. The legs between the stops draw themselves as the route changes, each as
-// what Got a Plan would make it (a flight when the hop is long and has airports at both ends, a ferry to or from an
-// island, a train on a fast rail network such as Japan's or Europe's, else the road). The pins are Got a Plan's own places where it has them, the cities with flights elsewhere,
+// what Got a Plan would make it (hopMode in src/hop.mjs: a flight where it saves time, a ferry to or from an island, a
+// train on a fast rail network such as Japan's or Europe's, else the road). The pins are Got a Plan's own places where it has them, the cities with flights elsewhere,
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
 import { app, call, render, tell, ask, waiting, showError } from './core.js';
-import { h, s, icon, nightsTxt, plural, span, day } from './dom.js';
+import { h, s, icon, nightsTxt, plural, span, day, isEnter } from './dom.js';
 import { tracker } from './motion.js';
-import { kindOf } from '../src/kind.mjs';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
-import { routeFromMusts, withHome, shortestOrder, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
+import { routeFromMusts, withHome, shortestOrder, travelled, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
 import { THINGS } from './taste.js';
 
 const B = { musts: new Set(), filter: null, on: false, trip: null, M: null, places: [], countries: [], stops: [], sel: null, total: null, fixedEnds: false, timer: 0,
@@ -19,7 +18,7 @@ const B = { musts: new Set(), filter: null, on: false, trip: null, M: null, plac
 const MODE_IC = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 const MODE_WORD = { flight: 'flight', ferry: 'ferry', train: 'train', road: 'road' };
 const rad = (d) => (d * Math.PI) / 180;
-const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2))];
+const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(Math.max(-85, Math.min(85, lat))) / 2))];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 export function km(a, b) {
   if (!has(a) || !has(b)) return null;
@@ -27,8 +26,18 @@ export function km(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
   return Math.round(2 * 6371 * Math.asin(Math.sqrt(x)));
 }
-// What the server makes of a hop (legs() in src/trips.mjs), so a leg shows as soon as a stop is added
-export const modeOf = (a, b) => hopMode(a, b, km(a, b));
+// How a hop is made. Two stops that follow each other on the saved route go the way the server says (B.legs): it knows what is
+// booked or set for the hop, and looks at the land between them. A new hop shows at once as what hopMode makes of it, until
+// the save brings the server's word. How the roads run at each end and how far the airport is comes along with the stops and
+// the places, as `travel` (travelOf in src/roads.mjs)
+const hopId = (a, b) => `${a.place}>${b.place}`;
+// A hop the route makes twice (Zagreb, Split, Zagreb, Split) has a word for each time, in order: `nth` counts from 0, the last without it
+function saidBy(V) {
+  const said = new Map();
+  for (const l of V.legs) if (l.after >= 0 && l.after < V.stops.length - 1) { const id = hopId(V.stops[l.after], V.stops[l.after + 1]); said.set(id, [...(said.get(id) || []), l.mode]); }
+  return said;
+}
+const modeOf = (a, b, nth = -1) => { const said = B.legs?.get(hopId(a, b)); return said?.at(Math.min(nth, said.length - 1)) || hopMode(a, b, km(a, b)); };
 const same = (a, b) => a.place.toLowerCase() === b.name?.toLowerCase() || (has(a) && has(b) && km(a, b) < 12);
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const nightsIn = (list) => list.reduce((n, x) => n + (x.nights || 0), 0);
@@ -40,20 +49,27 @@ const spin = () => { const i = icon(LoaderCircle); i.classList.add('spin'); retu
 
 // V: the trip as the planner has it. hooks.onSaved(result) takes the saved trip; hooks.onClose() goes back to the route.
 export async function openBuilder(V, hooks = {}) {
-  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; }
-  Object.assign(B, { on: true, trip: V.trip, hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, vb: null, drawn: new Set(), dropped: new Set() });
+  if (B.trip?.id !== V.trip.id) { B.wish = ''; B.musts = new Set(); B.filter = null; B.said = false; }
+  Object.assign(B, { on: true, trip: V.trip, legs: saidBy(V), hooks, sel: null, peek: null, err: '', q: '', found: [], undo: [], saved: false, season: '', vb: null, drawn: new Set(), dropped: new Set() });
   B.stops = V.stops.map(stopOf);
   B.fixedEnds = !!V.trip.ticket && B.stops.length > 1;
   B.homeStop = V.trip.ticket && B.stops.length === 1 ? { ...B.stops[0], nights: 0 } : null;   // a one-stop trip from flights flies home from where it landed
   B.note = '';
-  B.total = V.trip.ticket ? nightsIn(B.stops) : null;
+  B.total = allowed(V.trip, B.stops);
   B.drawn = new Set(legsOf(B.stops).map((l) => l.id));
   B.dropped = new Set(B.stops.map((x) => x.place));
   if (B.M?.trip !== V.trip.id) { B.M = null; B.svg = null; B.mapKey = ''; }
   render();
   await loadPlaces();
 }
-const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null });
+// The nights a trip's flights allow: from the day the flight out lands to the day the flight home leaves, however many
+// are on the route just now. Without both days the nights on the route count.
+function allowed(trip, stops) {
+  const t = trip.ticket, from = t?.arrive || t?.depart;
+  if (!t) return null;
+  return from && t.return ? Math.round((Date.parse(t.return) - Date.parse(from)) / 864e5) : nightsIn(stops);
+}
+const stopOf = (x) => ({ place: x.place, nights: x.nights, iata: x.iata || null, lat: x.lat ?? null, lon: x.lon ?? null, island: !!x.island, region: x.region || null, travel: x.travel || null });
 
 async function loadPlaces(quiet) {
   if (!quiet) { B.loading = true; render(); }
@@ -95,11 +111,18 @@ function pinCredits(open) {
 }
 function inside(m, p) { const [x, y] = project(m, p.lat, p.lon); return x >= 0 && y >= 0 && x <= m.w && y <= m.h; }
 
-// The trip changed somewhere else (Claude saved a route) while nothing here is waiting to be saved
+// The trip changed somewhere else: Claude saved a route, or it got its dates. The stops follow only while nothing here is
+// waiting to be saved
 export function builderSync(V) {
-  if (!B.on || B.timer || B.saving || V.trip.id !== B.trip.id) return;
-  const next = V.stops.map(stopOf);
-  if (JSON.stringify(next) !== JSON.stringify(B.stops)) { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
+  if (!B.on || V.trip.id !== B.trip.id) return;
+  B.trip = V.trip;                       // its dates and flights too: the stops' days are counted from its first day
+  B.legs = saidBy(V);
+  if (B.timer || B.saving) return;
+  const next = V.stops.map(stopOf), route = (l) => JSON.stringify(l.map(({ travel, ...x }) => x));
+  B.total = allowed(V.trip, next);
+  // The same route: what is open on the map stays as it is
+  if (route(next) === route(B.stops)) B.stops.forEach((x, i) => { x.travel = next[i].travel; });
+  else { B.stops = next; B.sel = null; if (next.length > 1) B.homeStop = null; B.fixedEnds = !!B.trip.ticket && next.length > 1; }
 }
 
 export function closeBuilder() {
@@ -141,7 +164,7 @@ function change(fn, sel) {
 export function addPlace(p) {
   // With flights set, every stop needs one of the nights they leave
   if (B.total != null && B.stops.filter((x) => x.nights > 0).length >= B.total) { B.note = 'Your flights leave no night to spare for another place.'; render(); return; }
-  const stop = { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null };
+  const stop = { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null, travel: p.travel || null };
   const at = bestSpot(stop);
   change(() => {
     B.stops.splice(at, 0, stop);
@@ -188,11 +211,13 @@ function move(i, by) {
 function nights(i, by) {
   change(() => { B.stops[i].nights = Math.max(0, Math.min(60, B.stops[i].nights + by)); });
 }
-// The stops in between in the order that travels least, counting the way on to a set last stop
+// The stops in between in the order that travels least, counting the way on to a set last stop. The order on the route
+// stays when that is no shorter
 function tidy() {
   const a = lo() || (B.stops.length ? 1 : 0), b = hi();
   if (b - a < 2) return;
-  change(() => { B.stops.splice(a, b - a, ...shortestOrder(B.stops[a - 1] || null, B.stops.slice(a, b), B.stops[b] || null)); }, null);
+  const put = [...B.stops.slice(0, a), ...shortestOrder(B.stops[a - 1] || null, B.stops.slice(a, b), B.stops[b] || null), ...B.stops.slice(b)];
+  if (travelled(put) < travelled(B.stops) - 1e-6) change(() => { B.stops = put; }, null);
 }
 function undo() {
   const u = B.undo.at(-1);
@@ -209,23 +234,42 @@ function queueSave() {
 async function save() {
   if (!B.stops.length) return;
   B.saving = true; render();
+  const id = B.trip.id;
   const stops = B.stops.map((x) => ({ place: x.place, nights: x.nights, ...(x.iata && /^[A-Z]{3}$/i.test(x.iata) ? { airport: x.iata } : {}), ...(has(x) ? { lat: x.lat, lon: x.lon } : {}), ...(x.island ? { island: true } : {}) }));
   try {
-    const r = await call('update_trip', { trip_id: B.trip.id, stops });
+    const r = await call('update_trip', { trip_id: id, stops });
+    // New with this route, in the server's words (seasonNote): a busy holiday the trip now runs into, or a season asked
+    // for that it misses. Kept out of the trip view; it goes to the assistant with the route, the last save's only.
+    const season = r?.structuredContent?.season || '';
+    if (season) delete r.structuredContent.season;
     B.err = ''; B.saved = !B.timer;
     B.hooks.onSaved?.(r);
+    // A route already sent goes again when this save brings a line, and when the one sent carried a line this save no
+    // longer does (the night taken back), so the assistant isn't left with a holiday the trip has moved out of
+    if (B.trip.id === id) { B.season = season; if (!told && (season || B.said)) tellRoute(); }
   } catch (e) { B.err = e.message || String(e); showError(B.err); }
   B.saving = false; render();
 }
 let told = 0;
+// B.said: the last route sent to the assistant carried a season line
+function tellRoute() {
+  told = 0;
+  const { season } = B;
+  B.season = ''; B.said = !!season;
+  tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.${season ? ` ${season}` : ''}`);
+}
 function tellLater() {
   clearTimeout(told);
-  told = setTimeout(() => tell(`the traveller changed the route of "${B.trip.name}" (${B.trip.id}) on the map: ${B.stops.map((x) => `${x.place} (${nightsTxt(x.nights)})`).join(' → ')}.`), 2500);
+  told = setTimeout(tellRoute, 2500);
 }
 
 // ---------------------------------------------------------------- the list beside the map
-const legsOf = (list) => list.slice(1).map((b, i) => { const a = list[i]; return { id: `${a.place}>${b.place}`, a, b, i, mode: modeOf(a, b), km: km(a, b) }; });
+function legsOf(list) {
+  const seen = {};
+  return list.slice(1).map((b, i) => { const a = list[i], id = hopId(a, b); seen[id] = (seen[id] ?? -1) + 1; return { id, a, b, i, mode: modeOf(a, b, seen[id]), km: km(a, b) }; });
+}
 
+const waitLine = (text) => h('p', { class: 'small skel-line', role: 'status' }, h('span', { class: 'spark' }, icon(Sparkles)), text);
 export function builderList() {
   const L = legsOf(B.stops), n = nightsIn(B.stops);
   const count = (m) => L.filter((l) => l.mode === m).length;
@@ -240,25 +284,28 @@ export function builderList() {
     h('div', { class: 'bl-head' },
       h('h2', { text: 'Build your route' }),
       h('p', { class: 'meta', text: 'Tap a place on the map to add it where it fits best. Tap a stop to change its nights or its place in the route.' })),
-    h('div', { class: 'bl-sum', role: 'status' },
-      h('b', { text: `${plural(B.stops.length, 'stop')} · ${nightsTxt(n)}` }), kinds.length ? h('span', { class: 'small', text: kinds.join(', ') }) : null,
-      diff ? h('span', { class: 'small warn', text: diff > 0 ? `${nightsTxt(diff)} more than your flights allow` : `${nightsTxt(-diff)} still to place` } ) : null,
-      h('span', { class: 'small bl-save', 'aria-live': 'polite' }, B.saving || B.timer ? [spin(), 'Saving'] : B.saved ? [icon(Check), 'Saved'] : null)),
     mustBox(),
     wishBox(),
+    waiting.ideas ? waitLine('Your assistant is finding places; they appear on the map as pins.') : null,
     searchBox(),
-    B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+    // The nights the flights leave stay in sight while the stops scroll by: that is where the nights are changed
+    h('section', { class: 'bl-route', 'aria-label': 'Your stops' },
+      h('div', { class: 'bl-top' }, h('div', { class: 'bl-sum', role: 'status' },
+        h('b', { text: `${plural(B.stops.length, 'stop')} · ${nightsTxt(n)}` }), kinds.length ? h('span', { class: 'small', text: kinds.join(', ') }) : null,
+        diff ? h('span', { class: 'small warn', text: diff > 0 ? `${nightsTxt(diff)} more than your flights allow` : `${nightsTxt(-diff)} still to place` } ) : null,
+        h('span', { class: 'small bl-save', 'aria-live': 'polite' }, B.saving || B.timer ? [spin(), 'Saving'] : B.saved ? [icon(Check), 'Saved'] : null))),
+      B.stops.length ? h('ol', { class: 'bl-rail' }, rows) : h('p', { class: 'meta empty', text: 'No stops yet. Tap a place on the map to start.' }),
+      B.err ? h('p', { class: 'note warn', text: B.err }) : null,
+      B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
+      backWarning(),
+      waiting.plan ? waitLine('Your assistant is planning; the route options appear here once saved.') : null,
+      h('div', { class: 'acts bl-acts' },
+        h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
+        B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null,
+        h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), waiting.ideas ? 'Finding places…' : 'Ask your assistant for places'),
+        ...(B.hooks.extra?.() || []),
+        hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null)),
     pinCredits(),
-    B.err ? h('p', { class: 'note warn', text: B.err }) : null,
-    B.note ? h('p', { class: 'note', role: 'status', text: B.note }) : null,
-    backWarning(),
-    waiting.ideas ? h('p', { class: 'small skel-line' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is finding places; they appear on the map as pins.') : null,
-    h('div', { class: 'acts bl-acts' },
-      h('button', { class: 'primary', id: 'bl-done', onclick: closeBuilder }, icon(Check), 'Done'),
-      h('button', { onclick: askIdeas, disabled: !!waiting.ideas }, icon(Sparkles), 'Ask your assistant for places'),
-      ...(B.hooks.extra?.() || []),
-      hi() - (lo() || 1) >= 2 ? h('button', { class: 'ghost', onclick: tidy, title: 'Put the stops in between in the order that travels least' }, icon(Shuffle), 'Shortest order') : null,
-      B.undo.length ? h('button', { class: 'ghost', onclick: undo }, icon(Undo2), 'Undo') : null),
   ].filter(Boolean);
 }
 
@@ -377,9 +424,10 @@ function stopRow(x, i) {
 }
 // The way back to the airport falls on the morning of the flight home: say so when it is long
 function backWarning() {
-  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last) : null;
-  if (d == null || modeOf(B.stops[n - 2], last) === 'flight') return null;
-  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${Math.round(d / 10) * 10} km, on the morning of your flight home.` });
+  const n = B.stops.length, last = B.stops[n - 1], d = B.trip.ticket && n >= 2 ? wayBack(B.stops[n - 2], last, 0) : null, by = d == null ? null : modeOf(B.stops[n - 2], last);
+  // by sea at any distance: a ferry runs a few times a day and not in every weather
+  if (d == null || by === 'flight' || (by !== 'ferry' && d < 150)) return null;
+  return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${d < 10 ? Math.max(1, Math.round(d)) : Math.round(d / 10) * 10} km${by === 'ferry' ? ' by sea' : ''}, on the morning of your flight home.` });
 }
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },
@@ -404,28 +452,53 @@ function wishBox() {
     h('button', { class: 'primary', type: 'submit', disabled: !!waiting.ideas }, 'Ask'));
 }
 
-function searchBox() {
+function found() {
   const q = B.q.trim().toLowerCase();
-  const pins = q ? B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4) : [];
-  const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).slice(0, 5 - pins.length);
-  const list = [...pins.map((p) => ({ label: p.name, sub: p.region || '', go: () => addPlace(p) })),
-    ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country }) }))];
+  if (!q) return [];
+  const pins = B.places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 4);
+  // Towns in the trip's own countries first: "Chan" on a trip to Greece is Chania, not Changsha
+  const here = (a) => B.countries.includes(a.country);
+  const more = B.found.filter((a) => !pins.some((p) => p.iata === a.code && p.name === a.city)).sort((a, b) => here(b) - here(a)).slice(0, 5 - pins.length);
+  return [...pins.map((p) => ({ label: p.name, sub: p.region || p.why || '', go: () => addPlace(p) })),
+    ...more.map((a) => ({ label: a.city, sub: `${a.country} · ${a.code}`, go: () => addPlace({ name: a.city, lat: a.lat, lon: a.lon, iata: a.code, region: a.country, travel: a.travel }) }))];
+}
+function foundList() {
+  const q = B.q.trim(), list = found();
+  if (list.length) return h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
+    icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub }))))));
+  // Only the pins and towns with an airport are known here; any other place the assistant can put on the map
+  return q && B.looked === q ? h('p', { class: 'small bl-none', role: 'status' }, `No pin or airport town called "${q}". `,
+    h('button', { class: 'link', disabled: !!waiting.ideas, onclick: () => askPlace(q) }, waiting.ideas ? 'Your assistant is looking for it' : 'Ask your assistant to put it on the map')) : null;
+}
+// While a name is typed only what is under the box is drawn: a new box would break off what the keyboard is composing
+// (accents, Korean, Japanese)
+function showFound() {
+  const box = document.querySelector('.bl-search');
+  box?.querySelector('.bl-found, .bl-none')?.remove();
+  box?.append(...[foundList()].filter(Boolean));
+}
+function searchBox() {
   return h('div', { class: 'bl-search' },
     h('label', { class: 'field-ic' }, icon(Search),
       h('input', { id: 'bl-q', type: 'search', placeholder: 'Add a place by name', autocomplete: 'off', value: B.q, 'aria-label': 'Add a place by name',
-        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); render(); },
-        onkeydown: (e) => { if (e.key === 'Enter' && list[0]) { e.preventDefault(); pickFound(list[0]); } } })),
-    q && list.length ? h('ul', { class: 'bl-found', role: 'listbox' }, list.map((x) => h('li', {}, h('button', { class: 'row', role: 'option', onclick: () => pickFound(x) },
-      icon(MapPinPlus), h('span', { class: 'main' }, h('span', { class: 'place', text: x.label }), h('span', { class: 'sub', text: x.sub })))))) : null);
+        oninput: (e) => { B.q = e.target.value; clearTimeout(findT); findT = setTimeout(find, 300); showFound(); },
+        onkeydown: (e) => { const first = isEnter(e) && found()[0]; if (first) { e.preventDefault(); pickFound(first); } } })),
+    foundList());
 }
 function pickFound(x) { B.q = ''; B.found = []; x.go(); }
 async function find() {
   const q = B.q.trim();
-  if (q.length < 2) { B.found = []; render(); return; }
-  try { const r = await call('find_airports', { query: q, limit: 5 }); if (B.q.trim() === q) { B.found = r.structuredContent?.airports || []; render(); } }
+  if (q.length < 2) { B.found = []; B.looked = null; showFound(); return; }
+  try { const r = await call('find_airports', { query: q, limit: 20 }); if (B.q.trim() === q) { B.found = (r.structuredContent?.airports || []).map((a) => ({ ...a, travel: r._meta?.travel?.[a.code] })); B.looked = q; showFound(); } }
   catch { /* the pins still match */ }
 }
 
+// One place by name: it comes back as a pin, and the search box, left as it is, then offers it
+function askPlace(name) {
+  const before = B.places.length, where = B.countries.length ? ` in ${B.countries.join(' and ')}` : '';
+  return ask('ideas', `Put "${name.slice(0, 80)}"${where} on the map of my Got a Plan trip "${B.trip.name}" (trip_id "${B.trip.id}"): save it with save_route_ideas, with its lat and lon, nearest airport, island true for an island and a short why, so it shows as a pin I can tap. Don't change the route itself. If there is no such place there, say so.`,
+    { answer: false, poll: () => loadPlaces(true), done: () => B.places.length > before, tries: 40 });
+}
 function askIdeas(wishText = '') {
   if (typeof wishText !== 'string') wishText = '';   // a handler passed straight to onclick hands over the click event
   const before = B.places.length;
@@ -579,7 +652,7 @@ function layers() {
     inner.append(s('circle', { class: 'pulse', r: 12 }), s('circle', { class: 'dot', r: 12 }), s('text', { class: 'num', 'text-anchor': 'middle', dy: '0.35em' }, nums.join('·')),
       s('text', { class: 'label', x: 18, y: -1 }, x.place), s('text', { class: 'label sub', x: 18, y: 13 }, x.nights ? nightsTxt(x.nights) : 'end'));
     g.append(inner);
-    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); };
+    const choose = () => { B.sel = B.sel === i ? null : i; render(); document.querySelector(`.bl-stop[data-bstop="${i}"]`)?.scrollIntoView?.({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); };
     g.addEventListener('click', (e) => { if (dragged) return; e.stopPropagation(); choose(); });
     g.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } });
     return g;

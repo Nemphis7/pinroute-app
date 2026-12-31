@@ -32,6 +32,7 @@ test('the traveller\'s own words are kinds too, once, and never a word for a kin
   assert.equal(k.filter((x) => x.toLowerCase() === 'beaches').length, 1);
   assert.equal(kindsOf(gerês, ['Waterfalls', 'waterfalls']).filter((x) => /waterfalls/i.test(x)).length, 1);
   assert.deepEqual(kindsOf({ name: 'Nowhere', lat: 1, lon: 1 }, ['Waterfalls']), []);
+  for (const wish of ['Białowieża', 'Bialowieza']) assert.deepEqual(fits(place('PL', 'Białowieża Forest'), [wish]), [wish], wish);
   // a wish for the sea still fits a town by the sea, but in the filter row it is Beaches, not a second chip for nearly the same places
   const port = { name: 'Harbour town', why: 'Fishing harbour on a rocky stretch by the sea' };
   assert.deepEqual(fits(port, ['Meer']), ['Meer']);

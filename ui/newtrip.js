@@ -7,12 +7,14 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE } from './core.js';
+import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt } from './dom.js';
+import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
+import { wholeBox, pressedAt, afterPress } from './hold.js';
+import { readAmount, signFits, typedAmount } from './amount.js';
 import { worldSvg, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
@@ -20,7 +22,7 @@ import { scene, kindOfTags } from './scene.js';
 import { allowTip } from './allowtip.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
-import { priceCalendar } from './pricecal.js';
+import { priceCalendar, tilePrices } from './pricecal.js';
 import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, searchWith, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
@@ -42,6 +44,7 @@ const toStep = (id) => {
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 
 export function takeNew(sc) {
+  if (N.d?.made && !sc.draft.made) N.startSince = null;   // a new draft: the last one's answer is not about it
   if (N.d && (sc.draft.from !== N.d.from || sc.draft.until !== N.d.until)) N.dates = {};   // new dates, a fresh calendar
   N.view = sc;
   N.d = { ...sc.draft };
@@ -57,13 +60,14 @@ export const newState = N;
 const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',
   homes: 'home_airports', regions: 'regions', interests: 'interests', compare: 'compare', country: 'country', way: 'way', step: 'step', wishes: 'wishes', focus: 'focus', sites: 'flight_sites' };
 async function save(patch, line) {
+  if (patch.step && ranInto()) return;
   Object.assign(N.d, patch);
   render();
   const seq = ++N.seq;
   const args = Object.fromEntries(Object.entries(patch).filter(([k, v]) => ARGS[k] && v != null).map(([k, v]) => [ARGS[k], v]));
   try {
     const r = await call('plan_new_trip', args);
-    if (seq === N.seq) takeNew(r.structuredContent);
+    if (seq === N.seq) { takeNew(r.structuredContent); if (patch.homes) readBudgetAgain(); }
     showError('');
     if (line) tell(line);
   } catch (e) {
@@ -72,20 +76,25 @@ async function save(patch, line) {
   }
   render();
 }
-// Redraws only when the draft changed; a save made while it looked wins over what it found
+// Redraws only when the draft changed; a save made while it looked wins over what it found. When the draft has become a
+// trip since the last look (the assistant made it), that trip opens, as it does on a card that is opened again.
 export async function refresh(quiet) {
   try {
     const seq = N.seq, was = JSON.stringify(N.view);
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    if (seq !== N.seq || JSON.stringify(sc) === was) return;
-    takeNew(sc); render();
-  } catch (e) { if (!quiet) showError(e.message || String(e)); }
+    if (seq !== N.seq || ui.busy || JSON.stringify(sc) === was) return true;
+    const made = sc.draft.made, news = made?.trip && !made.edited && made.at !== N.d?.made?.at;
+    takeNew(sc);
+    if (news && ui.scope === 'new|') { await go('open_planner', { trip_id: made.trip }, { full: isFull() }); return true; }
+    render();
+    return true;
+  } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
 const goStep = (step) => save({ step });
 const months = () => windowMonths(N.d.from, N.d.until);
 const monthNames = () => { const ms = months().map((m) => MONTHS[m]); return ms.length > 2 ? `${ms[0]} to ${ms.at(-1)}` : ms.join(' and '); };
 const home = () => N.homes[0] || null;
-const nightsRange = () => (N.d.minNights === N.d.maxNights ? `${N.d.minNights}` : `${N.d.minNights}–${N.d.maxNights}`);
+const nightsRange = () => nightsWanted(N.d.minNights, N.d.maxNights).replace(/ nights?$/, '');
 
 // Someone new whose first fares are in: the moment to ask them to allow Got a Plan for the whole chat (allowtip.js)
 const firstFares = () => !!N.view?.firstTrip && Object.values(N.view.deals || {}).some((l) => l?.length);
@@ -121,13 +130,14 @@ export function newSteps() {
       h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'lbl', text: label }))))),
   h('button', { class: `ghost${narrow() ? ' icon' : ''}`, 'aria-label': 'Start over', title: 'Start over', onclick: startOver }, icon(RotateCcw), narrow() ? null : 'Start over')];
 }
+const STARTS_OVER = 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.';
 // A fresh draft: dates, countries, airports, wishes and fares go; the sites picked stay
 function startOver() {
   openConfirm({
     title: 'Start this new trip over?',
-    text: 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.',
+    text: STARTS_OVER,
     action: 'Start over',
-    run: async () => { N.wish = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -140,23 +150,24 @@ function wishBox() {
   return h('section', { class: 'wish' },
     h('label', { class: 'wish-l', for: 'wish' }, h('b', { text: 'What do you have in mind?' }), h('span', { class: 'small', text: ' Optional. Your assistant sets up the planner from it.' })),
     h('textarea', { id: 'wish', rows: 2, maxlength: 500, value: text, placeholder: 'e.g. Indonesia, but only Sulawesi · diving and quiet beaches · no more than two flights inside the country',
-      oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('wish-go'); if (b) b.disabled = !e.target.value.trim(); } }),
+      oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('wish-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.wish; } }),
     focus.length ? h('div', { class: 'chips' }, focus.map(([id, f]) => h('span', { class: 'token' }, h('b', { text: `${destById(id)?.name}: ${f.area}` }), ` ${f.airports.join(', ')}`,
       h('button', { class: 'icon ghost', 'aria-label': `Remove the focus on ${f.area}`, onclick: () => save({ focus: [{ country: id, area: '', airports: [] }] }) }, icon(X))))) : null,
     h('div', { class: 'acts' },
-      h('button', { id: 'wish-go', disabled: !text.trim(), onclick: askWishes }, icon(MessageSquare), 'Ask your assistant to set this up'),
+      h('button', { id: 'wish-go', disabled: !text.trim() || !!waiting.wish, onclick: askWishes }, icon(MessageSquare), 'Ask your assistant to set this up'),
       waiting.wish ? h('span', { class: 'small busy', text: 'Your assistant is setting up your trip; the planner follows.' }) : null),
     answerBlock('wish', { poll: refresh }));
 }
 async function askWishes() {
   const text = (N.wish ?? N.d.wishes ?? '').trim();
-  if (!text) return;
+  if (!text || waiting.wish) return;
+  waiting.wish = true;                    // from the tap on: a second one while the words are saved sends no second message
   await save({ wishes: text });
   N.wish = null;
   const since = N.d.updated;
   const where = N.d.way === 'where';
   ask('wish', `Set up my new trip in Got a Plan from these words${where ? ' (I know the country)' : ''}: "${text}"`,
-    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45 });
+    { poll: refresh, done: () => (N.d.updated || '') > (since || ''), tries: 45, scope: 'new|' });
 }
 
 // ---------------------------------------------------------------- From the traveller's words (the usual start)
@@ -171,9 +182,9 @@ function promptStep() {
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
         oninput: (e) => { N.wish = e.target.value; const b = document.getElementById('words-go'); if (b) b.disabled = !e.target.value.trim() || !!waiting.start; },
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } } }),
+        onkeydown: (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); send(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
+        h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
     waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
@@ -186,16 +197,45 @@ function manualWays() {
   return h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
     way('when', CalendarDays, 'I know when', 'When → Where → Flights'), way('where', Globe, 'I know where', 'Country → Best time and flights'));
 }
-function askStart(text) {
+async function askStart(text) {
   N.wish = null;
+  await loadAnswers('new|');              // an answer kept from an earlier trip is not the answer to these words
+  N.startSince = answers[answerKey('start')]?.at || '';
   const since = N.d.updated;
   ask('start', `New trip in Got a Plan: "${text}"`,
     { poll: refresh, done: () => (N.d.updated || '') > (since || '') && N.d.step !== 'prompt', tries: 45 });
 }
+// The answer to the words, on whichever step the planner has moved on to (the prompt step shows it under the words)
+function startAnswer() {
+  if (N.d.step === 'prompt' || N.startSince == null) return null;
+  const here = (answers[answerKey('start')]?.at || '') > N.startSince;
+  return [waiting.start && !here ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    here ? answerBlock('start', { poll: refresh }) : null];
+}
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
 // saved at once, and the planner moves straight on: nothing waits for Claude. Only words that give nothing to go on
 // (no dates, no country) go to Claude, as before.
-export async function startFromWords(text) {
+// They start a fresh draft, so a new trip already filled in is asked about first; fares alone don't count, since those of
+// the country of the trip made last stay in a fresh draft for its Change flights. started: called once the words are
+// really used (after Keep, or when the server did not answer, they stay in their box).
+// One start at a time: the button dims on the press and a second Enter or tap does nothing while the draft is looked up
+// and the words are read. Dimmed, not disabled: a disabled button drops the focus, which Keep has to find again.
+let starting = false;
+export const isStarting = () => starting;
+const showStarting = () => { for (const id of ['start-go', 'words-go']) { const b = document.getElementById(id); b?.setAttribute('aria-disabled', 'true'); b?.setAttribute('aria-busy', 'true'); } };
+export async function startFromWords(text, started) {
+  if (starting) return;
+  starting = true; showStarting();
+  try {
+    const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
+    const d = now?.draft;
+    const run = async () => { const r = await beginFromWords(text); if (r) started?.(); return r; };
+    if (!d?.holds) await run();
+    else openConfirm({ title: d.country && destById(d.country) ? `Replace your ${destById(d.country).name} plan?` : 'Replace your new trip in progress?', text: STARTS_OVER, action: 'Replace', run });
+  } finally { starting = false; render(); }
+}
+async function beginFromWords(text) {
+  N.startSince = null;
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
     const r = await go('plan_new_trip', briefArgs(b, text));
@@ -219,13 +259,16 @@ export async function startFromWords(text) {
   }
   const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
   if (r) askStart(text);
+  return r;
 }
-export const startPrompt = () => go('plan_new_trip', { way: 'prompt', fresh: true });
+export const startPrompt = () => go('plan_new_trip', { fresh: true });   // as the New trip tab does: looking at it saves nothing
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
+let drawnStep = null;
 export function newScreen() {
   const step = N.d.step;
+  if (step !== drawnStep) { drawnStep = step; for (const id of Object.keys(wrong)) delete wrong[id]; }
   const body = { prompt: promptStep, when: whenStep, where: whereStep, flights: flightsStep, country: countryStep, season: seasonStep }[step] || whenStep;
   const mapFirst = narrow() && step === 'country';
   const map = mapPane();
@@ -235,7 +278,7 @@ export function newScreen() {
     allowTip(firstFares()),
     briefLine(),
     mapFirst ? map : null,
-    h('div', { class: 'nt-main', id: 'nt-main' }, body()),
+    h('div', { class: 'nt-main', id: 'nt-main' }, startAnswer(), body()),
     mapFirst || narrow() ? null : map);
 }
 
@@ -267,7 +310,7 @@ function mapPane() {
 }
 
 const head = (title, lead) => h('header', { class: 'nt-head' }, h('h2', { text: title }), lead ? h('p', { class: 'meta lead', text: lead }) : null);
-const field = (label, control, id) => h('label', { class: 'field', for: id || null }, h('span', { text: label }), control);
+const field = (label, control, id) => h('div', { class: 'field' }, h('label', { class: 'field', for: id }, h('span', { text: label }), control), wrongLine(id));
 const box = (...kids) => h('section', { class: 'box' }, ...kids);
 // done: what this step has set, shown with a check beside the way on, once it is enough to go on
 // The step's footer: Back, what is set, and Next. On a last step it holds Back alone, which the step bar above already
@@ -278,16 +321,90 @@ function stepNav(back, next, done) {
     done ? h('p', { class: 'stepnav-done' }, icon(Check), h('span', { text: done })) : h('span', { class: 'stepnav-done' }),
     next ? h('button', { class: 'primary', disabled: !!next[2], onclick: next[1] }, next[0], icon(ArrowRight)) : null);
 }
-function dateInput(id, value, min, onSet) {
-  return h('input', { id, type: 'date', value, min, onchange: (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onSet(e.target.value); } });
+// What a box can't take is said in a line under it, at once and on every redraw, until something else is typed there. What
+// can't be read stays in the box to be put right, and nothing is saved.
+const wrong = {};                         // box → { text: what it shows, was: the saved value it stands beside, why, said: read out }
+let refused = null;                       // the last one, until a press ran into it: { id, at }
+// Read out when it comes, not again each time the screen is drawn
+function wrongLine(id) {
+  const w = wrong[id], role = w && !w.said ? 'alert' : null;
+  if (w) w.said = true;
+  return w ? h('p', { class: 'field-err', id: `${id}-err`, role, text: w.why }) : null;
 }
-function numInput(id, value, min, max, onSet, extra = {}) {
-  return h('input', { id, type: 'number', inputmode: 'numeric', min, max, value: value === '' ? '' : String(value), ...extra,
-    onchange: (e) => { const v = parseInt(e.target.value, 10); onSet(Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min); } });
+function unsay(el) {
+  delete wrong[el.id];
+  for (const a of ['aria-invalid', 'aria-describedby']) el.removeAttribute(a);
+  document.getElementById(`${el.id}-err`)?.remove();
 }
-// Ages of the children, typed as "6, 9": each is one child, 0 to 17
-const agesInput = (id, ages, onSet) => h('input', { id, type: 'text', inputmode: 'numeric', placeholder: 'e.g. 6, 9', value: (ages || []).join(', '),
-  onchange: (e) => { const typed = String(e.target.value).split(/[,\s]+/).filter(Boolean); e.target.setCustomValidity?.(''); if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number)); else { e.target.value = (ages || []).join(', '); e.target.setCustomValidity?.('Ages from 0 to 17, up to 8 children, like 6, 9'); e.target.reportValidity?.(); } } });
+const say = (el) => { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', `${el.id}-err`); };
+function refuse(el, was, why, text = el.value) {
+  unsay(el);
+  const w = wrong[el.id] = { text, was, why };
+  refused = { id: el.id, at: Date.now() };
+  el.value = text; say(el);
+  // The press that left the box may be on a button below it, which the line would push away
+  afterPress(() => { if (wrong[el.id] === w && !w.said) document.getElementById(el.id)?.closest('div.field')?.append(wrongLine(el.id)); });
+}
+// Whether the press that is being answered made a box say so. A step or a search stops there once: it would go on without
+// what was typed, and the line would never be seen. The next press goes on.
+function ranInto() {
+  if (!refused || refused.at < pressedAt()) return false;
+  document.getElementById(refused.id)?.focus();
+  refused = null;
+  return true;
+}
+const unlessRefused = (run) => () => (ranInto() ? null : run());
+function typedBox(id, value, attrs, take) {
+  if (wrong[id] && wrong[id].was !== value) delete wrong[id];                        // something else is saved by now
+  const el = wholeBox({ id, ...attrs, value: wrong[id]?.text ?? value }, take);
+  if (wrong[id]) say(el);
+  el.addEventListener('input', () => unsay(el));
+  return el;
+}
+// An emptied box gets its day or number back. A day that can't be taken does too, with a line that says why; a number
+// outside its range becomes the nearest that fits.
+function dateInput(id, value, min, early, onSet) {
+  return typedBox(id, value, { type: 'date', min }, (v, el) => {
+    const read = /^(2\d\d|00[1-9])\d-/.test(v);                                     // "25" as the year is 2025, "202" is none
+    if (read && v >= min) onSet(v);
+    else if (v || el.validity.badInput) refuse(el, value, read ? early : 'This date can\'t be read.', value);
+    else el.value = value;
+  });
+}
+function numInput(id, value, min, max, onSet) {
+  return typedBox(id, String(value), { type: 'number', inputmode: 'numeric', min, max }, (v, el) => {
+    const n = parseInt(v, 10), fits = Math.max(min, Math.min(max, n));
+    if (!Number.isFinite(n)) { el.value = String(value); return; }
+    if (n !== fits) refuse(el, String(fits), `From ${min} to ${max}.`, String(fits));
+    onSet(fits);
+  });
+}
+// Ages of the children, typed as "6, 9": each is one child, 0 to 17. A phone's number pad has a point or a comma, not both.
+const agesInput = (id, ages, onSet) => {
+  const was = (ages || []).join(', ');
+  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 6, 9' }, (v, el) => {
+    const typed = v.split(/[,.\s]+/).filter(Boolean);
+    if (typed.every((a) => /^\d{1,2}$/.test(a) && Number(a) <= 17) && typed.length <= 8) onSet(typed.map(Number));
+    else refuse(el, was, 'Ages from 0 to 17, up to 8 children, like 6, 9.');
+  });
+};
+// What the trip may cost, read as people type it ("4.000", "£3,500"); empty for no budget
+const budgetIn = () => draftCurrency(N.d, home()?.country);
+function readBudget(v) {
+  const currency = budgetIn(), a = v.trim() ? readAmount(v, currency) : { value: 0 }, vague = a?.sign && !signFits(a.sign, currency);
+  return a && !vague && a.value <= 1e9 ? { budget: a.value, budgetCurrency: a.currency || currency }
+    : { why: vague ? `Which currency is "${a.sign}"? Put its code with it, such as USD 4000.` : 'This amount can\'t be read. Type it like 4000.' };
+}
+function budgetInput(id, value) {
+  const was = typedAmount(value || '');
+  return typedBox(id, was, { type: 'text', inputmode: 'decimal', placeholder: 'e.g. 4000' }, (v, el) => { const b = readBudget(v); if (b.why) refuse(el, was, b.why); else save(b); });
+}
+// Where they fly from says which currency "$" is: an amount refused before that is read again
+function readBudgetAgain() {
+  const w = wrong['w-budget'], b = w && readBudget(w.text);
+  if (!w || b.why === w.why) return;
+  if (b.why) w.why = b.why; else { delete wrong['w-budget']; save(b); }
+}
 const chip = (label, pressed, onclick, ...kids) => h('button', { class: 'chip', 'aria-pressed': String(!!pressed), onclick }, ...kids, label);
 
 // The usual lengths, and the traveller's own when it is none of them (16–18 nights), shown chosen so it reads as set
@@ -306,19 +423,20 @@ function whenStep() {
     wishBox(),
     box(
       h('div', { class: 'grid2' },
-        field('Free from', dateInput('w-from', d.from, today(), (v) => save({ from: v, ...(d.until <= v ? { until: addDays(v, Math.max(d.maxNights, 7)) } : {}) })), 'w-from'),
-        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), (v) => save({ until: v })), 'w-until')),
+        field('Free from', dateInput('w-from', d.from, today(), 'That day is over.', (v) => save({ from: v, until: N.d.until > v ? N.d.until : addDays(v, Math.max(N.d.maxNights, 7)) })), 'w-from'),
+        // both days are on the screen: the one not touched goes along, or the server would work it out anew
+        field('Free until', dateInput('w-until', d.until, addDays(d.from, 1), `The last day has to come after ${day(d.from)}.`, (v) => save({ until: v, ...(N.d.from >= today() && { from: N.d.from }) })), 'w-until')),
       h('div', { class: 'field' }, h('span', { text: 'Trip length' }), lengthChips()),
       h('div', { class: 'grid2' },
-        field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
-        field('Longest, nights', numInput('w-max', d.maxNights, 1, 60, (v) => save({ maxNights: v, ...(d.minNights > v ? { minNights: v } : {}) })), 'w-max')),
+        field('Shortest, nights', numInput('w-min', d.minNights, 1, 60, (v) => save({ minNights: v, ...(N.d.maxNights < v ? { maxNights: v } : {}) })), 'w-min'),
+        field('Longest, nights', numInput('w-max', d.maxNights, 1, 60, (v) => save({ maxNights: v, ...(N.d.minNights > v ? { minNights: v } : {}) })), 'w-max')),
       bad ? h('p', { class: 'note warn', text: `The window is ${plural(width, 'day')}, shorter than the ${d.minNights} nights you want. Move the last day or shorten the trip.` })
         : h('p', { class: 'meta', text: `Any ${nightsRange()} nights between ${day(d.from)} and ${day(d.until)} · ${months().map((m) => MONTHS[m]).join(', ')}` })),
     box(
       h('div', { class: 'grid2' },
         field('Adults', numInput('w-adults', d.adults, 1, 9, (v) => save({ adults: v })), 'w-adults'),
         field('Children\'s ages (optional)', agesInput('w-kids', d.children, (v) => save({ children: v })), 'w-kids'),
-        field(`Budget for the whole trip, ${draftCurrency(d, home()?.country)} (optional)`, numInput('w-budget', d.budget || '', 0, 1e9, (v) => save({ budget: v, budgetCurrency: draftCurrency(d, home()?.country) }), { step: 100, placeholder: 'e.g. 4000' }), 'w-budget')),
+        field(`Budget for the whole trip, ${budgetIn()} (optional)`, budgetInput('w-budget', d.budget), 'w-budget')),
       fromField('w')),
     stepNav(null, ['Next: where is good then', () => goStep('where'), bad], bad ? null : [`Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children), N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ')),
   ];
@@ -338,7 +456,8 @@ function fromField(p, { inline = false } = {}) {
   const list = h('ul', { class: 'ac', id: `${p}-ac`, role: 'listbox', hidden: true });
   const input = h('input', { id: `${p}-air`, type: 'search', placeholder: N.homes.length ? 'Add another airport' : inline ? 'Where do you fly from?' : 'City or airport code', autocomplete: 'off',
     'aria-controls': `${p}-ac`, value: N.air.q, disabled: N.homes.length >= 6,
-    oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (e.key === 'Enter' && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') list.hidden = true; } });
+    onfocus: () => { if (N.air.q && N.air.found === N.air.q) fillAir(list, add); },      // also when the step was drawn again while a name is typed: what was found stays
+    oninput: (e) => findAir(e.target.value, list, add), onkeydown: (e) => { if (isEnter(e) && N.air.found === N.air.q && N.air.list[0]) { e.preventDefault(); add(N.air.list[0]); } if (e.key === 'Escape') { N.air.found = null; list.hidden = true; } } });
   return h('div', { class: `field${inline ? ' inline' : ''}` },
     inline ? null : h('span', { text: 'Flying from' }),
     N.homes.length ? h('div', { class: 'tokens' }, N.homes.map((a, i) => h('span', { class: 'token' }, h('b', { text: a.code }), ` ${a.city}`, i === 0 && N.homes.length > 1 ? h('span', { class: 'small', text: ' · main' }) : null,
@@ -362,6 +481,11 @@ function pickOnMap() {
   });
 }
 let airTimer = null;
+function fillAir(list, add) {
+  list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => add(a) },
+    h('b', { class: 'code', text: a.code }), h('span', { text: `${a.city} · ${a.name}, ${a.country}` })))) : [h('li', { class: 'small', text: 'No airport matches.' })]));
+  list.hidden = false;
+}
 function findAir(q, list, add = addHome) {
   N.air.q = q;
   clearTimeout(airTimer);
@@ -369,10 +493,9 @@ function findAir(q, list, add = addHome) {
   airTimer = setTimeout(async () => {
     try {
       const r = await call('find_airports', { query: q.trim(), limit: 6 });
-      N.air.list = (r.structuredContent?.airports || []).filter((a) => !N.d.homes.includes(a.code));
-      list.replaceChildren(...(N.air.list.length ? N.air.list.map((a) => h('li', { role: 'option' }, h('button', { class: 'ghost', onclick: () => add(a) },
-        h('b', { class: 'code', text: a.code }), h('span', { text: `${a.city} · ${a.name}, ${a.country}` })))) : [h('li', { class: 'small', text: 'No airport matches.' })]));
-      list.hidden = false;
+      if (N.air.q !== q) return;                                     // typed on since: the later answer counts
+      N.air = { q, found: q, list: (r.structuredContent?.airports || []).filter((a) => !N.d.homes.includes(a.code)) };
+      fillAir(document.getElementById(list.id) || list, add);        // the step may have been drawn again meanwhile
     } catch (e) { showError(e.message || String(e)); }
   }, 220);
 }
@@ -413,7 +536,7 @@ function whereStep() {
     ranked.length > 12 ? h('button', { class: 'ghost', onclick: () => { N.all = !N.all; render(); } }, N.all ? 'Show the top 12' : `Show all ${ranked.length}`) : null,
     N.mapLast || null,
     h('div', { class: 'acts' },
-      h('button', { onclick: askTake }, icon(MessageSquare), 'Ask your assistant about these'),
+      h('button', { disabled: !!waiting.take, onclick: askTake }, icon(MessageSquare), 'Ask your assistant about these'),
       h('span', { class: 'small', text: waiting.take ? 'Your assistant is answering; it shows here.' : 'Festivals, crowds and weather caveats for your dates.' })),
     answerBlock('take'),
     stepNav(['When', () => goStep('when')], [`Next: compare flights (${d.compare.length})`, () => goStep('flights'), !d.compare.length],
@@ -432,10 +555,12 @@ function destRow({ d, fit, hours, cost }, i, ms) {
       h('div', { class: 'meta-row' },
         h('span', { class: 'fit' }, h('i', { class: `sw f${level(fit)}` }), fl),
         hours ? h('span', { text: `about ${hours} h flight` }) : null,
-        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${money(cost.flights)} and ${money(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${money(cost.total)}` }) : null,
+        bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null,
         h('span', { class: 'tags' }, d.tags.map((t) => h('span', { title: INTEREST_NAME[t] }, icon(ICON[t])))))),
     monthStrip(d, ms)));
 }
+// A rough cost in the currency the budget is in
+const rough = (eur) => { const c = inBudgetCurrency(eur, N.d, home()?.country); return money(c.amount, c.currency); };
 function monthStrip(d, ms) {
   return h('span', { class: 'mstrip', role: 'img', 'aria-label': `${d.name}: best ${bestMonthsText(d)}` },
     d.months.split('').map((c, m) => h('i', { class: `w${c}${ms.includes(m) ? ' in' : ''}`, title: `${MONTHS[m]}: ${c === 'G' ? 'good' : c === 'o' ? 'mixed' : 'poor'} weather` })));
@@ -598,7 +723,7 @@ function results(rows, scanning) {
       [[null, 'All', null], ...rows.map((r) => [r.d.id, r.d.name, best(r)])].map(([id, name, x]) => h('button', { class: 'chip', 'aria-pressed': String(only === id), onclick: () => { N.only = id; N.site = null; N.laterOpen = false; render(); } },
         name, x ? h('span', { class: 'num', text: ` ${money(dealPP(x), x.currency)}` }) : null))) : null,
     priceCalendar({ where: viaAssistant() ? 'with your assistant' : 'on every site', fares: calFares, currency: draftCurrency(N.d, home()?.country), sel: N.dates, busy: searching || !N.homes.length, win: { from: N.d.from, until: N.d.until, minN: N.d.minNights, maxN: N.d.maxNights },
-      onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)) }),
+      onPick: pickDay, onClear: (w) => { N.dates = w === 'out' ? {} : { out: N.dates.out }; render(); }, onSearch: () => findDates(inCountry.map((r) => r.d.id)), onAll: render }),
     shown.length ? h('div', { class: 'fare-cards' }, shown.map(({ x, r }, i) => fareCard(r.d, x, { lead: i === 0, cheapest: cheapest?.x === x, picked: picked?.id === x.id, place: !one })))
       : h('p', { class: `meta${searching ? ' busy' : ''}`, text: searching ? (viaAssistant() ? 'The fares appear here as your assistant saves them.' : 'The fares appear here as each site answers.') : out ? `No fares saved for ${back ? 'these dates' : 'this day'} yet${back ? (viaAssistant() ? ': search them with the button under the calendar' : ': search them on every site above') : ''}.` : N.stops != null && pool.length === 0 && inCountry.some((r) => (N.deals[r.d.id] || []).length) ? `No ${N.stops ? 'fares with at most one change' : 'direct fares'} yet.` : viaAssistant() ? 'No fares yet. Ask your assistant for fares above.' : 'No fares yet. Find flights searches every site you picked at once.' }),
     rest.length ? h('details', { class: 'more-fares' }, h('summary', { text: `${plural(rest.length, 'more fare')}` }),
@@ -724,7 +849,7 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     x.out ? h('p', { class: 'small fc-leg', text: `Out: ${x.out}` }) : null,
     x.back ? h('p', { class: 'small fc-leg', text: `Back: ${x.back}` }) : null,
     fareFacts(d, x),
-    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${money(cost.total)} with ${money(cost.ground)} on the ground` }) : null,
+    bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${rough(cost.total)}, with about ${rough(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
     h('div', { class: 'acts' },
       h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
@@ -772,7 +897,7 @@ function askSites(ids, exact = null) {
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
   const fares = () => ids.map((id) => (N.deals[id] || []).map((x) => `${x.depart}${x.return}${x.price}${x.source}${x.at || ''}`).join()).join('|'), had = fares();
-  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact }), {
+  ask('sites', (viaAssistant() ? assistantMessage : sitesMessage)(N.d, { countries, homes: N.homes.map((a) => a.code).slice(0, 4), nearby: (N.view.nearbyHomes || []).map((a) => `${a.code} (${a.city}${a.country !== N.homes[0]?.country ? `, ${a.country}` : ''}, ${a.km} km)`), stops: N.stops, exact, currency: draftCurrency(N.d, home()?.country) }), {
     own: false, answer: false, poll: refresh, every: 6000, tries: viaAssistant() ? 20 : 150,   // an assistant with no flight search saves nothing: two minutes, then the button is back
     // outside Claude no site reports: the search is done once new fares are in
     done: () => (wanted.length ? wanted.every((id) => (N.d.siteStatus?.[id]?.at || '') !== before[id]) : fares() !== had),
@@ -815,7 +940,7 @@ function flightWays(rows) {
   if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
   const site = siteById(missing || defaultSites()[0])?.name || 'Kiwi.com';
   const only = onlyCountry(rows), from = N.homes[0]?.code, to = only ? N.view.arrivals?.[only.d.id]?.[0]?.code : null;
-  const depart = N.dates.out || N.d.from, back = N.dates.back || addDays(depart, N.d.minNights);
+  const depart = N.dates.out || (N.d.from > today() ? N.d.from : today()), back = N.dates.back || addDays(depart, N.d.minNights);
   const trip = !from ? 'Add where you fly from first' : !only ? 'Pick one country first' : !to ? `No airport known for ${only.d.name}` : null;
   const tripSub = trip || `${from} → ${to}, ${dm(depart)} to ${dm(back)}. Change them there.`;
   const way = (ic, label, sub, props) => h('button', { class: 'fway', type: 'button', ...props }, icon(ic), h('b', { text: label }), h('span', { class: 'small', text: sub }));
@@ -905,9 +1030,12 @@ function daysFirst(d) {
   const where = N.d.focus?.[d.id]?.area || d.name;
   return h('div', { class: 'acts days-first' },
     h('button', { id: 'days-first', disabled: ui.busy, onclick: () => startUndated(d, where) }, icon(ArrowRight), 'Plan the days first'),
-    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${N.d.maxNights + 1} days` : ''}. Dates and flights come later.` }));
+    h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${Math.floor((N.d.minNights + N.d.maxNights) / 2) + 1} days` : ''}. Dates and flights come later.` }));
 }
 async function startUndated(d, where) {
+  // The assistant may have made this trip already, since the planner last looked: then that one opens, not a second
+  const made = await call('plan_new_trip', {}).then((r) => r.structuredContent?.draft?.made, () => null);
+  if (made?.trip && !made.edited && made.country === d.id) return go('open_planner', { trip_id: made.trip });
   const r = await go('start_trip_without_flights', { country: d.id });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
@@ -945,17 +1073,19 @@ function monthGrid(d, { chosen = false } = {}) {
   // the last day a trip of the longest length can still leave on
   const last = addDays(N.d.until, -N.d.maxNights) >= N.d.from ? addDays(N.d.until, -N.d.maxNights) : N.d.until;
   const on = (mo) => (chosen ? mo.from <= last && mo.to >= N.d.from : best === mo);
+  const priced = ms.filter(cheapest), short = tilePrices(priced.map((mo) => ({ pp: dealPP(cheapest(mo)), currency: cheapest(mo).currency })));
+  const inCur = short.currency ? ` in ${short.currency}` : '';
   return h('section', { class: `months${chosen ? ' chosen' : ''}`, 'aria-label': 'Weather and fares by month' },
     h('div', { class: 'mgrid' }, ms.map((mo) => {
       const c = d.months[mo.m], x = cheapest(mo), dl = x && dealLabel(dealRatio(x)), st = N.scan[`m|${mo.ym}`];
       return h('button', { id: `m-${mo.ym}`, class: `mcell${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, 'aria-pressed': chosen ? String(on(mo)) : null, 'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${W[c][1].toLowerCase()} weather${x ? `, from ${money(dealPP(x), x.currency)} per person` : ''}`, onclick: () => pickMonth(d, mo) },
         h('span', { class: `mbar w${c}` }, h('span', { style: `height:${W[c][0]}%` })),
         h('span', { class: 'mlbl', text: MON[mo.m] }),
-        h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? money(dealPP(x), x.currency) : '' }),
+        h('span', { class: 'mprice', text: st === 'loading' || N.scan[`y|${d.id}`] === 'loading' ? '…' : x ? short.text[priced.indexOf(mo)] : '' }),
         dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : h('span', { class: 'mdeal' }));
     })),
-    h('p', { class: 'small', text: chosen ? 'Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month. Tap another month to see its flights.'
-      : `Bars show the weather, taller is better; under each month, the cheapest return per person found so far for a trip in that month, of ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
+    h('p', { class: 'small', text: chosen ? `Bars show the weather, taller is better; under each month, the cheapest return per person${inCur} found so far for a trip in that month. Tap another month to see its flights.`
+      : `Bars show the weather, taller is better; under each month, the cheapest return per person${inCur} found so far for a trip in that month, of ${nightsRange()} nights where there is one. Choose a month to see its flights.` }),
     off && !chosen ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
       h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),
         h('span', { class: 'small', text: ` · from ${money(dealPP(off.x), off.x.currency)}, ${W[d.months[off.mo.m]][1].toLowerCase()} weather, against ${money(dealPP(cheapest(best)), off.x.currency)} in ${MONTHS[best.m]}` })),
@@ -974,12 +1104,12 @@ function seasonStep() {
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     monthGrid(d),
     ownSearch() || !unpriced.length || !N.homes.length ? null : h('div', { class: 'acts' },
-      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: () => askMonths(d, unpriced) }, icon(Sparkles),
+      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: unlessRefused(() => askMonths(d, unpriced)) }, icon(Sparkles),
         waiting[`months|${d.id}`] ? 'Your assistant is pricing the months…' : unpriced.length === 1 ? `Ask your assistant to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask your assistant to price the other ${unpriced.length} months` : 'Ask your assistant for a fare in every month')),
     !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
-        onclick: () => findMonths(d, check) }, icon(Plane), scanning ? 'Searching…' : 'Find flights')),
+        onclick: unlessRefused(() => findMonths(d, check)) }, icon(Plane), scanning ? 'Searching…' : 'Find flights')),
     N.scan[`y|${d.id}`]?.error ? h('p', { class: 'note warn', text: N.scan[`y|${d.id}`].error }) : null,
     ...check.map((mo) => N.scan[`m|${mo.ym}`]?.error ? h('p', { class: 'note warn', text: `${MONTHS[mo.m]}: ${N.scan[`m|${mo.ym}`].error}` }) : null),
     best ? h('section', { class: 'banner art' },

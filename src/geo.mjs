@@ -1,9 +1,10 @@
 // Airports and places: the lists Got a Plan already uses.
 // airports.json rows: [iata, city, name, countryCode, lat, lon, large, scheduled, airportsServed, foreignServed]
-// (OurAirports, public domain; the route counts say how busy an airport is)
+// (OurAirports, public domain; the route counts say how busy an airport is today; scripts/build-airports.mjs rebuilds it)
 // places-th.json: Got a Plan's curated Thailand stops, each with its nearest useful airport.
 import { readFileSync } from 'node:fs';
 import { creditOk } from './credit.mjs';
+import { plainLetters } from './letters.mjs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
 const AIR = load('airports.json');
@@ -13,7 +14,7 @@ const PLACES = load('places-th.json').places;
 // many gateways is a suburb or a district ("Narita", "Sepang", "Kuta, Badung", "Ferno (VA)"): a trip that lands at
 // NRT should start in Tokyo, not Narita. The few big ones are named here; elsewhere a region or district after the
 // town is left out ("Manchester, Greater Manchester", "Pisa (PI)", "Toulouse/Blagnac"). The municipality stays
-// searchable.
+// searchable, and so do the words in brackets ("Gran Canaria (Las Palmas)", "Goa (Mopa)").
 const CITY = {
   NRT: 'Tokyo', KIX: 'Osaka', NGO: 'Nagoya', CTS: 'Sapporo', ICN: 'Seoul', TPE: 'Taipei', KUL: 'Kuala Lumpur', DPS: 'Bali',
   CXR: 'Nha Trang', PQC: 'Phu Quoc', USM: 'Koh Samui', CEB: 'Cebu', GOI: 'Goa', GOX: 'Goa', ISB: 'Islamabad', MFM: 'Macau',
@@ -33,16 +34,35 @@ for (const r of AIR.a) {
 }
 const BY = new Map(AIR.a.map((r) => [r[0], r]));
 const COUNTRY = AIR.c || {};
-const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (s) => plainLetters(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()).replace(/[^a-z0-9]+/g, ' ').trim();
+
+// The key a place's saved things are kept under: "Koh Phi Phi (Tonsai)" is "koh-phi-phi-tonsai", "São Paulo" is
+// "sao-paulo", "Tromsø" is "tromso". A name whose letters are all of another script (京都, Αθήνα, 東京 23区) keeps them,
+// so that two such places are two keys and not one empty one.
+const latinKey = (s) => s.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const flat = (place) => String(place || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+export function placeKey(place) {
+  const s = plainLetters(flat(place)), latin = latinKey(s);
+  return /[a-z]/.test(latin) || !/\p{L}/u.test(s) ? latin : s.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+}
+// What the stops of a trip are told apart by. The letters of every script count here: 札幌 (Hokkaido) is not 小樽 (Hokkaido),
+// though their picks share a key. The ʻ in Lānaʻi counts as the apostrophe people type
+export const nameKey = (place) => plainLetters(flat(place)).normalize('NFC').replace(/(?:[^\p{L}\p{M}\p{N}]|[\u02b0-\u02ff])+/gu, '-').replace(/^-|-$/g, '');
+// The key such a name had until 27 Dec 2026, null when it is the same: a name with ł, ø, đ and the like had one without
+// that letter ("troms"), names in another script shared one, empty or only their digits
+export function oldPlaceKey(place) {
+  const old = latinKey(flat(place));
+  return old === placeKey(place) ? null : old;
+}
 
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
 // "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
 const ALIAS = {
-  marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
+  marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', 'ho chi minh': 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
   rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
   geneve: 'geneva', zuerich: 'zurich', gothenburg: 'goteborg', napoli: 'naples', venezia: 'venice', firenze: 'florence',
-  constantinople: 'istanbul', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
+  constantinople: 'istanbul', baki: 'baku', athina: 'athens', bruxelles: 'brussels', warszawa: 'warsaw',
   // the same cities as German, French, Spanish and Italian speakers write them
   mailand: 'milan', milano: 'milan', venedig: 'venice', venise: 'venice', venecia: 'venice', florenz: 'florence', neapel: 'naples', napoles: 'naples',
   torino: 'turin', genova: 'genoa', genua: 'genoa', nizza: 'nice', niza: 'nice', lissabon: 'lisbon', lisbonne: 'lisbon', vienne: 'vienna', viena: 'vienna',
@@ -65,17 +85,23 @@ export function airport(code) {
   return r ? { code: r[0], city: r[1], name: r[2], country: COUNTRY[r[3]] || r[3], lat: r[4], lon: r[5], served: r[8] || 0 } : null;
 }
 
+// Each airport's city, name, country and full town name as they are compared with what is typed, worked out once
+let PLAIN = null;
 // Airports matching a code, a city or an airport name; busiest first.
 export function findAirports(query, limit = 8, { byCode = true } = {}) {
   const q = asked(query);
   if (!q) return [];
   const exact = byCode && q.length === 3 ? airport(q) : null;
   const hits = [];
-  for (const r of AIR.a) {
+  PLAIN ||= AIR.a.map((r) => [norm(r[1]), norm(r[2]), norm(COUNTRY[r[3]] || r[3]), r[10] ? norm(r[10]) : '']);
+  for (let i = 0; i < AIR.a.length; i++) {
+    const r = AIR.a[i];
     if (exact && r[0] === exact.code) continue;
-    const city = norm(r[1]), name = norm(r[2]), country = norm(COUNTRY[r[3]] || r[3]), muni = r[10] ? norm(r[10]) : '';
-    const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && muni.startsWith(q)) ? 1 : 0;
-    if (score) hits.push([score, r[8] || 0, r[0]]);
+    const [city, name, country, muni] = PLAIN[i];
+    const score = city === q ? 3 : city.startsWith(q) ? 2 : name.includes(q) || country === q || (muni && ` ${muni}`.includes(` ${q}`)) ? 1 : 0;
+    // Among the airports of one city, the one with most flights first, those abroad counting three times: Tehran is
+    // Imam Khomeini, not Mehrabad with its domestic flights
+    if (score) hits.push([score, (r[8] || 0) + 2 * (r[9] || 0), r[0]]);
   }
   // Airstrips without scheduled flights ("lisb" finding Cape Lisburne LRRS) only show when nothing with flights matches
   const live = hits.filter((h) => BY.get(h[2])[7]);
@@ -134,13 +160,22 @@ function knownPlace(text) {
   return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
 }
 
+// The airport given for a place, or the busiest of the same town where that one has no flights any more: Claude may still
+// name Pokhara's old airport (PKR), which lost them all to the new one (PHH), and trips saved with it keep it
+export function inUse(code) {
+  const a = airport(code), r = a && BY.get(a.code);
+  if (!r || r[7]) return a;
+  const next = AIR.a.filter((x) => x[7] && x[3] === r[3] && x[1] === r[1] && km(a, { lat: x[4], lon: x[5] }) < 80).sort((x, y) => (y[8] || 0) - (x[8] || 0))[0];
+  return next ? airport(next[0]) : a;
+}
+
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
 // A name alone can be a town in several countries (Lagos in the Algarve and in Nigeria, Valencia, San José): with the
 // countries the trip is in (`countries`, their codes), the one there is meant before a busier namesake elsewhere.
-export function resolvePlace(text, airportHint, { lat, lon, island, countries } = {}) {
-  const hint = airportHint ? airport(airportHint) : null;
+export function resolvePlace(text, airportHint, { lat, lon, island, countries, land } = {}) {
+  const hint = airportHint ? inUse(airportHint) : null;
   const at = Number.isFinite(lat) && Number.isFinite(lon);
   let p = curatedFor(text);
   // On a trip that is in Thailand too, a Thai place Got a Plan knows stays that place ("Nan" is not Nanjing)
@@ -148,29 +183,38 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries } 
   if (p && at && km(p, { lat, lon }) > 150) p = null;
   if (p && hint && countryOf(hint.code) !== 'TH') p = null;
   if (at && !p) {
-    const a = hint || nearestAirport({ lat, lon });
+    const a = hint || nearestAirport({ lat, lon }, land);
     return { place: String(text).trim(), placeId: null, region: a?.country || null, lat, lon, iata: a?.code || null, island: !!island };
   }
   // The stop keeps the traveller's own words ("Khao Sok"), Got a Plan's list adds where it is and its airport
   if (p) return { place: String(text).trim(), placeId: p.id, region: p.region, lat: p.lat, lon: p.lon, iata: hint ? hint.code : p.iata, island: p.island };
   // A place name is not an airport code: "Goa" is not Genoa (GOA)
-  // Only a city that is the name, or starts with it: "Ica" is not Chicago, "Leh" not Lehigh Valley
-  const q = asked(text), found = hint ? null : findAirports(text, 1, { byCode: false })[0];
-  // A place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An"), unless an airport's own city is the name
-  // Only where no airport's city is or starts with the name ("Newcastle" stays Newcastle upon Tyne, not the one in Australia),
-  // and inside the trip's countries when those are known
-  if (!hint && !found) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
-  const a = hint || (found && norm(found.city).startsWith(q) ? found : null);
+  // The airport search also finds an airport by its own name or a word behind its city ("Oxford" finds Waterford
+  // Oxford County in the US, "Tikal" the airport at Flores), and by the first letters of its city ("Taba" finds
+  // Tabatinga, "Tamarin" Tamarindo). Only a city that is the name, or begins with it as whole words ("Newcastle upon
+  // Tyne", "Frankfurt am Main"), is the place for certain
+  const q = asked(text), hits = hint ? [] : findAirports(text, 8, { byCode: false });
+  const own = hits.find((a) => { const c = norm(a.city); return c === q || c.startsWith(`${q} `); }) || null;
+  // Otherwise a place Got a Plan knows in one country only ("Kyoto", "Nara", "Hoi An", "Oxford"), inside the trip's
+  // countries when those are known ("Newcastle" stays Newcastle upon Tyne, not the one in Australia: its city is the name)
+  if (!hint && !own) { const k = knownPlace(text); if (k && (!countries?.length || countries.includes(k.cc))) { const { cc, ...place } = k; return { ...place, island: place.island || !!island }; } }
+  // Then an airport whose full name of its town, or one of the names in brackets behind it, is what was typed
+  // ("Dallas-Fort Worth", "Naha" for Okinawa, "Tocumen" for Panama City)
+  const also = (a) => { const full = BY.get(a.code)[10]; return !!full && [full, ...(full.match(/\(([^)]*)\)/)?.[1].split(',') || [])].some((x) => norm(x) === q); };
+  // Last, the busiest city that starts with what was typed: "Ica" is not Chicago, "Leh" not Lehigh Valley. A name with an ø
+  // or ł is no such start: the towns Łeba and Ełk in Poland are not Lebanon and Elko in the US
+  const a = hint || own || hits.find(also) || (hits[0] && plainLetters(String(text)) === String(text) && norm(hits[0].city).startsWith(q) ? hits[0] : null);
   if (a) return { place: String(text).trim(), placeId: null, region: a.country, lat: a.lat, lon: a.lon, iata: a.code, island: !!island };
   return { place: String(text).trim(), placeId: null, region: null, lat: null, lon: null, iata: null, island: false };
 }
 
 // A saved stop that an older, looser match tied to a Thai place its name only contains ("Favignana" → Nan): it goes
-// back to where its own airport is, or to no position at all, rather than drawing the route across the world.
+// back to where its own airport is, or to no position at all, rather than drawing the route across the world. One a few km
+// from the place that name stands for today stays as it was saved: Railay, once part of Ao Nang's entry.
 export function repairStop(s) {
   if (!s?.placeId) return s;
   const p = curatedFor(s.place);
-  if (p && p.id === s.placeId) return s;
+  if (p && (p.id === s.placeId || (km(p, s) ?? 1e9) < 15)) return s;
   const a = s.iata && countryOf(s.iata) !== 'TH' ? airport(s.iata) : null;
   return { ...s, placeId: null, region: a?.country || null, lat: a ? a.lat : null, lon: a ? a.lon : null, iata: a?.code || null };
 }
@@ -229,15 +273,22 @@ export function cityAirports(code, minServed = 40) {
     && String(r[1]).replace(/\s*\(.*\)\s*$/, '') === city).sort((a, b) => (b[8] || 0) - (a[8] || 0)).map((r) => airport(r[0]));
 }
 
-// The busiest airport with scheduled flights within 150 km, else the closest one that has them
-export function nearestAirport(p) {
+// The airport a traveller would use for a place, within 300 km: close to it, and with flights to many places. Distance is
+// weighed against how many airports it flies to (those abroad count three times: they are the ones most trips arrive
+// on), with the weight on being close: Florence and Venice have their own airports, not Bologna's, which is busier and
+// 85 and 130 km off; Siena has Florence's, not Rome's. The first 25 km all count the same (London is Heathrow, not City).
+// Where the country the place stands in is known (`land`, its code: the server reads it off the map), an airport in
+// another country counts as twice as far, unless it is the town's own, within 25 km (Basel's stands in France):
+// Ein Gedi is Tel Aviv, not Amman across the border; Petra is Amman, not Tel Aviv. The weights were set against the airports stored by hand for the 3,700 places on Got a Plan's lists: this
+// picks the same one for three in four, the busiest within 150 km did for 60%.
+export function nearestAirport(p, land = null) {
   let best = null;
   for (const r of AIR.a) {
     if (!r[7]) continue;
     const d = km(p, { lat: r[4], lon: r[5] });
-    if (d > 300) continue;
-    const near = d <= 150;
-    if (!best || (near && !best.near) || (near === best.near && (near ? (r[8] || 0) > best.served : d < best.d))) best = { code: r[0], d, near, served: r[8] || 0 };
+    if (d == null || d > 300) continue;
+    const cost = (Math.max(d, 25) / (Math.max(r[8] || 0, 1) + 2 * (r[9] || 0)) ** 0.4) * (land && r[3] !== land && d > 25 ? 2 : 1);
+    if (!best || cost < best.cost) best = { code: r[0], cost };
   }
   return best ? airport(best.code) : null;
 }
@@ -251,9 +302,31 @@ export function km(a, b) {
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
 
+// How well an airport is linked inside its own country, so that the product of two airports' numbers says how likely a flight
+// without a change is between them: the airports each one flies to there, against all such links of the country. 0.25 and more
+// means there is one for five pairs in six, less for one in eight (against the routes flown in December 2026)
+let INLAND = null;
+export function inlandLinks(code) {
+  const own = (r) => Math.max(0, (r[8] || 0) - (r[9] || 0));
+  INLAND ||= AIR.a.reduce((m, r) => m.set(r[3], (m.get(r[3]) || 0) + own(r)), new Map());
+  const r = BY.get(String(code || '').toUpperCase());
+  return r ? Math.round((own(r) / Math.sqrt(Math.max(1, INLAND.get(r[3])))) * 1000) / 1000 : 0;
+}
+
+// The same for flights over a border: the airports abroad each one flies to, against all such links of the airports in other
+// countries within 1,200 km. 0.5 and more means there is one for half the pairs, less for one in sixteen
+const ABROAD_KM = 1200;
+export function linksAbroad(code) {
+  const r = BY.get(String(code || '').toUpperCase()), p = r && { lat: r[4], lon: r[5] };
+  if (!r?.[9]) return 0;
+  const around = AIR.a.reduce((n, q) => n + (q[9] && q[3] !== r[3] && km(p, { lat: q[4], lon: q[5] }) <= ABROAD_KM ? q[9] : 0), 0);
+  return Math.round((r[9] / Math.sqrt(Math.max(1, around))) * 1000) / 1000;
+}
+
 // The country an airport is in, as its two-letter code
 export const countryOf = (code) => BY.get(String(code || '').toUpperCase())?.[3] || null;
 export const countryName = (cc) => COUNTRY[cc] || null;
+export const countryCodes = () => Object.keys(COUNTRY);
 
 // Places to visit in a country that a traveller can reach: one per city with scheduled flights (its busiest airport),
 // busiest first. Used as the pins to tap when building a route on the map, where Got a Plan has no curated list.
@@ -292,7 +365,7 @@ const PHOTOS = (() => { try { return Object.fromEntries(Object.entries(load('pho
 // The picture files Got a Plan hands out itself: a stored photo left out above is not served either
 const PHOTO_FILES = new Set(Object.values(PHOTOS).flatMap((p) => [p.f, p.s]).filter(Boolean));
 export const hasCuratedPhoto = (file) => PHOTO_FILES.has(file);
-const pickKey = (n) => String(n).toLowerCase().replace(/\s*\(.*\)/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const pickKey = (n) => norm(String(n).replace(/\s*\(.*\)/, ''));
 // The places worth a visit in each of the five sample countries, each with a line on why and what to do there
 const pick = ([name, lat, lon, iata, region, island, why, doing, kind]) => ({ id: sightId('xx', name).slice(3), name, lat, lon, iata, region, island: !!island, why, do: doing, kind: kind === 's' ? 'sight' : 'place' });
 // The places.json picks of one country, as they are (no airport cities added), and the countries that have them:
@@ -325,4 +398,63 @@ export function curatedPhoto({ name, lat, lon }) {
   const same = byName.get(pickKey(name)) || [], here = { lat, lon };
   const p = Number.isFinite(lat) && Number.isFinite(lon) ? same.find((q) => (km(q, here) ?? 1e9) < 30) : same.length === 1 ? same[0] : null;
   return p ? { photo: p.photo, thumb: p.thumb || p.photo, credit: p.credit } : null;
+}
+
+// ---- what Got a Plan knows of a stop, for its picture (src/kind.mjs)
+// A stop's name without what follows a comma or stands in brackets: "Paris, France", "Bali (Ubud)"
+export const bareName = (x) => String(x?.place || x?.name || '').replace(/\s*\(.*?\)/g, '').split(',')[0].trim();
+// The names it may go by: as typed, and as the lists spell it
+const namesOf = (x) => { const q = norm(bareName(x)); return q ? [...new Set([q, ALIAS[q] || q])] : []; };
+const placed = (x) => Number.isFinite(x.lat) && Number.isFinite(x.lon);
+// An airport's own position stands in for a stop whose position nobody gave: the stop is somewhere around it, not there
+const atAirport = (x) => { const a = airport(x.iata); return !!a && (km(a, x) ?? 1e9) < 0.5; };
+const within = (x, reach) => (q) => !placed(x) || km(q, x) < (atAirport(x) ? 300 : reach);
+let lists = null;
+function placeLists() {
+  if (lists) return lists;
+  const names = new Map(), regions = new Map(), towns = [];
+  const add = (m, k, p) => { if (k) m.set(k, [...(m.get(k) || []), p]); };
+  for (const cc of pickCountries()) for (const p of placePicks(cc)) {
+    for (const k of namesOf(p)) add(names, k, p);
+    for (const k of new Set([norm(p.region), norm(COUNTRY[cc])])) add(regions, k, p);
+    if (p.kind === 'place') towns.push(p);
+  }
+  return (lists = { names, regions, towns });
+}
+// The described places in the region or country a stop is named after ("Algarve", "Andalusia"); a region of that name
+// on the other side of the world is another one
+export function regionPlaces(x) {
+  for (const k of namesOf(x)) { const l = (placeLists().regions.get(k) || []).filter(within(x, 1000)); if (l.length) return l; }
+  return [];
+}
+// The described place a stop is, by its name ("Valencia" in Spain, not in Venezuela): { place, named: true }; or the town
+// it lies in, by where it is: { place, named: false }
+export function describedPlace(x) {
+  const { names, towns } = placeLists();
+  for (const k of namesOf(x)) {
+    const same = (names.get(k) || []).filter(within(x, 100));
+    if (placed(x)) same.sort((a, b) => km(a, x) - km(b, x)); else if (same.length > 1) continue;
+    if (same.length) return { place: same[0], named: true };
+  }
+  if (!placed(x) || atAirport(x) || regionPlaces(x).length) return null;
+  let best = null, far = 8;
+  for (const q of towns) { if (Math.abs(q.lat - x.lat) > 0.08) continue; const d = km(q, x); if (d < far) { best = q; far = d; } }
+  return best && { place: best, named: false };
+}
+// Where a stop stands on the maps: where it is, and for one that only has its airport's position the place itself, when the
+// lists know it (Porto is on its river, not at the airport 12 km out). One they don't know is marked `about`: the place is
+// somewhere around that airport. For drawing alone; legs and distances keep the position the trip has.
+export function onMap(x) {
+  if (!placed(x) || !atAirport(x)) return x;
+  const found = describedPlace(x);
+  return found?.named ? { ...x, lat: found.place.lat, lon: found.place.lon } : { ...x, about: true };
+}
+// Whether a stop is a city with an airport of its own that serves many places: "Leeds", "Frankfurt" (am Main), "Graz".
+// A country or region is not the city its name begins ("Mexico", "Kansas")
+const MANY = 10;
+let busy = null;
+export function busyCity(x) {
+  busy ||= AIR.a.filter((r) => r[7] && (r[8] || 0) >= MANY).map((r) => ({ city: norm(r[1]), lat: r[4], lon: r[5] }));
+  const keys = namesOf(x), starts = placed(x) ? keys.filter((k) => k.length > 2 && !busy.some((a) => a.city === `${k} city`)) : [];
+  return busy.some((a) => (keys.includes(a.city) || starts.some((k) => a.city.startsWith(`${k} `) || (atAirport(x) && a.city.startsWith(k)))) && within(x, 80)(a));
 }

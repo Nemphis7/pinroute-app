@@ -15,6 +15,13 @@ const monthIdx = (w) => { const k = w === 'sept' ? 8 : MON.findIndex((m) => m.to
 const CUR = { '€': 'EUR', eur: 'EUR', euro: 'EUR', euros: 'EUR', '£': 'GBP', gbp: 'GBP', pounds: 'GBP', '$': 'USD', usd: 'USD', dollars: 'USD' };
 const INTEREST_WORDS = { beach: /\b(beach|beaches|diving|snorkell?ing|surf(?:ing)?)\b/, hiking: /\b(hik(?:e|es|ing)|trek(?:king)?|trails?)\b/, city: /\b(city|cities|city breaks?|nightlife)\b/,
   culture: /\b(culture|museums?|history|historic|temples?)\b/, nature: /\b(nature|wildlife|national parks?|safari)\b/, food: /\b(food|foodie|street food|cuisine|restaurants?)\b/ };
+// Children's ages follow "aged", "are" or "is". A number that counts or measures something else ends the list: "2 adults",
+// "7 to 10 days", "4k", "1,500"
+const CHILD = '(?:kids?|children|child|daughters?|sons?)';
+const COUNTS = 'days?|nights?|weeks?|months?|hours?|adults?|people|persons?|travell?ers?|of us|grown[- ]?ups?|parents|grandparents|friends|(?:bed)?rooms?|stars?|km|euros?|eur|pounds|gbp|dollars|usd';
+const AGE = `\\d{1,2}(?: ?(?:yo|years?(?: old)?))?\\b(?!,\\d{3}|\\.\\d| ?[€£$*]|(?: ?(?:-|–|to|or) ?\\d{1,2})?[ -](?:${COUNTS})\\b)`;
+const AGES = new RegExp(`\\b${CHILD}\\b[^.,;]*?\\b(?:aged?|are|is|of)\\b ?(${AGE}(?:(?:\\s*(?:,|and|&))+\\s*${AGE})*)`);
+const HOW_MANY = new RegExp(`\\b(${NUMW}) (?:(?:young|small|little|teenage|older|younger) )?${CHILD}\\b(?![- ]friendly)`, 'g');
 
 const lastDay = (y, m) => new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10);
 const first = (y, m) => new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
@@ -48,8 +55,8 @@ export function readBrief(words, today) {
   // Things that read like a number or a date but are not what the planner needs: left to Claude
   const unclear = /\b(?:not|no|never|except|but|avoid|avoiding|skip|instead|before|after|via|been|home|live|living|lived|based|then|already|again|without|can'?t|cannot|don'?t|won'?t)\b|n't/.test(tu)   // a wish with a "not", a "before" or a "then" says more than a reader of fields can hold
     || /\b(?:north|northern|south|southern|central|latin|east|eastern|west|western)\b/.test(t)   // part of a region, or a continent, is not a country
-    || /\bin \d+ (?:weeks?|days?|months?)\b|\bfrom now\b/.test(t)   // a lead time is not a trip length
-    || (t.match(/\b\d{1,3} ?(?:days?|nights?|weeks?)\b/g) || []).length > 1   // two stays
+    || new RegExp(`\\bin (?:about |around )?(?:${NUMW}) (?:weeks?|days?|months?)\\b|\\bfrom now\\b`).test(t)   // a lead time is not a trip length
+    || (t.match(new RegExp(`\\b(?:\\d{1,3} ?(?:days?|nights?|weeks?)|(?:${NUMW}) weeks?)\\b`, 'g')) || []).length > 1   // two stays
     || (Object.keys(SEASONS).filter((k) => k !== 'fall' && new RegExp(`\\b${k}\\b`).test(t)).length > 1)
     || /\d[.,]\d{1,2}k\b|\d ?[-–] ?\d{3,}/.test(t)   // 1,5k or €500-800
     || new RegExp(`\\b(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\.? ?\\d{1,2}(?:st|nd|rd|th)?\\b(?! ?(?:days?|nights?|weeks?|adults?|people))|\\b\\d{1,2}(?:st|nd|rd|th)? ?(?:of )?(?:${MON.map((m) => m.toLowerCase()).join('|')}|sept)\\b`).test(t)
@@ -93,10 +100,17 @@ export function readBrief(words, today) {
   }
 
   // who is travelling
-  const kids = t.match(/\b(?:kids?|children|child|daughters?|sons?)\b[^.,;]*?\b(?:aged?|are|is|of)\b ?((?:\d{1,2}(?:\s*(?:,|and|&)\s*)?)+)/);
+  const kids = t.match(AGES);
   const mentions = (t.match(/\b(?:kids?|children|child|daughters?|sons?|babies|baby|toddlers?|teens?)\b/g) || []).length;
-  if (kids) { const ages = kids[1].match(/\d{1,2}/g).map(Number).filter((a) => a <= 17); if (ages.length && ages.length <= 8) { f.children = ages; say.push(`${ages.length} ${ages.length > 1 ? 'children' : 'child'}`); } if (ages.length < mentions) amb = true; }
-  else if (mentions) amb = true;   // children, but no ages: Claude asks
+  if (kids) {
+    const all = kids[1].match(/\d{1,2}/g).map(Number), ages = all.filter((a) => a <= 17), rest = t.slice(kids.index + kids[0].length);
+    const told = [...t.matchAll(HOW_MANY)].map((x) => n(x[1])), sum = told.reduce((a, b) => a + b, 0);
+    if (ages.length && ages.length <= 8) { f.children = ages; say.push(`${ages.length} ${ages.length > 1 ? 'children' : 'child'}`); }
+    // Not as many ages as children named ("two kids"), ages from one to another, a baby's in months, or a last number that may
+    // count what follows (", 2 dogs"): Claude reads them
+    if (ages.length < Math.max(mentions, all.length, sum) || (sum && ages.length > sum + mentions - told.length) || /^ ?(?:-|–|to|or) ?\d|^(?:\s*(?:,|and|&))+\s*\d{1,2} months?\b/.test(rest)
+      || (/,\s*\d{1,2}$/.test(kids[1]) && /^ (?!(?:and|in|to|from|for|with|who|we|on|at|by|this|next)\b)[a-z]/.test(rest))) amb = true;
+  } else if (mentions) amb = true;   // children, but no ages: Claude asks
   if ((m = t.match(new RegExp(`\\b(${NUMW}) (?:adults?|people|travell?ers|of us|persons)\\b`))) && n(m[1]) >= 1 && n(m[1]) <= 9) { f.adults = n(m[1]); say.push(`${f.adults} adult${f.adults > 1 ? 's' : ''}`); }
   else if (/\b(solo|on my own|by myself|alone)\b/.test(t)) { f.adults = 1; say.push('Solo'); }
   else if (/\b(couple(?! of (?:weeks?|days?|nights?))|honeymoon|my partner|my wife|my husband|my girlfriend|my boyfriend|us two|the two of us)\b/.test(t) || /\bfor two\b(?! (?:weeks?|days?|nights?|months?))/.test(t)) { f.adults = 2; say.push('2 adults'); }

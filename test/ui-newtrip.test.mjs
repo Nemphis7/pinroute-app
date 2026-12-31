@@ -13,9 +13,15 @@ const skip = !chromium && 'Playwright not installed';
 
 let srv, client, browser, page, hostJs;
 const FROM = addDays(START, 10), UNTIL = addDays(FROM, 23);
+// Words name a month or season that is not under way: of one that is, only the days left count
+const NOW = new Date().getUTCMonth();
+const [MONTH, MM] = NOW === 4 ? ['October', '10'] : ['May', '05'];
+const [SEASON, SPAN] = NOW >= 5 && NOW <= 7 ? ['winter', /December to February/] : ['summer', /June to August/];
 const frame = () => page.frameLocator('#planner');
 const lastMessage = () => page.evaluate(() => window.__messages.at(-1).content[0].text);
 const draft = async () => (await client.callTool({ name: 'plan_new_trip', arguments: {} })).structuredContent;
+// A new trip with nothing in it: words on Home ask first when one is already filled in (test/ui-stranger-start.test.mjs)
+const emptyDraft = () => client.callTool({ name: 'plan_new_trip', arguments: { reset: true, way: 'prompt' } });
 
 async function openHost(tool, args, opts = {}) {
   const p = await browser.newPage({ viewport: { width: 1200, height: 1100 } });
@@ -57,6 +63,11 @@ test('I know when: the days off, the length and the airports, saved as the trave
   await frame().getByRole('button', { name: /I know when/ }).click();
   await frame().locator('#w-from').waitFor();
   assert.equal(await frame().locator('.step[aria-current="step"]').textContent(), '1When');
+  // Both days stand on the screen: changing one leaves the other, also while they are only the planner's suggestion
+  const shown = await frame().locator('#w-from').inputValue();
+  await frame().locator('#w-until').fill(UNTIL);
+  for (let i = 0; i < 50 && (await draft()).draft.until !== UNTIL; i++) await page.waitForTimeout(100);
+  assert.deepEqual([(await draft()).draft.from, await frame().locator('#w-from').inputValue()], [shown, shown]);
   await frame().locator('#w-from').fill(FROM);
   await frame().locator('#w-until').fill(UNTIL);
   await frame().getByRole('button', { name: /About two weeks/ }).click();
@@ -94,6 +105,8 @@ test('Where: countries ranked for those months, the best four ticked, the map sh
 });
 
 test('Flights: one Find flights button prices every country, the best deal leads', { skip }, async () => {
+  // The fares saved from here on fly to Bangkok, so Thailand takes the fifth place, whichever country the season ranks there
+  await client.callTool({ name: 'save_new_trip_draft', arguments: { compare: [...(await draft()).draft.compare.slice(0, 4), 'Thailand'] } });
   await frame().locator('.stepnav button.primary').click();
   await frame().locator('.results').waitFor();
   assert.equal(await frame().locator('.cfilter .chip').count(), 6, 'All and the five countries');
@@ -133,20 +146,17 @@ test('Flights: every fare is a card, cheapest first, each with a Book button, an
 });
 
 test('fares Claude saves show up on the Flights step', { skip }, async () => {
-  const d = await draft();
-  const first = d.draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 300, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: addDays(FROM, 1), return: addDays(FROM, 15), price: 100, currency: 'EUR', adults: 2, airline: 'Test Air', out: 'TA 1, 10:00 FRA → 06:00 BKK', source: 'LetsFG', link: 'https://letsfg.co/b/test' }] } });
   await frame().locator('.stepnav button').first().click();               // back to Where and on again: the step loads the draft afresh
   await frame().locator('.results').waitFor({ state: 'detached' });
   await frame().locator('.stepnav button.primary').click();
-  await frame().locator('.banner', { hasText: '€150 per person' }).waitFor({ timeout: 15000 });
+  await frame().locator('.banner', { hasText: '€50 per person' }).waitFor({ timeout: 15000 });
   assert.match(await frame().locator('.banner').textContent(), /Exceptional deal.*via LetsFG/);
 });
 
 test('the price calendar puts a fare saved in pounds into euros before it compares the days', { skip }, async () => {
-  const first = (await draft()).draft.compare[0];
   const out = addDays(FROM, 4);
-  const pound = (price) => client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'FRA', to: 'BKK', depart: out, return: addDays(out, 14), price, currency: 'GBP', adults: 2, airline: 'Pound Air', source: 'Pound Air', link: 'https://www.example.com/pound-air' }] } });
+  const pound = (price) => client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'FRA', to: 'BKK', depart: out, return: addDays(out, 14), price, currency: 'GBP', adults: 2, airline: 'Pound Air', source: 'Pound Air', link: 'https://www.example.com/pound-air' }] } });
   await pound(2);
   await frame().locator('.stepnav button').first().click();
   await frame().locator('.results').waitFor({ state: 'detached' });
@@ -198,11 +208,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await frame().locator('.sprog', { hasText: '0 of 2 sites done' }).waitFor();
 
   // what Claude would do: save Kiwi's fares, and say eDreams isn't connected
-  const first = (await draft()).draft.compare[0];
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 320, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 120, currency: 'EUR', adults: 2, airline: 'Kiwi Air', stops: 1, source: 'Kiwi.com', link: 'https://www.kiwi.com/deep?x=1' }],
     sites: [{ site: 'kiwi', status: 'searched' }] } });
   await frame().locator('.sprog', { hasText: '1 of 2 sites done' }).waitFor({ timeout: 20000 });
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'not_connected' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', sites: [{ site: 'edreams', status: 'not_connected' }] } });
   await frame().locator('.fway', { hasText: 'Connect eDreams' }).waitFor({ timeout: 20000 });
   await frame().locator('.fway', { hasText: 'Connect eDreams' }).click();
   await frame().locator('.connect', { hasText: 'eDreams isn\'t connected in your Claude yet' }).waitFor({ timeout: 20000 });
@@ -215,7 +224,7 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   const rows = await cmp.locator('.sc-who .sc-name').allTextContents();
   assert.equal(rows[0], 'LetsFG', 'the cheapest site first, a source Claude used before by its own name');
   assert.ok(rows.includes('Kiwi.com'));
-  assert.match(await cmp.locator('.sc-row.sc-win').textContent(), /LetsFG€\d+ less.*€150$/);
+  assert.match(await cmp.locator('.sc-row.sc-win').textContent(), /LetsFG€\d+ less.*€50$/);
   await cmp.locator('.sc-row').nth(1).click();
   await cmp.locator('.sc-row.sc-picked').waitFor();
   const only = await cmp.locator('.sc-row.sc-picked .sc-name').textContent();
@@ -230,10 +239,10 @@ test('Flights: the traveller taps the sites to search, Claude searches them, the
   await page.waitForFunction(() => window.__links.at(-1) === 'https://www.kiwi.com/deep?x=1');
 
   // a site that fails is left out of the results, said in one line, and the search goes on
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 200, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', deals: [{ from: 'MUC', to: 'BKK', depart: addDays(FROM, 2), return: addDays(FROM, 16), price: 60, currency: 'EUR', adults: 2, airline: 'Dreams Air', source: 'eDreams' }],
     sites: [{ site: 'edreams', status: 'searched' }] } });
   await frame().locator('.fare-card', { hasText: 'Dreams Air' }).first().waitFor({ timeout: 20000 });
-  await client.callTool({ name: 'save_flight_deals', arguments: { country: first, sites: [{ site: 'edreams', status: 'failed', note: 'no fares in the result' }] } });
+  await client.callTool({ name: 'save_flight_deals', arguments: { country: 'Thailand', sites: [{ site: 'edreams', status: 'failed', note: 'no fares in the result' }] } });
   await frame().locator('.site-failed', { hasText: 'eDreams couldn\'t be searched this time, so it is left out of the results.' }).waitFor({ timeout: 20000 });
   assert.equal(await frame().locator('.fare-card', { hasText: 'Dreams Air' }).count(), 0, 'its fares are hidden');
   assert.ok(await frame().locator('.fare-card', { hasText: 'Kiwi Air' }).count() >= 1, 'the other sites stay');
@@ -253,7 +262,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.match(await frame().locator('#status').textContent(), /2 of 2 flights chosen/);
   // both flights are in, but the route between them is still to plan: nothing reads as all settled yet
   assert.equal(await frame().locator('.plabel b').textContent(), 'Route to plan');
-  assert.equal(await frame().locator('.pring .pct').textContent(), '50%', 'the route and a place to sleep count as things to settle, not just the flights');
+  assert.equal(await frame().locator('.pring .pct').textContent(), '40%', 'the route, a place to sleep and what to see count as things to settle, not just the flights');
   const trip = await frame().locator('body').evaluate(() => window.__pinroute.view.trip);
   assert.equal(trip.ticket.source, 'LetsFG');
   await frame().locator('.row.leg').last().click();
@@ -289,7 +298,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.equal(await frame().locator('.callout').count(), 0, 'once planned, the route stands on its own');
   assert.match(await frame().locator('.plabel b').textContent(), /^\d+ to settle$/, 'once planned, the legs to settle are counted');
   assert.match(await frame().locator('#redo-open').textContent(), /Redo route planning.*Pick another of your 2 routes/);
-  assert.match(await frame().locator('#status').textContent(), /2 of 4 flights chosen · 0 of 1 ferry booked/);
+  assert.match(await frame().locator('#status').textContent(), /2 of 4 flights chosen · 0 of 1 ferry chosen/);
 });
 
 test('I know where: a country, its best months with fares, then the flights of one month', { skip }, async () => {
@@ -391,6 +400,7 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
 });
 
 test('words with dates and a country move on at once, with no wait for Claude', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -406,6 +416,7 @@ test('words with dates and a country move on at once, with no wait for Claude', 
 });
 
 test('words with dates but no country land on where is good then, at once', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -421,14 +432,15 @@ test('words with dates but no country land on where is good then, at once', { sk
 });
 
 test('on a computer the one-line summary spans the top and the map stays beside the list', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
-  await f.locator('#start-words').fill('Warm in the summer, 10 days');
+  await f.locator('#start-words').fill(`Warm in the ${SEASON}, 10 days`);
   await f.getByRole('button', { name: 'Plan it with AI' }).click();
   await f.locator('.step[aria-current="step"]').waitFor({ timeout: 30000 });
   await f.locator('.brief').waitFor();
-  assert.match(await f.locator('.brief').textContent(), /June to August/, 'three months read as a span');
+  assert.match(await f.locator('.brief').textContent(), SPAN, 'three months read as a span');
   const [brief, list, map] = await Promise.all(['.brief', '.nt-main', '.nt-map'].map((s) => f.locator(s).boundingBox()));
   assert.ok(brief.width > 900, 'the summary spans the width');
   assert.ok(map.x > list.x + list.width - 1 && map.y < list.y + 400, 'the map sits beside the list, not under it');
@@ -436,21 +448,23 @@ test('on a computer the one-line summary spans the top and the map stays beside 
 });
 
 test('words with a country, dates and "by train" start the trip at once, mid-month, with no flights step', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
-  await f.locator('#start-words').fill('Italy in May, 1 week, by train from Cologne');
+  await f.locator('#start-words').fill(`Italy in ${MONTH}, 1 week, by train from Cologne`);
   await f.getByRole('button', { name: 'Plan it with AI' }).click();
-  await f.locator('#name', { hasText: /^Italy · May/ }).waitFor({ timeout: 30000 });
+  await f.locator('#name', { hasText: new RegExp(`^Italy · ${MONTH}`) }).waitFor({ timeout: 30000 });
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
-  const t = trips.find((x) => /^Italy · May/.test(x.name));
+  const t = trips.find((x) => x.name.startsWith(`Italy · ${MONTH}`));
   assert.ok(t, 'the trip exists');
-  assert.ok(/-05-(0[5-9]|1\d)$/.test(t.start), `starts mid-month, not on the 1st (${t.start})`);
+  assert.ok(new RegExp(`-${MM}-(0[5-9]|1\\d)$`).test(t.start), `starts mid-month, not on the 1st (${t.start})`);
   await p.waitForFunction(() => /town they start from/.test(window.__context.at(-1)?.content[0].text || ''), null, { timeout: 15000 });
   await p.close();
 });
 
 test('"by car" in the words starts the trip as one they drive; "by train" does not', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -460,11 +474,12 @@ test('"by car" in the words starts the trip as one they drive; "by train" does n
   const trips = (await client.callTool({ name: 'list_trips', arguments: {} })).structuredContent.trips;
   const driven = async (name) => (await client.callTool({ name: 'open_planner', arguments: { trip_id: trips.find((x) => name.test(x.name)).id } })).structuredContent.trip.selfDrive;
   assert.equal(await driven(/^Portugal · September/), true);
-  assert.equal(await driven(/^Italy · May/), false, 'the trip by train from the test before');
+  assert.equal(await driven(new RegExp(`^Italy · ${MONTH}`)), false, 'the trip by train from the test before');
   await p.close();
 });
 
 test('ways, places and the start town from the words show in the summary line while Claude sets them', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -477,6 +492,7 @@ test('ways, places and the start town from the words show in the summary line wh
 });
 
 test('words that give nothing to go on are asked of Claude, and the planner follows what Claude saves', { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();
@@ -494,6 +510,7 @@ test('words that give nothing to go on are asked of Claude, and the planner foll
 });
 
 for (const flag of ['__failMessages', '__refuseMessages']) test(`a message Claude never receives (${flag}) leaves no spinner: the words button comes back`, { skip }, async () => {
+  await emptyDraft();
   const p = await openHost('open_planner', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open Got a Plan' }).click();

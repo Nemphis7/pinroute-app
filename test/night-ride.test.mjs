@@ -7,6 +7,8 @@ import { startServer, connect, addDays } from './helpers.mjs';
 import { clockNote } from '../src/app.mjs';
 
 const TODAY = '2027-01-01';
+// How long the ride from the airport is said to take, by its length: the leg says so itself (legs() in trips.mjs)
+const RIDE = { 80: 90, 230: 255, 380: 425, 450: 500 };
 // A trip view as tripView builds it: Paracas (230 km from Lima's airport) for two nights, Lima for one, Paracas again for
 // three, home from LIM
 function view({ out = null, home = null, outNote = null, homeNote = null, stays = [], undated = false, km = 230, by = 'road', leaves = null, lands = null } = {}) {
@@ -15,7 +17,7 @@ function view({ out = null, home = null, outNote = null, homeNote = null, stays 
     { index: 1, place: 'Lima', nights: 1, arrive: '2027-05-28', depart: '2027-05-29' },
     { index: 2, place: 'Paracas', nights: 3, arrive: '2027-05-29', depart: '2027-06-01' },
   ];
-  const access = (side) => [{ side, by, km, place: 'Paracas', code: 'LIM', city: 'Lima' }];
+  const access = (side) => [{ side, by, km, ...(by === 'road' && { minutes: RIDE[km] }), place: 'Paracas', code: 'LIM', city: 'Lima' }];
   const legs = [
     { key: 'out|MAD|LIM|2027-05-26', kind: 'out', mode: 'flight', after: -1, from: 'MAD', to: 'LIM', fromName: 'Madrid', toName: 'Paracas', date: '2027-05-26', access: access('to'), chosen: out && { summary: out }, note: outNote, ...(leaves && { leaves }), ...(lands && { lands }) },
     { key: 'leg|LIM|LIM|2027-05-28', kind: 'ground', mode: 'road', after: 0, fromName: 'Paracas', toName: 'Lima', date: '2027-05-28' },
@@ -121,7 +123,7 @@ test('a flight between two stops names where it goes, and looks at the hotel of 
     { index: 1, place: 'Cusco', nights: 3, arrive: '2027-05-28', depart: '2027-05-31' },
     { index: 2, place: 'Paracas', nights: 2, arrive: '2027-05-31', depart: '2027-06-02' },
   ];
-  const ride = (side) => [{ side, by: 'road', km: 230, place: 'Paracas', code: 'LIM', city: 'Lima' }];
+  const ride = (side) => [{ side, by: 'road', km: 230, minutes: RIDE[230], place: 'Paracas', code: 'LIM', city: 'Lima' }];
   const legs = [
     { kind: 'flight', mode: 'flight', after: 0, from: 'LIM', to: 'CUZ', fromName: 'Paracas', toName: 'Cusco', date: '2027-05-28', access: ride('from'), chosen: { summary: 'LA 2011, 07:30 LIM → 08:55 CUZ' } },
     { kind: 'flight', mode: 'flight', after: 1, from: 'CUZ', to: 'LIM', fromName: 'Cusco', toName: 'Paracas', date: '2027-05-31', access: ride('to'), chosen: { summary: 'LA 2024, 20:40 CUZ → 22:05 LIM' } },
@@ -162,4 +164,15 @@ test('the trip reply carries the note once a late flight is chosen, and drops it
     { place: 'Paracas', nights: 2, airport: 'LIM', lat: -13.83, lon: -76.25 },
     { place: 'Lima', nights: 2, airport: 'LIM', lat: -12.05, lon: -77.04 }] });
   assert.doesNotMatch(moved.content[0].text, /Night ride/);
+});
+
+test('to an island the last ferry decides: an evening landing or an early flight offers a night by the airport', () => {
+  const late = clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 19:40 MAD → 21:20 LIM' }), TODAY);
+  assert.match(late, /^ Ferry and flight: the flight into Lima \(LIM\) lands at 21:20 on 2027-05-26, and Paracas is across the water: look up that day's last ferry, and if it is gone by then offer a first night in Lima\. Say it once/);
+  const early = clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 09:40 MAD → 11:20 LIM', home: 'LH 1901, 08:10 LIM → 13:20 MAD' }), TODAY);
+  assert.match(early, /^ Ferry and flight: the flight home leaves Lima \(LIM\) at 08:10 on 2027-06-01, .* look up that day's first ferry, .* offer the night before in Lima\./);
+  assert.doesNotMatch(early, /lands at/, 'a landing in the morning has boats all day');
+  assert.equal(clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 09:40 MAD → 11:20 LIM', home: 'LH 1901, 14:10 LIM → 19:20 MAD' }), TODAY), '');
+  const booked = [{ stop: 0, chosen: { booked: true } }];
+  assert.equal(clockNote(view({ by: 'ferry', km: 38, out: 'LH 1900, 19:40 MAD → 21:20 LIM', stays: booked }), TODAY), '', 'that night is settled');
 });

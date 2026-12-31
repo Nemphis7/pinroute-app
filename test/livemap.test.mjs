@@ -102,6 +102,8 @@ test('the map of a town leaves a day trip far out of view, and shows all of them
   const lisbon = [[-9.13, 38.71], [-9.216, 38.69], [-9.178, 38.70]], sintra = [-9.39, 38.79];
   assert.deepEqual(townOf([...lisbon, sintra]), lisbon);
   assert.deepEqual(townOf([[-9.13, 38.71], [-8.61, 41.15]]), [[-9.13, 38.71], [-8.61, 41.15]], 'two towns apart: both');
+  const algarve = [[-8.669, 37.092], [-8.673, 37.103], [-7.651, 37.125], [-7.935, 37.013], [-7.993, 37.006]];
+  assert.deepEqual(townOf(algarve), algarve, 'a region has no town in its middle: all of it');
   assert.deepEqual(townOf([[-9.13, 38.71], null, [NaN, 1]]), [[-9.13, 38.71]]);
   assert.deepEqual(townOf([]), []);
 });
@@ -131,4 +133,11 @@ test('an area name keeps clear of a stop and stays on its side while that side i
   assert.deepEqual(placeSides([area(150, 100, 80, { now: 'above' })], [], MAP), ['above']);
   assert.deepEqual(placeSides([area(150, 20, 80, { now: 'above' })], [], MAP), ['right'], 'not where the map ends');
   assert.deepEqual(placeSides([{ pin: null, w: 80, h: 18 }], [], MAP), [null]);
+});
+
+test('a stop at a pole is drawn at the map\'s edge, and leaves the map and the answer whole', () => {
+  for (const lat of [90, 89.9, -90]) {
+    const m = tripMap([{ lat: lat > 0 ? 78.22 : -54.8, lon: 15.63 }, { lat, lon: 0 }]), text = JSON.stringify(m);
+    assert.doesNotMatch(text, /NaN|\[null,null\]|Infinity/); assert.ok(text.length < 1e6, `${text.length} characters`);
+  }
 });

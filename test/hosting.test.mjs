@@ -7,8 +7,11 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, existsSync, readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { createApp, defaultHost } from '../src/server.mjs';
+import { putTrip } from '../src/store.mjs';
 
+process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'pinroute-'));   // the status page opens the database: never the one in data/
 const RAILWAY = { RAILWAY_PROJECT_ID: 'p1', RAILWAY_PUBLIC_DOMAIN: 'pinroute-test.up.railway.app', MCP_SECRET: 's3cret-path', FLIGHT_PROVIDER: 'demo' };
 
 function call(port, path, host, body) {
@@ -180,6 +183,31 @@ test('the post-deploy check tells a replaced build from a failed deploy', () => 
   assert.deepEqual([run('success', '', 'some-project / restore-drill').code, run('success', '', 'some-project / restore-drill').live], [0, false], 'a test copy is not checked against the live address');
 });
 
+// Seen in a review: with a database that could not be opened, every step of the check passed
+test('the post-deploy check goes red when the live server cannot use its database, and counts each tool once', async () => {
+  const yml = readFileSync(new URL('../.github/workflows/deploy-check.yml', import.meta.url), 'utf8');
+  const script = yml.match(/name: This build is live\n.*\n {8}run: \|\n((?: {10}.*\n)+)/)?.[1].replace(/^ {10}/gm, '');
+  assert.ok(script, 'the step has a script');
+  const dir = mkdtempSync(join(tmpdir(), 'deploy-check-'));
+  writeFileSync(join(dir, 'curl'), '#!/bin/sh\necho "$FAKE_STATUS"\n'); chmodSync(join(dir, 'curl'), 0o755);
+  const run = (FAKE_STATUS) => {
+    const r = spawnSync('bash', ['-e', '-c', script], { encoding: 'utf8', env: { PATH: `${dir}:${process.env.PATH}`, BASE: 'https://x', SHA: 'abc1234def5678', FAKE_STATUS } });
+    return { code: r.status, text: r.stdout };
+  };
+  putTrip('ana', { id: 'trp_1', name: 'Rome', start: '2030-05-01', adults: 2, stops: [] });   // an empty database that was only just made is not healthy
+  const { app } = createApp({ ...RAILWAY, RAILWAY_GIT_COMMIT_SHA: 'abc1234def5678' });
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  const { text } = await call(srv.address().port, '/status', RAILWAY.RAILWAY_PUBLIC_DOMAIN).finally(() => srv.close());
+  assert.equal(run(text).code, 0, 'green on what a healthy server says');
+  for (const wrong of ['cannot save (database or disk is full)', 'works only in part (store.json cannot be imported)', 'was not there (a new, empty one was made)']) {
+    const r = run(text.replace('Database: ok.', `Database: ${wrong}.`));
+    assert.equal(r.code, 1);
+    assert.ok(r.text.includes(`/status says Database: ${wrong}.`), r.text);
+  }
+  const one = yml.match(/sed -n '([^']+)' \| jq/)[1];
+  for (const answer of ['event: message\ndata: {"id":2}\n\n', '{"id":2}\n']) assert.equal(spawnSync('sed', ['-n', one], { input: answer, encoding: 'utf8' }).stdout, '{"id":2}\n');
+});
+
 test('trips go to the attached volume', () => {
   const vol = mkdtempSync(join(tmpdir(), 'vol-'));
   const store = new URL('../src/store.mjs', import.meta.url).href;
@@ -187,4 +215,17 @@ test('trips go to the attached volume', () => {
   delete env.DATA_DIR;
   execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `const s = await import(${JSON.stringify(store)}); s.putTrip(s.LOCAL, { id: 'trp_x', name: 'x', start: '2026-12-01', adults: 1, stops: [] });`], { env });
   assert.ok(existsSync(join(vol, 'pinroute.db')));
+});
+
+// HOST had its explanation behind the value, and taking the # off gave the server an address with a comment in it
+test('a line of .env.example works as it stands once its # is taken off: no comment behind the value', () => {
+  const settings = readFileSync(new URL('../.env.example', import.meta.url), 'utf8').split('\n').filter((l) => /^(# ?)?[A-Z0-9_]+=/.test(l));
+  assert.ok(settings.length > 20);
+  assert.deepEqual(settings.filter((l) => /\s#/.test(l)), []);
+});
+
+// The planner tests skip themselves where Playwright is missing, so that the rest can run anywhere: on GitHub that
+// would be a green check with a fifth of the tests left out
+test('on GitHub the planner tests have their browser package', { skip: !process.env.CI && 'only on GitHub' }, () => {
+  assert.ok(createRequire(import.meta.url)('playwright').chromium);
 });

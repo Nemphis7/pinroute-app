@@ -80,12 +80,14 @@ test('the bookings screen lists what is left to book, flights first, and a tap o
     await rows.first().waitFor();
     const list = await rows.locator('.bline-t').allTextContents();
     assert.match(list[0], /^Choose flight: .* → Porto$/); assert.match(list[1], /^Choose flight: Lisbon → /);
-    assert.deepEqual(list.slice(2, 4), ['Choose where to stay in Porto', 'Choose where to stay in Lisbon']);
-    assert.match(list[4], /^Find a train: Porto → Lisbon$/);
-    assert.equal(list.length, 5);
+    assert.deepEqual(list.slice(2, 6), ['Find what to see in Porto', 'Choose where to stay in Porto', 'Find what to see in Lisbon', 'Choose where to stay in Lisbon']);
+    assert.match(list[6], /^Find a train: Porto → Lisbon$/);
+    assert.equal(list.length, 7);
+    assert.equal(await f.locator('#todo h3').textContent(), 'Still to settle');
+    assert.equal(await f.locator('.plabel b').textContent(), '7 to settle', 'the number beside the ring is the rows of the list');
     assert.ok((await rows.first().boundingBox()).height >= 44, 'a finger can hit a row');
     assert.equal(await f.locator('.detail .bline', { hasText: 'To pick' }).count(), 0, 'nothing is listed twice');
-    await rows.nth(3).click();
+    await rows.nth(5).click();
     await f.locator('.detail .stay').waitFor();
     assert.equal(await f.locator('.detail h2').textContent(), 'Lisbon');
     await p.close();
@@ -112,7 +114,7 @@ test('a ticket opens at its own row, ready to mark', { skip }, async () => {
   await p.close();
 });
 
-test('the ring counts tickets still to get, so it says "All settled" only when nothing is left', { skip }, async () => {
+test('the ring is full once everything is chosen, and says what is only to book', { skip }, async () => {
   const home = { place: 'Köln', nights: 0, airport: 'CGN', lat: 50.9375, lon: 6.9603 };
   const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 40), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
   await call('choose_stay', { trip_id: id, stay_key: (await call('open_planner', { trip_id: id })).stays[0].key, name: 'Hôtel A', booked: true });
@@ -120,16 +122,16 @@ test('the ring counts tickets still to get, so it says "All settled" only when n
     const [p, f] = await open(id, phone);
     await f.getByRole('button', { name: 'Open planner' }).click();
     const at = f.locator(phone ? '#progress' : '#hero-progress'); await at.locator('.pct').waitFor();
-    const out = [await at.locator('.pct').textContent(), await at.locator('.plabel b').textContent(), await at.locator('.plabel .small').textContent()];
+    const out = [await at.locator('.pct').textContent(), await at.locator('.plabel').innerText().then((t) => t.replace(/\s+/g, ' '))];
     await p.close(); return out;
   };
   // A tour that is free or has nothing to book counts for nothing
   await call('save_activity', { trip_id: id, place: 'Paris', name: 'Walk along the Seine' });
-  assert.deepEqual(await ring(true), ['100%', 'All settled', '2 of 2 legs, 1 of 1 stays ready']);
+  assert.deepEqual(await ring(true), ['100%', 'All settled']);
   await call('save_activity', { trip_id: id, place: 'Paris', name: 'Louvre', price: 44, currency: 'EUR', link: 'https://example.com/louvre' });
-  for (const phone of [true, false]) assert.deepEqual(await ring(phone), ['75%', '1 to settle', '2 of 2 legs, 1 of 1 stays, 0 of 1 tickets ready']);
+  for (const phone of [true, false]) assert.deepEqual(await ring(phone), ['100%', 'All picked · 1 to book Next: Book Louvre']);
   await call('save_activity', { trip_id: id, place: 'Paris', name: 'Louvre', price: 44, currency: 'EUR', link: 'https://example.com/louvre', booked: true });
-  assert.deepEqual(await ring(true), ['100%', 'All settled', '2 of 2 legs, 1 of 1 stays, 1 of 1 tickets ready']);
+  assert.deepEqual(await ring(true), ['100%', 'All settled']);
 });
 
 test('a place of their own settles a stop: "I have a place"', { skip }, async () => {
@@ -165,12 +167,12 @@ test('flying there with no airport yet: asked for first, typed in place, and the
     assert.equal(await f.locator('.dlg input').count(), 1, 'only the airport is asked for');
     const note = await f.locator('.dlg #home-note').boundingBox();
     assert.ok(note.y > 0 && note.y + note.height < 844, 'with what it is for, on screen');
-    assert.equal(await f.locator('.plabel b').textContent(), '1 to settle', 'the ring is not full either');
+    assert.equal(await f.locator('.plabel b').textContent(), '2 to settle', 'the ring is not full either');
     await f.locator('#home-q').pressSequentially(phone ? 'Köln' : 'cgn');
     await f.locator('#home-CGN', { hasText: 'Cologne (CGN)' }).waitFor();
     if (phone) await f.locator('#home-CGN').click(); else await f.locator('#home-q').press('Enter');
     await f.locator('.dlg').waitFor({ state: 'detached' });
-    await f.locator('.plabel b', { hasText: '2 to settle' }).waitFor({ state: 'attached' });
+    await f.locator('.plabel b', { hasText: '3 to settle' }).waitFor({ state: 'attached' });
     const v = await call('open_planner', { trip_id: id });
     assert.equal(v.trip.home, 'CGN');
     assert.deepEqual(v.legs.map((l) => [l.kind, l.mode]), [['out', 'flight'], ['home', 'flight']]);
@@ -182,6 +184,7 @@ test('"All set" speaks of the way there only when the trip knows it', { skip }, 
   const id = (await call('create_trip', { name: 'Rome', start: addDays(START, 40), adults: 2, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }] })).trip.id;
   const key = (await call('open_planner', { trip_id: id })).stays[0].key;
   await call('choose_stay', { trip_id: id, stay_key: key, name: 'Casa', booked: true });
+  await call('save_activity', { trip_id: id, place: 'Rome', name: 'Trevi Fountain' });     // something to see is saved
   const said = async () => { const [p, f] = await open(id); const t = await f.locator('.next').textContent(); await p.close(); return t; };
   assert.equal(await said(), 'All setEvery place to stay is settled');
   await call('update_trip', { trip_id: id, stops: [{ place: 'Rome', nights: 4, airport: 'FCO', lat: 41.9, lon: 12.5 }, { place: 'Naples', nights: 0, airport: 'NAP', lat: 40.85, lon: 14.27 }] });

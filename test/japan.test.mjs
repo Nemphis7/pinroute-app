@@ -115,8 +115,8 @@ test('seasons and busy holidays beyond Japan, and ones that run over New Year', 
     assert.deepEqual(names('Iceland', a, b), ['Northern lights'], `${a} to ${b}`);
     assert.equal(catchesWish(is, fare(a, b), lights), true);
   }
-  assert.deepEqual(names('Iceland', '2027-06-10', '2027-06-20'), []);
-  assert.deepEqual(names('Iceland', '2027-04-01', '2027-09-14'), [], 'the whole gap between two winters');
+  assert.deepEqual(names('Iceland', '2027-06-10', '2027-06-20'), ['Midnight sun']);
+  assert.ok(!names('Iceland', '2027-04-01', '2027-09-14').includes('Northern lights'), 'the whole gap between two winters');
   assert.deepEqual(fareNotes(is, fare('2027-06-10', '2027-06-20'), lights), [['warn', 'Misses the northern lights (about 15 Sep – 31 Mar)']]);
   // Australia (id 036) and Austria (040) are found by their number, and the summer holidays count against a fare
   const au = findDest('Australia');
@@ -127,8 +127,14 @@ test('seasons and busy holidays beyond Japan, and ones that run over New Year', 
   assert.ok(dealScore(au, fare('2028-01-02', '2028-01-20')) > dealScore(au, fare('2028-02-02', '2028-02-20')));
   assert.deepEqual(names('Austria', '2027-12-03', '2027-12-06'), ['Christmas markets']);
   assert.deepEqual(names('Japan', '2027-12-30', '2028-01-08'), ['New Year']);
-  assert.deepEqual(fareNotes(findDest('Austria'), fare('2027-06-03', '2027-06-06'), 'Vienna for the Christmas markets'), [['warn', 'Misses the Christmas markets (about 25 Nov – 23 Dec)']]);
+  assert.deepEqual(fareNotes(findDest('Austria'), fare('2027-06-03', '2027-06-06'), 'Vienna for the Christmas markets'), [['warn', 'Misses the Christmas markets (about 13 Nov – 1 Jan)']]);
   assert.deepEqual(fareNotes(findDest('Netherlands'), fare('2027-04-16', '2027-04-19'), 'tulips!'), [['ok', 'Tulip season']]);
+  // the same season half a year apart, and a wish that runs into a country's own holiday
+  const nz = findDest('New Zealand'), leaves = 'the autumn colours in Arrowtown';
+  assert.equal(catchesWish(nz, fare('2027-04-15', '2027-04-29'), leaves), true);
+  assert.equal(catchesWish(nz, fare('2027-10-01', '2027-10-15'), leaves), false, 'October is spring there');
+  assert.deepEqual(fareNotes(findDest('Sweden'), fare('2027-06-18', '2027-06-27'), 'Midsummer in Dalarna').map(([k, t]) => [k, t.split(':')[0]]), [['ok', 'Midsummer time'], ['warn', 'Midsummer']]);
+  assert.deepEqual(names('United Kingdom', '2027-12-22', '2027-12-28'), ['Christmas'], 'the days no train runs');
   // a word is matched from its start, so other words that contain it don't count
   assert.equal(catchesWish(findDest('Kenya'), fare('2027-08-01', '2027-08-10'), 'a safari with quick immigration'), null);
   assert.equal(catchesWish(findDest('United Kingdom'), fare('2027-08-10', '2027-08-14'), 'nothing that would infringe on our budget'), null);

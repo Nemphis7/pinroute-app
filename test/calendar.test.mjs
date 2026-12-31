@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { startServer, connect, THAILAND_TRIP, KBV_BKK, START, LAST_DAY, addDays } from './helpers.mjs';
 import { tripCalendar, timesIn, calendarLinks } from '../src/calendar.mjs';
+import { tripPage } from '../src/sharepage.mjs';
 import { utcFrom } from '../src/tz.mjs';
 
 let chromium = null;
@@ -106,6 +107,80 @@ test('hotels saved for a stop name its event', () => {
   assert.match(e.LOCATION, /^Anantara Hoi An\\, Hoi An\\, Vietnam$/);
   assert.match(e.DESCRIPTION, /Hotel: Anantara Hoi An\\, EUR 420 \(booked\)/);
   assert.equal(e.URL, 'https://booking.example/h');
+});
+
+// Bangkok, a day trip without a night, Bangkok again, then a flight on to an island
+const BKK = { place: 'Bangkok', iata: 'BKK', lat: 13.75, lon: 100.5 };
+const TWICE = { id: 'trp_uid', name: 'Thailand', start: START, adults: 2, home: 'FRA', stops: [{ ...BKK, nights: 3 }, { place: 'Ayutthaya', nights: 0, iata: null, lat: 14.35, lon: 100.57 }, { ...BKK, nights: 2 }, { place: 'Koh Samui', nights: 2, iata: 'USM', lat: 9.5, lon: 100, island: true }] };
+const day = (n, time) => `${addDays(START, n).replace(/-/g, '')}T${time.replace(':', '')}00`;
+
+test('what goes past midnight ends the next day, also when only its start is known', () => {
+  const ev = events(tripCalendar({ ...TWICE, activities: { a: { place: 'Bangkok', name: 'Night market', date: addDays(START, 1), time: '23:30' } },
+    choices: { [`leg|BKK|USM|${addDays(START, 5)}`]: { summary: 'Bangkok Airways PG 191, dep 23:10' } } },
+  { Bangkok: [{ name: 'Rooftop bar', date: addDays(START, 1), time: '22:00–01:00' }, { name: 'Jazz club', date: addDays(START, 2), time: '22:30' }, { name: 'Dance show', date: addDays(START, 2), time: '22:00' }, { name: 'Boat tour', date: addDays(START, 2), time: '09:00–16:00' },
+    { name: 'Late show', date: addDays(START, 1), time: '20:00–24:00' }, { name: 'Tea house', date: addDays(START, 1), time: '10:00–10:00' }] }));
+  const at = (name) => { const e = ev.find((x) => x.SUMMARY.includes(name)); return [e.DTSTART, e.DTEND]; };
+  assert.deepEqual(at('Rooftop bar'), [day(1, '22:00'), day(2, '01:00')]);
+  assert.deepEqual(at('Night market'), [day(1, '23:30'), day(2, '01:30')]);
+  assert.deepEqual(at('Jazz club'), [day(2, '22:30'), day(3, '00:30')], 'two hours, not one');
+  assert.deepEqual(at('Dance show'), [day(2, '22:00'), day(3, '00:00')]);
+  assert.deepEqual(at('Boat tour'), [day(2, '09:00'), day(2, '16:00')], 'by day as before');
+  assert.deepEqual(at('Late show'), [day(1, '20:00'), day(2, '00:00')]);
+  // 24:00 is an end: a tour or a bus that starts then has no time the calendar could be sure of
+  assert.deepEqual([timesIn('20:00–24:00').arr, timesIn('24:00'), timesIn('Night bus 24:00'), timesIn('Local bus, 24.00 EUR')], [[0, 0], null, null, null]);
+  assert.deepEqual(at('Tea house'), [day(1, '10:00'), day(1, '12:00')], 'two equal times say no end, not a day long');
+  assert.deepEqual(at('BKK → USM'), [day(5, '23:10'), day(6, '01:10')]);
+});
+
+test('a long way east lands two days on, when the airline\'s line does not say so', () => {
+  const FCO = { place: 'Rome', iata: 'FCO', lat: 41.8, lon: 12.25 }, AKL = { place: 'Auckland', iata: 'AKL', lat: -37, lon: 174.8 };
+  const flight = (summary) => events(tripCalendar({ id: 'trp_nz', name: 'NZ', start: START, adults: 2, home: null, stops: [{ ...FCO, nights: 2 }, { ...AKL, nights: 9 }], choices: { [`leg|FCO|AKL|${addDays(START, 2)}`]: { summary } } })).find((e) => e.SUMMARY.includes('FCO → AKL'));
+  const landed = (n, time) => utcFrom(day(n, time), 'Pacific/Auckland');
+  for (const [line, n, time] of [['QR 132, 22:00 FCO → 05:45 AKL', 4, '05:45'], ['QR 132, 22:00 FCO → 05:45 AKL (+2)', 4, '05:45'], ['QR 116, 09:00 FCO → 17:30 AKL', 3, '17:30']]) {
+    const e = flight(line);
+    assert.deepEqual([e.DTSTART < e.DTEND, e.DTEND], [true, landed(n, time)], line);
+  }
+});
+
+test('a tour on a day trip is in the calendar, and a booked tour stays in beside an old pick of the same name', () => {
+  const trip = { ...TWICE, activities: { a: { place: 'Ayutthaya', name: 'Temple bike tour', date: addDays(START, 3), time: '09:00', booked: true }, b: { place: 'Bangkok', name: 'Cooking class', date: addDays(START, 1), time: '10:00', booked: true }, c: { place: 'Bangkok', name: 'Thai boxing', date: addDays(START, 2), time: '19:00', booked: true } } };
+  const picks = { Ayutthaya: [{ name: 'Boat lunch', date: addDays(START, 3), time: '12:00' }], Bangkok: [{ name: 'Cooking class', date: addDays(START, -300), time: '18:00' }, { name: 'Thai boxing', date: addDays(START, 1), time: '19:00' }] };
+  const ev = events(tripCalendar(trip, picks)), named = (x) => ev.filter((e) => e.SUMMARY === `🎟️ ${x}`).map((e) => e.DTSTART);
+  assert.deepEqual([named('Temple bike tour'), named('Boat lunch'), named('Cooking class')], [[day(3, '09:00')], [day(3, '12:00')], [day(1, '10:00')]]);
+  assert.deepEqual(named('Thai boxing').sort(), [day(1, '19:00'), day(2, '19:00')], 'planned for one day, booked for another: both are there');
+  assert.ok(!ev.some((e) => e.SUMMARY.startsWith('📍 Ayutthaya')), 'no stay where no night is');
+  assert.match(tripPage(trip, picks, {}), /Temple bike tour/);
+});
+
+test('what is planned for the day between two stays at one place comes once, in the calendar and on the shared page', () => {
+  const trip = { ...TWICE, activities: { a: { place: 'Bangkok', name: 'Thai boxing', date: addDays(START, 3), time: '19:00' } } }, picks = { Bangkok: [{ name: 'Cooking class', date: addDays(START, 3), time: '09:00', why: 'Small groups' }] };
+  const ev = events(tripCalendar(trip, picks));
+  assert.equal(new Set(ev.map((e) => e.UID)).size, ev.length, 'no event twice');
+  const html = tripPage(trip, picks, {});
+  for (const name of ['Cooking class', 'Thai boxing']) {
+    assert.equal(ev.filter((e) => e.SUMMARY === `🎟️ ${name}`).length, 1, name);
+    assert.equal(html.split(`<b>🎟️ ${name}</b>`).length - 1, 1, `${name} on the page`);
+  }
+  // A place written in two ways is one place, with one list of picks
+  const spelt = { ...TWICE, stops: TWICE.stops.map((x, i) => (i === 2 ? { ...x, place: 'bangkok' } : x)) };
+  assert.equal(events(tripCalendar(spelt, { ...picks, bangkok: picks.Bangkok })).filter((e) => e.SUMMARY === '🎟️ Cooking class').length, 1);
+});
+
+test('a lone carriage return or a control character in a name never reaches the file', () => {
+  const ics = tripCalendar({ ...TWICE, name: 'Thai\x00land\rX-EVIL:1' }, { Bangkok: [{ name: 'Note\rBEGIN:VALARM\rACTION:DISPLAY', date: addDays(START, 1), why: 'bell \x07 esc \x1b[31m next \x85 line\r\nand a\ttab' }] });
+  assert.deepEqual(ics.replace(/\r\n/g, '').match(/(?!\t)\p{Cc}/gu), null);
+  assert.doesNotMatch(ics, /^(?:X-EVIL|BEGIN:VALARM|ACTION)/m);
+  const [note] = events(ics).filter((e) => e.SUMMARY.startsWith('🎟️'));
+  assert.equal(note.SUMMARY, '🎟️ Note\\nBEGIN:VALARM\\nACTION:DISPLAY', 'a line break stays one, written the way the format has it');
+  assert.equal(note.DESCRIPTION, 'bell  esc [31m next  line\\nand a\ttab');
+});
+
+test('an event keeps the identifier it has always had: with another one a subscribed calendar shows it twice', () => {
+  const ev = events(tripCalendar({ ...TWICE, stops: [TWICE.stops[0], TWICE.stops[3]], activities: { a: { place: 'Bangkok', name: 'Night Market', date: addDays(START, 1), time: '19:00' } } }, { Bangkok: [{ name: 'Cooking Class', date: addDays(START, 2), time: '09:00–12:00' }] }));
+  assert.deepEqual(Object.fromEntries(ev.map((e) => [e.SUMMARY, e.UID])), {
+    '✈️ Flight FRA → BKK': 'a62ebef09623a0b8295c@pinroute', '📍 Bangkok': 'fd1302c9260135af5368@pinroute', '🎟️ Night Market': 'd61e5953d5a8e0378da0@pinroute', '🎟️ Cooking Class': '3dc17fccde7d27b63879@pinroute',
+    '✈️ Flight BKK → USM': '3611d91a6e5b38fcfbd8@pinroute', '📍 Koh Samui': '34a8f13584668686f795@pinroute', '✈️ Flight USM → FRA': 'fdd20410a273d8c19b76@pinroute',
+  });
 });
 
 test('without a public address there is no link', () => {

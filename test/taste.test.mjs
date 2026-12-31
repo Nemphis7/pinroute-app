@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
+const Y = new Date().getUTCFullYear() + 1; // next year: always ahead of the server's clock
 
 let srv, client, id;
 const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -40,7 +41,7 @@ test('style can be cleared, and more than eight interests are accepted', async (
 });
 
 test('interests from the new-trip draft reach the trip, by their names', async () => {
-  await call('save_new_trip_draft', { country: 'TH', free_from: '2027-03-01', free_until: '2027-03-20', min_nights: 5, max_nights: 7, home_airports: ['FRA'], interests: ['city', 'hiking'] });
+  await call('save_new_trip_draft', { country: 'TH', free_from: Y + '-03-01', free_until: Y + '-03-20', min_nights: 5, max_nights: 7, home_airports: ['FRA'], interests: ['city', 'hiking'] });
   const r = await call('start_trip_without_flights', {});
   assert.ok(!r.isError, r.content?.[0]?.text);
   assert.deepEqual(r.structuredContent.trip.interests, ['Cities', 'Hiking']);

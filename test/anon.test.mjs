@@ -5,6 +5,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { startServer, connect, rpc, THAILAND_TRIP } from './helpers.mjs';
 import * as store from '../src/store.mjs';
@@ -163,6 +165,19 @@ test('each connection plans on its own, and nothing is shared between them', asy
   const home = (await a.callTool({ name: 'open_planner', arguments: {} })).structuredContent;
   assert.deepEqual(home.account, { saved: false, keepDays: 365 });
   await a.close(); await b.close();
+});
+
+// "Last seen" is written on the way to every answer once an hour: with a full disk that write failed and took reading away
+test('when nothing can be saved, someone back after an hour still reads their trips', async (t) => {
+  const mine = await connectAnon(await register());
+  const c = await connect(srv.url, mine.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Still here' } });
+  const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db')), me = store.getGrant(createHash('sha256').update(mine.access_token).digest('base64url'), 'access').identity;
+  db.prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(Date.now() - 5 * 3600_000).toISOString(), me);
+  db.exec("CREATE TRIGGER full BEFORE UPDATE ON identities BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
+  t.after(() => { db.exec('DROP TRIGGER full'); db.close(); });
+  assert.deepEqual((await trips(c)).map((x) => x.name), ['Still here']);
+  await c.close();
 });
 
 test('the same browser connecting again gets its plans back', async () => {
@@ -504,14 +519,14 @@ test('an identity that never planned anything goes after 60 days, one with a tri
   assert.equal(store.getIdentity(f), null, 'until its year is up');
 });
 
-test('limits new anonymous connections per network address', async () => {
+test('limits new anonymous connections per network address', async (t) => {
   const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', ANONYMOUS_PER_ADDRESS_HOUR: '2' });
+  t.after(() => tight.server.close());
   const client = await register(tight.base);
   for (let i = 0; i < 2; i++) assert.ok((await authorize(client, { base: tight.base })).to.searchParams.get('code'));
   const third = await authorize(client, { base: tight.base });
   assert.equal(third.to.searchParams.get('error'), 'temporarily_unavailable');
   assert.match(third.to.searchParams.get('error_description'), /Too many new Got a Plan connections/);
-  tight.server.close();
 });
 
 test('unsaved plans go after the days unused; saved ones stay', async () => {
@@ -526,11 +541,183 @@ test('unsaved plans go after the days unused; saved ones stay', async () => {
   assert.equal((await rpc(srv.url, 'tools/list', {}, keepT.access_token)).status, 401, 'its token is gone too');
 });
 
-test('without the WorkOS keys, sign-in works as before', async () => {
+test('without the WorkOS keys, sign-in works as before', async (t) => {
   const plain = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC });
+  t.after(() => plain.server.close());
   const prm = await (await fetch(`${plain.base}/.well-known/oauth-protected-resource/mcp`)).json();
   assert.deepEqual(prm.authorization_servers, [issuer]);
   assert.equal((await fetch(`${plain.base}/authorize`)).status, 404);
   assert.doesNotMatch((await rpc(plain.url, 'tools/list', {}, await jwt('user_x'))).text, /save_to_account/);
-  plain.server.close();
+});
+
+// ---- What sign-in stores for requests that need no sign-in stays small
+test('a registration keeps only what sign-in uses, however much the client sends', async () => {
+  const junk = 'x'.repeat(20_000);
+  const r = await fetch(`${srv.base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_name: `Claude ${junk}`, redirect_uris: [CALLBACK, `http://localhost:7777/${junk}`, 'http://127.0.0.1:8123/cb'], token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+      software_statement: junk, jwks: { keys: [{ kty: 'RSA', n: junk, e: 'AQAB' }] }, contacts: [`${junk}@example.com`], scope: 'openid offline_access', software_id: 'claude', software_version: '1' }) });
+  assert.equal(r.status, 201);
+  const c = await r.json(), kept = store.getClient(c.client_id);
+  assert.ok(JSON.stringify(kept).length < 1200, `${JSON.stringify(kept).length} bytes kept`);
+  assert.deepEqual(kept.redirect_uris, [CALLBACK, 'http://127.0.0.1:8123/cb']);
+  assert.equal(kept.client_name.length, 120);
+  assert.deepEqual([kept.scope, kept.software_id, kept.token_endpoint_auth_method, kept.grant_types.join(' ')], ['openid offline_access', 'claude', 'none', 'authorization_code refresh_token']);
+  for (const gone of ['software_statement', 'jwks', 'contacts']) assert.ok(!(gone in kept) && !(gone in c), gone);
+  // and it connects as before
+  const t = await connectAnon(c.client_id);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 200);
+});
+
+test('a client that registers with a secret keeps it for good', async () => {
+  const r = await fetch(`${srv.base}/register`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_name: 'App', redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] }) });
+  const c = await r.json();
+  assert.ok(c.client_secret);
+  assert.equal(c.client_secret_expires_at, 0);
+  assert.equal(store.getClient(c.client_id).client_secret_expires_at, 0);
+});
+
+test('a code keeps a PKCE challenge and a few short scopes, nothing longer; a refresh cannot ask for other scopes', async () => {
+  const client = await register();
+  const open = (o) => fetch(`${srv.base}/authorize?${form({ response_type: 'code', client_id: client, redirect_uri: CALLBACK, code_challenge_method: 'S256', state: 's', resource: RESOURCE, ...o })}`, { redirect: 'manual' });
+  const long = await open({ code_challenge: 'c'.repeat(5000), scope: 'openid' });
+  assert.equal(long.status, 302);
+  assert.equal(new URL(long.headers.get('location')).searchParams.get('error'), 'invalid_request');
+  assert.equal(new URL(long.headers.get('location')).searchParams.get('code'), null);
+  const verifier = randomBytes(32).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
+  const a = await open({ code_challenge: challenge, scope: `openid offline_access ${'s'.repeat(3000)} ${Array.from({ length: 40 }, (_, i) => `x${i}`).join(' ')}` });
+  const code = new URL(a.headers.get('location')).searchParams.get('code');
+  const t = await (await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code, code_verifier: verifier, client_id: client, redirect_uri: CALLBACK }) })).json();
+  assert.equal(t.scope.split(' ').length, 8);
+  assert.ok(t.scope.startsWith('openid offline_access x0'));
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client, scope: `openid admin ${'z'.repeat(3000)}` }) });
+  assert.equal(r.status, 200);
+  const narrow = await r.json();
+  assert.equal(narrow.scope, 'openid');
+  // ... and the refresh token keeps what the sign-in gave: asking for nothing in particular gives all of it again
+  const again = await (await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: narrow.refresh_token, client_id: client }) })).json();
+  assert.equal(again.scope, t.scope);
+});
+
+test('a secret given out before secrets stopped ending still works after its old end date', async () => {
+  const old = store.putClient({ client_id: `old_${randomBytes(6).toString('hex')}`, client_secret: 'sec_' + 'k'.repeat(40), client_id_issued_at: 1790000000, client_secret_expires_at: 1792592000,
+    redirect_uris: [CALLBACK], token_endpoint_auth_method: 'client_secret_post', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'] });
+  const a = await authorize(old.client_id);
+  assert.equal(a.r.status, 302);
+  const swap = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: old.client_id, client_secret: old.client_secret, redirect_uri: CALLBACK }) });
+  assert.equal(swap.status, 200);
+  const r = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await swap.json()).refresh_token, client_id: old.client_id, client_secret: old.client_secret }) });
+  assert.equal(r.status, 200);
+  // the secret itself is still checked
+  const wrong = await fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ grant_type: 'refresh_token', refresh_token: (await r.json()).refresh_token, client_id: old.client_id, client_secret: 'sec_wrong' }) });
+  assert.equal(wrong.status, 400);
+});
+
+test('each message of an array counts towards the limit of its account too', async (t) => {
+  const tight = await startServer(null, { AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', RATE_LIMIT_PER_MINUTE: '5' });
+  t.after(() => tight.server.close());
+  const token = await jwt('user_array'), other = await jwt('user_other');
+  const post = (body, tk = token) => fetch(tight.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${tk}` }, body: JSON.stringify(body) });
+  const one = (id) => ({ jsonrpc: '2.0', id, method: 'tools/list', params: {} });
+  assert.equal((await post([one(1), one(2), one(3)])).status, 200);     // 3 of 5
+  assert.equal((await post(one(4))).status, 200);                       // 4 of 5
+  const r = await post([one(5), one(6)]);                               // 6 of 5
+  assert.equal(r.status, 429);
+  assert.ok(Number(r.headers.get('retry-after')) >= 1);
+  assert.equal((await post(one(7), other)).status, 200, 'another account is not held up');
+});
+
+test('the sign-in window opens by a link only: a posted form gets no identity and no cookie', async () => {
+  const client = await register();
+  const verifier = randomBytes(32).toString('base64url'), challenge = createHash('sha256').update(verifier).digest('base64url');
+  const r = await fetch(`${srv.base}/authorize`, { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form({ response_type: 'code', client_id: client, redirect_uri: CALLBACK, code_challenge: challenge, code_challenge_method: 'S256', state: 's', scope: 'openid', resource: RESOURCE }) });
+  assert.equal(r.status, 405);
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal(r.headers.get('location'), null);
+});
+
+// ---- limits and checks of the sign-in, each held by a test of its own
+// A second server is closed with t.after, so also when a check fails: left open, it would keep the whole run waiting
+const TIGHT = () => ({ AUTH_ISSUER: issuer, PUBLIC_URL: PUBLIC, WORKOS_API_KEY: 'sk_test_key', WORKOS_CLIENT_ID: 'client_test', WORKOS_API_URL: `http://127.0.0.1:${workos.address().port}`, ANONYMOUS_PER_ADDRESS_HOUR: '50' });
+const token = (body) => fetch(`${srv.base}/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(body) });
+
+test('the save page sends six codes a day and takes fifteen tries, then says to come back tomorrow', async (t) => {
+  const own = await startServer(null, TIGHT());   // its own count of posts a minute
+  t.after(() => own.server.close());
+  const c = await connect(srv.url, (await connectAnon(await register())).access_token);
+  const path = new URL((await c.callTool({ name: 'save_to_account', arguments: {} })).structuredContent.url).pathname;
+  const post = async (o) => { const r = await fetch(own.base + path, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form(o) }); return [r.status, await r.text()]; };
+  const mails = sent.length;
+  for (let i = 0; i < 6; i++) assert.equal((await post({ email: 'lim@example.com' }))[0], 200);
+  const [no, why] = await post({ email: 'lim@example.com' });
+  assert.equal(no, 429); assert.match(why, /most codes for today/);
+  assert.equal(sent.length - mails, 6, 'the seventh sends no email');
+  for (let i = 0; i < 15; i++) assert.equal((await post({ email: 'lim@example.com', code: '000000' }))[0], 400);
+  const [over, text] = await post({ email: 'lim@example.com', code: sent.at(-1).code });
+  assert.equal(over, 429, 'the sixteenth try is refused, the right code too'); assert.match(text, /Too many codes tried today/);
+  await c.close();
+});
+
+test('a refresh token works only for the app it was given to', async () => {
+  const mine = await register(), other = await register(), t = await connectAnon(mine);
+  const r = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: other });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a code works only for the app it was given to', async () => {
+  const mine = await register(), other = await register(), a = await authorize(mine);
+  const r = await token({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: other, redirect_uri: CALLBACK, resource: RESOURCE });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a code is swapped only with the return address it was sent to', async () => {
+  const client = await register(), a = await authorize(client);
+  const r = await token({ grant_type: 'authorization_code', code: a.to.searchParams.get('code'), code_verifier: a.verifier, client_id: client, redirect_uri: 'https://claude.com/api/mcp/auth_callback', resource: RESOURCE });
+  assert.equal(r.status, 400); assert.equal((await r.json()).error, 'invalid_grant');
+});
+
+test('a chat saved to an account stays connected however long it is not used', async () => {
+  const t = await connectAnon(await register());
+  const me = store.getGrant(createHash('sha256').update(t.access_token).digest('base64url'), 'access').identity;
+  store.linkIdentity(me, 'user_long');
+  store.sweepIdentities(60, Date.now() + 390 * 864e5);
+  assert.equal(store.getIdentity(me)?.account, 'user_long');
+  assert.equal((await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: store.getGrant(createHash('sha256').update(t.refresh_token).digest('base64url'), 'refresh').client })).status, 200);
+});
+
+// The app keeps the id it registered: when the clean-up forgot it with the unused connection, the traveller who came
+// back after two months met a page of JSON, and some apps never got past it
+test('an app that was connected once can connect again after its unused connection was cleared', async () => {
+  const client = await register(), t = await connectAnon(client), never = await register();
+  store.sweepIdentities(365, Date.now() + 70 * 864e5);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 401, 'the unused connection is gone');
+  const again = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client });
+  assert.deepEqual([again.status, (await again.json()).error], [400, 'invalid_grant'], 'the app hears that it has to sign in again, not that it is unknown');
+  assert.equal((await rpc(srv.url, 'tools/list', {}, (await connectAnon(client)).access_token)).status, 200, 'the id it has still works');
+  assert.equal((await authorize(never)).r.status, 400, 'an id never used goes');
+});
+
+test('registrations are still cleared: the never used ones after 30 days however many, a used one 400 days after its last token', (t) => {
+  const now = Date.now(), sweep = (days) => store.sweepIdentities(365, now + days * 864e5), db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
+  t.after(() => db.close());
+  const left = () => db.prepare("SELECT id FROM oauth_clients WHERE id LIKE 'sweep-%'").all().map((r) => r.id);
+  for (let i = 0; i < 200; i++) store.putClient({ client_id: `sweep-flood-${i}`, redirect_uris: [CALLBACK] });
+  store.putClient({ client_id: 'sweep-used', redirect_uris: [CALLBACK] });
+  store.putGrant('sweep-token', 'refresh', 'sweep-used', store.makeIdentity('sweep-device').id, {}, now + 400 * 864e5);
+  db.prepare("INSERT INTO oauth_clients VALUES ('sweep-damaged', '{', ?)").run(new Date(now).toISOString());   // must not stop the others from being cleared
+  db.prepare("INSERT INTO oauth_grants VALUES ('sweep-damaged', 'refresh', 'sweep-damaged', 'nobody', '{}', ?)").run(now + 20 * 864e5);
+  sweep(29);
+  assert.equal(left().length, 202);
+  sweep(31);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(62);   // renews the mark, then takes the unused connection
+  assert.equal(store.getGrant('sweep-token', 'refresh'), null);
+  sweep(461);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(463);
+  assert.deepEqual(left(), []);
 });

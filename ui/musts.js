@@ -19,29 +19,44 @@ export function mustRoom(stops, total) {
   return Math.max(0, total - Math.max(stops.length ? 1 : 0, stops.filter((x) => x.nights > 0).length));
 }
 
+// How far a route travels in its order; a place with no position counts for nothing
+export const travelled = (stops) => stops.filter(has).reduce((n, x, i, l) => n + (i ? km(l[i - 1], x) : 0), 0);
+
 // The order of the places between a start and, when the trip ends at a set place, that end, that travels least: the
-// way on to the end counts too, so a round trip does not leave its farthest place for the last day. Up to eight places
-// every order is compared; beyond that it is always on to the nearest one left.
+// way on to the end counts too, so a round trip does not leave its farthest place for the last day. Up to twelve places
+// it is the best of all orders; beyond that it is on to the nearest one left, then every stretch that is shorter the
+// other way round is turned.
 export function shortestOrder(start, items, end = null) {
   // a place with no position stays where it is in the list: only the located ones are put in order
   if (items.some((x) => !has(x))) { const put = shortestOrder(start, items.filter(has), end); return items.map((x) => (has(x) ? put.shift() : x)); }
-  const d = (a, b) => (a && b ? km(a, b) ?? 0 : 0), n = items.length;
+  const d = (a, b) => (a && b ? km(a, b) ?? 0 : 0), n = items.length, out = [];
   if (n < 2) return [...items];
-  if (n > 8) {
-    const left = [...items], out = [];
+  if (n > 12) {
+    const left = [...items];
     for (let at = start || left[0]; left.length; out.push(at)) { left.sort((x, y) => d(at, x) - d(at, y)); at = left.shift(); }
+    for (let turned = true; turned;) {
+      turned = false;
+      for (let i = 0; i < n - 1; i++) for (let j = i + 1; j < n; j++) {
+        const a = out[i - 1] || start, b = out[j + 1] || end;
+        if (d(a, out[j]) + d(out[i], b) < d(a, out[i]) + d(out[j], b) - 1e-6) { out.splice(i, j - i + 1, ...out.slice(i, j + 1).reverse()); turned = true; }
+      }
+    }
     return out;
   }
-  let best = [...items], len = Infinity;
-  const used = new Array(n).fill(false), cur = [];
-  const go = (at, far) => {
-    if (far > len + 1e-6) return;
-    // of two orders equally long (a loop either way round), the one that starts with the shorter way
-    if (cur.length === n) { const all = far + d(at, end); if (all < len - 1e-6 || (all <= len + 1e-6 && d(start, cur[0]) < d(start, best[0]) - 1e-6)) { len = Math.min(len, all); best = [...cur]; } return; }
-    for (let i = 0; i < n; i++) if (!used[i]) { used[i] = true; cur.push(items[i]); go(items[i], far + d(at, items[i])); cur.pop(); used[i] = false; }
+  // rest[m * n + i]: the shortest way on from place i through every place in m (a bit each) to the end
+  const to = items.map((a) => items.map((b) => d(a, b))), rest = new Float64Array(n << n);
+  // The place in m to go on to: of two ways equally long (a loop either way round), the one that starts with the shorter leg
+  const next = (from, m) => {
+    let best = -1, way = Infinity;
+    for (let i = 0; i < n; i++) if (m >> i & 1) {
+      const w = from[i] + rest[(m ^ 1 << i) * n + i];
+      if (w < way - 1e-6 || (w <= way + 1e-6 && from[i] < from[best] - 1e-6)) { best = i; way = w; }
+    }
+    return [best, way];
   };
-  go(start, 0);
-  return best;
+  for (let m = 0; m < 1 << n; m++) for (let i = 0; i < n; i++) if (!(m >> i & 1)) rest[m * n + i] = m ? next(to[i], m)[1] : d(items[i], end);
+  for (let m = (1 << n) - 1, from = items.map((x) => d(start, x)); m;) { const [i] = next(from, m); out.push(items[i]); from = to[i]; m ^= 1 << i; }
+  return out;
 }
 
 // A one-stop trip that flies home from where it landed, with that closing stop written out (as the builder adds it
@@ -56,7 +71,7 @@ export function routeFromMusts(stops, kept, total, flights = total != null) {
   if (!kept.length) return stops;
   const endFixed = stops.length > 1 && (flights || stops.at(-1).nights === 0);
   const old = stops.map((x) => ({ ...x })), tail = endFixed ? old.pop() : null;
-  const fresh = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null } }));
+  const fresh = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null, travel: p.travel || null } }));
   const d = (a, b) => (a && b ? km(a, b) ?? 0 : 0);
   let seq = old;
   if (old.length <= 1) seq = [...old, ...shortestOrder(old[0] || null, fresh.map((q) => q.stop), tail)];

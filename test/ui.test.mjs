@@ -69,7 +69,7 @@ test('opens full screen: the route on the left, the selected stop on the right',
   assert.equal(await frame().locator('.row.stop').count(), 8);
   assert.equal(await frame().locator('.row.leg').count(), 9, 'out, seven between stops, home');
   assert.match(await leg(KBV_BKK).textContent(), new RegExp(`KBV → BKK · ${shortDay(LAST_DAY)}.*To choose`));
-  assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To book/);
+  assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To choose/);
   assert.equal(await frame().locator('.detail h2').textContent(), 'Bangkok', 'a trip still ahead opens at its first stop');
   assert.equal(await frame().locator('.aside-map svg.map .pin').count(), 7, 'Bangkok twice, one pin');
 });
@@ -160,8 +160,9 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
   await page.waitForFunction(() => window.__links.includes('https://www.reddit.com/r/Thailand/'));
   // Kept: it leaves the deck and lands on an evening of the stay
   await frame().getByRole('button', { name: 'Keep Time for Lime' }).click();
-  await frame().locator('.plan .s-evening .plan-item', { hasText: 'Time for Lime' }).waitFor();
-  assert.equal(await frame().locator('.pickdeck').count(), 0);
+  // (it stood in that evening as a suggestion before, so wait for the kept one, and for the card to have flown out)
+  await frame().locator('.plan .s-evening .plan-item:not(.suggested)', { hasText: 'Time for Lime' }).waitFor();
+  await frame().locator('.pickdeck').waitFor({ state: 'detached' });
   assert.match(await frame().locator('.sorted').textContent(), /All sorted: 1 kept in Koh Lanta/);
   const saved = (await client.callTool({ name: 'get_local_picks', arguments: { place: 'Koh Lanta' } })).structuredContent.picks;
   assert.equal(saved[0].status, 'keep');
@@ -207,6 +208,7 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
   await stay.getByRole('button', { name: 'Booked', exact: true }).waitFor();
   assert.equal((await server()).stays.find((x) => x.key === key).chosen.booked, true);
   await stay.getByRole('button', { name: 'Choose another hotel' }).click();
+  await frame().locator('.dlg').getByRole('button', { name: 'Take it off' }).click();        // it is booked: asked first
   await stay.getByRole('button', { name: 'Find hotels on Booking.com' }).waitFor();
   assert.equal((await server()).stays.find((x) => x.key === key).chosen, null);
 });
@@ -336,7 +338,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
   assert.match(await leg(ferry.key).textContent(), /Booked/);
-  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and drives booked/);
+  assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and rides chosen/);
 });
 
 test('the open planner follows what Claude saves in the chat', { skip }, async () => {

@@ -94,6 +94,19 @@ test('a stop picked on the map: nights, earlier or later, remove, and undo', { s
   assert.ok(await frame().locator('.bl-stop.sel').getByRole('button', { name: 'Later' }).isDisabled());
 });
 
+test('Shortest order changes a route once: pressed again there is nothing to change and nothing to undo', { skip }, async () => {
+  const was = await route(), order = () => frame().locator('.bl-stop .place').allTextContents(), before = await order(), button = frame().getByRole('button', { name: 'Shortest order' });
+  await button.click();
+  const put = await order();
+  assert.notDeepEqual(put, before);
+  assert.deepEqual([put[0], put.at(-1), [...put].sort()], ['Bangkok', 'Bangkok', [...before].sort()]);
+  await button.click();
+  assert.deepEqual(await order(), put);
+  await frame().getByRole('button', { name: 'Undo' }).click();
+  assert.deepEqual(await order(), before, 'one Undo brings the old order back');
+  await saved(was);
+});
+
 test('a place found by name joins the route', { skip }, async () => {
   await frame().locator('#bl-q').fill('Chiang M');
   await frame().locator('.bl-found .row', { hasText: 'Chiang Mai' }).first().click();
@@ -112,9 +125,60 @@ test('Claude adds places to tap; the map picks them up', { skip }, async () => {
   await frame().locator('.bm .cand.from-claude[aria-label^="Khanom"]').waitFor({ timeout: 15000 });
 });
 
+test('a stop at the South Pole leaves the drawing whole', { skip }, async () => {
+  const { trip } = (await client.callTool({ name: 'create_trip', arguments: { name: 'Antarctica', start: THAILAND_TRIP.start, adults: 2, stops: [{ place: 'Ushuaia', nights: 2, lat: -54.8, lon: -68.3 }, { place: 'South Pole', nights: 2, lat: -90, lon: 0 }] } })).structuredContent;
+  const own = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await own.goto(`${srv.base}/__host`);
+  await own.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, trip.id]);
+  const at = own.frameLocator('#planner');
+  await at.getByRole('button', { name: 'Open planner' }).click(); await at.locator('#build-open').click();
+  await at.locator('.bm .bstop').nth(1).waitFor();
+  assert.doesNotMatch(await at.locator('.bm').evaluate((e) => e.innerHTML), /NaN|Infinity/);
+  await own.close();
+});
+
 test('Done goes back to the route, which shows the stops added on the map', { skip }, async () => {
   await frame().locator('#bl-done').click();
   await frame().locator('#app[data-build="false"]').waitFor();
   await frame().locator('.row.stop', { hasText: 'Koh Samui' }).waitFor();
   assert.ok(await frame().locator('.panes .stage:not(.bm)').isVisible());
+});
+
+// A trip along the Adriatic of its own, opened in the map builder on a fresh page. The drive from Zagreb to Split takes four and a
+// half hours, so the map alone makes it a road
+const ADRIATIC = { Zagreb: ['ZAG', 45.81, 15.98], Split: ['SPU', 43.51, 16.44], Dubrovnik: ['DBV', 42.65, 18.09] };
+async function adriatic(...stops) {
+  const made = (await client.callTool({ name: 'create_trip', arguments: { name: 'Adriatic', start: `${new Date().getUTCFullYear() + 1}-06-01`, adults: 2,
+    stops: stops.map(([place, nights]) => ({ place, nights, airport: ADRIATIC[place][0], lat: ADRIATIC[place][1], lon: ADRIATIC[place][2] })) } })).structuredContent;
+  return { trip_id: made.trip.id, leg_key: made.legs.find((l) => l.toName === 'Split').key };
+}
+async function openBuilder(trip_id, stops) {
+  await page.goto(`${srv.base}/__host`);
+  await page.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1280, 900] }), [srv.url, trip_id]);
+  await frame().locator('#strip .seg').first().waitFor();
+  await frame().getByRole('button', { name: 'Open planner' }).click();
+  await frame().locator('#app[data-layout="app"]').waitFor();
+  await frame().locator('#build-open').click();
+  await frame().locator('.bl-stop').nth(stops - 1).waitFor();
+}
+const ways = () => frame().locator('.bl-leg').evaluateAll((els) => els.map((e) => e.className.replace('bl-leg m-', '')));
+
+test('a leg between two stops of the saved route goes the way the server says: a flight booked stays a flight, a new hop shows what the map makes of it', { skip }, async () => {
+  const { trip_id, leg_key } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  await client.callTool({ name: 'save_transport_options', arguments: { trip_id, leg_key, overland: false } });
+  await client.callTool({ name: 'mark_leg', arguments: { trip_id, leg_key, booked: true } });
+  await openBuilder(trip_id, 3);
+  assert.deepEqual(await ways(), ['flight', 'road']);
+  // Dubrovnik before Split: two hops the saved route doesn't have
+  await frame().locator('.bm .bstop[aria-label$="Dubrovnik"]').press('Enter');
+  await frame().getByRole('button', { name: 'Earlier' }).click();
+  await frame().locator('.bl-stop').nth(1).filter({ hasText: 'Dubrovnik' }).waitFor();
+  assert.deepEqual(await ways(), ['flight', 'road']);
+});
+
+test('a hop the route makes twice shows each time the way it goes', { skip }, async () => {
+  const { trip_id, leg_key } = await adriatic(['Zagreb', 2], ['Split', 2], ['Zagreb', 1], ['Split', 2]);
+  await client.callTool({ name: 'choose_flight', arguments: { trip_id, leg_key, summary: 'OU 654, 09:10 to 09:55', price: 120, currency: 'EUR' } });
+  await openBuilder(trip_id, 4);
+  assert.deepEqual(await ways(), ['flight', 'road', 'road'], 'flown the first time, driven the second');
 });

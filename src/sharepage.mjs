@@ -1,7 +1,7 @@
 // A trip as a page anyone with its link can read: for sharing with the people you travel with, and for printing or
 // saving as a PDF. It is the same secret link as the trip's calendar (calendar_link), so making a new link or switching
 // it off in the planner does both. The page holds what the calendar holds, minus booking confirmation numbers, and is
-// kept out of search engines (src/server.mjs sends noindex; robots.txt keeps crawlers off /trip/).
+// kept out of search engines (src/server.mjs sends noindex, and robots.txt lets crawlers in to read it).
 import { createHash } from 'node:crypto';
 import { page } from './pages.mjs';
 import { tripEvents } from './calendar.mjs';
@@ -70,5 +70,10 @@ ${mapSvg(staying)}
 ${[...byDay].map(([d, list]) => `<section class="day"><h3>${esc(day(d))}</h3>${list.map((e) => { const s = stopOf(e), d = desc(e, s); return `<div class="ev">${time(e)}<b>${esc(e.summary)}</b>${stopNote(s)}${d ? `<p>${lines(d)}</p>` : ''}</div>`; }).join('')}</section>`).join('\n')}
 <p class="muted noprint" style="margin-top:2rem">Planned with Got a Plan, the AI trip planner inside your chat. <a href="${esc(publicUrl(env))}/">Plan your own trip</a>.</p>
 <script>${PRINT_JS}</script>`;
-  return page(trip.name, body, env, { tab: `${trip.name} · Got a Plan`, head: `${CSS}<meta name="robots" content="noindex,nofollow">` });
+  // What a messenger shows when the link is pasted: the trip's name, dates and stops. No address of the page in it
+  const tab = `${trip.name} · Got a Plan`;
+  const places = staying.map((s) => s.place);
+  const description = [`${day(trip.start)} to ${day(end)}`, places.length > 1 ? `${places.slice(0, -1).join(', ')} and ${places.at(-1)}` : places[0]].filter(Boolean).join(' · ');
+  const preview = `<meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(tab)}"><meta property="og:description" content="${esc(description)}">`;
+  return page(trip.name, body, env, { tab, description, head: `${CSS}${preview}<meta name="robots" content="noindex,nofollow">` });
 }

@@ -4,6 +4,7 @@
 import { createRequire } from 'node:module';
 import { feature, mesh } from 'topojson-client';
 import { geoMercator, geoPath } from 'd3-geo';
+import { onMap } from './geo.mjs';
 
 let LAND = null;
 const land = () => (LAND ||= (() => {
@@ -26,6 +27,8 @@ const cache = new Map();                       // stops' coordinates → map, th
 
 // Without w and h the frame takes the trip's shape: tall for a trip down a coast, wide for one across a continent.
 export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360, borders = true } = {}) {
+  // The projection has no end at a pole: a stop there is drawn at the map's edge
+  stops = stops.map(onMap).map((s) => (Math.abs(s.lat) > 85 ? { ...s, lat: Math.sign(s.lat) * 85 } : s));
   const known = stops.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
   if (!known.length) return null;
   const sig = `${borders ? 'b' : 'n'}${w || 'fit'}x${h || 'fit'}|${known.map((s) => `${s.lon},${s.lat}`).join(';')}`;

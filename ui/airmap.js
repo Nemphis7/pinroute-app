@@ -10,7 +10,7 @@ import { h, s, icon } from './dom.js';
 const MAX = 6;
 const P = { open: false, pin: null, km: 250, intl: true, list: [], map: null, sel: new Set(), have: [], onAdd: null, busy: false, err: '' };
 const rad = (d) => (d * Math.PI) / 180;
-const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(lat) / 2))];
+const project = (m, lat, lon) => [m.k * rad(lon) + m.tx, m.ty - m.k * Math.log(Math.tan(Math.PI / 4 + rad(Math.max(-85, Math.min(85, lat))) / 2))];
 const invert = (m, x, y) => ({ lon: (((x - m.tx) / m.k) * 180) / Math.PI, lat: ((2 * Math.atan(Math.exp((m.ty - y) / m.k)) - Math.PI / 2) * 180) / Math.PI });
 // The points `d` km from the centre all around, for the range circle
 function circle(c, d) {
@@ -31,7 +31,7 @@ export function openAirMap(have, onAdd) {
   P.pin = first ? { lat: first.lat, lon: first.lon } : { lat: 50.1, lon: 8.7 };
   load(true);
 }
-const close = () => { P.open = false; render(); document.getElementById('w-air')?.focus() || document.getElementById('s-air')?.focus(); };
+export const closeAirMap = () => { P.open = false; render(); document.getElementById('w-air')?.focus() || document.getElementById('s-air')?.focus(); };
 
 async function load(preselect) {
   P.busy = true; render();
@@ -101,11 +101,11 @@ export function airMapDialog() {
       if (P.map) document.getElementById('am-circle')?.setAttribute('d', circlePath(P.map));
     },
     onchange: () => load(false) });
-  return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget) close(); } },
-    h('section', { class: 'am-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'am-title', onkeydown: (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } } },
+  return h('div', { class: 'am-wrap', onclick: (e) => { if (e.target === e.currentTarget) closeAirMap(); } },
+    h('section', { class: 'am-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'am-title' },
       h('header', { class: 'am-head' },
         h('div', {}, h('h2', { id: 'am-title', text: 'Departure airports' }), h('p', { class: 'meta', text: 'Tap the map to move the pin, then set how far you would travel to an airport.' })),
-        h('button', { class: 'ghost icon', id: 'am-close', 'aria-label': 'Close', onclick: close }, icon(X))),
+        h('button', { class: 'ghost icon', id: 'am-close', 'aria-label': 'Close', onclick: closeAirMap }, icon(X))),
       mapSvg(),
       h('div', { class: 'am-ctl' },
         h('label', { class: 'am-range', for: 'am-km' }, h('span', {}, 'Range ', h('b', { class: 'num', id: 'am-kmv', text: `${P.km} km` })), range),

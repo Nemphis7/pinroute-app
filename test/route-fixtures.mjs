@@ -1,7 +1,8 @@
 // Trips from around the world, written the way Claude gives stops to Got a Plan (a name, a position, the nearest airport),
 // each with what the route must be: the way each hop is travelled, the first booking site its ground legs offer and the
 // countries the leg's header names. None of them is anyone's own trip. Add a region here when a journey test finds a fault.
-// `legs`: one entry per leg of the trip, in order: [mode, first booking site or null, header or null]. Flights name no site.
+// `legs`: one entry per leg of the trip, in order: [mode, first booking site or null, header or null, 'flown' where a flight
+// takes about as long and Claude names it too]. Flights name no site.
 const S = (place, lat, lon, hint, extra = {}) => ({ place, lat, lon, hint, ...extra });
 
 export const ROUTES = [
@@ -14,7 +15,7 @@ export const ROUTES = [
     legs: [['flight'], ['road', 'Rome2Rio', 'Iceland'], ['flight']] },
   { id: 'adriatic-ten-days', home: 'VIE', stops: [S('Ljubljana', 46.05, 14.5, 'LJU', { nights: 2 }), S('Zagreb', 45.81, 15.98, 'ZAG', { nights: 2 }), S('Split', 43.51, 16.44, 'SPU', { nights: 3 }),
     S('Dubrovnik', 42.65, 18.09, 'DBV', { nights: 2 }), S('Kotor', 42.42, 18.77, 'TIV', { nights: 1 })],
-    legs: [['flight'], ['train', 'Omio', 'Slovenia to Croatia'], ['flight', null, null, 'short'], ['road', 'Omio', 'Croatia'], ['road', 'Omio', 'Croatia to Montenegro'], ['flight']] },
+    legs: [['flight'], ['train', 'Omio', 'Slovenia to Croatia'], ['road', 'Omio', 'Croatia', 'flown'], ['road', 'Omio', 'Croatia'], ['road', 'Omio', 'Croatia to Montenegro'], ['flight']] },
   { id: 'vietnam-cambodia-thailand', home: 'SYD', adults: 4, stops: [S('Bangkok', 13.75, 100.5, 'BKK', { nights: 3 }), S('Siem Reap', 13.36, 103.86, 'REP', { nights: 3 }), S('Hanoi', 21.03, 105.85, 'HAN', { nights: 3 }),
     S('Ha Long Bay', 20.95, 107.08, 'HAN', { nights: 2 }), S('Hoi An', 15.88, 108.33, 'DAD', { nights: 3 }), S('Ho Chi Minh City', 10.78, 106.7, 'SGN', { nights: 4 })],
     legs: [['flight'], ['flight'], ['flight'], ['road', '12Go', 'Vietnam'], ['flight'], ['flight'], ['flight']] },
@@ -23,7 +24,7 @@ export const ROUTES = [
     legs: [['flight'], ['train', 'Omio', 'France to Netherlands'], ['train', 'Omio', 'Netherlands to Germany'], ['train', 'Omio', 'Germany to Czech Republic'], ['train', 'Omio', 'Czech Republic to Austria'], ['flight']] },
   { id: 'morocco-spain', home: 'DXB', stops: [S('Marrakech', 31.63, -8.0, 'RAK', { nights: 3 }), S('Fes', 34.03, -5.0, 'FEZ', { nights: 2 }), S('Tangier', 35.77, -5.8, 'TNG', { nights: 2 }),
     S('Seville', 37.39, -5.99, 'SVQ', { nights: 3 }), S('Granada', 37.18, -3.6, 'GRX', { nights: 2 }), S('Malaga', 36.72, -4.42, 'AGP', { nights: 2 })],
-    legs: [['flight'], ['train', 'Rome2Rio', 'Morocco'], ['train', 'Rome2Rio', 'Morocco'], ['ferry', 'Ferryhopper', 'Morocco to Spain'], ['train', 'Omio', 'Spain'], ['train', 'Omio', 'Spain'], ['flight']] },
+    legs: [['flight'], ['train', 'Rome2Rio', 'Morocco', 'flown'], ['train', 'Rome2Rio', 'Morocco'], ['ferry', 'Ferryhopper', 'Morocco to Spain'], ['train', 'Omio', 'Spain'], ['train', 'Omio', 'Spain'], ['flight']] },
   { id: 'greece-turkey', home: 'LHR', stops: [S('Athens', 37.98, 23.73, 'ATH', { nights: 3 }), S('Rhodes', 36.43, 28.22, 'RHO', { nights: 4, island: true }), S('Marmaris', 36.85, 28.27, 'DLM', { nights: 3 }),
     S('Istanbul', 41.01, 28.98, 'IST', { nights: 4 })],
     legs: [['flight'], ['flight'], ['ferry', 'Ferryhopper', 'Greece to Turkey'], ['flight'], ['flight']] },
@@ -47,13 +48,13 @@ export const ROUTES = [
   { id: 'korea-taiwan', home: 'SIN', stops: [S('Seoul', 37.57, 126.98, 'ICN', { nights: 4 }), S('Busan', 35.18, 129.07, 'PUS', { nights: 3 })],
     legs: [['flight'], ['train', '12Go', 'South Korea'], ['flight']] },
   { id: 'sri-lanka-hills', home: 'DOH', stops: [S('Colombo', 6.93, 79.85, 'CMB', { nights: 2 }), S('Kandy', 7.29, 80.63, 'CMB', { nights: 2 }), S('Ella', 6.87, 81.05, 'CMB', { nights: 3 })],
-    legs: [['flight'], ['road', '12Go', 'Sri Lanka'], ['train', '12Go', 'Sri Lanka'], ['flight']] },
+    legs: [['flight'], ['road', '12Go', 'Sri Lanka'], ['road', '12Go', 'Sri Lanka'], ['flight']] },
   { id: 'scandinavia', home: 'LHR', stops: [S('Oslo', 59.91, 10.75, 'OSL', { nights: 3 }), S('Bergen', 60.39, 5.32, 'BGO', { nights: 3 }), S('Stockholm', 59.33, 18.07, 'ARN', { nights: 3 })],
-    legs: [['flight'], ['train', 'Omio', 'Norway'], ['flight'], ['flight']] },
+    legs: [['flight'], ['train', 'Omio', 'Norway', 'flown'], ['flight'], ['flight']] },
   { id: 'balkans', home: 'VIE', stops: [S('Belgrade', 44.8, 20.46, 'BEG', { nights: 3 }), S('Sarajevo', 43.86, 18.41, 'SJJ', { nights: 3 })],
     legs: [['flight'], ['road', 'Omio', 'Serbia to Bosnia and Herzegovina'], ['flight']] },
   { id: 'baltics', home: 'ARN', stops: [S('Tallinn', 59.44, 24.75, 'TLL', { nights: 2 }), S('Riga', 56.95, 24.1, 'RIX', { nights: 2 }), S('Vilnius', 54.69, 25.28, 'VNO', { nights: 2 })],
-    legs: [['flight'], ['flight', null, null, 'short'], ['flight', null, null, 'short'], ['flight']] },
+    legs: [['flight'], ['road', 'Omio', 'Estonia to Latvia', 'flown'], ['road', 'Omio', 'Latvia to Lithuania', 'flown'], ['flight']] },
   { id: 'mallorca-family', home: 'DUS', adults: 2, children: [3, 7], stops: [S('Barcelona', 41.39, 2.17, 'BCN', { nights: 3 }), S('Palma', 39.57, 2.65, 'PMI', { nights: 3, island: true }), S('Alcudia', 39.85, 3.12, 'PMI', { nights: 4, island: true })],
     legs: [['flight'], ['ferry', 'Ferryhopper', 'Spain'], ['road', 'Omio', 'Spain'], ['flight']] },
   { id: 'australia-east', home: 'LAX', stops: [S('Sydney', -33.87, 151.21, 'SYD', { nights: 4 }), S('Blue Mountains', -33.72, 150.31, 'SYD', { nights: 2 }), S('Melbourne', -37.81, 144.96, 'MEL', { nights: 4 })],

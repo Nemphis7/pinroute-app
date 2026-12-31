@@ -13,35 +13,40 @@ import { configured as recentOn } from './providers/travelpayouts.mjs';
 import { linksOn as bookingLinksOn } from './hotels.mjs';
 import { tourPartners } from './providers/activities.mjs';
 import { PROGRAMMES, withKind } from './partners.mjs';
+import { esimOn } from './esim.mjs';
 import { linksOn as transportLinksOn, trackedSites } from './transport.mjs';
 import { keepDays, offsiteDays, offsiteOn } from './backup.mjs';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const EXAMPLE_PROMPTS = [
-  'I\'m free from 1 to 24 March for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.',
+  'I\'m free from 1 to 24 March 2027 for about two weeks, flying from Frankfurt. Where is good then? Plan a new trip in Got a Plan.',
   'In Got a Plan, find flight deals for Vietnam, Sri Lanka and Mexico for my new trip and save the best ones.',
   'When is the best time to go to Japan, and what do flights cost in those months? Use Got a Plan.',
   'Plan the route for my Got a Plan trip between the flights and save it.',
   'Plan a trip in Got a Plan: Bangkok 2 nights, Khao Sok 2, Koh Lanta 4 and Ao Nang 3, for 2 adults from 14 November 2027, then open the planner.',
-  'Find flights for the Krabi to Bangkok leg of my Got a Plan trip and save the one I pick.',
+  'Find flights from Krabi to Bangkok for my Got a Plan trip and save the one I pick.',
   'Find local favourites for Koh Lanta from recent posts and save them to my Got a Plan trip.',
   'Delete my Got a Plan data.',
 ];
 
-const OWN_SEARCH_TOOLS = new Set(['scan_flight_deals', 'search_flights']);
+// Tools the assistant has only where something is switched on; the table leaves them out elsewhere
+const ONLY_WITH = { scan_flight_deals: ownSearchOn, search_flights: ownSearchOn, find_esim: esimOn, save_to_account: anonOf };
 const TOOLS = [
   ['open_planner', 'Shows the start screen, or the planner for a saved trip', 'Reads'],
   ['plan_new_trip', `Shows the new-trip planner and saves your free dates, length, travellers, budget, airports, countries to compare, your wishes in your own words and a focus on part of a country; ranks ${COUNTRY_COUNT} countries by the weather then`, 'Writes / replaces'],
   ['save_new_trip_draft', 'Saves the same new-trip details without showing another planner, when one is already open', 'Writes / replaces'],
+  ['country_weather', 'Shows a country\'s weather month by month: warmth by day and night, rain, sunshine and, where there are beaches, the sea', 'Reads'],
   ['scan_flight_deals', 'Looks up live airline fares to a country across your window, also comparing departure and arrival airports for one pair of dates; keeps the cheapest', 'Writes'],
   ['save_flight_deals', 'Keeps return fares your assistant found with any flight search, for one country', 'Writes / replaces'],
-  ['add_booked_flight', 'Saves flights the traveller booked themselves (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
+  ['add_booked_flight', 'Saves flights you booked yourself (read from a booking or filled in): a new trip from them, a trip fitted to them, or one leg, marked booked and in the calendar at their times', 'Writes / replaces'],
   ['start_trip_from_flight', 'Creates a trip from a saved fare: from landing to the flight home, with the fare on both flights', 'Writes'],
-  ['start_trip_without_flights', 'Creates a trip with no flight or airport for travellers who drive or arrange the way there themselves', 'Writes'],
+  ['start_trip_without_flights', 'Creates a trip with no flight or airport, for when you drive or arrange the way there yourself', 'Writes'],
   ['set_trip_fare', 'Moves a trip to another saved fare: its dates follow the flights, nights are added to or taken from the longest stays that are not booked', 'Changes'],
   ['create_trip', 'Saves a new multi-stop trip; dates and legs are worked out', 'Writes'],
   ['update_trip', 'Changes a trip: name, start, travellers, home airport or route', 'Changes'],
+  ['suggest_routes / choose_route', 'Saves up to three routes for a trip, to compare on the planner\'s map, and makes the one you pick the trip\'s route; the others stay, so you can switch back', 'Writes / replaces'],
+  ['save_route_ideas', 'Saves places worth a stop on a trip, shown as pins to tap on the planner\'s map', 'Writes / replaces'],
   ['show_answer', 'Shows your assistant\'s answer inside the planner, next to the question you asked there', 'Writes / replaces'],
   ['delete_trip', 'Deletes one trip', 'Deletes'],
   ['list_trips', 'Lists your saved trips', 'Reads'],
@@ -58,11 +63,14 @@ const TOOLS = [
   ['save_stay_options', 'Saves a few hotels found for a stop, shown in the planner as cards to compare and choose from', 'Writes / replaces'],
   ['choose_stay / clear_stay', 'Saves or removes the hotel picked for a stop, from any hotel search', 'Writes / replaces / deletes'],
   ['find_airports', 'Finds airports by city, name or code, or all airports within a distance of a point; works without signing in', 'Reads'],
-  ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside the traveller\'s own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
+  ['find_esim', 'Finds eSIM data plans (Airalo, Saily) for the countries of a trip outside your own roaming area (with Got a Plan\'s partner ID)', 'Reads'],
   ['find_activities', 'Gives links to search tours, activities and tickets at a place or trip stop on GetYourGuide and Klook (and Viator and Tripadvisor where set up)', 'Reads'],
+  ['save_activity / clear_activity', 'Saves or removes a tour, ticket or activity you plan or booked at a stop, with its day, time, price and confirmation number', 'Writes / replaces / deletes'],
   ['save_local_picks', 'Saves local favourites for a place, each with its source link', 'Writes / replaces'],
   ['get_local_picks', 'Returns the local favourites saved for a place', 'Reads'],
+  ['plan_local_picks', 'Keeps or skips the local favourites saved for a place, and sets the day and part of the day for the ones you keep', 'Changes'],
   ['calendar_link', 'Gives a link that adds a trip to Apple Calendar, Google Calendar or any calendar app, and follows later changes, plus the same trip as a page to share or print; can be renewed or switched off', 'Writes / replaces'],
+  ['save_to_account', 'Gives a link to Got a Plan\'s own sign-in page, where what you planned is saved to an account', 'Writes'],
   ['delete_my_data', 'Deletes everything you saved in Got a Plan', 'Deletes'],
 ];
 
@@ -75,10 +83,14 @@ header{display:flex;gap:1rem;align-items:center;margin-bottom:1.5rem}header img{
 h1{font-size:1.9rem;line-height:1.2;margin:0;text-wrap:balance;font-weight:600;letter-spacing:-.02em}.brand a{color:inherit;text-decoration:none}.brand{font-weight:600;letter-spacing:-.02em;font-size:1rem;line-height:1.2;margin-bottom:.25rem}.brand b{color:var(--gold);font-weight:inherit}h2{font-size:1.15rem;margin:2.2rem 0 .6rem}h3{font-size:1rem;margin:1.4rem 0 .2rem}h3+p{margin-top:0}
 p,li{max-width:65ch}.muted{color:var(--muted)}a{color:var(--accent)}
 code,.url{font:0.92em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.1em .4em;overflow-wrap:anywhere}
-.prompts li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.7rem .9rem;margin:.5rem 0;list-style:none}.prompts{padding:0}
+.prompts li{border-left:3px solid var(--line);padding:.1rem 0 .1rem .9rem;margin:.9rem 0;list-style:none;quotes:"“" "”"}.prompts li::before{content:open-quote}.prompts li::after{content:close-quote}.prompts{padding:0}
 .table{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
 table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{text-align:left;padding:.55rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
 th{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}footer{margin-top:3rem;font-size:.9rem}
+.dev{margin:2.2rem 0 0}.dev summary{cursor:pointer;font-weight:600;min-height:44px;line-height:44px}.dev summary:active{opacity:.7}.dev h2{margin-top:.6rem}
+.pairs table{table-layout:fixed}.pairs th:first-child{width:42%}.pairs td{overflow-wrap:break-word}
+.tools code{overflow-wrap:normal}
+@media (max-width:40rem){.tools thead{display:none}.tools tr,.tools td{display:block}.tools tr{padding:.55rem .8rem;border-bottom:1px solid var(--line)}.tools tr:last-child{border-bottom:0}.tools td{border:0;padding:.1rem 0}.tools td:last-child{color:var(--muted);font-size:.85rem}.tools td:last-child::before{content:"Data: "}}
 .cta{display:inline-block;background:var(--accent);color:var(--bg);font-weight:600;text-decoration:none;padding:.8rem 1.4rem;border-radius:999px;min-height:44px}.cta:active{opacity:.85}
 .actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin:1.2rem 0 .4rem}
 a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4px}.cta:focus-visible{border-radius:999px}
@@ -97,6 +109,7 @@ a:focus-visible{outline:3px solid var(--gold);outline-offset:3px;border-radius:4
 // a title, text and picture for the preview shown when someone shares the link.
 export function page(title, body, env, { description, path, tab = title, head = '' } = {}) {
   const base = publicUrl(env);
+  if (!tab.includes('Got a Plan')) tab = `${tab} · Got a Plan`;
   const share = path == null ? '' : `<link rel="canonical" href="${esc(base + path)}"><meta property="og:type" content="website"><meta property="og:site_name" content="Got a Plan"><meta property="og:title" content="${esc(tab)}"><meta property="og:url" content="${esc(base + path)}">${description ? `<meta property="og:description" content="${esc(description)}">` : ''}<meta property="og:image" content="${esc(base)}/pip-and-wren.jpg"><meta name="twitter:card" content="summary_large_image">`;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(tab)}</title>${description ? `<meta name="description" content="${esc(description)}">` : ''}${share}<link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#f4efe3" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0d2a20" media="(prefers-color-scheme: dark)"><style>${CSS}</style>${head}</head><body><main>
@@ -104,6 +117,15 @@ export function page(title, body, env, { description, path, tab = title, head = 
 ${body}
 <footer class="muted"><a href="${esc(base)}/add">Add to Claude</a> · <a href="${esc(base)}/ai-trip-planner">AI trip planner</a> · <a href="${esc(base)}/multi-stop-trip">Multi-stop trips</a> · <a href="${esc(base)}/road-trip">Road trips</a> · <a href="${esc(base)}/plan">Trip ideas by country</a> · <a href="${esc(base)}/travel-connectors">Travel connectors</a> · <a href="${esc(base)}/help">Help</a> · <a href="${esc(base)}/privacy">Privacy</a> · <a href="${esc(base)}/terms">Terms</a> · ${env.OPERATOR_ADDRESS ? `<a href="${esc(base)}/impressum">Impressum</a> · ` : ''}Got a Plan ${esc(VERSION)}</footer>
 </main></body></html>`;
+}
+
+// What an address with nothing behind it shows, with status 404 (src/server.mjs). why: a sentence of its own, such as
+// what may have happened to a share link; never text from the request.
+export function notFoundPage(env = process.env, why = '') {
+  const base = publicUrl(env);
+  return page('This page does not exist', `
+<p>${esc(why || 'There is nothing at this address. It may have been mistyped, or the page has moved.')}</p>
+<div class="actions"><a class="cta" href="${esc(base)}/">Home</a><a href="${esc(base)}/plan">Trip ideas by country</a></div>`, env, { head: '<meta name="robots" content="noindex">' });
 }
 
 // Got a Plan's own sign-in page, opened from "Save to an account" in the planner or from the link save_to_account
@@ -134,7 +156,7 @@ export function savePage(env, { step, email = '', err = '', trips = null, chats 
 
 // The Flights section of /help: Got a Plan's own fare search when it is on (AMADEUS_FLIGHTS), else the traveller's flight sites
 const ownFlights = (env, live) => `<p>${recentOn(env) ? '<b>Recent prices</b> come from Aviasales: the cheapest fares its travellers found in the last days, low-cost airlines included. They are a guide, not live: check the price on Aviasales before booking. ' : ''}${live ? `${recentOn(env) ? '<b>Live airline fares</b> come from' : 'Fare search uses'} an airline-fare service, which covers a set of mostly full-service airlines and links to their own sites. Many regional low-cost airlines are not included.` : 'This server shows demo fares, not real prices.'} ${live && recentOn(env) ? ' Each flight search shows both quotes side by side, the airline fare and the Aviasales price, and says which is cheaper.' : ''} Searches can be narrowed to direct flights or a number of changes, departure and arrival times, airlines, fares with a checked bag, a longest flight time or a highest price, and can try the days around a date to find the cheapest day. Your assistant can also search with other flight tools you have connected, and save the flight you pick to your trip. Booking always happens on the airline's or booking site.</p>`;
-const SITES_FLIGHTS = '<p>Flight prices come from your assistant\'s own flight search: on the Flights step you ask for fares, your assistant searches for your dates and airports, and the planner shows the fares it saves, cheapest first. It can also search for one leg of a trip and save the flight you pick. In Claude you can tap the flight-search sites you have connected there, and the planner shows each site\'s best fare side by side. If your assistant has no flight search, the Flights step opens a Trip.com search for your dates, or plans the trip without flights. Booking always happens on the airline\'s or booking site.</p>';
+const SITES_FLIGHTS = '<p>Flight prices come from your assistant\'s own flight search: on the Flights step you ask for fares, your assistant searches for your dates and airports, and the planner shows the fares it saves, cheapest first. It can also search for a single flight of a trip and save the one you pick. In Claude you can tap the flight-search sites you have connected there, and the planner shows each site\'s best fare side by side. If your assistant has no flight search, the Flights step opens a Trip.com search for your dates, or plans the trip without flights. Booking always happens on the airline\'s or booking site.</p>';
 
 // The sites whose links carry Got a Plan's partner ID, for the disclosures on /privacy and /terms
 function partners(env) {
@@ -210,7 +232,7 @@ export function welcomePage(env = process.env) {
   const cta = target ? `${base}/go/add` : `${base}/add`;   // /go/add counts the tap, then goes on to Claude
   return page('Plan your trip inside your AI chat', `
 <p>Got a Plan is an AI trip planner. Tell your AI assistant where or when you want to travel, and a planner opens right in the conversation, with the map, your route, flights, hotels and days. Planning inside your chat, all in one place. It works in Claude today.</p>
-<div class="actions"><a class="cta" href="${esc(cta)}"${target ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/add">How it works</a></div>
+<div class="actions"><a class="cta" href="${esc(cta)}"${target ? ' rel="nofollow"' : ''}>Add to Claude</a><a href="${esc(base)}/go/start" rel="nofollow">Start your first trip</a><a href="${esc(base)}/ai-trip-planner">How it works</a></div>
 <p class="muted">${directoryUrl(env) ? 'Opens Got a Plan in Claude\'s connector directory; choose Connect there.' : target ? 'Opens Claude with the name and address filled in; you confirm there.' : 'Three short steps in Claude.'}${anonOf(env) ? ' Free, no sign-up.' : ''} Added it? “Start your first trip” opens a new Claude chat with the first sentence already typed. On a phone, add it once on a computer; it then shows up in the Claude app.</p>
 <img class="duo" src="/pip-and-wren.jpg" width="660" height="440" alt="Pip and Wren, two small travellers: Pip in a ranger hat and green jacket, Wren with red hair, glasses and a camera" loading="lazy">
 <h2>What you get</h2>
@@ -396,7 +418,7 @@ export function connectorsPage(env = process.env) {
   const base = publicUrl(env);
   return page('Travel connectors for Claude: what each one does', `
 <p>A connector lets Claude use an outside service for you. For travel there are connectors for single jobs, such as searching flights, hotels or tours, and a few that keep a whole trip. This page says in one line what some of them do, shortened from each one's own listing in Claude's connector directory. It is not a ranking and not the full list. Checked ${CONNECTORS_CHECKED}; the directory changes, so look there for the current list. Names belong to their owners. Got a Plan is not connected with these companies, except the partner links described in <a href="${esc(base)}/help">Help</a>.</p>
-${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table"><table><tr><th>Connector</th><th>What it does</th></tr>${rows.map(([n, d]) => `<tr><td>${esc(n)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}
+${CONNECTORS.map(([group, rows]) => `<h2>${esc(group)}</h2><div class="table pairs"><table><tr><th>Connector</th><th>What it does</th></tr>${rows.map(([n, d]) => `<tr><td>${esc(n)}</td><td>${esc(d)}</td></tr>`).join('')}</table></div>`).join('')}
 <h2>Where Got a Plan fits</h2>
 <p>Got a Plan is an AI trip planner for the whole trip, from the idea to the days: where to go for the days you are free, flight deals side by side, must-see places on a real map, a route with the nights at each stop, the ferry, train or flight between stops, a hotel search per stop and the days. It never books; you book on the airline's or booking site.</p>
 <p>It works together with the search connectors above. If you have a flight search connector in Claude, such as Expedia or eDreams, Claude searches it for your dates and the fares show side by side in the planner. A hotel or tour found with another connector can be saved to its stop.</p>
@@ -441,10 +463,19 @@ export function guideWhy(why) {
   return out ? `${out}.` : null;
 }
 const DEST_BY_CC = Object.fromEntries(DESTS.map((d) => [d.cc, d]));
+// The guides group a few countries under names that fit them better than the planner's regions (REGIONS), which the
+// tools and the planner's filter use and which stay as they are
+const GUIDE_REGION = {
+  ...Object.fromEntries(['GE', 'AM', 'AZ', 'UZ', 'KZ', 'KG'].map((cc) => [cc, 'Caucasus & Central Asia'])),
+  ...Object.fromEntries(['BE', 'NL', 'LU', 'FR'].map((cc) => [cc, 'Western Europe'])),
+  MX: 'North America',
+};
+// The planner's order, each added group next to its neighbour
+const GUIDE_REGIONS = REGIONS.flatMap((r) => (r === 'Middle East' ? [r, 'Caucasus & Central Asia'] : r === 'Central Europe' ? ['Western Europe', r] : [r]));
 export const PLAN_COUNTRIES = pickCountries().map((cc) => {
   const d = DEST_BY_CC[cc] || {};
   const name = d.name || countryName(cc) || cc;
-  return { cc, name, slug: countrySlug(name), region: d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: guideWhy(d.why) };
+  return { cc, name, slug: countrySlug(name), region: GUIDE_REGION[cc] || d.region || null, months: /^[Gox]{12}$/.test(d.months || '') ? d.months : null, why: guideWhy(d.why) };
 }).sort((a, b) => a.name.localeCompare(b.name, 'en'));
 const PLAN_BY_SLUG = new Map(PLAN_COUNTRIES.map((c) => [c.slug, c]));
 const MONTH_WORD = { G: 'Good', o: 'Mixed', x: 'Off season' };
@@ -484,13 +515,15 @@ export function howLongHtml(c, places) {
   const all = towns.length >= 2 ? widest(towns) : null;
   const small = all != null && all < 150;
   const far = spread >= 900;
-  // The example names places worth a stay of their own: the best known first, each at least 80 km from those before
-  // (Sintra and Cascais are day trips from Lisbon, not stops after it), and in a spread-out country all within 500 km
-  // of each other, so a week's example doesn't cross the country
-  const picked = [];
-  for (const p of towns) {
+  // The example names places worth a stay of their own, in the order of the list below it: each at least 80 km from
+  // those before (Sintra and Cascais are day trips from Lisbon), and in a spread-out country all within 600 km of each
+  // other (Bangkok and Chiang Mai, Cairo and Luxor), so a week's example doesn't cross the country. Sights count too: people
+  // stay at Petra, by Ha Long Bay and in the Maasai Mara. One inside a town listed before it is part of it (the Colonial
+  // Zone in Santo Domingo); one listed before its town stands for both (the Taj Mahal).
+  const picked = [], inside = (p, i) => p.kind !== 'place' && places.slice(0, i).some((t) => t.kind === 'place' && (km(p, t) ?? 1e9) <= 2);
+  for (const [i, p] of places.entries()) {
     if (picked.length >= 3) break;
-    if (picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 500); })) picked.push(p);
+    if (!inside(p, i) && picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 600); })) picked.push(p);
   }
   const short = (p) => p.name.replace(/\s*\(.*\)/, '');
   const three = picked.map(short);
@@ -537,7 +570,7 @@ ${places.map((p) => `<section class="place"><h3>${esc(p.name)}</h3>${p.region ? 
 
 function planIndexHtml(env) {
   const base = publicUrl(env);
-  const byRegion = new Map(REGIONS.map((r) => [r, []]));
+  const byRegion = new Map(GUIDE_REGIONS.map((r) => [r, []]));
   for (const c of PLAN_COUNTRIES) { const r = c.region || 'More countries'; if (!byRegion.has(r)) byRegion.set(r, []); byRegion.get(r).push(c); }
   return page('Trip ideas by country', `
 <p>The best time to visit and the must-see places in ${PLAN_COUNTRIES.length} countries, each with what to do there, from the places Got a Plan shows on its map. Pick a country, then plan the trip with your AI assistant.</p>
@@ -565,9 +598,14 @@ export function planCountryPage(slug, env = process.env) {
   return pages.get(c.slug);
 }
 
-// What search engines and AI crawlers may read, and the list of pages worth reading
+// What search engines and AI crawlers may read, and the list of pages worth reading. A shared trip and its calendar are not
+// forbidden here: they answer noindex, which a crawler has to be let in to read. Kept out, it can still list the address it
+// found on some other page, and that address is the key to the trip
 export const SITE_PAGES = (env = process.env) => ['/', '/ai-trip-planner', '/multi-stop-trip', '/road-trip', '/travel-connectors', '/plan', ...PLAN_COUNTRIES.map((c) => `/plan/${c.slug}`), '/add', '/help', '/privacy', '/terms', ...(env.OPERATOR_ADDRESS ? ['/impressum'] : [])];
-export const robotsTxt = (env = process.env) => `User-agent: *\nAllow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /calendar/\nDisallow: /trip/\nDisallow: /authorize\nDisallow: /go/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
+// Crawlers that collect pages for AI models and archives go by this file and by no noindex, so they stay off shared trips
+const COLLECTORS = ['GPTBot', 'ClaudeBot', 'CCBot', 'Google-Extended', 'Applebot-Extended', 'meta-externalagent', 'Bytespider', 'Amazonbot', 'PerplexityBot'];
+const RULES = 'Allow: /\nDisallow: /mcp\nDisallow: /stats/\nDisallow: /authorize\nDisallow: /go/\n';
+export const robotsTxt = (env = process.env) => `User-agent: *\n${RULES}\n${COLLECTORS.map((b) => `User-agent: ${b}\n`).join('')}${RULES}Disallow: /trip/\nDisallow: /calendar/\n\nSitemap: ${publicUrl(env)}/sitemap.xml\n`;
 export const sitemapXml = (env = process.env) => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${SITE_PAGES(env).map((p) => `<url><loc>${esc(publicUrl(env) + p)}</loc></url>`).join('\n')}\n</urlset>\n`;
 
 export function helpPage(env = process.env) {
@@ -601,9 +639,9 @@ ${directoryUrl(env) ? `<p>Got a Plan is in Claude's connector directory: open <a
 <h2>In Grok</h2>
 <p>Open <b>Connect apps</b>, choose <b>Add a custom connector</b>, give it the name <b>Got a Plan</b> and enter the address <span class="url">${esc(address)}</span></p>
 <h2>In OpenJarvis</h2>
-<p>OpenJarvis is an open-source AI assistant that runs on your own computer. It connects to Got a Plan through mcp-remote, a small free bridge that handles the sign-in. The <a href="${OPENJARVIS_GUIDE}">set-up guide</a> has the settings file and the Got a Plan skill to add. OpenJarvis shows no planner screen: your assistant plans with you in text, and the trip's share link opens the whole trip in your browser.</p>
+<p>OpenJarvis is an open-source AI assistant that runs on your own computer. It connects to Got a Plan through mcp-remote, a small free helper program that handles the sign-in. The <a href="${OPENJARVIS_GUIDE}">set-up guide</a> has the settings file and the Got a Plan skill to add. OpenJarvis shows no planner screen: your assistant plans with you in text, and the trip's share link opens the whole trip in your browser.</p>
 <h2>Other assistants</h2>
-<p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that support MCP connectors with apps may work too.</p>
+<p>Got a Plan is tested in Claude, ChatGPT and Grok. Other assistants that accept custom connectors and can show a planner screen may work too.</p>
 <h2>Try these</h2>
 <ul class="prompts">${EXAMPLE_PROMPTS.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
 <h2>Flights</h2>
@@ -612,17 +650,19 @@ ${ownSearchOn(env) ? ownFlights(env, live) : SITES_FLIGHTS}
 <p><b>Compare on Trip.com</b> opens a search for the route and dates on Trip.com, where airlines and agencies show live prices, low-cost airlines included.${env.TRAVELPAYOUTS_MARKER ? ' These links carry Got a Plan\'s partner ID with Travelpayouts: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and fares are never ranked by commission.' : ''}</p>
 ${env.TRAVELPAYOUTS_MARKER ? '<p><b>eSIM</b>: when a stop is outside your own roaming area (inside the EU and EEA a SIM roams as at home), the stop shows Airalo and Saily links for a mobile data plan. These links carry Got a Plan\'s partner ID: if you buy through one, Got a Plan may earn a commission. The price is the same, and Got a Plan never ranks by commission.</p>' : ''}
 <h2>By car</h2>
-<p>Tell your assistant that you drive, in your own car or a rental one. The legs over land then show as drives with about how long each takes, and there is nothing to book for them; a very long one, or one across some borders, may stay a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
+<p>Tell your assistant that you drive, in your own car or a rental one. The stretches over land then show as drives with about how long each takes, and there is nothing to book for them; a very long one, or one across some borders, may stay a flight. More in <a href="${esc(base)}/road-trip">How to plan a road trip with AI</a>.</p>
 <h2>Hotels</h2>
 <p>Each stop with nights has a <b>Booking.com</b> link for its place and dates, where you compare and book. Your assistant can also search hotels with any hotel tools you have connected, such as Booking.com's, and save the one you pick to the stop. Got a Plan never books a hotel.${bookingLinksOn(env) ? ' These links carry Got a Plan\'s Booking.com partner ID: if you book through one, Got a Plan may earn a commission. The price you pay is the same, and hotels are never ranked by commission.' : ''}${hotelAlso(env) ? ` The "Also on" links (${listOf(hotelAlsoNames(env))}) carry Got a Plan\'s partner ID the same way.` : ''}</p>
+<details class="dev"><summary>For developers: every tool</summary>
 <h2>What Got a Plan can do</h2>
-<div class="table"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
-${TOOLS.filter(([n]) => ownSearchOn(env) || !OWN_SEARCH_TOOLS.has(n)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
+<div class="table tools"><table><thead><tr><th>Tool</th><th>What it does</th><th>Data</th></tr></thead><tbody>
+${TOOLS.filter(([n]) => !ONLY_WITH[n] || ONLY_WITH[n](env)).map(([n, d, k]) => `<tr><td><code>${n}</code></td><td>${esc(d)}</td><td>${k}</td></tr>`).join('')}
 </tbody></table></div>
+</details>
 <h2>Your data</h2>
 <p>Got a Plan keeps the trips, chosen flights, new-trip draft and local picks you save, and nothing from your conversations. Ask your assistant to <i>delete my Got a Plan data</i> at any time. Details are in the <a href="${esc(base)}/privacy">privacy policy</a>.</p>
 <h2>Support</h2>
-<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', description: 'How the Got a Plan AI trip planner works inside your chat: setup, example prompts, flights, hotels and every tool it has.' });
+<p>Run by ${operator(env)}. Questions and problems: ${contact(env)}.</p>`, env, { path: '/help', tab: 'Help · Got a Plan', description: 'How the Got a Plan AI trip planner works inside your chat: setup, example prompts, flights, hotels and every tool it has.' });
 }
 
 export function privacyPage(env = process.env) {

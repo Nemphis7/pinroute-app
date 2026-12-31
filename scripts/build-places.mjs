@@ -82,11 +82,13 @@ const save = () => { writeFileSync(placesFile, JSON.stringify(places)); writeFil
 
 for (const cc of Object.keys(seeds)) {
   if (only.length && !only.includes(cc)) continue;
-  const have = new Map((old[cc] || []).map((r) => [r[0], r]));
-  const out = [];
+  // The order of places.json is the order they are offered in, the first twelve first: what is built keeps its row and its
+  // place (photo and all), a seed taken out goes, and a new one follows at the end, to be moved up by hand
+  const wanted = new Set(seeds[cc].map((s) => s[1]));
+  const out = (old[cc] || []).filter((r) => wanted.has(r[0])), have = new Set(out.map((r) => r[0]));
   for (const [titles, name, iata, region, island, kind, why, doing, given] of seeds[cc]) {
     const id = idOf(cc, name);
-    if (have.has(name)) { out.push(have.get(name)); continue; }   // already built: kept as it is, photo and all
+    if (have.has(name)) continue;
     let r = { sum: null, photo: null };
     // Titles are tried in order until one has an openly licensed photo; coordinates come from the first page that has them
     for (const title of noPhoto.has(id) ? [] : [].concat(titles)) {
@@ -96,13 +98,11 @@ for (const cc of Object.keys(seeds)) {
       if (x.photo) { r.photo = x.photo; break; }
       r.why = x.why;
     }
-    const prior = have.get(name);
     const c = r.sum?.coordinates;
-    const lat = prior ? prior[1] : given ? given[0] : c?.lat, lon = prior ? prior[2] : given ? given[1] : c?.lon;
+    const lat = given ? given[0] : c?.lat, lon = given ? given[1] : c?.lon;
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) { console.log(`${cc} ${name}: no coordinates, skipped`); continue; }
-    const text = why ?? prior?.[6], todo = doing ?? prior?.[7];
-    if (!text || !todo) { console.log(`${cc} ${name}: no text, skipped`); continue; }
-    out.push([name, +lat.toFixed(4), +lon.toFixed(4), iata || null, region, island ? 1 : 0, text, todo, kind]);
+    if (!why || !doing) { console.log(`${cc} ${name}: no text, skipped`); continue; }
+    out.push([name, +lat.toFixed(4), +lon.toFixed(4), iata || null, region, island ? 1 : 0, why, doing, kind]);
     if (r.photo) photos[id] = r.photo; else delete photos[id];
     console.log(`${cc} ${name}: ${r.photo ? `photo (${r.photo.lic}, ${r.photo.by})` : `no photo${r.why ? ` - ${r.why}` : ''}`}`);
   }

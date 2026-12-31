@@ -40,8 +40,8 @@ test('picks departure airports on a map: around the main airport, the ones worth
   await dialog.locator('.am-svg').waitFor();
   await dialog.locator('.am-row').first().waitFor();
   assert.equal(await dialog.locator('.am-row.have .code').first().textContent(), 'FRA');
-  // A big airport a bit further off and a mid-size one close by, not the three busiest in range
-  assert.deepEqual((await dialog.locator('.am-row input:checked:not(:disabled)').evaluateAll((l) => l.map((x) => x.id))).sort(), ['am-CGN', 'am-DUS', 'am-HHN']);
+  // The three worth the trip, by how far they are and how many places they fly to: Luxembourg and Hahn stay unticked
+  assert.deepEqual((await dialog.locator('.am-row input:checked:not(:disabled)').evaluateAll((l) => l.map((x) => x.id))).sort(), ['am-CGN', 'am-DUS', 'am-STR']);
   const kms = (await dialog.locator('.am-row .num').allTextContents()).map((t) => parseInt(t, 10));
   assert.ok(kms.every((k, i) => !i || kms[i - 1] <= k), `nearest first: ${kms.join(' ')}`);
   assert.ok(await dialog.locator('.am-dot').count() >= 8);
@@ -95,7 +95,7 @@ test('compares the same dates from every departure airport to the airports chose
   await block.locator('thead .mx-h', { hasText: 'HAN' }).click();
   await block.getByRole('button', { name: `Compare ${on * 2} routes` }).click();
   await block.locator('td.win').waitFor({ timeout: 30000 });
-  assert.ok(await block.locator('td button.mx-c').count() >= on * 2 - 1, 'a price on (almost) every route switched on');
+  await block.locator('td button.mx-c').nth(on * 2 - 2).waitFor({ timeout: 30000 });   // a price on (almost) every route switched on
   assert.match(await block.locator('td.win').textContent(), /^€\d/);
   assert.match(await block.textContent(), /\d+ of 150 searches left today/);
 

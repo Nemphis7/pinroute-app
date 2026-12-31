@@ -1,9 +1,12 @@
-// What a trip costs: the flights, ferries and buses, hotels and activities picked or booked, added up per currency
-// (a trip priced in euros and baht shows both; only the budget's "left" counts other currencies, at fixed approximate rates), per person, what is booked already and
-// what still has no price because nothing is picked yet. Worked out from the trip view, so it follows every change.
+// What a trip costs: the flights, ferries and buses, hotels and activities picked or booked, added up per currency and,
+// in more than one, as one sum in the budget's currency (at fixed approximate rates, so it says "about"), per person,
+// what is booked already and what still has no price because nothing is picked yet. Worked out from the trip view, so it
+// follows every change.
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule } from './trips.mjs';
+import { schedule, stopsNamed, noStopAt } from './trips.mjs';
+import { ownStay } from '../ui/todo.js';   // pure: no screen
+import { headsFor, otherHeads } from '../ui/heads.js';   // pure too
 import RATES from './data/rates.json' with { type: 'json' };
 
 // A sum in another currency, in the budget's, at the fixed approximate rates in data/rates.json (nothing is fetched);
@@ -19,6 +22,8 @@ const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 const text = (t) => ({ type: 'text', text: t });
 const fail = (msg) => ({ isError: true, content: [text(msg)] });
 
+// Every list of a trip has an end, as all of it is sent with each view
+const MAX_ACTIVITIES = 100;
 // An activity is kept per trip by its place and name, so the same tour on two trips is booked on each
 export const activityKey = (place, name) => `${place}|${String(name).trim().toLowerCase()}`;
 
@@ -77,6 +82,8 @@ const money = (n, c) => `${c} ${Math.round(n).toLocaleString('en-GB')}`;
 // view: the trip view's legs, stays and outings; adults; target: the trip's budget and its currency, if one was set
 export function tripBudget({ legs = [], stays = [], outings: acts = [], adults = 1, target = null, targetCurrency = null }) {
   const lines = [];
+  // A price found for another number of travellers than the trip has now says for how many (`heads`)
+  const forOther = (x) => (x?.price > 0 && otherHeads(x, adults) ? { heads: x.heads } : {});
   for (const l of legs) {
     const c = l.chosen || l.stale, paid = l.paid, moved = !l.chosen && !!l.stale;
     const inFare = !paid && c?.part === 'return';                 // the flight home of a return fare: priced on the way out
@@ -86,17 +93,17 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
       kind: l.mode === 'flight' ? 'flight' : 'transfer', key: l.key, date: l.leaves || l.date,
       label: l.mode === 'flight' ? `${l.from} → ${l.to}` : `${l.fromName} → ${l.toName}`,
       price: inFare ? null : price ?? null, currency: (paid ? paid.currency : c?.currency) || null, inFare, ...(byCar && { byCar }),
-      state: l.booked || (moved && l.stale.booked) ? 'booked' : c || l.selfDrive ? 'chosen' : 'open', ...(moved && { moved: true }),
+      state: l.booked || (moved && l.stale.booked) ? 'booked' : c || l.selfDrive ? 'chosen' : 'open', ...(moved && { moved: true }), ...(!inFare && forOther(paid || c)),
     });
   }
   for (const s of stays) {
     const c = s.chosen || s.stale, moved = !s.chosen && !!s.stale;
     lines.push({ kind: 'hotel', key: s.key, stop: s.stop, date: s.checkin, label: c ? `${c.name}, ${s.place}` : s.place,
-      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open', ...(moved && { moved: true }) });
+      price: c?.price ?? null, currency: c?.currency || null, inFare: false, state: c?.booked ? 'booked' : c ? 'chosen' : 'open', ...(moved && { moved: true }), ...(ownStay(c) && { own: true }), ...forOther(c) });
   }
   for (const a of acts) {
     lines.push({ kind: 'activity', key: a.key, date: a.date || null, label: `${a.name}, ${a.place}`,
-      price: a.price ?? null, currency: a.currency || null, inFare: false, state: a.booked ? 'booked' : 'chosen' });
+      price: a.price ?? null, currency: a.currency || null, inFare: false, state: a.booked ? 'booked' : 'chosen', ...forOther(a) });
   }
   const by = new Map();
   for (const x of lines) {
@@ -109,7 +116,9 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   }
   const n = Math.max(1, adults || 1);
   const priced = (c) => lines.filter((x) => x.currency === c && x.price != null).length;
-  const totals = [...by.values()].sort((a, b) => (b.currency === 'EUR') - (a.currency === 'EUR') || priced(b.currency) - priced(a.currency))
+  // Something free in another currency makes the trip no mixed one
+  const paid = [...by.values()].filter((t) => t.total > 0);
+  const totals = (paid.length ? paid : [...by.values()].slice(0, 1)).sort((a, b) => (b.currency === 'EUR') - (a.currency === 'EUR') || priced(b.currency) - priced(a.currency))
     .map((t) => ({ ...t, perPerson: Math.round((t.total / n) * 100) / 100, toPay: t.total - t.booked }));
   const count = (kind, pred) => lines.filter((x) => x.kind === kind && pred(x)).length;
   const open = {
@@ -118,9 +127,10 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     hotels: count('hotel', (x) => x.state === 'open'),
   };
   // Picked but without a price: the total leaves them out, so it says how many
-  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar).length;
+  const unpriced = lines.filter((x) => x.state !== 'open' && x.price == null && !x.inFare && !x.byCar && !x.own).length;
   // The budget is in the currency it was set in; without one, in the currency most of the trip is priced in (euros on a tie)
-  const dominant = [...totals].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
+  const rated = totals.filter((t) => RATES.perEuro[t.currency]);
+  const dominant = [...(rated.length ? rated : totals)].sort((a, b) => priced(b.currency) - priced(a.currency) || (b.currency === 'EUR') - (a.currency === 'EUR'))[0]?.currency || 'EUR';
   const currency = (targetCurrency || dominant).toUpperCase();
   // Costs in other currencies count at approximate rates, so "left" is then "about"; one in a currency without a rate is named, not counted
   let spent = 0;
@@ -132,19 +142,25 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
     else { spent += v; converted.push({ currency: t.currency, total: t.total, value: Math.round(v) }); }
   }
   const goal = target ? { amount: target, currency, left: Math.round(target - spent), over: spent > target, ...(converted.length && { approx: true, converted, ratesOf: RATES.asOf }), ...(uncounted.length && { uncounted }) } : null;
-  return { adults: n, totals, lines, open, unpriced, currency, target: goal };
+  // Prices in several currencies as one sum, the same way: `approx` when some of it is converted, `uncounted` beside it
+  const sum = totals.length > 1 && uncounted.length < totals.length ? { currency, total: Math.round(spent), perPerson: Math.round(spent / n), ...(converted.length && { approx: true }), ...(uncounted.length && { uncounted }) } : null;
+  return { adults: n, totals, ...(sum && { sum }), lines, open, unpriced, currency, target: goal };
 }
 
 // One line for Claude: "Cost so far: EUR 2,340 (EUR 1,170 per person), EUR 1,800 of it booked. No price yet: 2 hotels."
 export function budgetLine(b) {
   if (!b) return '';
-  const parts = b.totals.map((t) => `${money(t.total, t.currency)}${b.adults > 1 ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
+  const other = b.lines.filter((x) => x.heads).length, shared = b.adults > 1 && !other;      // a price for another number of travellers is no share of what each one pays
+  const parts = b.totals.map((t) => `${money(t.total, t.currency)}${shared ? ` (${money(t.perPerson, t.currency)} per person)` : ''}${t.booked ? `, ${money(t.booked, t.currency)} of it booked` : ''}`);
   const open = [b.open.flights && `${b.open.flights} flight${b.open.flights === 1 ? '' : 's'}`, b.open.transfers && `${b.open.transfers} transfer${b.open.transfers === 1 ? '' : 's'}`,
     b.open.hotels && `${b.open.hotels} hotel${b.open.hotels === 1 ? '' : 's'}`].filter(Boolean);
-  const g = b.target, about = g?.approx ? 'about ' : '';
-  const goal = g ? ` Budget ${money(g.amount, g.currency)}: ${about}${g.over ? `${money(-g.left, g.currency)} over` : `${money(g.left, g.currency)} left`}${g.approx ? ` (${g.converted.map((c) => `${money(c.total, c.currency)} counted as about ${money(c.value, g.currency)}`).join(', ')}, at fixed approximate rates)` : ''}${g.uncounted ? `; not counted, no rate for: ${g.uncounted.map((c) => money(c.total, c.currency)).join(', ')}` : ''}.` : '';
+  const g = b.target, about = g?.approx ? 'about ' : '', s = b.sum;
+  const inAll = s?.approx ? `, about ${money(s.total, s.currency)} in all${shared ? ` (${money(s.perPerson, s.currency)} per person)` : ''} at fixed approximate rates${s.uncounted ? `, without ${s.uncounted.map((c) => money(c.total, c.currency)).join(' and ')} (no rate)` : ''}` : '';
+  // A cost without a rate is missing from it, so what is left isn't known: only what is spent at least
+  const left = g && (g.over ? `${about}${money(-g.left, g.currency)} over` : g.uncounted ? `at least ${about}${money(g.amount - g.left, g.currency)} of it spent` : `${about}${money(g.left, g.currency)} left`);
+  const goal = g ? ` Budget ${money(g.amount, g.currency)}: ${left}${g.approx ? ` (${g.converted.map((c) => `${money(c.total, c.currency)} counted as about ${money(c.value, g.currency)}`).join(', ')}, at fixed approximate rates)` : ''}${g.uncounted ? `; not counted, no rate for: ${g.uncounted.map((c) => money(c.total, c.currency)).join(', ')}` : ''}.` : '';
   if (!parts.length) return '';                                   // nothing priced yet: nothing worth a line
-  return ` Cost so far: ${parts.join(' + ')}.${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
+  return ` Cost so far: ${parts.join(' + ')}${inAll}.${other ? ` ${other} of these prices ${other === 1 ? 'is' : 'are'} for another number of travellers than ${b.adults}.` : ''}${open.length ? ` Not picked yet: ${open.join(', ')}.` : ''}${b.unpriced ? ` ${b.unpriced} pick${b.unpriced === 1 ? ' has' : 's have'} no price.` : ''}${goal}`;
 }
 
 // Activities on a trip: a tour or ticket the traveller plans or booked at a stop, with its day, price and confirmation
@@ -159,7 +175,7 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       name: z.string().min(1).max(120).describe('Name of the tour, ticket or activity; the same place and name updates the one saved before'),
       date: DATE.optional().describe('The day, during the stay at that place'),
       time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional().describe('Start time as HH:MM, local time'),
-      price: z.number().nonnegative().max(1e6).optional().describe('Total for all travellers'),
+      price: z.number().nonnegative().max(1e9).optional().describe('Total for all travellers'),
       currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
       link: webLink().optional().describe('Web address of the page where it is booked'),
       booked: z.boolean().optional().describe('True once it is booked; left out, it keeps what was saved, or not booked'),
@@ -170,18 +186,23 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
   }, mine(async ({ trip_id, place, name, date, time, price, currency, link, booked, confirmation, note }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const rows = schedule(t);
-    const at = rows.filter((s) => s.place.toLowerCase() === place.trim().toLowerCase());
-    if (!at.length) return fail(`"${t.name}" has no stop at ${place}. Its stops are: ${[...new Set(rows.map((s) => s.place))].join(', ')}.`);
+    const rows = schedule(t), at = stopsNamed(rows, place);   // saved under the stop's own spelling, whichever way it was typed
+    if (!at.length) return fail(noStopAt(t, place));
     if (price != null && !currency) return fail('Give the currency with the price.');
     if (date && !at.some((s) => s.arrive <= date && date <= s.depart)) return fail(t.undated ? `This trip has no dates yet, so ${at[0].place} has no day ${date}: leave date out, or set the trip's first day with update_trip (start) first.` : `${date} is not during the stay at ${at[0].place} (${at.map((s) => `${s.arrive} to ${s.depart}`).join(', ')}).`);
     const key = activityKey(at[0].place, name);
+    const all = Object.values(t.activities || {}), over = all.length + 1 - MAX_ACTIVITIES;
+    if (over > 0 && !t.activities?.[key]) {
+      const off = all.filter((x) => !rows.some((s) => s.place === x.place)).map((x) => `${x.name} (${x.place}${x.booked ? ', booked' : ''})`);
+      return fail(`"${t.name}" has ${all.length} activities saved, and a trip keeps up to ${MAX_ACTIVITIES}. Remove ${over === 1 ? 'one that is' : `${over} that are`} no longer planned with clear_activity, then save this one.${off.length ? ` Saved for places no longer on the route, so the planner doesn't show them: ${off.slice(0, 8).join(', ')}${off.length > 8 ? ` and ${off.length - 8} more` : ''}.` : ''}`);
+    }
     const was = t.activities?.[key] || {};
     const a = {
       place: at[0].place, name: name.trim(), date: date ?? was.date ?? null, time: time ?? was.time ?? null,
       price: price ?? was.price ?? null, currency: currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
       booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
+    Object.assign(a, headsFor(t, a, was.at ? was : null, price == null));   // no price given: the one saved before, for as many as then
     // the day of the stay it is on, counted from its day while that is in a stay (so a tour saved before days of the
     // stay were kept gets one on its next save); once the dates moved it out, what was saved with it
     const on = (a.date && dayOfStay(at.filter((s) => s.nights > 0), a.date)) || (Number.isInteger(was.nth) ? { nth: was.nth, visit: was.visit } : null);
@@ -198,7 +219,9 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
   }, mine(async ({ trip_id, place, name }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
-    const key = Object.keys(t.activities || {}).find((k) => k.toLowerCase() === activityKey(place.trim(), name).toLowerCase());
+    // also one saved for a place no longer on the route
+    const all = t.activities || {}, there = stopsNamed([...t.stops, ...Object.values(all)], place);
+    const key = Object.keys(all).find((k) => there.includes(all[k]) && all[k].name.toLowerCase() === name.trim().toLowerCase());
     if (!key) return fail(`No activity "${name}" is saved for ${place} on this trip.`);
     const { [key]: gone, ...rest } = t.activities;
     return viewResult(store.putTrip(owner, { ...t, activities: rest }), `Removed ${gone.name} from ${gone.place}.${gone.booked ? ' It was marked booked: cancel it with the activity\'s site if needed.' : ''}`);

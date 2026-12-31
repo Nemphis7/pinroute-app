@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { curatedPlaces, airport, km } from '../src/geo.mjs';
 import { hopMode } from '../src/hop.mjs';
+import { countryAt } from '../src/landway.mjs';
 
 // A hop as the planner works it out
 const hops = (s) => s.slice(0, -1).map((a, i) => { const b = s[i + 1], d = km(a, b); return { mode: hopMode({ ...a, iata: a.airport }, { ...b, iata: b.airport }, d) }; });
@@ -88,6 +89,32 @@ test('every place\'s airport is one the app knows, and near the place', () => {
     assert.ok(a, `${p.name}: airport ${p.iata} is known`);
     assert.ok(km(p, a) < 450, `${p.name} is ${Math.round(km(p, a))} km from ${p.iata}`);
   }
+});
+
+// Airports whose flights stopped, with no other near enough to take their place: these places keep the one they had
+const NO_FLIGHTS_NOW = ['KSD', 'LPP', 'POR', 'TBJ', 'LUD', 'NDU', 'CYO', 'ESM', 'LTX', 'GBB', 'CJL', 'TCB', 'SNW', 'ZIG', 'ENO', 'AGT'];
+test('every place\'s airport has flights today', () => {
+  const flown = new Map(JSON.parse(readFileSync(new URL('../src/data/airports.json', import.meta.url), 'utf8')).a.map((r) => [r[0], !!r[7]]));
+  for (const cc of COUNTRIES) for (const p of curatedPlaces(cc)) if (p.iata && !NO_FLIGHTS_NOW.includes(p.iata)) assert.ok(flown.get(p.iata), `${p.name} (${cc}): nobody flies to ${p.iata} any more`);
+});
+
+test('every place lies in its own country, at most 30 km over the border', () => {
+  const RING = [[0, 0], [0.27, 0], [-0.27, 0], [0, 0.27], [0, -0.27], [0.19, 0.19], [0.19, -0.19], [-0.19, 0.19], [-0.19, -0.19]];
+  for (const [cc, rows] of Object.entries(PLACES)) for (const [name, lat, lon] of rows) {
+    const around = RING.map(([y, x]) => countryAt({ lat: lat + y, lon: lon + x / Math.max(0.2, Math.cos((lat * Math.PI) / 180)) })).filter(Boolean);
+    assert.ok(!around.length || around.includes(cc), `${name} (${cc}) at ${lat}, ${lon} is in ${[...new Set(around)].join(', ')}`);
+  }
+});
+
+test('the places named first have three things to do each, and every text is short enough for its card', () => {
+  const TWO_STILL = ['ET', 'UG', 'RW', 'GH', 'SN'];      // some of theirs have two
+  for (const [cc, rows] of Object.entries(PLACES)) rows.forEach(([name, , , , region, island, why, todo, kind], i) => {
+    const id = `${name} (${cc})`;
+    assert.ok(region && [0, 1].includes(island) && ['c', 's'].includes(kind), id);
+    assert.ok(why.length >= 20 && why.length <= 150, `${id}: ${why.length} characters`);
+    assert.ok(todo.length === 3 || (todo.length === 2 && (i >= 12 || TWO_STILL.includes(cc))), `${id}: ${todo.length} things to do`);
+    for (const t of todo) assert.ok(t.length >= 8 && t.length <= 80, `${id}: "${t}"`);
+  });
 });
 
 test('the planner may load photos from the app\'s own https address, hotel photos from Booking.com\'s image host and the map from the tile server, and only those', async () => {

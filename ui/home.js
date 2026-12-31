@@ -2,15 +2,16 @@
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
-import { h, icon, span, days, today, plural, nightsTxt } from './dom.js';
-import { startWay, continueDraft, startFromWords, startPrompt } from './newtrip.js';
+import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
+import { ordered } from './nav.js';
+import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
-import { destById } from '../src/discover.mjs';
+import { destById, nightsWanted } from '../src/discover.mjs';
 
 const H = { view: null, words: '' };
-export function takeHome(sc) { H.view = sc; }
+export function takeHome(sc) { H.view = { ...sc, trips: ordered(sc.trips) }; }
 export const homeState = H;
 
 const when = (t) => {
@@ -43,7 +44,7 @@ export function homeScreen() {
   const v = H.view, d = v.draft;
   // The other way in, kept small: setting the trip up by hand when the words don't say enough
   const way = (id, ic, title, flow) => h('button', { class: 'way ghost', title: flow, onclick: () => startWay(id) }, icon(ic), h('span', { text: title }));
-  const go = () => { const t = H.words.trim(); if (t) { H.words = ''; startFromWords(t); } };
+  const go = () => { const t = H.words.trim(); if (t) startFromWords(t, () => { if (H.words.trim() === t) H.words = ''; }); };
   const first = !v.trips.length && !d;
   const dc = d?.country ? destById(d.country) : null;
   return h('div', { class: 'home' },
@@ -58,9 +59,9 @@ export function homeScreen() {
       h('textarea', { id: 'start-words', rows: 2, maxlength: 500, value: H.words,
         placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
         oninput: (e) => { H.words = e.target.value; const b = document.getElementById('start-go'); if (b) b.disabled = !e.target.value.trim(); },
-        onkeydown: (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } } }),
+        onkeydown: (e) => { if (isEnter(e) && !e.shiftKey) { e.preventDefault(); go(); } } }),
       h('div', { class: 'prompt-acts' },
-        h('button', { id: 'start-go', class: 'primary', disabled: !H.words.trim(), onclick: go }, icon(Sparkles), 'Plan it with AI'),
+        h('button', { id: 'start-go', class: 'primary', disabled: !H.words.trim(), 'aria-disabled': isStarting() ? 'true' : null, 'aria-busy': isStarting() ? 'true' : null, onclick: go }, icon(Sparkles), 'Plan it with AI'),
         h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
           way('when', CalendarDays, 'I know when', 'When → Where → Flights'),
           way('where', Globe, 'I know where', 'Country → Best time and flights')))),
@@ -68,9 +69,9 @@ export function homeScreen() {
     d ? h('div', { class: 'resume' },
       h('span', { class: 'resume-art' }, scene(dc ? dc.name : 'New trip', dc ? kindOfTags(dc.tags) : 'island', { w: 120, h: 120 })),
       h('div', { class: 'resume-t' }, h('b', { text: d.country ? `New trip: ${d.country}` : 'New trip in progress' }),
-        h('p', { class: 'small', text: [d.datesSet === false ? 'no dates yet' : `free ${span(d.from, d.until)}`, `${d.minNights}–${d.maxNights} nights`, d.compare.length && !d.country ? `comparing ${d.compare.join(', ')}` : null, d.deals ? plural(d.deals, 'fare') + ' saved' : null].filter(Boolean).join(' · ') })),
+        h('p', { class: 'small', text: [d.datesSet === false ? 'no dates yet' : `free ${span(d.from, d.until)}`, nightsWanted(d.minNights, d.maxNights), d.compare.length && !d.country ? `comparing ${d.compare.join(', ')}` : null, d.deals ? plural(d.deals, 'fare') + ' saved' : null].filter(Boolean).join(' · ') })),
       h('button', { class: 'primary', onclick: continueDraft }, 'Continue', icon(ArrowRight))) : null,
-    first ? firstUse(!!v.account) : h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), v.trips.length ? h('span', { class: 'small', text: plural(v.trips.length, 'trip') }) : null),
+    first ? firstUse(!!v.account) : v.trips.length ? h('div', { class: 'sect-head' }, h('h3', { class: 'sect', text: 'Your trips' }), h('span', { class: 'small', text: plural(v.trips.length, 'trip') })) : null,
     v.trips.length ? h('ul', { class: 'trips tiles' }, v.trips.map((t, i) => h('li', { class: `trip-li tile ${t.state}`, style: `animation-delay:${i * 60}ms` },
       h('button', { class: `row trip ${t.state}`, onclick: () => openTrip(t.id) },
         h('span', { class: 'tile-art' }, scene(t.name, t.kind, { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
