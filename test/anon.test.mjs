@@ -5,6 +5,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import { startServer, connect, rpc, THAILAND_TRIP } from './helpers.mjs';
 import * as store from '../src/store.mjs';
@@ -163,6 +165,19 @@ test('each connection plans on its own, and nothing is shared between them', asy
   const home = (await a.callTool({ name: 'open_planner', arguments: {} })).structuredContent;
   assert.deepEqual(home.account, { saved: false, keepDays: 365 });
   await a.close(); await b.close();
+});
+
+// "Last seen" is written on the way to every answer once an hour: with a full disk that write failed and took reading away
+test('when nothing can be saved, someone back after an hour still reads their trips', async (t) => {
+  const mine = await connectAnon(await register());
+  const c = await connect(srv.url, mine.access_token);
+  await c.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Still here' } });
+  const db = new DatabaseSync(join(store.dataDir(), 'pinroute.db')), me = store.getGrant(createHash('sha256').update(mine.access_token).digest('base64url'), 'access').identity;
+  db.prepare('UPDATE identities SET seen = ? WHERE id = ?').run(new Date(Date.now() - 5 * 3600_000).toISOString(), me);
+  db.exec("CREATE TRIGGER full BEFORE UPDATE ON identities BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END");
+  t.after(() => { db.exec('DROP TRIGGER full'); db.close(); });
+  assert.deepEqual((await trips(c)).map((x) => x.name), ['Still here']);
+  await c.close();
 });
 
 test('the same browser connecting again gets its plans back', async () => {
@@ -672,4 +687,37 @@ test('a chat saved to an account stays connected however long it is not used', a
   store.sweepIdentities(60, Date.now() + 390 * 864e5);
   assert.equal(store.getIdentity(me)?.account, 'user_long');
   assert.equal((await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: store.getGrant(createHash('sha256').update(t.refresh_token).digest('base64url'), 'refresh').client })).status, 200);
+});
+
+// The app keeps the id it registered: when the clean-up forgot it with the unused connection, the traveller who came
+// back after two months met a page of JSON, and some apps never got past it
+test('an app that was connected once can connect again after its unused connection was cleared', async () => {
+  const client = await register(), t = await connectAnon(client), never = await register();
+  store.sweepIdentities(365, Date.now() + 70 * 864e5);
+  assert.equal((await rpc(srv.url, 'tools/list', {}, t.access_token)).status, 401, 'the unused connection is gone');
+  const again = await token({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: client });
+  assert.deepEqual([again.status, (await again.json()).error], [400, 'invalid_grant'], 'the app hears that it has to sign in again, not that it is unknown');
+  assert.equal((await rpc(srv.url, 'tools/list', {}, (await connectAnon(client)).access_token)).status, 200, 'the id it has still works');
+  assert.equal((await authorize(never)).r.status, 400, 'an id never used goes');
+});
+
+test('registrations are still cleared: the never used ones after 30 days however many, a used one 400 days after its last token', (t) => {
+  const now = Date.now(), sweep = (days) => store.sweepIdentities(365, now + days * 864e5), db = new DatabaseSync(join(store.dataDir(), 'pinroute.db'));
+  t.after(() => db.close());
+  const left = () => db.prepare("SELECT id FROM oauth_clients WHERE id LIKE 'sweep-%'").all().map((r) => r.id);
+  for (let i = 0; i < 200; i++) store.putClient({ client_id: `sweep-flood-${i}`, redirect_uris: [CALLBACK] });
+  store.putClient({ client_id: 'sweep-used', redirect_uris: [CALLBACK] });
+  store.putGrant('sweep-token', 'refresh', 'sweep-used', store.makeIdentity('sweep-device').id, {}, now + 400 * 864e5);
+  db.prepare("INSERT INTO oauth_clients VALUES ('sweep-damaged', '{', ?)").run(new Date(now).toISOString());   // must not stop the others from being cleared
+  db.prepare("INSERT INTO oauth_grants VALUES ('sweep-damaged', 'refresh', 'sweep-damaged', 'nobody', '{}', ?)").run(now + 20 * 864e5);
+  sweep(29);
+  assert.equal(left().length, 202);
+  sweep(31);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(62);   // renews the mark, then takes the unused connection
+  assert.equal(store.getGrant('sweep-token', 'refresh'), null);
+  sweep(461);
+  assert.deepEqual(left(), ['sweep-used']);
+  sweep(463);
+  assert.deepEqual(left(), []);
 });
