@@ -109,13 +109,13 @@ function boxesOf(mine, listed) {
 const isles = new Map(), lost = [];
 for (const line of readFileSync(join(root, 'scripts/isles.txt'), 'utf8').split('\n').filter((l) => l && l[0] !== '#')) {
   const [cc, name, at, joined] = line.split('|');
-  if (at[0] === '=') { isles.set(`${cc}|${name}`, { cc, name, boxes: at.slice(1).split(' ').map((b) => b.split(',').map(Number)) }); continue; }
-  const land = landAt(...at.split(',').map(Number)), key = `${cc}|${joined || name}`;
-  if (!land || land.km2 > 2e4) { lost.push(line); continue; }
-  const isle = isles.get(key) || { cc, name: joined || name, lands: [] };
-  isle.lands.push(land); isles.set(key, isle);
+  const key = `${cc}|${joined || name}`, isle = isles.get(key) || { cc, name: joined || name, lands: [], boxes: [] };
+  isles.set(key, isle);
+  if (at[0] === '=') { isle.boxes.push(...at.slice(1).split(' ').map((b) => b.split(',').map(Number))); continue; }
+  const land = landAt(...at.split(',').map(Number));
+  if (!land || land.km2 > 2e4) lost.push(line); else isle.lands.push(land);
 }
-const listed = new Set([...isles.values()].flatMap((x) => x.lands || []));
-const out = [...isles.values()].map((x) => [x.cc, x.name, ...(x.boxes || boxesOf(x.lands, listed)).flat().map((v) => +v.toFixed(4))]).sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
+const listed = new Set([...isles.values()].flatMap((x) => x.lands));
+const out = [...isles.values()].filter((x) => x.lands.length || x.boxes.length).map((x) => [x.cc, x.name, ...[...(x.lands.length ? boxesOf(x.lands, listed) : []), ...x.boxes].flat().map((v) => +v.toFixed(4))]).sort((a, b) => (a[0] + a[1] < b[0] + b[1] ? -1 : 1));
 writeFileSync(join(root, 'src/data/isles.json'), `[\n${out.map((x) => JSON.stringify(x)).join(',\n')}\n]\n`);
 console.log(`${out.length} islands, ${out.reduce((t, x) => t + (x.length - 2) / 4, 0)} boxes${lost.length ? `; not on the map: ${lost.join('; ')}` : ''}`);

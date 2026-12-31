@@ -955,7 +955,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
         : resolvePlace(s.place, s.airport, { ...s, countries, land: landAt(s) });
       // Sent again with an airport but no position, a stop keeps the one it has on the trip, if that is no further from the
       // airport than people travel. One the trip has at its airport is put where the lists know the place
-      const spot = trip && s.airport && !hasSpot(s) && stopsNamed(trip.stops, s.place).find((x) => hasSpot(x) && (km(x, airport(at.iata)) ?? 1e9) <= BESIDE_KM && (atAirport(s, at) || !onAirport(x)));
+      const spot = trip && s.airport && !hasSpot(s) && stopsNamed(trip.stops, s.place).find((x) => hasSpot(x) && (km(x, airport(at.iata)) ?? 1e9) <= BESIDE_KM && !onAirport(x));
       if (spot) Object.assign(at, { region: spot.region, lat: spot.lat, lon: spot.lon, island: s.island ?? !!spot.island });
       return { ...at, ...(trip && { place: nameOnTrip(trip, at, change && !bare(s)) }), nights: s.nights, ...(named && { named }) };
     }), home, trip), trip, change && !trip?.ticket ? (i) => !!stops[i].airport : undefined);
@@ -1016,9 +1016,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // (Moab with Las Vegas'), sits at that airport until its position is given: said in the reply, since the ways there are off
   const onAirport = (x) => { const a = x.iata && airport(x.iata); return !!a && x.lat === a.lat && x.lon === a.lon; };
   const atAirport = (s, x) => !!s.airport && !hasSpot(s) && !x.placeId && onAirport(x) && !findAirports(s.place, 40, { byCode: false }).some((y) => y.code === x.iata);
-  const placedNote = (stops, resolved) => {
+  const placedNote = (stops, resolved, options = false) => {
     const off = [...new Set(resolved.filter((x, i) => atAirport(stops[i], x)).map((x) => `${x.place} (${x.iata})`))];
-    return off.length ? ` Not known by name, so on the map at the airport given, and the ways there are wrong: ${off.join(', ')}. Give lat and lon for ${off.length === 1 ? 'it' : 'each'} with update_trip.` : '';
+    return off.length ? ` Not known by name and put at the airport given, so the ways there may be off: ${off.join(', ')}. ${options ? 'Save the options again with' : 'Give'} lat and lon for ${off.length === 1 ? 'it' : 'each'}${options ? '' : ' with update_trip'}.` : '';
   };
 
   const SELF_DRIVE_TEXT = 'True when the traveller drives themselves (own or rental car): every leg a car can make over land becomes a drive, with a drive time and nothing to book, train legs included, and flights up to 1,500 km within one country or one rail network; sea crossings stay ferries or flights, and so does a flight already chosen';
@@ -1169,7 +1169,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (off) return fail(`"${off.name}" has ${plural(totalNights(off.stops), 'night')}; the trip's flights leave room for ${want}. Each option keeps the same nights.`);
     const saved = store.putTrip(owner, { ...t, options: options.map((o, i) => ({ id: 'ABC'[i], name: o.name.trim(), why: (o.why || '').trim(), stops: resolveStops(o.stops, t) })) });
     const tight = tripView(saved).options.filter((o) => o.legs.some((l) => l.tight));
-    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}${namesakeNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}${placedNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}`);
+    return viewResult(saved, `Saved ${options.length} route options for "${saved.name}"; the planner shows them on the map to compare. The route stays as it was until the traveller picks one (choose_route).${tight.length ? ` ${tight.map((o) => `"${o.name}"`).join(' and ')} travel${tight.length === 1 ? 's' : ''} to the airport city on the day of the flight home, from too far to be sure of: save ${tight.length === 1 ? 'it' : 'them'} again with the last night there.` : ''}${namesakeNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops))}${placedNote(options.flatMap((o) => o.stops), saved.options.flatMap((o) => o.stops), true)}`);
   }));
 
   server.registerTool('choose_route', {
@@ -2450,7 +2450,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // points out the tight day (tightNote)
     const end = stops.at(-1), before = stops.at(-2), held = stops.length - 2;
     if (stops.length > 1 && !end.nights && before.nights > 1 && !bookedStays.has(held) && !bookedHops.has(held)) {
-      const dist = km(before, end);
+      // To the airport, for a stop that is there only for the flights: Narita is further off than Tokyo
+      const dist = km(before, end) == null ? null : Math.max(km(before, end), end.gate ? km(before, b) ?? 0 : 0);
       if (dist != null && dist >= TIGHT_KM && hopMode({ ...before, travel: travelOf(before) }, { ...end, travel: travelOf(end) }, dist) !== 'flight') { before.nights -= 1; end.nights = 1; if (end.gate) end.lent = true; }
     }
     const next = {

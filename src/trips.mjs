@@ -266,7 +266,7 @@ export function legs(trip) {
     const land = pin === true ? null : byLand;
     const drive = car && pin !== 'fly' && !flies && !booked && drivable(a, b, dist, base, land);
     const mode = drive ? 'road' : byFerry(key, a, b, base, way, car) ? 'ferry' : base;
-    const tight = fliesHome && mode !== 'flight' && i === rows.length - 2 && !b.nights && (dist == null || dist >= TIGHT_KM);
+    const tight = fliesHome && mode !== 'flight' && i === rows.length - 2 && !b.nights && (dist == null || Math.max(dist, b.gate ? km(a, airport(b.iata)) ?? 0 : 0) >= TIGHT_KM);
     const leg = { key, kind: mode === 'flight' ? 'flight' : 'ground', mode, after: i, from: a.iata, to: b.iata, fromName: a.place, toName: b.place, date: a.depart, km: dist, ...(way === 'there' && { way }), ...(tight && { tight: true }),
       ...(mode === 'road' && dist != null && { minutes: roadMinutes(a, b, dist) }), ...(drive && { selfDrive: true }),
       // a sea crossing on a trip by car: the ferry has to take the car too

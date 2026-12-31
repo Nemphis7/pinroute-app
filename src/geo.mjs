@@ -139,24 +139,26 @@ function curatedFor(text) {
 const plain = (n) => norm(String(n).replace(/\s*\(.*?\)/g, '').split(',')[0]);
 const PARK = /\b(national park|np)\b/g, KIND = /\b(the|national reserve|(game|nature|biosphere) reserve|islands?|isles? of|isla|ilha|ile|archipelago|peninsula|lakes?|mount|mt|glacier|crater|valley|gorge|falls|bay|beach|desert|caves?|tunnels|salt mine|rice terraces|castle|fort|monastery|temples?|ruins|ruinas|city|town)\b/g;
 const core = (n) => { const all = plain(n).replace(PARK, ' '), bare = all.replace(KIND, ' ').replace(/ /g, ''); return bare.length > 2 ? bare : all.replace(/ /g, ''); };
-// Names people use for a place that is on the list of its country under another one
+// Names people use for a place that is on the list of its country under another one, or for a town inside a listed region, then with
+// the town's own spot
 const LISTED_AS = {
   ES: { granada: 'alhambra' }, JP: { 'mount fuji': 'kawaguchiko', 'mt fuji': 'kawaguchiko', fuji: 'kawaguchiko', 'fuji five lakes': 'kawaguchiko', 'mount koya': 'koyasan' },
   KE: { 'masai mara': 'maasai mara' }, MY: { melaka: 'malacca', penang: 'george town' }, IN: { alappuzha: 'alleppey', amritsar: 'golden temple' }, CZ: { pilsen: 'plzen' },
-  DK: { helsingor: 'kronborg castle', elsinore: 'kronborg castle' }, AU: { 'ayers rock': 'uluru', yulara: 'uluru', katoomba: 'blue mountains' }, NZ: { 'mount cook': 'aoraki mount cook', paihia: 'bay of islands', russell: 'bay of islands' },
+  DK: { helsingor: 'kronborg castle', elsinore: 'kronborg castle' }, AU: { 'ayers rock': 'uluru', yulara: 'uluru', katoomba: 'blue mountains' }, NZ: { 'mount cook': 'aoraki mount cook', paihia: ['bay of islands', -35.282, 174.091], russell: ['bay of islands', -35.262, 174.122] },
   CN: { 'great wall': 'mutianyu great wall', 'great wall of china': 'mutianyu great wall', huashan: 'mount hua', longsheng: 'longji rice terraces' }, PA: { 'san blas': 'guna yala', 'san blas islands': 'guna yala' },
-  GE: { stepantsminda: 'kazbegi' }, CH: { jungfrau: 'jungfraujoch' }, PH: { bohol: 'panglao' }, ID: { kuta: 'seminyak', 'gili trawangan': 'gili islands', 'gili air': 'gili islands', 'gili meno': 'gili islands' },
+  GE: { stepantsminda: 'kazbegi' }, CH: { jungfrau: 'jungfraujoch' }, PH: { bohol: 'panglao' }, ID: { kuta: ['seminyak', -8.722, 115.172], 'gili trawangan': ['gili islands', -8.35, 116.038], 'gili meno': ['gili islands', -8.35, 116.057], 'gili air': ['gili islands', -8.358, 116.082] },
   ZA: { 'cape winelands': 'stellenbosch', 'garden route': 'knysna' }, EG: { 'st catherine': 'saint catherine s monastery', 'saint catherine': 'saint catherine s monastery' }, MT: { gozo: 'victoria' }, BZ: { 'ambergris caye': 'san pedro' },
-  SN: { 'lac rose': 'lake retba', 'sine saloum': 'saloum delta', 'sine saloum delta': 'saloum delta' }, TT: { tobago: 'scarborough' }, MZ: { vilanculos: 'vilanculo' }, TR: { urgup: 'goreme', uchisar: 'goreme' },
+  SN: { 'lac rose': 'lake retba', 'sine saloum': 'saloum delta', 'sine saloum delta': 'saloum delta' }, TT: { tobago: 'scarborough' }, MZ: { vilanculos: 'vilanculo' }, TR: { urgup: ['goreme', 38.631, 34.912], uchisar: ['goreme', 38.63, 34.805] },
   RO: { transylvania: 'brasov' }, PE: { nazca: 'nazca lines', nasca: 'nazca lines', ica: 'huacachina', urubamba: 'sacred valley' }, MA: { 'atlas mountains': 'imlil', 'high atlas': 'imlil', 'sahara desert': 'merzouga' },
-  IS: { 'golden circle': 'geysir', 'diamond beach': 'jokulsarlon' }, NO: { geiranger: 'geirangerfjord' }, GB: { portree: 'isle of skye', skye: 'isle of skye', windermere: 'lake district', keswick: 'lake district' },
-  VN: { 'mekong delta': 'can tho', 'tam coc': 'ninh binh' }, SI: { 'soca valley': 'soca river' },
+  IS: { 'golden circle': 'geysir', 'diamond beach': 'jokulsarlon' }, NO: { geiranger: 'geirangerfjord' }, GB: { portree: ['isle of skye', 57.413, -6.194], skye: 'isle of skye', windermere: ['lake district', 54.38, -2.907], keswick: ['lake district', 54.601, -3.135] },
+  VN: { 'mekong delta': 'can tho', 'tam coc': 'ninh binh' }, SI: { 'soca valley': 'soca river' }, DE: { 'rothenburg ob der tauber': 'rothenburg' },
 };
+const listedAs = (cc, key) => { const [name, lat, lon] = [LISTED_AS[cc]?.[key]].flat(); return { name: name || asked(key), spot: lat == null ? {} : { lat, lon } }; };
 const row = (p, cc) => ({ region: COUNTRY[cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island });
 function listed(text, cc) {
-  const key = plain(text), q = LISTED_AS[cc]?.[key] || asked(key), list = key ? curatedPlaces(cc) : [];
-  const p = list.find((x) => plain(x.name) === key) || list.find((x) => asked(plain(x.name)) === q);
-  return p ? row(p, cc) : null;
+  const key = plain(text), whole = norm(text), as = listedAs(cc, key), list = key ? curatedPlaces(cc) : [];
+  const own = list.find((x) => plain(x.name) === whole) || list.find((x) => plain(x.name) === key), p = own || list.find((x) => asked(plain(x.name)) === as.name);
+  return p ? { ...row(p, cc), ...(!own && as.spot) } : null;
 }
 // A place by its name within the given countries: one Got a Plan knows there, else the city of that name with an
 // airport there
@@ -182,7 +184,7 @@ function knownPlace(text) {
       if (cc === 'TH') continue;
       const list = curatedPlaces(cc), add = (k, p) => p && k && known.set(k, [...(known.get(k) || []), { ...p, cc }]);
       for (const p of list) for (const k of new Set([plain(p.name), asked(plain(p.name))])) add(k, p);
-      for (const [k, to] of Object.entries(LISTED_AS[cc] || {})) add(k, list.find((x) => plain(x.name) === to));
+      for (const k of Object.keys(LISTED_AS[cc] || {})) { const { name, spot } = listedAs(cc, k), p = list.find((x) => plain(x.name) === name); add(k, p && { ...p, ...spot }); }
     }
   }
   const key = plain(text), list = known.get(key) || known.get(asked(key)) || [];
@@ -194,23 +196,24 @@ function knownPlace(text) {
 // Where the lists put a place that came with its airport but no position: Kyoto with Kansai's airport is Kyoto, not the airport's
 // island 75 km away. It is looked for in the airport's country, unless the airport's own town has that name (Portland in Maine), then
 // on any one country's list, not further off than people travel from an airport (Lake Constance with Zurich's). Next, without what
-// kind of place it is ("Zion National Park" for Zion). Last, a town on the airport's island or coast whose name begins with the
-// one given, or the other way round ("Ibiza" for Ibiza Town, "Palma de Mallorca" for Palma). One the list has with this very
-// airport comes before all others: Kuta with Lombok's airport is Kuta Lombok, with Bali's it is by Seminyak.
-const SAME_LAND_KM = 1200, FROM_AIRPORT_KM = 350, NAMED_KM = 250;
+// kind of place it is ("Zion National Park" for Zion). Last, a town on the airport's island or coast whose name begins with the one
+// given ("Ibiza" for Ibiza Town), or a nearer one the other way round ("Palma de Mallorca" for Palma; "Baños de Cuenca" is not Baños).
+// One the list has with this very airport comes before the others: Kuta with Lombok's airport is Kuta Lombok, with Bali's it is Bali's.
+const SAME_LAND_KM = 1200, FROM_AIRPORT_KM = 350, NAMED_KM = 250, LONGER_KM = 100;
 // Towns in the same country with the name of a listed one: with an airport nearer to these, they are meant, and the lists don't know them
 const NAMESAKES = { US: { charleston: [38.35, -81.63], 'las vegas': [35.6, -105.22] }, CN: { suzhou: [33.64, 116.98] } };
 const sameShore = (a, b) => isleOf(a) === isleOf(b) && (onBigIsland(a) || onBigIsland(b) ? sameIsland(a, b) : true);
 function listedFor(text, ap) {
   const cc = countryOf(ap.code), q = plain(text), off = (p) => (p ? km(p, ap) ?? 1e9 : 1e9), its = norm(ap.city) === asked(q), other = NAMESAKES[cc]?.[q];
   if (!q || (other && km({ lat: other[0], lon: other[1] }, ap) < NAMED_KM)) return null;
-  const begins = (n) => n !== q && (`${n} `.startsWith(`${q} `) || `${q} `.startsWith(`${n} `)), nearest = (l) => l.sort((x, y) => off(x) - off(y))[0];
-  const list = curatedPlaces(cc), alike = list.filter((x) => core(x.name) === core(LISTED_AS[cc]?.[q] || asked(q))), begun = list.filter((x) => begins(plain(x.name)));
-  const own = !list.some((x) => plain(x.name) === q) && [...alike, ...begun].find((x) => x.iata === ap.code && off(x) <= FROM_AIRPORT_KM);
+  // "Nashville, Indiana" with Indianapolis' airport is not Tennessee's; "Cusco, Peru" says nothing new
+  const more = norm(text).slice(q.length).trim(), limit = its || (more && more !== norm(COUNTRY[cc])) ? FROM_AIRPORT_KM : SAME_LAND_KM;
+  const list = curatedPlaces(cc), here = listed(text, cc), exact = list.some((x) => [q, norm(text)].includes(plain(x.name)));
+  const alike = list.filter((x) => core(x.name) === core(listedAs(cc, q).name)), begun = list.filter((x) => `${plain(x.name)} `.startsWith(`${q} `) || (`${q} `.startsWith(`${plain(x.name)} `) && off(x) <= LONGER_KM));
+  const own = !exact && here?.iata !== ap.code && [...alike, ...begun].find((x) => x.iata === ap.code && off(x) <= FROM_AIRPORT_KM);
   if (own) return row(own, cc);
-  const here = listed(text, cc);
-  if (off(here) <= (its ? FROM_AIRPORT_KM : SAME_LAND_KM)) return here;
-  const else_ = knownPlace(text);
+  if (off(here) <= limit) return here;
+  const else_ = knownPlace(text), nearest = (l) => l.sort((x, y) => off(x) - off(y))[0];
   if (off(else_) <= FROM_AIRPORT_KM) return else_;
   const p = nearest(alike.filter((x) => off(x) <= FROM_AIRPORT_KM)) || (!its && nearest(begun.filter((x) => off(x) <= NAMED_KM && sameShore(x, ap))));
   return p ? row(p, cc) : null;

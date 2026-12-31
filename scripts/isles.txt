@@ -1,6 +1,6 @@
 # The small islands without a bridge that src/data/isles.json is made from (scripts/build-isles.mjs), one a line:
 #   country|island|a point on it, latitude,longitude|the island a bridge joins it to, if there is one
-#   country|island|=south,west,north,east …          boxes by hand, where the map has no such island or a port lies right opposite
+#   country|island|=south,west,north,east …          boxes by hand, where the map has no such island or a port lies right opposite; may be joined too
 # Big islands people drive around are in src/hop.mjs, and one with a bridge to the mainland is not an island here. Nor is one whose ferry
 # the road runs onto, with buses and cars (Ilhabela).
 AE|Sir Bani Yas|24.32,52.60
@@ -8,6 +8,7 @@ AG|Antigua|17.08,-61.80
 AG|Barbuda|17.63,-61.80
 AI|Anguilla|18.22,-63.05
 AU|Bruny Island|-43.35,147.30
+AU|Bruny Island north|-43.15,147.37|Bruny Island
 AU|Flinders Island|-40.0,148.05
 AU|Great Keppel|-23.17,150.96
 AU|Hamilton Island|=-20.378,148.935,-20.331,148.972
@@ -44,6 +45,7 @@ BS|Great Abaco|26.40,-77.10
 BS|Great Exuma|23.53,-75.83
 BS|Green Turtle Cay|=26.745,-77.345,26.8,-77.305
 BS|Harbour Island|=25.47,-76.65,25.535,-76.61
+BS|Little Exuma|23.44,-75.60|Great Exuma
 BS|Long Island|23.20,-75.10
 BS|New Providence|25.03,-77.40
 BS|North Andros|24.70,-78.0
@@ -88,8 +90,8 @@ DE|Wangerooge|53.79,7.90
 DK|Anholt|56.71,11.55
 DK|Fanø|55.41,8.42
 DK|Læsø|57.27,11.02
-DK|Samsø|55.86,10.60
 DK|Ærø|54.87,10.38
+DK|Samsø|55.86,10.60
 DM|Dominica|15.42,-61.35
 DO|Saona|18.15,-68.70
 EC|Floreana|-1.30,-90.43
@@ -106,7 +108,6 @@ ES|La Gomera|28.11,-17.23
 ES|La Graciosa|29.25,-13.51
 ES|La Palma|28.66,-17.86
 ES|Tabarca|=38.15,-0.5,38.175,-0.455
-FI|Hailuoto|65.02,24.70
 FI|Kökar|59.92,20.91
 FI|Suomenlinna|=60.133,24.965,60.153,25.002
 FJ|Beqa|-18.40,178.13
@@ -125,8 +126,10 @@ FR|Belle-Île|47.33,-3.18
 FR|Bréhat|=48.832,-3.025,48.875,-2.965
 FR|Groix|=47.615,-3.52,47.66,-3.41
 FR|Guadeloupe|=15.94,-61.82,16.52,-61.16
-FR|Houat|=47.37,-3.01,47.41,-2.92
 FR|Hoëdic|=47.32,-2.9,47.355,-2.845
+FR|Houat|=47.37,-3.01,47.41,-2.92
+FR|Île d'Yeu|46.71,-2.35
+FR|Île de Batz|=48.735,-4.045,48.757,-3.98
 FR|La Désirade|16.32,-61.05
 FR|Les Saintes|15.865,-61.58
 FR|Marie-Galante|15.94,-61.27
@@ -136,18 +139,20 @@ FR|Ouessant|48.46,-5.09
 FR|Porquerolles|43.0,6.20
 FR|Port-Cros|=42.985,6.36,43.025,6.42
 FR|Réunion|-21.10,55.50
-FR|Île d'Yeu|46.71,-2.35
-FR|Île de Batz|=48.735,-4.045,48.757,-3.98
 GB|Alderney|49.71,-2.20
 GB|Arran|55.58,-5.25
 GB|Barra|56.99,-7.47
 GB|Benbecula|57.45,-7.33|North Uist
+GB|Berneray|57.715,-7.185|North Uist
+GB|Burra|60.09,-1.34|Shetland
 GB|Bute|55.83,-5.07
 GB|Coll|56.63,-6.55
 GB|Colonsay|56.07,-6.20
 GB|Cumbrae|=55.735,-4.955,55.79,-4.885
 GB|Eigg|=56.87,-6.21,56.935,-6.1
 GB|Gigha|=55.64,-5.785,55.73,-5.715
+GB|Eriskay|=57.05,-7.335,57.1,-7.255|North Uist
+GB|Great Bernera|58.22,-6.86|Lewis and Harris
 GB|Guernsey|49.45,-2.58
 GB|Herm|=49.455,-2.465,49.49,-2.433
 GB|Iona|=56.3,-6.44,56.36,-6.377
@@ -238,10 +243,10 @@ HR|Mljet|42.75,17.55
 HR|Pašman|43.95,15.37|Ugljan
 HR|Rab|44.77,14.76
 HR|Silba|44.37,14.70
-HR|Ugljan|44.08,15.17
-HR|Vis|43.04,16.15
 HR|Šipan|42.73,17.88
 HR|Šolta|43.38,16.30
+HR|Ugljan|44.08,15.17
+HR|Vis|43.04,16.15
 ID|Alor|-8.30,124.55
 ID|Ambon|-3.65,128.15
 ID|Bangka|-2.30,106.10
@@ -297,6 +302,7 @@ IS|Hrísey|66.0,-18.38
 IT|Alicudi|38.54,14.35
 IT|Burano|=45.475,12.395,45.505,12.43
 IT|Capraia|43.04,9.82
+IT|Caprera|41.21,9.455|La Maddalena
 IT|Capri|40.55,14.23
 IT|Elba|42.77,10.25
 IT|Favignana|37.93,12.33
@@ -327,6 +333,7 @@ JP|Dogo|36.25,133.27
 JP|Fukue|32.68,128.77
 JP|Hachijojima|33.11,139.79
 JP|Hateruma|24.06,123.79
+JP|Ikema|24.93,125.245|Miyako
 JP|Iki|33.79,129.72
 JP|Irabu|24.83,125.18|Miyako
 JP|Iriomote|24.33,123.82
@@ -353,6 +360,7 @@ JP|Tokashiki|26.20,127.36
 JP|Tokunoshima|27.80,128.95
 JP|Tsushima|34.40,129.35
 JP|Tsushima south|34.22,129.25|Tsushima
+JP|Wakamatsu|32.885,129.02|Nakadori
 JP|Yakushima|30.35,130.53
 JP|Yonaguni|24.455,122.99
 JP|Yoron|27.04,128.43
@@ -378,9 +386,9 @@ MG|Nosy Be|-13.32,48.26
 MG|Nosy Komba|=-13.5,48.31,-13.43,48.39
 MG|Sainte Marie|-16.90,49.90
 MS|Montserrat|16.74,-62.19
+MU|Île aux Cerfs|=-20.285,57.793,-20.255,57.825
 MU|Mauritius|-20.30,57.57
 MU|Rodrigues|-19.72,63.42
-MU|Île aux Cerfs|=-20.285,57.793,-20.255,57.825
 MX|Holbox|=21.495,-87.43,21.6,-87.1
 MX|Isla Mujeres|21.24,-86.74
 MY|Labuan|5.32,115.20
@@ -416,7 +424,7 @@ PA|Isla Colón|9.40,-82.27
 PA|Taboga|8.79,-79.55
 PE|Amantani|=-15.695,-69.745,-15.635,-69.685
 PE|Taquile|=-15.8,-69.715,-15.735,-69.665
-PF|Bora Bora|-16.50,-151.74
+PF|Bora Bora|=-16.56,-151.8,-16.42,-151.68
 PF|Huahine|=-16.83,-151.065,-16.685,-150.955
 PF|Moorea|=-17.62,-149.96,-17.46,-149.74
 PF|Raiatea|-16.82,-151.44
@@ -467,6 +475,7 @@ SG|Pulau Ubin|=1.397,103.93,1.427,104.005
 ST|Príncipe|1.61,7.40
 ST|São Tomé|0.2,6.60
 TC|Grand Turk|21.47,-71.14
+TC|Middle Caicos|21.80,-71.75|North Caicos
 TC|North Caicos|21.92,-71.98
 TC|Providenciales|21.78,-72.28
 TH|Koh Chang|12.07,102.32
@@ -502,13 +511,16 @@ TR|Gökçeada|40.17,25.85
 TR|Heybeliada|=40.86,29.072,40.89,29.101
 TR|Marmara|40.62,27.62
 TT|Trinidad|10.45,-61.25
+TW|Baisha|23.665,119.60|Penghu
 TW|Beigan|26.22,119.99
 TW|Green Island|22.66,121.49
 TW|Kinmen|24.44,118.35
 TW|Lanyu|22.05,121.55
+TW|Lieyu|24.43,118.245|Kinmen
 TW|Nangan|26.155,119.935
 TW|Penghu|23.57,119.60
 TW|Xiaoliuqiu|22.34,120.37
+TW|Xiyu|23.60,119.51|Penghu
 TZ|Mafia|-7.85,39.75
 TZ|Pemba|-5.15,39.77
 US|Beaver Island|=45.56,-85.64,45.77,-85.46
