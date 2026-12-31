@@ -4,9 +4,9 @@
 // then save the fares with save_flight_deals. Each country then shows every site's best fare side by side.
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
-import { dealPP, dealPPeur, toEur, addDays, diffDays } from '../src/discover.mjs';
+import { dealPP, dealPPeur, toEur, addDays, diffDays, nightsWanted } from '../src/discover.mjs';
 import { app, inClaude } from './core.js';
-import { h, icon, money, day, plural } from './dom.js';
+import { h, icon, money, day, plural, agesOf } from './dom.js';
 
 // Where the traveller adds a connector in Claude
 export const CONNECT_URL = 'https://claude.ai/customize/connectors';
@@ -152,14 +152,15 @@ function dateChunks(from, last) {
 }
 const ddmmyyyy = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
+// currency: the traveller's (their budget's, else their home airport's country's), the same one all through the message
+export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact = null, currency = dr.budgetCurrency || 'EUR' }) {
   const ids = savedSites(dr).filter((id) => !siteById(id)?.own), names = ids.map((id) => siteById(id).name);   // the message for Claude, whoever asks for it
   const lastOut = addDays(dr.until, -dr.minNights);
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
-  const nights = `${dr.minNights}–${dr.maxNights} nights`;
+  const nights = nightsWanted(dr.minNights, dr.maxNights);
   const lines = [
     `Find flight deals for my new trip in Got a Plan with my own flight-search connectors in Claude: ${names.join(', ')}. Use only these sites for the search${ownOn ? ' (Got a Plan\'s own search already runs in the planner)' : ''}.`,
-    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where the site lets me choose.`,
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (${agesOf(dr.children)}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where the site lets me choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. Keep only fares whose dates give ${nights}.`,
     (dr.children || []).length ? `Search with the children on every site, in the site's own way, and save each fare with adults ${dr.adults} and children ${dr.children.filter((a) => a >= 2).length} (the price is for all of them).` : null,
     `From: ${homes.join(', ')}.`,
@@ -170,10 +171,10 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   if (exact) {
     const [out, back] = exact[0];
     lines.push(`Search exactly these dates on every site: out ${out}, back ${back} (${diffDays(out, back)} nights), the traveller picked them on the planner's price calendar.`);
-    if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight): departureDate and departureDateTo ${ddmmyyyy(out)}, returnDate and returnDateTo ${ddmmyyyy(back)}, adults ${dr.adults}, currency ${dr.budgetCurrency || 'EUR'}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. price is for all travellers; link is bookingUrl.`);
+    if (ids.includes('kiwi')) lines.push(`Kiwi.com (search-flight): departureDate and departureDateTo ${ddmmyyyy(out)}, returnDate and returnDateTo ${ddmmyyyy(back)}, adults ${dr.adults}, currency ${currency}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. price is for all travellers; link is bookingUrl.`);
   } else if (ids.includes('kiwi')) {
     const chunks = dateChunks(dr.from, lastOut);
-    lines.push(`Kiwi.com (search-flight) searches date ranges and returns only its cheapest few fares, so search the leaving days in ${chunks.length > 1 ? `${chunks.length} parts` : 'one range'}: from the main departure airport to the first arrival airport, one search per part, with ${chunks.map(([a, b]) => `departureDate ${ddmmyyyy(a)} and departureDateTo ${ddmmyyyy(b)}`).join(' / ')}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency ${dr.budgetCurrency || 'EUR'}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl. For each other airport, one search over the whole range is enough.`);
+    lines.push(`Kiwi.com (search-flight) searches date ranges and returns only its cheapest few fares, so search the leaving days in ${chunks.length > 1 ? `${chunks.length} parts` : 'one range'}: from the main departure airport to the first arrival airport, one search per part, with ${chunks.map(([a, b]) => `departureDate ${ddmmyyyy(a)} and departureDateTo ${ddmmyyyy(b)}`).join(' / ')}, nights_in_dst_from ${Math.max(0, dr.minNights - 1)}, nights_in_dst_to ${dr.maxNights}, adults ${dr.adults}, currency ${currency}, sort price${stops == null ? '' : `, max_sector_stopovers ${stops}`}. Kiwi.com counts nights from the landing, so a flight landing after midnight shows one night less; count by the dates as above. price is for all travellers; link is bookingUrl. For each other airport, one search over the whole range is enough.`);
   }
   const fixed = ids.filter((id) => id !== 'kiwi');
   if (fixed.length) {
@@ -200,12 +201,12 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
   return lines.filter(Boolean).join('\n');
 }
 // Outside Claude: the same search asked of the assistant in its own way, naming no site and no connector
-export function assistantMessage(dr, { countries, homes, nearby = [], stops, exact = null }) {
+export function assistantMessage(dr, { countries, homes, nearby = [], stops, exact = null, currency = dr.budgetCurrency || 'EUR' }) {
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
-  const nights = `${dr.minNights}–${dr.maxNights} nights`;
+  const nights = nightsWanted(dr.minNights, dr.maxNights);
   return [
     'Find flight deals for my new trip in Got a Plan with whatever flight search you have, and save the best fares with Got a Plan\'s save_flight_deals.',
-    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (ages ${dr.children.join(', ')}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in EUR where you can choose.`,
+    `The trip: return flights for ${plural(dr.adults, 'adult')}${(dr.children || []).length ? ` and ${plural(dr.children.length, 'child', 'children')} (${agesOf(dr.children)}; under 2 fly on a lap as infants)` : ''}, ${nights}, leaving ${dr.from} at the earliest and back by ${dr.until}${stopTxt}. Prices in ${currency} where you can choose.`,
     `Nights count by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights). Keep only fares whose dates give ${nights}.`,
     `From: ${homes.join(', ')}.`,
     nearby.length ? `Also nearby, often cheaper on a long flight: ${nearby.join(', ')}.` : null,

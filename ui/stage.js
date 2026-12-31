@@ -8,6 +8,7 @@
 import { Plane, Ship, Car, Footprints, Bus, TrainFront, CarTaxiFront, Play, Pause, Expand, Maximize2, Minimize2, EyeOff, Map as MapIcon } from 'lucide';
 import { lay, render } from './core.js';
 import { h, s, icon, span, nightsTxt, day } from './dom.js';
+import { chosenWord, legNoun } from './rides.js';
 import { picture, creditEl } from './photo.js';
 import { spring, project, tracker } from './motion.js';
 import { createLive } from './live.js';
@@ -519,7 +520,6 @@ export function stopPlay() {
   S.live?.play(-1);
   if (S.liveOn) aim(S.o, 1000); else camSel(S.o.sel, 1000);
 }
-const RIDE_WORD = { ferry: 'ferry', speedboat: 'speedboat', bus: 'bus', minivan: 'minivan', combined: 'bus and ferry', train: 'train', taxi: 'private transfer', drive: 'car', walk: 'foot', flight: 'small plane' };
 // How the traveller got here: "By ferry · 09:00–10:30" when a ride is chosen for the leg in
 function arrival(leg) {
   if (!leg || !leg.chosen) return null;
@@ -528,7 +528,8 @@ function arrival(leg) {
     return f || leg.booked ? `By air${f ? ` · lands ${f[2]}` : ''}${leg.booked ? ' · booked' : ''}` : null;
   }
   const t = /(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/.exec(leg.chosen.summary || '');
-  return `By ${RIDE_WORD[leg.chosen.ride] || 'road'}${t ? ` · ${t[1]}–${t[2]}` : ''}${leg.booked ? ' · booked' : ''}`;
+  const by = { drive: 'By car', walk: 'On foot', combined: chosenWord(leg) }[leg.chosen.ride] || `By ${legNoun(leg)}`;
+  return `${by}${t ? ` · ${t[1]}–${t[2]}` : ''}${leg.booked ? ' · booked' : ''}`;
 }
 function caption(x, leg) {
   const n = S.V.stops.length, ride = arrival(leg);

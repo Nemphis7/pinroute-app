@@ -56,7 +56,7 @@ export function routeFromMusts(stops, kept, total, flights = total != null) {
   if (!kept.length) return stops;
   const endFixed = stops.length > 1 && (flights || stops.at(-1).nights === 0);
   const old = stops.map((x) => ({ ...x })), tail = endFixed ? old.pop() : null;
-  const fresh = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null } }));
+  const fresh = kept.map((p) => ({ p, stop: { place: p.name, nights: nightsFor(p), iata: p.iata || null, lat: p.lat, lon: p.lon, island: !!p.island, region: p.region || null, travel: p.travel || null } }));
   const d = (a, b) => (a && b ? km(a, b) ?? 0 : 0);
   let seq = old;
   if (old.length <= 1) seq = [...old, ...shortestOrder(old[0] || null, fresh.map((q) => q.stop), tail)];

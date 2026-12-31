@@ -3,7 +3,7 @@
 // assistant hears it with the next message. What each is close to is counted from what they said they want to see.
 import { Check, Plus, BedDouble } from 'lucide';
 import { waiting } from './core.js';
-import { h, icon, money } from './dom.js';
+import { h, icon, money, nightsTxt } from './dom.js';
 import { picture, creditsFor } from './photo.js';
 import { sightsNear } from './town.js';
 
@@ -90,7 +90,7 @@ function build(st, list, kind, key) {
   const credit = () => credits.replaceChildren(...[kind === 'area' ? creditsFor(list.map((q) => pic(st, q, kind)), false) : null].filter(Boolean));
   const tiles = list.map((q, i) => {
     const ok = h('span', { class: 'see-ok', 'aria-hidden': 'true' });
-    const facts = kind === 'hotel' ? [q.price != null ? money(q.price, q.currency) : null, q.score != null ? `rated ${q.score.toFixed(1)}` : null].filter(Boolean).join(' · ') : q.why;
+    const facts = kind === 'hotel' ? [q.price != null ? `${money(q.price, q.currency)} for ${nightsTxt(st.nights)}` : null, q.score != null ? `rated\u00a0${q.score.toFixed(1)}` : null].filter(Boolean).join(' · ') : q.why;
     const el = h('button', { class: 'see wide', 'aria-label': [kind === 'area' ? `Stay in ${q.name}` : `Pick ${q.name}`, facts, q.area, nearText(st, q)].filter(Boolean).join(', '), title: q.why || q.note || null, onclick: () => (kind === 'area' ? pickArea(stayNow(st), q.name) : pickHotel(stayNow(st), q)) },
       h('span', { class: 'see-pic' }, photo(st, q, kind, () => queueMicrotask(credit)), h('span', { class: 'see-no', 'aria-hidden': 'true', text: String(i + 1) }), ok),
       h('span', { class: 'see-t' }, h('b', { text: q.name }), facts ? h('span', { class: 'small why', text: facts }) : null, kind === 'hotel' && q.area ? h('span', { class: 'small', text: q.area }) : null, nearText(st, q) ? h('span', { class: 'small', text: nearText(st, q) }) : null));

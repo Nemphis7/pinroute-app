@@ -126,6 +126,16 @@ test('what is over, a drive in one\'s own car and a booking without a day', () =
   assert.ok(stillBooked(rental, at(-9)).some((b) => b.note === 'Rental car, ref 88121' && b.date === at(3)), 'a rental car has a number, and is cancelled like the rest');
   const paid = { ...trip, marks: { [`leg|LIS|OPO|${at(3)}`]: { booked: true, drive: true, note: null, paid: { price: 310, currency: 'EUR' } } } };
   assert.ok(names(at(-9), paid).some((n) => n.endsWith('Lisbon → Porto')), 'nor is one that was paid for a drive of their own');
+  // Friends or their own flat is settled, not booked; with a number of its own it is a booking like any other
+  const own = (note) => names(at(-9), { ...trip, stays: { [`stay|Porto|${at(3)}|${at(5)}`]: { name: "Ana's flat", booked: true, source: 'Own place', note } } });
+  assert.ok(!own(null).includes("Ana's flat, Porto"), 'nothing was booked with friends');
+  assert.ok(own('Booking reference HX7K2P').includes("Ana's flat, Porto"));
+  // The word is the way the leg went when it was marked, and the kind of the ride chosen
+  const ride = (mark, choice) => stillBooked({ ...trip, stays: {}, activities: {}, marks: { [`leg|LIS|OPO|${at(3)}`]: { booked: true, ...mark } }, ...(choice && { choices: { [`leg|LIS|OPO|${at(3)}`]: choice } }) }, at(-9)).map((b) => b.name);
+  assert.deepEqual(ride({ mode: 'train' }), ['Train Lisbon → Porto']);
+  assert.deepEqual(ride({ mode: 'flight' }), ['Flight Lisbon → Porto']);
+  assert.deepEqual(ride({ mode: 'train' }, { ride: 'bus', summary: 'Bus, Rede Expressos, Lisbon → Porto' }), ['Bus Lisbon → Porto']);
+  assert.deepEqual(ride({ mode: 'road' }, { ride: 'combined', summary: 'Combined ride, Lisbon → Porto', word: 'Combined ride' }), ['Combined ride Lisbon → Porto'], 'no ferry on land');
   // Without dates the days are stand-ins: none is said, and none is over
   assert.deepEqual(stillBooked({ ...trip, undated: true }, '2030-01-01').map((b) => b.date), [null, null, null, null]);
   assert.equal(calledOffNote([]), '');
