@@ -58,7 +58,7 @@ const tours = {};          // trip id|stop|place → { state, list, more, error,
 const fares = {};          // leg key → { state, fares, note, live, error, filter, sort, facets, calendar, compare }
 const alsoHotels = {};     // stay key + dates → [{ site, url }]: the other hotel programmes that are on, from hotel_link
 const esim = {};           // trip id → { state, offers }: eSIM links for countries outside the traveller's roaming area, from find_esim
-const rides = {};          // ground leg key → { state, sites, error }: where to book it, from find_transport
+const rides = {};          // ground leg key → { state, who, sites, error }: where to book it for `who` travellers, from find_transport
 
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
@@ -1670,7 +1670,7 @@ function selfDriveBlock(l) {
 const siteLabel = (x, l) => (!x.sells ? `Routes on ${x.site}` : x.opens === 'day' ? `Search ${x.site} for ${day(l.date)}` : x.opens === 'route' ? `This route on ${x.site}` : `Open ${x.site}`);
 function transferBlock(l) {
   if (l.selfDrive && !l.chosen) return selfDriveBlock(l);
-  const r = rides[l.key];
+  const r = rides[l.key]?.who === headsOf(V.trip) ? rides[l.key] : null;   // found for as many as travel now: the search is opened for them
   if (!r && V.transport) findRides(l);
   const c = l.chosen, list = l.rides || [], key = `route|${l.key}`;
   const shop = r?.sites?.find((x) => x.sells) || null;
@@ -1745,13 +1745,14 @@ function rideTicket(l, c) {
 
 // Where to book, from Got a Plan's own search: straight away, without Claude
 async function findRides(l) {
-  rides[l.key] = { state: 'loading' };
+  const who = headsOf(V.trip);
+  rides[l.key] = { state: 'loading', who };
   try {
     const r = await app.callServerTool({ name: 'find_transport', arguments: { trip_id: V.trip.id, leg_key: l.key } });
     if (r.isError) throw new Error(textOf(r) || 'The search failed.');
-    rides[l.key] = { state: 'done', sites: r.structuredContent?.sites || [] };
+    rides[l.key] = { state: 'done', who, sites: r.structuredContent?.sites || [] };
   } catch (e) {
-    rides[l.key] = { state: 'error', error: e.message || String(e) };
+    rides[l.key] = { state: 'error', who, error: e.message || String(e) };
   }
   render();
 }

@@ -152,6 +152,28 @@ export function redateLink(link, was, now) {
   return u.toString();
 }
 
+// The travellers changed (`was` and `now`: a trip's adults and its children's ages): a Booking.com page saved for all who
+// travelled opens for all who travel now, so the price checked there is theirs. A page that says nothing of who stays, or
+// was for others (one room of two), and one on another site come back as they were written.
+export function partyLink(link, was, now) {
+  let u;
+  try { u = new URL(link); } catch { return link; }
+  const kids = (t) => t.children || [], q = u.searchParams;
+  if (!/(^|\.)booking\.com$/i.test(u.hostname) || q.get('group_adults') !== String(was.adults) || Number(q.get('group_children') || 0) !== kids(was).length) return link;
+  // The page's own fields for the rooms (req_…) repeat the party: without them it goes by these
+  const rest = u.search.slice(1).split('&').filter((part) => !/^(?:(?:group|req)_(?:adults|children)|(?:req_)?age)=/.test(part));
+  u.search = [...rest, `group_adults=${now.adults}`, `group_children=${kids(now).length}`, ...kids(now).map((age) => `age=${age}`)].join('&');
+  return u.toString();
+}
+// The hotels chosen and not booked, and the ones saved to choose from, with their pages for who travels now: what of the
+// trip `next` changes, nothing when the travellers are the same as on `was`
+export function linksForAll(next, was) {
+  const who = (t) => JSON.stringify([t.adults, t.children || []]), turn = (x) => (x.link && !x.booked ? { ...x, link: partyLink(x.link, was, next) } : x);
+  if (who(next) === who(was)) return {};
+  const all = (m, fn) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, fn(x)]));
+  return { ...(next.stays && { stays: all(next.stays, turn) }), ...(next.stayOptions && { stayOptions: all(next.stayOptions, (list) => list.map(turn)) }) };
+}
+
 // The planner sends back the tagged link it was shown: the address saved before (or the option's) stays as it was
 export const keepRaw = (saved, incoming, env = process.env) => {
   const list = [].concat(saved).filter(Boolean);

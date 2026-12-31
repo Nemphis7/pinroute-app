@@ -746,13 +746,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const rows = schedule(trip);
     const picks = Object.fromEntries(rows.map((s) => [s.place, store.getPicks(owner, s.place)]));
     const marks = trip.marks || {};
-    // A drive in the traveller's own car or a walk has nothing to book: no link or booking site, also on ones saved with one
-    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...c, summary: withAirlineName(c.summary), ...(transport.NO_BOOKING.has(c.ride) && { link: null, source: null }) }]));
+    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...transport.shownRide(trip, c), summary: withAirlineName(c.summary) }]));
     const all = legs(trip), moved = movedKeys(choices, all);
     const legList = all.map((l) => {
       const chosen = choices[l.key] || null;
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
-      const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key)?.map((o) => { if (!transport.NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
+      const rides = l.mode === 'flight' ? null : transport.shownRides(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
@@ -1069,7 +1068,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
-    if (joined) next.choices = transport.ridesForAll(next);
+    if (joined) Object.assign(next, transport.ridesForAll(next));
+    Object.assign(next, hotels.linksForAll(next, t));
     dated?.commit();
     const saved = store.putTrip(owner, next);
     // Someone joins or drops out: what was picked or booked before is named. The planner's details dialog passes
@@ -1349,7 +1349,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
-    return viewResult(store.putTrip(owner, booked ? next : { ...next, choices: transport.ridesForAll(next) }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
+    return viewResult(store.putTrip(owner, booked ? next : transport.ridesForAll(next)), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
   }));
 
   // ---- airports and flights
@@ -2393,6 +2393,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const trip = { ...rest, start };
     for (const k of ['choices', 'rides', 'marks', 'stays', 'stayOptions']) if (trip[k]) trip[k] = rekey(trip[k]);
     if (trip.activities) trip.activities = Object.fromEntries(Object.entries(trip.activities).map(([k, a]) => [k, a.date ? { ...a, date: addDays(a.date, by) } : a]));
+    Object.assign(trip, transport.ridesForAll(trip));   // the rides' booking links open on the real days
     // each place once, against the stays as they were: a place visited twice never moves a pick twice
     const rows = schedule(t), writes = [];
     for (const place of new Set(rows.map((r) => r.place))) {
