@@ -126,15 +126,15 @@ test('moving one person\'s picks to the place\'s own key leaves everybody else\'
 test('a chat saved to an account changes nothing the traveller chose there since, whichever key each list is under', () => {
   const stop = (owner, place) => store.putTrip(owner, { id: `trp_${owner}`, name: 'North', start: START, adults: 2, stops: [{ place, nights: 3 }] });
   // The chat kept the cable car on 5 December, in the account it was skipped later. Both have a trip there, or one of them
-  for (const [chat, account] of [['troms', 'tromso'], ['tromso', 'troms'], ['troms', 'troms'], ['tromso', 'tromso']]) for (const trips of ['both', 'chat', 'account']) {
+  for (const [chat, account] of [['troms', 'tromso'], ['tromso', 'troms'], ['troms', 'troms'], ['tromso', 'tromso']]) for (const trips of ['both', 'chat', 'account', 'neither']) {
     const from = `anon_${chat}_${account}_${trips}`, to = from.replace('anon', 'acct');
     leftFrom(from, chat, [{ name: 'Cable car', status: 'keep' }, { name: 'Polaria', status: 'keep' }], '2026-12-05T10:00:00.000Z');
     leftFrom(to, account, [{ name: 'Cable car', status: 'skip' }], '2026-12-20T10:00:00.000Z');
-    if (trips !== 'account') stop(from, 'Tromsø');
-    if (trips !== 'chat') stop(to, 'Tromsø');
+    if (trips === 'both' || trips === 'chat') stop(from, 'Tromsø');
+    if (trips === 'both' || trips === 'account') stop(to, 'Tromsø');
     store.claimOwner(from, to);
     assert.deepEqual([said(store.getPicks(to, 'Tromsø')), rows(from)], [['Cable car skip', 'Polaria keep'], []], to);
-    assert.deepEqual(rows(to), ['tromso: Cable car skip, Polaria keep'], `${to}: one list, under the place's own key`);
+    if (trips !== 'neither') assert.deepEqual(rows(to), ['tromso: Cable car skip, Polaria keep'], `${to}: one list, under the place's own key`);
   }
   // Two places that shared an old key, one with each: neither list goes to the other place
   for (const [owner, place, name] of [['anon_isles', 'Søby', 'Castle'], ['acct_isles', 'Sæby', 'Harbour walk']]) { stop(owner, place); leftFrom(owner, 's-by', [{ name }]); }
@@ -321,6 +321,18 @@ test('a stop sent in another spelling is the stop it was: its hotel, tour, wishe
     const id = await vietnam();
     ok(await call(tool, { trip_id: id, ...args }));
     assert.equal(ok(await call('update_trip', { trip_id: id, stops: toHoiAn('Hội An', true) })).structuredContent.stops[1].place, 'Hoi An', `${tool} ${Object.keys(args)}`);
+  }
+});
+
+test('a stop named in two scripts is the stop named in one of them: its booked hotel and tour stay, and nothing is to cancel', async () => {
+  const at = { airport: 'KIX', lat: 35.01, lon: 135.77 }, route = (place, more) => [{ place: 'Tokyo', nights: 2 }, { place, nights: 3, ...more }];
+  for (const [first, then] of [['京都 (Kyoto)', 'Kyoto'], ['Kyoto', '京都 (Kyoto)'], ['Kyoto (京都)', 'Kyoto'], ['京都 Kyoto', 'kyoto']]) for (const more of [undefined, at]) {
+    const { trip } = (await call('create_trip', { name: 'Japan', start: START, adults: 2, stops: route(first, at) })).structuredContent, days = `${addDays(START, 2)}|${addDays(START, 5)}`;
+    await call('choose_stay', { trip_id: trip.id, stay_key: `stay|${first}|${days}`, name: 'River Inn', price: 300, currency: 'EUR', booked: true });
+    await call('save_activity', { trip_id: trip.id, place: first, name: 'Tea house', date: addDays(START, 3), booked: true });
+    const r = await call('update_trip', { trip_id: trip.id, stops: route(then, more) }), v = r.structuredContent, said = `${first} sent as ${then}`;
+    assert.doesNotMatch(r.content[0].text, /no longer on the route/, said);
+    assert.deepEqual([v.stops[1].place, v.stops[1].iata, v.stays[1].chosen?.name, v.outings.map((o) => o.name)], [first, 'KIX', 'River Inn', ['Tea house']], said);
   }
 });
 

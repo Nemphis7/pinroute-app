@@ -363,10 +363,10 @@ export function claimOwner(from, to) {
       for (const p of places) if (picksRow(d, o, ownOldKey(p))) writePicks(d, o, p, savedPicks(d, o, p), now);
     }
     const trips = d.prepare('UPDATE trips SET owner = ? WHERE owner = ?').run(to, from).changes;
-    for (const r of d.prepare('SELECT place, data FROM picks WHERE owner = ?').all(from)) {
-      const byName = new Map((savedPicks(d, to, r.place) || []).map((p) => [p.name.toLowerCase(), p]));   // a place's key is its own key, so its name is not needed
+    for (const r of d.prepare('SELECT place, data, updated FROM picks WHERE owner = ?').all(from)) {
+      const own = picksRow(d, to, r.place)?.updated || '', byName = new Map((savedPicks(d, to, r.place) || []).map((p) => [p.name.toLowerCase(), p]));   // a place's key is its own key, so its name is not needed
       for (const p of JSON.parse(r.data)) if (!byName.has(p.name.toLowerCase())) byName.set(p.name.toLowerCase(), p);
-      writePicks(d, to, r.place, [...byName.values()], now);
+      writePicks(d, to, r.place, [...byName.values()], own > r.updated ? own : r.updated);   // not today's date: a newer choice kept under the place's other key still counts
     }
     d.prepare('DELETE FROM picks WHERE owner = ?').run(from);
     const a = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(from), b = d.prepare('SELECT updated FROM drafts WHERE owner = ?').get(to);
