@@ -22,7 +22,7 @@ const FROM = addDays(START, 40), UNTIL = addDays(START, 62);
 
 // The planner on a page of its own. calls: the tool calls it makes, as [name, args], in the order the server gets them;
 // slow(name, args, n) holds one back on its way there (a promise), fails it (false) or changes its answer (a function of the
-// text), n being the how-manieth change or call of that tool. on: another server than the usual one
+// text, at once or later), n being the how-manieth change or call of that tool. on: another server than the usual one
 async function openHost(tool, args = {}, on = srv) {
   await page?.context().close();
   page = await (await browser.newContext({ viewport: { width: 1280, height: 1100 } })).newPage();
@@ -36,7 +36,7 @@ async function openHost(tool, args = {}, on = srv) {
     const held = await slow?.(kind, a, sent[kind] = (sent[kind] || 0) + 1);
     if (held === false) return route.fulfill({ status: 503, body: 'busy' }).catch(() => {});
     calls.push([kind, a]);
-    if (typeof held === 'function') { const r = await route.fetch(); return route.fulfill({ response: r, body: held(await r.text()) }).catch(() => {}); }
+    if (typeof held === 'function') { const r = await route.fetch(); return route.fulfill({ response: r, body: await held(await r.text()) }).catch(() => {}); }
     return route.continue().catch(() => {});
   });
   await page.goto(`${on.base}/__host`);
@@ -275,4 +275,62 @@ test('without Got a Plan\'s own search: the assistant\'s months say so at once, 
     assert.match(await frame().locator('.fs-go').textContent(), /^\s*Find flights on/, 'and can be pressed again');
     assert.equal((await sent()).length, 0);
   } finally { await c.close(); other.server.close(); }
+});
+
+const startOver = async () => { await frame().getByRole('button', { name: 'Start over' }).click(); await frame().getByRole('dialog').getByRole('button', { name: 'Start over' }).click(); };
+const heading = (text) => frame().locator('.lead h2, h2, h1').filter({ hasText: text }).first();
+
+test('Start over while changes are still being saved: the ones that have not left never do, a search waiting for them stops, and the new trip is fresh', { skip }, async () => {
+  await openWhen('where', { compare: ['Thailand'], home_airports: ['FRA'] });
+  const [a, b] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 2);
+  let go; const gate = new Promise((r) => { go = r; });
+  slow = (n, args) => (n === 'plan_new_trip' && !args.reset ? gate : null);
+  await country(a).locator('.dname').click();
+  await country(b).locator('.dname').click();
+  await frame().locator('.stepnav button.primary').click();
+  await frame().locator('.fs-go').click();
+  await startOver();
+  await frame().getByRole('dialog').getByRole('button', { name: 'Working…' }).waitFor();
+  go();
+  await heading('Where do you want to go?').waitFor();
+  await wait(300);
+  assert.deepEqual(saves().map((x) => (x.reset ? 'start over' : x.compare.length)), [2, 'start over'], 'the second tick and Next never left');
+  assert.equal(scans().length, 0);
+  const d = await draft();
+  assert.deepEqual([d.step, d.compare], ['prompt', []]);
+  assert.ok(await heading('Where do you want to go?').isVisible());
+});
+
+test('Start over counts as newer than a look on its way and than a change that failed; when it fails itself, the changes waiting are saved', { skip }, async () => {
+  await openWhen('where', { compare: ['Thailand'] });
+  const [a, b] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 2);
+  const looks = () => calls.filter(([n]) => n === 'look').length, n0 = looks();
+  let late; const answer = new Promise((r) => { late = r; });
+  slow = (n, args) => (n === 'look' ? (t) => answer.then(() => t) : n === 'plan_new_trip' && !args.reset ? false : null);
+  await call('save_new_trip_draft', { adults: 3 });   // the assistant's change: the look finds something new
+  await country(a).locator('.dname').click();   // not saved: the planner looks what the server has, and that answer is late
+  await until('it says so', async () => (await error()) !== '');
+  await until('the look is on its way', () => looks() > n0);
+  await wait(200);
+  await startOver();
+  await heading('Where do you want to go?').waitFor();
+  assert.equal(await error(), '', 'the message was about the old draft');
+  // the next look would put it right again, so what counts is whether the old step was drawn at all
+  await frame().locator('#app').evaluate((el) => { window.oldBack = false; new MutationObserver(() => { window.oldBack ||= !!document.querySelector('.dests'); }).observe(el, { childList: true, subtree: true }); });
+  late();
+  await wait(400);
+  assert.equal(await frame().locator('#app').evaluate(() => window.oldBack), false, 'the old draft stays away');
+  assert.ok(await heading('Where do you want to go?').isVisible());
+
+  await openWhen('where', { compare: ['Thailand'] });
+  let go; const gate = new Promise((r) => { go = r; });
+  slow = (n, args) => (n !== 'plan_new_trip' ? null : args.reset ? false : gate);
+  await country(a).locator('.dname').click();
+  await country(b).locator('.dname').click();
+  await startOver();
+  go();
+  await frame().getByRole('dialog').getByRole('button', { name: 'Start over' }).waitFor();   // back from Working…, with the error
+  await frame().getByRole('dialog').getByRole('button', { name: 'Keep' }).click();
+  await until('both ticks are saved', async () => (await draft()).compare.length === 3);
+  assert.deepEqual(await ticked(), ['Thailand', a, b].sort());
 });

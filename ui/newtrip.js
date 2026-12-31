@@ -62,8 +62,19 @@ const LISTS = ['homes', 'regions', 'interests', 'compare', 'sites'];
 // win, not the one made last. The screen is what the server has with the changes not answered yet on top, so one that fails
 // goes from it and the others stay. A call that gets no answer fails after a minute, and the line goes on.
 const changes = [];                       // { patch, was: the draft it was made on, failed: how many had failed by then }
-let last = Promise.resolve(), failed = 0;
-const inLine = (run) => { const turn = last.then(run); last = turn.catch(() => {}); return turn; };
+const line = [];                          // what waits for its turn
+let going = false, failed = 0;
+// first: before those that have not left yet, as Start over does
+function inLine(run, first) {
+  const turn = new Promise((ok, no) => { line[first ? 'unshift' : 'push'](() => Promise.resolve().then(run).then(ok, no)); });
+  if (!going) nextInLine();
+  return turn;
+}
+async function nextInLine() {
+  going = true;
+  while (line.length) await line.shift()();
+  going = false;
+}
 // A list counts as what was put in and taken out: one that failed before it does not come back with it
 function onTop(d, { patch, was }) {
   const out = { ...patch };
@@ -80,7 +91,7 @@ function lay() {
   if (before && (N.d.from !== before.from || N.d.until !== before.until)) N.dates = {};   // new dates, a fresh calendar
 }
 // Whether it was saved. What failed says so until something is changed after it: one already on its way leaves the line there
-async function save(patch, line) {
+async function save(patch, said) {
   if (patch.step && ranInto()) return false;
   const c = { patch, was: { ...N.d }, failed };
   changes.push(c);
@@ -88,6 +99,7 @@ async function save(patch, line) {
   render();
   N.seq += 1;
   const ok = await inLine(async () => {
+    if (!changes.includes(c)) return null;   // started over before it left: it goes with the old draft
     const args = Object.fromEntries(Object.entries(onTop(N.view.draft, c)).filter(([k, v]) => ARGS[k] && v != null).map(([k, v]) => [ARGS[k], v]));
     const r = await call('plan_new_trip', args).catch((e) => { failed += 1; showError(e.message || String(e)); });
     N.seq += 1;
@@ -95,9 +107,10 @@ async function save(patch, line) {
     if (r) takeNew(r.structuredContent); else lay();
     return !!r;
   });
+  if (ok === null) return false;
   if (ok && patch.homes) readBudgetAgain();
   if (ok && c.failed === failed) showError('');
-  if (ok && line) tell(line);
+  if (ok && said) tell(said);
   render();
   if (!ok) refresh(true);                 // the answer may be all that was lost
   return ok;
@@ -108,7 +121,7 @@ async function save(patch, line) {
 async function saved(...scans) {
   const n = failed, mark = (on) => { for (const k of scans) N.scan[k] = on; };
   mark('loading'); render();
-  await last;
+  await inLine(() => {});
   mark(null);
   if (n !== failed) render();
   return n === failed;
@@ -173,6 +186,18 @@ export function newSteps() {
       h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'lbl', text: label }))))),
   h('button', { class: `ghost${narrow() ? ' icon' : ''}`, 'aria-label': 'Start over', title: 'Start over', onclick: startOver }, icon(RotateCcw), narrow() ? null : 'Start over')];
 }
+// Newer than every change made before it: it leaves once the one on its way is answered, and with the fresh draft in, those
+// still waiting never leave, a search or start among them stops, and a late look (N.seq) does not bring the old draft back.
+// When it fails, they go out as they would have
+async function startsFresh() {
+  N.seq += 1;
+  await inLine(async () => {
+    const r = await call('plan_new_trip', { reset: true });
+    N.seq += 1; failed += 1; changes.length = 0;
+    showError('');
+    takeNew(r.structuredContent);
+  }, true);
+}
 const STARTS_OVER = 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.';
 // A fresh draft: dates, countries, airports, wishes and fares go; the sites picked stay
 function startOver() {
@@ -180,7 +205,7 @@ function startOver() {
     title: 'Start this new trip over?',
     text: STARTS_OVER,
     action: 'Start over',
-    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await inLine(() => call('plan_new_trip', { reset: true }))).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; await startsFresh(); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
