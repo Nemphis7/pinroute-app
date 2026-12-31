@@ -237,10 +237,10 @@ test('a booking marked before it said its two places: it goes with the leg it is
   store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, id), marks: { [`leg|KBV|KBV|${on(1)}`]: mark('REF OLD') } });
   const first = (await call('open_planner', { trip_id: id })).v;
   assert.deepEqual([first.legs.some((l) => l.stale), first.budget.totals], [false, []]);
-  const names = ISLANDS.map((x) => x.place), at = first.legs.find((l) => l.fromName === names[0]);
-  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, id), marks: { [at.key]: mark('REF 77') } });
-  const later = (await call('update_trip', { trip_id: id, start: on(1) })).v;
-  assert.deepEqual(later.legs.filter((l) => l.stale).map((l) => [l.fromName, l.toName, l.stale.note, l.stale.date]), [[names[0], names[1], 'REF 77', at.date]]);
+  const greece = await trip([{ place: 'Athens', nights: 2 }, { place: 'Naxos', nights: 3, island: true }, { place: 'Santorini', nights: 3, island: true }]), key = hop(greece.v, 'Naxos', 'Santorini').key;
+  store.putTrip(store.LOCAL, { ...store.getTrip(store.LOCAL, greece.id), marks: { [key]: mark('REF 77') } });
+  const later = (await call('update_trip', { trip_id: greece.id, start: on(1) })).v;
+  assert.deepEqual(later.legs.filter((l) => l.stale).map((l) => [l.fromName, l.toName, l.stale.note, l.stale.date]), [['Naxos', 'Santorini', 'REF 77', on(5)]]);
 });
 
 test('a booking waits on its old day before a ride that was only picked, and given up its number is gone; a rental car waits too', async () => {

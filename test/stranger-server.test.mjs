@@ -238,7 +238,7 @@ test('rides follow their two places, not each other: a place visited twice, a pi
   const two = (iata) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, iata, 2), stop(KYOTO, 'KIX', 2)] });
   const left = { ...two('NRT'), choices: { 'leg|HND|KIX|2027-03-03': ride('old'), 'leg|NRT|KIX|2027-03-03': ride('booked') }, marks: { 'leg|NRT|KIX|2027-03-03': { booked: true, note: 'B' } } };
   const moved = carryHops(left, { ...left, stops: two('HND').stops });
-  assert.deepEqual([moved.choices, moved.marks], [{ 'leg|HND|KIX|2027-03-03': ride('booked') }, { 'leg|HND|KIX|2027-03-03': { booked: true, note: 'B' } }]);
+  assert.deepEqual([moved.choices, moved.marks], [{ 'leg|HND|KIX|2027-03-03': ride('booked') }, { 'leg|HND|KIX|2027-03-03': { booked: true, note: 'B', names: ['Tokyo', 'Kyoto'] } }]);
   // Hops set to go over land stay so at both ends, and a flight keeps its own airports
   const north = (first, last, modes, choices = {}) => ({ start: '2027-03-01', home: 'DUB', stops: [stop(TOKYO, first, 2), stop(SAPPORO, 'CTS', 2), stop(TOKYO, 'NRT', 2), stop(SAPPORO, last, 2)], choices, ...(modes && { modes }) });
   const land = north('NRT', 'CTS', { 'leg|NRT|CTS': true });

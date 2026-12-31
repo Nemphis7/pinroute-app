@@ -424,10 +424,13 @@ export function carryHops(was, next) {
   const route = (t) => [t.home, ...(t.stops || []).map((s) => `${s.place}|${s.iata}`)].join('>');
   if (!was.stops?.length || !next.stops?.length) return settle(next);
   next = carryVisits(was, next);
-  // A booking marked before December 2026 says from now on which two places it is for: those of the leg it is on
-  const on = new Map(legs(was).filter((l) => l.mode !== 'flight').map((l) => [l.key, [l.fromName, l.toName]]));
-  const told = (t) => (t.marks ? { ...t, marks: Object.fromEntries(Object.entries(t.marks).map(([k, m]) => [k, m.names || !on.has(k) ? m : { ...m, names: on.get(k) }])) } : t);
-  [was, next] = [told(was), told(next)];
+  // A booking marked before December 2026 doesn't say which two places it is for: those of its leg, noted when that leg changes
+  if (Object.values(was.marks || {}).some((m) => !m.names)) {
+    const pair = (l) => [l.fromName, l.toName], now = new Map(legs(next).map((l) => [l.key, pair(l).join()]));
+    const on = new Map(legs(was).filter((l) => l.mode !== 'flight' && now.get(l.key) !== pair(l).join()).map((l) => [l.key, pair(l)]));
+    const told = (t) => (t.marks ? { ...t, marks: Object.fromEntries(Object.entries(t.marks).map(([k, m]) => [k, m.names || !on.has(k) ? m : { ...m, names: on.get(k) }])) } : t);
+    if (Object.keys(was.marks).some((k) => on.has(k))) [was, next] = [told(was), told(next)];
+  }
   if (route(was) === route(next)) return settle(next);
   const before = legs(was), after = legs(next), twins = hopTwins(was, next, before, after);
   if (!twins.length) return settle(next);
