@@ -179,6 +179,8 @@ export function optionText(o, i, l) {
 
 // A day of a trip as it is said: its date, or "Day 4" while the trip has no dates yet
 export const dayText = (trip, iso) => (trip.undated ? `Day ${Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${trip.start}T00:00:00Z`)) / 864e5) + 1}` : iso);
+// A leg as a reply names it: by its key, or without the day in it while the trip has no dates yet
+export const legText = (trip, l) => (trip.undated ? `${l.fromName} → ${l.toName} on ${dayText(trip, l.date)}` : l.key);
 export function registerTransportTools(server, { env, owner, store, mine, noTrip, viewResult }) {
   const partner = () => linksOn(env);
   const named = [...trackedSites(env)].map((k) => ({ '12go': '12Go', omio: 'Omio' })[k] || k);
@@ -289,7 +291,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
-    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${l2.date}:\n${clean.map((o, i) => optionText(o, i, l2)).join('\n')}`);
+    return viewResult(store.putTrip(owner, { ...t, rides }), `Saved ${clean.length} way${clean.length === 1 ? '' : 's'} to get from ${l2.fromName} to ${l2.toName} on ${dayText(t, l2.date)}:\n${clean.map((o, i) => optionText(o, i, l2)).join('\n')}`);
   }));
 
   server.registerTool('choose_transport', {
@@ -347,6 +349,6 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     else if (opts?.length) rides[l.key] = { options: opts.map(fresh), names: [l.fromName, l.toName], at: new Date().toISOString() };
     const moved = { ...t, choices: others, rides };   // not booked now, so at a price per person it counts for all who travel
     const saved = store.putTrip(owner, ridesForAll(moved));
-    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${l.date} (was ${oldKey.split('|')[3]}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
+    return viewResult(saved, `Kept ${c.summary} for ${l.fromName} → ${l.toName}, now on ${dayText(t, l.date)} (was ${dayText(t, oldKey.split('|').at(-1))}). ${NO_BOOKING.has(c.ride) ? '' : `Check its times on ${book.site} for the new day.`}${booked ? ' It was marked booked for the old day: change the booking with the company, then mark it booked again.' : ''}`);
   }
 }
