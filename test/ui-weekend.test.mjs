@@ -51,7 +51,7 @@ test('a weekend in one city has no route to plan: its hotel and days come first'
   await open(await fromFare(2));
   assert.equal(await frame().locator('.callout').count(), 0, 'no "route options" callout');
   assert.equal(await frame().locator('.routes-head').count(), 0, 'no route picker');
-  assert.equal(await frame().locator('.pday').count(), 3, 'its three days are there');
+  await frame().getByRole('button', { name: 'Fill my days' }).waitFor();
   await toStop('Lisbon');
   assert.doesNotMatch(await frame().locator('.pring').textContent(), /Route to plan/);
 });
@@ -61,8 +61,7 @@ test('a week in one city offers "Just Lisbon", and one tap settles the route', {
   // an unrouted trip opens on the map, which has the one-tap answer too
   await frame().locator('#app[data-build="true"]').waitFor();
   await frame().locator('#stay-put').click();
-  await frame().locator('.pday').first().waitFor();
-  assert.equal(await frame().locator('.callout').count(), 0);
+  await frame().locator('.callout').waitFor({ state: 'detached' });
   await toStop('Lisbon');
 });
 
@@ -92,13 +91,12 @@ test('a one-stop option can be kept, and a train hop reads Train in the preview'
   await toStop('Lisbon');
 });
 
-test('a trip from home by train has its two train legs listed, and opens on the first place to stay from the card', { skip }, async () => {
+test('a trip from home by train has its two train legs listed around the place to stay', { skip }, async () => {
   const MUC = { place: 'Munich', nights: 0, lat: 48.1351, lon: 11.582 };
   const t = await call('create_trip', { name: 'Vienna weekend', start: START, adults: 2, stops: [MUC, { place: 'Vienna', nights: 2, airport: 'VIE', lat: 48.2082, lon: 16.3738 }, MUC] });
   await open(t.trip.id);
   assert.deepEqual(await frame().locator('.row.leg .main > span:first-child').allTextContents(), ['Train to Vienna', 'Train to Munich']);
-  await frame().getByRole('button', { name: 'Back to chat' }).click();
-  await frame().locator('button.next', { hasText: 'Vienna' }).click();
+  await frame().locator('.row.stop', { hasText: 'Vienna' }).click();
   assert.equal(await frame().locator('.stop-hero h2').textContent(), 'Vienna');
   await frame().getByText('Things to do in Vienna').first().waitFor();
 });

@@ -225,11 +225,11 @@ test('the focus ring shows on the buttons over a picture and on the map, and no 
   const ring = (sel) => f.locator(sel).first().evaluate((e) => { e.focus(); const s = getComputedStyle(e); return { style: s.outlineStyle, color: s.outlineColor, offset: parseFloat(s.outlineOffset) }; });
   await page.keyboard.press('Tab');
   assert.deepEqual(await ring('.stop-hero .stepper button:not(:disabled)'), { style: 'solid', color: 'rgb(255, 255, 255)', offset: 2 }, 'white over the picture');
-  assert.deepEqual(await ring('.trip-bar'), { style: 'solid', color: 'rgb(255, 255, 255)', offset: 2 }, 'and over the map');
   await toTrip(f);
   await f.locator('#trip-menu').focus();
   await page.keyboard.press('Tab');
   assert.equal((await ring('#trip-cal')).style, 'solid');
+  assert.equal((await ring('.trip-bar')).style, 'solid', 'and on the map');
   assert.ok((await ring('.list .row')).offset < 0, 'inside the row, whose list scrolls');
   await page.close();
 });

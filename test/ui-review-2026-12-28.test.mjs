@@ -100,7 +100,7 @@ test('asking for ferries and buses says who travels, children too', { skip }, as
 test('nights that leave a booking on its old day say so in the open stop, with the way to the list', { skip }, async () => {
   const open = async (trip_id, place, phone) => { const [p, f] = await host(trip_id, { phone }); await f.locator('.row.stop', { hasText: place }).first().click(); await f.locator('.stop-hero h2', { hasText: place }).waitFor(); return [p, f]; };
   const nights = async (f, name, n) => { await f.getByRole('button', { name }).click(); await f.locator('.stop-hero .val', { hasText: `${n} nights` }).waitFor(); };
-  const plus = (f) => f.getByRole('button', { name: 'One night more' }).boundingBox();
+  const plus = (f) => f.locator('.stop-hero').evaluate((e) => { const a = e.getBoundingClientRect(), b = e.querySelector('[aria-label="One night more"]').getBoundingClientRect(); return [b.left - a.left, a.bottom - b.bottom, b.width, b.height].map(Math.round); });
   // The long name puts the nights on a line below it on a phone
   for (const [phone, place] of [[true, 'Bangkok'], [true, 'Nakhon Si Thammarat old town'], [false, 'Bangkok']]) {
     const where = `${phone ? 'phone' : 'computer'}, ${place}`;

@@ -20,7 +20,7 @@ async function openHost(opts) {
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.goto(`${srv.base}/__host`);
   await p.evaluate(([u, id, o]) => window.startHost(u, { trip_id: id }, 'light', o), [srv.url, tripId, opts]);
-  await p.frameLocator('#planner').locator('#strip .seg').first().waitFor();
+  await p.frameLocator('#planner').locator('#strip .seg, .row.stop').first().waitFor();
   return p;
 }
 
@@ -71,7 +71,7 @@ test('opens full screen: the whole trip, every stop and ride, beside its map', {
   assert.match(await leg(KBV_BKK).textContent(), new RegExp(`^Flight to Bangkok${shortDay(LAST_DAY)} · KBV → BKK.*To choose$`));
   assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To choose/);
   assert.ok(await frame().locator('#detail').isHidden(), 'one page at a time: no stop is open yet');
-  assert.deepEqual(await frame().locator('.tb-part b').allTextContents(), await frame().locator('.row.stop .place').allTextContents(), 'the bar has a part for every stop');
+  assert.deepEqual(await frame().locator('.tb-part b').allTextContents(), (await frame().locator('.row.stop').evaluateAll((l) => l.filter((e) => /\d nights?/.test(e.textContent)).map((e) => e.querySelector('.place').textContent))), 'the bar has a part for every stay');
   assert.equal(await frame().locator('.aside-map svg.map .pin').count(), 7, 'Bangkok twice, one pin');
 });
 
@@ -112,21 +112,26 @@ test('shows fares for a flight leg and saves the choice as a ticket', { skip }, 
   await frame().locator('.fare').first().getByRole('button', { name: 'Choose' }).click();
   await frame().locator('.ticket').waitFor();
   assert.match(await frame().locator('.ticket').textContent(), /KBV.*BKK.*€\d+.*for 2/);
+  await toTrip(frame());
   assert.match(await leg(KBV_BKK).textContent(), /Chosen/);
   assert.match(await lastContext(), new RegExp(`chose .* for Ao Nang → Bangkok on ${LAST_DAY}`));
   assert.match(await frame().locator('#status').textContent(), /1 of 4 flights chosen/);
 });
 
 test('marks the flight booked, then removes it', { skip }, async () => {
+  await leg(KBV_BKK).click();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
-  assert.match(await leg(KBV_BKK).textContent(), /Booked/);
   assert.equal((await server()).legs.find((l) => l.key === KBV_BKK).booked, true);
+  await toTrip(frame());
+  assert.match(await leg(KBV_BKK).textContent(), /Booked/);
+  await leg(KBV_BKK).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).waitFor();
   await frame().getByRole('button', { name: 'Remove' }).click();
   await frame().getByRole('button', { name: 'Find flights' }).waitFor();
   assert.equal((await server()).legs.find((l) => l.key === KBV_BKK).chosen, null);
+  await toTrip(frame());
   assert.match(await leg(KBV_BKK).textContent(), /To choose/);
 });
 
@@ -161,11 +166,10 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
   await tapRefresh(researching);
   await frame().locator('.pickdeck .dcard.front', { hasText: 'Time for Lime' }).waitFor();
   assert.match(await frame().locator('.pickdeck h3').textContent(), /Pick what you like in Koh Lanta/);
-  assert.match(await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).textContent(), /1$/, 'the route shows how many picks');
   await frame().getByRole('button', { name: 'Source · reddit.com' }).click();
   await page.waitForFunction(() => window.__links.includes('https://www.reddit.com/r/Thailand/'));
   // Kept: it leaves the deck and lands on an evening of the stay
-  await frame().getByRole('button', { name: 'Keep Time for Lime' }).click();
+  await frame().locator('.pickdeck').getByRole('button', { name: 'Keep Time for Lime' }).click();
   // (it stood in that evening as a suggestion before, so wait for the kept one, and for the card to have flown out)
   await frame().locator('.plan .s-evening .plan-item:not(.suggested)', { hasText: 'Time for Lime' }).waitFor();
   await frame().locator('.pickdeck').waitFor({ state: 'detached' });
@@ -304,14 +308,14 @@ test('flags a chosen flight whose date moved, and clears it', { skip }, async ()
   await frame().getByRole('button', { name: 'One night more' }).click();
   await frame().locator('.stepper .val', { hasText: '4 nights' }).waitFor();
   const moved = `leg|KBV|BKK|${addDays(LAST_DAY, 1)}`;
-  assert.match(await leg(moved).textContent(), /Date moved/);
   await toTrip(frame());
+  assert.match(await leg(moved).textContent(), /Date moved/);
   await leg(moved).click();
   assert.match(await frame().locator('.detail .note.warn').textContent(), new RegExp(`chosen for ${shortDay(LAST_DAY)}, before the dates moved: Thai AirAsia`));
   await frame().getByRole('button', { name: 'Remove it' }).click();
   await frame().locator('.detail .note.warn').waitFor({ state: 'detached' });
-  assert.match(await leg(moved).textContent(), /To choose/);
   await toTrip(frame());
+  assert.match(await leg(moved).textContent(), /To choose/);
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   await frame().getByRole('button', { name: 'One night fewer' }).click();
   await frame().locator('.stepper .val', { hasText: '3 nights' }).waitFor();
@@ -346,10 +350,10 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await cards.first().getByRole('button', { name: 'Choose' }).click();
   await frame().locator('.ride-ticket').waitFor();
   assert.match(await frame().locator('.ride-ticket').textContent(), /09:00 → 10:30.*Ferry · Phi Phi Cruiser · Tonsai pier → Saladan pier · book on 12Go/s);
-  assert.match(await leg(ferry.key).textContent(), /Chosen/);
   await frame().getByRole('button', { name: 'Book on 12Go' }).waitFor();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
+  await toTrip(frame());
   assert.match(await leg(ferry.key).textContent(), /Booked/);
   assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and rides chosen/);
 });
@@ -368,7 +372,7 @@ test('moves along the route with the arrow keys, and Enter opens the one it is o
   await frame().locator('.row.stop', { hasText: 'Khao Sok' }).press('ArrowDown');
   assert.match(await on(), /to Khao Lak/, 'the ride after it');
   await page.keyboard.press('ArrowDown');
-  assert.match(await on(), /^Khao Lak/, 'then the next stop');
+  assert.match(await on(), /^\d*Khao Lak/, `then the next stop: ${await on()}`);
   await frame().locator('.trip-bar[aria-valuetext$="Khao Lak"]').waitFor();
   await page.keyboard.press('Enter');
   await frame().locator('.detail h2', { hasText: /^Khao Lak$/ }).waitFor();

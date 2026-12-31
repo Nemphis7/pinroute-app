@@ -766,7 +766,7 @@ button.danger:hover { background: var(--warn-soft); }
 @media (max-width: 520px) { .fare-row { flex-direction: column; align-items: stretch; } }
 
 /* ---- the trip menu, and trip rows with their own actions */
-.menu.right { left: auto; right: 0; }
+.menu.right { left: auto; right: 0; top: calc(100% + 4px - var(--lift, 0px)); }
 .mi.row-mi { display: flex; align-items: center; gap: var(--s-2); }
 .trip-menu { flex: none; }
 .trip-li { display: flex; align-items: center; gap: var(--s-1); }
@@ -1931,7 +1931,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @keyframes sheet-down { to { transform: translateY(32px); opacity: 0; } }
 /* A menu grows from the button that opened it, once and quickly, since menus are used all the time; it closes at once */
 .menu.opening { animation: menu-in 150ms var(--ease) both; transform-origin: top left; }
-.menu.right.opening { transform-origin: top right; }
+.menu.right.opening { transform-origin: right var(--lift, 0px); }
 .tabs .menu.opening { transform-origin: bottom center; }
 @media (max-width: 599px) { #app[data-layout="stacked"] .places .menu.opening { transform-origin: top center; } }
 @keyframes menu-in { from { opacity: 0; transform: scale(0.96); } }

@@ -364,11 +364,16 @@ test('a place of their own is settled as it is: nothing booked, no number or pri
   assert.match(await text(g.locator('.changes')), /^1 change to sort Your dates moved, so this was saved for the old ones\. Aunt Yuki's flat, Paris Saved for .* · now .* Keep it for /);
   await g.locator('.row.stop', { hasText: 'Paris' }).click();
   assert.match(await text(at), /Aunt Yuki's flat was saved for .*, before the dates moved\. Choose a place for the new dates\. Remove it/);
+  await toTrip(g);
   await row.getByRole('button', { name: /^Keep it for/ }).click();
+  await row.waitFor({ state: 'detached' });
+  await g.locator('.row.stop', { hasText: 'Paris' }).click();
   await at.locator('.pill.done', { hasText: 'Settled' }).waitFor();
   assert.deepEqual((({ name, booked, source, note }) => ({ name, booked, source, note }))((await view(id)).stays[0].chosen), { name: flat.name, booked: true, source: 'Own place', note: flat.note });
+  await toTrip(g);
   await g.locator('#budget-open').click();
   assert.match(await text(g.locator('.budget-head')), /€40 €20 per person · nothing booked yet/);
+  await toTrip(g);
   await g.locator('.row.stop', { hasText: 'Paris' }).click();
   await at.getByRole('button', { name: 'Find a hotel instead' }).click();
   await at.getByRole('button', { name: 'I have a place' }).waitFor();
