@@ -27,11 +27,14 @@ app.callServerTool = (params) => track(params, async () => {
 const openWeb = app.openLink.bind(app);
 // A hotel, tour or booking link opened is counted, anonymously: only its kind goes to the server, after the link has
 // opened and without waiting for it. A failed count is never seen.
-app.openLink = ({ kind: given, ...params } = {}) => {
+// A host that opens nothing is answered for here, for every button at once; own: the caller has its own place to say so.
+const NOT_OPENED = 'The page did not open. Try again.';
+app.openLink = ({ kind: given, own, ...params } = {}) => {
   if (!/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || ''))) return Promise.reject(new Error('Got a Plan only opens web links.'));
   // The button knows what it opens; the address is only a fallback (a shortened partner link says nothing)
   const kind = ['hotel', 'tour', 'flight', 'ground', 'esim'].includes(given) ? given : linkKind(params.url), opened = openWeb(params);
   if (kind) Promise.resolve(opened).then((r) => (r?.isError ? null : app.callServerTool({ name: 'note_link_opened', arguments: { kind } }))).catch(() => {});
+  if (!own) Promise.resolve(opened).then((r) => !r?.isError, () => false).then((ok) => { if (!ok) showError(NOT_OPENED); else if ($('error')?.textContent === NOT_OPENED) showError(''); });
   return opened;
 };
 export const $ = (id) => document.getElementById(id);

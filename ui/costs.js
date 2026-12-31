@@ -299,7 +299,7 @@ function activityCard(V, ctx, a) {
 
 // An activity whose day is no longer during its stay, because the trip's dates or nights moved: pick a day in the new stay
 function movedDay(V, ctx, a) {
-  const key = `act-day|${a.key}`;
+  const key = `act-day|${a.key}|${a.moved.arrive}`;          // the dates moved once more: the day offered is the new stay's
   if (!forms[key]) forms[key] = { date: a.moved.to || a.moved.arrive };
   const f = forms[key];
   return h('div', { class: 'note warn moved-day' },

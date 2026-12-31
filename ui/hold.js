@@ -10,6 +10,7 @@ let inside = null;                        // the date gone into: one of its part
 let until = 0, from = null;               // a press under way, or the focus on its way to the next box
 let down = 0, last = 0;                   // when the last press or key began, and the last one in a box
 let owed = null, timer = null;            // the redraw that waits
+const caught = new Set();                 // the pointers something dragged has captured: for as long as the finger stays on it
 
 const isDate = (el) => el?.type === 'date';
 const watched = (el) => boxes.has(el) || isDate(el);
@@ -21,7 +22,7 @@ const inUse = () => { const el = document.activeElement; return watched(el) && (
 const rest = () => last + (isDate(document.activeElement) ? 60000 : 20000) - Date.now();
 export function holdRedraw(run) {
   clearTimeout(timer);
-  const wait = inUse() ? Math.max(1, rest()) : until - Date.now();
+  const wait = inUse() ? Math.max(1, rest()) : Math.max(caught.size ? 1000 : 0, until - Date.now());
   owed = wait > 0 ? run : null;
   if (owed) timer = setTimeout(() => { if (inUse() && rest() <= 0) leaveBox(); run(); }, wait);
   return !!owed;
@@ -51,6 +52,8 @@ for (const t of ['pointerdown', 'mousedown']) addEventListener(t, (e) => {
 }, true);
 addEventListener('pointerup', (e) => off(e.pointerType === 'mouse' || !from || Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10 ? 0 : 200), true);
 for (const t of ['pointercancel', 'mouseup']) addEventListener(t, () => off(), true);
+addEventListener('gotpointercapture', (e) => { caught.add(e.pointerId); }, true);
+addEventListener('lostpointercapture', (e) => { caught.delete(e.pointerId); if (!caught.size) due(Math.max(0, until - Date.now())); }, true);
 // A phone may leave the focus in the box when a button is tapped: what was typed counts before the button does its work
 addEventListener('click', (e) => { const el = document.activeElement; if (watched(el) && !(el.closest('label') || el).contains(e.target)) el.blur(); off(); }, true);
 addEventListener('keydown', (e) => {

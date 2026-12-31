@@ -190,8 +190,10 @@ function art(key, make) {
 // A trip without dates is never under way or done: for it, today is before every day
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
+let drawnOn = '';       // the day the screen was drawn for
 function render() {
   if (!screen || holdRedraw(render)) return;
+  drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
@@ -750,7 +752,7 @@ let batch = null;
 async function keepAll() {
   batch = [];
   try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
-  finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
+  finally { const told = batch; batch = null; if (told.length) tell(told.join(' ')); }   // one note to Claude for all of them
   if (!changes().length) celebrate('Every change is sorted');
 }
 async function fixChange(c) {
@@ -1861,7 +1863,7 @@ async function save(name, args, told) {
     if (season) delete r.structuredContent.season;
     take(r);
     showError('');
-    if (told) { const line = season ? `${told} ${season}` : told; if (batch) batch.push(line); else await tell(line); }
+    if (told) { const line = season ? `${told} ${season}` : told; if (batch) batch.push(line); else tell(line); }      // not waited for: a host slow to take it would keep every button off
     return r;
   } catch (e) { showError(e.message || String(e)); return null; }
   finally { ui.busy = false; render(); }
@@ -2011,7 +2013,7 @@ function take(r, opens = false) {
   if (r.structuredContent?.trip && !mayShow(r, screen === 'trip' ? V?.trip.id : null, opens)) return false;
   if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); for (const c of onTheWay('plan_local_picks')) lay(V.picks?.[c.place], c.choices); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
-  if (r._meta?.mini) MINI = r._meta.mini;
+  if (r._meta?.map === null) MAP = MINI = null; else if (r._meta?.mini) MINI = r._meta.mini;      // null: this trip's places are on no map, and the last trip's is not theirs
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
   return true;
 }
@@ -2040,6 +2042,7 @@ function showResult(r) {
 const LIVE_MS = 15000;
 let live = false, misses = 0, skip = 0;
 async function follow() {
+  if (screen && drawnOn !== realToday()) render();         // left open overnight: "today", what is next and what is late are another day's
   if (live || ui.away || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
   if (skip > 0) { skip -= 1; return; }
   live = true;

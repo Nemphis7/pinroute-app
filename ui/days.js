@@ -93,11 +93,8 @@ const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Mat
 // A time of day the way people type it into a box, as "HH:MM": "2:30 PM", "9am", "9.30", "14h30", "1430". null when it can't be
 // read; "9" alone could be either half of the day
 export function typedTime(text) {
-  const m = /^(\d{1,2})(?:[:.h ]?([0-5]\d))?\s*(?:([ap])\.?\s?m\.?)?$/i.exec(String(text ?? '').trim());
-  if (!m || (!m[2] && !m[3])) return null;
-  const n = Number(m[1]), pm = /p/i.test(m[3] || '');
-  if (n > 23 || (m[3] && (pm ? !n : n > 12))) return null;       // "14:30 PM" is clear, "14:30 am" isn't
-  return `${String(!m[3] || n > 12 ? n : (n % 12) + (pm ? 12 : 0)).padStart(2, '0')}:${m[2] || '00'}`;
+  const m = /^(\d{1,2})[:.h ]?([0-5]\d)$/i.exec(clock24(String(text ?? '').trim()));
+  return m && m[1] < 24 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
 }
 // The latest a part of the day can still start after landing (ready = landing + the way to the hotel), and the earliest
 // the leaving day's parts can end before the way to the airport or station begins

@@ -7,7 +7,8 @@ import { h, icon, isEnter } from './dom.js';
 // "**bold**" inside a line
 const inline = (t) => t.split(/(\*\*[^*]+\*\*)/g).filter(Boolean).map((p) => (/^\*\*[^*]+\*\*$/.test(p) ? h('b', { text: p.slice(2, -2) }) : p));
 
-// Paragraphs at blank lines; lines starting "- " or "* " (or "1. ") gather into a list
+// Paragraphs at blank lines; lines starting "- " or "* " (or "1. ") gather into a list. A numbered one goes on from the number
+// it starts with: with a line of text under each point every point is a list of its own
 export function prose(text) {
   const out = [];
   for (const para of String(text || '').trim().split(/\n\s*\n/)) {
@@ -17,7 +18,7 @@ export function prose(text) {
       const m = /^(?:([-*•])|(\d+)[.)])\s+(.*)$/.exec(l);
       if (m) {
         const k = m[1] ? 'ul' : 'ol';
-        if (!list || kind !== k) { list = h(k); kind = k; out.push(list); }
+        if (!list || kind !== k) { list = h(k, k === 'ol' ? { start: m[2] } : {}); kind = k; out.push(list); }
         list.append(h('li', {}, inline(m[3])));
       } else {
         list = null;

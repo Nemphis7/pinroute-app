@@ -1,6 +1,7 @@
 // Every tool, called the way Claude calls it: over HTTP through an MCP client (sign-in off: one local owner).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { buildAllowAttribute } from '@modelcontextprotocol/ext-apps/app-bridge';
 import { startServer, connect, THAILAND_TRIP, START, LAST_DAY, KBV_BKK, addDays } from './helpers.mjs';
 
 let srv, client, trip;
@@ -88,6 +89,11 @@ test('serves the planner as one self-contained MCP App page', async () => {
 test('asks Claude to keep the planner in the side panel beside the chat, so it does not scroll away', async () => {
   const r = await client.readResource({ uri: 'ui://pinroute/planner' });
   assert.equal(r.contents[0]._meta.ui.preferredDisplayMode, 'fullscreen');
+});
+
+test('asks for the clipboard as MCP Apps names it, so the Copy buttons work in the host\'s frame', async () => {
+  const r = await client.readResource({ uri: 'ui://pinroute/planner' });
+  assert.equal(buildAllowAttribute(r.contents[0]._meta.ui.permissions), 'clipboard-write');
 });
 
 test('the instructions ask for the planner in the newest answer, once, and not from inside the planner', () => {
