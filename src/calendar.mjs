@@ -59,9 +59,9 @@ const uid = (tripId, what) => `${createHash('sha1').update(`${tripId}|${what}`).
 // "21:10 FRA → 13:40 SGN", "dep 09:30 arr 11:05", "09:30–11:05": the first time is when it leaves, a second one when it arrives
 // "(+1)" after the arrival time or its airport says it lands the next day
 export function timesIn(s) {
-  const t = String(s || '').replace(/\b24([:.h]00)\b/g, '00$1');       // "20:00–24:00": midnight, as the next day begins
-  const pair = /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to|arr(?:ives?)?\.?)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3}\b)?(\s*\(?\+\s*(\d)\)?)?/.exec(t);
-  if (pair) return { dep: [Number(pair[1]), Number(pair[2])], arr: [Number(pair[3]), Number(pair[4])], plus: pair[6] ? Number(pair[6]) : null };
+  const t = String(s || '');
+  const pair = /\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b(?:\s*[A-Z]{3})?\s*(?:→|->|–|—|-|to|arr(?:ives?)?\.?)\s*(?:[A-Z]{3}\s*)?([01]?\d|2[0-3]|24(?=[:.h]00))[:.h]([0-5]\d)\b(?:\s*[A-Z]{3}\b)?(\s*\(?\+\s*(\d)\)?)?/.exec(t);
+  if (pair) return { dep: [Number(pair[1]), Number(pair[2])], arr: [Number(pair[3]) % 24, Number(pair[4])], plus: pair[6] ? Number(pair[6]) : null };
   const one = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/.exec(t);
   return one ? { dep: [Number(one[1]), Number(one[2])], arr: null, plus: null } : null;
 }
@@ -157,10 +157,10 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
         url: p.book_url || p.source_url || null,
       });
     }
-    // Activities saved on the trip (save_activity) with a day during this stay, unless a dated pick already shows it
+    // Activities saved on the trip (save_activity) with a day during this stay, unless a pick already shows it on that day
     for (const a of Object.values(trip.activities || {})) {
       if (a.place !== s.place || !a.date || a.date < s.arrive || a.date > s.depart) continue;
-      if (here.some((p) => p.date >= s.arrive && p.date <= s.depart && p.name.toLowerCase() === a.name.toLowerCase()) || again('activity', s, a.name)) continue;
+      if (here.some((p) => p.date === a.date && p.name.toLowerCase() === a.name.toLowerCase()) || again('activity', s, a.name)) continue;
       const t = timesIn(a.time);
       list.push({
         uid: uid(trip.id, `activity|${s.place}|${a.name.toLowerCase()}`), allDay: !t, start: t ? at(a.date, t.dep) : a.date,

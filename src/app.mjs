@@ -1156,7 +1156,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!o) return fail(`No route option ${option} on "${t.name}". ${t.options?.length ? `Options: ${t.options.map((x) => x.id).join(', ')}.` : 'suggest_routes saves some first.'}`);
     if (t.ticket && totalNights(o.stops) !== totalNights(t.stops)) return fail(`"${o.name}" no longer fits the trip's flights (${plural(totalNights(o.stops), 'night')}, the trip has ${totalNights(t.stops)}). suggest_routes saves options for the new dates.`);
     const named = o.stops.map((s) => ({ ...s, place: nameOnTrip(t, s) }));   // a place the trip has by now keeps its name there, on the option too
-    const stops = pinEnds(named, t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
+    const stops = pinEnds(atHome(named, t.home, t), t);   // an option saved for another fare, or with the city's other airport, keeps this trip's flights
     const next = carryHops(t, { ...t, stops, options: t.options.map((x) => (x === o ? { ...o, stops: named } : x)), routed: true }), gone = bookedFallout(t, next);
     if (gone.moves.length) return fail(movesRefusal('choose the route', gone));
     const f = dropForeignPicks(next);

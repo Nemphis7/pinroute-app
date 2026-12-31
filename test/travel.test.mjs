@@ -97,6 +97,11 @@ test('only an airport named for the home town keeps it from the home airport: ni
   assert.deepEqual(flown(await route(id, L(), rome, L())), from('LGW'));
   const named = await make('LHR');
   assert.deepEqual(flown(await route(named, L(), rome, L())), from('LHR'));
+  // A route option saved before the home airport changed goes by the new one too
+  const c = await make();
+  await call('suggest_routes', { trip_id: c, options: [{ name: 'Rome', stops: [L(), rome, L()] }, { name: 'Naples', stops: [L(), { place: 'Naples', nights: 4 }, L()] }] });
+  await call('update_trip', { trip_id: c, home_airport: 'STN' });
+  assert.deepEqual(flown(await call('choose_route', { trip_id: c, option: 'B' })), ['STN NAP', 'NAP STN']);
   // The home airport becomes the fare's: the town goes with it, so there is no flight from one London airport to another
   for (const trip of [id, named]) {
     await call('update_trip', { trip_id: trip, home_airport: 'STN' });

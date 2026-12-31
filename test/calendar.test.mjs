@@ -126,6 +126,8 @@ test('what goes past midnight ends the next day, also when only its start is kno
   assert.deepEqual(at('Dance show'), [day(2, '22:00'), day(3, '00:00')]);
   assert.deepEqual(at('Boat tour'), [day(2, '09:00'), day(2, '16:00')], 'by day as before');
   assert.deepEqual(at('Late show'), [day(1, '20:00'), day(2, '00:00')]);
+  // 24:00 is an end: a tour or a bus that starts then has no time the calendar could be sure of
+  assert.deepEqual([timesIn('20:00–24:00').arr, timesIn('24:00'), timesIn('Night bus 24:00'), timesIn('Local bus, 24.00 EUR')], [[0, 0], null, null, null]);
   assert.deepEqual(at('Tea house'), [day(1, '10:00'), day(1, '12:00')], 'two equal times say no end, not a day long');
   assert.deepEqual(at('BKK → USM'), [day(5, '23:10'), day(6, '01:10')]);
 });
@@ -141,10 +143,11 @@ test('a long way east lands two days on, when the airline\'s line does not say s
 });
 
 test('a tour on a day trip is in the calendar, and a booked tour stays in beside an old pick of the same name', () => {
-  const trip = { ...TWICE, activities: { a: { place: 'Ayutthaya', name: 'Temple bike tour', date: addDays(START, 3), time: '09:00', booked: true }, b: { place: 'Bangkok', name: 'Cooking class', date: addDays(START, 1), time: '10:00', booked: true } } };
-  const picks = { Ayutthaya: [{ name: 'Boat lunch', date: addDays(START, 3), time: '12:00' }], Bangkok: [{ name: 'Cooking class', date: addDays(START, -300), time: '18:00' }] };
+  const trip = { ...TWICE, activities: { a: { place: 'Ayutthaya', name: 'Temple bike tour', date: addDays(START, 3), time: '09:00', booked: true }, b: { place: 'Bangkok', name: 'Cooking class', date: addDays(START, 1), time: '10:00', booked: true }, c: { place: 'Bangkok', name: 'Thai boxing', date: addDays(START, 2), time: '19:00', booked: true } } };
+  const picks = { Ayutthaya: [{ name: 'Boat lunch', date: addDays(START, 3), time: '12:00' }], Bangkok: [{ name: 'Cooking class', date: addDays(START, -300), time: '18:00' }, { name: 'Thai boxing', date: addDays(START, 1), time: '19:00' }] };
   const ev = events(tripCalendar(trip, picks)), named = (x) => ev.filter((e) => e.SUMMARY === `🎟️ ${x}`).map((e) => e.DTSTART);
   assert.deepEqual([named('Temple bike tour'), named('Boat lunch'), named('Cooking class')], [[day(3, '09:00')], [day(3, '12:00')], [day(1, '10:00')]]);
+  assert.deepEqual(named('Thai boxing').sort(), [day(1, '19:00'), day(2, '19:00')], 'planned for one day, booked for another: both are there');
   assert.ok(!ev.some((e) => e.SUMMARY.startsWith('📍 Ayutthaya')), 'no stay where no night is');
   assert.match(tripPage(trip, picks, {}), /Temple bike tour/);
 });
