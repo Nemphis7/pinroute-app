@@ -1,4 +1,4 @@
-// How people really get from one place to the next, checked against about 1,300 hops between listed places of the most visited
+// How people really get from one place to the next, checked against about 1,700 hops between listed places of the most visited
 // countries: test/fixtures/hops.json. They were looked up one by one in December 2026, country by country (railway and ferry
 // operators, park pages, Rome2Rio). A row is [country, from, to, the way most travellers go, other ways many take, minutes by
 // car where known]. Got a Plan can't get them all right by rule; what counts here is that a change to the rule never makes
@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { airport, curatedPlaces, km, resolvePlace } from '../src/geo.mjs';
-import { couldFly, hopMode, worthFlying } from '../src/hop.mjs';
+import { CHANGES, NONSTOP, couldFly, hopMode, worthFlying } from '../src/hop.mjs';
 import { landWay } from '../src/landway.mjs';
 import { NO_STATION, TRAIN_GOES_ROUND } from '../src/norail.mjs';
 import { driveMinutes, travelOf } from '../src/roads.mjs';
@@ -31,8 +31,8 @@ test('between listed places Got a Plan goes the way people go', () => {
     const { mode } = leg(place(cc, from), place(cc, to));
     if (mode === way) first++; else if (!also.includes(mode)) wrong.push(`${cc} ${from} to ${to}: ${mode}, really ${way}`);
   }
-  assert.ok(HOPS.length > 1300);
-  assert.ok(first / HOPS.length >= 0.93, `${first} of ${HOPS.length} the way most people go`);
+  assert.ok(HOPS.length > 1600);
+  assert.ok(first / HOPS.length >= 0.94, `${first} of ${HOPS.length} the way most people go`);
   assert.ok(wrong.length <= 22, `${wrong.length} go a way hardly anyone does:\n${wrong.join('\n')}`);
 });
 
@@ -41,7 +41,7 @@ test('the drives among them take about as long as they really do', () => {
     const l = leg(place(cc, from), place(cc, to), { around: 'car' });
     return l.minutes ? Math.abs(l.minutes / real - 1) : null;
   }).filter((x) => x != null).sort((x, y) => x - y);
-  assert.ok(off.length > 550, `${off.length} drives`);
+  assert.ok(off.length > 800, `${off.length} drives`);
   assert.ok(off[off.length >> 1] <= 0.2, `middle error ${off[off.length >> 1]}`);
   assert.ok(off.filter((x) => x <= 1 / 3).length / off.length >= 0.8, 'four of five within a third');
 });
@@ -83,6 +83,46 @@ test('over land they fly where that saves time, door to door', () => {
   assert.deepEqual([240, 260, 300].map((d) => [couldFly(a, b, d), worthFlying(a, b, d)]), [[false, false], [true, false], [true, true]]);
 });
 
+test('a flight between two stops is one people can book: planes between small airports count, and big ones without any', () => {
+  for (const pair of [...NONSTOP, ...CHANGES]) assert.ok(/^[A-Z]{6}$/.test(pair) && pair.slice(0, 3) < pair.slice(3) && airport(pair.slice(0, 3)) && airport(pair.slice(3)), pair);
+  assert.equal(new Set([...NONSTOP, ...CHANGES]).size, NONSTOP.length + CHANGES.length, 'no pair twice');
+  const ways = (rows) => rows.map(([cc, a, b, c = cc]) => `${a} to ${b}: ${leg(place(cc, a), place(c, b)).mode}`), all = (mode, rows) => assert.deepEqual(ways(rows), rows.map(([, a, b]) => `${a} to ${b}: ${mode}`));
+  all('flight', [['PE', 'Arequipa', 'Cusco'], ['PE', 'Cusco', 'Puerto Maldonado'], ['BO', 'La Paz', 'Uyuni'], ['TH', 'Chiang Mai', 'Luang Prabang', 'LA'], ['PE', 'Cusco', 'La Paz', 'BO']]);
+  all('road', [['MX', 'Tulum', 'Palenque'], ['VN', 'Hue', 'Quy Nhon'], ['MA', 'Marrakesh', 'Merzouga'], ['HR', 'Dubrovnik', 'Rovinj'], ['HR', 'Split', 'Tirana', 'AL']]);
+});
+
+test('to an island by plane, or by boat where the airport is hours away', () => {
+  assert.deepEqual([modeOf('KH', 'Siem Reap', 'Koh Rong'), modeOf('PH', 'Pagudpud', 'Batanes'), modeOf('VN', 'Ho Chi Minh City', 'Con Dao'), modeOf('CR', 'San José', 'Drake Bay')], ['flight', 'flight', 'flight', 'flight']);
+  assert.deepEqual([modeOf('VN', 'Vung Tau', 'Con Dao'), modeOf('CR', 'Manuel Antonio', 'Drake Bay')], ['ferry', 'ferry']);
+  // An airport hours away still beats the road and the boat where those take most of a day
+  assert.deepEqual([modeOf('CR', 'Monteverde', 'Corcovado'), modeOf('TH', 'Ao Nang', 'Koh Kood')], ['flight', 'flight']);
+  assert.equal(modeOf('CR', 'Drake Bay', 'Osa Peninsula'), 'road', 'two towns on one peninsula');
+  assert.equal(modeOf('PE', 'Lima', 'Ballestas Islands'), 'road', 'a boat tour from Paracas, not an island people travel to');
+});
+
+test('Hainan is an island with a fast railway of its own, and people fly there', () => {
+  const haikou = stop({ name: 'Haikou', iata: 'HAK', lat: 20.02, lon: 110.35 }), way = (a, b) => leg(a, b).mode;
+  assert.deepEqual([way(haikou, place('CN', 'Sanya')), way(haikou, place('CN', 'Guilin')), modeOf('CN', 'Guangzhou', 'Sanya')], ['train', 'flight', 'flight']);
+});
+
+test('Java by train: Borobudur to Mount Bromo by Yogyakarta, but over the hills from Semarang to Yogyakarta by road', () => {
+  assert.deepEqual([modeOf('ID', 'Borobudur', 'Mount Bromo'), modeOf('ID', 'Jakarta', 'Semarang'), modeOf('ID', 'Semarang', 'Yogyakarta')], ['train', 'train', 'road']);
+});
+
+test('a trip saved with an airport the lists no longer use goes the way people go: Pokhara by its closed airport, Da Lat by Cam Ranh', () => {
+  const saved = (cc, a, b, iata) => legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [stop(place(cc, a)), { ...stop(place(cc, b)), iata }] }).find((l) => l.kind !== 'out' && l.kind !== 'home');
+  const pokhara = saved('NP', 'Kathmandu', 'Pokhara', 'PKR'), dalat = saved('VN', 'Hue', 'Da Lat', 'CXR');
+  assert.deepEqual([pokhara.mode, pokhara.to, dalat.mode, dalat.to], ['flight', 'PKR', 'flight', 'CXR'], 'each keeps the airport its picks are stored under');
+});
+
+test('nobody is sent by road over a border people do not drive across', () => {
+  const at2 = (name, iata, lat, lon) => ({ place: name, iata, lat, lon, island: false, nights: 2 });
+  const way = (a, b) => legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [a, b] }).find((l) => l.kind !== 'out' && l.kind !== 'home').mode;
+  assert.equal(way(at2('Yerevan', 'EVN', 40.18, 44.51), at2('Baku', 'GYD', 40.41, 49.87)), 'flight', 'by Tbilisi, with a change of planes');
+  assert.equal(way(at2('Chiang Mai', 'CNX', 18.79, 98.99), at2('Inle Lake', 'HEH', 20.55, 96.92)), 'flight');
+  assert.equal(way(at2('Split', 'SPU', 43.51, 16.44), at2('Tirana', 'TIA', 41.33, 19.82)), 'road', 'open borders all the way');
+});
+
 test('what a stop says about its roads: an island of its own, a mountain valley, an airport far away', () => {
   assert.equal(travelOf({ place: 'Somewhere' }), null);
   const paris = travelOf(at(48.86, 2.35, 'CDG')), paracas = travelOf(at(-13.83, -76.25, 'LIM'));
@@ -95,4 +135,36 @@ test('a trip to an island saved without saying it is one stays a flight: Miami t
   const l = leg({ name: 'Miami', iata: 'MIA', lat: 25.76, lon: -80.19 }, { name: 'Nassau', iata: 'NAS', lat: 25.05, lon: -77.35 });
   assert.equal(l.mode, 'flight');
   assert.ok(!l.canFly && !l.overland);
+});
+
+const modeOf = (cc, a, b, more) => leg(place(cc, a), place(cc, b), more).mode;
+test('where no road follows the coast people take the boat or fly: Chile\'s fjords, the bay of Samaná', () => {
+  assert.deepEqual([modeOf('CL', 'Puerto Montt', 'Pumalín Park'), modeOf('CL', 'Puerto Natales', 'Coyhaique')], ['ferry', 'flight']);
+  assert.deepEqual([modeOf('DO', 'Samaná', 'Los Haitises'), modeOf('DO', 'Las Terrenas', 'Samaná')], ['ferry', 'road']);
+  // The car ferry to Chiloe is part of the road, and so is the free one to Fårö
+  assert.deepEqual([modeOf('CL', 'Puerto Varas', 'Castro'), modeOf('SE', 'Visby', 'Fårö')], ['road', 'road']);
+});
+
+test('small islands far out are flown to, two of them side by side as well', () => {
+  assert.deepEqual([modeOf('TZ', 'Dar es Salaam', 'Mafia Island'), modeOf('TW', 'Taipei', 'Penghu'), modeOf('KE', 'Nairobi', 'Lamu'), modeOf('CO', 'San Andrés', 'Providencia')], ['flight', 'flight', 'flight', 'flight']);
+  assert.equal(modeOf('TH', 'Ao Nang', 'Railay'), 'ferry', 'only a boat goes to Railay, three km away');
+});
+
+test('trains outside the big networks: Sweden, Kenya, Valparaíso, Taiwan\'s east coast', () => {
+  for (const [cc, a, b] of [['SE', 'Stockholm', 'Uppsala'], ['SE', 'Malmo', 'Vaxjo'], ['SE', 'Kiruna', 'Abisko'], ['KE', 'Nairobi', 'Mombasa'], ['KE', 'Nairobi', 'Tsavo East'], ['CL', 'Valparaíso', 'Viña del Mar'], ['TW', 'Taipei', 'Jiufen'], ['TW', 'Taipei', 'Kaohsiung']]) assert.equal(modeOf(cc, a, b), 'train', `${a} to ${b}`);
+  assert.equal(modeOf('KE', 'Tsavo East', 'Mombasa'), 'road');
+  assert.equal(modeOf('TW', 'Kaohsiung', 'Xiaoliuqiu'), 'ferry', 'the island off the coast has no station');
+  assert.equal(modeOf('BE', 'Ypres', 'Ostend'), 'road', 'the train goes the long way round by Kortrijk');
+  const hengchun = { name: 'Hengchun', iata: 'KHH', lat: 22.0, lon: 120.75 }, tianxiang = { name: 'Tianxiang', iata: 'HUN', lat: 24.18, lon: 121.49 };
+  assert.deepEqual([leg(place('TW', 'Kaohsiung'), hengchun).mode, leg(place('TW', 'Hualien'), tianxiang).mode, leg(place('TW', 'Taipei'), hengchun).mode],
+    ['road', 'road', 'train'], 'no train runs down the southern tip or up the gorge; from far off it is the train and a bus at the end');
+});
+
+test('over land nobody flies from an airport without a flight inside the country', () => {
+  const near = { near: 1, far: 0.7, air: 30, cc: 'XX', hub: 1, abroad: 1 }, none = { ...near, hub: 0 };
+  const mode = (a, b) => hopMode({ ...at(10, 10, 'AAA'), travel: a }, { ...at(10, 10, 'BBB'), travel: b }, 600);
+  assert.deepEqual([mode(near, near), mode(near, none), mode(none, near)], ['flight', 'road', 'road']);
+  assert.equal(mode(near, { ...none, cc: 'YY' }), 'flight', 'one abroad has its flights from there');
+  assert.equal(mode(near, { ...none, cc: 'YY', abroad: 0.4 }), 'road', 'over a border too a change of planes costs hours');
+  assert.ok(couldFly({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600) && !worthFlying({ ...at(10, 10, 'AAA'), travel: near }, { ...at(10, 10, 'BBB'), travel: none }, 600));
 });

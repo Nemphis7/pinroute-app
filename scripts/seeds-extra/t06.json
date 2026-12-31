@@ -118,7 +118,7 @@
    "A plateau resort known for cross-country skiing and easy walking above Innsbruck.",
    [
     "Cross-country ski the loipen",
-    "Ride the Seefelder Spitze lift",
+    "Ride the funicular up to the Rosshütte",
     "Walk around Wildsee lake"
    ],
    [
@@ -240,14 +240,14 @@
    "Pernštejn_Castle",
    "Pernštejn Castle",
    "BRQ",
-   "Vysočina",
+   "South Moravia",
    0,
    "s",
    "A large Gothic castle on a rocky ridge, among the best preserved in Moravia.",
    [
     "Tour the castle halls",
     "Walk the outer courtyards",
-    "See the bear moat"
+    "Walk the restored castle garden"
    ],
    [
     49.45,
@@ -257,11 +257,11 @@
   [
    "Hradec_Králové",
    "Hradec Králové",
-   "PED",
+   "PRG",
    "Hradec Králové",
    0,
    "c",
-   "A city on the Elbe with an early 20th century centre planned by Jan Kotěra.",
+   "A city on the Elbe with a 1920s new town planned by Josef Gočár and a museum by Jan Kotěra.",
    [
     "Walk the cubist and modernist centre",
     "Visit the White Tower",
@@ -275,7 +275,7 @@
   [
    "Pardubice",
    "Pardubice",
-   "PED",
+   "PRG",
    "Pardubice",
    0,
    "c",
@@ -293,7 +293,7 @@
   [
    "České_Budějovice",
    "České Budějovice",
-   "JCL",
+   "PRG",
    "South Bohemia",
    0,
    "c",
@@ -311,7 +311,7 @@
   [
    "Jindřichův_Hradec",
    "Jindřichův Hradec",
-   "JCL",
+   "PRG",
    "South Bohemia",
    0,
    "c",
@@ -329,7 +329,7 @@
   [
    "Tábor",
    "Tábor",
-   "JCL",
+   "PRG",
    "South Bohemia",
    0,
    "c",
@@ -337,7 +337,7 @@
    [
     "Walk the Tábor underground tunnels",
     "Visit the Hussite museum",
-    "Climb the Town Hall tower"
+    "Climb the Kotnov tower"
    ],
    [
     49.41,
@@ -347,7 +347,7 @@
   [
    "Špindlerův_Mlýn",
    "Špindlerův Mlýn",
-   "PED",
+   "PRG",
    "Hradec Králové",
    0,
    "c",
@@ -365,8 +365,8 @@
   [
    "Praděd",
    "Praděd and Jeseníky",
-   "OSR",
-   "Olomouc",
+   "PRG",
+   "Moravia-Silesia",
    0,
    "s",
    "The highest peak in Moravia, topped by a transmitter tower with a viewing deck.",
@@ -383,7 +383,7 @@
   [
    "Lipno_nad_Vltavou",
    "Lipno",
-   "JCL",
+   "PRG",
    "South Bohemia",
    0,
    "c",
@@ -401,11 +401,11 @@
   [
    "Loket",
    "Loket",
-   "KLV",
+   "PRG",
    "Karlovy Vary",
    0,
    "c",
-   "A small town bent inside a loop of the Ohře river, with a Romanesque castle.",
+   "A small town bent inside a loop of the Ohře river, below a Gothic castle on a rock.",
    [
     "Tour Loket Castle",
     "Walk the old town square",
@@ -419,7 +419,7 @@
   [
    "Cheb",
    "Cheb",
-   "KLV",
+   "PRG",
    "Karlovy Vary",
    0,
    "c",
@@ -462,7 +462,7 @@
    "Home of the Pilgrimage Church of St John of Nepomuk, a UNESCO baroque church in a star shape.",
    [
     "See the Green Mountain church",
-    "Walk the cemetery ring",
+    "Walk the cloister ring around the church",
     "Visit the monastery"
    ],
    [
@@ -473,7 +473,7 @@
   [
    "Slavonice",
    "Slavonice",
-   "JCL",
+   "PRG",
    "South Bohemia",
    0,
    "c",
@@ -501,7 +501,7 @@
    [
     "Walk the old village",
     "Visit the castle",
-    "Try the Easter customs museum"
+    "See the Village Museum and the doll museum"
    ],
    [
     47.99,
@@ -583,14 +583,14 @@
   [
    "Mohács",
    "Mohács",
-   "PEV",
+   "BUD",
    "Baranya",
    0,
    "c",
    "A Danube town known for the 1526 battle and the Busójárás carnival.",
    [
-    "Visit the Battle Memorial Park",
     "See the Busó masks",
+    "Visit the Dorottya Kanizsai Museum",
     "Walk the Danube bank"
    ],
    [
@@ -601,7 +601,7 @@
   [
    "Szekszárd",
    "Szekszárd",
-   "PEV",
+   "BUD",
    "Tolna",
    0,
    "c",
@@ -625,7 +625,7 @@
    "c",
    "A town on the Danube famed for paprika and floral folk embroidery.",
    [
-    "Visit the Paprika Museum",
+    "See the paprika exhibition at the FolkArt centre",
     "See the Archbishop's library",
     "Look at the folk art"
    ],
@@ -641,10 +641,10 @@
    "Borsod-Abaúj-Zemplén",
    0,
    "c",
-   "A northern industrial city with a cave bath and a castle in nearby Diósgyőr.",
+   "A northern industrial city with a cave bath, and the lake and show caves of Lillafüred in the hills above it.",
    [
     "Soak in the Miskolctapolca cave bath",
-    "Tour Diósgyőr Castle",
+    "Ride the forest train to Lillafüred's lake and caves",
     "Walk the Avas hill cellars"
    ],
    [
@@ -677,7 +677,7 @@
    "Komárom-Esztergom",
    0,
    "c",
-   "A town of lakes and an old castle, called the town of springs.",
+   "A town of lakes and an old castle, known as the city of waters.",
    [
     "Walk around the Old Lake",
     "Visit Tata Castle",
@@ -717,7 +717,7 @@
    [
     "Visit Gyula Castle",
     "Soak in the castle bath",
-    "Walk the Ladics gardens"
+    "See the Ladics House and its period rooms"
    ],
    [
     46.65,
@@ -727,14 +727,14 @@
   [
    "Orfű",
    "Orfű",
-   "PEV",
+   "BUD",
    "Baranya",
    0,
    "c",
    "A village among lakes in the Mecsek hills, with trails and a water mill.",
    [
     "Walk the Mecsek forest",
-    "Hike to the Pécs Thermal",
+    "Swim or paddle on Lake Pécs, the largest lake",
     "Visit the mill museum"
    ],
    [
@@ -755,7 +755,7 @@
    [
     "Visit the castle and collegiate church",
     "Walk the lake promenade",
-    "Tour the Art Nouveau district"
+    "Follow the Belle Époque walk in the old town"
    ],
    [
     46.99,
@@ -765,7 +765,7 @@
   [
    "Fribourg",
    "Fribourg",
-   "BRN",
+   "GVA",
    "Fribourg",
    0,
    "c",
@@ -783,7 +783,7 @@
   [
    "St._Gallen",
    "St. Gallen",
-   "ACH",
+   "ZRH",
    "St. Gallen",
    0,
    "c",
@@ -791,7 +791,7 @@
    [
     "See the Abbey Library",
     "Walk the old town",
-    "Visit the Textile Museum"
+    "See the baroque cathedral"
    ],
    [
     47.42,
@@ -801,7 +801,7 @@
   [
    "Thun",
    "Thun",
-   "BRN",
+   "ZRH",
    "Bern",
    0,
    "c",
@@ -819,7 +819,7 @@
   [
    "Brienz,_Switzerland",
    "Brienz",
-   "BRN",
+   "ZRH",
    "Bern",
    0,
    "c",
@@ -873,7 +873,7 @@
   [
    "Gstaad",
    "Gstaad",
-   "BRN",
+   "GVA",
    "Bern",
    0,
    "c",
@@ -945,15 +945,15 @@
   [
    "Murten",
    "Murten",
-   "BRN",
+   "ZRH",
    "Fribourg",
    0,
    "c",
    "A small medieval town on a lake, with a complete wall you can walk on.",
    [
-    "Walk the town wall",
+    "Walk the town wall and its towers",
     "Swim in Lake Murten",
-    "Climb the clock tower"
+    "See the Berntor gate and its 1712 clock"
    ],
    [
     46.93,
@@ -989,7 +989,7 @@
    "c",
    "A lake-edged city with a Gothic castle where Copernicus once worked.",
    [
-    "Visit the castle museum",
+    "See the Gothic castle from Podzamcze Park",
     "Walk the old town",
     "Paddle on Lake Ukiel"
    ],
@@ -1025,7 +1025,7 @@
    "c",
    "An old border town on the San river with a castle and a hilltop old town.",
    [
-    "Visit Przemyśl Castle",
+    "Tour the underground route under the market square",
     "Walk the old town",
     "Take the Przemyśl fortress trail"
    ],
@@ -1170,7 +1170,7 @@
    "A 19th century canal where boats are hauled over hills on rail ramps.",
    [
     "Ride a boat over the slopes",
-    "See the Buczyniec lock",
+    "See the Buczyniec ramp and canal museum",
     "Cycle the towpath"
    ],
    [
@@ -1185,7 +1185,7 @@
    "West Pomerania",
    0,
    "c",
-   "A Baltic island town and beach resort at the German border, linked by ferry.",
+   "A Baltic beach resort on an island at the German border, reached by a road tunnel since 2023.",
    [
     "Walk the wide beach",
     "Climb the lighthouse",

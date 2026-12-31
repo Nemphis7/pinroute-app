@@ -41,7 +41,8 @@ test('"How it works" on the home page leads to the page that explains it', async
 });
 
 test('a country guide\'s "A week covers" example follows its own list, sights far from a town too, each a real stop apart', async () => {
-  for (const [slug, three] of [['jordan', ['Petra', 'Wadi Rum', 'Amman']], ['kenya', ['Nairobi', 'Maasai Mara', 'Amboseli']], ['france', ['Paris', 'Reims', 'Mont-Saint-Michel']], ['vietnam', ['Hanoi', 'Ha Long Bay', 'Ninh Binh']], ['dominican-republic', ['Santo Domingo', 'Punta Cana', 'Puerto Plata']]]) {
+  for (const [slug, three] of [['jordan', ['Petra', 'Wadi Rum', 'Amman']], ['kenya', ['Maasai Mara', 'Nairobi', 'Amboseli']], ['france', ['Paris', 'Mont-Saint-Michel', 'Chambord']], ['vietnam', ['Hanoi', 'Ha Long Bay', 'Ninh Binh']], ['dominican-republic', ['Santo Domingo', 'Punta Cana', 'Samaná']],
+    ['india', ['Delhi', 'Taj Mahal', 'Jaipur']], ['egypt', ['Cairo', 'Luxor', 'Hurghada']]]) {
     const { text } = await get(`/plan/${slug}`);
     assert.ok(text.includes(`A week covers three places, such as ${three[0]}, ${three[1]} and ${three[2]};`), slug);
     const listed = [...text.matchAll(/<section class="place"><h3>([^<]*)<\/h3>/g)].map((m) => m[1].replace(/\s*\(.*\)/, ''));

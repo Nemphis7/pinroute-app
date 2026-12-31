@@ -744,20 +744,23 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // Whether what the traveller plans is saved to an account yet: the planner offers "Save to an account" until it is
   const accountState = () => (account ? { saved: !account.identity || !!account.identity.account, keepDays: account.keepDays } : null);
 
+  // A trip about to be saved, whose travellers may have changed since it was `was`: what is saved on it goes along
+  const forEveryone = (trip, was) => ({ ...transport.ridesForAll(trip), ...hotels.linksForAll(trip, was) });
+
   // Everything the planner needs for one trip, kept small: this also goes to the model. Each leg carries its state:
   // the flight chosen, whether it's booked (with a note), or a flight chosen before its date moved ("stale").
   // Airlines show by name, also for flights saved with a bare code before names were added.
-  function tripView(trip) {
+  function tripView(saved) {
+    const trip = transport.ridesForAll(saved);
     const rows = schedule(trip);
     const picks = Object.fromEntries(rows.map((s) => [s.place, store.getPicks(owner, s.place)]));
     const marks = trip.marks || {};
-    // A drive in the traveller's own car or a walk has nothing to book: no link or booking site, also on ones saved with one
-    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...c, summary: withAirlineName(c.summary), ...(transport.NO_BOOKING.has(c.ride) && { link: null, source: null }) }]));
+    const choices = Object.fromEntries(Object.entries(trip.choices || {}).map(([k, c]) => [k, { ...transport.shownRide(trip, c), summary: withAirlineName(c.summary) }]));
     const all = legs(trip), moved = movedKeys(choices, all);
     const legList = all.map((l) => {
       const chosen = choices[l.key] || null;
       const old = moved.has(l.key) ? [moved.get(l.key), choices[moved.get(l.key)]] : null;
-      const rides = l.mode === 'flight' ? null : transport.ridesFor(trip, l.key)?.map((o) => { if (!transport.NO_BOOKING.has(o.mode)) return o; const { book, ...rest } = o; return rest; });
+      const rides = l.mode === 'flight' ? null : transport.shownRides(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
       const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
@@ -1097,7 +1100,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
-    if (joined) next.choices = transport.ridesForAll(next);
+    Object.assign(next, forEveryone(next, t));
     dated?.commit();
     const saved = store.putTrip(owner, next);
     // Someone joins or drops out: what was picked or booked before is named. The planner's details dialog passes
@@ -1380,7 +1383,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
-    return viewResult(store.putTrip(owner, booked ? next : { ...next, choices: transport.ridesForAll(next) }), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
+    return viewResult(store.putTrip(owner, booked ? next : transport.ridesForAll(next)), `${leg_key} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${other.key}, the other flight of the same return fare` : ''}.`);
   }));
 
   // ---- airports and flights
@@ -2495,12 +2498,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   function mustSeesNote(trip, country) {
     const start = trip.stops[0], fold = (n) => String(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const far = (p) => km(start, p) ?? 1e9;
-    // towns to stay in, not single sights; not the start itself or a place beside it; the day trips from the start apart
-    const all = routePlaces(trip).places.filter((p) => p.why && p.kind !== 'sight' && fold(p.name) !== fold(start.place) && far(p) >= 12);
+    // towns to stay in, or a sight with its town, not single sights; not the start itself or a place beside it; the day trips from the start apart
+    const all = routePlaces(trip).places.filter((p) => p.why && (p.kind !== 'sight' || p.town) && fold(p.name) !== fold(start.place) && far(p) >= 12);
     const stops = all.filter((p) => far(p) > DAY_TRIP_KM), near = all.filter((p) => far(p) <= DAY_TRIP_KM).slice(0, 3);
     if (!stops.length) return ' The route is still one stop; update_trip with the stops in travel order plans it.';
-    // the list runs through the country region by region: eight spread over it, or the ones that fit the wishes best
-    const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.filter((_, i) => i % Math.max(1, Math.ceil(stops.length / 8)) === 0).slice(0, 8);
+    // the first eight, as the list starts with the places a first visit is about, or the ones that fit the wishes best
+    const ranked = stops.some((p) => richness(p)) ? [...stops].sort((a, b) => richness(b) - richness(a)).slice(0, 8) : stops.slice(0, 8);
     const names = `Must-see places in ${country} from Got a Plan's own list, to name in your answer: ${ranked.map((p) => `${p.name} (${p.why})`).join('; ')}.${near.length ? ` Day trips from ${start.place}, which need no night of their own: ${near.map((p) => p.name).join(', ')}.` : ''}`;
     if (!trip.lengthOpen) return ` ${names} The trip has ${plural(trip.stops.reduce((n, x) => n + x.nights, 0), 'night')}, as the traveller said: ask which places they want, and the route is fitted into those nights (update_trip with the stops in travel order, or the planner's map).`;
     return ` ${names} As a rule of thumb each place kept as a stop is worth about two nights, on top of the ${plural(start.nights, 'night')} in ${start.place}: say so when they ask how long they need, and ask which places they want. The planner opens on these places to keep and builds the route and its nights from the ones kept; or save the route yourself with update_trip (stops in travel order, with nights).`;
@@ -2712,7 +2715,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const fit = fitDated(t, (y) => fitOwn({ ...y, adults: adults || y.adults }, { out, back, ...money }));
       if (fit.error) return fail(fit.error);
       fit.commit();
-      const saved = store.putTrip(owner, fit.trip), season = seasonNote(t, saved);
+      const saved = store.putTrip(owner, forEveryone(fit.trip, t)), season = seasonNote(t, saved);
       return withSeason(viewResult(saved, `Saved your booked flights (${ownSaid(out, back)}), marked booked. "${saved.name}" now runs ${saved.start} to ${endDate(saved)}, ${plural(fit.total, 'night')}.${fitNote(fit, saved)}${movedNote(tripView(saved))}${season}`, false), season);
     }
 

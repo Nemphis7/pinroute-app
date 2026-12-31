@@ -102,7 +102,12 @@ export function routePlaces(trip, { limit = 28 } = {}) {
   const ccs = tripCountries(trip);
   const out = [];
   const near = (p, within) => out.find((q) => q.name.toLowerCase() === p.name.toLowerCase() || (km(q, p) ?? 1e9) < within);
-  const add = (p, within) => { if (Number.isFinite(p.lat) && Number.isFinite(p.lon) && !near(p, within)) out.push(p); };
+  // A sight listed before the town beside it stands for both, and says so: the Taj Mahal for Agra, Ephesus for Selcuk
+  const add = (p, within) => {
+    if (!Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return;
+    const q = near(p, within);
+    if (!q) out.push(p); else if (q.kind === 'sight' && p.kind === 'place') q.town ||= p.name;
+  };
   for (const i of trip.ideas || []) add({ id: `idea-${slug(i.place)}`, name: i.place, lat: i.lat, lon: i.lon, iata: i.iata || null, island: !!i.island, region: i.region || null, why: i.why || null, ...(i.wiki ? { wiki: i.wiki } : {}), from: 'claude' }, 2);
   for (const cc of ccs) for (const p of curatedPlaces(cc)) add({ ...p, from: 'pinroute' }, 4);
   const per = Math.max(8, Math.round(limit / Math.max(1, ccs.length)));

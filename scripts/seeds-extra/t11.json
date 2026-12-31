@@ -53,16 +53,16 @@
 ["Aldabra","Aldabra",null,"Outer Islands",1,"s","A UNESCO atoll and the home of the world's largest population of giant tortoises.",["See giant tortoises","Dive the lagoon","Spot nesting seabirds"],[-9.42,46.42]]
 ],
 "AE": [
-["Al_Fahidi_Historical_Neighbourhood","Al Fahidi Historic District","DXB","Dubai",0,"s","A restored quarter of wind-tower houses by the Creek that shows Dubai before oil.",["Walk the narrow lanes","Visit the Dubai Museum","Cross the Creek on an abra"],[25.26,55.3]],
+["Al_Fahidi_Historical_Neighbourhood","Al Fahidi Historic District","DXB","Dubai",0,"s","A restored quarter of wind-tower houses by the Creek that shows Dubai before oil.",["Walk the narrow lanes","Visit the Al Fahidi Fort Museum","Cross the Creek on an abra"],[25.26,55.3]],
 ["Global_Village_(Dubai)","Global Village","DXB","Dubai",0,"s","A seasonal park of national pavilions, food stalls and shows.",["Browse the national pavilions","Eat street food","See the evening shows"],[25.07,55.31]],
-["Burj_Al_Arab","Burj Al Arab","DXB","Dubai",0,"s","The sail-shaped hotel that is a symbol of Dubai, best seen from the public beach.",["Photograph it from Jumeirah Beach","Walk Madinat Jumeirah","Have afternoon tea in the lobby"],[25.14,55.19]],
+["Burj_Al_Arab","Burj Al Arab","DXB","Dubai",0,"s","The sail-shaped hotel that is a symbol of Dubai, best seen from the public beach.",["Photograph it from Jumeirah Beach","Walk Madinat Jumeirah","See it from an abra on the Madinat Jumeirah canals"],[25.14,55.19]],
 ["Ajman","Ajman","SHJ","Ajman",0,"c","A small emirate with a corniche, a fort museum and a working dhow yard.",["Visit the Ajman Museum in the fort","Walk the corniche","See the dhow yard"],[25.41,55.44]],
 ["Umm_Al_Quwain","Umm Al Quwain","SHJ","Umm Al Quwain",0,"c","A quiet emirate with mangroves, an old fort and a lagoon for kayaking.",["Kayak in the mangroves","Visit the old fort","Look for flamingos"],[25.56,55.55]],
-["Khor_Fakkan","Khor Fakkan","FJR","Sharjah",0,"c","An east coast port town with a corniche, a beach and mountain views.",["Walk the corniche","Swim at the beach","Visit the Khor Fakkan amphitheatre"],[25.34,56.35]],
-["Dibba_Al-Fujairah","Dibba","FJR","Fujairah",0,"c","A east coast town below the Hajar Mountains, known for diving and a small harbour.",["Dive or snorkel at Snoopy Island","Walk the fish market","Drive the mountain road"],[25.62,56.27]],
+["Khor_Fakkan","Khor Fakkan","DXB","Sharjah",0,"c","An east coast port town with a corniche, a beach and mountain views.",["Walk the corniche","Swim at the beach","Visit the Khor Fakkan amphitheatre"],[25.34,56.35]],
+["Dibba_Al-Fujairah","Dibba","DXB","Fujairah",0,"c","An east coast town below the Hajar Mountains, known for diving and a small harbour.",["Dive or snorkel at Snoopy Island","Walk the fish market","Drive the mountain road"],[25.62,56.27]],
 ["Yas_Island","Yas Island","AUH","Abu Dhabi",0,"s","Abu Dhabi's entertainment island with a race circuit, theme parks and a waterfront.",["Visit Ferrari World","Drive the Yas Marina Circuit","Walk Yas Bay Waterfront"],[24.49,54.6]],
 ["Qasr_Al_Watan","Qasr Al Watan","AUH","Abu Dhabi",0,"s","A presidential palace open to visitors, with a large white dome and ornate halls.",["Tour the Great Hall","Walk the gardens","See the palace light show"],[24.47,54.31]],
-["Sir_Bani_Yas","Sir Bani Yas Island","AUH","Abu Dhabi",1,"s","A wildlife island with free-roaming giraffes, oryx and cheetahs, reached by boat.",["Drive a safari","Hike to the ridge","Kayak the mangroves"],[24.33,52.6]],
+["Sir_Bani_Yas","Sir Bani Yas Island","AUH","Abu Dhabi",1,"c","A wildlife island with free-roaming giraffes, oryx and cheetahs, reached by boat.",["Drive a safari","Hike to the ridge","Kayak the mangroves"],[24.33,52.6]],
 ["Mleiha_Archaeological_Centre","Mleiha","SHJ","Sharjah",0,"s","A desert site with Bronze Age tombs, a fort and a visitor centre.",["Visit the archaeological centre","See the tombs","Take a desert safari"],[25.15,55.85]]
 ],
 "OM": [

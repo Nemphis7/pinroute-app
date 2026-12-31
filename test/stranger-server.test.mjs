@@ -263,15 +263,17 @@ test('a flight stays between its own airports on a hop most people make by train
 });
 
 test('a ferry booked between two islands stays a ferry when they get their airports', async () => {
-  const { legs: was, trip } = await view('create_trip', { name: 'Greece', start: START, adults: 2, home_airport: 'DUB', stops: [{ place: 'Athens', nights: 2 }, { place: 'Milos', nights: 3 }, { place: 'Rhodes', nights: 4 }] });
-  const ferry = was.find((l) => l.fromName === 'Milos');
+  // Aero has no airport on the list, so its way on to Bornholm is a ferry; from Sonderborg's airport across the water it would be a flight
+  const aero = { place: 'Aero', airport: 'SGD', lat: 54.87, lon: 10.4, island: true, nights: 3 }, stops = (island) => [{ place: 'Copenhagen', nights: 2 }, island, { place: 'Bornholm', nights: 4 }];
+  const from = (v) => v.legs.find((l) => l.fromName === 'Aero');
+  assert.equal(from(await view('create_trip', { name: 'Denmark', start: START, adults: 2, stops: stops(aero) })).mode, 'flight', 'with nothing booked');
+  const made = await view('create_trip', { name: 'Denmark', start: START, adults: 2, home_airport: 'DUB', stops: stops({ place: 'Aero', nights: 3 }) }), ferry = from(made), { trip } = made;
   assert.equal(ferry.mode, 'ferry');
   await call('save_transport_options', { trip_id: trip.id, leg_key: ferry.key, options: [{ mode: 'ferry', operator: 'Blue Star', depart: '09:00', arrive: '21:15', price: 60, currency: 'EUR' }] });
   await call('choose_transport', { trip_id: trip.id, leg_key: ferry.key, option: 0 });
   await call('mark_leg', { trip_id: trip.id, leg_key: ferry.key, booked: true, note: 'FERRY1' });
-  const v = await view('update_trip', { trip_id: trip.id, stops: [{ place: 'Athens', nights: 2 }, { place: 'Milos', airport: 'MLO', lat: 36.74, lon: 24.43, island: true, nights: 3 }, { place: 'Rhodes', nights: 4 }] });
-  const now = v.legs.find((l) => l.fromName === 'Milos');
-  assert.deepEqual([now.from, now.mode, now.booked, now.note], ['MLO', 'ferry', true, 'FERRY1']);
+  const now = from(await view('update_trip', { trip_id: trip.id, stops: stops(aero) }));
+  assert.deepEqual([now.from, now.mode, now.booked, now.note], ['SGD', 'ferry', true, 'FERRY1']);
   assert.match(now.chosen.summary, /Blue Star/);
 });
 

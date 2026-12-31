@@ -160,13 +160,22 @@ function knownPlace(text) {
   return { place: String(text).trim(), placeId: null, region: COUNTRY[p.cc] || p.region || null, lat: p.lat, lon: p.lon, iata: p.iata || null, island: !!p.island, cc: p.cc };
 }
 
+// The airport given for a place, or the busiest of the same town where that one has no flights any more: Claude may still
+// name Pokhara's old airport (PKR), which lost them all to the new one (PHH), and trips saved with it keep it
+export function inUse(code) {
+  const a = airport(code), r = a && BY.get(a.code);
+  if (!r || r[7]) return a;
+  const next = AIR.a.filter((x) => x[7] && x[3] === r[3] && x[1] === r[1] && km(a, { lat: x[4], lon: x[5] }) < 80).sort((x, y) => (y[8] || 0) - (x[8] || 0))[0];
+  return next ? airport(next[0]) : a;
+}
+
 // A stop typed by the traveller ("Ao Nang", "Koh Lanta", "Hoi An") → name, coordinates and its airport. Got a Plan's
 // Thailand list knows its places; anywhere else Claude gives the nearest airport and, best, the place's own position.
 // Where Claude gives a position or an airport outside Thailand, a same-named Thai place is not the one meant.
 // A name alone can be a town in several countries (Lagos in the Algarve and in Nigeria, Valencia, San José): with the
 // countries the trip is in (`countries`, their codes), the one there is meant before a busier namesake elsewhere.
 export function resolvePlace(text, airportHint, { lat, lon, island, countries, land } = {}) {
-  const hint = airportHint ? airport(airportHint) : null;
+  const hint = airportHint ? inUse(airportHint) : null;
   const at = Number.isFinite(lat) && Number.isFinite(lon);
   let p = curatedFor(text);
   // On a trip that is in Thailand too, a Thai place Got a Plan knows stays that place ("Nan" is not Nanjing)
@@ -200,11 +209,12 @@ export function resolvePlace(text, airportHint, { lat, lon, island, countries, l
 }
 
 // A saved stop that an older, looser match tied to a Thai place its name only contains ("Favignana" → Nan): it goes
-// back to where its own airport is, or to no position at all, rather than drawing the route across the world.
+// back to where its own airport is, or to no position at all, rather than drawing the route across the world. One a few km
+// from the place that name stands for today stays as it was saved: Railay, once part of Ao Nang's entry.
 export function repairStop(s) {
   if (!s?.placeId) return s;
   const p = curatedFor(s.place);
-  if (p && p.id === s.placeId) return s;
+  if (p && (p.id === s.placeId || (km(p, s) ?? 1e9) < 15)) return s;
   const a = s.iata && countryOf(s.iata) !== 'TH' ? airport(s.iata) : null;
   return { ...s, placeId: null, region: a?.country || null, lat: a ? a.lat : null, lon: a ? a.lon : null, iata: a?.code || null };
 }
@@ -294,13 +304,23 @@ export function km(a, b) {
 
 // How well an airport is linked inside its own country, so that the product of two airports' numbers says how likely a flight
 // without a change is between them: the airports each one flies to there, against all such links of the country. 0.25 and more
-// means there is one, for six pairs in seven (against today's routes, December 2026)
+// means there is one for five pairs in six, less for one in eight (against the routes flown in December 2026)
 let INLAND = null;
 export function inlandLinks(code) {
   const own = (r) => Math.max(0, (r[8] || 0) - (r[9] || 0));
   INLAND ||= AIR.a.reduce((m, r) => m.set(r[3], (m.get(r[3]) || 0) + own(r)), new Map());
   const r = BY.get(String(code || '').toUpperCase());
   return r ? Math.round((own(r) / Math.sqrt(Math.max(1, INLAND.get(r[3])))) * 1000) / 1000 : 0;
+}
+
+// The same for flights over a border: the airports abroad each one flies to, against all such links of the airports in other
+// countries within 1,200 km. 0.5 and more means there is one for half the pairs, less for one in sixteen
+const ABROAD_KM = 1200;
+export function linksAbroad(code) {
+  const r = BY.get(String(code || '').toUpperCase()), p = r && { lat: r[4], lon: r[5] };
+  if (!r?.[9]) return 0;
+  const around = AIR.a.reduce((n, q) => n + (q[9] && q[3] !== r[3] && km(p, { lat: q[4], lon: q[5] }) <= ABROAD_KM ? q[9] : 0), 0);
+  return Math.round((r[9] / Math.sqrt(Math.max(1, around))) * 1000) / 1000;
 }
 
 // The country an airport is in, as its two-letter code

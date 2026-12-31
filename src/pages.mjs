@@ -516,13 +516,14 @@ export function howLongHtml(c, places) {
   const small = all != null && all < 150;
   const far = spread >= 900;
   // The example names places worth a stay of their own, in the order of the list below it: each at least 80 km from
-  // those before (Sintra and Cascais are day trips from Lisbon), and in a spread-out country all within 500 km of each
-  // other, so a week's example doesn't cross the country. Sights count too: people stay at Petra, by Ha Long Bay and in
-  // the Maasai Mara. One inside a listed town is part of it (the Colonial Zone in Santo Domingo).
-  const picked = [], inside = (p) => p.kind !== 'place' && towns.some((t) => (km(p, t) ?? 1e9) <= 2);
-  for (const p of places) {
+  // those before (Sintra and Cascais are day trips from Lisbon), and in a spread-out country all within 600 km of each
+  // other (Bangkok and Chiang Mai, Cairo and Luxor), so a week's example doesn't cross the country. Sights count too: people
+  // stay at Petra, by Ha Long Bay and in the Maasai Mara. One inside a town listed before it is part of it (the Colonial
+  // Zone in Santo Domingo); one listed before its town stands for both (the Taj Mahal).
+  const picked = [], inside = (p, i) => p.kind !== 'place' && places.slice(0, i).some((t) => t.kind === 'place' && (km(p, t) ?? 1e9) <= 2);
+  for (const [i, p] of places.entries()) {
     if (picked.length >= 3) break;
-    if (!inside(p) && picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 500); })) picked.push(p);
+    if (!inside(p, i) && picked.every((q) => { const d = km(p, q); return (d ?? 0) >= 80 && (!far || (d ?? Infinity) <= 600); })) picked.push(p);
   }
   const short = (p) => p.name.replace(/\s*\(.*\)/, '');
   const three = picked.map(short);

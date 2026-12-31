@@ -47,6 +47,8 @@ test('a place on one of the own lists is never put across the border, by its own
     // on both sides, and only one of them lists it
     Bolivia: [at('Lake Titicaca', -15.82, -69.33, 'LPB')], Peru: [at('Lake Titicaca', -15.82, -69.33, 'JUL')], Albania: [at('Lake Skadar', 42.18, 19.31, 'TIA')], Montenegro: [at('Lake Skadar', 42.2, 19.3, 'TGD')],
     'Czech Republic': [at('Krkono\u0161e', 50.74, 15.74, 'PRG'), at('Krkono\u0161e', 50.74, 15.74, 'WRO')], Zambia: [at('Kalambo Falls', -8.6, 31.25, 'SUT')],
+    // a pin that lay across the border until the end of 2026: trips saved with it stay where they were
+    'South Africa': [at('Drakensberg', -29.2, 29.3, 'DUR')], Kenya: [at('Mount Elgon', 1.12, 34.53, 'EDL')], Uganda: [at('Mount Elgon', 1.12, 34.53, 'EBB')],
   };
   for (const [country, stops] of Object.entries(want)) for (const s of stops) assert.equal(landOf(s), country, `${s.place} by ${s.iata}`);
 });
