@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, toTrip } from './helpers.mjs';
 import { hopMode } from '../src/hop.mjs';
 import { driveMinutes } from '../src/roads.mjs';
 import { km } from '../src/geo.mjs';
@@ -106,6 +106,7 @@ test('the planner: a car leg says By car with no booking buttons, a long leg can
   await f.locator('.row.leg[data-leg^="leg|"]').first().click();
   await f.getByText(/You drive this one/).waitFor();
   assert.equal(await f.getByRole('button', { name: /Find buses|Mark booked/ }).count(), 0);
+  await toTrip(f);
   assert.match(await f.locator('.list').first().innerText(), /By car/);
   await page.close();
   const p2 = await browser.newPage({ viewport: { width: 1100, height: 800 } });

@@ -1944,7 +1944,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap, .stage-days { background: var(--paper); }
-  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero button.plabel, .in-hero button.plabel:hover, .in-hero .pring, .tile .row-acts .icon,
+  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .tile .row-acts .icon,
   .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }
@@ -2138,7 +2138,6 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 #app[data-layout="stacked"] .panes { margin-top: var(--s-4); gap: var(--s-3); }
 #app[data-layout="stacked"] .stage { --map-h: clamp(220px, 40vh, 276px); }
 .stage-show { display: none; }
-.map-toggle svg.i { opacity: 0.9; }
 .fold-btn { justify-self: start; min-height: 44px; padding: 0 var(--s-3); }
 .fold-btn svg.i { transition: rotate 200ms var(--ease); }
 .fold-btn[aria-expanded="true"] svg.i { rotate: 180deg; }
