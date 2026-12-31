@@ -1697,7 +1697,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     });
   }
   // What a draft keeps: per country the 60 cheapest fares, in euros, and each site's 15 cheapest besides, so every site stays in the side by side
-  // and the price calendar. A source is free text, so all but the known sites share one place: never more than 150. And 12 countries: the draft's own
+  // and the price calendar. A source is free text, so all but the known sites share one place: never more than 150. And twelve countries: the draft's own
   // first, then the ones changed last. Fares no longer offered come after the others, so they push none of them out, and the ones being saved now (at
   // most 40 a call) before them: a dear fare the traveller found themselves is kept
   const FARE_COUNTRIES = 12;
