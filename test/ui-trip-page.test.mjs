@@ -179,6 +179,7 @@ test('a plan is kept, moved and taken out on its card, and the page stays where 
   const from = await card('Prado').getAttribute('data-day');
   await card('Prado').locator('.pi-main').click();
   assert.equal(await card('Prado').evaluate((e) => e.classList.contains('now')), true, 'a card tapped is what the map shows');
+  assert.equal(await card('Prado').locator('.pi-main').evaluate(async (e) => { await Promise.all(e.getAnimations().map((a) => a.finished)); return getComputedStyle(e).backgroundColor; }), 'rgba(0, 0, 0, 0)', 'the mouse is on it still, and it reads as before');
   assert.equal(await f.locator('#detail').isVisible(), false, 'on the same page');
   await card('Prado').locator('.pi-edit .chip').filter({ hasText: /^Day 9/ }).click();
   assert.ok(await until(p, async () => (await card('Prado').getAttribute('data-day')) === addDays(START, 48)), `moved from ${from}`);

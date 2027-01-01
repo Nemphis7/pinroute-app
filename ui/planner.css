@@ -1638,6 +1638,7 @@ button.round.undo svg.i { width: 18px; height: 18px; stroke-width: 2; }
 .slot, .slot-items { display: grid; gap: var(--s-1); min-width: 0; margin-top: var(--s-1); }
 .plan-item { --t1: var(--ink); --t2: var(--ink-2); --t3: var(--sun-ink); position: relative; min-width: 0; margin: 0 calc(-1 * var(--s-2)); border-radius: 24px; color: var(--t1); transition: background-color 160ms var(--ease), color 160ms var(--ease), box-shadow 160ms var(--ease); }
 .pi-main { width: 100%; display: flex; align-items: center; gap: 14px; padding: var(--s-2); min-height: 104px; border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; }
+.pi-main:hover { background: transparent; }      /* it is the card that answers the mouse, in the colours it has */
 .pi-pic { position: relative; flex: none; width: 92px; height: 88px; border-radius: 18px; }
 .pi-pic .pic { border-radius: inherit; }
 .pi-main .pick-t { gap: 2px; padding-right: var(--s-1); }
