@@ -102,7 +102,7 @@
 ["Slovak_Karst_National_Park","Slovak Karst","KSC","Košice",0,"s","Limestone plateaus on the Hungarian border with UNESCO-listed caves and a deep gorge.",["Tour Domica Cave (February to November)","See the Ochtinská Aragonite Cave (April to October)","Walk through the Zádiel gorge"],[48.478,20.47]]
 ],
 "LU": [
-["Luxembourg_City","Luxembourg City","LUX","Luxembourg",0,"c","Capital built on gorges, with fortress walls and a small old town.",["Walk the Corniche promenade","Explore the Bock casemates","Visit the Grand Ducal Palace"],[49.61,6.13]],
+["Luxembourg_City","Luxembourg City","LUX","Luxembourg",0,"c","Capital built on gorges, with fortress walls and a small old town.",["Walk the Corniche promenade","Explore the Bock casemates","See the Grand Ducal Palace (tours inside in summer only)"],[49.61,6.13]],
 ["Vianden","Vianden","LUX","Diekirch",0,"c","Fairytale town with a large hilltop castle in the Our valley.",["Tour Vianden Castle","Ride the chairlift","Visit the Victor Hugo house"],[49.93,6.21]],
 ["Echternach","Echternach","LUX","Echternach",0,"c","Oldest town in Luxembourg with an abbey and a basilica.",["Visit Echternach Basilica","Walk to the Little Switzerland","Join the Dancing Procession"],[49.81,6.42]],
 ["Müllerthal","Müllerthal","LUX","Echternach",0,"s","Sandstone gorges and forest trails nicknamed Little Switzerland.",["Hike the Mullerthal Trail","Walk the Schiessentümpel","See the Wolfschlucht"],[49.8,6.3]],
@@ -111,15 +111,15 @@
 ["Remich","Remich","LUX","Remich",0,"c","Moselle riverside town with wine cellars and cruises.",["Take a Moselle cruise","Taste crémant","Walk the riverfront"],[49.54,6.37]],
 ["Schengen,_Luxembourg","Schengen","LUX","Remich",0,"s","Moselle village where the border-free Schengen agreement was signed.",["Visit the European Museum","See the monument","Walk the Moselle"],[49.47,6.37]],
 ["Bourscheid","Bourscheid Castle","LUX","Diekirch",0,"s","Hilltop medieval castle above the Sûre river.",["Tour the ruin","Hike around the loop","See the valley"],[49.91,6.08]],
-["Diekirch","Diekirch","LUX","Diekirch",0,"c","Small town known for the beer brewery and a Ardennes WWII museum.",["Visit the National Museum of Military History","Taste local beer","Walk the Sûre river"],[49.87,6.16]],
+["Diekirch","Diekirch","LUX","Diekirch",0,"c","Small town on the Sûre with a beer museum and a military history museum.",["Visit the National Museum of Military History","Taste local beer","Walk the Sûre river"],[49.87,6.16]],
 ["Wiltz","Wiltz","LUX","Wiltz",0,"c","Small Ardennes town with a hilltop castle and open-air festival.",["Visit Wiltz Castle","Hike the forest","See the Tannery Museum"],[49.97,5.93]],
 ["Esch-sur-Sûre","Esch-sur-Sûre","LUX","Wiltz",0,"c","Tiny medieval village in a river loop with castle ruins.",["Climb to the castle ruins","Walk the river loop","Visit the lake"],[49.91,5.94]],
 ["Grevenmacher","Grevenmacher","LUX","Grevenmacher",0,"c","Moselle town with vineyards and a butterfly garden.",["Visit the butterfly garden","Taste local wines","Walk the riverfront"],[49.68,6.44]],
 ["Mondorf-les-Bains","Mondorf-les-Bains","LUX","Remich",0,"c","Thermal spa town near the French border.",["Take the thermal baths","Walk the park","Visit the casino"],[49.5,6.28]],
 ["Larochette","Larochette","LUX","Mersch",0,"c","Village beneath a ruined castle in the Müllerthal.",["Climb the castle ruins","Walk the village","Hike to Beaufort"],[49.78,6.22]],
 ["Beaufort,_Luxembourg","Beaufort Castle","LUX","Echternach",0,"s","Ruined medieval castle with a renaissance wing.",["Tour the castle","Taste the blackcurrant liqueur","Hike the woods"],[49.84,6.29]],
-["Differdange","Differdange","LUX","Esch",0,"c","Mining town on the French border with a nearby nature reserve.",["Visit the Prince Henri Mine","Walk the Hiel park","See the Titelberg"],[49.52,5.89]],
-["Mersch","Mersch","LUX","Mersch",0,"c","Small town at the meeting of three rivers with a Roman villa.",["See the Roman villa","Walk the Alzette valley","Visit the castle"],[49.75,6.11]]
+["Differdange","Differdange","LUX","Esch",0,"c","Mining town on the French border with a nearby nature reserve.",["Visit the Minett Park Fond-de-Gras open-air museum","Walk the Giele Botter trail in a former open-cast mine","See the Celtic hill fort on the Titelberg"],[49.52,5.89]],
+["Mersch","Mersch","LUX","Mersch",0,"c","Small town at the meeting of three rivers with a Roman villa.",["See the Roman villa","See Mersch Castle from outside in the town centre","See the ruins of Pettingen Castle, 3 km north"],[49.75,6.11]]
 ],
 "MD": [
 ["Chișinău","Chișinău","RMO","Chișinău",0,"c","Capital of Moldova with parks, a central market and a Soviet-era feel.",["Walk Ștefan cel Mare Boulevard","Visit the Nativity Cathedral","Eat at the Central Market"],[47.01,28.86]],
@@ -129,14 +129,16 @@
 ["Tiraspol","Tiraspol","RMO","Transnistria",0,"c","Capital of the breakaway region with a Soviet look.",["See the Lenin statue","Walk October Street","Visit the Kvint distillery"],[46.84,29.64]],
 ["Soroca","Soroca","RMO","Soroca",0,"c","Dniester town with a round stone fortress and Roma houses.",["Visit Soroca Fortress","See the Candle of Gratitude","Walk the Roma Hill"],[48.15,28.3]],
 ["Bender,_Moldova","Bender","RMO","Transnistria",0,"c","Transnistrian city with a large Ottoman-era fortress.",["See Bender Fortress","Walk the town","Cross the Dniester"],[46.83,29.48]],
-["Căpriana_Monastery","Căpriana Monastery","RMO","Strășeni",0,"s","Moldova's oldest working monastery in a forested hill.",["Visit the church","Walk the grounds","See the old cell"],[47.1,28.7]],
-["Saharna","Saharna","RMO","Rezina",0,"s","Monastery and waterfall in a limestone valley.",["Visit the monastery","See the waterfall","Hike the valley"],[47.65,28.95]],
-["Gagauzia","Comrat","RMO","Gagauzia",0,"c","Capital of the Gagauz autonomous region in the south.",["Visit the Gagauz Museum","Taste Gagauz food","See the Orthodox church"],[46.3,28.65]],
+["Căpriana_Monastery","Căpriana Monastery","RMO","Strășeni",0,"s","One of Moldova's oldest monasteries, in the wooded Codri hills.",["See the old stone Church of the Dormition","Visit the three churches of the monastery","Walk in the Codri forest around it"],[47.117,28.511]],
+["Saharna","Saharna","RMO","Rezina",0,"s","Monastery and waterfall in a limestone valley.",["Visit the monastery","See the waterfall","Hike the valley"],[47.694,28.968]],
+["Gagauzia","Comrat","RMO","Gagauzia",0,"c","Capital of the Gagauz autonomous region in the south.",["Visit the Comrat Regional History Museum","Taste Gagauz food","See the yellow Cathedral of St John the Baptist"],[46.3,28.65]],
 ["Cahul","Cahul","RMO","Cahul",0,"c","Southern town close to the Prut river and Romania.",["Visit the Museum of Local History","Walk the park","Taste local wine"],[45.9,28.19]],
 ["Bălți","Bălți","RMO","Bălți",0,"c","Moldova's second city in the north with a Soviet-era centre.",["Walk the city centre","Visit the Museum of Local Lore","See the Theatre"],[47.76,27.93]],
 ["Hâncești","Hâncești","RMO","Hâncești",0,"c","Town in the Codri region with a Manuc Bey mansion.",["Visit the Manuc Bey mansion","See the town park","Taste Codri wines"],[46.83,28.6]],
 ["Codrii_Reserve","Codrii Nature Reserve","RMO","Strășeni",0,"s","Forest reserve with beech and oak woodland.",["Hike the forest","Visit the museum","Spot wildlife"],[47.1,28.4]],
-["Tipova_Monastery","Țipova Monastery","RMO","Rezina",0,"s","Rock monastery in a cliff above the Dniester.",["See the cave church","Walk the cliff","Look over the Dniester"],[47.7,29]],
-["Cuhureștii_de_Sus","Rezina","RMO","Rezina",0,"c","Small Dniester town near rock monasteries and a famous cliff.",["See the Dniester view","Visit the nearby monasteries","Walk the riverfront"],[47.75,28.97]]
+["Tipova_Monastery","Țipova Monastery","RMO","Rezina",0,"s","Rock monastery in a cliff above the Dniester.",["See the cave church","Walk the cliff","Look over the Dniester"],[47.603,28.985]],
+["Cuhureștii_de_Sus","Rezina","RMO","Rezina",0,"c","Small Dniester town near rock monasteries and a famous cliff.",["See the Dniester view","Visit the nearby monasteries","Walk the riverfront"],[47.75,28.97]],
+["Castel_Mimi","Castel Mimi","RMO","Anenii Noi",0,"s","Restored wine château of 1893 in Bulboaca, with cellars, garden and restaurant.",["Tour the cellars and the garden","Taste the estate wines","Have lunch at the winery restaurant"],[46.891,29.292]],
+["Purcari_(winery)","Purcari","RMO","Ștefan Vodă",0,"s","Château winery founded in 1827, among vineyards in Moldova's far south-east.",["Tour the historic cellars","Taste Negru de Purcari","Walk by the lakes"],[46.53,29.872]]
 ]
 }

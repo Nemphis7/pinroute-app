@@ -62,6 +62,7 @@ export function oldPlaceKey(place) {
 // Other spellings and local names of the cities travellers type, to the name the airport list uses. Without this
 // "Marrakech" finds nothing and "Wien" finds Kotzebue, Alaska.
 const ALIAS = {
+  'jalal abad': 'manas', karahunj: 'zorats karer', 'maputo special reserve': 'maputo national park', 'al areen wildlife park': 'al areen',
   marrakech: 'marrakesh', marrakesch: 'marrakesh', tangiers: 'tangier', tanger: 'tangier', fez: 'fes', saigon: 'ho chi minh city', 'ho chi minh': 'ho chi minh city', bombay: 'mumbai', calcutta: 'kolkata', peking: 'beijing',
   rangoon: 'yangon', cuzco: 'cusco', danang: 'da nang', wien: 'vienna', praha: 'prague', roma: 'rome', lisboa: 'lisbon',
   sevilla: 'seville', munchen: 'munich', muenchen: 'munich', koeln: 'cologne', koln: 'cologne', kopenhagen: 'copenhagen', kobenhavn: 'copenhagen', genf: 'geneva',
@@ -340,14 +341,15 @@ export function cityAirports(code, minServed = 40) {
 // 85 and 130 km off; Siena has Florence's, not Rome's. The first 25 km all count the same (London is Heathrow, not City).
 // Where the country the place stands in is known (`land`, its code: the server reads it off the map), an airport in
 // another country counts as twice as far, unless it is the town's own, within 25 km (Basel's stands in France):
-// Ein Gedi is Tel Aviv, not Amman across the border; Petra is Amman, not Tel Aviv. The weights were set against the airports stored by hand for the 3,700 places on Got a Plan's lists: this
+// Ein Gedi is Tel Aviv, not Amman across the border; Petra is Amman, not Tel Aviv. Beyond 200 km it does not
+// count at all: Kidepo in Uganda is not Juba in South Sudan. The weights were set against the airports stored by hand for the 3,700 places on Got a Plan's lists: this
 // picks the same one for three in four, the busiest within 150 km did for 60%.
 export function nearestAirport(p, land = null) {
   let best = null;
   for (const r of AIR.a) {
     if (!r[7]) continue;
     const d = km(p, { lat: r[4], lon: r[5] });
-    if (d == null || d > 300) continue;
+    if (d == null || d > 300 || (land && r[3] !== land && d > 200)) continue;
     const cost = (Math.max(d, 25) / (Math.max(r[8] || 0, 1) + 2 * (r[9] || 0)) ** 0.4) * (land && r[3] !== land && d > 25 ? 2 : 1);
     if (!best || cost < best.cost) best = { code: r[0], cost };
   }

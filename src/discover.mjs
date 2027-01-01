@@ -508,6 +508,43 @@ export const EVENTS = {
     { from: '12-26', to: '01-06', name: 'New Year and Epiphany holidays', busy: 'hotels in the High Tatras are at their fullest, and lifts and trails are crowded' },
   ],
   688: [{ from: '12-31', to: '01-07', name: 'New Year and Orthodox Christmas', busy: 'Serbia’s museums close or shorten their hours around 1, 2 and 7 January, and the mountain resorts fill up' }],
+  807: [{ from: '07-25', to: '08-20', name: 'Lake Ohrid high season', busy: 'Ohrid and Struga are full and at their dearest in high summer' }],
+  68: [
+    { from: '08-04', to: '08-08', name: 'Independence Day', busy: 'Bolivia’s national holiday and the pilgrimage to Copacabana: buses, flights and hotels are full, above all in Sucre and Copacabana' },
+    { from: '01-15', to: '03-10', name: 'Uyuni mirror season', as: 'the mirror season on the Uyuni salt flat', words: ['mirror', 'salt flat reflection'] },
+  ],
+  630: [{ from: '12-20', to: '01-06', name: 'Christmas to Three Kings Day', busy: 'hotels across Puerto Rico, Vieques and Culebra are nearly full around New Year, and El Yunque’s main sites close on 25 December, 1 January and 6 January' }],
+  44: [{ from: '12-20', to: '01-02', name: 'Christmas, New Year and Junkanoo', as: 'Christmas, New Year and Junkanoo', words: ['junkanoo'], busy: 'Nassau’s hotels fill months ahead and prices peak' }],
+  52: [
+    { from: '07-26', to: '08-07', name: 'Crop Over finale', as: 'the Crop Over finale', words: ['crop over', 'kadooment'], busy: 'rooms on the south and west coasts of Barbados fill early for its summer festival' },
+    { from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'the dearest weeks of the year in Barbados: hotels and villas are booked months ahead and many ask for a stay of several nights' },
+  ],
+  84: [
+    { from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'the busiest and dearest weeks in Belize: rooms on the islands sell out months ahead' },
+    { from: '11-18', to: '11-19', name: 'Garifuna Settlement Day', as: 'Garifuna Settlement Day', words: ['garifuna'] },
+  ],
+  242: [{ from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'Fiji’s island resorts fill up and cost more than in the rest of the wet season' }],
+  132: [
+    { from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'flights and ferries between Cape Verde’s islands sell out, and hotels on Sal and Boa Vista are at peak prices' },
+    { from: '07-01', to: '09-30', name: 'Turtle season', as: 'the turtle season', words: ['turtle'] },
+  ],
+  646: [{ from: '04-07', to: '04-13', name: 'Genocide commemoration week', busy: 'in Rwanda’s national week of mourning there are no concerts and no nightlife, and national museums close on 7 April' }],
+  800: [{ from: '12-20', to: '01-02', name: 'Christmas and New Year', busy: 'buses out of Kampala cost up to half as much again, and Uganda’s safari lodges charge peak prices' }],
+  231: [
+    { from: '01-18', to: '01-20', name: 'Timkat', as: 'Timkat', words: ['timkat', 'timket'], busy: 'Ethiopia’s biggest church festival: hotels and flights to Gondar and Lalibela sell out early' },
+    { from: '09-26', to: '09-28', name: 'Meskel', as: 'Meskel', words: ['meskel', 'demera'], busy: 'a national holiday in Ethiopia with great bonfires the evening before: flights within the country are in high demand' },
+  ],
+  894: [{ from: '11-20', to: '12-15', name: 'Liuwa Plain wildebeest migration', as: 'the wildebeest migration in Liuwa Plain', words: ['liuwa', 'wildebeest'] }],
+  716: [{ from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'hotels in Victoria Falls are nearly full, and Zimbabwe’s lake and park lodges are busy' }],
+  31: [{ from: '03-20', to: '03-24', name: 'Novruz', as: 'Novruz', words: ['novruz', 'nowruz'], busy: 'Azerbaijan’s spring holiday: five days off work in a row, so book trains and hotels early' }],
+  398: [{ from: '03-20', to: '03-24', name: 'Nauryz', as: 'Nauryz', words: ['nauryz', 'nowruz'], busy: 'Kazakhstan’s spring New Year holiday: trains and flights within the country fill up' }],
+  496: [{ from: '07-11', to: '07-15', name: 'Naadam', as: 'Naadam', words: ['naadam'], busy: 'Mongolia’s great festival: hotels in Ulaanbaatar, ger camps and domestic flights fill up months ahead' }],
+  104: [{ from: '04-13', to: '04-17', name: 'Thingyan', as: 'Thingyan', words: ['thingyan', 'water festival'], busy: 'Myanmar’s New Year water festival: offices and many shops close, and flights and buses fill up' }],
+  288: [{ from: '12-15', to: '01-03', name: 'December in Ghana', as: 'December in Ghana', words: ['detty december', 'december in ghana'], busy: 'festivals and family visits push up fares to Ghana and fill hotels in Accra' }],
+  858: [{ from: '12-26', to: '01-15', name: 'Summer high season on the coast', busy: 'hotels and rentals on Uruguay’s coast, above all in Punta del Este, fill up and are at their dearest' }],
+  600: [{ from: '12-05', to: '12-08', name: 'Caacupé pilgrimage', as: 'the pilgrimage to Caacupé', words: ['caacup'], busy: 'huge crowds walk to Caacupé for 8 December, and the roads east of Asunción are restricted' }],
+  340: [{ from: '10-01', to: '10-07', name: 'Semana Morazánica', as: 'Semana Morazánica', words: ['morazanica', 'morazánica'], busy: 'Honduras’s October holiday week: beaches, the Bay Islands and Copán fill up with Honduran families' }],
+  222: [{ from: '08-01', to: '08-06', name: 'August festivals', busy: 'El Salvador’s holiday week: beaches and lakes fill up, and many offices and shops close' }],
 };
 // The days of an event around the year of `iso`, as pairs of ISO dates; one that runs over New Year has two: the one
 // ending in that year and the one starting in it
@@ -538,7 +575,7 @@ export function fareNotes(d, x, wishes) {
   const notes = [], on = tripEvents(d, x.depart, x.return);
   for (const e of wishedEvents(d, wishes)) {
     const when = e.from === e.to ? dayMonth(e.from) : `about ${dayMonth(e.from)} – ${dayMonth(e.to)}`;
-    notes.push(on.includes(e) ? ['ok', /season$/.test(e.name) ? e.name : `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
+    notes.push(on.includes(e) ? ['ok', /season$|Day$|^December/.test(e.name) ? e.name : `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
   }
   for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
   if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
