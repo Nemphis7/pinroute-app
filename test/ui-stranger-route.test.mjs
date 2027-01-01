@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { bookedAt, offList, offLine } from '../ui/note.js';
+import { stopNow } from '../ui/late.js';
 import { paidMoney, fromPrice, listed, whoGoes } from '../ui/dom.js';
 import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
 
@@ -51,7 +52,19 @@ const legOf = (v, after) => v.legs.find((l) => l.after === after);
 
 test('what is booked at a place, and what a change took off the route', () => {
   const list = [{ name: 'Casa Amora, Lisbon', date: '2027-03-01', until: '2027-03-04', note: 'Confirmation HX71' }, { name: 'Train Lisbon → Porto', date: '2027-03-04', note: null }, { name: 'Flight Porto → New York', date: '2027-03-08', note: null }];
-  assert.deepEqual(['Lisbon', 'Porto', 'New York', 'York', 'Faro'].map((x) => bookedAt(list, x).length), [2, 2, 1, 0, 0]);
+  const at = (places, i, days = {}) => bookedAt(list, places.map((place) => ({ place, ...days })), i).length;
+  assert.deepEqual([at(['Lisbon', 'Porto'], 0), at(['Lisbon', 'Porto'], 1), at(['New York'], 0), at(['York'], 0), at(['Faro'], 0)], [2, 2, 1, 0, 0]);
+  // York is not New York, and of two visits only what is booked on the days of this one is meant
+  const train = [{ name: 'Train New York → Boston', date: '2027-03-04', note: null }], us = [{ place: 'New York' }, { place: 'York' }];
+  assert.deepEqual([bookedAt(train, us, 0).length, bookedAt(train, us, 1).length], [1, 0]);
+  const two = [{ name: 'Hotel One, Bangkok', date: '2027-03-01', until: '2027-03-03', note: null }, { name: 'Train Bangkok → Chiang Mai', date: '2027-03-03', note: null }, { name: 'Hotel Two, Bangkok', date: '2027-03-06', until: '2027-03-07', note: null }, { name: 'Food tour, Bangkok', date: null, note: null }];
+  const route = [{ place: 'Bangkok', arrive: '2027-03-01', depart: '2027-03-03' }, { place: 'Chiang Mai', arrive: '2027-03-03', depart: '2027-03-06' }, { place: 'Bangkok', arrive: '2027-03-06', depart: '2027-03-07' }];
+  assert.deepEqual([0, 2].map((i) => bookedAt(two, route, i).map((b) => b.name)), [['Hotel One, Bangkok', 'Train Bangkok → Chiang Mai'], ['Hotel Two, Bangkok']]);
+  const same = ['2027-03-01', '2027-03-06'].map((date) => ({ name: 'Hotel One, Bangkok', date, note: null }));
+  assert.deepEqual(offList(same, same.slice(1)), same.slice(0, 1), 'the same hotel for two visits is two bookings');
+  assert.deepEqual(offList(same, same.map((b) => ({ ...b, date: '2027-04-01' }))), [], 'on other days it is still there');
+  const r = (...x) => x.map(([place, nights]) => ({ place, nights })), was = r(['A', 1], ['B', 2], ['A', 3]);
+  assert.deepEqual([stopNow(was, 2, r(['C', 1], ['A', 1], ['B', 2], ['A', 3])), stopNow(was, 1, r(['B', 1])), stopNow(was, 0, r(['A', 1]))], [3, -1, -1]);
   assert.deepEqual(offList(list, list.slice(1)).map((b) => b.name), ['Casa Amora, Lisbon']);
   assert.deepEqual([offList(undefined, undefined), offLine([])], [[], '']);
   assert.match(offLine(list.slice(0, 1)), /^ Marked booked and no longer on the route: Casa Amora, Lisbon, 2027-03-01 to 2027-03-04 \[Confirmation HX71\]\. Got a Plan cancels nothing, so remind the traveller to change or cancel it\.$/);
@@ -183,7 +196,10 @@ test('a ticket\'s day and time can be changed, booked or not, and a time that ca
   await castle.getByLabel('Time').fill('half past nine');
   await castle.getByRole('button', { name: 'Save details' }).click();
   await castle.getByRole('alert').filter({ hasText: 'This time can\'t be read' }).waitFor();
-  await castle.getByLabel('Time').fill('2.30 pm');
+  await castle.getByLabel('Time').fill('');
+  await castle.getByRole('button', { name: 'Save details' }).click();
+  await castle.getByRole('alert').filter({ hasText: 'The time can be changed, not taken out' }).waitFor();
+  await castle.getByLabel('Time').pressSequentially('2.30 p.m.');
   await castle.getByRole('button', { name: 'Save details' }).click();
   await castle.getByText(`${shortDay(addDays(from, 2))} 14:30`).waitFor();
   await cruise.getByRole('button', { name: 'Set a day' }).click();
@@ -222,4 +238,81 @@ test('no flights in the words: the trip without them comes first, and starts the
   const { trips } = await call('list_trips', {}), made = await view(trips.find((t) => /Austria/.test(t.name)).id);
   assert.equal(made.trip.there, 'train');
   await p.close();
+});
+
+// A hotel booked in Coimbra, for one night, between Lisbon and Porto
+const S = (place, nights, airport, more = {}) => ({ place, nights, airport, ...more });
+const COIMBRA = S('Coimbra', 1, 'OPO', { lat: 40.21, lon: -8.43 }), EVORA = S('Évora', 2, 'LIS', { lat: 38.57, lon: -7.91 });
+async function coimbra(name) {
+  const v = await call('create_trip', { name, start: START, adults: 2, stops: [S('Lisbon', 3, 'LIS'), COIMBRA, S('Porto', 3, 'OPO')] }), id = v.trip.id;
+  await call('choose_stay', { trip_id: id, stay_key: v.stays.find((x) => x.place === 'Coimbra').key, name: 'Quinta', booked: true, note: 'Confirmation QL-2291' });
+  return id;
+}
+const routeOf = async (id) => (await view(id)).stops.map((x) => `${x.place} ${x.nights}`);
+
+test('the route changed in the chat while a question about a stop stands: the answer is about that stop, or about nothing', { skip }, async () => {
+  const id = await coimbra('Asked on the map'), [p, f] = await open(id, { clock: true }), dialog = f.locator('.dlg');
+  await f.locator('#build-open').click();
+  await f.locator('.bl-stop', { hasText: 'Coimbra' }).locator('.bl-name').click();
+  await f.locator('.bl-tools').getByRole('button', { name: 'Remove' }).click();
+  await dialog.waitFor();
+  await call('update_trip', { trip_id: id, stops: [S('Lisbon', 3, 'LIS'), EVORA, COIMBRA, S('Porto', 3, 'OPO')] });
+  await p.clock.runFor(16000);
+  await f.locator('.bl-stop', { hasText: 'Évora' }).waitFor({ state: 'attached' });
+  await dialog.getByRole('button', { name: 'Remove stop' }).click();
+  await f.locator('.bl-stop', { hasText: 'Coimbra' }).waitFor({ state: 'detached' });
+  await p.clock.runFor(4000);
+  await heard(p, /no longer on the route: Quinta, Coimbra/);
+  assert.deepEqual(await routeOf(id), ['Lisbon 3', 'Évora 2', 'Porto 3']);
+  await p.close();
+  const other = await coimbra('Asked on the trip'), [q, g] = await open(other, { clock: true });
+  await g.locator('[data-stop="1"]').first().click();
+  await g.getByRole('button', { name: 'One night fewer' }).first().click();
+  await g.locator('.dlg').waitFor();
+  await call('update_trip', { trip_id: other, stops: [S('Lisbon', 3, 'LIS'), EVORA, { ...COIMBRA, nights: 2 }, S('Porto', 3, 'OPO')] });
+  await q.clock.runFor(16000);
+  await g.locator('[data-stop="3"]').first().waitFor({ state: 'attached' });
+  await g.locator('.dlg').getByRole('button', { name: 'Take the night out' }).click();
+  await g.locator('#error', { hasText: 'The route has changed since, so Coimbra was left as it is.' }).waitFor();
+  assert.deepEqual(await routeOf(other), ['Lisbon 3', 'Évora 2', 'Coimbra 2', 'Porto 3']);
+  await q.close();
+});
+
+test('an offer to take the night from the next stop leaves with the route it was made for', { skip }, async () => {
+  const v = await call('create_trip', { name: 'Offer', start: addDays(START, 60), adults: 2, stops: [S('Lisbon', 2, 'LIS'), { ...EVORA, nights: 3 }, S('Ponta Delgada', 4, 'PDL')] }), id = v.trip.id;
+  await call('mark_leg', { trip_id: id, leg_key: legOf(v, 1).key, booked: true });
+  const [p, f] = await open(id, { clock: true });
+  await f.locator('[data-stop="0"]').first().click();
+  await f.getByRole('button', { name: 'One night more' }).click();
+  await f.locator('#error button').waitFor();
+  await p.clock.runFor(16000);
+  assert.ok(await f.locator('#error button').isVisible(), 'a look that finds the same route leaves it');
+  await call('update_trip', { trip_id: id, stops: [S('Porto', 1, 'OPO'), S('Lisbon', 3, 'LIS'), { ...EVORA, nights: 1 }, S('Ponta Delgada', 4, 'PDL')] });
+  await p.clock.runFor(16000);
+  await f.locator('#error').waitFor({ state: 'hidden' });
+  await p.close();
+});
+
+test('the last night of a booked hotel is asked about on the map too, again after Undo, and one that leaves unasked is named after Done', { skip }, async () => {
+  const id = await coimbra('Last night'), [p, f] = await open(id), row = f.locator('.bl-stop', { hasText: 'Coimbra' }), dialog = f.locator('.dlg');
+  await f.locator('#build-open').click();
+  for (const again of [false, true]) {
+    await row.getByRole('button', { name: 'One night fewer' }).click();
+    assert.match(await text(dialog), /No night in Coimbra\?.*Quinta leaves your route with the last night.*Confirmation QL-2291/);
+    await dialog.getByRole('button', { name: 'Take the night out' }).click();
+    await p.waitForFunction((n) => window.__context.filter((c) => /no longer on the route: Quinta/.test(c.content?.[0]?.text || '')).length === n, again ? 2 : 1);
+    if (!again) { await f.getByRole('button', { name: 'Undo' }).click(); await p.waitForFunction(() => /Coimbra \(1 night\)/.test(window.__context.at(-1)?.content?.[0]?.text || '')); }
+  }
+  await p.close();
+  // A stop moved takes a booked train off the route without a question; with Done tapped at once the map is closed by then
+  const moved = await call('create_trip', { name: 'Moved', start: START, adults: 2, stops: [S('Lisbon', 3, 'LIS'), COIMBRA, S('Porto', 3, 'OPO')] });
+  await call('mark_leg', { trip_id: moved.trip.id, leg_key: legOf(moved, 0).key, booked: true, note: 'Confirmation CP-4' });
+  const [q, g] = await open(moved.trip.id);
+  await g.locator('#build-open').click();
+  await g.locator('.bl-stop', { hasText: 'Coimbra' }).locator('.bl-name').click();
+  await g.locator('.bl-tools').getByRole('button', { name: 'Later' }).click();
+  await g.getByRole('button', { name: /^Done/ }).first().click();
+  await g.locator('#error', { hasText: 'Booked, and off your route now: Train Lisbon → Coimbra. If you are not going, cancel it where you booked.' }).waitFor();
+  await heard(q, /no longer on the route: Train Lisbon → Coimbra, .*\[Confirmation CP-4\]/);
+  await q.close();
 });

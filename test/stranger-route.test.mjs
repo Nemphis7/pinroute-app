@@ -9,6 +9,7 @@ import { tripEvents } from '../src/calendar.mjs';
 import { tripPage } from '../src/sharepage.mjs';
 import { tripBudget } from '../src/budget.mjs';
 import { tripCurrency } from '../src/discover.mjs';
+import { getTrip, LOCAL } from '../src/store.mjs';
 import { daysOnWay } from '../ui/flightline.js';
 import { planDays } from '../ui/days.js';
 
@@ -34,6 +35,18 @@ test('a night train gets there the next morning: on its leg, in the calendar and
   const days = planDays({ place: 'Chiang Mai', arrive: l.date, nights: 3 }, [], { onWay: 1, departs: '18:40', arriveAt: '07:15', arriveBy: 'train' });
   assert.deepEqual(days.map((d) => d.tag).slice(0, 2), ['On the way · leaves 18:40', 'Arrive · arrives 07:15']);
   assert.deepEqual(days[0].open, [], 'nothing is planned in a town they are not in yet');
+  // One night, spent on the way: they come and go on the same day
+  const one = planDays({ place: 'Chiang Mai', arrive: l.date, nights: 1 }, [], { onWay: 1, departs: '18:40', arriveAt: '07:15', arriveBy: 'train', leaveAt: '18:00', leaveBy: 'ground', next: 'Pai' });
+  assert.equal(one.at(-1).tag, 'Arrive · arrives 07:15 · Leave for Pai · departs 18:00');
+});
+
+test('a night bus saved with its departure and how long it takes ends the next morning in the calendar too', async () => {
+  const v = await make({ name: 'Night bus', stops: [{ place: 'Bangkok', nights: 2, airport: 'BKK' }, { place: 'Chiang Mai', nights: 3, airport: 'CNX' }] }), id = v.trip.id;
+  const leg = (x) => x.legs.find((l) => l.after === 0);
+  const o = (await call('save_transport_options', { trip_id: id, leg_key: leg(v).key, overland: true, options: [{ mode: 'bus', operator: 'Sombat', depart: '20:00', minutes: 660, price: 600, currency: 'THB' }] })).structuredContent;
+  const l = leg((await call('choose_transport', { trip_id: id, leg_key: leg(o).key, option: 0 })).structuredContent);
+  const { start, end } = tripEvents(getTrip(LOCAL, id)).events.find((e) => /Bus/.test(e.summary));
+  assert.deepEqual([l.lands, start, end], [addDays(l.date, 1), `${l.date.replaceAll('-', '')}T200000`, `${addDays(l.date, 1).replaceAll('-', '')}T070000`]);
 });
 
 test('a sight put on a day by hand stays on that day of its stay when the stay moves', async () => {
@@ -46,6 +59,20 @@ test('a sight put on a day by hand stays on that day of its stay when the stay m
   assert.equal(await day(), addDays(START, 5), 'still the second day in Bruges');
   await call('update_trip', { trip_id: id, start: addDays(START, 7) });
   assert.equal(await day(), addDays(START, 12));
+  // Another trip there on that day keeps it: picks belong to the person and the place
+  const other = await make({ name: 'Bruges again', start: addDays(START, 11), stops: [{ place: 'Bruges', nights: 3, airport: 'OST' }] });
+  await call('update_trip', { trip_id: id, start: addDays(START, 30) });
+  assert.equal(await day(), addDays(START, 12));
+  await call('delete_trip', { trip_id: other.trip.id });
+});
+
+test('a sight on the last day of a stay stays in it when a night is swapped with the stop before, there and back', async () => {
+  const v = await make({ name: 'Swapped', stops: [{ place: 'Antwerp', nights: 2, airport: 'ANR' }, { place: 'Leuven', nights: 3, airport: 'BRU', lat: 50.88, lon: 4.7 }, { place: 'Namur', nights: 2, airport: 'CRL', lat: 50.47, lon: 4.87 }] }), id = v.trip.id;
+  await call('save_local_picks', { trip_id: id, place: 'Leuven', picks: ['Town hall', 'Market'].map((name, i) => ({ name, kind: 'view', why: 'The view', source: 'blog', source_url: `https://blog.example/l${i}` })) });
+  await call('plan_local_picks', { place: 'Leuven', choices: [{ name: 'Town hall', status: 'keep', date: addDays(START, 5) }, { name: 'Market', status: 'keep', date: addDays(START, 2) }] });
+  const swap = async (nights) => Object.fromEntries((await call('set_nights', { trip_id: id, stop: 0, nights, swap_with_next: true })).structuredContent.picks.Leuven.map((p) => [p.name, p.date]));
+  assert.deepEqual(await swap(3), { 'Town hall': addDays(START, 5), Market: addDays(START, 3) }, 'the first day is gone, so its sight is on the new first day');
+  assert.equal((await swap(2))['Town hall'], addDays(START, 5));
 });
 
 test('the map offers places in every country the route goes through, and in none it only starts from', () => {

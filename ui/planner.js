@@ -838,8 +838,8 @@ function startBuilder() {
       const i = V.stops.map((x, k) => (x.place === place ? k : -1)).filter((k) => k >= 0)[nth] ?? -1;
       const gone = i < 0 ? [] : bookedAt(V.trip.bookings, V.stops, i).filter((b) => what === 'stop' || b.until);
       if (!gone.length) return go();
-      openConfirm({ title: what === 'stop' ? `Take ${place} off the route?` : `No night in ${place}?`, text: what === 'stop' ? 'What is booked there leaves your route with it. Undo brings it back.' : `${gone[0].name} leaves your route with the last night. Undo brings it back.`,
-        more: () => bookedRows(gone, `This cancels none of ${gone.length === 1 ? 'it' : 'these'}. If you are not going, cancel ${gone.length === 1 ? 'it' : 'them'} where you booked.`), action: what === 'stop' ? 'Remove stop' : 'Take the night out', run: async () => go(gone) });
+      openConfirm({ title: what === 'stop' ? `Take ${place} off the route?` : `No night in ${place}?`, text: what === 'stop' ? 'What is booked there leaves your route with it. Undo brings it back.' : `${gone[0].name.slice(0, -place.length - 2)} leaves your route with the last night. Undo brings it back.`,
+        more: () => bookedRows(gone, gone.length === 1 ? 'This does not cancel it. If you are not going, cancel it where you booked.' : 'This cancels none of these. If you are not going, cancel them where you booked.'), action: what === 'stop' ? 'Remove stop' : 'Take the night out', run: async () => go(gone) });
     },
     hotelBooked: (place) => (V.stays || []).some((x) => x.place === place && x.chosen?.booked && !ownStay(x.chosen)),
     onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
