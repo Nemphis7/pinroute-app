@@ -1,5 +1,5 @@
-// How the planner shares its room: the map above the plan at tablet width and on a phone, beside it on a wide screen,
-// larger or hidden at the traveller's wish; the banner shrinks once a stop is picked; a tapped plan item with a position
+// How the planner shares its room: one page (the trip day by day, or the stop or ride opened from it) beside the map on a
+// computer and under it on a phone; the map larger or hidden at the traveller's wish; a tapped plan item with a position
 // shows on the map. Runs in the stand-in host (drawn map, no tiles); skipped where Playwright is missing.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,31 +39,35 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-test('at tablet width the map is a band above the route and the plan, which sit in two columns', { skip }, async () => {
-  const { page, f } = await open(1000, 800);
-  assert.equal(await f.locator('#app').getAttribute('data-mid'), 'true');
-  const stage = await box(f.locator('.stage:not(.bm)')), list = await box(f.locator('#list')), detail = await box(f.locator('#detail'));
-  assert.ok(stage.y < list.y && stage.y < detail.y, 'the map is above both');
-  assert.ok(stage.w > list.w + detail.w - 40, 'and as wide as both together');
-  assert.ok(Math.abs(list.y - detail.y) < 2 && list.x < detail.x, 'the route and the plan side by side under it');
-  await page.close();
+test('one page beside the map, from the width of a tablet on: the trip, then the stop opened from it in its place', { skip }, async () => {
+  for (const [w, h] of [[1000, 800], [1400, 900]]) {
+    const { page, f } = await open(w, h);
+    const panel = await box(f.locator('#panel')), stage = await box(f.locator('.stage:not(.bm)'));
+    assert.ok(Math.abs(stage.x - (panel.x + panel.w)) < 2 && Math.abs(stage.y - panel.y) < 2 && Math.abs(stage.h - panel.h) < 2, `${w}: side by side, as high as each other`);
+    assert.ok(stage.w > panel.w, `${w}: the map has the larger part (${Math.round(panel.w)}, ${Math.round(stage.w)})`);
+    assert.equal(await f.locator('#detail').isHidden(), true, 'no second column');
+    await f.locator('.row.stop', { hasText: 'Koh Lanta' }).first().click();
+    assert.deepEqual([await f.locator('#list').isHidden(), await f.locator('#detail h2').first().textContent()], [true, 'Koh Lanta'], 'the stop takes the place of the days');
+    assert.deepEqual(await box(f.locator('.stage:not(.bm)')), stage, 'and the map stays where it is');
+    await f.getByRole('button', { name: 'All days' }).click();
+    assert.deepEqual([await f.locator('#list').isVisible(), await f.locator('#detail').isHidden()], [true, true], 'and back');
+    await page.close();
+  }
 });
 
-test('on a wide screen the map sits beside the plan, and larger or hidden changes who gets the room', { skip }, async () => {
+test('on a wide screen the map can be larger or hidden, and the page gets or gives the room', { skip }, async () => {
   const { page, f } = await open(1400, 900);
-  assert.equal(await f.locator('#app').getAttribute('data-mid'), 'false');
-  const detail = await box(f.locator('#detail')), stage = await box(f.locator('.stage:not(.bm)'));
-  assert.ok(stage.x > detail.x, 'the map is the column on the right');
+  const list = await box(f.locator('#list')), stage = await box(f.locator('.stage:not(.bm)'));
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Larger map"]').click();
   assert.equal(await f.locator('#app').getAttribute('data-map'), 'large');
-  assert.equal(await f.locator('#detail').isHidden(), true, 'the plan makes room');
-  assert.ok((await box(f.locator('.stage:not(.bm)'))).w > stage.w * 1.5, 'for a much wider map');
+  assert.equal(await f.locator('#panel').isHidden(), true, 'the page makes room');
+  assert.ok((await box(f.locator('.stage:not(.bm)'))).w > stage.w * 1.4, 'for a much wider map');
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Smaller map"]').click();
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Hide the map"]').click();
-  assert.equal(await f.locator('.stage:not(.bm)').isHidden(), true);
-  assert.ok((await box(f.locator('#detail'))).w > detail.w * 1.4, 'the plan takes the map\'s column');
+  assert.equal(await f.locator('.stage:not(.bm) .stage-map').isHidden(), true);
+  assert.ok((await box(f.locator('#list'))).w > list.w * 1.4, 'the page is wider without it');
   await f.getByRole('button', { name: 'Show map' }).click();
-  assert.equal(await f.locator('.stage:not(.bm)').isVisible(), true);
+  assert.equal(await f.locator('.stage:not(.bm) .stage-map').isVisible(), true);
   await page.close();
 });
 
@@ -83,15 +87,15 @@ test('on a phone the map band can grow, and shrink to a bar that brings it back'
   await page.close();
 });
 
-test('the banner shrinks once a stop is picked, and the map stays visible', { skip }, async () => {
-  const { page, f } = await open(1400, 900);
-  const before = await box(f.locator('.hero'));
-  await f.locator('.row.stop', { hasText: 'Koh Lanta' }).first().click();
-  await page.waitForTimeout(450);
-  assert.equal(await f.locator('#app').getAttribute('data-compact'), 'true');
-  const after = await box(f.locator('.hero'));
-  assert.ok(after.h < before.h - 30, `the banner is a slim bar (${Math.round(before.h)} → ${Math.round(after.h)})`);
-  await page.close();
+test('the trip\'s name, dates and what is next stand over its own page only', { skip }, async () => {
+  for (const [w, h] of [[1400, 900], [390, 800]]) {
+    const { page, f } = await open(w, h);
+    for (const id of ['#sub', '#progress', '#trip-menu']) assert.equal(await f.locator(id).isVisible(), true, `${w}: ${id}`);
+    await f.locator('.row.stop', { hasText: 'Koh Lanta' }).first().click();
+    for (const id of ['#sub', '#progress', '#trip-menu']) assert.equal(await f.locator(id).isHidden(), true, `${w}: ${id} makes way for the stop`);
+    assert.equal(await f.locator('#panel').evaluate((e) => (document.getElementById('app').dataset.narrow === 'true' ? document.getElementById('screen') : e).scrollTop), 0, 'which opens at its top');
+    await page.close();
+  }
 });
 
 test('a long answer from Claude is folded to a few lines until the traveller opens it', { skip }, async () => {
@@ -145,24 +149,28 @@ test('a map hidden on the route does not hide the builder\'s map', { skip }, asy
     await page.waitForTimeout(350);
     const bm = await box(f.locator('.bm'));
     assert.ok(bm.h > 200 && bm.w > 200, `${w}px: the builder's map is there (${Math.round(bm.w)}x${Math.round(bm.h)})`);
-    assert.equal(await f.getByRole('button', { name: /Hide map|Show map/ }).count(), 0, 'and no hide button in the builder');
+    assert.equal(await f.getByRole('button', { name: /Hide (the )?map|Show map/ }).count(), 0, 'and no hide button in the builder');
     await page.close();
   }
 });
 
-test('a larger map gives the plan back when something is picked', { skip }, async () => {
-  const { page, f } = await open(1400, 900);
+test('with the map larger a stop tapped on it is looked at there, and the list is at that stop when it comes back', { skip }, async () => {
+  const { page, f } = await open(1400, 900, thai);
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Larger map"]').click();
-  assert.equal(await f.locator('#detail').isHidden(), true);
-  await f.locator('.row.stop', { hasText: 'Koh Lanta' }).first().click();
-  assert.equal(await f.locator('#app').getAttribute('data-map'), 'normal');
-  assert.equal(await f.locator('#detail').isVisible(), true);
+  await f.locator('.stage-svg .pin').nth(5).dispatchEvent('click');
+  assert.equal(await f.locator('#app').getAttribute('data-map'), 'large', 'the map stays as large');
+  await f.locator('.trip-bar[aria-valuetext="Day 10 · Koh Lanta"]').waitFor();
+  await f.locator('.stage:not(.bm) .stage-btn[aria-label="Smaller map"]').click();
+  const at = await box(f.locator('.row.stop[data-stop="5"]')), panel = await box(f.locator('#panel'));
+  assert.ok(at.y > panel.y - 2 && at.y < panel.y + panel.h / 2, `the stop is at the top of the list (${Math.round(at.y - panel.y)})`);
   await page.close();
 });
 
 test('the map buttons keep the keyboard where it was', { skip }, async () => {
   const { page, f } = await open(1400, 900);
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Hide the map"]').click();
-  assert.equal(await f.locator('#map-toggle').evaluate((e) => e === document.activeElement), true, 'focus goes to the banner\'s Show map');
+  assert.equal(await f.locator('.stage-show').evaluate((e) => e === document.activeElement), true, 'focus goes to Show map');
+  await f.locator('.stage-show').press('Enter');
+  assert.equal(await f.locator('.stage-hide').evaluate((e) => e === document.activeElement), true, 'and back');
   await page.close();
 });

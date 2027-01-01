@@ -53,7 +53,7 @@ test('the trip menu renames a trip and changes its details', { skip }, async () 
   await dlg.locator('#ed-adults').fill('3');
   await dlg.getByRole('button', { name: 'Save' }).click();
   await dlg.waitFor({ state: 'detached' });
-  await f.locator('#name', { hasText: 'Thailand with Ella' }).waitFor();
+  await f.locator('#bar', { hasText: 'Thailand with Ella' }).waitFor();
   const t = (await call('open_planner', { trip_id: tripId })).trip;
   assert.deepEqual([t.name, t.adults], ['Thailand with Ella', 3]);
   // The flights were picked before: the assistant is told, as it would be from the chat
@@ -79,7 +79,7 @@ test('Change flights moves the trip to another saved fare', { skip }, async () =
 
 test('a new-trip card that comes back after its draft became a trip opens the trip, not the empty flights step', { skip }, async () => {
   const { page, f } = await open('plan_new_trip', {});
-  await f.locator('#name', { hasText: 'Thailand with Ella' }).waitFor();
+  await f.locator('#bar', { hasText: 'Thailand with Ella' }).waitFor();
   await page.close();
 });
 

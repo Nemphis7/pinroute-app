@@ -234,7 +234,7 @@ test('a tour kept leaves the cards at once and is in the plan while it is being 
 test('the photo stays on a card that is kept or skipped while it flies off', { skip, timeout: 30000 }, async () => {
   await sights('Ljubljana');
   for (const [n, name] of [[1, 'Keep'], [2, 'Skip']]) {
-    await frame().getByRole('button', { name: `${name} Sight ${n}` }).waitFor();
+    await frame().locator('.pickdeck').getByRole('button', { name: `${name} Sight ${n}` }).waitFor();
     const [before, flying] = await frame().locator('.pickdeck').evaluate((deck, label) => {
       const before = deck.querySelector('.dcard.front .poster').offsetWidth;
       deck.querySelector(`button[aria-label="${label}"]`).click();

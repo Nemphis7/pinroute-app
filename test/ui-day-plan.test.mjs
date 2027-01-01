@@ -4,8 +4,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { Car, PlaneLanding } from 'lucide';
-import { startServer, connect, START, addDays } from './helpers.mjs';
+import { Car, Plane } from 'lucide';
+import { startServer, connect, START, addDays, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -41,7 +41,7 @@ async function days(id, phone, { place = 'Paris', theme = 'light' } = {}) {
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
-  if (phone) await f.locator('#list button', { hasText: place }).first().click();
+  await f.locator('.row.stop', { hasText: place }).first().click();
   await f.locator('.plan .days').waitFor();
   return [p, f];
 }
@@ -57,11 +57,12 @@ test('a long name in the day plan is read in full, on a phone and in the column 
   }
 });
 
-test('the first day shows how they come: a car for a trip by car, a plane when they fly in', { skip }, async () => {
+test('the way there shows how they come: a car for a trip by car, a plane when they fly in', { skip }, async () => {
   const drawn = (icon) => icon.find(([tag]) => tag === 'path')[1].d;
-  for (const [way, icon] of [['car', Car], ['fly', PlaneLanding]]) {
+  for (const [way, icon] of [['car', Car], ['fly', Plane]]) {
     const [p, f] = await days(await trip(way), false);
-    assert.equal(await f.locator('.plan .daytag svg path').first().getAttribute('d'), drawn(icon), way);
+    await toTrip(f);
+    assert.equal(await f.locator('.row.leg .leg-ic svg path').first().getAttribute('d'), drawn(icon), way);
     await p.close();
   }
 });
@@ -75,15 +76,18 @@ test('"Take it slow" on a city trip empties the days to one or two ideas each, a
   const full = f.locator('.pday', { hasText: 'Louvre' }).locator('.plan-item');
   assert.equal(await full.count(), 4);
   assert.equal(await f.locator('.plan .calm').count(), 0);
+  await toTrip(f);
   const card = f.locator('section.taste');
-  const change = card.getByRole('button', { name: 'Change' });
-  if (await change.count()) await change.click();
+  await card.getByRole('button', { name: /^(Tell us|Change)$/ }).click();
   await card.getByRole('group', { name: 'How full your days are' }).getByRole('button', { name: 'Take it slow' }).click();
+  assert.ok(await full.nth(2).waitFor({ state: 'detached' }).then(() => true), 'on the trip\'s page too');
+  await f.locator('.row.stop', { hasText: 'Paris' }).first().click();
   await f.locator('.plan .calm').waitFor();
   assert.equal(await f.locator('.plan .calm').textContent(), 'One or two things a day, as you take it slow; 2 more are on the cards. Keep or skip each one there, or tap one here.');
   assert.equal(await full.count(), 2);
   assert.equal(await f.locator('.plan .pname', { hasText: LONG }).count(), 1, 'the one they kept stays');
   assert.equal(await f.locator('#keep-all').textContent(), 'Keep all 2 suggestions');
+  await toTrip(f);
   await card.getByRole('button', { name: 'Culture' }).click();
   await card.getByRole('button', { name: 'Done' }).click();
   assert.match(await f.locator('section.taste.done').textContent(), /By car · Take it slow · Culture/);
@@ -127,6 +131,7 @@ test('a flight with a change: its ticket and the first day show where and when t
   assert.match(await f.locator('.plan .days').innerText(), /Arrive · lands 19:15/);
   assert.match(await f.locator('.plan .k-ticket', { hasText: 'Street food tour' }).innerText(), /Your flight lands at 19:15 on \w{3} \d+ \w{3}/);
   assert.equal(await f.locator('.plan .k-ticket', { hasText: 'Mekong boat' }).locator('.shut').count(), 0);
+  await toTrip(f);
   await f.locator('.row.leg').first().click();
   const stub = f.locator('.detail .ticket');
   await stub.waitFor();

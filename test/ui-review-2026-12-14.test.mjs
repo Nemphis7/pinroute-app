@@ -12,6 +12,7 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /
 const skip = !chromium && 'Playwright not installed';
 
 let srv, client, browser, hostJs;
+const longDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 const call = async (name, args) => { const r = await client.callTool({ name, arguments: args }); assert.ok(!r.isError, r.content?.[0]?.text); return r.structuredContent; };
 const TRIP = { name: 'Islands', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Koh Samui', nights: 3 }, { place: 'Koh Phangan', nights: 3 }] };
 
@@ -69,7 +70,7 @@ test('the flight out, cheaper on another day: the note points to the trip\'s fir
   // Saved, the trip starts on the cheaper day and the fares for that day are looked up for the flight out
   await f.getByRole('button', { name: /^Fly .* instead/ }).click();
   await f.getByRole('button', { name: 'Save' }).click();
-  await f.locator(`.row[data-leg="out|${leg.from}|${leg.to}|${cheap}"].sel`).waitFor();
+  await f.locator('.leg-hero', { hasText: longDay(cheap) }).waitFor();
   await f.locator('.dnote').waitFor();
   assert.match(await f.locator('.dnote').textContent(), /is the cheapest day around it|costs .* less/);
   await p.close();
@@ -135,7 +136,7 @@ test('the flight home, cheaper on another day: one tap changes the nights at the
   await f.locator('.dnote').waitFor();
   const label = shift > 0 ? `Stay ${shift === 1 ? '1 night' : `${shift} nights`} longer in Koh Phangan` : `Leave Koh Phangan ${shift === -1 ? 'a day' : `${-shift} days`} earlier`;
   await f.getByRole('button', { name: label }).click();
-  await f.locator(`.row[data-leg="home|${leg.from}|${leg.to}|${cheap}"].sel`).waitFor();
+  await f.locator('.leg-hero', { hasText: longDay(cheap) }).waitFor();
   await f.locator('.dnote').waitFor();
   const now = await call('open_planner', { trip_id: trip.trip.id });
   assert.equal(now.trip.start, trip.trip.start, 'the first night stays');

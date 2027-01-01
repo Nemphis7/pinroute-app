@@ -7,7 +7,7 @@ import { build } from 'esbuild';
 import { readAmount, typedAmount } from '../ui/amount.js';
 import { stopPlan } from '../ui/days.js';
 import { noteRest, refOf, withRef } from '../ui/note.js';
-import { startServer, connect, START, addDays, shortDay } from './helpers.mjs';
+import { startServer, connect, START, addDays, shortDay, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -87,6 +87,7 @@ test('a price paid typed as money is saved as typed; one that cannot be read say
   const id = await paris(), key = (await view(id)).stays[0].key;
   await call('choose_stay', { trip_id: id, stay_key: key, name: 'Hotel A', price: 900, currency: 'CHF', booked: true });
   const [p, f] = await open(id, { full: true });
+  await f.locator('.row.stop', { hasText: 'Paris' }).click();
   const form = f.locator('.stay .bform'), price = form.getByLabel('Price paid');
   const type = async (t) => { await f.locator('.stay .booking-info button').click(); await price.fill(t); await form.getByRole('button', { name: 'Save details' }).click(); };
   const now = async () => { const c = (await view(id)).stays[0].chosen; return [c.price, c.currency]; };
@@ -114,6 +115,7 @@ test('a price paid typed as money is saved as typed; one that cannot be read say
   await form.waitFor({ state: 'detached' });
   assert.deepEqual(await now(), [120, 'EUR']);
   // The trip's budget reads the same way, and never clears itself over a sign
+  await toTrip(f);
   await f.locator('#budget-open').click();
   const goal = async (t) => { await f.locator('#budget-set').click(); await f.locator('.target input').fill(t); await f.locator('.target').getByRole('button', { name: 'Save' }).click(); };
   await goal('CHF 3000');
@@ -191,6 +193,7 @@ test('hotels booked first: what to see stays the next step, the same on the card
   await f.locator('.row.leg').click();
   await f.locator('.ride').getByRole('button', { name: 'Choose' }).click();
   assert.equal(await text(f.locator('.toast .small')), 'Next: Find what to see in Lisbon');
+  await toTrip(f);
   await f.locator('#budget-open').click();
   assert.deepEqual(await f.locator('#todo h3').allTextContents(), ['Still to settle', 'Still to book']);
   await p.close();
@@ -332,9 +335,11 @@ test('a place of their own is settled as it is: nothing booked, no number or pri
   await f.locator('.row.stop', { hasText: 'Paris' }).click();
   const stay = f.locator('.detail .stay'), said = await text(stay);
   assert.match(said, /^Where to stay Settled .*At Claire and Tom's Change Find a hotel instead Add a price or confirmation number$/);
+  await toTrip(f);
   await f.locator('#budget-open').click();
   assert.match(await text(f.locator('.detail')), /At Claire and Tom's, Paris [A-Z][a-z]{2} \d+ [A-Z][a-z]{2} · Settled/);
   assert.doesNotMatch(await text(f.locator('.detail')), /no price|has no price/);
+  await toTrip(f);
   await f.locator('.row.stop', { hasText: 'Paris' }).click();
   // Change asks for another name and keeps the place until there is one; the hotel search has its own button
   await stay.getByRole('button', { name: 'Change' }).click();
@@ -359,11 +364,16 @@ test('a place of their own is settled as it is: nothing booked, no number or pri
   assert.match(await text(g.locator('.changes')), /^1 change to sort Your dates moved, so this was saved for the old ones\. Aunt Yuki's flat, Paris Saved for .* · now .* Keep it for /);
   await g.locator('.row.stop', { hasText: 'Paris' }).click();
   assert.match(await text(at), /Aunt Yuki's flat was saved for .*, before the dates moved\. Choose a place for the new dates\. Remove it/);
+  await toTrip(g);
   await row.getByRole('button', { name: /^Keep it for/ }).click();
+  await row.waitFor({ state: 'detached' });
+  await g.locator('.row.stop', { hasText: 'Paris' }).click();
   await at.locator('.pill.done', { hasText: 'Settled' }).waitFor();
   assert.deepEqual((({ name, booked, source, note }) => ({ name, booked, source, note }))((await view(id)).stays[0].chosen), { name: flat.name, booked: true, source: 'Own place', note: flat.note });
+  await toTrip(g);
   await g.locator('#budget-open').click();
   assert.match(await text(g.locator('.budget-head')), /€40 €20 per person · nothing booked yet/);
+  await toTrip(g);
   await g.locator('.row.stop', { hasText: 'Paris' }).click();
   await at.getByRole('button', { name: 'Find a hotel instead' }).click();
   await at.getByRole('button', { name: 'I have a place' }).waitFor();
@@ -472,6 +482,7 @@ test('an airport is named only at the stops a flight of the trip uses', { skip }
   await f.locator('.row.stop', { hasText: 'Las Vegas' }).first().click();
   await f.locator('.detail h2', { hasText: 'Las Vegas' }).waitFor();
   assert.match(await text(f.locator('.detail')), /nearest airport LAS/);
+  await toTrip(f);
   await f.locator('.row.stop', { hasText: 'Zion' }).click();
   await f.locator('.detail h2', { hasText: 'Zion' }).waitFor();
   assert.doesNotMatch(await text(f.locator('.detail')), /nearest airport/);
@@ -516,9 +527,11 @@ test('a trip that is over is a keepsake: nothing to settle, no questions, no new
     assert.match(await text(f.locator('.next')), /Nothing left to settle/);
     await f.getByRole('button', { name: 'Open planner' }).click();
     await f.locator('.row.leg').first().waitFor({ state: 'attached' });
-    for (const gone of ['.pring', '.plabel', '.pchip', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
-    if (phone) await f.locator('.row.stop').first().click();
+    for (const gone of ['.pring', '.plabel', '.pchip', '.fill-all', '.fill-go', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
+    await f.locator('.row.stop').first().click();
+    await f.locator('.detail .stay').waitFor();
     assert.equal(await f.locator('.detail .stay .pill.todo').count(), 0);
+    await toTrip(f);
     await f.locator('.trip-menu > button').last().click();
     assert.equal(await f.getByText('Redo route planning').count(), 0);
     await p.close();
@@ -543,7 +556,7 @@ test('only a bus was found where the map drew a train: the leg, the step, the to
   assert.equal(leg.mode, 'train');
   await call('save_transport_options', { trip_id: id, leg_key: leg.key, options: [{ mode: 'bus', operator: 'Transalis T72', depart: '10:00', arrive: '11:15', price: 12, currency: 'CHF', per_person: true }] });
   const [p, f] = await open(id, { full: true });
-  await f.locator(`button[data-leg="${leg.key}"]`).getByText(/^Bus · /).waitFor();
+  await f.locator(`button[data-leg="${leg.key}"]`).getByText('Bus to Geneva').waitFor();
   await f.locator(`button[data-leg="${leg.key}"]`).click();
   await f.getByRole('button', { name: 'Choose', exact: true }).click();
   await f.locator('.toast', { hasText: 'Bus chosen: Annecy → Geneva' }).waitFor();
@@ -562,6 +575,7 @@ test('a booking site\'s button promises what its link does: the route on Omio, o
   const [p, f] = await open(t.trip.id, { full: true });
   await f.locator(`button[data-leg="${at('Naples').key}"]`).click();
   await f.getByRole('button', { name: 'This route on Omio' }).waitFor();
+  await toTrip(f);
   await f.locator(`button[data-leg="${at('Capri').key}"]`).click();
   await f.getByRole('button', { name: 'Open Ferryhopper' }).waitFor();
   assert.equal(await f.getByRole('button', { name: /^Search Ferryhopper/ }).count(), 0, 'its link has no ports and no day in it');

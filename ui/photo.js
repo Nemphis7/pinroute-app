@@ -71,13 +71,13 @@ const loaded = new Set();               // pictures seen already: they fade in o
 const none = () => h('span', { class: 'pic-none', 'aria-hidden': 'true' }, icon(MapPin));
 // A place's picture, filling its box: the photo, or the plain tile while it is looked for and where there is none.
 // q: { name, lat, lon, wiki, hint } and, for a place that came with its photo, { photo, thumb, credit }.
-// small: the pin-sized copy. credit: the photographer's line over the picture (a small picture names them on hover,
-// and the route's photo credits list them).
-export function picture(q, { small = false, credit = false, onPhoto = null } = {}) {
+// small: the pin-sized copy; fine: a small picture that is still too large for that copy, so it stays sharp. credit: the
+// photographer's line over the picture (a small picture names them on hover, and the trip's photo credits list them).
+export function picture(q, { small = false, fine = false, credit = false, onPhoto = null } = {}) {
   const box = h('span', { class: `pic${small ? ' pic-s' : ''}` }, none());
   const show = (ph) => {
     if (!ph) return;
-    const img = h('img', { src: small ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', referrerpolicy: 'no-referrer', title: ph.credit ? creditText(ph.credit) : null });
+    const img = h('img', { src: small && !fine ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', referrerpolicy: 'no-referrer', title: ph.credit ? creditText(ph.credit) : null });
     img.addEventListener('error', () => box.replaceChildren(none()), { once: true });
     if (loaded.has(img.src)) box.classList.add('in');
     else img.addEventListener('load', () => { loaded.add(img.src); box.classList.add('in'); }, { once: true });

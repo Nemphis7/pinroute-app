@@ -14,6 +14,8 @@ export function h(tag, props = {}, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
+// The title of a page opened over the trip: the focus lands on it, so a keyboard or a screen reader starts where it does
+export const pageTitle = (text, more) => h('h2', { id: 'page-t', tabindex: '-1', text, ...more });
 export function s(tag, attrs = {}, text) {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);

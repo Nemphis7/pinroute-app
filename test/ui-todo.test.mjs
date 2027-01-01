@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, START, addDays } from './helpers.mjs';
+import { startServer, connect, START, addDays, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -59,12 +59,12 @@ test('Budget & bookings: a drive by own car shows a car and "by car", as on the 
   const id = (await call('create_trip', { name: 'Paris', start: addDays(START, 20), adults: 2, stops: [home, { place: 'Paris', nights: 4, airport: 'CDG', lat: 48.8566, lon: 2.3522 }, home], getting_there: 'car' })).trip.id;
   const [p, f] = await open(id);
   await f.getByRole('button', { name: 'Open planner' }).click();
+  const car = await f.locator('#list [data-leg] .leg-ic svg').first().innerHTML();
   await f.locator('#budget-open').click();
   const lines = f.locator('.detail .block', { hasText: 'Getting around' }).locator('.bline');
   await lines.first().waitFor();
   assert.deepEqual(await lines.locator('.bline-t').allTextContents(), ['Köln → Paris', 'Paris → Köln']);
   assert.deepEqual(await lines.locator('.bprice').allTextContents(), ['by car', 'by car']);
-  const car = await f.locator('#list [data-leg] .leg-ic svg').first().innerHTML();
   assert.deepEqual(await lines.locator('.leg-ic svg').evaluateAll((l) => l.map((x) => x.innerHTML)), [car, car], 'the same picture as on the route');
   await p.close();
 });
@@ -121,7 +121,7 @@ test('the ring is full once everything is chosen, and says what is only to book'
   const ring = async (phone) => {
     const [p, f] = await open(id, phone);
     await f.getByRole('button', { name: 'Open planner' }).click();
-    const at = f.locator(phone ? '#progress' : '#hero-progress'); await at.locator('.pct').waitFor();
+    const at = f.locator('#progress'); await at.locator('.pct').waitFor();
     const out = [await at.locator('.pct').textContent(), await at.locator('.plabel').innerText().then((t) => t.replace(/\s+/g, ' '))];
     await p.close(); return out;
   };
@@ -279,7 +279,7 @@ test('a cheaper fare from another of their airports is offered, and one tap flie
     await call('update_trip', { trip_id: id, route_done: true });
     const [p, f] = await open(id, phone);
     await f.locator('button.next').click();
-    if (phone) await f.locator('.dhead').getByRole('button', { name: 'Route' }).or(f.getByRole('button', { name: 'Route', exact: true })).first().click();
+    await toTrip(f);
     const block = f.locator('.cheaper');
     assert.equal(await block.locator('.ch-t').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Flying from Düsseldorf is cheaper Same dates: €600 per person, €100 less than your flights. From fares already found on Kiwi.com, not searched again.');
     await block.getByRole('button', { name: 'Fly from Düsseldorf' }).click();

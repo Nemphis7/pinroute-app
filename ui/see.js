@@ -6,7 +6,7 @@ import { Check, Plus } from 'lucide';
 import { app, textOf, showError, tell } from './core.js';
 import { h, icon, today } from './dom.js';
 import { picture, creditsFor } from './photo.js';
-import { KIND } from './picks.js';
+import { KIND, pickQ } from './picks.js';
 import { hotelsOf } from './where.js';
 
 let C = null;                  // the planner's hooks: { view, render, today }
@@ -87,7 +87,7 @@ export function seeRow(x) {
   return row.el;
 }
 function build(x, list, key) {
-  const q = (p) => ({ name: p.name, lat: p.lat ?? x.lat, lon: p.lon ?? x.lon, wiki: p.wiki, hint: x.place, kind: 'todo' });
+  const q = (p) => pickQ(x, p);
   const now = (name) => sights(C.view(), x.place).find((p) => p.name === name);
   const title = h('b'), count = h('span', { class: 'small', 'aria-live': 'polite' }), credits = h('div');
   const credit = () => credits.replaceChildren(...[creditsFor(list.map(q), false)].filter(Boolean));

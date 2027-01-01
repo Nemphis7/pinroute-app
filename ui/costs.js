@@ -3,7 +3,7 @@
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
-import { h, icon, day, money, paidMoney, fromPrice, plural, isEnter } from './dom.js';
+import { h, icon, day, money, paidMoney, fromPrice, plural, isEnter, pageTitle } from './dom.js';
 import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
@@ -93,10 +93,10 @@ ownPlace.open = (stayKey, name = '') => { openForm(`own|${stayKey}`, { name }); 
 ownPlace.isOpen = (stayKey) => formOpen(`own|${stayKey}`);
 
 // The row above the route that opens the budget
-export function budgetRow(V, on, onOpen) {
+export function budgetRow(V, onOpen) {
   const b = V.budget;
   const sub = b?.totals?.length ? `${totalText(b)}${eachText(b)}` : 'Nothing priced yet';
-  return h('button', { class: `build-entry budget-entry${on ? ' sel' : ''}`, id: 'budget-open', 'aria-current': on ? 'true' : null, onclick: onOpen },
+  return h('button', { class: 'build-entry budget-entry', id: 'budget-open', onclick: onOpen },
     icon(Wallet), h('span', { class: 'main' }, h('b', { text: 'Budget & bookings' }), h('span', { class: 'small', text: sub })), icon(ChevronRight));
 }
 
@@ -170,7 +170,7 @@ export function budgetDetail(V, ctx) {
   // What is over needs no pick any more, so only what the trip's list still has counts; without dates nothing is over
   const missing = ['flight', 'transfer', 'hotel'].map((kind) => [b.lines.filter((x) => x.kind === kind && x.state === 'open' && (!ctx.due || ctx.due.has(x.key))).length, kind]).filter(([n]) => n).map(([n, kind]) => plural(n, kind));
   const head = h('div', { class: 'dhead budget-head' },
-    h('span', { class: 'eyebrow', text: 'Budget & bookings' }),
+    pageTitle('Budget & bookings', { class: 'eyebrow' }),
     b.totals.length > 1 ? mixedTotals(b) : b.totals.length
       ? h('div', { class: 'btotals' }, b.totals.map((t) => h('div', { class: 'btotal' },
         h('b', { text: money(t.total, t.currency) }),

@@ -2,6 +2,7 @@
 // the places each day visits, in order. Pure, so it is tested without a browser.
 import { SLOTS } from './days.js';
 import { arc } from './arc.js';
+import { eyeLevel } from './scrub.js';
 import { plainLetters } from '../src/letters.mjs';
 
 const seat = (p) => (Number.isFinite(p?.lat) && Number.isFinite(p?.lon) ? [p.lon, p.lat] : null);
@@ -65,8 +66,6 @@ export const dayPath = (points) => points.slice(1).flatMap((b, i) => arc(points[
 // level sinks with what is left to scroll to where the last one comes to rest, and every day has its turn.
 // view: { top, bottom, left (px still to scroll) }; tops: each day's top edge.
 export function dayRead(view, tops) {
-  const tall = view.bottom - view.top, end = Math.max(0, 1 - view.left / (tall * 0.7)), high = Math.min(tall * 0.28, 110);
-  const low = Math.min(tall * 0.88, tops.at(-1) - view.left - view.top + 2);
-  const eye = view.top + high + Math.max(0, low - high) * end;
+  const eye = eyeLevel(view, tops.at(-1));
   return tops.reduce((on, y, i) => (y <= eye ? i : on), -1);
 }
