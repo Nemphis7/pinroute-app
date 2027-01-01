@@ -45,10 +45,8 @@ const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 
 export function takeNew(sc) {
   if (N.d?.made && !sc.draft.made) N.startSince = null;   // a new draft: the last one's answer is not about it
-  if (N.d && (sc.draft.from !== N.d.from || sc.draft.until !== N.d.until)) N.dates = {};   // new dates, a fresh calendar
   N.view = sc;
-  N.d = { ...sc.draft };
-  N.homes = sc.homes || [];
+  lay();
   N.deals = sc.deals || {};
   N.monthly = sc.monthly || {};
   N.flights = sc.flights || {};
@@ -59,22 +57,80 @@ export const newState = N;
 // ---------------------------------------------------------------- saving the draft
 const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',
   homes: 'home_airports', regions: 'regions', interests: 'interests', compare: 'compare', country: 'country', way: 'way', step: 'step', wishes: 'wishes', focus: 'focus', sites: 'flight_sites' };
-async function save(patch, line) {
-  if (patch.step && ranInto()) return;
+const LISTS = ['homes', 'regions', 'interests', 'compare', 'sites'];
+// A change shows at once and leaves when the ones before it are answered: sent side by side, the one that arrives last would
+// win, not the one made last. The screen is what the server has with the changes not answered yet on top, so one that fails
+// goes from it and the others stay. A call that gets no answer fails after a minute, and the line goes on.
+const changes = [];                       // { patch, was: the draft it was made on, failed: how many had failed by then }
+const line = [];                          // what waits for its turn
+let going = false, failed = 0;
+// first: before those that have not left yet, as Start over does
+function inLine(run, first) {
+  const turn = new Promise((ok, no) => { line[first ? 'unshift' : 'push'](() => Promise.resolve().then(run).then(ok, no)); });
+  if (!going) nextInLine();
+  return turn;
+}
+async function nextInLine() {
+  going = true;
+  while (line.length) await line.shift()();
+  going = false;
+}
+// A list counts as what was put in and taken out: one that failed before it does not come back with it
+function onTop(d, { patch, was }) {
+  const out = { ...patch };
+  for (const k of LISTS.filter((x) => patch[x] && was[x] && d[x])) {
+    const put = patch[k].filter((x) => !was[k].includes(x)), off = was[k].filter((x) => !patch[k].includes(x));
+    if (put.length || off.length) out[k] = [...d[k].filter((x) => !put.includes(x) && !off.includes(x)), ...put];
+  }
+  return out;
+}
+function lay() {
+  const before = N.d, known = [...(N.view.homes || []), ...N.homes];
+  N.d = changes.reduce((d, c) => Object.assign(d, onTop(d, c)), { ...N.view.draft });
+  N.homes = N.d.homes.map((code) => known.find((a) => a.code === code)).filter(Boolean);
+  if (before && (N.d.from !== before.from || N.d.until !== before.until)) N.dates = {};   // new dates, a fresh calendar
+}
+// Whether it was saved. What failed says so until something is changed after it: one already on its way leaves the line there
+async function save(patch, said) {
+  if (patch.step && ranInto()) return false;
+  const c = { patch, was: { ...N.d }, failed };
+  changes.push(c);
   Object.assign(N.d, patch);
   render();
-  const seq = ++N.seq;
-  const args = Object.fromEntries(Object.entries(patch).filter(([k, v]) => ARGS[k] && v != null).map(([k, v]) => [ARGS[k], v]));
-  try {
-    const r = await call('plan_new_trip', args);
-    if (seq === N.seq) { takeNew(r.structuredContent); if (patch.homes) readBudgetAgain(); }
-    showError('');
-    if (line) tell(line);
-  } catch (e) {
-    showError(e.message || String(e));
-    if (seq === N.seq) await refresh(true);
-  }
+  N.seq += 1;
+  const ok = await inLine(async () => {
+    if (!changes.includes(c)) return null;   // started over before it left: it goes with the old draft
+    const args = Object.fromEntries(Object.entries(onTop(N.view.draft, c)).filter(([k, v]) => ARGS[k] && v != null).map(([k, v]) => [ARGS[k], v]));
+    const r = await call('plan_new_trip', args).catch((e) => { failed += 1; showError(e.message || String(e)); });
+    N.seq += 1;
+    changes.splice(changes.indexOf(c), 1);
+    if (r) takeNew(r.structuredContent); else lay();
+    return !!r;
+  });
+  if (ok === null) return false;
+  if (ok && patch.homes) readBudgetAgain();
+  if (ok && c.failed === failed) showError('');
+  if (ok && said) tell(said);
   render();
+  if (!ok) refresh(true);                 // the answer may be all that was lost
+  return ok;
+}
+// A search and a start go by what is saved. They wait for the changes made before them and stop when one of those failed:
+// the screen is no longer what was pressed on, and says why. The next press goes on. scans: what the button pressed reads as
+// under way (N.scan), so the press shows at once and not only when the line is through
+async function saved(...scans) {
+  const n = failed, mark = (on) => { for (const k of scans) N.scan[k] = on; };
+  mark('loading'); render();
+  await inLine(() => {});
+  mark(null);
+  if (n !== failed) render();
+  return n === failed;
+}
+async function start(run) {
+  const n = failed;
+  ui.busy = true; render();               // the press shows while it waits
+  try { return await inLine(() => (n === failed ? run() : null)); }
+  finally { ui.busy = false; render(); }
 }
 // Redraws only when the draft changed; a save made while it looked wins over what it found. When the draft has become a
 // trip since the last look (the assistant made it), that trip opens, as it does on a card that is opened again.
@@ -130,6 +186,18 @@ export function newSteps() {
       h('span', { class: 'n', text: String(i + 1) }), h('span', { class: 'lbl', text: label }))))),
   h('button', { class: `ghost${narrow() ? ' icon' : ''}`, 'aria-label': 'Start over', title: 'Start over', onclick: startOver }, icon(RotateCcw), narrow() ? null : 'Start over')];
 }
+// Newer than every change made before it: it leaves once the one on its way is answered, and with the fresh draft in, those
+// still waiting never leave, a search or start among them stops, and a late look (N.seq) does not bring the old draft back.
+// When it fails, they go out as they would have
+async function startsFresh() {
+  N.seq += 1;
+  await inLine(async () => {
+    const r = await call('plan_new_trip', { reset: true });
+    N.seq += 1; failed += 1; changes.length = 0;
+    showError('');
+    takeNew(r.structuredContent);
+  }, true);
+}
 const STARTS_OVER = 'The dates, countries, airports, wishes and fares saved for it go. Your trips are not touched.';
 // A fresh draft: dates, countries, airports, wishes and fares go; the sites picked stay
 function startOver() {
@@ -137,7 +205,7 @@ function startOver() {
     title: 'Start this new trip over?',
     text: STARTS_OVER,
     action: 'Start over',
-    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; takeNew((await call('plan_new_trip', { reset: true })).structuredContent); render(); tell('the traveller started the new trip over.'); },
+    run: async () => { N.wish = null; N.startSince = null; N.scan = {}; N.mx = {}; N.dates = {}; N.only = null; N.searchOpen = false; N.fromOpen = false; N.site = null; await startsFresh(); render(); tell('the traveller started the new trip over.'); },
   });
 }
 
@@ -162,7 +230,9 @@ async function askWishes() {
   const text = (N.wish ?? N.d.wishes ?? '').trim();
   if (!text || waiting.wish) return;
   waiting.wish = true;                    // from the tap on: a second one while the words are saved sends no second message
-  await save({ wishes: text });
+  N.wish = text;
+  if (!await save({ wishes: text })) { waiting.wish = false; render(); return; }   // not saved: the words stay in the box, to be sent again
+  if (N.wish === null) { waiting.wish = false; render(); return; }      // Start over was pressed meanwhile: these words were for the old draft
   N.wish = null;
   const since = N.d.updated;
   const where = N.d.way === 'where';
@@ -227,7 +297,7 @@ export async function startFromWords(text, started) {
   if (starting) return;
   starting = true; showStarting();
   try {
-    const now = await call('plan_new_trip', {}).then((r) => r.structuredContent, () => null);
+    const now = await inLine(() => call('plan_new_trip', {})).then((r) => r.structuredContent, () => null);
     const d = now?.draft;
     const run = async () => { const r = await beginFromWords(text); if (r) started?.(); return r; };
     if (!d?.holds) await run();
@@ -238,7 +308,7 @@ async function beginFromWords(text) {
   N.startSince = null;
   const b = readBrief(text, today());
   if (b.dated || b.placed) {
-    const r = await go('plan_new_trip', briefArgs(b, text));
+    const r = await inLine(() => go('plan_new_trip', briefArgs(b, text)));
     // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
     if (r && b.fields.ground && b.dated && b.fields.country) {
       let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined, self_drive: b.fields.drive || undefined });
@@ -257,7 +327,7 @@ async function beginFromWords(text) {
       return r;
     }
   }
-  const r = await go('plan_new_trip', { reset: true, way: 'prompt', wishes: text });
+  const r = await inLine(() => go('plan_new_trip', { reset: true, way: 'prompt', wishes: text }));
   if (r) askStart(text);
   return r;
 }
@@ -616,7 +686,7 @@ function flightsStep() {
     ground,
     top ? bestBanner(top, rows) : null,
     searchCard(rows, scanning),
-    flightWays(rows) || (ground ? null : noFlightLine(rows)),
+    flightWays(rows, scanning) || (ground ? null : noFlightLine(rows)),
     rows.length ? results(rows, scanning)
       : h('div', { class: 'empty' }, h('p', { text: 'No countries to compare yet.' }), h('button', { onclick: () => goStep(d.way === 'where' ? 'country' : 'where') }, 'Choose countries')),
     ownLine(),
@@ -742,7 +812,7 @@ function pickDay(d) {
 // The dates picked on the calendar, searched exactly on every site picked
 async function findDates(ids) {
   const { out, back } = N.dates;
-  if (!out || !back || !N.homes.length) return;
+  if (!out || !back || !N.homes.length || !await saved(...ids)) return;
   if (connectorsPicked(N.d).length || viaAssistant()) askSites(ids, [[out, back]]);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) {
     ids.forEach((id) => { N.scan[id] = 'loading'; });
@@ -824,6 +894,7 @@ function compareBlock(d, x) {
       N.flights.searchesLeft != null ? h('span', { class: 'small', text: `${N.flights.searchesLeft} of ${N.flights.searchesPerDay} searches left today` }) : null));
 }
 async function compareRoutes(d, x, m) {
+  if (!await saved(`c|${d.id}`)) return;
   N.scan[`c|${d.id}`] = 'loading';
   render();
   try {
@@ -879,6 +950,7 @@ export async function openFlightLink(args) {
 async function findAll(ids) {
   N.searchOpen = false;
   N.fromOpen = false;
+  if (!await saved(...ids)) return;
   if (connectorsPicked(N.d).length || viaAssistant()) askSites(ids);
   if (ownSearch() && pickedSites(N.d).includes('pinroute')) await findOwn(ids);
 }
@@ -897,7 +969,7 @@ function askSites(ids, exact = null) {
     pairs: exact || pairsFor(N.d, N.view.windows?.[d.id], N.deals[d.id], Math.max(2, Math.floor(14 / ids.length))).slice(0, Math.max(2, Math.floor(14 / ids.length)) + 2),   // all countries together stay near 14 date pairs per site
     openJaw: N.view.openJaw?.[d.id] || [],
   })).filter((c) => c.airports.length);
-  if (!countries.length) return;
+  if (!countries.length) { showError('The search did not start. Try again in a moment.'); render(); return; }
   const wanted = connectorsPicked(N.d);
   const before = Object.fromEntries(wanted.map((id) => [id, N.d.siteStatus?.[id]?.at || '']));   // a site is done once its report changes: no clock to compare
   N.sitesRun = { before, wanted };
@@ -939,7 +1011,7 @@ const kidsFor = (ages = [], adults = 1) => { const infants = Math.min(adults, ag
 // flight site in Claude. Equal weight; it goes once fares are in.
 // Which way was tapped is counted, anonymously: only the way's name goes to the server, and a failed count is never seen
 const noteWay = (w) => { try { Promise.resolve(app.callServerTool({ name: 'note_link_opened', arguments: { kind: `way_${w}` } })).catch(() => {}); } catch { /* never in the way */ } };
-function flightWays(rows) {
+function flightWays(rows, scanning) {
   const status = N.d.siteStatus || {};
   const missing = inClaude() ? pickedSites(N.d).find((id) => status[id]?.status === 'not_connected') : null;
   if (!missing && (ownSearch() || rows.some((r) => r.list.length))) return null;   // with Got a Plan's own search on, only a site that isn't connected brings it
@@ -957,7 +1029,7 @@ function flightWays(rows) {
       way(ArrowRight, 'Plan the trip now, add flights later', only ? `Start ${only.d.name}, flights stay on your list` : 'Choose the country next', only
         ? { disabled: ui.busy, onclick: () => (noteWay('later'), startLater(only.d)) }
         : { 'aria-expanded': String(!!N.laterOpen), ...(N.laterOpen && { 'aria-controls': 'later-pick' }), onclick: () => { N.laterOpen = !N.laterOpen; render(); } }),
-      !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
+      !inClaude() ? way(Sparkles, 'Ask your assistant for fares', !N.homes.length ? 'Add where you fly from first' : 'It searches and saves them here', { disabled: scanning || !!waiting.sites || !N.homes.length || !rows.length, onclick: () => findAll(rows.map((x) => x.d.id)) })
       : way(Plug, `Connect ${site}`, 'Search fares inside Claude', { 'aria-expanded': String(!!N.connectOpen), onclick: () => { N.connectOpen = !N.connectOpen; if (N.connectOpen) noteWay('connect'); render(); } })),
     !only && N.laterOpen ? h('div', { class: 'later-pick', id: 'later-pick', role: 'group', 'aria-label': 'Which country, flights later' },
       rows.map((r) => h('button', { class: 'chip', type: 'button', disabled: ui.busy, onclick: () => (noteWay('later'), startLater(r.d)) }, `Start ${r.d.name}`))) : null,
@@ -970,7 +1042,7 @@ function noFlightLine(rows) {
 }
 async function startWithout(c) {
   const said = saidGround();
-  let r = await go('start_trip_without_flights', { country: c.id, ...(said.ground && said.drive && { self_drive: true }) });
+  let r = await start(() => go('start_trip_without_flights', { country: c.id, ...(said.ground && said.drive && { self_drive: true }) }));
   if (r && said.ground && said.there) r = (await go('update_trip', { trip_id: r.structuredContent.trip.id, getting_there: said.there })) || r;
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
 }
@@ -978,7 +1050,7 @@ async function startWithout(c) {
 // list, still to choose. Without an airport yet, the trip asks for it first (ui/todo.js)
 async function startLater(c) {
   const [from, ...more] = N.homes.map((a) => a.code);
-  const made = await go('start_trip_without_flights', { country: c.id });
+  const made = await start(() => go('start_trip_without_flights', { country: c.id }));
   if (!made) return;
   const { id, name } = made.structuredContent.trip;
   const r = await go('update_trip', { trip_id: id, getting_there: 'fly', ...(from && { home_airport: from }) });
@@ -999,7 +1071,7 @@ const ownLine = () => h('p', { class: 'small own-line' }, 'Booked your flights a
 const ownTrip = {
   mode: 'trip',
   save: async (args) => {
-    const r = await go('add_booked_flight', args);
+    const r = await start(() => go('add_booked_flight', args));
     if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from flights they booked themselves: ${args.out.from} → ${args.out.to} on ${args.out.date}, home ${args.back.from} → ${args.back.to} on ${args.back.date}. Both are marked booked. Its route is one stop so far.`);
     return r;
   },
@@ -1011,7 +1083,7 @@ const ownTrip = {
 };
 
 async function startFrom(d, x) {
-  const r = await go('start_trip_from_flight', { deal_id: x.id });
+  const r = await start(() => go('start_trip_from_flight', { deal_id: x.id }));
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.`);
 }
 
@@ -1048,10 +1120,13 @@ function daysFirst(d) {
     h('span', { class: 'small', text: `No dates needed: see what to do in ${where} day by day${N.d.nightsSet ? `, ${Math.floor((N.d.minNights + N.d.maxNights) / 2) + 1} days` : ''}. Dates and flights come later.` }));
 }
 async function startUndated(d, where) {
-  // The assistant may have made this trip already, since the planner last looked: then that one opens, not a second
-  const made = await call('plan_new_trip', {}).then((r) => r.structuredContent?.draft?.made, () => null);
-  if (made?.trip && !made.edited && made.country === d.id) return go('open_planner', { trip_id: made.trip });
-  const r = await go('start_trip_without_flights', { country: d.id });
+  const r = await start(async () => {
+    // The assistant may have made this trip already, since the planner last looked: then that one opens, not a second
+    const made = await call('plan_new_trip', {}).then((x) => x.structuredContent?.draft?.made, () => null);
+    if (!made?.trip || made.edited || made.country !== d.id) return go('start_trip_without_flights', { country: d.id });
+    await go('open_planner', { trip_id: made.trip });
+    return null;
+  });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
 const W = { G: [100, 'Good'], o: [55, 'Mixed'], x: [22, 'Poor'] };
@@ -1111,7 +1186,7 @@ function seasonStep() {
   if (!d) return [head('Best time to go'), h('div', { class: 'empty' }, h('p', { text: 'Pick a country first.' }), h('button', { class: 'primary', onclick: () => goStep('country') }, 'Choose a country'))];
   const check = monthsToCheck(d, today());
   const { ms, cheapest, priced, best, busy } = monthFares(d);
-  const scanning = check.some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading';
+  const scanning = busy || check.some((mo) => N.scan[`m|${mo.ym}`] === 'loading') || N.scan[`y|${d.id}`] === 'loading';
   const unpriced = ms.filter((mo) => !cheapest(mo));
   return [
     head(`When is best for ${N.d.focus?.[d.id] ? `${N.d.focus[d.id].area}, ${d.name}` : d.name}?`, `${d.why} Weather by month for the next year, and the cheapest fare found from ${N.homes.map((a) => a.code).join(' or ') || 'your airport'}${N.d.focus?.[d.id] ? ` to ${N.d.focus[d.id].airports[0]}` : ''} in each month.`),
@@ -1120,8 +1195,8 @@ function seasonStep() {
     climatePanel(d, ms, N.d.focus?.[d.id]?.airports?.[0]),
     monthGrid(d),
     ownSearch() || !unpriced.length || !N.homes.length ? null : h('div', { class: 'acts' },
-      h('button', { class: priced.length ? 'ghost' : '', disabled: !!waiting[`months|${d.id}`], onclick: unlessRefused(() => askMonths(d, unpriced)) }, icon(Sparkles),
-        waiting[`months|${d.id}`] ? 'Your assistant is pricing the months…' : unpriced.length === 1 ? `Ask your assistant to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask your assistant to price the other ${unpriced.length} months` : 'Ask your assistant for a fare in every month')),
+      h('button', { class: priced.length ? 'ghost' : '', disabled: busy, onclick: unlessRefused(() => askMonths(d, unpriced)) }, icon(Sparkles),
+        busy ? 'Your assistant is pricing the months…' : unpriced.length === 1 ? `Ask your assistant to price ${MONTHS[unpriced[0].m]}` : priced.length ? `Ask your assistant to price the other ${unpriced.length} months` : 'Ask your assistant for a fare in every month')),
     !ownSearch() ? null : h('div', { class: 'acts' },
       h('button', { class: best ? '' : 'primary', disabled: scanning || !N.homes.length,
         title: `${N.flights.recent ? 'The cheapest recent Aviasales price for each month ahead, then ' : ''}${N.flights.live ? 'live airline fares' : 'demo fares'} in ${check.map((mo) => MON[mo.m]).join(', ')}`,
@@ -1153,7 +1228,8 @@ function offSeason(d, priced, best, cheapest) {
 }
 // Once, when the traveller asks: Claude prices the months still without a fare with their own flight-search sites
 // (Kiwi.com searches a whole month at a time) and keeps the cheapest of each with save_flight_deals
-function askMonths(d, list) {
+async function askMonths(d, list) {
+  if (!await saved(`f|${d.id}`)) return;
   const names = connectorsPicked(N.d).map((id) => siteById(id)?.name).filter(Boolean);
   const tos = (N.view.arrivals?.[d.id] || []).map((a) => a.code).slice(0, N.d.focus?.[d.id] ? 4 : 3);
   ask(`months|${d.id}`, [
@@ -1182,6 +1258,7 @@ async function quickMonths(d, check) {
   render();
 }
 async function findMonths(d, check) {
+  if (!await saved(`f|${d.id}`)) return;
   N.scan[`f|${d.id}`] = 'loading';
   try {
     if (N.flights.recent) await quickYear(d);
@@ -1197,5 +1274,5 @@ async function quickYear(d) {
   await refresh(true);
 }
 // Used by the start screen
-export const startWay = (way) => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when', fresh: true });
-export const continueDraft = () => go('plan_new_trip', {});
+export const startWay = (way) => inLine(() => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when', fresh: true }));
+export const continueDraft = () => inLine(() => go('plan_new_trip', {}));

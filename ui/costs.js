@@ -8,19 +8,20 @@ import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
 import { plannedDay } from './todo.js';
-import { ticketsOf } from './days.js';
+import { ticketsOf, typedTime } from './days.js';
 
 const KIND = { flight: ['Flights', Plane], transfer: ['Getting around'], hotel: ['Hotels', BedDouble], activity: ['Activities', Ticket] };
 const STATE = { booked: ['Booked', 'done'], chosen: ['Chosen', 'done'], open: ['To pick', 'todo'] };
 
-// What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place }.
+// What the traveller is typing, per form, kept between renders: { open, ref, price, currency, date, time, name, place },
+// and what stood in it when it opened (was).
 // Each trip has its own, so a form left open on one never shows on another
 const formsOf = new Map();
 let forms = {};
 // usual: the currency the trip is counted in, which an amount without one is taken for
 let usual = 'EUR';
 export const formsFor = (tripId, currency) => { if (!formsOf.has(tripId)) formsOf.set(tripId, {}); forms = formsOf.get(tripId); usual = currency || 'EUR'; };
-export const openForm = (key, init = {}) => { forms[key] = { ...init, open: true }; };
+export const openForm = (key, init = {}) => { forms[key] = { ...init, was: init, open: true }; };
 const closeForm = (key) => { delete forms[key]; };
 const formOpen = (key) => !!forms[key]?.open;
 const idOf = (key, name) => `f-${key.replace(/[^a-z0-9]+/gi, '-')}-${name}`;
@@ -36,6 +37,13 @@ const input = (key, name, label, attrs = {}) => {
     h('input', { type: 'text', id, value: forms[key][name] ?? '', oninput: field(key, name), 'aria-invalid': err ? 'true' : null, 'aria-describedby': err ? `${id}-err` : null, ...attrs }));
   return err ? h('div', { class: 'field' }, el, h('p', { class: 'field-err', id: `${id}-err`, role: 'alert', text: err })) : el;
 };
+// What was typed can't be read: that is said under its field, with the cursor in it, and nothing is saved (false)
+function unread(key, name, text) {
+  forms[key].err = { name, text };
+  render();
+  document.getElementById(idOf(key, name))?.focus();
+  return false;
+}
 const MOST = 1e9;                              // the highest amount the server takes: a stay in Bali costs millions of rupiah
 // The price typed in a form, as { price, currency }: the currency typed with it, else the form's. Empty is no price
 // (null); one that can't be read, or is more than can be saved, says so under the field, and nothing is saved (false).
@@ -44,22 +52,12 @@ function priceOf(key, currency, { code = 'Put its code in Currency, such as USD.
   if (!typed) return { price: null, currency };
   const a = readAmount(typed, currency), vague = a?.sign && !signFits(a.sign, currency), over = a && a.value > MOST;
   if (a && !vague && !over) return { price: a.value, currency: a.currency || currency };
-  f.err = { name: 'price', text: vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.' };
-  render();
-  document.getElementById(idOf(key, 'price'))?.focus();
-  return false;
+  return unread(key, 'price', vague ? `Which currency is "${a.sign}"? ${code}` : over ? `Amounts up to ${MOST.toLocaleString('en-GB')} can be saved. Type this one in another currency, such as USD or EUR.` : 'This amount can\'t be read. Type it like 1240.50.');
 }
-// The time typed in a form, as "09:30": "9", "9.30" and "7 pm" are read too. Empty is no time (null); one that can't be
-// read says so under the field, and nothing is saved (false).
+// The time typed in a form, as "09:30". Empty is no time (null); one that can't be read says so, and nothing is saved (false)
 function timeOf(key) {
-  const f = forms[key], typed = String(f.time ?? '').trim(), m = /^(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(?:([ap])\.?m\.?|h|uhr)?$/i.exec(typed);
-  if (!typed) return null;
-  const hour = m && (m[3] ? (Number(m[1]) % 12) + (/p/i.test(m[3]) ? 12 : 0) : Number(m[1]));
-  if (m && hour < 24 && Number(m[2] || 0) < 60 && !(m[3] && Number(m[1]) > 12)) return `${String(hour).padStart(2, '0')}:${m[2] || '00'}`;
-  f.err = { name: 'time', text: 'This time can\'t be read. Type it like 09:30.' };
-  render();
-  document.getElementById(idOf(key, 'time'))?.focus();
-  return false;
+  const typed = String(forms[key].time ?? '').trim();
+  return !typed ? null : typedTime(typed) || unread(key, 'time', 'This time can\'t be read. Type it like 14:30 or 2:30 PM.');
 }
 const cur = (v) => (/^[A-Za-z]{3}$/.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : null);
 
@@ -103,9 +101,10 @@ export function budgetRow(V, on, onOpen) {
 }
 
 // A booked leg, hotel or activity: its confirmation and price paid, or the form to add them.
-// item: { ref, price, currency } as saved; onSave({ ref, price, currency }) saves. own: a place of their own, which needs
-// neither, so nothing is called missing. when: { date, time, min, max } for a tour, whose day and time can be changed too,
-// also before it is booked (planned: only those)
+// item: { ref, price, currency } as saved; onSave({ ref, paid, date, time }) saves what was changed in the form: ref is left
+// out when it wasn't and '' when it was cleared, paid is {}, { price: null } for a price cleared, or { price, currency }.
+// own: a place of their own, which needs neither, so nothing is called missing. when: { date, time, min, max } for a tour,
+// whose day and time can be changed too, also before it is booked (planned: only those)
 export function bookingInfo(key, item, onSave, own = false, when = null, planned = false) {
   const f = forms[key];
   const open = () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || usual, ...(when && { date: when.date || '', time: when.time || '' }) }); render(); };
@@ -114,8 +113,8 @@ export function bookingInfo(key, item, onSave, own = false, when = null, planned
     return h('div', { class: 'bform', role: 'group', 'aria-label': planned ? 'Day and time' : 'Booking details' },
       planned ? null : h('p', { class: 'small', text: 'Keep the confirmation number and what you paid. Both are optional; the price counts in the trip\'s budget.' }),
       when ? h('div', { class: 'bform-row' },
-        h('label', { class: 'field' }, h('span', { text: 'Day' }), h('input', { type: 'date', id: idOf(key, 'date'), value: f.date || '', min: when.min, max: when.max, oninput: field(key, 'date') })),
-        input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '8' })) : null,
+        input(key, 'date', 'Day', { type: 'date', min: when.min, max: when.max }),
+        input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '12' })) : null,
       planned ? null : h('div', { class: 'bform-row' },
         input(key, 'ref', 'Confirmation number', { maxlength: '60', autocomplete: 'off' }),
         input(key, 'price', 'Price paid', { inputmode: 'decimal' }),
@@ -126,8 +125,14 @@ export function bookingInfo(key, item, onSave, own = false, when = null, planned
           if (!paid) return;
           const time = when ? timeOf(key) : null;
           if (time === false) return;
-          const { price, currency } = paid;
-          const r = await onSave({ ref: ref || null, price, currency, ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== when.time && { time }) }) });
+          // A saved day or time can be changed, not taken out: emptied, nothing would change without a word
+          if (when?.time && !time) return unread(key, 'time', 'The time can be changed, not taken out. Type the new one.');
+          if (when?.date && !f.date) return unread(key, 'date', 'The day can be changed, not taken out. Pick the new one.');
+          const { price, currency } = paid, typed = (x, name) => String(x?.[name] ?? '').trim(), changed = (name) => typed(f, name) !== typed(f.was, name);
+          // Saved with nothing changed, the price goes as it stands: it holds for everyone who travels now (headsFor)
+          const sum = !planned && (changed('price') || (price != null && (changed('currency') || !changed('ref'))));
+          const r = await onSave({ ...(!planned && changed('ref') && { ref }), paid: !sum ? {} : price == null ? { price } : { price, currency },
+            ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== when.time && { time }) }) });
           if (r) { closeForm(key); render(); }
         } }, icon(Check), planned ? 'Save' : 'Save details'),
         h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Not now')));
@@ -258,8 +263,10 @@ function keptTickets(V) {
     return { x, p, date: on(x, p) };
   });
 }
-// The form for one of them, filled with what is known: its day in the plan and its price for everyone
-const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || usual, date: date || '', time: p.time || '', booked: false, ...more });
+// The form for one of them, filled with what is known: its day in the plan, its price for everyone and when it starts (its
+// time can be "09:00–12:30")
+const startsAt = (time) => typedTime(/^(\d{1,2}[:.]\d{2})\s*[–—-]\s*\d{1,2}[:.]\d{2}$/.exec(String(time || '').trim())?.[1] || time) || '';
+const fillKept = (V, { x, p, date }, more = {}) => openForm('act-new', { place: x.place, name: p.name, link: p.book_url, price: p.price_from != null ? Math.round(p.price_from * (V.trip.adults + (V.trip.children?.length || 0))) : '', currency: p.currency || usual, date: date || '', time: startsAt(p.time), booked: false, ...more });
 // The same from "Still to book", whose tap opens the ticket's page: the form waits here for the way back
 export function openKept(V, a) {
   const k = keptTickets(V).find(({ x, p }) => x.place === a.place && p.name === a.name);
@@ -300,8 +307,8 @@ function activityCard(V, ctx, a) {
         : h('span', { class: `pill ${a.booked ? 'done' : 'todo'}` }, a.booked ? icon(Check) : null, a.booked ? 'Booked' : 'Planned')),
     a.moved ? movedDay(V, ctx, a) : a.shifted ? shiftedDay(V, ctx, a) : null,
     party ? h('p', { class: 'note warn', text: party }) : null,
-    a.booked || when ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, price, currency, date, time }) =>
-      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref ? { confirmation: ref } : {}), ...(price != null ? { price, currency } : {}), ...(date && { date }), ...(time && { time }) },
+    a.booked || when ? bookingInfo(key, { ref: a.confirmation, price: a.price, currency: a.currency }, ({ ref, paid, date, time }) =>
+      ctx.save('save_activity', { trip_id: V.trip.id, place: a.place, name: a.name, ...(ref != null && { confirmation: ref }), ...paid, ...(date && { date }), ...(time && { time }) },
         date || time ? `the traveller moved ${a.name} in ${a.place} to ${date || a.date || 'its day'}${time || a.time ? ` at ${time || a.time}` : ''}.` : `the traveller saved the booking details of ${a.name} in ${a.place}.`), false, when, !a.booked) : null,
     h('div', { class: 'acts tour-acts' },
       h('button', { 'aria-pressed': String(!!a.booked), disabled: ui.busy, onclick: async () => {
@@ -315,7 +322,7 @@ function activityCard(V, ctx, a) {
 
 // An activity whose day is no longer during its stay, because the trip's dates or nights moved: pick a day in the new stay
 function movedDay(V, ctx, a) {
-  const key = `act-day|${a.key}`;
+  const key = `act-day|${a.key}|${a.moved.arrive}`;          // the dates moved once more: the day offered is the new stay's
   if (!forms[key]) forms[key] = { date: a.moved.to || a.moved.arrive };
   const f = forms[key];
   return h('div', { class: 'note warn moved-day' },
@@ -353,7 +360,7 @@ function newActivityForm(V, ctx) {
           [...new Set(stays.map((x) => x.place))].map((p) => h('option', { value: p, selected: p === stop?.place ? 'selected' : null, text: p }))))),
     h('div', { class: 'bform-row' },
       h('label', { class: 'field' }, h('span', { text: 'Day' }), h('input', { type: 'date', id: idOf(key, 'date'), value: f.date || '', min: stop?.arrive, max: stop?.depart, oninput: field(key, 'date') })),
-      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '8' }),
+      input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '12' }),
       input(key, 'price', 'Price, everyone', { inputmode: 'decimal' }),
       input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' })),
     h('div', { class: 'bform-row' },
@@ -363,10 +370,11 @@ function newActivityForm(V, ctx) {
       h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
         const name = String(f.name || '').trim();
         if (!name) { document.getElementById(idOf(key, 'name'))?.focus(); return; }
+        const time = timeOf(key);
+        if (time === false) return;
         const cost = priceOf(key, cur(f.currency) || usual);
         if (!cost) return;
-        const price = cost.price, time = timeOf(key);
-        if (time === false) return;
+        const price = cost.price;
         const r = await ctx.save('save_activity', { trip_id: V.trip.id, place: stop.place, name, ...(f.date ? { date: f.date } : {}), ...(time ? { time } : {}),
           ...(price != null ? { price, currency: cost.currency } : {}), ...(f.link ? { link: f.link } : {}), booked: !!f.booked || !!String(f.ref || '').trim(),
           ...(String(f.ref || '').trim() ? { confirmation: String(f.ref).trim() } : {}) }, `the traveller added ${name} in ${stop.place} to the trip.`);

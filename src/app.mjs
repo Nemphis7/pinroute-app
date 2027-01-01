@@ -894,9 +894,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // preferredDisplayMode is Claude's own addition: Claude moves the planner into the side panel beside the chat
     // once it starts, where the panel can open, so it stays in sight while the chat goes on instead of scrolling away.
     // Where the panel can't open, the planner stays in the chat as a card. Other hosts ignore it.
+    // clipboardWrite: the Copy buttons beside the link to share and the calendar address; without it a host's frame may not write there
     contents: [{ uri: PLANNER_URI, mimeType: RESOURCE_MIME_TYPE, text: plannerHtml(),
       // ChatGPT asks a plugin with UI to name the app's own site (for its link handling and "Open in app"); only ChatGPT reads this key
-      _meta: { ...(publicUrl(env).startsWith('https://') ? { 'openai/widgetDomain': publicUrl(env) } : {}), ui: { preferredDisplayMode: 'fullscreen', csp: { resourceDomains: [...imageHosts(env), ...(tilesOn(env) ? MAP_HOSTS : [])], ...(tilesOn(env) ? { connectDomains: MAP_HOSTS } : {}) } } } }],
+      _meta: { ...(publicUrl(env).startsWith('https://') ? { 'openai/widgetDomain': publicUrl(env) } : {}), ui: { preferredDisplayMode: 'fullscreen', permissions: { clipboardWrite: {} }, csp: { resourceDomains: [...imageHosts(env), ...(tilesOn(env) ? MAP_HOSTS : [])], ...(tilesOn(env) ? { connectDomains: MAP_HOSTS } : {}) } } } }],
   }));
 
   // ---- trips
@@ -1038,16 +1039,24 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   // A trip saved with other dates or nights. The days its stays' picks were put on go along with each stay, so a sight on the
-  // second day stays on the second day; its day is kept per person and place, not with the trip. A place visited more or fewer
-  // times than before keeps its days as they are, and so does a ticket, which is for one day (the changes to sort name it)
+  // second day stays on the second day; where only the day of arriving moved (nights swapped with the stop before), it keeps
+  // its date. Never outside the stay. Its day is kept per person and place, not with the trip: a day another trip of theirs is
+  // there on stays as it is. A place visited more or fewer times than before keeps its days, and so does a ticket, which is
+  // for one day (the changes to sort name it)
   function putMoved(was, next) {
     const saved = store.putTrip(owner, next);
     if (was.undated || saved.undated) return saved;
     const [a, b] = [was, saved].map((t) => schedule(t).filter((r) => r.nights > 0));
     for (const place of new Set(a.map((r) => r.place))) {
-      const from = a.filter((r) => r.place === place), to = b.filter((r) => r.place === place), by = from.map((r, i) => (to[i] ? diffDays(r.arrive, to[i].arrive) : 0));
-      if (from.length !== to.length || !by.some(Boolean)) continue;
-      store.shiftPicks(owner, place, (date) => { const i = from.findIndex((r) => r.arrive <= date && date <= r.depart); return i < 0 ? date : addDays(date, by[i]); });
+      const from = a.filter((r) => r.place === place), to = b.filter((r) => r.place === place), on = (rows, date) => rows.findIndex((r) => r.arrive <= date && date <= r.depart);
+      if (from.length !== to.length || !from.some((r, i) => r.arrive !== to[i].arrive || r.depart !== to[i].depart)) continue;
+      const others = store.listTrips(owner).filter((t) => t.id !== saved.id && !t.undated).flatMap((t) => schedule(t).filter((r) => r.nights > 0 && r.place === place));
+      store.shiftPicks(owner, place, (date) => {
+        const i = on(from, date);
+        if (i < 0 || on(others, date) >= 0) return date;
+        const { arrive, depart } = to[i], day = from[i].depart === depart ? date : addDays(date, diffDays(from[i].arrive, arrive));
+        return day < arrive ? arrive : day > depart ? depart : day;
+      });
     }
     return saved;
   }
@@ -1379,8 +1388,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   server.registerTool('mark_leg', {
     title: 'Mark a leg booked',
     description: 'Marks one leg of a trip (a flight, ferry or drive) as booked or not booked yet, with an optional short note such as a departure time or booking reference, and what was paid for it when that differs from the price saved (it counts in the trip\'s cost).',
-    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'), booked: z.boolean().describe('True when the leg is booked, false to mark it not booked yet'), note: z.string().max(120).optional().describe('Short note such as a departure time or booking reference; the earlier note stays if left out'),
-      price: z.number().nonnegative().max(1e9).optional().describe('What was paid, total for all travellers'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
+    inputSchema: { trip_id: z.string().max(40).describe('Trip id from create_trip or list_trips'), leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'), booked: z.boolean().describe('True when the leg is booked, false to mark it not booked yet'), note: z.string().max(120).optional().describe('Short note such as a departure time or booking reference; the earlier note stays if left out, and an empty one takes it out'),
+      price: z.number().nonnegative().max(1e9).nullable().optional().describe('What was paid, total for all travellers; null takes out the price saved before'), currency: CURRENCY.optional().describe('Currency of price, a 3-letter code; required when price is given') },
     annotations: { title: 'Mark a leg booked', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, mine(async ({ trip_id, leg_key, booked, note, price, currency }) => {
     const t = store.getTrip(owner, trip_id);
@@ -1393,7 +1402,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const { [alone]: noted, ...rest } = t.marks || {}, was = noted || rest[leg_key];
     // What was paid is for who travels when it is typed; sent again with a confirmation number added, for as many as before
     const sum = price != null ? { price, currency: currency.toUpperCase() } : null;
-    const paid = sum ? { ...sum, ...headsFor(t, { ...sum, booked, note: note ?? was?.note }, was?.paid && { ...was.paid, booked: was.booked, note: was.note }) } : booked ? was?.paid || null : null;
+    const paid = sum ? { ...sum, ...headsFor(t, { ...sum, booked, note: note ?? was?.note }, was?.paid && { ...was.paid, booked: was.booked, note: was.note }) } : booked && price !== null ? was?.paid || null : null;
     // How the leg is travelled goes along (mode): what is booked stays that way, whatever the map makes of the hop later. A booking
     // marked on a drive keeps it a drive; one marked on a train or flight keeps that leg from becoming a drive (legs in trips.mjs)
     const leg = all.find((l) => l.key === leg_key), drive = booked && leg.selfDrive;
@@ -1403,11 +1412,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // when a stop goes by another name
     const names = leg.mode !== 'flight' && [leg.fromName, leg.toName];
     const at = new Date().toISOString();
-    const marks = { ...rest, [leg_key]: { booked, note: note ?? (alone && !booked ? null : was?.note ?? null), ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), ...(names && { names }), at } };
+    const marks = { ...rest, [leg_key]: { booked, note: (note ?? (alone && !booked ? null : was?.note)) || null, ...(paid && { paid }), ...(booked && { mode: leg.mode }), ...(drive && { drive: true }), ...(ferry && { ferry: true }), ...(names && { names }), at } };
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
-    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: t.marks?.[other.key]?.note ?? note ?? null, ...(booked && { mode: other.mode }), at };
+    const theirs = t.marks?.[other?.key]?.note ?? null;      // the same reference on both is corrected or taken out on both
+    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: (note != null && theirs === (was?.note ?? null) ? note : theirs ?? note) || null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
     return viewResult(store.putTrip(owner, booked ? next : transport.ridesForAll(next)), `${transport.legText(t, leg)} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${transport.legText(t, other)}, the other flight of the same return fare` : ''}.`);
@@ -2478,6 +2488,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     : x.depart < earliest() ? `That fare leaves on ${x.depart}, which has passed. Take one for a later day (plan_new_trip lists them) or save a new one with save_flight_deals.`
     : !isOffered(x) ? 'That fare is no longer offered. Save a new one with save_flight_deals.' : null);
 
+  // The same start asked for again within two minutes: the answer to the first got lost on its way (a phone between networks),
+  // or the assistant called twice. The trip made then is shown, and no second one is made. What was asked counts, not only the
+  // fare: another name, a new price saved for it, or other dates, nights or travellers in the draft since, are a new wish
+  const AGAIN_MS = 2 * 60e3;
+  const askedFor = (dr, ...said) => createHash('sha256').update(JSON.stringify([...said, draftSig(dr)])).digest('hex').slice(0, 16);
+  const madeJustNow = (dr, asked) => (dr.made?.asked === asked && Date.now() - Date.parse(dr.made.at) < AGAIN_MS ? store.getTrip(owner, dr.made.trip) : null);
   registerAppTool(server, 'start_trip_from_flight', {
     title: 'Start a trip from a flight',
     description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. The route between can be planned with update_trip; the planner\'s map shows the country\'s must-see places for the traveller to tap. Shows the trip in the planner.',
@@ -2485,9 +2501,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
+    const dr = draftOf(), x = fareById(dr, deal_id), no = noFare(x, deal_id);
+    const asked = askedFor(dr, deal_id, x?.price, x?.currency, name || null), again = madeJustNow(dr, asked);
+    if (again) return viewResult(again, `"${again.name}" (${again.id}) was made from this fare just now, so this is that trip, as it is now, and no second one. ${summary(tripView(again))} For another trip from the same fare, give it a name of its own.`, false);
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
-    const dr = draftOf();
-    const x = fareById(dr, deal_id), no = noFare(x, deal_id);
     if (no) return fail(no);
     const d = destById(x.country);
     const start = x.arrive || x.depart, focus = dr.focus?.[x.country];
@@ -2496,7 +2513,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
       country: d?.id || null, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
-    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
+    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString(), asked } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}${pictureNote(saved)}`, false);
   }));
 

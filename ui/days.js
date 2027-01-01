@@ -91,6 +91,12 @@ export const closedText = (p) => { const l = closedDays(p).sort((a, b) => ((a + 
 // The minutes in "HH:MM" (a time said in words works too: "20:15 LIS"), or null
 const mins = (t) => { const m = /([01]?\d|2[0-3])[:.]([0-5]\d)/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+// A time of day the way people type it into a box, as "HH:MM": "2:30 PM", "9am", "9.30", "14h30", "1430". null when it can't be
+// read; "9" alone could be either half of the day
+export function typedTime(text) {
+  const m = /^(\d{1,2})[:.h ]?([0-5]\d)$/i.exec(clock24(String(text ?? '').trim()));
+  return m && m[1] < 24 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+}
 // The latest a part of the day can still start after landing (ready = landing + the way to the hotel), and the earliest
 // the leaving day's parts can end before the way to the airport or station begins
 const START_BY = { morning: 600, afternoon: 930, evening: 1290 }, END_AT = { morning: 630, afternoon: 900, evening: 1200 };
@@ -293,11 +299,13 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
     let open = whole ? SLOTS : i < first ? [] : i === first ? ['afternoon', 'evening'] : i === n ? ['morning'] : SLOTS;
     const lands = i === first ? mins(arriveAt) : null, leaves = i === n ? mins(leaveAt) : null;
     if (lands != null) { const ready = lands + (arriveBy === 'flight' ? FLIGHT_IN : GROUND_IN); open = SLOTS.filter((s) => ready <= START_BY[s]); }
-    if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = SLOTS.filter((s) => by >= END_AT[s]); }
-    const at = i === first ? hhmm(arriveAt) : i === n ? hhmm(leaveAt) : null;
-    const drive = i === first ? driveIn : i === n ? driveOut : null;
-    const tag = whole && !at && !drive ? null : i < first ? `On the way${departs && !i ? ` · leaves ${departs}` : ''}` : i === first ? (at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : `Arrive${drive ? ` · ${drive}` : ''}`)
-      : i === n ? `${next ? `Leave for ${next}` : 'Leave'}${at ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${at}` : drive ? ` · ${drive}` : ''}` : null;
+    if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = (lands != null ? open : SLOTS).filter((s) => by >= END_AT[s]); }
+    // One night that is spent on the way: they arrive and leave on the same day, and its heading says both
+    const at = i === first ? hhmm(arriveAt) : null, off = i === n ? hhmm(leaveAt) : null, last = i === n && (i !== first || off);
+    const comes = at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : `Arrive${driveIn ? ` · ${driveIn}` : ''}`;
+    const goes = `${next ? `Leave for ${next}` : 'Leave'}${off ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${off}` : driveOut ? ` · ${driveOut}` : ''}`;
+    const tag = whole && !at && !off && !(i === first ? driveIn : i === n ? driveOut : null) ? null : i < first ? `On the way${departs && !i ? ` · leaves ${departs}` : ''}`
+      : [i === first && comes, last && goes].filter(Boolean).join(' · ') || null;
     const eatOnly = i === first && (arriveBy === 'flight' ? lands > LATE_LANDING : lands > LATE_RIDE || (!first && rideMinutes >= LONG_RIDE));
     const d = { date, i, open, tag, eatOnly, slots: { morning: [], afternoon: [], evening: [] } };
     for (const a of loose.filter((x) => x.date === date)) {

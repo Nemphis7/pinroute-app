@@ -178,11 +178,11 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
       name: z.string().min(1).max(120).describe('Name of the tour, ticket or activity; the same place and name updates the one saved before'),
       date: DATE.optional().describe('The day, during the stay at that place'),
       time: z.string().regex(/^\d{1,2}:\d{2}$/, 'a time as HH:MM').optional().describe('Start time as HH:MM, local time'),
-      price: z.number().nonnegative().max(1e9).optional().describe('Total for all travellers'),
+      price: z.number().nonnegative().max(1e9).nullable().optional().describe('Total for all travellers; null takes out the price saved before'),
       currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
       link: webLink().optional().describe('Web address of the page where it is booked'),
       booked: z.boolean().optional().describe('True once it is booked; left out, it keeps what was saved, or not booked'),
-      confirmation: z.string().max(60).optional().describe('The booking or confirmation number'),
+      confirmation: z.string().max(60).optional().describe('The booking or confirmation number; an empty one takes out the one saved before'),
       note: z.string().max(120).optional().describe('A short note, e.g. meeting point or what to bring'),
     },
     annotations: { title: 'Save an activity on a trip', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -202,8 +202,8 @@ export function registerActivityTools(server, { owner, store, mine, noTrip, view
     const was = t.activities?.[key] || {};
     const a = {
       place: at[0].place, name: name.trim(), date: date ?? was.date ?? null, time: time ?? was.time ?? null,
-      price: price ?? was.price ?? null, currency: currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
-      booked: booked ?? was.booked ?? false, confirmation: confirmation ?? was.confirmation ?? null, note: note ?? was.note ?? null, at: new Date().toISOString(),
+      price: price === undefined ? was.price ?? null : price, currency: price === null ? null : currency ? currency.toUpperCase() : was.currency ?? null, link: link ?? was.link ?? null,
+      booked: booked ?? was.booked ?? false, confirmation: String(confirmation ?? was.confirmation ?? '').trim() || null, note: note ?? was.note ?? null, at: new Date().toISOString(),
     };
     Object.assign(a, headsFor(t, a, was.at ? was : null, price == null));   // no price given: the one saved before, for as many as then
     // when it was first saved and, once it changed its day, where it was before (movedPick): what was found meanwhile, and what

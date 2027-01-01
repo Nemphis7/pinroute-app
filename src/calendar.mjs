@@ -221,7 +221,10 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
         const hops = f ? f.hops : [{ dep: inMin(t.dep), arr: inMin(t.arr), plus: t.plus }];
         const lands = l.mode !== 'flight' ? rideEnds(day, t, rideMinutes(trip, l.key)) : hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l);
         fin = at(lands, t.arr);
-      } else fin = endOf(day, t, l.mode === 'flight' ? 2 : 1);
+      } else {
+        const mins = l.mode === 'flight' ? null : rideMinutes(trip, l.key), end = mins && inMin(t.dep) + mins;      // how long the ride takes, when that was saved with it
+        fin = end ? at(addDays(day, Math.floor(end / 1440)), hAndM(end % 1440)) : endOf(day, t, l.mode === 'flight' ? 2 : 1);
+      }
     }
     // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
     const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;

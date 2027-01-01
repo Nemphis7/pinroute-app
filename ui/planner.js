@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { Map as MapIcon, CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility, PlaneLanding } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, stillSaid, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -20,6 +20,7 @@ import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, bookedRows, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 import { holdRedraw, leaveBox } from './hold.js';
+import { mayShow, onMixed, onTheWay, stopNow } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => whoGoes(V.trip);
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -189,8 +190,10 @@ function art(key, make) {
 // A trip without dates is never under way or done: for it, today is before every day
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
+let drawnOn = '';       // the day the screen was drawn for
 function render() {
   if (!screen || holdRedraw(render)) return;
+  drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
@@ -751,7 +754,7 @@ let batch = null;
 async function keepAll() {
   batch = [];
   try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
-  finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
+  finally { const told = batch; batch = null; if (told.length) tell(told.join(' ')); }   // one note to Claude for all of them
   if (!changes().length) celebrate('Every change is sorted');
 }
 async function fixChange(c) {
@@ -830,11 +833,13 @@ function startBuilder() {
       h('button', { id: 'ask-routes', onclick: () => askPlan() }, icon(Route), 'Ask your assistant for route options'),
       V.stops.filter((x) => x.nights > 0).length === 1 ? h('button', { id: 'stay-put', onclick: () => { closeBuilder(); stayHere(); } }, icon(Check), `Just ${V.stops.find((x) => x.nights > 0).place}`) : null] : []),
     // Its hotel, tours and the rides there and on: their numbers leave the screen with the stop
-    askRemove: (place, go) => {
-      const gone = bookedAt(V.trip.bookings, place);
+    // what: 'stop' for the whole stop, 'night' for its last one, which takes only the hotel
+    askFirst: ({ place, nth, what }, go) => {
+      const i = V.stops.map((x, k) => (x.place === place ? k : -1)).filter((k) => k >= 0)[nth] ?? -1;
+      const gone = i < 0 ? [] : bookedAt(V.trip.bookings, V.stops, i).filter((b) => what === 'stop' || b.until);
       if (!gone.length) return go();
-      openConfirm({ title: `Take ${place} off the route?`, text: 'What is booked there leaves your route with it. Undo brings it back.',
-        more: () => bookedRows(gone, 'This cancels none of these. If you are not going, cancel them where you booked.'), action: 'Remove stop', run: async () => go(gone) });
+      openConfirm({ title: what === 'stop' ? `Take ${place} off the route?` : `No night in ${place}?`, text: what === 'stop' ? 'What is booked there leaves your route with it. Undo brings it back.' : `${gone[0].name} leaves your route with the last night. Undo brings it back.`,
+        more: () => bookedRows(gone, `This cancels none of ${gone.length === 1 ? 'it' : 'these'}. If you are not going, cancel ${gone.length === 1 ? 'it' : 'them'} where you booked.`), action: what === 'stop' ? 'Remove stop' : 'Take the night out', run: async () => go(gone) });
     },
     hotelBooked: (place) => (V.stays || []).some((x) => x.place === place && x.chosen?.booked && !ownStay(x.chosen)),
     onSaved: (r) => { take(r); render(); }, onClose: () => { sel = startingPoint(); const l = $('list'); if (l) l.scrollTop = 0; } });
@@ -1145,9 +1150,9 @@ function lostNight(x) {
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
-initSee({ view: () => V, render: () => render(), today });
+initSee({ view: () => V, render: () => render(), today, takePicks });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), today, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), takePicks, today, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
@@ -1336,7 +1341,7 @@ function hotelBlock(x) {
       c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
       h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
-    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref != null && { note: withRef(c.note, d.ref, 160) }), ...d.paid },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
     ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
@@ -1471,7 +1476,7 @@ function prefsWords(st) {
 // A hotel marked booked is asked about first: its confirmation number goes too
 const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
 const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...change }, told);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))) }, told);
 const setStayBooked = async (st, booked) => {
   // Booked for the new dates now: what the note said to ask for is done
   const note = booked && st.chosen.note?.includes(ASK_DATES) ? st.chosen.note.replace(new RegExp(`(?:^|, )booked for [^:]+: ${ASK_DATES}`, 'i'), '').replace(/^(?:, | · )/, '') : null;
@@ -1569,7 +1574,7 @@ function lastNightAt(a, b) {
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
 // A booked leg's confirmation number and what was paid, or the form to add them
 const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l.note), price: l.paid?.price ?? null, currency: l.paid?.currency || l.chosen?.currency || null },
-  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: withRef(l.note, d.ref, 120) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref != null && { note: withRef(l.note, d.ref, 120) }), ...d.paid },
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
@@ -1839,7 +1844,15 @@ function faresBlock(l, st) {
 }
 
 // ---------------------------------------------------------------- actions
+// A look-up that failed (the tour sites of a stop, the booking sites of a ride) is made again when the traveller opens the
+// stop or leg again. Not at every redraw: that would ask a server that is down over and over.
+function lookAgain(at) {
+  const tour = at?.kind === 'stop' && V.stops[at.index] && tours[tourKey(V.stops[at.index])];
+  if (tour?.state === 'none') tour.state = '';
+  if (at?.kind === 'leg' && rides[at.key]?.state === 'error') delete rides[at.key];
+}
 function pick(next) {
+  lookAgain(next);
   stopPlay();
   showError('');                      // what did not work was about the screen before
   if (lay.map === 'large' && !narrow() && window.innerWidth >= 1200) lay.map = 'normal';       // a larger map hides the plan: picking something brings it back
@@ -1855,6 +1868,7 @@ let aim = null;                          // the section just opened: held in pla
 async function openAt(next, part = null) {
   showError('');
   if (next) sel = next;
+  lookAgain(sel);
   pane = next || window.innerWidth >= 720 ? 'detail' : 'list';
   aim = null;
   if (canFull() && !isFull()) await setMode('fullscreen');
@@ -1887,7 +1901,7 @@ async function save(name, args, told, other = null) {
     if (season) delete r.structuredContent.season;
     take(r);
     showError('');
-    if (told) { const line = `${told}${season ? ` ${season}` : ''}${ROUTE_CALLS.has(name) ? offLine(offList(was, V.trip.bookings)) : ''}`; if (batch) batch.push(line); else await tell(line); }
+    if (told) { const line = `${told}${season ? ` ${season}` : ''}${ROUTE_CALLS.has(name) ? offLine(offList(was, V.trip.bookings)) : ''}`; if (batch) batch.push(line); else tell(line); }      // not waited for: a host slow to take it would keep every button off
     return r;
   } catch (e) { const why = e.message || String(e); showError(why, other?.(why)); return null; }
   finally { ui.busy = false; render(); }
@@ -1895,11 +1909,15 @@ async function save(name, args, told, other = null) {
 
 // The last night out of a stop takes its hotel off the route: asked first when that is booked
 function setNights(x, n) {
-  const c = n === 0 ? stayOf(x)?.chosen : null;
-  const go = () => save('set_nights', { trip_id: V.trip.id, stop: x.index, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => swapNight(x, n, why));
+  const c = n === 0 ? stayOf(x)?.chosen : null, { id } = V.trip, was = V.stops, gone = bookedAt(V.trip.bookings, was, x.index).filter((b) => b.until);
+  const go = async () => {
+    const at = V.trip.id === id ? stopNow(was, x.index, V.stops) : -1;      // the assistant can change the route while the question stands
+    if (at < 0) { showError(`The route has changed since, so ${x.place} was left as it is.`); return null; }
+    return save('set_nights', { trip_id: id, stop: at, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => swapNight(V.stops[at], n, why));
+  };
   if (!c?.booked || ownStay(c)) return go();
   openConfirm({ title: `No night in ${x.place}?`, text: `${c.name} leaves your route with the last night. Add the night again and it is back.`,
-    more: () => bookedRows(bookedAt(V.trip.bookings, x.place).filter((b) => b.until), 'This does not cancel it. If you are not going, cancel it where you booked.'), action: 'Take the night out', run: go });
+    more: () => bookedRows(gone, 'This does not cancel it. If you are not going, cancel it where you booked.'), action: 'Take the night out', run: go });
 }
 // A night more or fewer that would move a booked flight can be swapped with the stop next to it: the days after stay. Not
 // with one whose hotel is booked, nor across a booked flight between the two.
@@ -1910,7 +1928,9 @@ function swapNight(x, n, why) {
   const y = can(next, x) ? next : can(before, before) ? before : null;
   if (!y) return null;
   const args = y === next ? { stop: x.index, nights: n } : { stop: y.index, nights: y.nights - more }, k = nightsTxt(Math.abs(more));
-  return { label: more > 0 ? `Take ${k} from ${y.place} instead` : `Give ${k} to ${y.place} instead`,
+  const { id } = V.trip, was = JSON.stringify(V.stops.map((s) => [s.place, s.nights]));
+  return { holds: () => V.trip.id === id && JSON.stringify(V.stops.map((s) => [s.place, s.nights])) === was,
+    label: more > 0 ? `Take ${k} from ${y.place} instead` : `Give ${k} to ${y.place} instead`,
     run: () => save('set_nights', { trip_id: V.trip.id, ...args, swap_with_next: true }, `the traveller moved ${k} from ${more > 0 ? y.place : x.place} to ${more > 0 ? x.place : y.place}; every later date stayed.`) };
 }
 // A flight between two stops that is cheaper a day or two away: one tap moves the nights between its two stops, so the
@@ -2044,19 +2064,24 @@ function askEat(x) {
 // Redraws only when something changed, so a refresh in the background leaves the screen as it is
 async function refresh(quiet) {
   try {
-    const was = JSON.stringify(V);
-    take(await call('open_planner', { trip_id: V.trip.id }));
-    if (JSON.stringify(V) !== was) render();
+    const r = await call('open_planner', { trip_id: V.trip.id }), was = JSON.stringify(V);
+    if (take(r) && JSON.stringify(V) !== was) render();
     return true;
   } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
+onMixed(() => { if (screen === 'trip') refresh(true); });
 
-function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id, V.budget?.currency); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
+// Every plan passes here, and late.js says whether it may be shown. opens: the traveller asked for the trip in it
+function take(r, opens = false) {
+  if (r.structuredContent?.trip && !mayShow(r, screen === 'trip' ? V?.trip.id : null, opens)) return false;
+  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id, V.budget?.currency); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); for (const c of onTheWay('plan_local_picks')) lay(V.picks?.[c.place], c.choices); builderSync(V); stillSaid(); }
   if (r._meta?.map) MAP = r._meta.map;
-  if (r._meta?.mini) MINI = r._meta.mini;
+  if (r._meta?.map === null) MAP = MINI = null; else if (r._meta?.mini) MINI = r._meta.mini;      // null: this trip's places are on no map, and the last trip's is not theirs
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
+  return true;
 }
+// The answer to a choice carries the picks of its place, which belong to the place and not to one trip
+function takePicks(place, r) { const list = r.structuredContent?.picks; if (list && V.picks?.[place] && mayShow(r)) V.picks[place] = list; }
 
 // A tool result picks the screen: the start screen, the new-trip planner, or a trip
 function showResult(r) {
@@ -2067,7 +2092,7 @@ function showResult(r) {
   else if (sc.screen === 'new') { takeNew(sc); screen = 'new'; ui.scope = 'new|'; setHere({ name: 'plan_new_trip', args: {} }); }
   else if (sc.trip) {
     if (V?.trip.id !== sc.trip.id) { sel = null; pane = 'list'; comparing = false; previewId = null; if (builderOn()) closeBuilder(); }
-    take(r); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
+    take(r, true); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
   }
   render();
   loadAnswers().then((fresh) => { if (fresh) render(); });
@@ -2080,6 +2105,7 @@ function showResult(r) {
 const LIVE_MS = 15000;
 let live = false, misses = 0, skip = 0;
 async function follow() {
+  if (screen && drawnOn !== realToday()) render();         // left open overnight: "today", what is next and what is late are another day's
   if (live || ui.away || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
   if (skip > 0) { skip -= 1; return; }
   live = true;
@@ -2168,7 +2194,10 @@ function noteShown() {
 app.ontoolresult = async (r) => {
   noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
-  showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
+  const now = await soleTripFrom(await tripMadeFrom(r));
+  showError(''); showResult(now);
+  // The plan of a chat opened again is from when the card was made: the look at how it is now sets off at once
+  if (now === r && r.structuredContent?.trip && !ui.away) refresh(true);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A host that names no theme follows the device: light by day, dark at dusk

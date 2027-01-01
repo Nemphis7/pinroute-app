@@ -182,3 +182,135 @@ test('a hop the route makes twice shows each time the way it goes', { skip }, as
   await openBuilder(trip_id, 4);
   assert.deepEqual(await ways(), ['flight', 'road', 'road'], 'flown the first time, driven the second');
 });
+
+// How the server takes the routes saved from the map: answer() gives false (it is busy), or a promise the save waits for
+async function savesAre(answer) {
+  await page.unroute(srv.url);
+  await page.route(srv.url, async (r) => {
+    if (JSON.parse(r.request().postData() || '{}').params?.name !== 'update_trip') return r.continue();
+    return (await answer()) === false ? r.fulfill({ status: 503, body: 'busy' }).catch(() => {}) : r.continue().catch(() => {});
+  });
+}
+const nightsOf = async (trip_id) => (await client.callTool({ name: 'open_planner', arguments: { trip_id } })).structuredContent.stops.map((x) => x.nights).join();
+const more = async (place) => { const row = frame().locator('.bl-stop', { hasText: place }); if (!(await row.locator('.bl-tools').count())) await row.locator('.bl-name').click(); await row.getByRole('button', { name: `One night more in ${place}` }).click(); };
+const unsaved = () => frame().locator('.bl-route .note.warn', { hasText: 'Your last change is not saved yet' });
+const until = async (what, ok) => { for (let i = 0; i < 100; i++) { if (await ok()) return; await page.waitForTimeout(50); } assert.fail(what); };
+
+test('a change that could not be saved is not dropped at Done: it is tried again, and the map stays with it until it is saved', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  await openBuilder(trip_id, 3);
+  let answer; const held = new Promise((r) => { answer = r; });
+  await savesAre(() => false);
+  await more('Split');
+  await unsaved().waitFor();
+  // The planner looks again by itself and finds the old nights: they do not take the change off the map
+  const looked = page.waitForResponse((r) => (r.request().postData() || '').includes('"open_planner"'));
+  await frame().locator('#app').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await looked; await page.waitForTimeout(200);
+  assert.match(await frame().locator('.bl-stop', { hasText: 'Split' }).textContent(), /4 nights/);
+  await savesAre(() => held);
+  await frame().locator('#bl-done').click();
+  assert.match(await frame().locator('#bl-done').textContent(), /Saving…/, 'the press shows at once');
+  answer(false);
+  await frame().locator('#bl-done', { hasText: 'Done' }).waitFor();
+  assert.equal(await frame().locator('#app').getAttribute('data-build'), 'true', 'still busy: the map stays');
+  assert.ok(await unsaved().isVisible());
+  assert.match(await frame().locator('.bl-stop', { hasText: 'Split' }).textContent(), /4 nights/);
+  assert.equal(await nightsOf(trip_id), '2,3,2');
+  await savesAre(() => null);
+  await frame().locator('#bl-done').click();
+  await frame().locator('#app[data-build="false"]').waitFor();
+  assert.equal(await nightsOf(trip_id), '2,4,2');
+  assert.ok(await frame().locator('#error').isHidden(), 'the message goes once it is saved');
+
+  // Done right after the tap, before anything is known: closed at once, and when it could not be saved, back with the change
+  // on it. The second time the traveller has opened the map again before that
+  for (const [reopened, nights] of [[false, 5], [true, 6]]) {
+    await frame().locator('#build-open').click();
+    let answer; const late = new Promise((r) => { answer = r; });
+    await savesAre(() => late);
+    await more('Split');
+    await frame().locator('#bl-done').click();
+    await frame().locator('#app[data-build="false"]').waitFor();
+    if (reopened) { await frame().locator('#build-open').click(); await frame().locator('#app[data-build="true"]').waitFor(); }
+    answer(false);
+    await unsaved().waitFor();
+    assert.match(await frame().locator('.bl-stop', { hasText: 'Split' }).textContent(), new RegExp(`${nights} nights`));
+    await savesAre(() => null);
+    await frame().locator('#bl-done').click();
+    await frame().locator('#app[data-build="false"]').waitFor();
+    assert.equal(await nightsOf(trip_id), `2,${nights},2`);
+  }
+});
+
+test('a change that could not be saved gives way when the route was changed in the chat since, and says so', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  await openBuilder(trip_id, 3);
+  await savesAre(() => false);
+  await more('Split');
+  await unsaved().waitFor();
+  await savesAre(() => null);
+  assert.ok(!(await client.callTool({ name: 'update_trip', arguments: { trip_id, stops: [['Zagreb', 2], ['Zadar', 1], ['Split', 3], ['Dubrovnik', 2]].map(([place, nights]) => ({ place, nights })) } })).isError);
+  await frame().locator('#app').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await frame().locator('.bl-stop', { hasText: 'Zadar' }).waitFor();
+  assert.match(await frame().locator('#error').innerText(), /was not saved: the route has changed since/);
+  assert.ok(await unsaved().isHidden());
+  await frame().locator('#bl-done').click();
+  await frame().locator('#app[data-build="false"]').waitFor();
+  assert.equal(await nightsOf(trip_id), '2,1,3,2', 'Done writes nothing over it');
+});
+
+test('a change that was saved while its answer got lost is not called unsaved, and one made on an older route gives way before it is sent', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  const looks = () => frame().locator('#app').evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await openBuilder(trip_id, 3);
+  let look = null;                                             // holds the answer to a look back
+  await page.unroute(srv.url);
+  await page.route(srv.url, async (r) => {
+    const name = JSON.parse(r.request().postData() || '{}').params?.name;
+    if (name === 'update_trip') { await r.fetch(); return r.fulfill({ status: 503, body: 'busy' }); }
+    if (name !== 'open_planner' || !look) return r.continue();
+    const response = await r.fetch(); look.asked(); await look.gate;
+    return r.fulfill({ response });
+  });
+  await more('Split');
+  await unsaved().waitFor();
+  await looks();
+  await unsaved().waitFor({ state: 'detached' });
+  assert.ok(await frame().locator('#error').isHidden());
+  assert.match(await frame().locator('.bl-stop', { hasText: 'Split' }).textContent(), /4 nights/);
+
+  assert.ok(!(await client.callTool({ name: 'update_trip', arguments: { trip_id, stops: [['Zagreb', 2], ['Zadar', 1], ['Split', 4], ['Dubrovnik', 2]].map(([place, nights]) => ({ place, nights })) } })).isError);
+  look = {}; look.gate = new Promise((z) => { look.go = z; }); const asked = new Promise((z) => { look.asked = z; });
+  await looks(); await asked;
+  await more('Split'); look.go();
+  await frame().locator('.bl-stop', { hasText: 'Zadar' }).waitFor();
+  assert.match(await frame().locator('#error').innerText(), /was not saved: the route has changed since/);
+  await page.waitForTimeout(1000);                             // longer than a change waits to be sent
+  assert.equal(await nightsOf(trip_id), '2,1,4,2');
+});
+
+test('a route saved late leaves the trip opened meanwhile on the screen, and one that was not saved says which trip it was', { skip }, async () => {
+  const { trip_id } = await adriatic(['Zagreb', 2], ['Split', 3], ['Dubrovnik', 2]);
+  await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'The other one' } });
+  for (const how of [null, false]) {
+    await page.unroute(srv.url);
+    await openBuilder(trip_id, 3);
+    let answer; const held = new Promise((r) => { answer = r; });
+    await savesAre(() => held);
+    const before = await nightsOf(trip_id);
+    await more('Split');
+    await frame().locator('#trips-tab').click();
+    await frame().locator('#trips-menu [role=menuitem]', { hasText: 'The other one' }).click();
+    await frame().locator('.row.stop', { hasText: 'Khao Lak' }).waitFor();
+    answer(how);
+    if (how === null) await until('it is saved', async () => (await nightsOf(trip_id)) === '2,4,2');
+    else await until('it says so', async () => /The last change to the route of "Adriatic" was not saved/.test(await frame().locator('#error').textContent()));
+    await page.waitForTimeout(300);
+    assert.equal(await frame().locator('.row.stop', { hasText: 'Khao Lak' }).count(), 1, 'the other trip stays');
+    assert.equal(await frame().locator('.row.stop', { hasText: 'Dubrovnik' }).count(), 0);
+    assert.equal(await frame().locator('#app').getAttribute('data-build'), 'false');
+    if (how === false) assert.equal(await nightsOf(trip_id), before);
+  }
+  await page.unroute(srv.url);
+});

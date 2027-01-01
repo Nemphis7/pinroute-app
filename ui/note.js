@@ -16,17 +16,33 @@ const read = (note) => {
 };
 export const refOf = (note) => read(note).ref;
 export const noteRest = (note) => read(note).rest || null;
-// The note with this confirmation number, and what else it says kept. most: how long a note may be. Several numbers are
-// joined without a comma, so they are read back as one
-export const withRef = (note, ref, most) => [`Confirmation ${String(ref).split(/\s*[,;·]\s*/).filter(Boolean).join(' + ')}`, noteRest(note)].filter(Boolean).join(', ').slice(0, most);
+// The note with this confirmation number, or with none ('' takes it out), and what else it says kept. most: how long a
+// note may be. Several numbers are joined without a comma, so they are read back as one
+export const withRef = (note, ref, most) => {
+  const n = String(ref || '').split(/\s*[,;·]\s*/).filter(Boolean).join(' + ');
+  return [n && `Confirmation ${n}`, noteRest(note)].filter(Boolean).join(', ').slice(0, most);
+};
 
-// The trip's list of what is marked booked (trip.bookings, src/stillbooked.mjs). What of it belongs to a place: a hotel or
-// tour there ("Casa Amora, Lisbon"), a ride or flight to or from it ("Train Lisbon → Porto")
-export const bookedAt = (bookings, place) => (bookings || []).filter((b) => {
-  const [from, to] = b.name.split(' → ');
-  return to != null ? to === place || from.endsWith(` ${place}`) : b.name.endsWith(`, ${place}`);
-});
+// The trip's list of what is marked booked (trip.bookings, src/stillbooked.mjs). What of it belongs to stop i of the route:
+// a hotel or tour there ("Casa Amora, Lisbon"), a ride or flight to or from it ("Train Lisbon → Porto"). A place visited
+// twice has its bookings told apart by their days, and a tour without a day stays with the other visit
+export function bookedAt(bookings, stops, i) {
+  const { place, arrive, depart } = stops[i], twice = stops.filter((x) => x.place === place).length > 1;
+  const longer = stops.map((x) => x.place).filter((p) => p.endsWith(` ${place}`));      // "Train New York → Boston" is not from York
+  return (bookings || []).filter((b) => {
+    const [from, to] = b.name.split(' → '), leaves = to != null && from.endsWith(` ${place}`) && !longer.some((p) => from.endsWith(` ${p}`));
+    if (to != null ? !leaves && to !== place : !b.name.endsWith(`, ${place}`)) return false;
+    if (!twice) return true;
+    if (!b.date) return to != null;
+    return to == null ? b.date >= arrive && b.date <= depart : b.date === (leaves ? depart : arrive);
+  });
+}
 // What was on that list before a change of the route and is not after it: taking a stop out cancels nothing, so the
-// traveller reads what is left to call off, and the assistant hears it
-export const offList = (was, now) => (was || []).filter((b) => !(now || []).some((n) => n.name === b.name && n.note === b.note));
+// traveller reads what is left to call off, and the assistant hears it. The same hotel booked for two visits counts twice;
+// the one still there on its own days is the one that stayed
+export function offList(was, now) {
+  const left = [...(now || [])], same = (a, b) => a.name === b.name && a.note === b.note;
+  const gone = (fits) => (b) => { const k = left.findIndex((n) => same(n, b) && fits(n, b)); if (k >= 0) left.splice(k, 1); return k < 0; };
+  return (was || []).filter(gone((n, b) => n.date === b.date)).filter(gone(() => true));
+}
 export const offLine = (gone) => (gone.length ? ` Marked booked and no longer on the route: ${gone.map((b) => `${b.name}${b.date ? `, ${b.date}${b.until ? ` to ${b.until}` : ''}` : ''}${b.note ? ` [${b.note}]` : ''}`).join('; ')}. Got a Plan cancels nothing, so remind the traveller to change or cancel ${gone.length === 1 ? 'it' : 'them'}.` : '');
