@@ -362,7 +362,11 @@ export const EVENTS = {
     { from: '06-19', to: '06-26', name: 'Midsummer', as: 'Midsummer', words: ['midsummer', 'midsommar', 'mittsommer'], busy: 'one of Sweden’s biggest holidays: many shops, museums and restaurants close, and trains and ferries out of the cities are full' },
     { from: '07-05', to: '08-10', name: 'Summer holidays', busy: 'Sweden’s own holiday weeks: Gotland’s ferries, Öland, the west coast and the archipelagos fill up' },
   ],
-  246: [LIGHTS],
+  246: [
+    LIGHTS,
+    { from: '06-19', to: '06-26', name: 'Midsummer', words: ['midsummer', 'juhannus'], busy: 'Finland all but shuts for its biggest summer holiday: many shops and museums close from Friday noon through Saturday, and few buses and trains run' },
+    { from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'Rovaniemi and the resorts in Lapland are at their fullest and dearest, and trains stop on the evening of 24 December' },
+  ],
   208: [
     { from: '06-26', to: '08-08', name: 'Summer school holidays', busy: 'summer houses, coast hotels and car ferries to the islands in Denmark are full and dearer, most of all in July' },
     { from: '12-24', to: '12-26', name: 'Christmas', busy: 'shops in Denmark close for three days, and most museums and sights on the 24th and 25th' },
@@ -460,6 +464,54 @@ export const EVENTS = {
     { from: '06-01', to: '11-30', name: 'Whale season', words: ['whale', 'walbeobachtung'] },
     { from: '12-10', to: '01-12', name: 'Summer school holidays', busy: 'coast hotels and safari camps in South Africa are full and dearer' },
   ],
+  268: [
+    { from: '12-31', to: '01-07', name: 'New Year and Orthodox Christmas', busy: 'Georgia’s ski resorts are full and at their dearest, and most shops, museums and banks close on 1 and 2 January' },
+    { from: '09-15', to: '10-15', name: 'Grape harvest', words: ['grape', 'harvest', 'rtveli', 'wine'] },
+  ],
+  218: [
+    { from: '10-30', to: '11-05', name: 'Day of the Dead holiday', busy: 'Ecuador’s four-day holiday weekend: roads are busy and hotels in Cuenca are nearly full' },
+    { from: '12-20', to: '01-06', name: 'Christmas and New Year', busy: 'flights to the Galápagos and rooms and day boats on the islands sell out weeks ahead' },
+  ],
+  462: [
+    { from: '06-01', to: '10-31', name: 'Manta season at Hanifaru Bay', words: ['manta', 'hanifaru'] },
+    { from: '12-20', to: '01-05', name: 'Christmas and New Year', busy: 'resorts in the Maldives are full and at their dearest, and many ask for a stay of several nights' },
+  ],
+  418: [{ from: '04-13', to: '04-17', name: 'Lao New Year', words: ['lao new year', 'pi mai'], busy: 'trains sell out, Luang Prabang’s hotels fill up and many shops and offices close' }],
+  524: [
+    { from: '03-15', to: '04-15', name: 'Rhododendron season', words: ['rhododendron'] },
+    { from: '04-10', to: '04-18', name: 'Bisket Jatra in Bhaktapur', words: ['bisket', 'nepali new year'] },
+  ],
+  480: [{ from: '12-19', to: '01-04', name: 'Christmas and New Year', busy: 'the busiest and dearest weeks in Mauritius: beach hotels and flights sell out well ahead' }],
+  705: [{ from: '04-27', to: '05-02', name: 'May Day holidays', busy: 'Slovenia’s spring holiday week: hotels in Bled, Bohinj and on the coast are full and dearer' }],
+  8: [{ from: '08-10', to: '08-20', name: 'Mid-August holiday', busy: 'Albania’s own summer holiday: rooms on the Riviera sell out weeks ahead and cost more, and the coast road jams' }],
+  591: [{ from: '11-01', to: '11-10', name: 'National holidays', busy: 'Panama’s national holidays on 3, 4, 5 and 10 November: beach and highland hotels fill up and the roads out of the city jam' }],
+  388: [{ from: '12-20', to: '01-04', name: 'Christmas and New Year', busy: 'the busiest and dearest weeks in Jamaica: beach hotels and flights fill up well ahead' }],
+  320: [
+    { from: '11-01', to: '11-02', name: 'Giant kites for All Saints’ Day', words: ['kite', 'all saints', 'day of the dead'] },
+    { from: '12-20', to: '01-03', name: 'Christmas and New Year', busy: 'hotels in Antigua Guatemala, at Lake Atitlán and on the Pacific coast sell out and are dearer' },
+  ],
+  788: [{ from: '08-01', to: '08-31', name: 'August holidays', busy: 'the fullest month on Tunisia’s coast: beach hotels are dearer, and cars can queue for hours at the Djerba ferry' }],
+  512: [{ from: '06-21', to: '09-21', name: 'Khareef season in Salalah', words: ['khareef', 'monsoon', 'salalah'] }],
+  516: [{ from: '12-15', to: '01-10', name: 'Summer school holidays', busy: 'Swakopmund and the coast are full, Etosha’s camps fill up, and many restaurants in Windhoek close' }],
+  690: [{ from: '12-20', to: '01-05', name: 'Christmas and New Year', busy: 'hotels in the Seychelles are at their dearest and often ask for a stay of several nights, and the ferries fill up' }],
+  642: [
+    { from: '08-14', to: '08-17', name: 'St Mary’s Day', busy: '15 August is a public holiday: hotels on Romania’s Black Sea coast are full, and trains and main roads are crowded' },
+    { from: '11-15', to: '01-03', name: 'Christmas markets', words: ['christmas market', 'sibiu market'] },
+  ],
+  100: [{ from: '08-01', to: '08-25', name: 'Black Sea high season', busy: 'Bulgaria’s Black Sea resorts are full and at their dearest' }],
+  499: [{ from: '07-15', to: '08-25', name: 'High summer on the coast', busy: 'Montenegro’s coast is at its fullest and dearest, and the coast road jams' }],
+  233: [{ from: '06-21', to: '06-25', name: 'Midsummer', words: ['midsummer', 'jaanip'], busy: 'Estonia’s biggest summer holiday: many shops and museums close on 23 and 24 June, and the car ferries to the islands have long queues' }],
+  428: [{ from: '06-22', to: '06-25', name: 'Midsummer', words: ['midsummer', 'ligo', 'līgo'], busy: 'Latvia’s biggest holiday: many shops, museums and restaurants close on 23 and 24 June, and country guesthouses book out early' }],
+  440: [{ from: '06-22', to: '06-25', name: 'Midsummer', words: ['midsummer', 'jonin'], busy: '24 June is a public holiday in Lithuania: some museums close, and rooms by the sea and the lakes book out early' }],
+  860: [
+    { from: '03-19', to: '03-23', name: 'Navruz', words: ['navruz', 'nowruz'], busy: 'Uzbekistan’s spring New Year: fast trains and hotels in Samarkand and Bukhara fill up, and some museums close on the 21st' },
+    { from: '12-28', to: '01-04', name: 'New Year', busy: 'Uzbek trains between Tashkent, Bukhara and Khiva sell out weeks ahead' },
+  ],
+  703: [
+    { from: '11-26', to: '01-03', name: 'Christmas markets', words: ['christmas market'] },
+    { from: '12-26', to: '01-06', name: 'New Year and Epiphany holidays', busy: 'hotels in the High Tatras are at their fullest, and lifts and trails are crowded' },
+  ],
+  688: [{ from: '12-31', to: '01-07', name: 'New Year and Orthodox Christmas', busy: 'Serbia’s museums close or shorten their hours around 1, 2 and 7 January, and the mountain resorts fill up' }],
 };
 // The days of an event around the year of `iso`, as pairs of ISO dates; one that runs over New Year has two: the one
 // ending in that year and the one starting in it
