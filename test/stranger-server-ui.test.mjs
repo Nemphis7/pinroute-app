@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, addDays, START } from './helpers.mjs';
+import { startServer, connect, addDays, START, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -52,6 +52,7 @@ test('a ferry that lands after the flight home: amber with both times, and the c
   assert.doesNotMatch(await row.textContent(), /Chosen/);
   await row.click();
   assert.match(await f.locator('.note.tight').textContent(), /arrives at 19:20, and your flight home leaves Heraklion at 12:40 .* You would miss it/);
+  await toTrip(f);
   await f.getByRole('button', { name: /Change the route on the map/ }).click();
   await f.getByText('The way back to Heraklion is about 120 km by sea, on the morning of your flight home.').waitFor();
   await p.close();
@@ -136,7 +137,7 @@ test('on the last day the planner says under way, on the last stop; the day afte
   for (const [n, says] of [[6, 'Under way'], [7, 'Trip done']]) {
     const { p, f } = await open({ trip_id }, 'open_planner', { now: `${addDays(START, n)}T10:00:00Z` });
     assert.equal((await f.locator('#eyebrow').textContent()).trim(), says);
-    if (n === 6) await f.locator('.row.sel', { hasText: 'Lagos' }).waitFor();
+    if (n === 6) await f.locator('.trip-bar[aria-valuetext$="Lagos"]').waitFor();
     await p.close();
   }
 });

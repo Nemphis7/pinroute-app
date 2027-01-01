@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP, START, shortDay } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, START, shortDay, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -83,10 +83,13 @@ test('the list at the top of the trip settles each change in one tap', { skip },
   await box.locator('.ch-row', { hasText: 'Flight' }).getByRole('button', { name: 'Find flights' }).click();
   await f.locator('.leg-hero').waitFor();
   assert.match(await f.locator('.leg-hero').textContent(), /Bangkok → Khao Sok/);
+  await toTrip(f);
   assert.equal(await f.locator('.changes .ch-row').count(), 1);
   await f.locator('.changes .ch-row').getByRole('button').first().click();
   await f.locator('.note.warn', { hasText: 'before the dates moved' }).getByRole('button', { name: 'Remove it' }).click();
-  await f.locator('.changes').waitFor({ state: 'detached' });
+  await f.locator('.note.warn', { hasText: 'before the dates moved' }).waitFor({ state: 'detached' });
+  await toTrip(f);
+  assert.equal(await f.locator('.changes').count(), 0, 'nothing is left to sort');
   assert.ok(START);
 });
 
@@ -113,6 +116,7 @@ test('two or more changes that only need keeping get one "Keep all" tap, and the
   assert.equal(lantaPrice, 780);
   v = await call('set_nights', { trip_id: tripId, stop: 0, nights: 4 });          // the kept ferry, the hotel and the tour move again
   const f = frame();
+  await toTrip(f);
   const box = f.locator('.changes');
   const all = box.getByRole('button', { name: /^Keep all 3 on the new dates$/ });
   await all.waitFor({ timeout: 40000 });   // the planner looks again every 15 seconds

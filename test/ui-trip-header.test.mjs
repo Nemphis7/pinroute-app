@@ -70,7 +70,7 @@ test('a long trip name without spaces wraps inside the header, on a phone card t
   await page.evaluate(([u, a, o]) => window.startHost(u, a, 'light', o), [srv.url, { trip_id: long.id }, { inline: [390, 420], full: [740, 720] }]);
   const f = page.frameLocator('#planner');
   await f.locator('#app[data-screen]').waitFor();
-  const fits = () => f.locator('body').evaluate(() => { const hero = document.querySelector('.hero').getBoundingClientRect(), h1 = document.querySelector('.hero h1').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && h1.right <= hero.right; });
+  const fits = () => f.locator('body').evaluate(() => { const hero = document.getElementById('hero').getBoundingClientRect(), h1 = document.querySelector('#hero h1').getBoundingClientRect(); return document.documentElement.scrollWidth <= window.innerWidth && h1.right <= hero.right; });
   assert.equal(await fits(), true, 'the card in the chat');
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"][data-screen="trip"]').waitFor();

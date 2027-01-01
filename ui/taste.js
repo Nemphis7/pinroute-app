@@ -22,8 +22,8 @@ const slug = (w) => lc(w).replace(/[^a-z0-9]+/g, '-');
 
 const chip = (id, label, on, onclick) => h('button', { id, class: 'chip', 'aria-pressed': String(!!on), onclick }, label);
 // A tap shows at once, then saves; the chips stay tappable meanwhile
-async function setTrip(patch) {
-  const m = of(); m.open = true;
+async function setTrip(patch, open = true) {
+  const m = of(); if (open) m.open = true;
   Object.assign(m.over, patch);
   C.render();
   // null clears: the server's word for that is "none"
@@ -51,7 +51,11 @@ const summary = (t, price) => [BY[t.there] || null, t.around === 'car' && t.ther
 // One row of the card: what it asks, and its chips
 const row = (label, ...kids) => { const id = `taste-l-${slug(label)}`; return h('div', { class: 'taste-row', role: 'group', 'aria-labelledby': id }, h('span', { id, class: 'taste-l small', text: label }), h('div', { class: 'chips' }, ...kids)); };
 
-export function tasteCard() {
+// What they want to do, on its own: beside the button that has the days filled
+export const likeChips = () => { const t = cur(C.view().trip, of()); return all(THINGS, t.interests).map((w) => chip(`like-${slug(w)}`, w, has(t.interests, w), () => setTrip({ interests: toggle(t.interests, w) }, false))); };
+
+// folded: at the end of the page it is one line too while nothing is said yet
+export function tasteCard({ folded = false } = {}) {
   const m = of(), v = C.view(), t = cur(v.trip, m);
   const price = v.hotels?.prefs?.price || null;
   const stays = v.stops.filter((x) => x.nights > 0).length, nights = v.stops.reduce((n, x) => n + (x.nights || 0), 0);
@@ -59,15 +63,15 @@ export function tasteCard() {
   // Said by the traveller or the chat; flying there may only be read from the trip's flights
   const wants = !!(t.style || (t.interests || []).length);
   const filled = !!(wants || t.around || t.pace || price || (t.there && (v.trip.thereSaid || m.over.there || t.there !== 'fly')));
-  if (m.skipped && !filled) return null;
+  if (m.skipped && !filled && !folded) return null;
   // Filled in by the chat or the draft, and the traveller has not opened it: the one line. A card that still misses
   // how they get there, what they want, or (on a longer trip) stay or travel around, keeps asking.
   const settled = !!t.there && wants && (t.style || short || stays > 1);
-  if (filled && !m.open && (settled || m.skipped)) {
+  if (!m.open && (folded || (filled && (settled || m.skipped)))) {
     return h('section', { class: 'taste done', 'aria-label': 'Your trip' },
       h('span', { class: 'taste-ic' }, icon(Compass)),
-      h('span', { class: 'taste-sum' }, h('b', { text: 'Your trip' }), h('span', { class: 'small', text: summary(t, price) })),
-      h('button', { class: 'ghost', onclick: () => { m.open = true; C.render(); } }, 'Change'));
+      h('span', { class: 'taste-sum' }, h('b', { text: 'Your trip' }), h('span', { class: 'small', text: filled ? summary(t, price) : 'How you travel and what you like to do' })),
+      h('button', { class: 'ghost', onclick: () => { m.open = true; C.render(); } }, filled ? 'Change' : 'Tell us'));
   }
   const fromFare = !!v.trip.ticket;
   return h('section', { class: 'taste', 'aria-labelledby': 'taste-t' },
@@ -89,7 +93,7 @@ export function tasteCard() {
     row('Places to stay', PRICES.map(([k, label]) => chip(`taste-price-${k}`, label, price === k, () => setPrice(price === k ? null : k)))),
     h('div', { class: 'acts' },
       filled ? h('button', { class: 'primary', onclick: () => { m.open = false; m.skipped = true; C.render(); } }, icon(Check), 'Done') : null,
-      !filled ? h('button', { class: 'ghost', onclick: () => { m.skipped = true; C.render(); } }, 'Skip for now') : null));
+      !filled ? h('button', { class: 'ghost', onclick: () => { m.open = false; m.skipped = true; C.render(); } }, folded ? 'Close' : 'Skip for now') : null));
 }
 function setPrice(price) {
   of().open = true;

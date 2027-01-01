@@ -26,7 +26,7 @@ export function tripWhen(v, now, short = false) {
 }
 
 // When a leg goes, where its line says so
-function goesAt(l) {
+export function goesAt(l) {
   const c = l.chosen;
   if (!c) return null;
   if (l.mode === 'flight') { const t = flightTimes(c.summary, l); return t ? hhmm(t.dep) : null; }

@@ -17,7 +17,7 @@ import { landOf, landCode, nationOf } from './land.mjs';
 import { flightTimes, clock24 } from '../ui/flightline.js';   // pure, no screen and no imports: when a saved flight leaves and lands
 import {
   REGIONS, DESTS, INTERESTS, INTEREST_NAME, MONTHS, findDest, destById, rankDests, fitLabel, windowMonths, addDays, diffDays, monthOf,
-  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, dealPP, dealPPeur, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes, tripCurrency } from './discover.mjs';
+  SHORT_TRIP_NIGHTS, COUNTRY_COUNT, cash, dealPP, dealPPeur, dealTotal, withBag, perPerson, cheaperNearby, cheaperFrom, returnOpen, dealHeads, dealRatio, dealLabel, dealsFor, dealFits, mostlyInMonth, budgetFit, budgetEur, draftCurrency, nightsWanted, bestMonthsText, MON, fareNotes, tripCurrency } from './discover.mjs';
 import { climateFor, climateText } from './climate.mjs';
 import { SITE_IDS, CONNECTOR_IDS, DEFAULT_SITES, siteById, siteOf, searchLink } from './sites.mjs';
 import { tripMap, regionMap, pickMap } from './map.mjs';
@@ -26,6 +26,7 @@ import { richness } from '../ui/musts.js';   // pure: no screen and no imports o
 import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, ticketsOf, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
+import { cancelDay, cancelUntil } from '../ui/cancel.js';  // pure too: the last day a hotel can be cancelled for nothing
 import { headsOf, headsOfFare, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
 import { ownFlights, sameFlight } from './ownfare.mjs';
 import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
@@ -166,6 +167,14 @@ export function fromNote(v, today = new Date().toISOString().slice(0, 10)) {
   if (!also.length || !returnOpen(v.trip, v.legs) || out.date < today) return '';
   if (c) return ` ${c.basis ? 'Cheaper from another airport they can leave from' : 'A fare from another airport they can leave from, the only one saved for these flights'}: ${c.city} (${c.from}) for the trip's own dates, ${cash(c.pp, c.currency)} a person${c.source ? ` on ${siteById(c.source)?.name || c.source}` : ''}${c.saves ? `, ${cash(c.saves, c.currency)} less` : ''} (deal id ${c.id}). Mention it once; set_trip_fare puts the trip on it.`;
   return out.chosen ? '' : ` They can also leave from ${andList(also.map((a) => `${a.city} (${a.code})`))}: search fares from there too, and save the ones found with save_flight_deals. (Only from ${out.from} after all: update_trip with home_airport ${out.from} drops the others.)`;
+}
+
+// A booked hotel whose free cancellation ends within a week, when the trip is opened: the last chance to change their mind for
+// nothing. One left on old dates counts too, since that booking still stands
+export function cancelNote(v, today = new Date().toISOString().slice(0, 10)) {
+  const soon = v.trip.undated ? [] : (v.stays || []).flatMap((st) => [st.chosen, st.stale].filter((x) => x?.booked && !ownStay(x) && cancelDay(x, today)?.soon).map((x) => ({ x, ...cancelDay(x, today), place: st.place, old: x === st.stale })));
+  if (!soon.length) return '';
+  return ` Free cancellation ends soon: ${soon.sort((a, b) => a.left - b.left).map((c) => `${c.x.name} in ${c.place} on ${c.day} (${c.left ? (c.left === 1 ? 'tomorrow' : `in ${c.left} days`) : 'today'})${c.old ? `, booked for the old dates ${c.x.checkin} to ${c.x.checkout}` : ''}`).join('; ')}. Say so once, so they can still change or cancel it with the hotel for nothing; Got a Plan does not do that.`;
 }
 
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
@@ -510,7 +519,7 @@ export function movedNote(v) {
         : `the ${l.stale.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => {
       const own = ownStay(s.stale), booked = s.stale.booked && !own;
-      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
+      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${booked && cancelUntil(s.stale) ? `, ${cancelUntil(s.stale)}` : ''}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
     }),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),
@@ -581,7 +590,6 @@ export function nightsNote(before = [], after = [], left = []) {
 
 // An amount in its own currency (£147, US$589, €118), never assumed to be euros
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const cash = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
 const shortDate = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${iso}T00:00:00Z`));
 const cityOf = (a) => String(a?.city || a?.code || '').replace(/\s*\(.*\)\s*$/, '');      // "Hanoi (Soc Son)" → "Hanoi"
 const hhmm = (iso) => String(iso || '').slice(11, 16);
@@ -831,7 +839,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old
-  const openNotes = (trip) => { const v = tripView(trip); return stillOpen(v, undefined, allDeals()) + fromNote(v) + oldFareNote(v); };
+  const openNotes = (trip) => { const v = tripView(trip); return stillOpen(v, undefined, allDeals()) + fromNote(v) + oldFareNote(v) + cancelNote(v); };
   // The season line (seasonNote) goes in the reply for the assistant and, as `season`, to the planner: a reply to the
   // planner's own call is not read by the model, so the planner passes it on with its next word to the assistant
   const withSeason = (r, season) => (season ? { ...r, structuredContent: { ...r.structuredContent, season: season.trim() } } : r);
@@ -1720,9 +1728,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const usedHomes = (dr) => [...new Set([...(dr.lastHomes || []), ...store.listTrips(owner).map((t) => t.home)].filter((c) => c && !dr.homes.includes(c)))]
     .slice(0, 3).map((c) => airport(c)).filter(Boolean).map((a) => ({ code: a.code, city: cityOf(a), country: a.country, lat: a.lat, lon: a.lon }));
   const dealLine = (y) => {
-    const x = namedFare(y), dl = dealLabel(dealRatio(x));
+    const x = withBag(namedFare(y), draftOf().suitcase), dl = dealLabel(dealRatio(x));
     const notes = fareNotes({ id: x.country }, x, draftOf().wishes).map(([, t]) => t).join('; ');
-    return `${cash(dealPP(x), x.currency)} pp${dealHeads(x) > 1 ? ` (${cash(x.price, x.currency)} for ${dealHeads(x)})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${plural(diffDays(x.depart, x.return), 'night')}), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}${notes ? ` (${notes})` : ''}; deal id ${x.id}`;
+    return `${cash(dealPP(x), x.currency)} ${perPerson(x).replace('per person', 'pp')}${dealHeads(x) > 1 ? ` (${cash(dealTotal(x), x.currency)} for ${dealHeads(x)})` : ''}, ${x.from} → ${x.to} ${shortDate(x.depart)}, back ${shortDate(x.return)} (${plural(diffDays(x.depart, x.return), 'night')}), ${x.airline}${x.stops != null ? `, ${x.stops ? `${x.stops} change${x.stops > 1 ? 's' : ''}` : 'direct'}` : ''}, via ${x.source}${dl ? `, ${dl[1].toLowerCase()}` : ''}${notes ? ` (${notes})` : ''}; deal id ${x.id}`;
   };
 
   // Where a trip to a country can land: its main airport first, then its busiest others with flights abroad
@@ -1765,9 +1773,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   // cheaper one that doesn't fit it, and among those a trip spent mostly in that month wins over one that only leaves
   // on its last days (out on 31 May is a June trip, and May's weather bar would price the wrong month). Nothing is
   // searched for this: it reads the fares already found.
-  function monthlyFares(dr) {
+  function monthlyFares(dr, fares) {
     const out = {};
-    for (const [id, l] of Object.entries(offered(dr))) {
+    for (const [id, l] of Object.entries(fares)) {
       const by = {};
       for (const x of l) {
         const ym = String(x.depart || '').slice(0, 7), cur = by[ym], rank = (dealFits(x, dr) ? 2 : 0) + (mostlyInMonth(x) ? 1 : 0);
@@ -1786,10 +1794,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (diffDays(dr.from, dr.until) < dr.minNights) warnings.push(`The window is ${diffDays(dr.from, dr.until)} days, shorter than the ${dr.minNights} nights wanted.`);
     if (!homes.length) warnings.push('No departure airport yet. Only needed to search flights: ask where they fly from if they want flights, never assume one and don\'t use an airport from earlier trips. If they drive, take the train or need no flight, don\'t ask: start the trip with start_trip_without_flights.');
     if (dr.datesSet === false && dr.country) warnings.push('No dates from the traveller yet. If they asked what to see there or for a day-by-day plan, don\'t ask for dates or an airport first: start_trip_without_flights starts the trip without dates, its days shown as Day 1, Day 2 and so on, and the dates are added later.');
-    const deals = Object.fromEntries(Object.entries(trimDeals(offered(dr), dr)).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
+    const fares = Object.fromEntries(Object.entries(offered(dr)).map(([id, l]) => [id, l.map((x) => withBag(x, dr.suitcase))]));
+    const deals = Object.fromEntries(Object.entries(trimDeals(fares, dr)).map(([id, l]) => [id, eachSource(l, MAX_DEALS, 2, { eachRoute: true }).map(namedFare)]));
     const view = {
       screen: 'new',
-      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, nightsSet: !!dr.nightsSet, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
+      draft: { way: dr.way, step: dr.step, from: dr.from, until: dr.until, datesSet: dr.datesSet !== false, nightsSet: !!dr.nightsSet, minNights: dr.minNights, maxNights: dr.maxNights, adults: dr.adults, children: dr.children || [], suitcase: dr.suitcase ?? null, budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country),
         homes: dr.homes, regions: dr.regions, interests: dr.interests, compare: dr.compare, country: dr.country, wishes: dr.wishes || '', focus: dr.focus || {}, updated: dr.updated, booked: dr.booked || null, made: dr.made || null, holds: draftHolds(dr),
         sites: dr.sites?.length ? dr.sites : DEFAULT_SITES, siteStatus: dr.siteStatus || {} },
       homes,
@@ -1797,8 +1806,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       nearbyHomes: nearbyHomes(dr),
       top: ranked.slice(0, 8).map((r) => ({ id: r.d.id, name: r.d.name, fit: fitLabel(r.fit)[1], hours: r.hours, cost: r.cost.total, budget: budgetFit(r.cost, budgetEur(dr, homes[0]?.country))?.[1] || null })),
       deals,
-      monthly: monthlyFares(dr),
-      windows: Object.fromEntries(Object.entries(ownSearch && dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until)])),
+      monthly: monthlyFares(dr, fares),
+      windows: Object.fromEntries(Object.entries(ownSearch && dr.windows || {}).map(([id, l]) => [id, l.filter((w) => w.depart >= dr.from && w.return <= dr.until).map((w) => (dr.suitcase ? { ...w, perAdult: Math.round(dealPP(withBag({ ...w, price: w.perAdult, km: distOf(w.from, w.to) }, true))) } : w))])),
       arrivals: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, arrivalsOf(destById(id), dr.focus)])),
       openJaw: Object.fromEntries([...new Set([...dr.compare, dr.country].filter(Boolean))].map((id) => [id, openJaws(arrivalsOf(destById(id), dr.focus))]).filter(([, l]) => l.length)),
       flights: { own: ownSearch, provider: provider.name, live: provider.name !== 'Demo data', searchesLeft: Math.max(0, limits.searchesPerDay - store.usage(owner, 'search')), searchesPerDay: limits.searchesPerDay,
@@ -1810,7 +1819,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const best = Object.entries(deals).map(([id, l]) => [id, dealsFor(l, dr)[0]]).filter(([, x]) => x);
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
-      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${nightsWanted(dr.minNights, dr.maxNights)}, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
+      `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${nightsWanted(dr.minNights, dr.maxNights)}, ${whoText(dr.adults, dr.children || [])}${dr.suitcase ? ', each with a suitcase to check in' : dr.suitcase === false ? ', with cabin bags only' : ''}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
       ...Object.entries(dr.focus || {}).flatMap(([id, f]) => [`Focus for ${name(id)}: ${f.area} (fares to ${f.airports.join(', ')}).`, nearbyLine(f)]),
@@ -1858,6 +1867,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     max_nights: z.number().int().min(1).max(60).optional().describe('Longest trip the traveller wants, in nights'),
     adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; children go in children by age'),
     children: AGES.optional().describe('The ages of the children travelling, one each'),
+    suitcase: z.boolean().optional().describe('true when each traveller brings a suitcase to check in, so fares are compared with its price counted in; false when they travel with cabin bags only. Left out when they didn\'t say'),
     budget: z.number().min(0).max(1e9).optional().describe('Budget for the whole trip, all travellers, flights included, in budget_currency; 0 for none'),
     budget_currency: CURRENCY.optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
     home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. A town they leave from is its own or its nearest airport, never their country\'s biggest instead; the planner offers the others within reach, in any country, by distance (find_airports lists them). Left out when they didn\'t say, the planner asks them'),
@@ -1941,6 +1951,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       if (d.until <= d.from) bad = d.open !== 'from' ? `The last day (${d.until}) has to come after the first (${d.from}).` : `The last day (${d.until}) leaves no time for a trip: it can start on ${tomorrow} at the earliest.`;
       if (a.adults) d.adults = a.adults;
       if (a.children) d.children = a.children;
+      if (a.suitcase !== undefined) d.suitcase = a.suitcase;
       if (a.budget !== undefined) d.budget = Math.round(a.budget);
       if (homes) d.homes = [...new Set(homes)];
       if (a.budget_currency) d.budgetCurrency = a.budget_currency.toUpperCase();
@@ -2015,7 +2026,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       arrive: String(o?.arrives || out).slice(0, 10), return: back, price: f.total, currency: f.currency, adults, airline: f.airline,
       out: o ? `${f.airline}${flightNos(o) ? ` ${flightNos(o)}` : ''}, ${hhmm(o.departs)} ${o.from} → ${hhmm(o.arrives)} ${o.to}${laterDay(o.departs, o.arrives)}` : null,
       back: b ? `${f.airline}${flightNos(b) ? ` ${flightNos(b)}` : ''}, ${hhmm(b.departs)} ${b.from} → ${hhmm(b.arrives)} ${b.to}${laterDay(b.departs, b.arrives)}` : null,
-      stops: Math.max(...f.bounds.map((x) => x.stops)), minutes: o?.minutes ?? null, link: f.link, source: provider.name, at: now,
+      stops: Math.max(...f.bounds.map((x) => x.stops)), minutes: o?.minutes ?? null, link: f.link, source: provider.name, at: now, ...(f.bagsIncluded && { bags: 1 }),
       km: distOf(o?.from || from, o?.to || to),
     };
   };
@@ -2299,6 +2310,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     link: webLink().optional().describe('The booking link the site gave; left out, the Book button opens the same search on the site'),
     source: z.string().min(1).max(40).describe('Where the fare was found, e.g. the airline or Trip.com'),
     bags: z.number().int().min(0).max(4).optional().describe('Checked bags included per traveller (0 when only a cabin bag is included)'),
+    bag_price: z.number().min(0).max(1e9).optional().describe('What adding one checked bag costs per traveller, both ways together, in currency, for a fare without one: as the site or the airline states it, never a guess'),
     hours: z.number().positive().max(80).optional().describe('Longest journey time in either direction, door to door at the airports, in hours'),
   });
 
@@ -2333,7 +2345,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
 
   server.registerTool('save_flight_deals', {
     title: 'Save flight deals',
-    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected, so the planner can say so; a site that failed is left out of the results.',
+    description: 'Saves return fares, such as ones the traveller found or picked, or ones found with the flight-search sites the traveller picked on the planner, to the traveller\'s new-trip draft, for one country. The planner shows them as cards, cheapest first, each with a Book button for its site, and starts a trip from one, so they need no list in the chat. A fare from the same source for the same airports and the same dates replaces the earlier one; fares for other dates stay. Give bags and hours whenever the site shows them, and bag_price when the draft says the travellers bring a suitcase, so the planner can weigh a fare with no checked bag or a long journey against a dearer one. Nights are counted by the calendar, from the day the flight leaves to the day the flight home leaves (14 to 30 June is 16 nights), whatever time the flights leave or land. sites records how each picked site\'s search went, including a site the traveller has not connected, so the planner can say so; a site that failed is left out of the results.',
     inputSchema: { country: z.string().min(2).max(60).describe('The country the fares fly to, by name'), deals: z.array(dealIn).max(40).optional().describe('Return fares to save to the draft'), sites: z.array(siteIn).max(CONNECTOR_IDS.length).optional().describe('How the search on each flight site the traveller picked went') },
     annotations: { title: 'Save flight deals', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, mine(async ({ country, deals = [], sites = [] }) => {
@@ -2380,6 +2392,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       structuredContent: { country: d.id, deals: saved, sites: next.siteStatus || {} } };
   }));
 
+  // A trip started from a fare keeps the price the site asks; what a suitcase adds is paid when booking, so it is said once
+  const bagNote = (fare, dr) => {
+    const x = withBag(fare, dr.suitcase);
+    return x.bagSays === 'exact' || x.bagSays === 'about' ? ` It has no checked bag: a suitcase adds ${x.bagSays === 'about' ? 'about ' : ''}${cash(x.bag, x.currency)} a person, not counted in the trip's cost, to add when booking.`
+      : x.bagSays === 'open' ? ` Its bags are not stated: check before booking whether a suitcase is included or adds about ${cash(x.bag, x.currency)} a person, which is not in the trip's cost.` : '';
+  };
   // The trip's travellers are the traveller's own; a fare priced for another headcount says so
   const fareWho = (x, trip) => (headsOfFare(trip, x) === headsOf(trip) ? ''
     : ` The fare is priced for ${plural(dealHeads(x), 'traveller')}; the trip has ${whoText(trip.adults, trip.children || [])}, so check the price covers everyone.`);
@@ -2514,7 +2532,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       country: d?.id || null, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
     store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString(), asked } }), freshDraft);
-    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}${pictureNote(saved)}`, false);
+    return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${bagNote(x, dr)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}${pictureNote(saved)}`, false);
   }));
 
   // A trip without dates gets its first day. What was saved on its numbered days (a pick put on Day 3, a tour, a ride or

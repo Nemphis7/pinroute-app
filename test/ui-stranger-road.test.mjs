@@ -61,6 +61,8 @@ test('giving up the car says it is for the whole trip, and one stretch can go by
   await call('choose_transport', { trip_id: trip.id, leg_key: key, option: 0 });
   await f.locator('.leg-hero', { hasText: 'Train' }).waitFor({ timeout: 30000 });
   assert.match(await text(f.locator('.leg-hero')), /Train · .* · about 3 h 50/);
+  await f.getByRole('button', { name: 'All days' }).click();
+  await f.locator('.row.leg').first().waitFor();
   assert.equal(await f.locator('.row.leg', { hasText: 'Drive' }).count(), 2);
   await p.close();
 });
@@ -116,6 +118,7 @@ test('the keyboard keeps its place: nights on a stop, and moving and removing st
     await f.locator('#detail .stepper .val', { hasText: String(n) }).waitFor();
     await until(() => focus(f).then((x) => /One night more/.test(x || '')), true);
   }
+  await f.getByRole('button', { name: 'All days' }).click();
   await f.locator('#build-open').click();
   await f.locator('#bs-name-2').focus();
   await p.keyboard.press('Enter');
@@ -184,4 +187,75 @@ test('a fare home from another airport opens a search for each way, and planning
   const dated = await call('update_trip', { trip_id: t.id, start: addDays(START, 30) });
   assert.deepEqual(dated.legs.filter((l) => l.mode === 'flight').map((l) => l.kind), ['out', 'home']);
   await q.close();
+});
+
+test('under way, the days behind ask nothing, today\'s ride has its time, and the card marks the stop it shows', { skip }, async () => {
+  const a = await call('create_trip', { name: 'Iberia', start: START, adults: 2, stops: [S('Lisbon', 4, 38.7223, -9.1393), S('Seville', 3, 37.3891, -5.9845), S('Granada', 2, 37.1773, -3.5986), S('Barcelona', 3, 41.3874, 2.1686)] }), id = a.trip.id;
+  const key = a.legs.find((l) => l.toName === 'Granada').key, now = `${a.stops[2].arrive}T08:00:00Z`;
+  await call('save_transport_options', { trip_id: id, leg_key: key, options: [{ mode: 'train', operator: 'Renfe', depart: '10:05', arrive: '12:45', price: 30, currency: 'EUR' }] });
+  await call('choose_transport', { trip_id: id, leg_key: key, option: 0 });
+  await call('save_local_picks', { trip_id: id, place: 'Barcelona', picks: [{ name: 'Park Güell', kind: 'view', why: 'Mosaics over the city', source_url: 'https://example.com/guell', lat: 41.4145, lon: 2.1527 }] });
+  const [p, f] = await open({ trip_id: id }, { now });
+  assert.match(await text(f.locator('.row.leg', { hasText: 'to Granada' })), /, 10:05 Today/);
+  assert.doesNotMatch(await text(f.locator('.row.leg', { hasText: 'to Seville' })), /To choose/, 'that day is over');
+  assert.match(await text(f.locator('.row.leg', { hasText: 'to Barcelona' })), /To choose|Next/);
+  await f.locator('#row-stop-1').click();
+  await f.locator('#detail #page-t', { hasText: 'Seville' }).waitFor();
+  assert.equal(await f.locator('#detail .block.stay').count(), 0, 'no hotel to find for nights that are over');
+  await p.close();
+  const [q, g] = await open({ trip_id: id }, { card: true });      // weeks before: the card shows Barcelona's sights
+  await g.locator('#see', { hasText: 'Barcelona' }).waitFor();
+  assert.match(await g.locator('#strip .seg[aria-pressed="true"]').getAttribute('aria-label'), /^Barcelona,/);
+  assert.equal(await g.locator('#strip .seg[aria-pressed="true"]').count(), 1);
+  await q.close();
+});
+
+test('the year where it says something, a one-word town name whole, and a press on the nights is said once', { skip }, async () => {
+  const year = Number(START.slice(0, 4)) + 1, long = 'Llanfairpwllgwyngyllgogerychwyrndrobwll';
+  const { trip } = await call('create_trip', { name: 'New Year', start: `${year}-12-27`, adults: 2, stops: [S(long, 4, 53.2208, -4.2), S('Chester', 6, 53.19, -2.89)] });
+  const [p, f] = await open({ trip_id: trip.id }, { phone: true });
+  assert.match(await text(f.locator('#sub')), new RegExp(`27 Dec ${year} – 6 Jan ${year + 1}`));
+  await f.locator('#row-stop-0').click();
+  const name = f.locator('#detail #page-t');
+  await name.waitFor();
+  assert.ok(await name.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'not cut at the edge');
+  await f.getByRole('button', { name: 'One night more' }).click();
+  await f.locator('#said', { hasText: `${long}: 5 nights` }).waitFor({ state: 'attached' });
+  await p.close();
+});
+
+test('a hotel kept for another number of nights says what its old price was for', { skip }, async () => {
+  const a = await call('create_trip', { name: 'Kept', start: START, adults: 2, stops: [S('Aachen', 2, 50.7753, 6.0839), S('Trier', 2, 49.7499, 6.6371)] }), id = a.trip.id;
+  await call('choose_stay', { trip_id: id, stay_key: a.stays[1].key, name: 'Hotel Porta', price: 230, currency: 'GBP' });
+  await call('set_nights', { trip_id: id, stop: 1, nights: 3 });
+  const [p, f] = await open({ trip_id: id });
+  await f.getByRole('button', { name: /^Keep it for/ }).first().click();
+  let st; for (let i = 0; i < 60 && !st?.chosen; i++) { st = (await call('open_planner', { trip_id: id })).stays[1]; await p.waitForTimeout(100); }
+  assert.match(st.chosen.note, /£230 was for 2 nights, check the new price/);
+  assert.ok(!st.chosen.price);
+  // Booked, with its number and the real price: the number stays and the word about the old price goes
+  await f.locator('#row-stop-1').click();
+  await f.getByRole('button', { name: 'Mark booked' }).click();
+  await f.getByLabel('Confirmation number').fill('HX71');
+  await f.getByLabel('Price paid').fill('340');
+  await f.getByRole('button', { name: 'Save details' }).click();
+  for (let i = 0; i < 60 && st.chosen.price !== 340; i++) { st = (await call('open_planner', { trip_id: id })).stays[1]; await p.waitForTimeout(100); }
+  assert.deepEqual([st.chosen.price, st.chosen.booked, st.chosen.note], [340, true, 'Confirmation HX71']);
+  await p.close();
+});
+
+test('where the app has no full screen, a stop opens on its name', { skip }, async () => {
+  const { trip } = await call('create_trip', { name: 'Inline', start: START, adults: 2, stops: [S('Lisbon', 4, 38.7223, -9.1393), S('Seville', 3, 37.3891, -5.9845), S('Granada', 2, 37.1773, -3.5986)] });
+  const p = await browser.newPage({ viewport: { width: 760, height: 700 } });
+  p.setDefaultTimeout(15000);
+  await p.goto(`${srv.base}/__host`);
+  await p.evaluate(([u, t]) => window.startHost(u, { trip_id: t }, 'light', { inline: [760, 700], modes: ['inline'] }), [srv.url, trip.id]);
+  const f = p.frameLocator('#planner');
+  await f.locator('#row-stop-2').scrollIntoViewIfNeeded();
+  await f.locator('#row-stop-2').click();
+  const name = f.locator('#detail #page-t', { hasText: 'Granada' });
+  await name.waitFor();
+  const top = await name.evaluate((e) => e.getBoundingClientRect().top);
+  assert.ok(top >= 0 && top < 600, `the name is at ${top}`);
+  await p.close();
 });

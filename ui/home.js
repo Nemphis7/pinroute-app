@@ -2,7 +2,7 @@
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
-import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
+import { h, icon, span, spanYear, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { ordered } from './nav.js';
 import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
@@ -78,7 +78,7 @@ export function homeScreen() {
         h('span', { class: 'tile-art' }, scene(t.name, t.kind, { w: 480, h: 240 })), h('span', { class: 'hero-shade' }),
         h('span', { class: `state ${t.state === 'now' ? 'done' : 'todo'}`, text: when(t) }),
         h('span', { class: 'main' }, h('span', { class: 'place', text: t.name }),
-          h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${span(t.start, t.end)} · ${nightsTxt(days(t.start, t.end))}` }),
+          h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${spanYear(t.start, t.end, today())} · ${nightsTxt(days(t.start, t.end))}` }),
           h('span', { class: 'sub places', text: `${t.places.join(', ')}${t.stops > t.places.length ? '…' : ''}` }))),
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),

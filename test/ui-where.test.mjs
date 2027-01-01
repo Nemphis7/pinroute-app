@@ -102,7 +102,7 @@ test('at the stop: areas first, hotel cards with photo and what is near, and the
     await f.locator('button.next').click();
     const block = f.locator('.detail .stay');
     assert.equal(await block.locator('.areas .see-head b').textContent(), "You're staying in Le Marais");
-    const wide = await f.locator('#detail').evaluate((e) => e.scrollWidth - e.clientWidth);
+    const wide = await f.locator(phone ? '#screen' : '#panel').evaluate((e) => e.scrollWidth - e.clientWidth);
     assert.ok(wide <= 1, `the row scrolls inside the screen (${wide})`);
     await block.getByRole('button', { name: 'Find hotels in Le Marais' }).click();
     await p.waitForFunction(() => /Where should I stay in Le Marais, Paris/.test(window.__messages.at(-1)?.content[0].text || ''));

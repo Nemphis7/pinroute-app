@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect } from './helpers.mjs';
+import { startServer, connect, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -49,6 +49,7 @@ test('nights added by a tap and a first night moved in the details: the assistan
   await told(/the traveller changed Kyoto to 5 nights; the later dates moved with it\.$/);
 
   // The first night moved by two weeks: Tokyo is 24 to 28 April, Kyoto 28 April to 3 May
+  await toTrip(frame());
   await frame().getByRole('button', { name: 'Trip', exact: true }).click();
   await frame().getByRole('menuitem', { name: 'Rename and details…' }).click();
   const dlg = frame().getByRole('dialog', { name: 'Rename and details' });

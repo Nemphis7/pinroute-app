@@ -14,6 +14,8 @@ export function h(tag, props = {}, ...kids) {
   for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c.nodeType ? c : document.createTextNode(String(c)));
   return el;
 }
+// The title of a page opened over the trip: the focus lands on it, so a keyboard or a screen reader starts where it does
+export const pageTitle = (text, more) => h('h2', { id: 'page-t', tabindex: '-1', text, ...more });
 export function s(tag, attrs = {}, text) {
   const el = document.createElementNS(SVG, tag);
   for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
@@ -45,6 +47,11 @@ export const dm = (iso) => numbered(iso) || DM.format(date(iso));
 export const dmy = (iso) => numbered(iso) || DMY.format(date(iso));
 export const longDay = (iso) => numbered(iso) || LONG.format(date(iso));
 export const span = (a, b) => (dayNo(a) && dayNo(b) ? (a === b ? `Day ${dayNo(a)}` : `Day ${dayNo(a)}–${dayNo(b)}`) : dateSpan(a, b));
+// With the year, where it says something: a trip in another year than `now`, or one over New Year
+export const spanYear = (a, b, now) => {
+  if (dayNo(a) || (a.slice(0, 4) === now.slice(0, 4) && a.slice(0, 4) === b.slice(0, 4))) return span(a, b);
+  return a.slice(0, 4) === b.slice(0, 4) ? `${dateSpan(a, b)} ${a.slice(0, 4)}` : `${DMY.format(date(a))} – ${DMY.format(date(b))}`;
+};
 // The dates themselves, also on the screen of a trip that numbers its days (the list of the traveller's other trips)
 export const dateSpan = (a, b) => {
   const A = date(a), B = date(b);

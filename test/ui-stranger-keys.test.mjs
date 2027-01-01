@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, addDays, START } from './helpers.mjs';
+import { startServer, connect, addDays, START, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -158,6 +158,7 @@ test('an error of a tool or of the connection reaches the traveller in plain wor
     const body = JSON.parse(r.request().postData() || '{}');
     return body.params?.name === 'set_nights' ? r.fulfill({ json: { jsonrpc: '2.0', id: body.id, ...answer } }) : r.fallback();
   });
+  await f.locator('.row.stop').first().click();
   const say = (text) => ({ result: { isError: true, content: [{ type: 'text', text }] } });
   for (const [a, seen] of [
     [{ error: { code: -32602, message: 'Input validation error: Invalid arguments for tool set_nights: Too small: expected number to be >=1 at nights' } }, 'Something you entered does not fit there. Check it and try again.'],
@@ -219,11 +220,16 @@ test('on the route map in dark, the buttons of a place\'s card keep their colour
 
 test('the focus ring shows on the buttons over a picture and on the map, and no pane cuts it', { skip }, async () => {
   const { page, f } = await open({ trip_id: tripId });
+  await f.locator('.row.stop').first().click();
+  await f.locator('.stop-hero .stepper').waitFor();
   const ring = (sel) => f.locator(sel).first().evaluate((e) => { e.focus(); const s = getComputedStyle(e); return { style: s.outlineStyle, color: s.outlineColor, offset: parseFloat(s.outlineOffset) }; });
   await page.keyboard.press('Tab');
+  assert.deepEqual(await ring('.stop-hero .stepper button:not(:disabled)'), { style: 'solid', color: 'rgb(255, 255, 255)', offset: 2 }, 'white over the picture');
+  await toTrip(f);
   await f.locator('#trip-menu').focus();
   await page.keyboard.press('Tab');
-  for (const sel of ['#trip-cal', '.stop-hero .stepper button:not(:disabled)']) assert.deepEqual(await ring(sel), { style: 'solid', color: 'rgb(255, 255, 255)', offset: 2 }, sel);
+  assert.equal((await ring('#trip-cal')).style, 'solid');
+  assert.equal((await ring('.trip-bar')).style, 'solid', 'and on the map');
   assert.ok((await ring('.list .row')).offset < 0, 'inside the row, whose list scrolls');
   await page.close();
 });
@@ -232,10 +238,11 @@ test('in a host without full screen a dialog keeps its height and opens near the
   for (const w of [390, 760]) {
     const { page, f } = await open({ trip_id: tripId }, { modes: ['inline'], full: [w, 1800], inline: [w, 1800] });
     await page.locator('#planner').evaluate((e) => { e.style.height = '1800px'; });
+    const menu = await f.locator('#trip-menu').evaluate((e) => e.getBoundingClientRect().top);
     await fromMenu(f, 'Rename and details…');
     await page.waitForTimeout(400);
-    const box = await f.locator('.am-box').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, height: r.height }; });
-    assert.ok(box.top < 200 && box.height < 600, `${w}: ${JSON.stringify(box)}`);
+    const box = await f.locator('.am-box').evaluate((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height }; });
+    assert.ok(box.top < menu + 200 && box.bottom > menu - 200 && box.height < 600, `${w}: ${JSON.stringify(box)} for the button at ${menu}`);
     await page.keyboard.press('Escape');
     await gone(f);
     assert.equal(await focused(f), 'trip-menu');

@@ -164,12 +164,33 @@ export const rankDests = (draft, home) => DESTS.filter((d) => !draft.regions?.le
 // ---- deals: return fares saved for a country, from Got a Plan's own search or from the traveller's flight tools
 // Everyone a fare's price covers
 export const dealHeads = (x) => Math.max(1, (x.adults || 1) + (x.children || 0));
-export const dealPP = (x) => x.price / dealHeads(x);
+export const barePP = (x) => x.price / dealHeads(x);           // as the site sells it
+// What a traveller compares: with what a suitcase adds, once they said they bring one (withBag)
+export const dealPP = (x) => barePP(x) + (x.bag || 0);
+export const dealTotal = (x) => dealPP(x) * dealHeads(x);
 // Roughly what one unit of a currency is in euros: enough to rate a fare against the typical one and to order fares in
 // mixed currencies, never shown as a price. A currency not listed is not converted (null).
 // What one unit of a currency is worth in euros, from the fixed approximate rates in data/rates.json (nothing is fetched)
 const EUR_PER = Object.fromEntries(Object.entries(RATES.perEuro).map(([c, v]) => [c, 1 / v]));
 export const toEur = (n, cur) => (EUR_PER[String(cur || 'EUR').toUpperCase()] != null ? n * EUR_PER[String(cur || 'EUR').toUpperCase()] : null);
+export const cash = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
+// What a checked bag adds to a fare without one when the site didn't say: about €40 a flight on shorter routes and €75 on
+// long ones, there and back (the airlines' own price lists, December 2026), in the fare's currency. null without a rate
+const bagGuess = (x) => { const rate = toEur(1, x.currency); return rate == null ? null : Number(((x.km > 4000 ? 150 : 80) / rate).toPrecision(2)); };
+// A fare as this traveller pays it. suitcase: true when each of them brings one to check in, false when none does, else not
+// said, and the fare stays as it is. bag: what it adds per person; bagSays: in (the fare has one), exact (the site's or the
+// airline's price), about (the guess above) or open (the site doesn't state its bags: the guess counts too, or it would pass
+// for the cheapest on a price that may not be the whole one)
+export function withBag({ bag, bagSays, ...x }, suitcase) {
+  if (suitcase == null) return x;
+  if (!suitcase) return { ...x, bag: 0, bagSays: 'none' };
+  if (x.bags > 0 || x.bag_price === 0) return { ...x, bag: 0, bagSays: 'in' };
+  if (x.bag_price != null) return { ...x, bag: x.bag_price, bagSays: 'exact' };
+  const guess = bagGuess(x);
+  return guess == null ? { ...x, bag: 0, bagSays: null } : { ...x, bag: guess, bagSays: x.bags === 0 ? 'about' : 'open' };
+}
+// What a price per person covers, in words
+export const perPerson = (x) => `per person${x.bagSays && x.bagSays !== 'none' ? ' with a suitcase' : ''}`;
 // The currency a traveller most likely thinks in, from the country of the airport they fly from: only currencies priced above,
 // else euros. The draft's budget is in it unless the traveller (or Claude) names another.
 const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: 'CAD', Australia: 'AUD', 'New Zealand': 'NZD', Switzerland: 'CHF', Sweden: 'SEK', Norway: 'NOK',
@@ -213,11 +234,11 @@ export const dealNights = (x) => diffDays(x.depart, x.return);
 export const dealFits = (x, draft) => dealNights(x) >= draft.minNights && dealNights(x) <= draft.maxNights;
 // Most of the trip's nights fall in the month the flight leaves: a fare out on the 31st is really next month's trip
 export const mostlyInMonth = (x) => [x.depart, x.return].every((s) => isDate(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`))) && diffDays(x.depart, `${addDays(`${x.depart.slice(0, 7)}-28`, 7).slice(0, 7)}-01`) * 2 >= dealNights(x);
-export const dealRatio = (x) => (x.km && toEur(dealPP(x), x.currency) != null ? toEur(dealPP(x), x.currency) / typicalFare(x.km) : null);
-// The fares for a window, cheapest first; fares outside the trip length go last
+export const dealRatio = (x) => (x.km && toEur(barePP(x), x.currency) != null ? toEur(barePP(x), x.currency) / typicalFare(x.km) : null);
+// The fares for a window, cheapest first, a suitcase counted in for who brings one; fares outside the trip length go last
 export function dealsFor(list, draft) {
   return (list || []).filter((x) => x.depart >= draft.from && x.depart <= draft.until)
-    .map((x) => ({ ...x, fits: dealFits(x, draft) }))
+    .map((x) => ({ ...withBag(x, draft.suitcase), fits: dealFits(x, draft) }))
     .sort((a, b) => (b.fits - a.fits) || dealPPeur(a) - dealPPeur(b));
 }
 
@@ -569,6 +590,12 @@ export function catchesWish(d, x, wishes) {
   return want.some((e) => on.includes(e));
 }
 const dayMonth = (md) => `${+md.slice(3)} ${MON[+md.slice(0, 2) - 1]}`;
+// What of a price is for the suitcase, and the price without it: "About €80 of it for the suitcase, €115 without"
+export function bagWords(x) {
+  if (!(x.bag > 0)) return null;
+  const of = `${cash(x.bag, x.currency)} of it for the suitcase, ${cash(barePP(x), x.currency)} without`;
+  return x.bagSays === 'open' ? `Bags not stated: about ${of}` : x.bagSays === 'about' ? `About ${of}` : of;
+}
 // Short notes on a fare for the traveller: the season it catches or misses, a busy holiday, no bag, a long journey, a very
 // short change or a night between two flights (when its lines give every flight's times)
 export function fareNotes(d, x, wishes) {
@@ -578,7 +605,9 @@ export function fareNotes(d, x, wishes) {
     notes.push(on.includes(e) ? ['ok', /season$|Day$|^December/.test(e.name) ? e.name : `${e.name} time`] : ['warn', `Misses ${e.as || `the ${e.name.toLowerCase()}`} (${when})`]);
   }
   for (const e of on.filter((e) => e.busy)) notes.push(['warn', `${e.name}: ${e.busy}`]);
-  if (x.bags === 0) notes.push(['warn', 'No checked bag included']);
+  if (x.bagSays == null && x.bags === 0) notes.push(['warn', 'No checked bag included']);
+  const bagNote = bagWords(x);
+  if (bagNote) notes.push([x.bagSays === 'open' ? 'warn' : '', bagNote]);
   const exp = flightHours(x.km);
   if (x.hours && exp && x.hours > exp * 1.3) notes.push(['warn', `Up to ${Math.round(x.hours)} h one way, ${Math.round(x.hours - exp)} h more than usual`]);
   for (const [line, leg, way] of [[x.out, { from: x.from, to: x.to }, 'out'], [x.back, { from: x.back_from || x.to, to: x.from }, 'home']]) {
@@ -593,7 +622,7 @@ export function fareNotes(d, x, wishes) {
 // journey, so a cheap fare with two changes, a day in transit and no bag doesn't rank above a fair one with all three
 export function valuePP(x) {
   let v = dealPP(x);
-  if (x.bags === 0) v += 60;
+  if (x.bagSays == null && x.bags === 0) v += 60;
   const exp = flightHours(x.km);
   if (x.hours && exp) v += Math.max(0, x.hours - exp * 1.3) * 15;
   return v;

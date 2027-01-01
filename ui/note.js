@@ -14,6 +14,8 @@ const read = (note) => {
   for (let n; (n = NEXT.exec(rest)) && another(n[1], refs.at(-1)); rest = (n[2] || '').trim()) refs.push(n[1]);
   return { ref: refs.join(' + '), rest };
 };
+// In the note of a booking kept for new dates, after the days it was made for: on the shared page it stays out
+export const ASK_DATES = 'ask them for the new dates';
 export const refOf = (note) => read(note).ref;
 export const noteRest = (note) => read(note).rest || null;
 // The note with this confirmation number, or with none ('' takes it out), and what else it says kept. most: how long a

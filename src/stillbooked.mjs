@@ -6,6 +6,7 @@ import { stays } from './hotels.mjs';
 import { outings } from './budget.mjs';
 import { NO_BOOKING } from './transport.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
+import { cancelUntil } from '../ui/cancel.js';   // pure too
 import { ownStay } from '../ui/todo.js';        // pure too
 
 const any = (saved) => Object.values(saved || {}).some((x) => x?.booked);
@@ -38,7 +39,7 @@ export function stillBooked(trip, today = addDays(new Date().toISOString().slice
   for (const s of stays(trip)) {
     const b = s.chosen?.booked ? { ...s.chosen, checkin: s.checkin, checkout: s.checkout } : s.stale;
     // Friends or their own flat: nothing was booked there
-    if (b?.booked && !ownStay(b)) add(`${b.name}, ${s.place}`, b.checkin, [b.note], b.checkout);
+    if (b?.booked && !ownStay(b)) add(`${b.name}, ${s.place}`, b.checkin, [b.note, cancelUntil(b)], b.checkout);
   }
   const end = schedule(trip).at(-1)?.depart;
   for (const a of outings(trip)) if (a.booked) add(`${a.name}, ${a.place}`, a.date, [a.confirmation && `confirmation ${a.confirmation}`, a.note], null, a.date || end);
