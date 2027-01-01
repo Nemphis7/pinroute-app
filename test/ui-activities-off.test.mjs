@@ -64,6 +64,7 @@ test('a look-up that failed is made again when the stop or the leg is opened aga
     const until = async (ok, what) => { for (let i = 0; i < 60 && !ok(); i++) await p2.waitForTimeout(50); assert.ok(ok(), what); };
     await stop.click();
     await until(() => asked.find_activities, 'the tour sites are looked up');
+    await toTrip(f);
     await leg.click();
     await f.locator('.note.warn', { hasText: 'did not work' }).or(f.locator('#detail .note.warn')).first().waitFor();
     assert.equal(await sites.count(), 0, 'no booking sites while the server is away');
@@ -73,8 +74,10 @@ test('a look-up that failed is made again when the stop or the leg is opened aga
     await p2.waitForTimeout(200);
     assert.equal(asked.find_transport, rides, 'asked once for the leg while it stays open');
     down = false;
+    await toTrip(f);
     await stop.click();
     await tours.waitFor();
+    await toTrip(f);
     await leg.click();
     await sites.first().waitFor();
     assert.equal(await f.locator('#detail .note.warn').count(), 0, 'and the message is gone');

@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, pageTitle, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -307,7 +307,9 @@ function render() {
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
   else if (turned && mark && (!f || f.disabled)) f = pageStart();
   if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned)) {
-    f.focus({ preventScroll: ui.away || turned || (!dialog && !!shown) });
+    // What had the focus comes back into view with it, unless the page had been scrolled on from it: then the page stays put
+    const passed = !dialog && mark && (from < 0 || from > window.innerHeight);
+    f.focus({ preventScroll: ui.away || turned || passed || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }

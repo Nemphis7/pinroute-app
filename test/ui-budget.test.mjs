@@ -176,6 +176,7 @@ test('a booking corrected in its form: a number added keeps what the note says, 
   await edit(d, '', '');
   assert.deepEqual(await leg(), ['Leaves the pier 14:30, arrives 17:20', null]);
   // An activity, and a hotel, which is saved as a whole
+  await toTrip(f);
   await f.locator('#budget-open').click();
   const card = d.locator('.acts-block .pick', { hasText: 'Snorkel day' });
   assert.deepEqual(await edit(card, '', ''), { trip_id, place: 'Khao Lak', name: 'Snorkel day', confirmation: '', price: null });

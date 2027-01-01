@@ -224,12 +224,25 @@ test('a trip under way opens on today', { skip }, async (t) => {
 for (const phone of [false, true]) test(`with the keyboard, ${phone ? 'on a phone' : 'on a computer'}: a stop opens with the focus on its name, and the way back leads to its row`, { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f] = await open(await trip('Spain by train'), { phone }), on = () => f.locator('body').evaluate(() => { const a = document.activeElement; return a.id === 'page-t' ? a.textContent : a.id; });
+  // Read on from there, the page stays where it is when it is drawn anew
+  let dark = false;
+  const page = f.locator(phone ? '#screen' : '#panel'), readOn = async () => {
+    const at = await page.evaluate((el) => { el.scrollTop = el.scrollHeight; return el.scrollTop; });
+    dark = !dark;
+    await p.evaluate((theme) => window.__bridge.sendHostContextChange({ theme }), dark ? 'dark' : 'light');
+    await f.locator(`html[data-theme="${dark ? 'dark' : 'light'}"]`).waitFor();
+    await p.waitForTimeout(300);
+    return [at > 300, await page.evaluate((el) => el.scrollTop) - at];
+  };
   await f.locator('#row-stop-1').press('Enter');
   await f.locator('.detail h2').waitFor();
+  assert.equal(await on(), 'Granada');
+  assert.deepEqual(await readOn(), [true, 0]);
   assert.equal(await on(), 'Granada');
   await f.locator('#bar').getByRole('button', { name: 'Back', exact: true }).press('Enter');
   await f.locator('#row-stop-1').waitFor();
   assert.equal(await on(), 'row-stop-1');
+  assert.deepEqual(await readOn(), [true, 0]);
   const leg = await f.locator('#list .row.leg').nth(1).getAttribute('id');
   await f.locator('#list .row.leg').nth(1).press('Enter');
   await f.locator('.detail h2').waitFor();
