@@ -1261,10 +1261,10 @@ function toast(what, next = {}) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 150); }, 6500);
 }
-// It lies over the lower part of the page: once the traveller starts to type there, it makes way
+// It lies over the lower part of the page: once the traveller starts to type there, it makes way. A dialog covers it as it is
 document.addEventListener('focusin', (e) => {
   const el = document.querySelector('.toast:not(.out)');
-  if (el && e.target.matches?.('input, textarea, select')) { el.classList.add('out'); setTimeout(() => el.remove(), 150); }
+  if (el && e.target.matches?.('input, textarea, select') && !e.target.closest('.am-wrap')) { el.classList.add('out'); setTimeout(() => el.remove(), 150); }
 });
 
 // Where to sleep: the stop's nights as a Booking.com search, the hotel picked (from any hotel search) and whether it's booked

@@ -314,8 +314,8 @@ test('the last night of a booked hotel is asked about on the map too, again afte
   const [q, g] = await open(moved.trip.id);
   await g.locator('#build-open').click();
   await g.locator('.bl-stop', { hasText: 'Coimbra' }).locator('.bl-name').click();
-  await g.locator('.bl-tools').getByRole('button', { name: 'Later' }).click();
-  await g.getByRole('button', { name: /^Done/ }).first().click();
+  // Both in one go, before the change is saved by itself (0.7 s), however slow the machine is
+  await g.locator('#app').evaluate((app) => { [...app.querySelectorAll('.bl-tools button')].find((b) => /Later/.test(b.textContent)).click(); app.querySelector('#bl-done').click(); });
   await g.locator('#error', { hasText: 'Booked, and off your route now: Train Lisbon → Coimbra. If you are not going, cancel it where you booked.' }).waitFor();
   await heard(q, /no longer on the route: Train Lisbon → Coimbra, .*\[Confirmation CP-4\]/);
   await q.close();
