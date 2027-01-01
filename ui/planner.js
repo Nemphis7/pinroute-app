@@ -20,6 +20,7 @@ import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 import { holdRedraw, leaveBox } from './hold.js';
+import { mayShow, onMixed, onTheWay } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (${agesOf(kids)})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -1133,9 +1134,9 @@ function lostNight(x) {
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
-initSee({ view: () => V, render: () => render(), today });
+initSee({ view: () => V, render: () => render(), today, takePicks });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), today, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), takePicks, today, focusPick, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), arriveIcon, tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
@@ -1989,19 +1990,24 @@ function askEat(x) {
 // Redraws only when something changed, so a refresh in the background leaves the screen as it is
 async function refresh(quiet) {
   try {
-    const was = JSON.stringify(V);
-    take(await call('open_planner', { trip_id: V.trip.id }));
-    if (JSON.stringify(V) !== was) render();
+    const r = await call('open_planner', { trip_id: V.trip.id }), was = JSON.stringify(V);
+    if (take(r) && JSON.stringify(V) !== was) render();
     return true;
   } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
+onMixed(() => { if (screen === 'trip') refresh(true); });
 
-function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
+// Every plan passes here, and late.js says whether it may be shown. opens: the traveller asked for the trip in it
+function take(r, opens = false) {
+  if (r.structuredContent?.trip && !mayShow(r, screen === 'trip' ? V?.trip.id : null, opens)) return false;
+  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); for (const c of onTheWay('plan_local_picks')) lay(V.picks?.[c.place], c.choices); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
   if (r._meta?.mini) MINI = r._meta.mini;
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
+  return true;
 }
+// The answer to a choice carries the picks of its place, which belong to the place and not to one trip
+function takePicks(place, r) { const list = r.structuredContent?.picks; if (list && V.picks?.[place] && mayShow(r)) V.picks[place] = list; }
 
 // A tool result picks the screen: the start screen, the new-trip planner, or a trip
 function showResult(r) {
@@ -2012,7 +2018,7 @@ function showResult(r) {
   else if (sc.screen === 'new') { takeNew(sc); screen = 'new'; ui.scope = 'new|'; setHere({ name: 'plan_new_trip', args: {} }); }
   else if (sc.trip) {
     if (V?.trip.id !== sc.trip.id) { sel = null; pane = 'list'; comparing = false; previewId = null; if (builderOn()) closeBuilder(); }
-    take(r); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
+    take(r, true); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
   }
   render();
   loadAnswers().then((fresh) => { if (fresh) render(); });
@@ -2113,7 +2119,10 @@ function noteShown() {
 app.ontoolresult = async (r) => {
   noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
-  showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
+  const now = await soleTripFrom(await tripMadeFrom(r));
+  showError(''); showResult(now);
+  // The plan of a chat opened again is from when the card was made: the look at how it is now sets off at once
+  if (now === r && r.structuredContent?.trip && !ui.away) refresh(true);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A host that names no theme follows the device: light by day, dark at dusk

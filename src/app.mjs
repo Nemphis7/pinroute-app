@@ -2464,6 +2464,12 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     : x.depart < earliest() ? `That fare leaves on ${x.depart}, which has passed. Take one for a later day (plan_new_trip lists them) or save a new one with save_flight_deals.`
     : !isOffered(x) ? 'That fare is no longer offered. Save a new one with save_flight_deals.' : null);
 
+  // The same start asked for again within two minutes: the answer to the first got lost on its way (a phone between networks),
+  // or the assistant called twice. The trip made then is shown, and no second one is made. What was asked counts, not only the
+  // fare: another name, a new price saved for it, or other dates, nights or travellers in the draft since, are a new wish
+  const AGAIN_MS = 2 * 60e3;
+  const askedFor = (dr, ...said) => createHash('sha256').update(JSON.stringify([...said, draftSig(dr)])).digest('hex').slice(0, 16);
+  const madeJustNow = (dr, asked) => (dr.made?.asked === asked && Date.now() - Date.parse(dr.made.at) < AGAIN_MS ? store.getTrip(owner, dr.made.trip) : null);
   registerAppTool(server, 'start_trip_from_flight', {
     title: 'Start a trip from a flight',
     description: 'Creates a trip from a return fare saved in the new-trip draft: it starts the day the flight lands at its airport and ends the day the flight home leaves, and keeps the fare as the trip\'s outbound and home flights. The traveller\'s wishes and focus area from the draft go with it. The route between can be planned with update_trip; the planner\'s map shows the country\'s must-see places for the traveller to tap. Shows the trip in the planner.',
@@ -2471,9 +2477,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     annotations: { title: 'Start a trip from a flight', readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     _meta: { ui: { resourceUri: PLANNER_URI } },
   }, mine(async ({ deal_id, name }) => {
+    const dr = draftOf(), x = fareById(dr, deal_id), no = noFare(x, deal_id);
+    const asked = askedFor(dr, deal_id, x?.price, x?.currency, name || null), again = madeJustNow(dr, asked);
+    if (again) return viewResult(again, `"${again.name}" (${again.id}) was made from this fare just now, so this is that trip, as it is now, and no second one. ${summary(tripView(again))} For another trip from the same fare, give it a name of its own.`, false);
     if (store.countTrips(owner) >= limits.trips) return fail(`Your Got a Plan account already has ${limits.trips} trips, the most it keeps. Delete one with delete_trip first.`);
-    const dr = draftOf();
-    const x = fareById(dr, deal_id), no = noFare(x, deal_id);
     if (no) return fail(no);
     const d = destById(x.country);
     const start = x.arrive || x.depart, focus = dr.focus?.[x.country];
@@ -2482,7 +2489,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const trip = { ...fit.trip, id: store.newId('trp'), name: name || `${focus?.area || d?.name || cityOf(airport(x.to))} · ${MONTHS[monthOf(start)]} ${start.slice(0, 4)}`,
       country: d?.id || null, wishes: dr.wishes || null, ...(dr.interests?.length && { interests: dr.interests.map((t) => INTEREST_NAME[t] || t) }), area: focus?.area || null, ...(dr.budget ? { budget: dr.budget, budgetCurrency: draftCurrency(dr, airport(dr.homes[0])?.country) } : {}), created: new Date().toISOString() };
     const saved = store.putTrip(owner, trip);
-    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString() } }), freshDraft);
+    store.updateDraft(owner, (cur) => ({ ...cur, made: { trip: saved.id, country: x.country || null, at: new Date().toISOString(), asked } }), freshDraft);
     return viewResult(saved, `Created "${saved.name}" (${saved.id}): ${x.depart} to ${x.return}, ${plural(diffDays(start, x.return), 'night')}${start > x.depart ? ' after landing' : ''}, landing at ${x.to}${start > x.depart ? ` on ${start}` : ''} and flying home from ${x.back_from || x.to}. The return fare is saved on both flights.${fareWho(x, trip)}${trip.wishes ? ` The traveller's wishes: "${trip.wishes}".` : ''} ${isShortTrip(saved) ? ROUTED_NOTE : 'The route is still one stop; update_trip with the stops in travel order plans it.'}${pictureNote(saved)}`, false);
   }));
 
