@@ -31,6 +31,10 @@ const OWN = ['ghosts', 'legs', 'way'];                      // the sources drawn
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const lonlatOk = (p) => Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]);
 
+// A city to open in: its places, one or two together with the town they are in, or the town itself. One known only by its
+// airport has no such place until the map has named it
+const inCity = (c, list = []) => { const town = townOf(list.filter(lonlatOk)); return c.about ? null : { points: town.length > 2 ? town : [...town, c.at], max: town.length ? 15.2 : c.island ? CLOSE : 12 }; };
+
 const SHARP = 2;                                           // dots drawn per pixel at most: a third is not seen on a map and costs a phone half its frames
 const part = (points, f) => {                              // the first part of a line, f of 1
   const at = f * (points.length - 1), i = Math.floor(at), a = points[i], b = points[i + 1];
@@ -38,8 +42,9 @@ const part = (points, f) => {                              // the first part of 
 };
 
 // host: the element the map fills. cb: { onPick(sel), onHover(i, on), onGhost(id), onPlace(name), onGrab(), onTurn(degrees), onReady(), onFail() }
-// start: the points the map should open on (the trip), so it never loads the world first
-export function createLive(host, cb, start = []) {
+// start: the points the map should open on (the trip), so it never loads the world first; town: { city, list }, the city and
+// its places to open in instead
+export function createLive(host, cb, start = [], town = null) {
   const L = { map: null, ready: false, dead: false, o: null, markers: [], playing: -1, key: '', trip: '', drawn: 1, loaded: false, worn: [], base: new Map(), places: [], ghostsBound: false, flight: 0, found: new Map(), seek: 0, way: '', still: null, light: '', last: null, holes: false };
   let timer = 0, refit = 0, credit = 0, ro = null, mo = null, frame = 0, later = 0, walk = 0, pen = 0;
   const halt = () => { clearTimeout(timer); clearTimeout(refit); clearTimeout(credit); clearTimeout(later); for (const id of [frame, walk, pen]) cancelAnimationFrame(id); try { ro?.disconnect(); mo?.disconnect(); } catch { /* not there yet */ } };
@@ -47,8 +52,8 @@ export function createLive(host, cb, start = []) {
 
   let map;
   try {
-    const pts = start.filter(lonlatOk);
-    map = new maplibregl.Map({ container: host, attributionControl: false, ...(pts.length ? { ...see(pts, { max: 8.5, tilt: TILT.route }), pitch: TILT.route } : { center: [10, 30], zoom: 2 }), pixelRatio: Math.min(window.devicePixelRatio || 1, SHARP),
+    const into = town && inCity(town.city, town.list), pts = (into?.points || start).filter(lonlatOk), how = into ? { max: into.max, tilt: TILT.city, turn: TURNS[0] } : { max: 8.5, tilt: TILT.route };
+    map = new maplibregl.Map({ container: host, attributionControl: false, ...(pts.length ? { ...see(pts, how), pitch: how.tilt, bearing: how.turn || 0 } : { center: [10, 30], zoom: 2 }), pixelRatio: Math.min(window.devicePixelRatio || 1, SHARP),
       dragRotate: false, pitchWithRotate: false, touchPitch: false, fadeDuration: reduced() ? 0 : 200, maxZoom: 17 });
     map.setStyle(STYLE, { transformStyle: (_, next) => dress(next) });
   } catch { fail(); return null; }
@@ -81,7 +86,7 @@ export function createLive(host, cb, start = []) {
     if (L.dead || L.ready) return;
     let drawn = false;
     try { drawn = map.queryRenderedFeatures().some((f) => !OWN.includes(f.source)); } catch { /* not drawn yet */ }
-    if (drawn) { L.ready = true; clearTimeout(timer); cb.onReady?.(); trace(); } else map.once('idle', () => setTimeout(settle, 400));
+    if (drawn) { L.ready = true; clearTimeout(timer); trace(); cb.onReady?.(); } else map.once('idle', () => setTimeout(settle, 400));
   };
   const showCredit = (open) => { const c = host.querySelector('.maplibregl-ctrl-attrib'); c?.toggleAttribute('open', open); c?.classList.toggle('maplibregl-compact-show', open); };
   map.once('idle', settle);
@@ -151,7 +156,7 @@ export function createLive(host, cb, start = []) {
       img.alt = ''; img.draggable = false; img.referrerPolicy = 'no-referrer';
       if (p.credit) img.title = creditText(p.credit);
       box.append(img);
-      img.addEventListener('load', () => { box.style.setProperty('--wait', `${Math.max(0, (Number(node.dataset.lands) || 0) - performance.now())}ms`); node.append(box); node.classList.add('photo'); soon(); }, { once: true });
+      img.addEventListener('load', () => { box.style.setProperty('--wait', `${Math.max(0, (Number(node.dataset.lands) || 0) - performance.now())}ms`); node.append(box); node.classList.add('photo'); soon(); cb.onPhoto?.(); }, { once: true });
       img.src = p.thumb || p.photo;
     });
   }
@@ -183,7 +188,7 @@ export function createLive(host, cb, start = []) {
         was.delete(id);
         Object.assign(m, { index: i, nums: [i + 1] });
         m.sub.textContent = cb.subOf?.(x) || '';
-        const pic = cb.picOf?.(x);                         // none on the card in the chat: no list there names the photographers
+        const pic = cb.picOf?.(x);
         if (pic && !m.asked) { m.asked = true; photo(m.node, pic); }
         here.set(at, m);
       });
@@ -216,7 +221,7 @@ export function createLive(host, cb, start = []) {
       m.n = q.n || 0;
       m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
       for (const k of ['label', 'stay', 'home', 'faint']) m.node.classList.toggle(k, !!q[k]);
-      if (q.pic && !o.still && !m.asked) { m.asked = true; photo(m.node, q.pic); }      // in the chat its number leads to its photo under the map
+      if (q.pic && !m.asked) { m.asked = true; photo(m.node, q.pic); }      // in the chat those they want: the others have their number only, which leads to the photo under the map
       if (q.home) m.dot.replaceChildren(icon(BedDouble)); else m.dot.textContent = q.n ? String(q.n) : '';
       m.node.ariaLabel = q.n ? `${q.n}, ${q.name}` : q.name;
       // A place taking its number for a day drops in again, one after the other, as the way reaches it
@@ -247,6 +252,8 @@ export function createLive(host, cb, start = []) {
     node.style.setProperty('--wait', `${Math.round(wait)}ms`);
     node.dataset.lands = Math.round(performance.now() + wait);
     node.classList.add('drop');
+    const ph = node.querySelector('.lm-ph');
+    if (ph) { ph.style.setProperty('--wait', `${Math.round(wait)}ms`); ph.style.animation = 'none'; void ph.offsetWidth; ph.style.animation = ''; }
   }
   // A trip that comes on the map is drawn on it, once: the way goes from stop to stop, and each comes down as it is reached
   function trace() {
@@ -257,7 +264,8 @@ export function createLive(host, cb, start = []) {
     L.drawn = 1;
     const legs = legsData().features.length;
     if (reduced() || !cb.fresh?.()) return;
-    const ms = Math.min(2400, 500 + legs * 420), t0 = performance.now() + 200;
+    const ms = Math.min(L.o.still && L.o.city ? 1100 : 2400, 500 + legs * 420), t0 = performance.now() + 200;      // a card about a town goes on into it
+    L.until = t0 + ms;
     for (const m of L.markers) drop(m.node, 100 + (ms * Math.min(m.index, legs)) / Math.max(1, legs));
     if (!legs) return;
     const step = (now) => {
@@ -298,7 +306,6 @@ export function createLive(host, cb, start = []) {
 
   function legsData() {
     const o = L.o, ll = o.V.stops.map((x, i) => spot(i)), out = [];
-    if (o.still && o.city) return { type: 'FeatureCollection', features: out };       // the town alone, no line through it
     for (const l of o.V.legs) {
       const a = ll[l.after], b = ll[l.after + 1];
       if (l.after < 0 || l.after >= o.V.stops.length - 1 || !lonlatOk(a) || !lonlatOk(b) || (a[0] === b[0] && a[1] === b[1])) continue;
@@ -361,12 +368,14 @@ export function createLive(host, cb, start = []) {
   }
 
   // Photos that would lie on each other give way to their number: the one being read or picked is first, then the day's in
-  // their order. Gives the room each one takes, laid out and not as drawn while it comes down. None on the card in the chat
+  // their order. Gives the room each one takes, laid out and not as drawn while it comes down. In the chat a place has its
+  // photo on the map only while they want it
   function photos() {
     const out = new Map(), kept = [], has = (m, ...names) => names.some((k) => m.node.classList.contains(k));
-    if (L.o?.still) { for (const m of [...L.places, ...L.markers]) m.node.classList.toggle('bare', has(m, 'photo')); return out; }
+    const loose = (m) => !!L.o?.still && !!m.n && !has(m, 'want');
+    for (const m of L.places) if (loose(m)) m.node.classList.toggle('bare', has(m, 'photo'));
     const rank = (m) => (has(m, 'now', 'focus', 'sel', 'play') ? -1 : m.n || m.nums?.[0] || 50);
-    for (const m of [...L.places, ...L.markers].filter((q) => has(q, 'photo') && !has(q, 'faint')).sort((a, b) => rank(a) - rank(b))) {
+    for (const m of [...L.places, ...L.markers].filter((q) => has(q, 'photo') && !has(q, 'faint') && !loose(q)).sort((a, b) => rank(a) - rank(b))) {
       const r = m.node.getBoundingClientRect(), css = getComputedStyle(m.node), w = parseFloat(css.getPropertyValue('--ph')) || 0;
       if (!r.width || !w || css.visibility === 'hidden') continue;
       const b = { x: r.left + (r.width - w) / 2, y: r.top + r.height / 2 - (m.nums ? w / 2 : w + parseFloat(css.getPropertyValue('--stalk'))), w, h: w };      // a stop's lies on it, a place's stands over it
@@ -380,10 +389,12 @@ export function createLive(host, cb, start = []) {
   // the bar of the trip, or the map's credit, over the edge of the page that covers a phone's map. tall: the photos that
   // stand over their places, half of which needs room beside the buttons too; round: half the photo that lies on a stop
   function pad(tall = 0, round = 0) {
+    const foot0 = cb.foot?.();                             // the card in the chat: its name and stops stand over the lower part, and nothing else
+    if (foot0) return { top: 24 + round + (tall && L.places.some((m) => m.n && m.node.classList.contains('want')) ? 44 : 6), bottom: foot0 + 30 + round, left: 34, right: 34 };
     const w = host.clientWidth || 600, h = host.clientHeight || 600, low = h < 340, half = h < 230 ? round / 2 : round, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
     const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 + (tall && 22) : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
     const foot = ['.trip-bar', '.stage-days'].map((q) => stage?.querySelector(q)).find((e) => e?.offsetHeight);
-    const over = tall > 60 || (h >= 230 && !L.o?.still) ? tall : Math.min(tall, 30);      // a very low map, or the one in the chat without photos: its places come first
+    const over = tall > 60 || h >= 230 ? tall : Math.min(tall, 30);      // a very low map: its places come first
     return { top: (low ? 20 : 64) + over + half, bottom: (foot ? h - foot.offsetTop + 12 : (low ? 36 : 44) + lip) + half, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }
   // The camera with some places in view, not closer than max, leaning and turned that much. In a city it leaves room for
@@ -463,6 +474,8 @@ export function createLive(host, cb, start = []) {
     // Up to a place that is read about, down among the houses; each day comes at it from another side
     spot(at, ms = 1100, day = 0) { L.seek += 1; return fly([at], ms, { max: 15, tilt: TILT.spot, turn: TURNS[day % TURNS.length] }); },
     focus(f, ms = 1100) { L.seek += 1; return f?.lonlat ? fly([f.lonlat], ms, { max: 15.6, tilt: TILT.city, turn: map.getBearing() }) : Promise.resolve(); },
+    land(wait) { if (!reduced()) L.places.forEach((m, i) => drop(m.node, wait + Math.min(m.n || i, 8) * 110)); },       // the places of a town come down one after the other
+    drawing: () => Math.max(0, (L.until || 0) - performance.now()),       // ms until the way is drawn
     play(i) { L.playing = i; mark(); },
     // OpenStreetMap's credit is read out for a few seconds, then folds into the (i) in the corner that opens it again. On the
     // card in the chat, which can't be pressed, it stays open

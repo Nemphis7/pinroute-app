@@ -118,7 +118,8 @@ test('a new trip only looked at is not one in progress, and fares found for it a
   await frame().getByRole('button', { name: 'Plan a new trip' }).click();
   await frame().locator('#app[data-screen="new"]').waitFor();
   await openHome();
-  await frame().getByText('Welcome to Got a Plan').waitFor();
+  await frame().getByRole('heading', { name: 'How it works' }).waitFor();
+  await frame().getByRole('button', { name: /^Plan a trip to / }).first().waitFor();
   assert.equal(await frame().locator('.resume').count(), 0);
   assert.equal(await frame().getByRole('heading', { name: 'Your trips' }).count(), 0);
   assert.match((await client.callTool({ name: 'open_planner', arguments: {} })).content[0].text, /No new-trip draft yet/);

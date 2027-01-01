@@ -56,7 +56,8 @@ test('in the chat: a trip card with the nights strip, the next step, a map and t
   assert.match(await frame().locator('#strip .seg').nth(4).getAttribute('aria-label'), /^Koh Phi Phi, 3 nights/);
   assert.equal(await frame().locator('#status').textContent(), '', 'the settled count is in the planner, not on the card');
   assert.equal(await frame().locator('#progress .pring').count(), 0);
-  assert.equal(await frame().locator('.side svg.map.mini').count(), 1);
+  assert.ok(await frame().locator('#card-map svg.map').isVisible(), 'the trip\'s own map is the picture');
+  assert.equal(await frame().locator('#app svg.map').count(), 1, 'and the only one');
   assert.equal(await frame().locator('button.next').count(), 1, 'the next step is the main action');
   assert.deepEqual(await frame().locator('#open-row button').allTextContents(), ['Open planner']);
   assert.ok(await frame().locator('#panes').isHidden());

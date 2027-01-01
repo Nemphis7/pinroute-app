@@ -146,7 +146,19 @@ test('one trip and no draft: the start screen names it, with what is still open,
   r = await tool('open_planner');
   assert.equal(r.structuredContent.sole, undefined);
   assert.doesNotMatch(r.content[0].text, /directly/);
+  // Where each of its places is comes along, for the world on the start screen
+  for (const x of r.structuredContent.trips) { assert.equal(x.at.length, x.places.length); assert.ok(x.at.every(([lon, lat]) => lon > 97 && lon < 106 && lat > 5 && lat < 21), `${x.name}: ${JSON.stringify(x.at)}`); }
   await call('delete_trip', { trip_id: two.trip.id });
+});
+
+test('a trip that begins and ends at home by train is shown by the places it goes to, and a longer one says there are more', async () => {
+  const home = { place: 'Munich', nights: 0, lat: 48.14, lon: 11.58 }, far = ['Verona', 'Bologna', 'Florence', 'Siena', 'Rome', 'Naples'].map((place) => ({ place, nights: 1, country: 'Italy' }));
+  await call('create_trip', { name: 'By train to Italy', start: START, adults: 2, getting_there: 'train', stops: [home, ...far.slice(0, 2), home] });
+  await call('create_trip', { name: 'All the way south', start: addDays(START, 30), adults: 2, getting_there: 'train', stops: [home, ...far, home] });
+  const rows = (await tool('open_planner')).structuredContent.trips, [short, long] = ['By train to Italy', 'All the way south'].map((n) => rows.find((t) => t.name === n));
+  assert.deepEqual([short.places, short.at.length, short.more], [['Verona', 'Bologna'], 2, undefined]);
+  assert.deepEqual([long.places.length, long.more], [5, true]);
+  await wipe();
 });
 
 const open = async (args, size = [390, 1400]) => {

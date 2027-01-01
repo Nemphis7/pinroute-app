@@ -16,7 +16,7 @@ export function startsIn(now, first) {
   const n = days(now, first);
   return n <= 0 ? 'Starts today' : n === 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
 }
-// short: on the card, where the badge has a map beside it
+// short: on the card, where the line stands over the map
 export function tripWhen(v, now, short = false) {
   if (v.trip.undated) return 'No dates yet';
   if (tripOver(v, now)) return 'Trip done';      // the day they travel home is still the trip

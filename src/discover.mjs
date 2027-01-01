@@ -44,6 +44,10 @@ export function findDest(q) {
   return starts.length === 1 ? starts[0] : null;
 }
 
+// Countries to begin with on a first visit, from all over the world: the ones at their best in a month (0 to 11)
+const FIRST = ['392', '764', '380', '484', '710', '504', '604', '554', '352', '124', '360', '834', '300', '620', '076', '032', '840', '704', '036', '188', '400', '578', '724', '144', '410', '792', '818', '152', '191', '826'];
+export const atBest = (month) => FIRST.map(destById).filter((d) => d.months[month] === 'G');
+
 // A country only when the words are exactly its name or a common other name (no prefix matches): for reading free text
 export const destByName = (q) => { const k = norm(q); return k ? BY_ID.get(ALIAS[k]) || DESTS.find((d) => norm(d.name) === k) || null : null; };
 

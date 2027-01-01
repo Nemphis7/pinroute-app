@@ -26,12 +26,12 @@ const round4 = (v) => Math.round(v * 1e4) / 1e4;
 const cache = new Map();                       // stops' coordinates → map, the last 64 kept
 
 // Without w and h the frame takes the trip's shape: tall for a trip down a coast, wide for one across a continent.
-export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360, borders = true } = {}) {
+export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360 } = {}) {
   // The projection has no end at a pole: a stop there is drawn at the map's edge
   stops = stops.map(onMap).map((s) => (Math.abs(s.lat) > 85 ? { ...s, lat: Math.sign(s.lat) * 85 } : s));
   const known = stops.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon));
   if (!known.length) return null;
-  const sig = `${borders ? 'b' : 'n'}${w || 'fit'}x${h || 'fit'}|${known.map((s) => `${s.lon},${s.lat}`).join(';')}`;
+  const sig = `${w || 'fit'}x${h || 'fit'}|${known.map((s) => `${s.lon},${s.lat}`).join(';')}`;
   if (cache.has(sig)) return cache.get(sig);
 
   let coords = known.map((s) => [s.lon, s.lat]);
@@ -57,15 +57,13 @@ export function tripMap(stops, { w, h, pad = 32, long = 600, short = 360, border
   const over = Math.max(w, h) * 1.2;
   proj.clipExtent([[-over, -over], [w + over, h + over]]);
   const round = (v) => Math.round(v * 10) / 10;
-  const path = geoPath(proj).digits(1), cs = borders ? countrySet() : null;
+  const path = geoPath(proj).digits(1), cs = countrySet();
   // Names of the countries whose middle falls in the frame, so the sheet says where it is
-  const found = [], mapLand = path(land()) || '', mapBorders = cs ? path(cs.borders) || '' : '';
-  if (cs) {
-    proj.clipExtent([[0, 0], [w, h]]);               // the middle and size of what shows, not of what the wider land reaches
-    for (const f of cs.list) {
-      const a = path.area(f), c = path.centroid(f);
-      if (f.properties?.name && a > w * h * 0.012 && Number.isFinite(c[0]) && c[0] > 40 && c[0] < w - 40 && c[1] > 40 && c[1] < h - 40) found.push({ a, n: [f.properties.name, round(c[0]), round(c[1])] });
-    }
+  const found = [], mapLand = path(land()) || '', mapBorders = path(cs.borders) || '';
+  proj.clipExtent([[0, 0], [w, h]]);               // the middle and size of what shows, not of what the wider land reaches
+  for (const f of cs.list) {
+    const a = path.area(f), c = path.centroid(f);
+    if (f.properties?.name && a > w * h * 0.012 && Number.isFinite(c[0]) && c[0] > 40 && c[0] < w - 40 && c[1] > 40 && c[1] < h - 40) found.push({ a, n: [f.properties.name, round(c[0]), round(c[1])] });
   }
   const names = found.sort((x, y) => y.a - x.a).slice(0, 8).map((x) => x.n);       // the big ones only: a few names, not a pile
   const map = {

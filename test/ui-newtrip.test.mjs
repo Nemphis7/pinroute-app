@@ -50,8 +50,10 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 
 test('in the chat: the start screen is a small card with one main action', { skip }, async () => {
   assert.equal(await frame().locator('#app').getAttribute('data-layout'), 'card');
-  assert.equal(await frame().locator('#name').textContent(), 'Got a Plan');
-  assert.match(await frame().locator('#status').textContent(), /^Island hop · Starts in /);
+  assert.equal(await frame().locator('#name').textContent(), 'Your trips');
+  assert.match(await frame().locator('#sub').textContent(), /^2 trips · Island hop: starts in /);
+  assert.deepEqual(await frame().locator('#hero .wa-pin:visible').allTextContents(), ['Island hop', 'Later on'], 'the trips on the world');
+  assert.equal(await frame().locator('#hero button.wa-pin').count(), 0, 'to look at: a tap on the picture opens the planner');
   assert.equal(await frame().locator('button.primary').count(), 1);
   await frame().getByRole('button', { name: 'Open Got a Plan' }).click();
   await frame().locator('#app[data-layout="app"] .home').waitFor();
@@ -394,7 +396,9 @@ test('the draft in the chat: a card with where it stands and Open planner', { sk
   const f = p.frameLocator('#planner');
   assert.equal(await f.locator('#name').textContent(), 'New trip: Japan');
   assert.match(await f.locator('#status').textContent(), /^Best deal: Japan from €/);
-  assert.equal(await f.locator('.side svg.world.mini').count(), 1);
+  assert.equal(await f.locator('#hero .world-art').count(), 1);
+  assert.equal(await f.locator('#hero .wa-land .on').count(), 1, 'the country is lit on the world');
+  assert.deepEqual(await f.locator('#hero .wa-pin').allTextContents(), ['Japan']);
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"] .results').waitFor();
   await p.close();
@@ -602,7 +606,8 @@ test('first use: a fresh account sees the welcome and how it works, and it goes 
     return { p, f };
   };
   let { p, f } = await open();
-  assert.equal(await f.locator('.home-hero .eyebrow').textContent(), 'Welcome to Got a Plan');
+  const starts = f.locator('.home-hero').getByRole('button', { name: /^Plan a trip to / });
+  assert.ok(await starts.count() >= 4, 'the world has countries to start with');
   assert.deepEqual(await f.locator('.first-steps li b').allTextContents(), ['Say what you have in mind', 'Pick what you want to see', 'Get your route']);
   assert.equal(await f.getByRole('heading', { name: 'Your trips' }).count(), 0);
   await p.close();
@@ -610,7 +615,7 @@ test('first use: a fresh account sees the welcome and how it works, and it goes 
   ({ p, f } = await open());
   await f.getByRole('heading', { name: 'Your trips' }).waitFor();
   assert.equal(await f.locator('.first').count(), 0);
-  assert.notEqual(await f.locator('.home-hero .eyebrow').textContent(), 'Welcome to Got a Plan');
+  assert.deepEqual(await f.locator('.home-hero .wa-pin').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label'))), ['Island hop'], 'and now the trip');
   await p.close();
 });
 

@@ -47,14 +47,15 @@ export function stageEl() {
 
 // o: { V, M, sel, settled(l), onPick(sel), onHover(stop, on, leg), ghosts?: [{ id, name, points }], onGhost?(id) }
 // ghosts are the other route options, drawn faint under the route; a tap on one shows it instead
-// still: the map in the chat card, for looking only: no buttons, no gestures, and the camera on the picked stop's places
+// still: the map in the chat card, for looking only: no buttons, no gestures, and the camera on the picked stop's places;
+// foot(): how much of it the card's name and stops cover, from below
 // days: the picked stop's days to choose from, [{ date, top, text, name }]; day: the one shown; way: its places in order,
 // [lon, lat]; onDay(date or null); onPlace(name): a place on the map was tapped
 // bar: the stops as parts of the bar along the bottom (tripbar.js), on the page of the whole trip; there the map goes with
 // (film: where there is no bar, a button plays the trip instead)
 // what is read: slot, the part of the day, gives the light; now, the plan being read, whose pin grows, and spot, where it
 // is, up close; nth: which day of the trip that is
-// picOf(stop): its photo
+// picOf(stop): its photo; onPhoto(): one came on the map, whose photographer is to be named
 export function updateStage(o) {
   stageEl();
   const still = !!o.still;
@@ -92,7 +93,7 @@ export function updateStage(o) {
     // The camera goes where the traveller pointed, not back to it whenever something on the route changes: the real map
     // flies when the selection, the trip or its places change, the drawn one when the box it shows does
     const k = aimKey(o);
-    if (S.liveOn && (o.still || lay.map !== 'hidden')) { if (k !== S.liveSel) { S.liveSel = k; aim(o, Math.max(arriveAt(o), fresh ? 1600 : 1100)); } }
+    if (S.liveOn && (o.still || lay.map !== 'hidden')) { if (k !== S.liveSel) { S.liveSel = k; arrived(); aim(o, Math.max(arriveAt(o), fresh ? 1600 : 1100)); } }
     else {
       const t = boxFor(o.sel);
       if (fresh && !S.vb) { S.vb = fitAspect(fullBox(1.6)); apply(S.vb); }
@@ -120,6 +121,17 @@ function arriveAt(o) {
   return first ? 1800 : 0;
 }
 
+// The card in the chat is made anew for every answer, and goes on from the last one: a route it has drawn already is there at
+// once, a town it was in is where it opens, and only what is new is a way to go. Kept on this device, as a number for the
+// route and one for the town; without storage every card begins at the beginning
+const SEEN = 'gotaplan:card';
+const mark32 = (t) => [...t].reduce((n, c) => (Math.imul(n, 31) + c.codePointAt(0)) | 0, 7);
+function seenCards() { try { return JSON.parse(localStorage.getItem(SEEN)) || []; } catch { return []; } }
+function cardSeen(o) {
+  const way = mark32(JSON.stringify([o.V.trip.id, o.V.stops.map((x) => x.place)])), town = mark32(`${o.V.trip.id}|${o.city?.place || ''}`), all = seenCards(), was = all.find((c) => c.way === way);
+  return { drawn: !!was, there: !!o.city && was?.town === town, keep: () => { try { localStorage.setItem(SEEN, JSON.stringify([{ way, town }, ...all.filter((c) => c.way !== way)].slice(0, 20))); } catch { /* the next card begins at the beginning */ } } };
+}
+
 // A chat can hold many cards, and a browser only so many live maps: the card's own is there while the card is on screen
 // and let go when it scrolls away (the drawn map stays in its place)
 let watch = null;
@@ -134,6 +146,7 @@ export function watchStage(el) {
   watch.observe(el);
 }
 function dropLive() {
+  arrived();
   S.live?.destroy();
   S.live = null; S.liveOn = false; S.liveSel = ''; S.rose.style.rotate = '';
   S.el.classList.remove('live', 'docked'); S.liveEl.replaceChildren(); S.target = null;
@@ -145,21 +158,32 @@ function dropLive() {
 // (no network, no WebGL, a host that blocks the tile server), the drawn stage is what the traveller sees and uses
 function ensureLive() {
   if (S.live || S.liveDead || S.away || !S.M?.lonlat?.some(Boolean) || !S.el.isConnected || !S.el.getBoundingClientRect().width) return;
+  const card = S.o.still ? cardSeen(S.o) : null, { city, places = [] } = S.o;
   S.live = createLive(S.liveEl, {
     subOf: (x) => (x.nights ? nightsTxt(x.nights) : day(x.arrive)),
     picOf: (x) => S.o.picOf?.(x),
+    onPhoto: () => S.o.onPhoto?.(),
+    foot: () => (S.o?.still && S.o.foot?.()) || 0,
     onPick: (sel) => { stopPlay(); S.o.onPick(sel); },
     onHover: (i, on) => S.o.onHover(i, on),
     onGhost: (id) => { stopPlay(); S.o.onGhost?.(id); },
     onPlace: (name) => { stopPlay(); S.o.onPlace?.(name); },
     onGrab: () => { stopPlay(); },
     onTurn: (deg) => { S.rose.style.rotate = `${-deg}deg`; },
-    fresh: () => performance.now() - S.since < HOLD,
+    fresh: () => performance.now() - S.since < HOLD && !card?.drawn,
     onLost: () => dropLive(),
-    onReady: () => { S.liveOn = true; S.el.classList.add('live'); playName(); S.live.update(S.o); S.live.credit(!!S.o.still); S.liveSel = aimKey(S.o); aim(S.o, arriveAt(S.o)); },
+    onReady: () => { S.liveOn = true; S.el.classList.add('live'); playName(); S.live.update(S.o); S.live.credit(!!S.o.still); S.liveSel = aimKey(S.o); card?.keep(); enter(card); },
     onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.rose.style.rotate = ''; S.el.classList.remove('live', 'docked', 'held'); playName(); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
-  }, S.M.lonlat);
+  }, S.M.lonlat, card?.there ? { city, list: places.map((p) => p.lonlat) } : null);
   if (!S.live) S.liveDead = true;
+}
+const arrived = () => { clearTimeout(S.then); S.el.classList.remove('arriving'); };
+// Into the town a card is about, once its route is drawn; the card before this one may have been there already
+function enter(card) {
+  const ms = card?.there ? 0 : arriveAt(S.o), wait = card && S.o.city && !card.there ? (S.live.drawing() || 300) + 300 : 0;
+  if (!wait || reduced()) { aim(S.o, ms); return; }
+  S.el.classList.add('arriving');
+  S.then = setTimeout(() => { arrived(); if (!S.live) return; S.live.land(ms * 0.6); aim(S.o, ms); }, wait);
 }
 // One camera for both maps
 const camFull = () => (!S.liveOn ? flyTo(fullBox()) : S.o.city?.one ? S.live.city(S.o.city, (S.o.places || []).map((p) => p.lonlat), 1100) : S.live.full(1100));
@@ -225,7 +249,7 @@ function build() {
   grid.append(s('path', { d: 'M48 0 L0 0 0 48', class: 'grid' }));
   defs.append(sea, sh, blur, grid);
   const W = M.w, H = M.h;
-  svg.append(defs, s('rect', { class: 'sea', x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-sea)' }), s('rect', { x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-grid)' }));
+  svg.append(defs, s('rect', { class: 'sea', x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-sea)' }), s('rect', { x: -W * 3, y: -H, width: W * 7, height: H * 3, fill: 'url(#st-grid)' }));
   // waves: short strokes that bob on the sea
   const waves = s('g', { class: 'waves' });
   let seed = 7;
@@ -240,6 +264,16 @@ function build() {
     const names = s('g', { class: 'cnames' });
     for (const [n, x, y] of M.names) names.append(s('text', { x, y, 'text-anchor': 'middle', class: 'cname' }, n.toUpperCase()));
     svg.append(names);
+  }
+  // The land is known only so far to either side (src/map.mjs): on a wide card it fades out there, not at a line
+  {
+    const big = Math.max(W, H), soft = big * 0.45, out = big * 1.2;
+    for (const [id, x, clear, gone] of [['st-west', -out - 8, 1, 0.1], ['st-east', W + out - soft, 0, 0.9]]) {
+      const g = s('linearGradient', { id }), stops = [s('stop', { offset: clear, class: 'sea-1', 'stop-opacity': 0 }), s('stop', { offset: gone, class: 'sea-1' })];
+      g.append(...(clear < gone ? stops : stops.reverse()));
+      defs.append(g);
+      svg.append(s('rect', { class: 'st-side', x, y: -H, width: soft + 8, height: H * 3, fill: `url(#${id})` }));
+    }
   }
   // cloud shadows drifting across
   const clouds = s('g', { class: 'clouds', filter: 'url(#st-blur)' });
@@ -301,7 +335,7 @@ function build() {
   S.wrap.replaceChildren(svg);
   S.since = performance.now();
   S.el.classList.toggle('held', !S.liveDead && !S.liveOn && !!M.lonlat?.some(Boolean));
-  S.el.classList.remove('intro'); void S.el.offsetWidth; S.el.classList.add('intro');
+  S.el.classList.remove('intro'); void S.el.offsetWidth; S.el.classList.toggle('intro', !(S.o.still && cardSeen(S.o).drawn));
   if (S.vb) apply(S.vb);
 }
 
@@ -371,10 +405,11 @@ function boxFor(sel) {
 }
 // The box grown to the stage's (or the map builder's) shape, so nothing asked for is cut off
 export function fitAspect(b, el = S.el) {
-  const r = el.getBoundingClientRect(), A = r.width && r.height ? r.width / r.height : 1;
+  const r = el.getBoundingClientRect(), foot = (el === S.el && S.o?.still && S.o.foot?.()) || 0, free = Math.max(r.height - foot, r.height * 0.3);      // the card's name and stops stand over the lower part
+  const A = r.width && free ? r.width / free : 1;
   let { x, y, w, h: hh } = b;
   if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
-  return { x, y, w, h: hh };
+  return { x, y, w, h: free ? (hh * r.height) / free : hh };
 }
 function apply(v) {
   if (!S.svg) return;

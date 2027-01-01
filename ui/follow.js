@@ -12,6 +12,7 @@ import { reduced } from './motion.js';
 let C = null;
 let frame = 0, timer = 0;
 let hold = 0, rest = null;     // a day chosen another way than by reading: until when the list is on the way to it, and where the list rests
+let gap = null;                // how far it still is from there, while it goes by itself: a slow phone takes longer than TRAVEL
 let halt = false;              // the list was stopped on its way: it rests where it comes to a stop
 let next, since = 0;           // what is at eye level that the map doesn't show yet, and since when
 let tapped = null;             // the mark of the trip's page that was tapped last
@@ -31,13 +32,13 @@ export function initFollow(ctx) {
   document.addEventListener('scrollend', (e) => {
     if (!own(e)) return;
     if (halt) rest = e.target.scrollTop;
-    if (rest === null || Math.abs(e.target.scrollTop - rest) < MOVED) { hold = 0; halt = false; look(); }
+    if (rest === null || Math.abs(e.target.scrollTop - rest) < MOVED) { hold = 0; halt = false; gap = null; look(); }
   }, { capture: true, passive: true });
   // The traveller's own hand on the list, not on the map over it
   const hand = (e) => {
     const { stage, page } = parts();
     if (stage?.contains(e.target) || !(page?.contains(e.target) || e.target === document.body) || (e.key && !SCROLLS.test(e.key))) return;
-    hold = 0; halt = false;
+    hold = 0; halt = false; gap = null;
     C.hand();
   };
   for (const ev of ['wheel', 'touchmove', 'keydown']) document.addEventListener(ev, hand, { capture: true, passive: true });
@@ -76,6 +77,11 @@ export function look(read = false) {
   }
   // A chosen day stays the one shown until the list is moved on, also a short one or one of the last, which can't get to the top
   if (!read) return;
+  if (gap !== null && rest !== null) {
+    const left = Math.abs(page.scrollTop - rest);
+    if (left < gap) hold = Math.max(hold, performance.now() + STOP);
+    gap = left;
+  }
   if (performance.now() < hold) { if (halt) rest = page.scrollTop; return; }
   halt = false;
   if (rest !== null && Math.abs(page.scrollTop - rest) < MOVED) return;
@@ -101,7 +107,7 @@ function lines(p) {
 export function seek(point) {
   const p = parts();
   if (p.on !== 'trip' || !p.plan) return;
-  hold = 0; halt = false; rest = null;
+  hold = 0; halt = false; rest = gap = null;
   p.page.scrollTo({ top: scrollFor(point, lines(p)), behavior: 'auto' });
 }
 // Let go on a day: that one is shown, also when the list is too short to get there. 0 is the whole trip. A day that has
@@ -111,7 +117,7 @@ export function settle(n) {
   if (p.on !== 'trip' || !p.plan) return;
   const marks = n ? marksOf(p) : [], el = marks.find((m) => C.nth(m.dataset.day) === n) || marks.filter((m) => C.nth(m.dataset.day) < n).at(-1) || null;
   clearTimeout(timer); next = undefined;
-  hold = 0; rest = p.page.scrollTop;
+  hold = 0; gap = null; rest = p.page.scrollTop;
   if (keyOf(el) !== C.at() || n !== C.shown()) C.read(el, n);
 }
 
@@ -123,7 +129,8 @@ export function goTo(target, { jump = false } = {}) {
   const top = page.scrollTop + box(el).top - box(page).top - (C.phone() && (on === 'trip' || fits()) ? stage.offsetHeight : 0) - 12;
   hold = performance.now() + TRAVEL; halt = false;
   rest = Math.max(0, Math.min(top, page.scrollHeight - page.clientHeight));
-  if (Math.abs(rest - page.scrollTop) < 1) { hold = 0; look(); return; }       // there already
+  gap = Math.abs(rest - page.scrollTop);
+  if (gap < 1) { hold = 0; gap = null; look(); return; }       // there already
   page.scrollTo({ top: rest, behavior: jump || reduced() ? 'auto' : 'smooth' });
 }
 // A plan opened in the list grows downwards, maybe out of sight, and the one tapped may lie half under the map: it comes
@@ -135,7 +142,7 @@ export function reveal(el) {
   const to = Math.max(0, Math.min(max, page.scrollTop + (high < 0 ? high : Math.min(high, Math.max(0, low)))));
   if (Math.abs(to - page.scrollTop) < 1) return;
   clearTimeout(timer); next = undefined;
-  hold = performance.now() + TRAVEL; halt = false; rest = to;
+  hold = performance.now() + TRAVEL; halt = false; rest = to; gap = Math.abs(to - page.scrollTop);
   page.scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
 }
 // A redraw may put more on the trip's page above what is on screen, or less: a stop's days come in from the assistant, a
@@ -166,5 +173,6 @@ export function stay() {
   halt = !!page && performance.now() < hold;
   if (halt) page.scrollTo({ top: page.scrollTop, behavior: 'auto' });      // it was on its way to another day
   hold = halt ? performance.now() + STOP : 0;
+  gap = null;
   rest = page ? page.scrollTop : null;
 }

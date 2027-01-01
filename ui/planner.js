@@ -9,7 +9,7 @@ import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@mo
 import { CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
-import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, stillSaid, call, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
+import { app, ui, inClaude, $, cardFoot, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, stillSaid, call, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, s, icon, pageTitle, day, dayNo, longDay, span, spanYear, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
@@ -25,7 +25,7 @@ import { mayShow, onMixed, onTheWay, stopNow } from './late.js';
 const whoTravels = () => whoGoes(V.trip);
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
-import { picture, creditsFor, creditEl } from './photo.js';
+import { picture, creditsFor, creditEl, creditsBox as creditsList } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay, playing, cityLive } from './stage.js';
 import { moveBar } from './tripbar.js';
 import { initFollow, look, goTo, stay, fits, holdPlace, reveal } from './follow.js';
@@ -55,7 +55,6 @@ document.addEventListener('touchstart', () => {}, { passive: true });
 let screen = null;         // 'home', 'new' or 'trip'
 let V = null;              // the trip as the server sent it
 let MAP = null;            // its map (coastline and stop positions), from the result's _meta, shaped like the trip
-let MINI = null;           // the same, small and wide, for the card in the chat
 let ROUTES = null;         // the route options' map: one coastline, points per option
 let comparing = false;     // a planned trip showing its route options again
 let previewId = null;      // the option shown on the map
@@ -73,7 +72,6 @@ const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: Trai
 const legIcon = (l) => (l.selfDrive ? MODE.road : l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
-const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
 
 // ---------------------------------------------------------------- the whole view
 // Each screen and layout has its own frame, built once; renders fill it, so scroll positions and focus stay put.
@@ -93,15 +91,21 @@ function arrive(el, name, what = '') {
   el.style.setProperty('--since', `${Math.round(since)}ms`);
   return fresh;
 }
-// A postcard on top: the picture, the name over it, a small map or the trip's menu on the right
-const cardFrame = () => [
-  h('header', { class: 'top hero', id: 'hero' }, h('div', { class: 'hero-art', id: 'hero-art' }), h('div', { class: 'hero-shade' }),
-    h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow', hidden: true }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })),
-    h('div', { id: 'side', class: 'side' })),
-  h('div', { id: 'progress', class: 'progress', hidden: true }), h('p', { id: 'status', class: 'meta', hidden: true }),
-  h('div', { id: 'strip' }),
+// A card in the chat is one picture first: the trip's own map, or the world while there is no trip yet, with the name on it
+// and, for a trip, its stops. A tap on it opens the planner; below it, what to choose now
+const cardHero = () => {
+  const foot = h('div', { class: 'hero-foot', id: 'hero-foot' }, h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow', hidden: true }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })), h('div', { id: 'strip' }));
+  const hero = h('header', { class: 'hero', id: 'hero' }, h('div', { class: 'hero-art', id: 'hero-art' }), h('div', { id: 'card-map', class: 'card-map', hidden: true }), h('div', { class: 'hero-shade' }),
+    h('button', { id: 'card-map-open', class: 'card-map-open', 'aria-label': 'Open the map' }), foot);
+  // The picture is darker as far up as the words on it reach: a long name takes more lines
+  new ResizeObserver(() => hero.style.setProperty('--foot', `${foot.offsetHeight}px`)).observe(foot);
+  return hero;
+};
+const cardFrame = () => [cardHero(),
+  h('p', { id: 'status', class: 'meta', hidden: true }), h('div', { id: 'see', class: 'see-wrap', hidden: true }),
   // The card's two actions sit together at the bottom: the next step and Open planner
   h('div', { class: 'card-foot' }, h('div', { id: 'next', class: 'next-wrap', hidden: true }), h('div', { id: 'open-row', class: 'open-row', hidden: true })),
+  h('div', { id: 'card-end' }),
 ];
 // The planner itself: one page beside the map, or on a phone below it. It is the trip, day by day, or the stop or leg
 // opened from it; the name and what is next stand on top of the trip's own page only
@@ -285,7 +289,7 @@ function render() {
   const at = document.activeElement, mark = markOf(at) || (at === document.body ? heldMark : null), from = mark && at !== document.body ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const inView = mark && at !== document.body ? visible(at) : false;
   const L = layout();
-  const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane;
+  const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane, moved = L !== 'card' && !!root.dataset.screen && root.dataset.screen !== screen;
   root.dataset.layout = L;
   root.dataset.screen = screen;
   root.dataset.narrow = String(L !== 'card' && narrow());
@@ -311,7 +315,7 @@ function render() {
     // A new step cross-fades into place, the step's body only (the bars and the map stay); a redraw of the same step swaps at once, so typing is never held up
     const changed = body.dataset.key !== key, first = !body.dataset.key;
     const swap = () => {
-      body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
+      body.replaceChildren(screen === 'home' ? homeScreen(changed) : newScreen());
       if (!changed) return;
       body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' });
       // What was pressed is gone with the old step: the keyboard goes on from the heading of the new one
@@ -343,17 +347,18 @@ function render() {
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
+  else if (moved && mark && !f) f = $('screen').querySelector('h1, h2');     // another screen: on from its heading
   else if (turned && mark && (!f || f.disabled)) f = pageStart();
   // A button just pressed can be off now (the first stop can't go earlier): the focus stays beside it
   heldMark = f?.disabled && ui.busy ? mark : null;
   if (heldMark) f = null;
   if (f?.disabled) f = f.parentElement?.querySelector('button:not(:disabled)') || null;
   // (a card of the deck moves on by itself, picks.js: only buttons, links and a step's heading are found by their name)
-  const heading = ['h1', 'h2'].includes(mark?.tag);
+  const heading = /^H[12]$/.test(f?.tagName);
   if (f && heading) f.setAttribute('tabindex', '-1');
   if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
     // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put
-    f.focus({ preventScroll: ui.away || turned || !inView || (!dialog && !!shown) });
+    f.focus({ preventScroll: ui.away || turned || moved || !inView || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -386,22 +391,25 @@ function bar(L) {
   tabs.replaceChildren(...(phone ? navTabs(where) : []));
 }
 
-// The start screen and the new-trip planner in the chat: a title, a line or two, a small map and one main action
+// The start screen and the new-trip planner in the chat: the world, a title and a line on it, and one main action
+let cardCredits = null;                  // who took the photos on it
 function fillCard(c) {
   frame(`${screen}|card`, cardFrame);
-  art(`${screen}|${c.title}`, () => scene(c.art?.seed || c.title, c.art?.kind || 'island', { sky: c.art?.sky || 'golden', w: 760, h: 112 }));
+  $('hero').classList.add('low');
+  cardCredits = creditsList(() => c.art.pics, false);
+  art(`${screen}|${c.art.key}`, () => c.art.make(() => cardCredits.soon()));
   $('eyebrow').hidden = !c.eyebrow;
   $('eyebrow').textContent = c.eyebrow || '';
   $('name').textContent = c.title;
   $('sub').textContent = c.sub;
-  $('progress').hidden = true;
   $('next').hidden = true;
   $('status').textContent = c.status || '';
   $('status').hidden = !c.status;
-  $('side').replaceChildren(...[c.side].filter(Boolean));
-  $('strip').replaceChildren(...[c.tip].filter(Boolean));
+  $('card-end').replaceChildren(...[cardCredits.box, c.tip].filter(Boolean));
   $('open-row').hidden = false;
-  $('open-row').replaceChildren(h('div', { class: 'acts' }, ...(c.actions || [h('button', { class: 'primary', onclick: () => (canFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open planner')]), pinButton()));
+  const open = () => (canFull() ? setMode('fullscreen') : render());
+  $('card-map-open').onclick = open; $('card-map-open').ariaLabel = 'Open the planner';
+  $('open-row').replaceChildren(h('div', { class: 'acts' }, ...(c.actions || [h('button', { class: 'primary', onclick: open }, icon(Maximize2), 'Open planner')]), pinButton()));
 }
 
 // Keeping the card in sight while the chat goes on: where the host offers picture-in-picture, Pin floats the card in a
@@ -411,25 +419,37 @@ export function pinButton() {
   return canPip() ? h('button', { class: 'ghost icon pin', 'aria-label': 'Pin', title: 'Keep the planner on screen while you chat', onclick: () => setMode('pip') }, icon(Pin)) : null;
 }
 
-// The trip in the chat: the map of the place being talked about with what was found there, and those things as photos to
-// tap (see.js). The map is for looking: a tap opens it large, and a finger on it still scrolls the chat.
-const cardMap = () => !!MAP?.lonlat?.some(Boolean);
+// The trip in the chat: its map, on the whole route or in the town being talked about, and what was found there as photos
+// to tap (see.js): one they want comes up on the map as its photo. The map is for looking: a tap opens it large, and a
+// finger on it still scrolls the chat. On none of the maps, the trip keeps a drawn picture
 function tripCardFrame() {
-  const f = cardFrame(), at = f.findIndex((e) => e.id === 'strip') + 1;
-  const map = h('div', { id: 'card-map', class: 'card-map', hidden: true }, stageEl(), h('button', { id: 'card-map-open', class: 'card-map-open', 'aria-label': 'Open the map' }));
-  f.splice(at, 0, map, h('div', { id: 'see', class: 'see-wrap', hidden: true }));
+  const f = cardFrame(), map = f[0].querySelector('#card-map');
+  map.append(stageEl());
   watchStage(map);
   return f;
 }
 function fillTripCard() {
-  const f = cardFocus(V), x = f?.x || null, wrap = $('card-map'), only = x ? null : onlyPlace();       // a trip to one place shows that city from the start
-  wrap.hidden = !cardMap();
+  const f = cardFocus(V), x = f?.x || null, wrap = $('card-map'), only = x ? null : onlyPlace(), on = x || only;       // a trip to one place shows that city from the start
+  wrap.hidden = !MAP;
+  const open = $('card-map-open');
+  open.onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
+  open.ariaLabel = wrap.hidden ? 'Open the planner' : 'Open the map';
+  if (wrap.hidden) art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}`, () => scene(V.trip.name, V.trip.kind || 'island', { sky: 'golden', w: 760, h: 340 })); else art('map', () => '');
+  $('strip').replaceChildren(...[V.stops.filter((s) => s.nights > 0).length > 1 ? strip(x) : null].filter(Boolean));
+  // A short stay among many is too narrow for its name: the one the map is about keeps it, and the others give way
+  const name = $('strip').querySelector('.seg.on b');
+  if (name && name.scrollWidth > name.clientWidth + 1) name.closest('.segs').classList.add('one');
+  todayOnStrip();
+  arrive($('strip'), 'strip');
   // Numbered as the photos under it, so a place on the map and its photo are found from each other
-  const nth = x ? shown(V, x.place).map((p) => p.name) : [];
+  const nth = x ? shown(V, x.place).map((p) => p.name) : [], wanted = (l) => l.map((p) => (p.want ? p : { ...p, pic: null }));
   if (!wrap.hidden) {
-    $('card-map-open').onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
-    updateStage({ V, M: MAP, sel: x || only ? { kind: 'stop', index: (x || only).index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, places: only ? [...placesAt(only).filter((p) => p.want), ...stayPins(stayOf(only)).filter((p) => p.home)] : !x ? [] : f.kind === 'see' ? placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })) : [...placesAt(x).filter((p) => p.want).map((p) => ({ ...p, faint: true })), ...(f.kind === 'area' ? areaPins(f.st) : hotelPins(f.st))], focus: null });
+    updateStage({ V, M: MAP, sel: on ? { kind: 'stop', index: on.index } : null, settled, onPick: () => {}, onHover: () => {}, still: true, foot: cardFoot, picOf: on ? null : stopQ, onPhoto: creditsSoon, focus: null,
+      places: !on ? [] : only ? [...placesAt(only).filter((p) => p.want), ...stayPins(stayOf(only)).filter((p) => p.home)]
+        : f.kind === 'see' ? wanted(placesAt(x).filter((p) => nth.includes(p.name)).map((p) => ({ ...p, n: nth.indexOf(p.name) + 1 })))
+          : [...placesAt(x).filter((p) => p.want).map((p) => ({ ...p, faint: true })), ...(f.kind === 'area' ? areaPins(f.st) : hotelPins(f.st))] });
   }
+  $('card-end').replaceChildren(creditsBox('card'), allowTip(!!V.firstTrip, { compact: true }) || '');      // their first trip: allow Got a Plan for the whole chat
   $('see').hidden = !x;
   const row = x && (f.kind === 'see' ? seeRow(x) : whereRow(f.st, f.kind));
   if (row !== $('see').firstChild) $('see').replaceChildren(...[row].filter(Boolean));
@@ -456,7 +476,6 @@ function renderTrip(L) {
   if (!sel || (sel.kind === 'stop' && !V.stops[sel.index])) sel = startingPoint();
   const card = L === 'card';
   frame(`trip|${L}`, card ? tripCardFrame : tripFrame);
-  if (card) art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}|${L}`, () => scene(V.trip.name, V.trip.kind || 'island', { sky: 'golden', w: 760, h: 112 }));
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
@@ -467,15 +486,14 @@ function renderTrip(L) {
   st.textContent = (card ? [todayLine(V, today())] : [tally()]).filter(Boolean).join('\n');
   st.hidden = !st.textContent;
   st.classList.toggle('now-line', card);
-  const ring = card ? [] : progress();
-  $('progress').hidden = !ring.length;
-  $('progress').replaceChildren(...ring);
-  arrive($('progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
-  $('side').replaceChildren(...(card ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, tripMore(), detailsSaved)]).filter(Boolean));
-  // The nights: a strip on the card in the chat, the bar on the map in the planner. One place has no route to show: the card keeps its room for the place itself
-  $('strip').replaceChildren(...[card && V.stops.filter((x) => x.nights > 0).length > 1 ? strip() : null].filter(Boolean), ...[card ? allowTip(!!V.firstTrip, { compact: true }) : routesNote()].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
-  todayOnStrip();
-  arrive($('strip'), 'strip');
+  if (!card) {
+    const ring = progress();
+    $('progress').hidden = !ring.length;
+    $('progress').replaceChildren(...ring);
+    arrive($('progress'), 'ring', ring[0]?.textContent);   // fills when the trip opens and when its percentage changes
+    $('side').replaceChildren(...[narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, tripMore(), detailsSaved)].filter(Boolean));
+    $('strip').replaceChildren(...[routesNote()].filter(Boolean));
+  }
   if (card) {
     const nx = nextCard();
     $('next').hidden = !nx;
@@ -483,8 +501,9 @@ function renderTrip(L) {
     $('open-row').hidden = false;
     // Two actions on the card: the next step (above) and Open planner. Redo route and All trips are in the planner.
     $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
+    fillTripCard();
+    return;
   }
-  if (L === 'card') { fillTripCard(); return; }
   const page = L === 'app' ? pageEl() : null, held = page && page.dataset.shows === pageKey() && onTrip() ? holdPlace() : null;
   if (builderOn()) {
     $('list').replaceChildren(...builderList());
@@ -680,125 +699,26 @@ function askHome(town) {
 }
 
 // ---------------------------------------------------------------- nights strip: one segment per stay
-let lastCap = null;                      // the strip's caption last shown, so a new one fades in and a redraw doesn't
-function strip() {
-  const stays = V.stops.filter((x) => x.nights > 0);
-  const total = stays.reduce((n, x) => n + x.nights, 0) || 1;
-  // The stop whose places are shown under it, else the one picked
-  const focus = [cardFocus(V)?.x].find((x) => x?.nights > 0), on = (x) => (focus ? focus.index === x.index : isSel('stop', x.index));
-  const segs = stays.map((x) => h('button', {
-    class: 'seg', style: `flex-grow:${x.nights}`, 'aria-pressed': String(on(x)),
-    title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`,
+// on: the stop the map shows, whose part is gold; while the trip is under way a knob stands at today
+function strip(on = null) {
+  const stays = V.stops.filter((x) => x.nights > 0), t = today();
+  return h('div', { class: 'strip' }, h('div', { class: `segs${stays.length > 12 ? ' many' : ''}`, style: `--of:${stays.length}` }, stays.map((x, i) => h('button', {
+    class: `seg${on?.index === x.index ? ' on' : ''}`, style: `flex-grow:${x.nights};--x:${(i / Math.max(1, stays.length - 1)).toFixed(2)}`,
+    title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`, 'aria-current': on?.index === x.index ? 'true' : null,
     onclick: () => openAt({ kind: 'stop', index: x.index }),
-  }, h('span', { class: 'no', text: String(x.index + 1) }), h('span', { class: 'nm', text: x.place })));
-  // Every stop keeps a part wide enough for its number, and all of them stay inside the row however many there are
-  const gap = stays.length > 12 ? 2 : 4, least = `min(20px, (100% - ${(stays.length - 1) * gap}px) / ${stays.length})`;
-  const t = today();
-  const at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
-  // On a phone the segments are too short for names: one line under them names the picked stop (or the first)
-  const cs = !focus && sel?.kind === 'leg' ? null : stays.find(on) || stays[0];   // a leg picked: no stop to name
-  const capText = cs ? `${cs.index + 1} · ${cs.place} · ${nightsTxt(cs.nights)}` : '';
-  // Only where some segment is too short for its name (about 68 px, as the stylesheet's container rule)
-  const room = Math.max(0, (window.innerWidth || 0) - 32);
-  const short = stays.some((x) => (room * x.nights) / total - 4 < 68);
-  const cap = cs && short ? h('span', { class: `strip-cap${capText !== lastCap && lastCap != null ? ' swap' : ''}`, 'aria-hidden': 'true', text: capText }) : null;
-  lastCap = capText;
-  return h('div', { class: 'strip' },
-    h('div', { class: 'segs', style: `gap:${gap}px;--least:${least}` }, segs, at != null ? h('span', { class: 'today', style: `left:${at}%` }) : null),
-    h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), cap, h('span', { text: V.trip.undated ? `Day ${total + 1}` : day(V.trip.end) }),
-      at != null && at > 12 && at < 88 ? h('span', { class: 'today-label', style: `left:${at}%`, text: 'Today' }) : null));
+  }, h('i'), h('b', { text: x.place }))), t >= V.trip.start && t < V.trip.end ? h('span', { class: 'today', title: 'Today' }) : null));
 }
-// Short stays are drawn wider than their nights, so the line for today is put on its own stop once the parts have their size
+// The knob stands on today's stop, once the parts have their size: there are gaps between them
 function todayOnStrip() {
-  const line = document.querySelector('#strip .today'), t = today();
+  const knob = document.querySelector('#strip .today'), t = today();
   const stays = V.stops.filter((x) => x.nights > 0), i = stays.findIndex((x) => x.arrive <= t && t < x.depart), seg = document.querySelectorAll('#strip .seg')[i];
-  if (!line || !seg?.offsetWidth) return;
-  const left = `${Math.round(seg.offsetLeft + (seg.offsetWidth * (days(stays[i].arrive, t) + 0.5)) / stays[i].nights)}px`;
-  line.style.left = left;
-  const label = document.querySelector('#strip .today-label');
-  if (label) label.style.left = left;
+  if (!knob) return;
+  knob.hidden = !seg;
+  if (seg) knob.style.left = `${Math.round(seg.offsetLeft + (seg.offsetWidth * (days(stays[i].arrive, t) + 0.5)) / stays[i].nights)}px`;
 }
 
 // ---------------------------------------------------------------- the map
-let mapN = 0;
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-function mapSvg({ mini = false } = {}) {
-  const M = mini ? MINI : MAP;
-  if (!M) return null;
-  const id = `m${++mapN}`;
-  const svg = s('svg', { class: `map${mini ? ' mini' : ''}`, viewBox: `0 0 ${M.w} ${M.h}`, role: 'img', 'aria-label': `Map of the route: ${V.stops.map((x) => x.place).join(', ')}` });
-  // The sea darker toward the edges, the land lifted off it with a soft shadow
-  const defs = s('defs');
-  const sea = s('radialGradient', { id: `${id}sea`, cx: '50%', cy: '40%', r: '75%' });
-  sea.append(s('stop', { offset: 0, class: 'sea-0' }), s('stop', { offset: 1, class: 'sea-1' }));
-  const sh = s('filter', { id: `${id}sh`, x: '-5%', y: '-5%', width: '110%', height: '110%' });
-  sh.append(s('feDropShadow', { dx: 0, dy: mini ? 0.5 : 1.5, stdDeviation: mini ? 0.8 : 2, 'flood-opacity': 0.18 }));
-  const grid = s('pattern', { id: `${id}grid`, width: 40, height: 40, patternUnits: 'userSpaceOnUse' });
-  grid.append(s('path', { d: 'M40 0 L0 0 0 40', class: 'grid' }));
-  defs.append(sea, sh, grid);
-  svg.append(defs, s('rect', { class: 'sea', width: M.w, height: M.h, fill: `url(#${id}sea)` }));
-  if (!mini) svg.append(s('rect', { width: M.w, height: M.h, fill: `url(#${id}grid)` }));
-  svg.append(s('path', { class: 'land', d: M.land, filter: `url(#${id}sh)` }));
-  if (M.borders && !mini) svg.append(s('path', { class: 'borders', d: M.borders }));
-  const routes = s('g', { class: 'routes' });
-  let selPath = null;
-  for (const l of V.legs) {
-    if (l.after < 0 || l.after >= V.stops.length - 1) continue;           // flights from and to home are off this map
-    const a = M.points[l.after], b = M.points[l.after + 1];
-    if (!a || !b || (a[0] === b[0] && a[1] === b[1])) continue;
-    const on = isSel('leg', l.key);
-    const cls = `route ${l.mode === 'flight' ? 'flight' : 'ground'}${on ? ' sel' : ''}${settled(l) ? ' ok' : ''}`;
-    let d;
-    if (l.mode === 'flight') {                                                // flights as arcs, the way they are drawn on route maps
-      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), k = Math.min(48, len * 0.2);
-      d = `M${a[0]},${a[1]} Q${(a[0] + b[0]) / 2 - (dy / len) * k},${(a[1] + b[1]) / 2 + (dx / len) * k} ${b[0]},${b[1]}`;
-    } else d = `M${a[0]},${a[1]} L${b[0]},${b[1]}`;
-    if (!mini) routes.append(s('path', { class: 'route-halo', d }));
-    routes.append(s('path', { class: cls, d, 'data-leg': l.key, ...(l.mode === 'flight' ? { pathLength: 100 } : {}) }));
-    if (on && !mini) selPath = { d, mode: l.mode };
-  }
-  svg.append(routes);
-  // On the card, a small traveller goes round the whole route
-  if (mini && !reduced()) {
-    const d = V.legs.filter((l) => l.after >= 0 && l.after < V.stops.length - 1).map((l) => { const a = M.points[l.after], b = M.points[l.after + 1]; return a && b ? `M${a[0]},${a[1]} L${b[0]},${b[1]}` : ''; }).join(' ');
-    if (d) { const g = s('g', { class: 'mover mini-mover' }); g.append(s('circle', { r: 4 }), s('animateMotion', { dur: `${Math.max(6, V.stops.length * 1.4)}s`, repeatCount: 'indefinite', path: d })); svg.append(g); }
-  }
-  // On the selected leg, a plane or a boat travels along it
-  if (selPath && !reduced()) {
-    const g = s('g', { class: 'mover' });
-    g.append(s('circle', { r: 9 }));
-    const ic = icon(selPath.mode === 'flight' ? Plane : selPath.mode === 'ferry' ? Ship : Car);
-    ic.setAttribute('x', -6); ic.setAttribute('y', -6); ic.setAttribute('width', 12); ic.setAttribute('height', 12);
-    if (selPath.mode === 'flight') ic.setAttribute('transform', 'rotate(45)');
-    g.append(ic, s('animateMotion', { dur: '3.2s', repeatCount: 'indefinite', path: selPath.d, keyPoints: '0;1', keyTimes: '0;1', calcMode: 'linear' }));
-    svg.append(g);
-  }
-  // Pins: a trip that ends where it began gets one; the selected pin and its name go on top of the others
-  const seen = new Set(), pins = [];
-  V.stops.forEach((x, i) => {
-    const p = M.points[i];
-    if (!p || seen.has(p.join())) return;
-    seen.add(p.join());
-    pins.push({ x, i, p, on: isSel('stop', i) });
-  });
-  pins.sort((a, b) => a.on - b.on);
-  for (const { x, i, p, on } of pins) {
-    const g = s('g', { class: `pin${on ? ' sel' : ''}${mini ? '' : ' go'}`, transform: `translate(${p[0]},${p[1]})`, 'data-stop': i });
-    if (on && !mini) g.append(s('circle', { class: 'pulse', r: 11 }));
-    g.append(s('circle', { class: 'dot', r: mini ? 5 : 11 }));
-    if (!mini) {
-      g.append(s('text', { 'text-anchor': 'middle', dy: '0.35em' }, String(i + 1)));
-      g.append(s('text', { class: 'label', x: 16, y: 4 }, x.place));
-      g.append(s('title', {}, x.place));
-      g.addEventListener('click', () => pick({ kind: 'stop', index: i }));
-      g.addEventListener('mouseenter', () => link(i, true));
-      g.addEventListener('mouseleave', () => link(i, false));
-    }
-    svg.append(g);
-  }
-  return svg;
-}
-
 // Hovering a row lights its pin and its line on the map, and hovering a pin lights its row
 function link(stop, on, leg) {
   for (const el of document.querySelectorAll(stop != null ? `.map [data-stop="${stop}"], .list [data-stop="${stop}"]` : `.map [data-leg="${CSS.escape(leg)}"], .list [data-leg="${CSS.escape(leg)}"]`)) el.classList.toggle('hl', on);
@@ -1191,8 +1111,10 @@ const stopArt = (x, fine = false) => picture(stopQ(x), { small: true, fine, onPh
 // a stop's days, of its places; on a leg's page, of its two ends
 const planned = (x) => (V.picks[x.place] || []).filter((p) => p.status !== 'skip').map((p) => pickQ(x, p));
 const legEnds = (l) => (l ? [[V.stops[l.after], l.fromName], [V.stops[l.after + 1], l.toName]].map(([x, name]) => (x ? stopQ(x) : { name, kind: 'stop' })) : []);
-const creditsOf = (what) => (String(what).startsWith('leg|') ? legEnds(legByKey(what.slice(4))) : what === 'trip' ? [...V.stops.map(stopQ), ...V.legs.flatMap((l) => [l.fromName, l.toName]).filter((n) => n && !V.stops.some((x) => x.place === n)).map((name) => ({ name, kind: 'stop' })), ...V.stops.flatMap(planned)] : planned(V.stops[what] || { place: '' }));
-const creditsBox = (what) => h('div', { class: 'pic-credits-box', 'data-of': what }, creditsFor(creditsOf(what)));
+// What the map on the card in the chat shows photos of, besides those to tap, which have their own credits
+const cardPics = () => { const one = onlyPlace(); return cardFocus(V) ? [] : one ? placesAt(one).filter((p) => p.want).map((p) => p.pic) : V.stops.map(stopQ); };
+const creditsOf = (what) => (what === 'card' ? cardPics() : String(what).startsWith('leg|') ? legEnds(legByKey(what.slice(4))) : what === 'trip' ? [...V.stops.map(stopQ), ...V.legs.flatMap((l) => [l.fromName, l.toName]).filter((n) => n && !V.stops.some((x) => x.place === n)).map((name) => ({ name, kind: 'stop' })), ...V.stops.flatMap(planned)] : planned(V.stops[what] || { place: '' }));
+const creditsBox = (what) => h('div', { class: 'pic-credits-box', 'data-of': what }, creditsFor(creditsOf(what), what === 'card' ? false : undefined));
 let creditsTimer = null;
 function creditsSoon() {
   clearTimeout(creditsTimer);
@@ -2288,7 +2210,7 @@ function take(r, opens = false) {
   if (r.structuredContent?.trip && !mayShow(r, screen === 'trip' ? V?.trip.id : null, opens)) return false;
   if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id, V.budget?.currency); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); for (const c of onTheWay('plan_local_picks')) lay(V.picks?.[c.place], c.choices); builderSync(V); stillSaid(); }
   if (r._meta?.map) MAP = r._meta.map;
-  if (r._meta?.map === null) MAP = MINI = null; else if (r._meta?.mini) MINI = r._meta.mini;      // null: this trip's places are on no map, and the last trip's is not theirs
+  if (r._meta?.map === null) MAP = null;                       // this trip's places are on no map, and the last trip's is not theirs
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
   return true;
 }

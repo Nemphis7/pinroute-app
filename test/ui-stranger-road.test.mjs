@@ -77,7 +77,7 @@ test('the card says what today brings, and a long route stays inside a phone wit
   const line = f.locator('#status');
   assert.match(await text(line), /^Today: 10:05 bus to San Sebastian · Next: .* to Bilbao, /);
   assert.ok((await line.boundingBox()).height >= 16, 'on the screen, not only for screen readers');
-  const at = await f.locator('#strip').evaluate((el) => { const r = (e) => e.getBoundingClientRect(), segs = [...el.querySelectorAll('.seg')].map(r), t = r(el.querySelector('.today')); return { right: segs.at(-1).right, row: r(el.querySelector('.segs')).right, wide: document.documentElement.scrollWidth - innerWidth, on: segs.findIndex((s) => t.left + 1 >= s.left && t.left + 1 <= s.right), n: segs.length }; });
+  const at = await f.locator('#strip').evaluate((el) => { const r = (e) => e.getBoundingClientRect(), segs = [...el.querySelectorAll('.seg')].map(r), t = r(el.querySelector('.today')); return { right: segs.at(-1).right, row: r(el.querySelector('.segs')).right, wide: document.documentElement.scrollWidth - innerWidth, on: segs.findIndex((s) => t.left + t.width / 2 >= s.left && t.left + t.width / 2 <= s.right), n: segs.length }; });
   assert.equal(at.n, 18); assert.ok(at.right <= at.row + 1, JSON.stringify(at)); assert.ok(at.wide <= 0, JSON.stringify(at));
   assert.equal(at.on, 16);
   await shot(p, 'phone-today');
@@ -87,7 +87,7 @@ test('the card says what today brings, and a long route stays inside a phone wit
   await q.close();
 });
 
-test('a month\'s price fits its tile on a tablet, and a long place name stays clear of the card\'s map', { skip }, async () => {
+test('a month\'s price fits its tile on a tablet, and a long place name stays inside the card', { skip }, async () => {
   const from = addDays(START, 70);
   await call('plan_new_trip', { reset: true, country: 'United Kingdom', adults: 2, home_airports: ['YYZ'], free_from: from, free_until: addDays(from, 29), min_nights: 10, max_nights: 10 });
   await call('save_flight_deals', { country: 'United Kingdom', deals: [{ from: 'YYZ', to: 'EDI', depart: addDays(from, 9), return: addDays(from, 19), price: 1560, currency: 'CAD', airline: 'Air Canada', source: 'Kiwi.com' }] });
@@ -99,9 +99,10 @@ test('a month\'s price fits its tile on a tablet, and a long place name stays cl
   const { trip } = await call('create_trip', { name: 'Spain by train', start: START, adults: 2, stops: [S('San Sebastian de los Reyes', 2, 40.5474, -3.6261), S('Barcelona', 3, 41.3874, 2.1686)] });
   for (const dark of [false, true]) {
     const [q, g] = await open({ trip_id: trip.id }, { phone: true, card: true, dark, now: `${START}T09:00:00Z` });
-    await g.locator('#side .map, #side svg').first().waitFor();
-    const at = await g.locator('#hero').evaluate((el) => [el.querySelector('#eyebrow').getBoundingClientRect().right, el.querySelector('#side').getBoundingClientRect().left]);
-    assert.ok(at[0] <= at[1] + 2, at.join(' '));
+    await g.locator('#card-map svg.map').waitFor();
+    assert.match(await text(g.locator('#eyebrow')), /San Sebastian de los Reyes/);
+    const at = await g.locator('#hero').evaluate((el) => [el.querySelector('#eyebrow').getBoundingClientRect().right, el.getBoundingClientRect().right - 16, el.querySelector('#eyebrow').scrollWidth - el.querySelector('#eyebrow').clientWidth]);
+    assert.ok(at[0] <= at[1] + 1 && at[2] <= 0, at.join(' '));
     await shot(q, `badge-${dark ? 'dark' : 'light'}`);
     await q.close();
   }
@@ -205,8 +206,8 @@ test('under way, the days behind ask nothing, today\'s ride has its time, and th
   await p.close();
   const [q, g] = await open({ trip_id: id }, { card: true });      // weeks before: the card shows Barcelona's sights
   await g.locator('#see', { hasText: 'Barcelona' }).waitFor();
-  assert.match(await g.locator('#strip .seg[aria-pressed="true"]').getAttribute('aria-label'), /^Barcelona,/);
-  assert.equal(await g.locator('#strip .seg[aria-pressed="true"]').count(), 1);
+  assert.match(await g.locator('#strip .seg[aria-current="true"]').getAttribute('aria-label'), /^Barcelona,/);
+  assert.equal(await g.locator('#strip .seg[aria-current="true"]').count(), 1);
   await q.close();
 });
 

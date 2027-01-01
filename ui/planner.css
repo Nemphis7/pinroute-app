@@ -93,7 +93,7 @@ h2 { font-size: 18px; line-height: 24px; font-weight: var(--medium); text-wrap: 
 h3 { font-size: 13px; line-height: 20px; font-weight: var(--medium); color: var(--ink-2); }
 .meta { color: var(--ink-2); font-size: 13px; line-height: 20px; }
 .small { font-size: 12px; line-height: 16px; color: var(--ink-3); }
-.meta, .strip, .ticket, .fare, .stepper { font-variant-numeric: tabular-nums; }
+.meta, .ticket, .fare, .stepper { font-variant-numeric: tabular-nums; }
 
 /* ---- controls */
 button {
@@ -102,7 +102,7 @@ button {
   display: inline-flex; align-items: center; gap: var(--s-2); transition: background-color var(--fast) var(--ease), border-color var(--fast) var(--ease);
 }
 button:hover { background: var(--paper-2); }
-button:focus-visible, .row:focus-visible, .seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button:focus-visible, .row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button:disabled, button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 button.primary { background: var(--grad); border-color: transparent; color: var(--on-accent); font-weight: var(--medium); box-shadow: 0 1px 2px rgb(20 57 44 / 0.25), 0 4px 12px rgb(20 57 44 / 0.18); }
 button.primary:hover { background: var(--grad); filter: brightness(1.06); transform: translateY(-1px); }
@@ -133,63 +133,15 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .side { flex: none; display: flex; gap: var(--s-2); align-items: flex-start; }
 .open-row { margin-top: var(--s-4); }
 
-/* ---- nights strip: one segment per stay, as long as its nights */
-.strip { margin-top: var(--s-4); }
-.segs { position: relative; display: flex; gap: 4px; height: 34px; }
-.seg {
-  flex: 1 1 0; min-width: var(--least, 20px); padding: 0; min-height: 0; border: 0; border-radius: var(--r-3); background: var(--paper-3);
-  color: var(--ink-2); font-size: 12px; justify-content: center; gap: var(--s-1); overflow: hidden; white-space: nowrap;
-  container-type: inline-size;
-}
-.seg:first-child { border-radius: var(--r-2) var(--r-3) var(--r-3) var(--r-2); }
-.seg:last-of-type { border-radius: var(--r-3) var(--r-2) var(--r-2) var(--r-3); }
-.seg { transition: background-color var(--fast) var(--ease), transform var(--fast) var(--spring), box-shadow var(--fast) var(--ease); transform-origin: left; }
-/* An arrival plays once: --since is the time since it began, so a redraw goes on from there (arrive in planner.js) */
-#strip.enter .seg { animation: grow 600ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--ease) both; }
-.seg:nth-child(2) { --delay: 40ms; } .seg:nth-child(3) { --delay: 80ms; } .seg:nth-child(4) { --delay: 120ms; } .seg:nth-child(5) { --delay: 160ms; } .seg:nth-child(6) { --delay: 200ms; } .seg:nth-child(n+7) { --delay: 240ms; }
-@keyframes grow { from { transform: scaleX(0.6); opacity: 0; } }
-.seg:hover { background: var(--line-2); transform: translateY(-1px); }
-.seg[aria-pressed="true"] { background: var(--grad); color: var(--on-accent); font-weight: var(--medium); box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
-.seg .nm { overflow: hidden; text-overflow: ellipsis; }
-.seg .no { opacity: 0.7; }
-/* The name where it fits, the number where it doesn't */
-@container (max-width: 68px) { .seg .nm { display: none; } .seg .no { opacity: 1; } }
-.today { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--ink); border-radius: 1px; pointer-events: none; }
-.ends { position: relative; display: flex; justify-content: space-between; margin-top: var(--s-1); font-size: 12px; line-height: 16px; color: var(--ink-3); }
-.today-label { position: absolute; top: 0; transform: translateX(-50%); color: var(--ink); font-weight: var(--medium); }
-/* Where some segment is too short for its name, one line between the dates names the picked stop */
-.ends:has(.strip-cap) { gap: var(--s-2); }
-.ends:has(.strip-cap) > span:not(.strip-cap) { flex: none; }
-.strip-cap { flex: 1; min-width: 0; text-align: center; color: var(--ink-2); font-weight: var(--medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.strip-cap.swap { animation: capin 120ms var(--ease) both; }
-.ends:has(.strip-cap) .today-label { display: none; }
-@keyframes capin { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .strip-cap.swap { animation: none; } }
-
-/* ---- the postcard on top: an illustrated scene, the name in white over it, a small map or the trip's menu */
-/* The picture is clipped to the rounded corners, not the header itself: the trip's menu opens out of it, over the route below */
-.hero { position: relative; isolation: isolate; z-index: 3; border-radius: var(--r-0); min-height: 148px; padding: var(--s-5);
-  align-items: flex-end; color: #fff; box-shadow: var(--sh-2); }
+/* ---- a picture with words on it: a stop's own photo, and the card in the chat ("the card in the chat", further down) */
 .hero-art, .sh-art { position: absolute; inset: 0; z-index: -2; }
-.hero > .hero-art, .hero > .hero-shade { border-radius: inherit; overflow: hidden; }
-.hero-art svg, .sh-art svg, svg.scene { display: block; width: 100%; height: 100%; }
-.hero-art svg { animation: drift 24s ease-in-out infinite alternate; transform-origin: 60% 70%; }
+.hero-art > svg, .sh-art svg, svg.scene { display: block; width: 100%; height: 100%; }
+.hero-art > .scene { animation: drift 24s ease-in-out infinite alternate; transform-origin: 60% 70%; }
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translateX(-1.5%); } }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(12 18 28 / 0.62), rgb(12 18 28 / 0.18) 55%, rgb(12 18 28 / 0) 85%); }
-.hero .titles { gap: 2px; align-self: end; grid-template-columns: minmax(0, 1fr); }
-.hero h1 { overflow-wrap: anywhere; }   /* a long name without spaces wraps inside the header, which no longer clips */
-.hero .meta { text-wrap: balance; }
 .nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
-.hero h1 { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.35); }
-.hero .meta { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
-.hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; max-width: 100%; overflow-wrap: anywhere; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 13px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
+.stop-hero .eyebrow { display: inline-block; width: max-content; max-width: 100%; overflow-wrap: anywhere; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 13px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
   letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
-.hero .side { align-self: stretch; align-items: flex-start; }
-.hero .side > button, .hero .side .trip-menu > button { color: #fff; background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.hero .side > button:hover, .hero .side .trip-menu > button:hover { background: rgb(255 255 255 / 0.28); }
-.mini-map { border-radius: var(--r-1); overflow: hidden; border: 2px solid rgb(255 255 255 / 0.7); box-shadow: var(--sh-3); transform: rotate(1.5deg); }
-#app[data-layout="card"] .side .map { width: 176px; border-radius: 0; }
-#app[data-layout="card"] .side .world.mini { border-radius: var(--r-1); border: 2px solid rgb(255 255 255 / 0.7); box-shadow: var(--sh-3); background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
 #app[data-screen="trip"] #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* On the card the line is there only during the trip and the day before: today's flight, ride or tour, and what comes next */
 #app[data-screen="trip"] #status.now-line { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--ink); font-weight: var(--medium); }
@@ -400,9 +352,6 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .map .pin.go { cursor: pointer; }
 .map .mover circle { fill: var(--sun); stroke: var(--paper); stroke-width: 2; filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.3)); }
 .map .mover svg { color: var(--on-sun); }
-.map.mini .land, .map.mini .route, .map.mini .pin .dot { vector-effect: non-scaling-stroke; }
-.map.mini .pin .dot { fill: var(--accent); stroke: var(--paper); stroke-width: 1.5; }
-.map.mini .route { stroke-width: 1.5; }
 #status { white-space: pre-line; }
 
 /* ---- a chosen flight as a ticket stub */
@@ -480,7 +429,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .world .dot { stroke: var(--paper); stroke-width: 1; }
 .world .dot.cmp { stroke: var(--ink); }
 .world .name { font: var(--medium) 24px var(--font); fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 6px; stroke-linejoin: round; pointer-events: none; }
-.world.mini { width: 176px; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-3); font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .legend span, .fit { display: inline-flex; align-items: center; gap: 6px; }
 .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--line-2); flex: none; }
@@ -616,14 +564,21 @@ details[open] > summary { margin-bottom: var(--s-2); }
 
 /* ---- start screen */
 .home { display: grid; gap: var(--s-5); max-width: 1040px; margin: 0 auto; padding-bottom: var(--s-6); }
-.home-hero { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--r-0); min-height: 200px; padding: var(--s-6); display: flex; align-items: flex-end; color: #fff; box-shadow: var(--sh-2); }
-.home-hero-t { display: grid; gap: var(--s-1); max-width: 560px; }
-.home-hero h2 { font-size: 36px; line-height: 42px; font-weight: var(--semibold); letter-spacing: -0.02em; text-shadow: 0 2px 16px rgb(0 0 0 / 0.35); animation: rise 600ms var(--ease) both; }
-.home-hero .meta { color: rgb(255 255 255 / 0.92); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); font-size: 14px; animation: rise 600ms 80ms var(--ease) both; }
-.home-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
-.prompt { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-1); background: var(--paper); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); box-shadow: var(--sh-3); animation: rise 600ms 120ms var(--ease) both; }
-.prompt textarea { font-size: 16px; line-height: 24px; min-height: 96px; resize: vertical; }   /* three lines, so a phone shows the whole example */
+/* The world with the trips on it, and the box for the traveller's own words standing over its lower edge */
+.home-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 400px; padding: var(--s-6) var(--s-6) 84px; border-radius: 28px; color: #fff; box-shadow: var(--sh-2); }
+.home-hero .world-box { z-index: -1; }
+.home-hero-t { display: grid; gap: var(--s-2); width: fit-content; max-width: 320px; }
+.home-hero h2 { font-size: 44px; line-height: 46px; font-weight: 680; letter-spacing: -0.03em; text-wrap: balance; animation: rise 500ms calc(0ms - var(--since, 0ms)) var(--ease) both; }
+.home-hero .meta { font-size: 15px; line-height: 21px; color: rgb(255 255 255 / 0.9); text-wrap: pretty; animation: rise 500ms calc(60ms - var(--since, 0ms)) var(--ease) both; }
+.prompt { display: grid; gap: var(--s-3); padding: var(--s-4); border-radius: var(--r-1); background: var(--paper); border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--line)); box-shadow: var(--sh-3); animation: rise 500ms calc(120ms - var(--since, 0ms)) var(--ease) both; }
+.home-hero + .prompt { position: relative; z-index: 2; width: calc(100% - 2 * var(--s-6)); margin: calc(-60px - var(--s-5)) auto 0; border-radius: 22px; }
+/* The box is the field: one edge, which answers the focus. Three lines, so a phone shows the whole example */
+.prompt textarea { min-height: 80px; padding: var(--s-1) var(--s-1) 0; border: 0; border-radius: 6px; background: none; box-shadow: none; font-size: 17px; line-height: 25px; letter-spacing: -0.01em; resize: none; field-sizing: content; max-height: 200px; }
+.prompt textarea:focus, .prompt textarea:focus-visible { outline: none; box-shadow: none; }
+.prompt:has(textarea:focus) { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent), var(--sh-3); }
 .prompt-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3); }
+#app[data-narrow="true"] .prompt-acts > .primary { flex: 1 1 100%; justify-content: center; min-height: 46px; font-size: 15px; }
+#app[data-narrow="true"] .ways { flex: 1; justify-content: center; }
 .ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); }
 .ways .small { color: var(--ink-3); margin-right: var(--s-1); }
 /* The pages and "Delete my data": one quiet row at the foot of the start screen */
@@ -635,7 +590,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .way { min-height: 32px; padding: 0 10px; font-size: 13px; color: var(--ink-2); }
 .way svg.i { width: 15px; height: 15px; }
 .resume { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-3); padding-right: var(--s-4); border-radius: var(--r-1); background: linear-gradient(100deg, var(--sun-soft), var(--paper) 70%); border: 1px solid color-mix(in srgb, var(--sun) 30%, var(--line)); box-shadow: var(--sh-1); }
-.resume-art { flex: none; width: 56px; height: 56px; border-radius: var(--r-2); overflow: hidden; box-shadow: var(--sh-1); }
+.resume-art { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-2); overflow: hidden; background: #1f5441; color: #fff; box-shadow: var(--sh-1); }
 .resume-t { flex: 1; min-width: 0; }
 .resume b { font-weight: var(--semibold); }
 .sect-head { display: flex; align-items: baseline; gap: var(--s-3); margin-top: var(--s-2); }
@@ -643,17 +598,19 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .sect { margin-top: var(--s-2); }
 .trips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .trips.tiles { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s-4); }
-.tile { position: relative; display: block; animation: rise 500ms var(--ease) both; }
-.tile > .row.trip { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 180px; padding: var(--s-4); border-radius: var(--r-0); color: #fff; box-shadow: var(--sh-2); transition: transform 240ms var(--ease), box-shadow 240ms var(--ease); }
+.tile { position: relative; display: block; animation: rise 500ms calc(min(var(--i, 0), 8) * 45ms - var(--since, 0ms)) var(--ease) both; }
+.tile > .row.trip { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; min-height: 212px; padding: var(--s-4); border-radius: 22px; color: #fff; box-shadow: var(--sh-2); transition: transform 240ms var(--ease), box-shadow 240ms var(--ease); }
 .tile > .row.trip:hover { background: none; transform: translateY(-3px); box-shadow: var(--sh-3); }
 .tile-art { position: absolute; inset: 0; z-index: -2; }
-.tile-art svg.scene { transition: transform 800ms var(--ease); }
-.tile > .row.trip:hover .tile-art svg.scene { transform: scale(1.07); }
+.tile-art { background: #14392c; }
+.tile-art :is(svg.scene, img) { transition: transform 800ms var(--ease), opacity 240ms ease-out; }
+.tile > .row.trip:hover .tile-art :is(svg.scene, img) { transform: scale(1.05); }
+.tile .hero-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.86) 0, rgb(7 27 21 / 0.62) 76px, rgb(7 27 21 / 0) 150px); }
 .tile .main { gap: 0; }
-.tile .place { font-size: 18px; line-height: 24px; color: #fff; text-shadow: 0 1px 8px rgb(0 0 0 / 0.4); white-space: normal; }
-.tile .sub { color: rgb(255 255 255 / 0.9); font-size: 12px; text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
+.tile .place { font-size: 20px; line-height: 25px; font-weight: 640; letter-spacing: -0.018em; color: #fff; white-space: normal; }
+.tile .sub { color: rgb(255 255 255 / 0.92); font-size: 13px; line-height: 18px; }
 .tile .sub.places { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(255 255 255 / 0.78); }
-.tile .state { position: absolute; top: var(--s-3); left: var(--s-3); padding: 2px 10px; border-radius: 999px; font-weight: var(--medium); color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
+.tile .state { position: absolute; top: var(--s-3); left: var(--s-3); padding: 2px 10px; border-radius: 999px; font-weight: var(--medium); color: #fff; background: rgb(7 27 21 / 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 .tile .state.done { background: var(--sun); border-color: transparent; color: var(--on-sun); }
 .tile .row-acts { position: absolute; top: var(--s-2); right: var(--s-2); opacity: 0; transition: opacity var(--fast) var(--ease); }
 .tile:hover .row-acts, .tile:focus-within .row-acts { opacity: 1; }
@@ -663,8 +620,10 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .tile.done .tile-art { filter: grayscale(0.6); }
 .row.trip.done .place { color: var(--ink-2); }
 .tile .row.trip.done .place { color: #fff; }
-#app[data-narrow="true"] .home-hero { min-height: 160px; padding: var(--s-5); }
-#app[data-narrow="true"] .home-hero h2 { font-size: 28px; line-height: 34px; }
+#app[data-narrow="true"] .home-hero { min-height: 404px; padding: var(--s-5) var(--s-4) 72px; border-radius: 24px; }
+#app[data-narrow="true"] .home-hero-t { max-width: 400px; }
+#app[data-narrow="true"] .home-hero h2 { font-size: 34px; line-height: 38px; }
+#app[data-narrow="true"] .home-hero + .prompt { width: calc(100% - 2 * var(--s-2)); margin-top: calc(-52px - var(--s-5)); border-radius: 20px; }
 
 /* ---- a trip started from a flight, before its route is planned */
 .callout { display: grid; gap: var(--s-2); justify-items: start; padding: var(--s-3); margin: 0 0 var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
@@ -884,6 +843,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .tag { padding: 0 8px; border-radius: 999px; background: var(--sun-soft); color: var(--sun-ink); font-weight: var(--medium); line-height: 18px; }
 .banner.art { position: relative; isolation: isolate; overflow: hidden; border: 0; border-radius: var(--r-0); color: #fff; padding: var(--s-5); min-height: 180px; align-content: end; box-shadow: var(--sh-2); }
 .banner.art .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium); letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(12 18 28 / 0.42); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
+.banner.art .hero-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.88), rgb(7 27 21 / 0.62) 62%, rgb(7 27 21 / 0.24)); }
 .banner.art h3 { color: #fff; font-size: 22px; line-height: 28px; font-weight: var(--semibold); text-shadow: 0 1px 10px rgb(0 0 0 / 0.35); }
 .banner.art .meta { color: rgb(255 255 255 / 0.92); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
 .banner.art .badge { color: #fff; border-color: rgb(255 255 255 / 0.4); background: rgb(255 255 255 / 0.18); backdrop-filter: blur(8px); }
@@ -939,6 +899,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 /* In the evening green and gold of the real map, so one gives way to the other without a jump, and the map a route is
    built on looks the same as the one it will be seen on */
 .stage { background: #10342a; }
+.stage.still { background: #0a2230; }
 .stage .sea-0 { stop-color: #0d2b39; } .stage .sea-1 { stop-color: #0a2230; }
 .stage .grid { stroke: #c9d6c6; } .stage .land { fill: #10342a; stroke: #24584a; }
 .stage .borders { stroke: rgb(201 214 198 / 0.35); } .stage .cname { fill: #c9d6c6; } .stage .waves path { stroke-opacity: 0.12; }
@@ -988,7 +949,6 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 #app[data-narrow="true"] .stage-btn { width: 40px; min-height: 40px; padding: 8px; justify-content: center; }
 #app[data-narrow="true"] .stage-ctl { flex-direction: column; align-items: flex-end; }      /* down the edge, so the map keeps its height */
 #app[data-narrow="true"] .stage-rose { display: none; }
-.map.mini .mini-mover circle { fill: var(--sun); stroke: var(--paper); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 
 /* ---- the guide: after a step is settled, what comes next, one or two buttons */
 .guide { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; margin-top: var(--s-5); padding: var(--s-4); border-radius: var(--r-1);
@@ -1801,24 +1761,56 @@ button.bline:hover { border-color: var(--line-2); background: var(--paper-2); }
 .next.warn .next-ic { background: var(--warn); color: var(--paper); box-shadow: none; }
 button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, var(--warn) 16%, var(--paper)), var(--paper) 70%); }
 
-/* ---- the card in the chat keeps to two actions (the next step, Open planner) and a few facts: a lower postcard,
-   no settled count (full screen has it), 12 px between the parts, and Pin as a quiet icon at the end of the row */
-#app[data-layout="card"] .hero { min-height: 112px; padding: var(--s-4) var(--s-5); }
-#app[data-layout="card"] .hero h1 { font-size: 22px; line-height: 28px; letter-spacing: -0.015em; }
-#app[data-layout="card"] .side .map { width: 152px; }
-#app[data-layout="card"] .strip, #app[data-layout="card"] .open-row { margin-top: var(--s-3); }
-#app[data-layout="card"] .open-row .acts > .pin { margin-left: auto; color: var(--ink-3); }
-#app[data-layout="card"] .open-row .acts > .pin:hover { color: var(--ink); }
-/* What to see, in the chat card (see.js): the place on the map, and what was found there as photos to tap. The number on a
-   photo is the number of its pin; a wanted one turns green in both places. The map only opens the large one, so a finger on it scrolls the chat. */
-#app[data-layout="card"] .card-map { position: relative; height: 176px; margin-top: var(--s-3); border-radius: var(--r-1); overflow: hidden; }
-@media (min-width: 481px) { #app[data-layout="card"] .card-map { height: 212px; } }
-#app[data-layout="card"] .card-map .stage { position: absolute; inset: 0; height: auto; margin: 0; border-radius: inherit; box-shadow: none; }
-.stage.still .stage-ctl, .stage.still .stage-cap { display: none; }
-.card-map-open { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 1px solid var(--line-2); border-radius: inherit; background: none; box-shadow: none; }
-.card-map-open:focus-visible { outline-offset: -4px; }
-.card-map-open:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.card-map-open:not(:disabled):active { transform: none; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* ---- the card in the chat: one picture, the trip's own map or the world, with the name and the stops on its lower part, where
+   it darkens; under it what to choose now, and two actions (the next step, Open planner). 12 px between the parts */
+.hero { position: relative; isolation: isolate; height: 348px; border-radius: var(--r-0); overflow: hidden; background: #0b2430; color: #fff; box-shadow: var(--sh-2); }
+.hero.low { height: 260px; }
+.hero.low .hero-shade { display: none; }                               /* the world brings its own, under its pins */
+.hero .hero-art { z-index: 0; }
+.card-map { position: absolute; inset: 0; }
+.card-map .stage { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 0; box-shadow: none; }
+.stage.still .stage-ctl, .stage.still .stage-cap, .stage:not(.still) .st-side { display: none; }
+/* Darker where the words are (--foot: how far up they reach). The real map has the same under its pins, so they stay bright */
+.hero { --shade: linear-gradient(to top, rgb(7 27 21 / 0.94) 0, rgb(7 27 21 / 0.86) calc(var(--foot, 132px) - 48px), rgb(7 27 21 / 0.52) calc(var(--foot, 132px) + 10px), rgb(7 27 21 / 0) calc(var(--foot, 132px) + 64px)); }
+.hero .hero-shade { z-index: 1; pointer-events: none; background: var(--shade); transition: opacity 400ms var(--ease); }
+.hero:has(.stage.live) .hero-shade { opacity: 0; }
+.stage.still .maplibregl-canvas-container::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--shade); }
+.card-map-open { position: absolute; inset: 0; z-index: 2; width: 100%; padding: 0; border: 0; border-radius: inherit; background: none; box-shadow: none; }
+.card-map-open:focus-visible { outline: 2px solid var(--gold-2); outline-offset: -4px; }
+.card-map-open:hover { background: none; }
+.card-map-open:not(:disabled):active { transform: none; background: rgb(255 255 255 / 0.08); }
+.hero-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; gap: var(--s-2); padding: 0 var(--s-4) var(--s-3); pointer-events: none; }
+.hero .titles { gap: 1px; grid-template-columns: minmax(0, 1fr); }
+.hero.low .titles { width: fit-content; max-width: 320px; }             /* on a wide card the world stands beside them */
+.hero h1 { font-size: 25px; line-height: 30px; font-weight: var(--semibold); letter-spacing: -0.022em; overflow-wrap: anywhere; text-wrap: balance; }
+.hero .meta { color: rgb(255 255 255 / 0.86); font-size: 13px; line-height: 18px; text-wrap: balance; }
+.hero .eyebrow { font-size: 13px; line-height: 18px; font-weight: var(--semibold); color: var(--gold-2); overflow-wrap: anywhere; }
+/* The stops as the line the planner's bar has: a part each, as long as its nights; gold where the map is */
+.segs { position: relative; display: flex; gap: 3px; margin-inline: -2px; }
+.segs.many { gap: 2px; } .segs.many .seg { padding-inline: 0; }
+.seg { flex: 1 1 0; min-width: min(24px, calc(100% / var(--of) - 3px)); min-height: 44px; display: grid; align-content: start; gap: 7px; padding: 12px 2px 0; border: 0; border-radius: 8px; background: none; color: rgb(244 239 227 / 0.78); text-align: left; overflow: hidden; container-type: inline-size; pointer-events: auto; }
+.seg i { display: block; height: 5px; border-radius: 3px; background: rgb(244 239 227 / 0.3); transition: background-color var(--fast) var(--ease); transform-origin: left; }
+.seg b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 12px/16px var(--font); }
+.seg:hover { background: none; color: #fff; }
+.seg:hover i { background: rgb(244 239 227 / 0.5); }
+.seg.on { color: #fff; }
+.seg.on i { background: var(--gold); }
+.seg:focus-visible { outline: 2px solid var(--gold-2); outline-offset: -2px; }
+@container (max-width: 34px) { .seg b { visibility: hidden; } }
+.segs.one .seg { position: relative; overflow: visible; }
+.segs.one .seg:not(.on) b { visibility: hidden; }
+.segs.one .seg.on b { visibility: visible; position: absolute; top: 24px; left: calc(var(--x) * 100%); translate: calc(var(--x) * -100%) 0; width: max-content; max-width: 260px; }
+.segs .today { position: absolute; top: 14.5px; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #fffdf7; box-shadow: 0 2px 6px rgb(0 0 0 / 0.45); pointer-events: none; }
+/* An arrival plays once: --since is the time since it began, so a redraw goes on from there (arrive in planner.js) */
+#strip.enter .seg i { animation: grow 600ms calc(var(--delay, 0ms) - var(--since, 0ms)) var(--ease) both; }
+.seg:nth-child(2) { --delay: 60ms; } .seg:nth-child(3) { --delay: 120ms; } .seg:nth-child(4) { --delay: 180ms; } .seg:nth-child(5) { --delay: 240ms; } .seg:nth-child(6) { --delay: 300ms; } .seg:nth-child(n+7) { --delay: 360ms; }
+@keyframes grow { from { transform: scaleX(0); } }
+#app[data-layout="card"] #status { margin: var(--s-3) 0 0; }
+#card-end > * { margin-top: var(--s-3); }
+.open-row .acts > .pin { margin-left: auto; color: var(--ink-3); }
+.open-row .acts > .pin:hover { color: var(--ink); }
+/* What to see, in the chat card (see.js): what was found in the town on the map, as photos to tap. The number on a photo is
+   the number of its pin; a wanted one is a photo on the map too. */
 .see-wrap { margin-top: var(--s-3); }
 .see-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px var(--s-3); }
 .see-row { display: flex; gap: var(--s-2); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; margin-inline: calc(var(--s-2) * -1); padding: var(--s-2) var(--s-2) var(--s-1); scroll-padding-inline: var(--s-2); }
@@ -1832,7 +1824,7 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .see[aria-pressed="true"] .see-pic::after { box-shadow: inset 0 0 0 3px var(--accent); }
 .see-no, .see-ok { position: absolute; top: 6px; z-index: 1; display: grid; place-items: center; border-radius: 999px; }
 .see-no { left: 6px; min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; font-weight: var(--semibold); background: var(--sun); color: var(--on-sun); }
-.card-map:not(:has(.stage.live)) ~ .see-wrap .see-no { visibility: hidden; }   /* no pins to match on the drawn map */
+.hero:not(:has(.stage.live)) ~ .see-wrap .see-no { visibility: hidden; }   /* no pins to match on the drawn map */
 .see-ok { right: 6px; width: 28px; height: 28px; background: var(--paper); color: var(--ink); box-shadow: var(--sh-1); transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease); }
 .see-ok svg { width: 16px; height: 16px; }
 .see[aria-pressed="true"] .see-ok, .see[aria-pressed="true"] .see-no { background: var(--accent); color: var(--on-accent); }
@@ -1873,9 +1865,9 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
    from where they sit, unless the system asks for less. */
 button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.trip, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 @media (hover: none) {
-  button.primary:hover, button.next:hover, .seg:hover, .tile > .row.trip:hover, .picks .pick:hover, .dest:hover, .mcell:hover, .fare:hover, .route-opt:hover,
+  button.primary:hover, button.next:hover, .tile > .row.trip:hover, .picks .pick:hover, .dest:hover, .mcell:hover, .fare:hover, .route-opt:hover,
   button.round.no:hover, button.round.yes:hover { transform: none; }
-  .tile > .row.trip:hover .tile-art svg.scene, .row:hover:not(.sel):not(.hl) .thumb, .dest:hover:not(.on) .dthumb { transform: none; }
+  .tile > .row.trip:hover .tile-art :is(svg.scene, img), .row:hover:not(.sel):not(.hl) .thumb, .dest:hover:not(.on) .dthumb { transform: none; }
   .fare:hover .fpl { animation: none; }
   .tile > .row.trip:hover { box-shadow: var(--sh-2); }
 }
@@ -1885,10 +1877,9 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .am-row:active { background: var(--paper-2); }
 .row:not(:disabled):active, .route-opt:not(:disabled):active, .pi-main:not(:disabled):active { transform: scale(0.985); }
 .dest:active, .fare:active, .mcell:active, .picks .pick:active, .tile > .row.trip:not(:disabled):active { transform: scale(0.98); transition-duration: 80ms; }
-.seg:not(:disabled):active { transform: scale(0.96); }
 
 .dname, .lh-text h2, .banner.art h3, .pp, .bl-head h2, .pday-date b, .price, .quote .qprice { letter-spacing: -0.01em; }
-.hero h1, .stop-hero h2, .btotal b { letter-spacing: -0.015em; }
+.stop-hero h2, .btotal b { letter-spacing: -0.015em; }
 .small, .tab.bottom { letter-spacing: 0.01em; }
 
 /* A dialog arrives once (planner.js marks it), rising from the bottom on a phone, where it fills the screen */
@@ -1913,14 +1904,14 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {
   button:not(:disabled):active, button.round:not(:disabled):active, .row:not(:disabled):active, .route-opt:not(:disabled):active, .pi-main:not(:disabled):active,
-  .dest:active, .fare:active, .mcell:active, .picks .pick:active, .tile > .row.trip:not(:disabled):active, .seg:not(:disabled):active { transform: none; filter: brightness(0.94); }
+  .dest:active, .fare:active, .mcell:active, .picks .pick:active, .tile > .row.trip:not(:disabled):active { transform: none; filter: brightness(0.94); }
 }
 @media (prefers-reduced-transparency: reduce) {
   * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap, .stage-days { background: var(--paper); }
-  .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .tile .row-acts .icon,
-  .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
+  .stop-hero .stepper, .tile .row-acts .icon,
+  .stop-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }
 
@@ -1991,14 +1982,11 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .keep-t b { font-weight: var(--semibold); }
 .keep-t p { margin: 2px 0 0; }
 @media (max-width: 640px) { .keep-trips { flex-wrap: wrap; } .keep-trips > button { flex: 1 1 100%; justify-content: center; } }
-.hero .side > button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
-.hero .side > button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
 .saved-mark { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; margin-top: var(--s-2); border-radius: 50%; background: var(--good); color: #fff; animation: pop 360ms var(--spring) both; }
 .saved-mark .i { width: 28px; height: 28px; stroke-width: 2.5; }
 .lead-t { margin: 0; text-align: center; font-size: 21px; line-height: 26px; font-weight: var(--semibold); letter-spacing: -0.015em; }
 .saved-mark ~ .meta { text-align: center; }
 @media (prefers-reduced-motion: reduce) { .saved-mark { animation: fade 200ms var(--ease) both; } }
-@media (prefers-reduced-transparency: reduce) { .hero .side > button.primary { background: var(--accent); color: var(--on-accent); } }
 .dlg-body:has(#acc-wait, .saved-mark) { align-content: start; }
 
 /* ---- fingers: small controls get a 44 px touch area without looking bigger */
@@ -2006,7 +1994,6 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   .chip, .fs-edit { position: relative; }
   .chip::after, .fs-edit::after, button.link::after { content: ''; position: absolute; inset: -7px -4px; }
   button.link { position: relative; }
-  .segs { margin-block: 5px; }
 }
 
 .bl-wish { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
@@ -2051,7 +2038,8 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .stage-live .maplibregl-ctrl-attrib-button { background-color: transparent; opacity: 0.6; }
 :root[data-theme="dark"] .stage-live .maplibregl-ctrl-attrib-button { filter: invert(1); }
 /* On the chat card's map the line stays open and small: the map itself can't be pressed there, only opened */
-.stage.still .maplibregl-ctrl-attrib { margin: 0; padding: 1px 6px; min-height: 0; line-height: 16px; }
+.stage.still .maplibregl-ctrl-bottom-right { inset: 0 0 auto auto; }
+.stage.still .maplibregl-ctrl-attrib { margin: 0; border-radius: 0 0 0 8px; padding: 1px 6px; min-height: 0; line-height: 16px; }
 .stage.still .maplibregl-ctrl-attrib-button { display: none; }
 .stage.still .maplibregl-ctrl-attrib .maplibregl-ctrl-attrib-inner { display: block; }
 .stage.still .waves path, .stage.still .clouds ellipse { animation: none; }
@@ -2237,6 +2225,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 @media (prefers-reduced-transparency: reduce) { .trip-bar, .tb-tip { background: #0d2a20; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 /* kept places of the picked stop, on the real map */
 .lm-place { --ph: 50px; --stalk: 24px; width: 12px; height: 12px; min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+:where(.stage.still) .lm-place { z-index: 1; }
 .lm-place::before { content: ''; position: absolute; inset: -16px; }        /* a finger's target; where they overlap the nearest pin counts (live.js) */
 @media (hover: hover) and (pointer: fine) { .lm-place::before { inset: -6px; } }
 .lm-place i { position: absolute; inset: 0; border-radius: 50%; background: var(--gold); border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.35); transition: transform 140ms var(--ease); }
@@ -2252,6 +2241,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place:is(.now, .focus):not(.photo) i { transform: scale(1.4); }
 @media (hover: hover) { .lm-place:hover .lm-ph { transform: scale(1.06); } }
 .lm-place:active :is(i, .lm-ph) { transform: scale(0.92); }
+.stage.arriving .lm-place { visibility: hidden; }
 .lm-place.want { z-index: 2; }
 .lm-place.n { width: 20px; height: 20px; }
 .lm-place.n i { display: grid; place-items: center; font: var(--semibold) 11px/1 var(--font); font-style: normal; color: var(--night); }
@@ -2273,7 +2263,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label:hover { z-index: 5; }
 /* The town is in the heading; its places are what the map is for, and on a day the numbers are theirs. Zoomed out to the
    whole country the route is back, on top of them */
-.stage.still.town .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
+.stage.still.town .stage-svg .pin:not(.sel), .stage.still.town .stage-live:not([data-near="far"]) .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
 .stage .stage-live[data-near="far"] .lm-place.lm-place { z-index: 0; }
 
 /* ---- a city's map (stage.js, city.js): the days along the bottom as leaves of a calendar, and a day's places numbered in
@@ -2397,7 +2387,6 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* The one-time "allow Got a Plan's tools" card for someone new (allowtip.js) */
 .allow-tip { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 .nt > .allow-tip { grid-column: 1 / -1; }
-#strip > .allow-tip { margin-top: var(--s-2); }
 .list > .allow-tip { margin: 0 0 var(--s-4); }
 .allow-t { display: grid; gap: var(--s-1); min-width: 0; }
 .allow-t b { font-weight: var(--semibold); }
@@ -2415,12 +2404,48 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 
 /* ---- the focus ring where the plain one does not show. Over a picture (the trip's banner, a stop's photo, a trip's tile)
    it is white with a dark edge, whatever is under it; in a pane that scrolls it sits inside the control, or the pane cuts it */
-.hero button:focus-visible, .stop-hero button:focus-visible, .home .tile button:focus-visible { outline-color: #fff; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.55); }
-.hero .menu button:focus-visible { outline-color: var(--accent); box-shadow: none; }
-.list .row:focus-visible, .list .build-entry:focus-visible, .steps .step:focus-visible, .hero .menu .mi:focus-visible { outline-offset: -2px; }
+.stop-hero button:focus-visible, .home .tile button:focus-visible { outline-color: #fff; box-shadow: 0 0 0 5px rgb(0 0 0 / 0.55); }
+.list .row:focus-visible, .list .build-entry:focus-visible, .steps .step:focus-visible { outline-offset: -2px; }
 .pc-credit .link:focus-visible, .pic-by .link:focus-visible, .pic-credit .link:focus-visible { outline-width: 1px; outline-offset: -1px; }
 
 /* A host without full screen: the frame is as tall as the planner, so a dialog keeps its own height and opens near what was pressed (--dlg-at, planner.js) */
 #app[data-layout="stacked"] .am-wrap { align-items: start; padding-top: var(--dlg-at, 16px); }
 #app[data-layout="stacked"] .am-box { height: auto; max-height: min(calc(100% - 16px), 720px); border-radius: var(--r-1); }
+
+/* ---- the world as a picture (worldArt in world.js): the evening map the route is drawn on, gold where it goes, a round
+   photo of each place with its name; --since: how long it has been there, so a redraw goes on from that */
+.world-box { position: absolute; inset: 0; background: linear-gradient(#0d2b39, #0a2230); }
+.hero-art > .world-box { overflow: hidden; }
+.world-art { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+/* darker where the words are: under the map, or on a wide picture beside it. The pins stand on top of it */
+.wa-shade { position: absolute; inset: 0; background: linear-gradient(to top, rgb(7 27 21 / 0.86) 0, rgb(7 27 21 / 0.62) 56px, rgb(7 27 21 / 0) 128px); }
+.home-hero .wa-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.94) 0, rgb(7 27 21 / 0.8) 150px, rgb(7 27 21 / 0) 236px); }
+.world-box.wide .wa-shade { background: linear-gradient(to right, rgb(7 27 21 / 0.8), rgb(7 27 21 / 0.4) 26%, rgb(7 27 21 / 0) 46%); }
+.wa-land path { fill: #1b5040; stroke: #35755f; stroke-width: 0.7; vector-effect: non-scaling-stroke; }
+.wa-land .on { fill: #b99c52; stroke: var(--gold-2); stroke-width: 1; }
+.wa-line, .wa-glow, .wa-stem { fill: none; stroke: var(--gold); stroke-width: calc(2px * var(--k, 1)); stroke-linecap: round; }
+.wa-off stop { stop-color: var(--gold); }
+.wa-glow { stroke: #ffe9b0; stroke-width: calc(8px * var(--k, 1)); opacity: 0.16; }
+.wa-dot { r: calc(4.5px * var(--k, 1)); fill: var(--gold); stroke: #fff; stroke-width: calc(2px * var(--k, 1)); }
+.wa-dot.from { fill: #fff; }
+.wa-pin { --ph: 46px; position: absolute; left: 0; top: 0; width: var(--ph); height: var(--ph); min-height: 0; margin: calc(var(--ph) / -2) 0 0 calc(var(--ph) / -2); padding: 0; border: 0; border-radius: 50%; background: none; color: #fff; }
+button.wa-pin { cursor: pointer; }
+.wa-pin:hover { background: none; }
+.wa-ph { position: absolute; inset: 0; border: 2.5px solid #fff; border-radius: 50%; overflow: hidden; background: #1f5441; box-shadow: 0 6px 16px rgb(0 0 0 / 0.4); transition: transform 140ms var(--ease); }
+.wa-ph img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.wa-pin b { position: absolute; top: calc(100% + 3px); left: 50%; translate: -50% 0; max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 13px/17px var(--font); letter-spacing: -0.01em; text-shadow: 0 0 3px rgb(7 27 21 / 0.95), 0 1px 8px rgb(7 27 21 / 0.9); }
+.wa-pin.up b { top: auto; bottom: calc(100% + 3px); }
+.wa-pin.bare .wa-ph { inset: calc(50% - 6px); border-width: 2px; background: var(--gold); }
+.wa-pin.bare b { top: calc(50% + 9px); }
+@media (hover: hover) { button.wa-pin:hover .wa-ph { transform: scale(1.1); } }
+button.wa-pin:active .wa-ph { transform: scale(0.94); transition-duration: 80ms; }
+.wa-pin:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.wa-line { animation: wa-draw 900ms calc(var(--wait, 0ms) - var(--since, 0ms)) var(--ease) backwards; }
+.wa-glow { animation: wa-fade 600ms calc(var(--wait, 0ms) + 500ms - var(--since, 0ms)) var(--ease) backwards; }
+.wa-dot, .wa-stem, .wa-pin b { animation: wa-fade 260ms calc(var(--wait, 0ms) - var(--since, 0ms)) var(--ease) backwards; }
+.wa-ph { animation: wa-drop 420ms calc(var(--wait, 0ms) - var(--since, 0ms)) var(--spring) backwards; }
+@keyframes wa-drop { from { opacity: 0; transform: translateY(-14px) scale(0.6); } }
+@keyframes wa-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes wa-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wa-line, .wa-glow, .wa-dot, .wa-stem, .wa-ph, .wa-pin b { animation: none; } button.wa-pin:is(:hover, :active) .wa-ph { transform: none; } }
 #body :is(h1, h2)[tabindex="-1"]:focus { outline: none; }   /* where the keyboard starts on a new step, nothing to press */

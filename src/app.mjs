@@ -848,7 +848,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const opts = !v.options.length ? '' : line == null || !chosen
       ? `\nRoute options: ${v.options.map((o) => `${o.id} "${o.name}"${o.current ? ' (the route now)' : ''}: ${o.stops.map((x) => `${x.place} (${x.nights}n)`).join(' → ')}`).join('; ')}.`
       : `\nOther route options saved: ${v.options.filter((o) => !o.current).map((o) => `${o.id} "${o.name}"`).join(', ')}.`;
-    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + flyNote(v) + clockNote(v) + tourNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), mini: tripMap(trip.stops, { w: 320, h: 200, pad: 20, borders: false }), routes: routesMap(trip), travel: trip.stops.map(travelOf) } };
+    return { content: [text((line != null ? line + (line.includes(' Cost so far:') ? '' : costs.budgetLine(v.budget)) : summary(v) + accessNote(v)) + tightNote(v) + flyNote(v) + clockNote(v) + tourNote(v) + paceNote(v) + extra + opts + (showNote ? `\n${showPlannerNote(trip.id)}` : ''))], structuredContent: v, _meta: { map: tileless(tripMap(trip.stops)), routes: routesMap(trip), travel: trip.stops.map(travelOf) } };
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old
@@ -868,6 +868,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const booked = (t) => { try { return stillBooked(t); } catch (e) { console.error(`Trip ${t.id}: its bookings cannot be read (${e.message}).`); return []; } };
   const bookingsOf = (t) => { const bookings = booked(t); return bookings.length ? { bookings } : {}; };
 
+  // Where a stop is, for the world map and the photos on the start screen; null when that is not known
+  const lonLat = (stop) => { const { lat, lon } = onMap(stop); return Number.isFinite(lat) && Number.isFinite(lon) ? [lon, lat].map((v) => Math.round(v * 100) / 100) : null; };
   const leavesOf = (t) => { try { const l = legs(t).find((x) => x.kind === 'out'), leaves = l && outLeaves(t, l, t.choices?.[l.key]); return leaves ? { leaves } : {}; } catch { return {}; } };
 
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
@@ -875,9 +877,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const today = new Date().toISOString().slice(0, 10);
     const trips = store.listTrips(owner).map((t) => {
       const end = endDate(t);
-      const rows = schedule(t);
+      const rows = schedule(t), stays = t.stops.filter((x) => x.nights > 0);
+      // Home, where a trip by car or train begins and ends, is none of the places it goes to
+      const names = [...new Set((stays.length ? stays : t.stops).map((x) => x.place))], places = names.slice(0, 5);
       const here = rows.find((x) => x.arrive <= today && today < x.depart), by = (n) => addDays(today, n);
-      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
+      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places, ...(names.length > 5 && { more: true }), at: places.map((p) => lonLat(t.stops.find((x) => x.place === p))), country: t.country ? destById(t.country)?.name || null : null,
         ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null,
           // The start screen goes by the traveller's own day, up to a day off this one: the stops around today, to say where they are
           near: rows.filter((x) => x.arrive <= by(1) && by(-1) < x.depart).map((x) => ({ place: x.place, arrive: x.arrive, depart: x.depart })), ...leavesOf(t) }), ...bookingsOf(t) };
