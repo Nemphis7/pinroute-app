@@ -1,0 +1,565 @@
+# The small islands without a bridge that src/data/isles.json is made from (scripts/build-isles.mjs), one a line:
+#   country|island|a point on it, latitude,longitude|the island a bridge joins it to, if there is one
+#   country|island|=south,west,north,east …          boxes by hand, where the map has no such island or a port lies right opposite; may be joined too
+# Big islands people drive around are in src/hop.mjs, and one with a bridge to the mainland is not an island here. Nor is one whose ferry
+# the road runs onto, with buses and cars (Ilhabela).
+AE|Sir Bani Yas|24.32,52.60
+AG|Antigua|17.08,-61.80
+AG|Barbuda|17.63,-61.80
+AI|Anguilla|18.22,-63.05
+AU|Bruny Island|-43.35,147.30
+AU|Bruny Island north|-43.15,147.37|Bruny Island
+AU|Flinders Island|-40.0,148.05
+AU|Great Keppel|-23.17,150.96
+AU|Hamilton Island|=-20.378,148.935,-20.331,148.972
+AU|Hayman Island|=-20.075,148.86,-20.03,148.905
+AU|K'gari|-25.20,153.13
+AU|Kangaroo Island|-35.80,137.20
+AU|King Island|-39.87,143.98
+AU|Lord Howe|-31.55,159.08
+AU|Magnetic Island|-19.14,146.84
+AU|Maria Island|-42.65,148.08
+AU|Moreton Island|-27.17,153.40
+AU|Norfolk Island|-29.03,167.95
+AU|North Stradbroke|-27.55,153.47
+AU|Rottnest|-32.0,115.52
+AU|Tiwi Islands|-11.60,130.90
+AU|Whitsunday Island|-20.27,148.98
+AW|Aruba|12.52,-69.97
+BB|Barbados|13.17,-59.55
+BD|Saint Martin|=20.57,92.3,20.645,92.35
+BL|Saint Barthélemy|17.90,-62.83
+BM|Bermuda|32.30,-64.78
+BO|Isla del Sol|=-16.065,-69.205,-15.98,-69.13
+BQ|Bonaire|12.18,-68.25
+BQ|Saba|17.63,-63.24
+BQ|Sint Eustatius|17.49,-62.98
+BR|Boipeba|=-13.69,-39,-13.565,-38.89
+BR|Fernando de Noronha|-3.85,-32.43
+BR|Ilha Grande|-23.15,-44.23
+BR|Tinharé|=-13.565,-39.05,-13.375,-38.885
+BS|Bimini|25.73,-79.28
+BS|Cat Island|24.40,-75.50
+BS|Elbow Cay|=26.49,-76.99,26.575,-76.94
+BS|Great Abaco|26.40,-77.10
+BS|Great Exuma|23.53,-75.83
+BS|Green Turtle Cay|=26.745,-77.345,26.8,-77.305
+BS|Harbour Island|=25.47,-76.65,25.535,-76.61
+BS|Little Exuma|23.44,-75.60|Great Exuma
+BS|Long Island|23.20,-75.10
+BS|New Providence|25.03,-77.40
+BS|North Andros|24.70,-78.0
+BS|San Salvador|24.05,-74.50
+BZ|Ambergris Caye|17.95,-87.95
+BZ|Caye Caulker|17.76,-88.02
+CA|Bowen Island|49.38,-123.38
+CA|Fogo Island|49.67,-54.17
+CA|Galiano|48.93,-123.45
+CA|Graham Island|53.60,-132.20
+CA|Grand Manan|44.70,-66.82
+CA|Magdalen Islands|47.40,-61.85
+CA|Moresby Island|52.90,-131.90
+CA|Pelee Island|=41.705,-82.71,41.845,-82.61
+CA|Quadra|50.20,-125.25
+CA|Salt Spring Island|48.83,-123.50
+CK|Aitutaki|-18.86,-159.78
+CK|Rarotonga|-21.23,-159.78
+CL|Easter Island|-27.12,-109.35
+CN|Gulangyu|=24.437,118.053,24.459,118.072
+CN|Putuoshan|30.0,122.385
+CN|Weizhou|21.05,109.12
+CO|Providencia|13.35,-81.37
+CO|San Andrés|12.55,-81.72
+CU|Isla de la Juventud|21.70,-82.80
+CV|Brava|14.85,-24.70
+CV|Maio|15.20,-23.15
+CV|São Nicolau|16.6,-24.30
+CW|Curaçao|12.18,-68.98
+DE|Amrum|54.65,8.34
+DE|Baltrum|53.73,7.37
+DE|Borkum|53.59,6.70
+DE|Föhr|54.72,8.50
+DE|Helgoland|54.18,7.89
+DE|Hiddensee|54.55,13.10
+DE|Juist|53.68,7.0
+DE|Langeoog|53.75,7.53
+DE|Norderney|53.71,7.23
+DE|Pellworm|54.52,8.65
+DE|Spiekeroog|53.77,7.70
+DE|Wangerooge|53.79,7.90
+DK|Anholt|56.71,11.55
+DK|Fanø|55.41,8.42
+DK|Læsø|57.27,11.02
+DK|Ærø|54.87,10.38
+DK|Samsø|55.86,10.60
+DM|Dominica|15.42,-61.35
+DO|Saona|18.15,-68.70
+EC|Floreana|-1.30,-90.43
+EC|Isabela|-0.60,-91.10
+EC|San Cristóbal|-0.83,-89.45
+EC|Santa Cruz|-0.64,-90.35
+EE|Kihnu|58.13,23.98
+EE|Ruhnu|57.78,23.25
+EE|Vormsi|59.0,23.23
+ES|Cíes Islands|=42.17,-8.925,42.255,-8.88
+ES|El Hierro|27.74,-18.02
+ES|Formentera|38.70,1.45
+ES|La Gomera|28.11,-17.23
+ES|La Graciosa|29.25,-13.51
+ES|La Palma|28.66,-17.86
+ES|Tabarca|=38.15,-0.5,38.175,-0.455
+FI|Kökar|59.92,20.91
+FI|Suomenlinna|=60.133,24.965,60.153,25.002
+FJ|Beqa|-18.40,178.13
+FJ|Kadavu|-19.0,178.20
+FJ|Malolo|=-17.8,177.13,-17.72,177.215
+FJ|Mana|=-17.695,177.075,-17.66,177.13
+FJ|Nacula|-16.90,177.42
+FJ|Naviti|-17.11,177.23
+FJ|Ovalau|-17.68,178.79
+FJ|Taveuni|=-17.03,179.8,-16.66,180 -17.03,-180,-16.66,-179.83
+FJ|Waya|-17.31,177.12
+FK|East Falkland|=-52.35,-59.75,-51.24,-57.7
+FO|Mykines|62.10,-7.60
+FO|Suðuroy|61.53,-6.85
+FR|Belle-Île|47.33,-3.18
+FR|Bréhat|=48.832,-3.025,48.875,-2.965
+FR|Groix|=47.615,-3.52,47.66,-3.41
+FR|Guadeloupe|=15.94,-61.82,16.52,-61.16
+FR|Hoëdic|=47.32,-2.9,47.355,-2.845
+FR|Houat|=47.37,-3.01,47.41,-2.92
+FR|Île d'Yeu|46.71,-2.35
+FR|Île de Batz|=48.735,-4.045,48.757,-3.98
+FR|La Désirade|16.32,-61.05
+FR|Les Saintes|15.865,-61.58
+FR|Marie-Galante|15.94,-61.27
+FR|Martinique|14.65,-61.0
+FR|Mayotte|-12.82,45.15
+FR|Ouessant|48.46,-5.09
+FR|Porquerolles|43.0,6.20
+FR|Port-Cros|=42.985,6.36,43.025,6.42
+FR|Réunion|-21.10,55.50
+GB|Alderney|49.71,-2.20
+GB|Arran|55.58,-5.25
+GB|Barra|56.99,-7.47
+GB|Benbecula|57.45,-7.33|North Uist
+GB|Berneray|57.715,-7.185|North Uist
+GB|Burra|60.09,-1.34|Shetland
+GB|Bute|55.83,-5.07
+GB|Coll|56.63,-6.55
+GB|Colonsay|56.07,-6.20
+GB|Cumbrae|=55.735,-4.955,55.79,-4.885
+GB|Eigg|=56.87,-6.21,56.935,-6.1
+GB|Gigha|=55.64,-5.785,55.73,-5.715
+GB|Eriskay|=57.05,-7.335,57.1,-7.255|North Uist
+GB|Great Bernera|58.22,-6.86|Lewis and Harris
+GB|Guernsey|49.45,-2.58
+GB|Herm|=49.455,-2.465,49.49,-2.433
+GB|Iona|=56.3,-6.44,56.36,-6.377
+GB|Islay|55.75,-6.25
+GB|Isle of Man|54.20,-4.55
+GB|Isle of Wight|50.68,-1.30
+GB|Jersey|49.21,-2.13
+GB|Jura|56.0,-5.90
+GB|Lewis and Harris|58.10,-6.70
+GB|Lundy|=51.155,-4.69,51.205,-4.65
+GB|Mull|56.45,-6.0
+GB|North Uist|57.60,-7.30
+GB|Raasay|57.40,-6.04
+GB|Rathlin|55.29,-6.19
+GB|Rum|57.0,-6.35
+GB|Sark|49.43,-2.36
+GB|Shetland|60.30,-1.25
+GB|South Uist|57.27,-7.32|North Uist
+GB|St Mary's|49.92,-6.30
+GB|Tiree|56.50,-6.90
+GB|Tresco|49.955,-6.335
+GB|Unst|60.76,-0.88
+GB|Yell|60.60,-1.10
+GD|Carriacou|12.48,-61.45
+GD|Grenada|12.12,-61.68
+GR|Aegina|37.73,23.50
+GR|Agistri|=37.67,23.31,37.72,23.38
+GR|Alonissos|39.17,23.87
+GR|Amorgos|36.84,25.90
+GR|Anafi|36.36,25.78
+GR|Andros|37.85,24.87
+GR|Antiparos|36.99,25.05
+GR|Astypalaia|36.56,26.35
+GR|Chalki|36.23,27.57
+GR|Chios|38.40,26.02
+GR|Elafonisos|=36.465,22.93,36.5125,23
+GR|Folegandros|36.62,24.90
+GR|Gavdos|34.84,24.08
+GR|Hydra|37.34,23.47
+GR|Ikaria|37.60,26.15
+GR|Ios|36.72,25.32
+GR|Kalymnos|36.98,26.98
+GR|Karpathos|35.60,27.13
+GR|Kasos|35.40,26.92
+GR|Kastellorizo|36.14,29.59
+GR|Kea|37.62,24.33
+GR|Kimolos|36.80,24.56
+GR|Koufonisia|=36.92,25.58,36.96,25.63
+GR|Kythira|36.25,23.0
+GR|Kythnos|37.39,24.43
+GR|Lemnos|39.90,25.25
+GR|Leros|37.14,26.85
+GR|Lipsi|37.30,26.76
+GR|Meganisi|38.65,20.78
+GR|Nisyros|36.59,27.16
+GR|Patmos|37.32,26.55
+GR|Paxos|39.20,20.18
+GR|Poros|=37.4975,23.4495,37.5035,23.464 37.5035,23.435,37.575,23.545
+GR|Samos|37.75,26.83
+GR|Samothraki|40.45,25.60
+GR|Serifos|37.16,24.48
+GR|Sifnos|36.97,24.70
+GR|Sikinos|36.68,25.12
+GR|Skiathos|39.17,23.45
+GR|Skopelos|39.12,23.70
+GR|Skyros|38.87,24.55
+GR|Spetses|=37.225,23.075,37.2745,23.175
+GR|Symi|36.60,27.84
+GR|Syros|37.43,24.92
+GR|Thassos|40.68,24.65
+GR|Tilos|36.43,27.37
+GR|Tinos|37.60,25.13
+HK|Cheung Chau|=22.188,114.012,22.225,114.045
+HK|Lamma|22.21,114.13
+HN|Guanaja|16.47,-85.88
+HN|Roatán|16.35,-86.45
+HN|Utila|16.10,-86.93
+HR|Brač|43.32,16.65
+HR|Brijuni|=44.885,13.715,44.94,13.775
+HR|Cres|44.85,14.40
+HR|Dugi Otok|44.0,15.05
+HR|Hvar|43.15,16.7
+HR|Korčula|=42.88,16.6,42.99,17.06 42.88,17.06,42.9705,17.22
+HR|Lastovo|42.75,16.88
+HR|Lopud|=42.675,17.92,42.705,17.97
+HR|Lošinj|44.57,14.42|Cres
+HR|Mljet|42.75,17.55
+HR|Pašman|43.95,15.37|Ugljan
+HR|Rab|44.77,14.76
+HR|Silba|44.37,14.70
+HR|Šipan|42.73,17.88
+HR|Šolta|43.38,16.30
+HR|Ugljan|44.08,15.17
+HR|Vis|43.04,16.15
+ID|Alor|-8.30,124.55
+ID|Ambon|-3.65,128.15
+ID|Bangka|-2.30,106.10
+ID|Batam|1.07,104.02
+ID|Belitung|-2.87,107.95
+ID|Bintan|1.05,104.50
+ID|Bunaken|=1.585,124.725,1.65,124.79
+ID|Buton|-5.0,122.90
+ID|Gam|-0.50,130.60
+ID|Gili Air|=-8.374,116.071,-8.343,116.093
+ID|Gili Meno|=-8.37,116.048,-8.333,116.067
+ID|Gili Trawangan|=-8.372,116.018,-8.333,116.046
+ID|Halmahera|0.70,127.90
+ID|Karimunjawa|-5.85,110.45
+ID|Komodo|-8.58,119.47
+ID|Lembata|-8.40,123.55
+ID|Misool|-1.90,130.05
+ID|Morotai|2.30,128.40
+ID|Nias|1.10,97.60
+ID|Nusa Lembongan|=-8.712,115.415,-8.655,115.466
+ID|Nusa Penida|=-8.83,115.466,-8.66,115.64
+ID|Rinca|-8.70,119.72
+ID|Rote|-10.70,123.10
+ID|Selayar|-6.10,120.50
+ID|Seram|-3.10,129.40
+ID|Siberut|-1.40,98.90
+ID|Sumba|-9.80,120.0
+ID|Sumbawa|-8.70,118.0
+ID|Ternate|0.80,127.33
+ID|Waigeo|-0.20,130.80
+ID|Wangi-Wangi|-5.32,123.57
+ID|Weh|5.83,95.29
+IE|Arranmore|54.99,-8.53
+IE|Bere Island|51.635,-9.87
+IE|Cape Clear|51.435,-9.50
+IE|Clare Island|53.80,-9.98
+IE|Inishbofin|=53.59,-10.265,53.645,-10.15
+IE|Inisheer|=53.04,-9.556,53.077,-9.49
+IE|Inishmaan|=53.06,-9.64,53.115,-9.556
+IE|Inishmore|53.12,-9.73
+IE|Tory Island|=55.25,-8.26,55.285,-8.18
+IN|Havelock|11.98,93.0
+IN|Little Andaman|10.65,92.50
+IN|Neil|=11.8,93,11.865,93.08
+IN|South Andaman|11.72,92.68
+IR|Hormuz|27.06,56.46
+IR|Kish|26.54,53.98
+IR|Qeshm|26.80,55.90
+IS|Flatey|65.375,-22.92
+IS|Grímsey|66.54,-18.0
+IS|Heimaey|63.43,-20.27
+IS|Hrísey|66.0,-18.38
+IT|Alicudi|38.54,14.35
+IT|Burano|=45.475,12.395,45.505,12.43
+IT|Capraia|43.04,9.82
+IT|Caprera|41.21,9.455|La Maddalena
+IT|Capri|40.55,14.23
+IT|Elba|42.77,10.25
+IT|Favignana|37.93,12.33
+IT|Filicudi|38.57,14.57
+IT|Giglio|42.36,10.90
+IT|Ischia|40.73,13.90
+IT|La Maddalena|41.23,9.41
+IT|Lampedusa|35.51,12.60
+IT|Levanzo|=37.975,12.305,38.02,12.355
+IT|Linosa|35.86,12.87
+IT|Lipari|38.48,14.94
+IT|Marettimo|37.97,12.06
+IT|Murano|=45.448,12.343,45.466,12.366
+IT|Panarea|=38.615,15.045,38.66,15.09
+IT|Pantelleria|36.79,11.99
+IT|Ponza|40.90,12.96
+IT|Procida|40.76,14.02
+IT|Salina|38.56,14.84
+IT|San Pietro|39.14,8.27
+IT|Stromboli|38.79,15.21
+IT|Ustica|38.71,13.18
+IT|Ventotene|40.80,13.43
+IT|Vulcano|38.39,14.97
+JP|Aka|=26.175,127.245,26.212,127.297
+JP|Amami Oshima|28.30,129.40
+JP|Chichijima|27.08,142.20
+JP|Dogo|36.25,133.27
+JP|Fukue|32.68,128.77
+JP|Hachijojima|33.11,139.79
+JP|Hateruma|24.06,123.79
+JP|Ikema|24.93,125.245|Miyako
+JP|Iki|33.79,129.72
+JP|Irabu|24.83,125.18|Miyako
+JP|Iriomote|24.33,123.82
+JP|Ishigaki|24.45,124.20
+JP|Izu Oshima|34.74,139.39
+JP|Kohama|24.34,123.98
+JP|Kume|26.34,126.78
+JP|Miyakejima|34.08,139.52
+JP|Miyako|24.77,125.35
+JP|Nakadori|32.95,129.10
+JP|Naoshima|34.46,133.99
+JP|Niijima|34.38,139.26
+JP|Okinawa|26.50,127.95
+JP|Okinoerabu|27.37,128.60
+JP|Okushiri|42.15,139.45
+JP|Rebun|45.38,141.03
+JP|Rishiri|45.18,141.24
+JP|Sado|38.05,138.40
+JP|Shodoshima|34.50,134.27
+JP|Taketomi|24.325,124.085
+JP|Tanegashima|30.60,131.0
+JP|Teshima|34.485,134.08
+JP|Tokashiki|26.20,127.36
+JP|Tokunoshima|27.80,128.95
+JP|Tsushima|34.40,129.35
+JP|Tsushima south|34.22,129.25|Tsushima
+JP|Wakamatsu|32.885,129.02|Nakadori
+JP|Yakushima|30.35,130.53
+JP|Yonaguni|24.455,122.99
+JP|Yoron|27.04,128.43
+JP|Zamami|=26.212,127.27,26.255,127.34
+KE|Lamu|=-2.37,40.8,-2.28,40.92 -2.28,40.8,-2.245,40.907
+KE|Manda|=-2.34,40.92,-2.28,41.02 -2.28,40.907,-2.19,41.02
+KE|Pate|-2.10,41.05
+KE|Wasini|=-4.685,39.34,-4.6535,39.42
+KH|Koh Rong|10.72,103.25
+KH|Koh Rong Sanloem|10.60,103.30
+KM|Anjouan|-12.20,44.43
+KM|Grande Comore|-11.70,43.35
+KM|Mohéli|-12.30,43.73
+KN|Nevis|17.15,-62.58
+KN|St Kitts|17.32,-62.75
+KR|Heuksando|34.68,125.42
+KR|Ulleungdo|37.50,130.87
+KY|Cayman Brac|19.72,-79.80
+KY|Grand Cayman|19.32,-81.24
+LC|Saint Lucia|13.90,-60.97
+MF|Saint Martin|18.07,-63.06
+MG|Nosy Be|-13.32,48.26
+MG|Nosy Komba|=-13.5,48.31,-13.43,48.39
+MG|Sainte Marie|-16.90,49.90
+MS|Montserrat|16.74,-62.19
+MU|Île aux Cerfs|=-20.285,57.793,-20.255,57.825
+MU|Mauritius|-20.30,57.57
+MU|Rodrigues|-19.72,63.42
+MX|Holbox|=21.495,-87.43,21.6,-87.1
+MX|Isla Mujeres|21.24,-86.74
+MY|Labuan|5.32,115.20
+MY|Pangkor|4.22,100.56
+MY|Perhentian Besar|5.90,102.755
+MY|Perhentian Kecil|=5.88,102.7,5.935,102.738
+MY|Redang|5.78,103.01
+MY|Tioman|2.80,104.17
+MZ|Bazaruto|-21.65,35.47
+MZ|Benguerra|=-21.92,35.4,-21.8,35.47
+MZ|Ibo|=-12.4,40.55,-12.31,40.635
+MZ|Inhaca|-26.02,32.93
+NC|Isle of Pines|-22.62,167.48
+NC|Lifou|-20.95,167.20
+NI|Big Corn|12.17,-83.05
+NI|Little Corn|12.29,-82.98
+NI|Ometepe|=11.38,-85.78,11.63,-85.42
+NL|Ameland|53.45,5.78
+NL|Schiermonnikoog|53.48,6.20
+NL|Terschelling|53.41,5.35
+NL|Texel|53.08,4.82
+NL|Vlieland|53.27,5.02
+NO|Røst|67.52,12.10
+NO|Værøy|67.67,12.67
+NZ|Great Barrier Island|-36.20,175.42
+NZ|Stewart Island|-46.95,167.90
+NZ|Waiheke|-36.80,175.10
+OM|Masirah|20.40,58.75
+PA|Bastimentos|9.31,-82.15
+PA|Coiba|7.50,-81.75
+PA|Contadora|=8.612,-79.05,8.645,-79.02
+PA|Isla Colón|9.40,-82.27
+PA|Taboga|8.79,-79.55
+PE|Amantani|=-15.695,-69.745,-15.635,-69.685
+PE|Taquile|=-15.8,-69.715,-15.735,-69.665
+PF|Bora Bora|=-16.56,-151.8,-16.42,-151.68
+PF|Huahine|=-16.83,-151.065,-16.685,-150.955
+PF|Moorea|=-17.62,-149.96,-17.46,-149.74
+PF|Raiatea|-16.82,-151.44
+PF|Taha'a|-16.62,-151.49
+PF|Tahiti|-17.65,-149.40
+PH|Bantayan|11.20,123.74
+PH|Batan|20.45,121.97
+PH|Boracay|11.97,121.925
+PH|Busuanga|12.10,120.10
+PH|Camiguin|9.17,124.73
+PH|Catanduanes|13.80,124.25
+PH|Culion|11.83,119.98
+PH|Dinagat|10.10,125.60
+PH|Guimaras|10.60,122.62
+PH|Malapascua|=11.31,124.095,11.36,124.135
+PH|Marinduque|13.40,121.97
+PH|Masbate|12.30,123.60
+PH|Mindoro|13.0,121.10
+PH|Romblon|12.57,122.27
+PH|Sabtang|20.33,121.87
+PH|Samal|7.05,125.73
+PH|Siargao|9.87,126.05
+PH|Sibuyan|12.40,122.55
+PH|Siquijor|9.20,123.55
+PH|Tablas|12.40,122.05
+PM|Saint-Pierre|46.78,-56.20
+PR|Culebra|18.315,-65.29
+PR|Vieques|18.13,-65.43
+PT|Corvo|39.70,-31.11
+PT|Faial|38.58,-28.70
+PT|Flores|39.44,-31.20
+PT|Graciosa|39.05,-28.01
+PT|Pico|38.46,-28.33
+PT|Porto Santo|33.07,-16.34
+PT|Santa Maria|36.97,-25.10
+PT|São Jorge|38.64,-28.03
+PT|Terceira|38.72,-27.21
+SA|Farasan|16.72,42.0
+SC|Bird|=-3.735,55.195,-3.705,55.225
+SC|Denis|-3.80,55.67
+SC|Frégate|-4.585,55.94
+SC|Silhouette|-4.48,55.23
+SE|Sandhamn|=59.26,18.86,59.305,18.98
+SE|Sydkoster|58.87,11.02
+SE|Utö|58.94,18.25
+SE|Ven|55.905,12.695
+SG|Pulau Ubin|=1.397,103.93,1.427,104.005
+ST|Príncipe|1.61,7.40
+ST|São Tomé|0.2,6.60
+TC|Grand Turk|21.47,-71.14
+TC|Middle Caicos|21.80,-71.75|North Caicos
+TC|North Caicos|21.92,-71.98
+TC|Providenciales|21.78,-72.28
+TH|Koh Chang|12.07,102.32
+TH|Koh Jum|7.81,98.98
+TH|Koh Kood|11.66,102.56
+TH|Koh Kradan|=7.285,99.24,7.335,99.267
+TH|Koh Lanta|7.60,99.06
+TH|Koh Lanta Noi|7.68,99.10|Koh Lanta
+TH|Koh Larn|=12.89,100.755,12.96,100.805
+TH|Koh Libong|7.26,99.40
+TH|Koh Lipe|=6.475,99.285,6.506,99.322
+TH|Koh Mak|11.82,102.48
+TH|Koh Mook|=7.33,99.27,7.41,99.315
+TH|Koh Ngai|=7.39,99.18,7.44,99.217
+TH|Koh Phangan|9.74,100.03
+TH|Koh Phayam|9.73,98.40
+TH|Koh Phi Phi|=7.66,98.74,7.8,98.8
+TH|Koh Samet|=12.51,101.43,12.59,101.49
+TH|Koh Samui|9.50,100.0
+TH|Koh Si Chang|=13.115,100.78,13.185,100.835
+TH|Koh Tao|10.09,99.84
+TH|Koh Tarutao|6.60,99.65
+TH|Koh Yao Noi|8.12,98.62
+TH|Koh Yao Yai|8.0,98.58
+TH|Similan Islands|=8.46,97.6,8.7,97.68
+TH|Surin Islands|=9.35,97.82,9.47,97.91
+TN|Kerkennah|34.72,11.20
+TO|Tongatapu|-21.20,-175.15
+TR|Avşa|=40.475,27.455,40.55,27.535
+TR|Bozcaada|39.83,26.05
+TR|Büyükada|40.86,29.12
+TR|Gökçeada|40.17,25.85
+TR|Heybeliada|=40.86,29.072,40.89,29.101
+TR|Marmara|40.62,27.62
+TT|Trinidad|10.45,-61.25
+TW|Baisha|23.665,119.60|Penghu
+TW|Beigan|26.22,119.99
+TW|Green Island|22.66,121.49
+TW|Kinmen|24.44,118.35
+TW|Lanyu|22.05,121.55
+TW|Lieyu|24.43,118.245|Kinmen
+TW|Nangan|26.155,119.935
+TW|Penghu|23.57,119.60
+TW|Xiaoliuqiu|22.34,120.37
+TW|Xiyu|23.60,119.51|Penghu
+TZ|Mafia|-7.85,39.75
+TZ|Pemba|-5.15,39.77
+US|Beaver Island|=45.56,-85.64,45.77,-85.46
+US|Block Island|41.17,-71.58
+US|Catalina|33.39,-118.42
+US|Guam|13.45,144.78
+US|Kelleys Island|=41.585,-82.745,41.63,-82.655
+US|Kodiak|57.50,-153.50
+US|Lanai|20.83,-156.92
+US|Lopez Island|48.47,-122.89
+US|Mackinac Island|=45.843,-84.665,45.897,-84.59
+US|Madeline Island|=46.74,-90.805,46.905,-90.54
+US|Martha's Vineyard|41.39,-70.65
+US|Molokai|21.13,-157.0
+US|Nantucket|41.28,-70.07
+US|Orcas Island|48.65,-122.95
+US|Saipan|15.19,145.75
+US|San Juan Island|48.53,-123.08
+US|South Bass Island|=41.625,-82.85,41.677,-82.78
+VC|Bequia|13.01,-61.23
+VC|Saint Vincent|13.25,-61.19
+VC|Union Island|12.60,-61.43
+VE|Margarita|11.0,-63.90
+VG|Anegada|18.73,-64.33
+VG|Tortola|18.43,-64.62
+VG|Virgin Gorda|18.48,-64.40
+VI|St Croix|17.73,-64.75
+VI|St John|18.34,-64.74
+VI|St Thomas|18.34,-64.93
+VN|Cat Ba|=20.695,106.912,20.875,107.1
+VN|Co To|20.98,107.76
+VN|Con Dao|8.70,106.61
+VN|Cu Lao Cham|15.95,108.51
+VN|Ly Son|15.38,109.12
+VN|Phu Quy|10.53,108.94
+VN|Quan Lan|20.88,107.50
+VU|Efate|-17.65,168.40
+VU|Espiritu Santo|-15.30,166.90
+VU|Tanna|-19.50,169.35
+WS|Savai'i|-13.60,-172.45
+WS|Upolu|-13.90,-171.75
+YE|Socotra|12.50,53.90

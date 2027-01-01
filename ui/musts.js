@@ -85,14 +85,16 @@ export function routeFromMusts(stops, kept, total, flights = total != null) {
     seq = [...seq.slice(0, at), stop, ...seq.slice(at)];
   }
   if (total != null) {
-    // The kept places' nights come out of the longest stays already there (never below one night each), then the kept
-    // places are shaved or given more so the total is exactly what the trip has
+    // The kept places' nights come out of the longest stays already there (never below one night each, and two where they
+    // land, while every kept place still gets one), then the kept places are shaved or given more so the total is exactly
+    // what the trip has
     const mine = fresh.map((q) => q.stop), theirs = [...old, ...(tail ? [tail] : [])];
-    const cut = (list) => { const x = list.filter((m) => m.nights > 1).sort((a, b) => b.nights - a.nights)[0]; if (!x) return false; x.nights -= 1; return true; };
+    const others = theirs.filter((x) => x !== old[0] && x.nights > 0).length, landing = total - others - 2 >= mine.length ? 2 : 1;
+    const cut = (list) => { const x = list.filter((m) => m.nights > (m === old[0] ? landing : 1)).sort((a, b) => b.nights - a.nights)[0]; if (!x) return false; x.nights -= 1; return true; };
     let room = total - sum(theirs);
     while (room < sum(mine) && cut(theirs)) room += 1;
-    // a kept place gives up a night before a richer one of the same length does
-    const shave = () => { const x = fresh.filter((q) => q.stop.nights > 1).sort((a, b) => b.stop.nights - a.stop.nights || richness(a.p) - richness(b.p))[0]; if (!x) return false; x.stop.nights -= 1; return true; };
+    // a kept place gives up a night before a richer one of the same length does, and of two alike the one further down the list
+    const shave = () => { const x = [...fresh].reverse().filter((q) => q.stop.nights > 1).sort((a, b) => b.stop.nights - a.stop.nights || richness(a.p) - richness(b.p))[0]; if (!x) return false; x.stop.nights -= 1; return true; };
     while (sum(mine) > Math.max(room, mine.length)) { if (!shave()) break; }
     const rich = [...fresh].sort((a, b) => richness(b.p) - richness(a.p));
     for (let i = 0; sum(mine) < room && rich.length; i++) rich[i % rich.length].stop.nights += 1;
