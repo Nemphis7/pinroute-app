@@ -12,6 +12,7 @@ import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
 import { dayStops } from './city.js';
 import { eatBlock } from './taste.js';
+import { leaveBox } from './hold.js';
 
 export const KIND = { food: 'Food', drink: 'Drinks', beach: 'Beach', view: 'View', activity: 'Activity', stay: 'Stay', shop: 'Shopping', other: 'Other', ticket: 'Ticket' };
 export const KIND_ICON = { food: Utensils, drink: Wine, beach: Umbrella, view: Mountain, activity: Compass, stay: BedDouble, shop: ShoppingBag, other: Sparkles, ticket: Ticket };
@@ -26,11 +27,46 @@ export const initPicks = (ctx) => { C = ctx; };
 
 const deck = {};               // place → { last: the last choice, to undo: { name, tour } }
 let editing = null;            // `${place}|${name}` of the plan opened to move
-const saving = new Set();
+// Choices the server has not answered yet, place → [{ choices, tour, was, done }] in their order. They are laid over every
+// list it sends meanwhile: an answer only knows the choices made before it, and would bring the cards decided since back.
+const held = {};
+// The cards let go and still on their way, out or back to the middle: `${place}|${name}` → its element, which a redraw takes along
+const loose = new Map();
+
+// before: the picks as they were, for a choice that can't be saved. turn: an earlier choice on the same pick is answered
+// first (Undo while its card is being saved); all others go out at once, in the order they were made.
+function hold(place, choices, before = [], tour = null) {
+  const all = held[place] || (held[place] = []), names = choices.map((c) => lc(c.name));
+  const was = before.filter((p) => names.includes(lc(p.name))).map((p) => ({ ...p }));
+  const mine = { names, choices, was, tour, turn: Promise.all(all.filter((o) => o.names.some((n) => names.includes(n))).map((o) => o.over)) };
+  mine.over = new Promise((z) => { mine.answered = () => { mine.done = true; while (all[0]?.done) all.shift(); z(); }; });
+  all.push(mine);
+  return mine;
+}
+// The picks of a place with the choices still on their way. A tour kept is a pick at once: it leaves the deck for the plan
+function picksAt(place) {
+  const V = C.view();
+  if (!held[place]?.length) return V.picks[place] || [];
+  const list = V.picks[place] || (V.picks[place] = []);
+  for (const o of held[place]) {
+    if (o.tour && !list.some((p) => lc(p.name) === lc(o.tour.name))) list.push({ ...o.tour });
+    lay(list, o.choices);
+  }
+  return list;
+}
+// A choice that could not be saved: its own picks are as they were, and no others
+function putBack(place, mine) {
+  const list = C.view().picks[place] || [], at = mine.tour ? list.findIndex((p) => lc(p.name) === lc(mine.tour.name)) : -1;
+  if (at >= 0) list.splice(at, 1);
+  for (const p of mine.was) { const i = list.findIndex((q) => lc(q.name) === lc(p.name)); if (i >= 0) list[i] = { ...p }; }
+  // A later choice on the same pick was made on top of this one: should it fail too, the pick is as it was before both
+  for (const o of held[place]) if (o !== mine) o.was = o.was.map((p) => mine.was.find((q) => lc(q.name) === lc(p.name)) || p);
+  mine.choices = []; mine.tour = null;
+}
 
 // What is still to decide at a stop: undecided picks first, then tours not kept or skipped
 function toDecide(x) {
-  const picks = C.view().picks[x.place] || [];
+  const picks = picksAt(x.place);
   const have = new Set(picks.map((p) => lc(p.name)));
   const t = C.tourState(x);
   const tours = (t.list || []).filter((a) => !have.has(lc(a.title)) && !(t.skipped || []).includes(a.title));
@@ -51,7 +87,7 @@ export const openPlan = (place, name) => { editing = `${place}|${lc(name)}`; };
 // In two parts, as one plans: what there is to see and do, then (after where to stay, ui/planner.js) the days and where to eat
 export function picksSection(x) {
   const V = C.view();
-  const picks = V.picks[x.place] || [];
+  const picks = picksAt(x.place);
   const queue = toDecide(x);
   const t = C.tourState(x);
   const { kept, outings, open, left, closedOut, eatReady, days, other } = planOf(x, queue);
@@ -106,17 +142,19 @@ const toursBtn = (x, t) => {
 function deckBlock(x, queue, total) {
   const d = deck[x.place] || (deck[x.place] = {});
   const done = Math.max(0, total - queue.length);
-  const top = queue[0];
+  // Still in the air, and to decide again (not saved, or undone): it is a card like the others, the one in the air goes
+  for (const it of queue) { const k = `${x.place}|${it.name}`; if (loose.get(k)?.classList.contains('fly')) loose.delete(k); }
+  const top = queue[0], out = [...loose].filter(([k, el]) => k.startsWith(`${x.place}|`) && el.classList.contains('fly')).map(([, el]) => el);
   return h('section', { class: 'block pickdeck' },
     h('div', { class: 'block-head' }, h('h3', { text: `Pick what you like in ${x.place}` }),
       h('span', { class: 'small', text: `${queue.length} to go` })),
     h('div', { class: 'deck-bar', role: 'progressbar', 'aria-label': 'Decided', 'aria-valuemin': 0, 'aria-valuemax': total, 'aria-valuenow': done },
       h('i', { style: `width:${total ? (done / total) * 100 : 0}%` })),
-    h('div', { class: 'deck' }, queue.slice(0, 3).reverse().map((it, j, arr) => card(x, it, arr.length - 1 - j))),
+    h('div', { class: `deck${out.length ? ' dragging' : ''}` }, queue.slice(0, 3).reverse().map((it, j, arr) => (j === arr.length - 1 && loose.get(`${x.place}|${it.name}`)) || card(x, it, arr.length - 1 - j)), out),
     h('div', { class: 'deck-acts' },
-      h('button', { class: 'round no', 'aria-label': `Skip ${top.name}`, title: 'Skip (←)', disabled: saving.has(x.place), onclick: () => fly(x, top, 'skip') }, icon(X)),
+      h('button', { class: 'round no', 'aria-label': `Skip ${top.name}`, title: 'Skip (←)', onclick: () => fly(x, top, 'skip') }, icon(X)),
       d.last ? h('button', { class: 'round undo', 'aria-label': `Undo: ${d.last.name}`, title: 'Undo', onclick: () => undo(x) }, icon(Undo2)) : h('span', { class: 'round-gap' }),
-      h('button', { class: 'round yes', 'aria-label': `Keep ${top.name}`, title: 'Keep (→)', disabled: saving.has(x.place), onclick: () => fly(x, top, 'keep') }, icon(Check))),
+      h('button', { class: 'round yes', 'aria-label': `Keep ${top.name}`, title: 'Keep (→)', onclick: () => fly(x, top, 'keep') }, icon(Check))),
     h('p', { class: 'small deck-hint', text: 'Swipe right to keep, left to skip' }),
     C.view().activities?.search && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
 }
@@ -141,7 +179,7 @@ function card(x, it, depth) {
   const why = a ? a.summary : p.why;
   const el = h('article', { class: `dcard k-${kind}${depth ? ' behind' : ' front'}${seen.has(`${x.place}|${it.name}`) ? ' settled' : ''}`, style: `--d:${depth}`, 'aria-hidden': depth ? 'true' : null, tabindex: depth ? null : '0',
     'aria-label': depth ? null : `${it.name}. Right arrow keeps it, left arrow skips it.`,
-    onkeydown: depth ? null : (e) => { if (e.key === 'ArrowRight') { e.preventDefault(); fly(x, it, 'keep'); } else if (e.key === 'ArrowLeft') { e.preventDefault(); fly(x, it, 'skip'); } } },
+    onkeydown: depth ? null : (e) => { const to = { ArrowRight: 'keep', ArrowLeft: 'skip' }[e.key]; if (to) { e.preventDefault(); if (!e.repeat) fly(x, it, to); } } },   // a key held down decides one card, not all of them
     poster(x, it, !depth),
     h('span', { class: 'stamp keep', text: 'Keep' }), h('span', { class: 'stamp skip', text: 'Skip' }),
     h('div', { class: 'dbody' },
@@ -174,7 +212,8 @@ function swipe(el, x, it) {
     el.style.transform = `translateX(${px}px) rotate(${(px / 18) * tilt}deg)`;
     el.style.setProperty('--keep', String(Math.max(0, Math.min(1, px / SWIPE))));
     el.style.setProperty('--skip', String(Math.max(0, Math.min(1, -px / SWIPE))));
-    deckEl()?.style.setProperty('--p', String(Math.min(1, Math.abs(px) / w)));
+    const way = Math.min(1, Math.abs(px) / w);
+    if (el.classList.contains('fly')) deckEl()?.style.setProperty('--late', String(1 - way)); else deckEl()?.style.setProperty('--p', String(way));
   };
   el._paint = paint; el._pos = () => pos; el._stop = () => stop();
   el.addEventListener('pointerdown', (e) => {
@@ -189,6 +228,7 @@ function swipe(el, x, it) {
   });
   el.addEventListener('pointermove', (e) => {
     if (!start || e.pointerId !== id) return;
+    if (e.pointerType === 'mouse' && !e.buttons) return end(e);   // let go beside the card, before it began to follow
     v.add(e);
     const mx = e.clientX - start.x, my = e.clientY - start.y;
     if (!el.hasPointerCapture(id)) {
@@ -207,75 +247,95 @@ function swipe(el, x, it) {
     start = null;
     const vx = v.velocity(e?.timeStamp).x, rest = pos + project(vx, 0.99);
     if (Math.abs(rest) > SWIPE && Math.sign(rest) === Math.sign(pos || rest)) return fly(x, it, rest > 0 ? 'keep' : 'skip', el, vx);
+    el.classList.add('settled'); loose.set(`${x.place}|${it.name}`, el);
     stop = spring({ from: pos, to: 0, velocity: vx, damping: Math.abs(vx) > 300 ? 0.8 : 1, response: 0.4, onFrame: paint,
       onDone: () => {
+        loose.delete(`${x.place}|${it.name}`);
         el.classList.remove('drag'); deckEl()?.classList.remove('dragging');
         el.style.transform = ''; el.style.removeProperty('--keep'); el.style.removeProperty('--skip'); deckEl()?.style.removeProperty('--p');
       } });
   };
   el.addEventListener('pointerup', end);
   el.addEventListener('pointercancel', end);
-  el.addEventListener('lostpointercapture', end);
+  // A finger belongs to what it came down on (the picture, the text) until the card takes it over: that loss ends nothing
+  el.addEventListener('lostpointercapture', (e) => { if (e.target === el) end(e); });
 }
 const SWIPE = 90;           // px: further than this, or flung past it, and the choice is made
 const seen = new Set();     // cards already on screen (behind or on top): they rise into place, without an entrance
 
-// The card leaves to its side at the speed it was let go (a button or key gives it a push), then the choice is saved
+// The card leaves to its side at the speed it was let go (a button or key gives it a push). Its choice counts at once: the
+// next card is in front and can be swiped while this one is still on its way out above it. Under the last one there is
+// nothing to swipe, so the deck stays until it is gone.
 function fly(x, it, status, el, velocity = 0) {
-  if (saving.has(x.place)) return;
   const top = el || document.querySelector('.pickdeck .dcard.front');
   if (!top || reduced()) return decide(x, it, status);
-  const dir = status === 'keep' ? 1 : -1, w = top.offsetWidth || 320;
+  const dir = status === 'keep' ? 1 : -1, w = top.offsetWidth || 320, key = `${x.place}|${it.name}`, last = toDecide(x).length < 2;
   top._stop?.();
-  top.classList.add('fly', 'drag', status);
-  top.closest('.deck')?.classList.add('dragging');
-  const paint = top._paint || ((px) => { top.style.transform = `translateX(${px}px) rotate(${px / 18}deg)`; });
-  let done = false;
-  const go = () => { if (!done) { done = true; decide(x, it, status); } };
+  top.classList.remove('front'); top.classList.add('fly', 'drag', status);
+  loose.set(key, top);
+  if (last) top.closest('.deck')?.classList.add('dragging');
+  leaveBox();                                                  // a box still in use would hold the next card back (hold.js)
+  decide(x, it, status, !last);
+  top.inert = true;
+  const paint = top._paint;
+  const gone = () => {
+    if (loose.get(key) !== top) return;
+    loose.delete(key);
+    const deckEl = top.closest('.deck');
+    top.remove();
+    if (last) return redraw();
+    if (deckEl?.querySelector('.fly')) return;
+    deckEl?.style.removeProperty('--late');
+    if (!deckEl?.querySelector('.drag')) deckEl?.classList.remove('dragging');
+  };
   spring({ from: top._pos?.() || 0, to: dir * w * 1.5, velocity: dir * Math.max(Math.abs(velocity), 1800), damping: 1, response: 0.45,
     onFrame: (px) => {
+      if (loose.get(key) !== top) return;
       paint(px);
       top.style.opacity = String(Math.max(0, Math.min(1, 1 - (Math.abs(px) - w * 0.6) / (w * 0.5))));
-      if (Math.abs(px) > w * 1.1) go();
+      if (Math.abs(px) > w * 1.1) gone();
     },
-    onDone: go });
+    onDone: gone });
 }
 
-async function decide(x, it, status) {
+// draw: false while the last card is still on its way out
+async function decide(x, it, status, draw = true) {
   const V = C.view();
   const d = deck[x.place] || (deck[x.place] = {});
   if (it.type === 'tour' && status === 'skip') {
     const t = C.tourState(x);
     t.skipped = [...(t.skipped || []), it.name];
     d.last = { name: it.name, tour: true };
-    C.render(); focusTop();
+    if (draw) redraw();
     return;
   }
-  const list = V.picks[x.place] || (V.picks[x.place] = []);
-  const before = list.map((p) => ({ ...p }));
-  const p = it.type === 'pick' ? list.find((q) => lc(q.name) === lc(it.name)) : null;
-  d.last = { name: it.name, tour: it.type === 'tour', date: p?.date ?? null, slot: p?.slot ?? null };
-  if (p) p.status = status;
-  saving.add(x.place);
-  C.render(); focusTop();
+  const mine = hold(x.place, [{ name: it.name, status }], V.picks[x.place], it.type === 'tour' ? tourPick(it.a) : null), was = mine.was[0];
+  d.last = { name: it.name, tour: it.type === 'tour', date: was?.date ?? null, slot: was?.slot ?? null };
+  if (draw) redraw();
   try {
+    await mine.turn;
     const r = it.type === 'tour' ? await app.callServerTool({ name: 'save_local_picks', arguments: { place: x.place, picks: [tourPick(it.a)] } })
       : await app.callServerTool({ name: 'plan_local_picks', arguments: { place: x.place, choices: [{ name: it.name, status }] } });
     if (r.isError) throw new Error(textOf(r) || 'Could not save that.');
-    V.picks[x.place] = r.structuredContent?.picks || V.picks[x.place];
+    C.takePicks(x.place, r);
     showError('');
-    if (!toDecide(x).length) tell(`the traveller sorted the picks for ${x.place}: kept ${V.picks[x.place].filter((p) => p.status === 'keep').map((p) => p.name).join(', ') || 'none'}.`);
+    if (!toDecide(x).length) tell(`the traveller sorted the picks for ${x.place}: kept ${(C.view().picks[x.place] || []).filter((p) => p.status === 'keep').map((p) => p.name).join(', ') || 'none'}.`);
   } catch (e) {
-    V.picks[x.place] = before;
-    d.last = null;
+    putBack(x.place, mine);
+    if (d.last?.name === it.name) d.last = null;
     showError(e.message || String(e));
-  } finally { saving.delete(x.place); C.render(); focusTop(); }
+  } finally { mine.answered(); redraw(); }
 }
 
 const tourPick = (a) => ({ name: a.title.slice(0, 80), kind: 'activity', why: (a.summary || a.title).slice(0, 300), source_url: a.links[0].url, book_url: a.links[0].url, status: 'keep',
   ...(a.priceFrom != null ? { price_from: a.priceFrom, currency: a.currency } : {}) });
 
-function focusTop() { requestAnimationFrame(() => { const t = document.querySelector('.pickdeck .dcard.front'); if (t && document.activeElement?.closest?.('.pickdeck')) t.focus({ preventScroll: true }); }); }
+// Draws, and the focus stays on the deck when it was there: on the card in front now, for the next arrow key
+function redraw() {
+  const here = document.activeElement?.closest?.('.pickdeck');
+  C.render();
+  if (here && !document.activeElement?.closest?.('.pickdeck')) document.querySelector('.pickdeck .dcard.front')?.focus({ preventScroll: true });
+}
 
 async function undo(x) {
   const d = deck[x.place];
@@ -287,11 +347,8 @@ async function undo(x) {
   await choose(x, [{ name: last.name, status: null, date: last.date ?? null, slot: last.slot ?? null }]);
 }
 
-// Saves choices on saved picks, showing them at once and putting them back if the save fails
-async function choose(x, choices, line) {
-  const V = C.view();
-  const list = V.picks[x.place] || [];
-  const before = list.map((p) => ({ ...p }));
+// Choices on a place's picks, as they show before the server has answered
+export function lay(list = [], choices = []) {
   for (const c of choices) {
     const p = list.find((q) => lc(q.name) === lc(c.name)), was = { ...p };
     if (!p) continue;
@@ -299,17 +356,26 @@ async function choose(x, choices, line) {
     if (p.status === 'skip') { delete p.date; delete p.slot; }
     Object.assign(p, movedPick(p, was, '9999', list));       // as the server will save it: what goes with it stays where it is
   }
+}
+// Saves choices on saved picks, showing them at once and putting them back if the save fails
+async function choose(x, choices, line) {
+  const V = C.view();
+  const list = V.picks[x.place] || [];
+  const before = list.map((p) => ({ ...p }));
+  const mine = hold(x.place, choices, before);
+  lay(list, choices);
   C.render();
   try {
+    await mine.turn;
     const r = await app.callServerTool({ name: 'plan_local_picks', arguments: { place: x.place, choices } });
     if (r.isError) throw new Error(textOf(r) || 'Could not save that.');
-    V.picks[x.place] = r.structuredContent?.picks || V.picks[x.place];
+    C.takePicks(x.place, r);
     showError('');
     if (line) tell(line);
   } catch (e) {
-    V.picks[x.place] = before;
+    putBack(x.place, mine);
     showError(e.message || String(e));
-  }
+  } finally { mine.answered(); }
   C.render();
 }
 

@@ -124,4 +124,3 @@ export function ownPanel(key, { mode, leg, intro, ask: askClaude, save }) {
       h('p', { class: 'small', text: 'Times as on your ticket, local at each airport.' }),
       h('div', { class: 'acts' }, h('button', { disabled: ui.busy, onclick: submit }, icon(Check), mode === 'trip' ? 'Plan around these flights' : 'Save as booked'))));
 }
-export const clearOwn = (key) => { F[key] = undefined; };

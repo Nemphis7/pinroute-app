@@ -90,7 +90,7 @@ h2 { font-size: 18px; line-height: 24px; font-weight: var(--medium); text-wrap: 
 h3 { font-size: 13px; line-height: 20px; font-weight: var(--medium); color: var(--ink-2); }
 .meta { color: var(--ink-2); font-size: 13px; line-height: 20px; }
 .small { font-size: 12px; line-height: 16px; color: var(--ink-3); }
-.num-t, .meta, .strip, .ticket, .fare, .stepper { font-variant-numeric: tabular-nums; }
+.meta, .strip, .ticket, .fare, .stepper { font-variant-numeric: tabular-nums; }
 
 /* ---- controls */
 button {
@@ -179,7 +179,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
 .hero h1 { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.35); }
 .hero .meta { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
-.eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
+.hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
   letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 .hero .side { align-self: stretch; align-items: flex-start; }
 .hero .side > button, .hero .side .trip-menu > button { color: #fff; background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -408,7 +408,6 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .map.mini .land, .map.mini .route, .map.mini .pin .dot { vector-effect: non-scaling-stroke; }
 .map.mini .pin .dot { fill: var(--accent); stroke: var(--paper); stroke-width: 1.5; }
 .map.mini .route { stroke-width: 1.5; }
-.list-map .map { max-height: 480px; width: auto; max-width: 100%; margin: 0 auto; }
 #status { white-space: pre-line; }
 
 /* ---- a chosen flight as a ticket stub */
@@ -423,9 +422,6 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 .troute .line::before, .troute .line::after { content: ""; flex: 1; border-top: 1px solid var(--line-2); }
 .tsum { font-weight: var(--medium); }
 .price { font-weight: var(--medium); font-size: 16px; line-height: 20px; }
-
-/* ---- fares from the server */
-.fbar { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
@@ -470,7 +466,6 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .stepnav { display: flex; justify-content: space-between; gap: var(--s-2); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .eyebrow { font-size: 12px; line-height: 16px; color: var(--ink-3); }
 .empty { display: grid; gap: var(--s-3); justify-items: start; }
-.toolbar { display: flex; flex-wrap: wrap; gap: var(--s-3); align-items: center; justify-content: space-between; }
 .sorter { display: inline-flex; align-items: center; gap: var(--s-1); }
 .sorter > button { min-height: 28px; padding: 2px 10px; font-size: 12px; }
 .foot { max-width: 72ch; }
@@ -525,16 +520,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .badge.deal2 { border-color: var(--accent); color: var(--accent); }
 .badge.deal1 { color: var(--accent); }
 .badge.dealx { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-.deal-rows { display: grid; gap: var(--s-3); }
-.country { display: grid; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-1); background: var(--paper); }
-.country > header { display: flex; justify-content: space-between; gap: var(--s-3); align-items: flex-start; }
-.country h3 { font-size: 15px; color: var(--ink); }
-.country .fit { font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-.deal { display: grid; gap: var(--s-1); padding-top: var(--s-3); border-top: 1px solid var(--line); }
-.deal.main { padding-top: 0; border-top: 0; }
 .dprice { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); }
 .pp { font-size: 18px; line-height: 24px; font-weight: var(--medium); font-variant-numeric: tabular-nums; }
-.deal .acts { margin-top: var(--s-1); }
 details > summary { cursor: pointer; color: var(--ink-2); font-size: 13px; padding: var(--s-1) 0; }
 .regions-pick > summary { display: flex; gap: var(--s-3); align-items: baseline; padding: 0; font-size: 12px; }
 .regions-pick > summary::marker { content: ""; }
@@ -829,14 +816,7 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .pick { --k: var(--accent); }
 .k-food { --k: #e0703f; } .k-drink { --k: #b04a8c; } .k-beach { --k: #1993b5; } .k-view { --k: #6a5acd; }
 .k-activity { --k: #2f9e6e; } .k-stay { --k: #a0743b; } .k-shop { --k: #c2417a; } .k-other { --k: var(--accent); } .k-ticket { --k: var(--accent); }
-.tour { padding-top: 0 !important; }
-.tour-img { display: block; width: calc(100% + 2 * var(--s-4)); margin: 0 calc(-1 * var(--s-4)) var(--s-1); height: 120px; object-fit: cover; background: var(--paper-2); }
-.tour:not(:has(.tour-img)) { padding-top: var(--s-3) !important; }
-.tour .rating { display: flex; align-items: center; gap: 2px; color: var(--ink-2); }
-.tour .rating svg { width: 14px; height: 14px; color: var(--sun-ink); }
 .tour-acts { flex-wrap: wrap; gap: var(--s-2); margin-top: auto; }
-.tour .kept { display: inline-flex; align-items: center; gap: 2px; color: var(--k); }
-.tour .kept svg { width: 14px; height: 14px; }
 .empty-state { display: flex; gap: var(--s-3); align-items: flex-start; padding: var(--s-4); border-radius: var(--r-1); border: 1px dashed var(--line-2); background: var(--paper-2); }
 
 /* ---- a leg: both ends as small postcards, the way between them, then the flight or the transfer */
@@ -959,8 +939,6 @@ input, textarea, select { scroll-margin-top: var(--s-6); }
 .banner.art .badge { color: #fff; border-color: rgb(255 255 255 / 0.4); background: rgb(255 255 255 / 0.18); backdrop-filter: blur(8px); }
 .banner.art .badge.deal3 { background: var(--sun); border-color: var(--sun-edge); color: var(--on-sun); }
 .banner.art button.primary { background: #fff; color: #14392c; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
-.country { overflow: hidden; padding-top: 0; border-radius: var(--r-0); box-shadow: var(--sh-1); }
-.c-art { height: 72px; margin: 0 calc(-1 * var(--s-4)); }
 .pp { font-size: 22px; line-height: 28px; font-weight: var(--semibold); }
 .mcell { border-radius: var(--r-2); transition: transform var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
 .mcell:hover { transform: translateY(-2px); box-shadow: var(--sh-2); }
@@ -1292,6 +1270,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .answer-text { display: grid; gap: var(--s-2); line-height: 1.5; overflow-wrap: anywhere; }
 .answer-text p, .answer-text ul, .answer-text ol { margin: 0; }
 .answer-text ul, .answer-text ol { padding-left: 1.2em; display: grid; gap: 2px; }
+.answer-text ol { padding-left: 1.8em; list-style: decimal; }
 .answer-links { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .answer-reply { display: flex; gap: var(--s-2); align-items: flex-end; }
 .answer-reply textarea { flex: 1; min-width: 0; resize: vertical; min-height: 38px; font: inherit; padding: var(--s-2) var(--s-3); border-radius: var(--r-1); border: 1px solid var(--line-2); background: var(--paper); color: inherit; }
@@ -1299,7 +1278,6 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 @media (prefers-reduced-motion: reduce) { .answer { animation: none; } }
 
 /* ---- route options: two or three ways around, compared on the map */
-.routes-row { display: grid; gap: var(--s-2); justify-items: start; margin: 0 0 var(--s-3); }
 .routes-head { display: grid; gap: 2px; margin-bottom: var(--s-3); }
 .routes-head h3 { font-size: 18px; line-height: 24px; font-weight: var(--semibold); }
 .route-opts { list-style: none; margin: 0 0 var(--s-3); padding: 0; display: grid; gap: var(--s-2); }
@@ -1481,17 +1459,11 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .build-entry .main { display: grid; }
 @media (prefers-reduced-motion: reduce) { .bm .bleg.new .route, .bm .bstop.new .pz, .bm .bleg.new .leg-badge .pz, .bl-stop { animation: none; } }
 
-/* New trip: the cheapest window from each departure day, as a strip of bars (taller is cheaper) */
-.wins { display: grid; gap: var(--s-2); }
-.wstrip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+/* New trip: the cheaper of two quotes, and the cheapest cell of the price table (win) */
 .win { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; min-width: 52px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--r-0); background: var(--paper); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.win .wbar { display: flex; align-items: flex-end; height: 34px; width: 14px; }
-.win .wbar i { display: block; width: 100%; height: var(--h); border-radius: 2px; background: var(--q2); }
 .win b { font-size: 12px; color: var(--ink); }
 .win .wd { font-size: 11px; }
-.win .wn { font-size: 10px; color: var(--ink-3); }
 .win.low { border-color: var(--accent); background: var(--accent-soft); }
-.win.low .wbar i { background: var(--accent); }
 .win:hover:not(:disabled) { border-color: var(--accent); }
 /* ---- flights the traveller already booked (ownflight.js) */
 .own-line { color: var(--ink-3); }
@@ -1514,13 +1486,6 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .own-ticket { grid-template-columns: minmax(0, 1fr); }
 .own-ticket .tside { border-left: 0; border-top: 2px dashed var(--line-2); grid-auto-flow: column; justify-content: space-between; align-items: baseline; padding-top: var(--s-2); padding-bottom: var(--s-2); }
 
-/* New trip: the next best other dates under the best one */
-.alts { display: grid; gap: 6px; }
-.alt { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; column-gap: var(--s-3); text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-0); background: var(--paper); }
-.alt .ad { color: var(--ink); font-size: 13px; }
-.alt .small { grid-column: 1; }
-.alt b { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-variant-numeric: tabular-nums; color: var(--ink); }
-.alt:hover { border-color: var(--accent); }
 
 /* Where the Flights step searches: a chip per site (Got a Plan's own search and the traveller's Claude connectors),
    how to connect a missing one, and each country's best fare on each site side by side */
@@ -1665,11 +1630,14 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .dcard.settled { animation: none; }
 .dcard.front:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dcard.drag { transition: none; cursor: grabbing; box-shadow: var(--sh-3); }
-.dcard.fly { pointer-events: none; }
+.dcard.fly { pointer-events: none; z-index: 4; }
 /* The cards behind move up a place as the top one is dragged away (--p, 0 to 1, set by the swipe), so the next card
-   is already in place, its text fading in, by the time the top one has gone */
-.deck { --p: 0; }
-.dcard.behind { --at: max(0, calc(var(--d) - var(--p))); transform: translateY(calc(var(--at) * 10px)) scale(calc(1 - var(--at) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
+   is already in place, its text fading in, by the time the top one has gone. Once that one is let go the next is the front
+   card, and goes the rest of the way (--late, down to 0) under it */
+.deck { --p: 0; --late: 0; }
+.deck.dragging .dcard.front:not(.drag) { transform: translateY(calc(var(--late) * 10px)) scale(calc(1 - var(--late) * 0.045)); transform-origin: 50% 100%; }
+.deck.dragging .dcard.front:not(.drag) .dbody { opacity: calc(1 - var(--late) * 1.4); }
+.dcard.behind { --at: max(0, calc(var(--d) - var(--p) + var(--late))); transform: translateY(calc(var(--at) * 10px)) scale(calc(1 - var(--at) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
 .deck.dragging .dcard { transition: none; }
 .dcard.behind .dbody { opacity: 0; }
 .dcard.behind[style*="--d:1"] .dbody { opacity: calc(var(--p) * 1.4 - 0.4); }
@@ -1999,7 +1967,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap, .stage-days { background: var(--paper); }
   .hero .side > button, .hero .side .trip-menu > button, .stop-hero .stepper, .in-hero .pchip, .in-hero button.pchip:hover, .in-hero button.plabel, .in-hero button.plabel:hover, .in-hero .pring, .tile .row-acts .icon,
-  .eyebrow-pill, .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
+  .hero .eyebrow, .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }
 
@@ -2173,7 +2141,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .hero h1 { transition: font-size 240ms var(--ease), line-height 240ms var(--ease); }
 #app[data-compact="true"] .hero { min-height: 64px; padding-top: var(--s-2); padding-bottom: var(--s-2); }
 #app[data-compact="true"] .hero h1 { font-size: 18px; line-height: 24px; }
-#app[data-compact="true"] .hero .meta, #app[data-compact="true"] .hero .eyebrow-pill, #app[data-compact="true"] .hero #hero-progress { display: none; }
+#app[data-compact="true"] .hero .meta, #app[data-compact="true"] .hero #hero-progress { display: none; }
 /* wide: a larger map takes the plan's column, a hidden one gives its column to the plan */
 #app[data-layout="app"][data-narrow="false"][data-mid="false"][data-build="false"][data-map="large"] .panes { grid-template-columns: minmax(270px, 310px) minmax(0, 1fr); }
 #app[data-layout="app"][data-narrow="false"][data-mid="false"][data-build="false"][data-map="large"] .detail { display: none; }

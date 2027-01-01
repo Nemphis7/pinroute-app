@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, START, addDays } from './helpers.mjs';
-import { legs, movedKeys, carryHops } from '../src/trips.mjs';
+import { legs, carryHops } from '../src/trips.mjs';
 import { stillBooked } from '../src/stillbooked.mjs';
 import { tripEvents } from '../src/calendar.mjs';
 import * as store from '../src/store.mjs';

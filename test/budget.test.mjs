@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { startServer, connect, THAILAND_TRIP, START, addDays, KBV_BKK } from './helpers.mjs';
 import { tripBudget, budgetLine, convert } from '../src/budget.mjs';
 import { tripEvents } from '../src/calendar.mjs';
+import { withRef } from '../ui/note.js';
 
 let srv, client, trip;
 const call = async (name, args) => client.callTool({ name, arguments: args });
@@ -81,6 +82,23 @@ test('activities: saved at a stop, booked with a confirmation, in the cost and t
   assert.ok(!r.isError);
   assert.deepEqual(r.structuredContent.outings, []);
   assert.match(r.content[0].text, /marked booked/);
+});
+
+test('a number or a price saved by mistake is taken out: null and an empty text clear it, what is not sent stays', async () => {
+  const t = (await call('create_trip', THAILAND_TRIP)).structuredContent, id = t.trip.id, hop = t.legs.find((l) => l.mode !== 'flight').key;
+  const seen = (r) => { assert.ok(!r.isError, r.content[0].text); return r.structuredContent; };
+  const mark = async (more) => { const l = seen(await call('mark_leg', { trip_id: id, leg_key: hop, booked: true, ...more })).legs.find((x) => x.key === hop); return [l.booked, l.note, l.paid && l.paid.price]; };
+  const act = async (more) => { const v = seen(await call('save_activity', { trip_id: id, place: 'Khao Lak', name: 'Similan Islands snorkel day', ...more })), a = v.outings[0]; return [a.booked, a.confirmation, a.price, a.currency, a.time, a.heads, v.budget.totals.length]; };
+  assert.deepEqual(await mark({ note: 'Leaves 14:30', price: 48, currency: 'EUR' }), [true, 'Leaves 14:30', 48]);
+  assert.deepEqual(await mark({ price: null }), [true, 'Leaves 14:30', null], 'the note stays');
+  assert.deepEqual(await mark({ note: '' }), [true, null, null]);
+  assert.deepEqual(await act({ time: '07:30', price: 60, currency: 'EUR', booked: true, confirmation: 'WRONG-1' }), [true, 'WRONG-1', 60, 'EUR', '07:30', 2, 1]);
+  seen(await call('update_trip', { trip_id: id, adults: 3 }));
+  assert.deepEqual(await act({ price: null }), [true, 'WRONG-1', null, null, '07:30', 2, 0], 'out of the total; the booking is still for the two it was made for');
+  assert.deepEqual(await act({ confirmation: '' }), [true, null, null, null, '07:30', 2, 0]);
+  // In the note of a leg or a hotel the number goes and comes without the rest: the calendar reads the departure time there
+  const note = 'Leaves 14:30, arrives 17:20', both = withRef(note, 'CP-5521', 120);
+  assert.deepEqual([both, withRef(both, 'CP-5522', 120), withRef(both, '', 120), withRef('Confirmation CP-5521', '', 120)], [`Confirmation CP-5521, ${note}`, `Confirmation CP-5522, ${note}`, note, '']);
 });
 
 test('an activity left on a day outside its stay after the dates move asks for a new day, then is moved', async () => {

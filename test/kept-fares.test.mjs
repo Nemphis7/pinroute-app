@@ -240,3 +240,35 @@ test('fares of Got a Plan\'s own search are out of sight while that search is hi
   } finally { await other.close(); off.server.close(); }
   assert.ok((await cards()).some((x) => x.source === 'Demo data'), 'nothing was deleted');
 });
+
+test('the same fare started again within two minutes is the trip made then; another name, other nights in the draft or a later call are a new trip', async () => {
+  await draft();
+  const id = (await save([fare({ price: 1111 })])).structuredContent.deals[0].id;
+  const trips = async () => (await call('list_trips')).structuredContent.trips.length, before = await trips();
+  const start = async (args = {}) => { const r = await call('start_trip_from_flight', { deal_id: id, ...args }); return Object.assign(r.structuredContent.trip, { said: r.text }); };
+  const first = await start();
+  // The answer got lost on its way and the traveller taps again, with what was changed on the trip meanwhile still on it
+  await call('update_trip', { trip_id: first.id, name: 'Our Thailand' });
+  const again = await start();
+  assert.deepEqual([again.id, again.name], [first.id, 'Our Thailand']);
+  assert.match(again.said, /made from this fare just now, so this is that trip/);
+  assert.equal(await trips(), before + 1);
+  // Asked for otherwise it is a new wish: a name, or other nights set in the draft
+  const named = await start({ name: 'With the parents' });
+  assert.notEqual(named.id, first.id);
+  assert.equal((await start({ name: 'With the parents' })).id, named.id);
+  await call('plan_new_trip', { min_nights: 8 });
+  const nights = await start({ name: 'With the parents' });
+  assert.notEqual(nights.id, named.id);
+  assert.equal(await trips(), before + 3);
+  await save([fare({ price: 999 })]);
+  const cheaper = await start({ name: 'With the parents' });
+  assert.notEqual(cheaper.id, nights.id, 'the fare saved again at another price');
+  // Two minutes on, the same tap is meant
+  const now = Date.now;
+  try { Date.now = () => now() + 121e3; assert.notEqual((await start({ name: 'With the parents' })).id, cheaper.id); } finally { Date.now = now; }
+  // A trip deleted since is made anew
+  const last = await start({ name: 'Once more' });
+  await call('delete_trip', { trip_id: last.id });
+  assert.notEqual((await start({ name: 'Once more' })).id, last.id);
+});

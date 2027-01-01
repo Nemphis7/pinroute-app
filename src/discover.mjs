@@ -1,6 +1,7 @@
 // Finding the next trip, the way Got a Plan's artifact did it: when the traveller is free, which countries have good
 // weather then, roughly what a trip there costs, and whether a fare is a deal. Plain functions with no Node imports,
 // so the server (for Claude) and the planner (bundled, for instant answers while the traveller clicks) share them.
+import { km } from './hop.mjs';
 import DATA from './data/destinations.json' with { type: 'json' };
 import RATES from './data/rates.json' with { type: 'json' };
 import { hardChanges, hhmmOf } from '../ui/flightline.js';
@@ -102,14 +103,7 @@ export function monthsToCheck(d, today) {
   return pick.slice(0, 4);
 }
 
-// ---- distances, flight time and money
-export function km(a, b) {
-  if (a?.lat == null || b?.lat == null) return null;
-  const R = 6371, rad = (x) => (x * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
-}
+// ---- flight time and money
 // Rough hours in the air one way, with a change on long trips
 export const flightHours = (k) => (k == null ? null : Math.round((k / 800 + (k > 4000 ? 2.5 : 0.7)) * 2) / 2);
 // A rough return economy fare per person for the distance. Used only to call out deals; never shown as a price.

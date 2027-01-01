@@ -113,6 +113,14 @@ const inAny = (p, boxes) => boxes.some((b) => inBox(p, b));
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 // An island people reach by boat: said to be one, or a small one that the server knows by where the stop lies (`isle`, travelOf in roads.mjs)
 const onIsle = (p) => !!p.island || p.travel?.isle != null;
+// Great-circle distance in km
+export function km(a, b) {
+  if (a?.lat == null || b?.lat == null) return null;
+  const R = 6371, rad = (d) => (d * Math.PI) / 180;
+  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+}
 // The rail network a place is on, or null
 export function railArea(p) {
   if (!has(p) || onIsle(p)) return null;
