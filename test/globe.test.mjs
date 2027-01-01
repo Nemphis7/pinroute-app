@@ -28,11 +28,12 @@ test('a flight goes from one place to the other and bends up, more the further i
 test('a flight that is shorter over the Pacific leaves the map on one side and comes back in on the other', () => {
   const map = worldMap(DESTS), la = [-118.4, 33.9], tokyo = [139.8, 35.6], paris = [2.5, 49], x = (p) => Math.round(onWorld(map, p)[0]);
   const ends = (d) => { const n = d.match(/-?[\d.]+/g).map(Number); return [Math.round(n[0]), Math.round(n.at(-2))]; };
-  assert.deepEqual(hops(map, la, paris).map(ends), [[x(la), x(paris)]]);
+  assert.deepEqual(hops(map, la, paris).map((w) => ends(w.d)), [[x(la), x(paris)]]);
   for (const [a, b] of [[la, tokyo], [tokyo, la]]) {
-    const ways = hops(map, a, b).map(ends), west = a === la;
+    const both = hops(map, a, b), ways = both.map((w) => ends(w.d)), west = a === la;
     assert.equal(ways.length, 2);
     assert.equal(ways[0][0], x(a)); assert.equal(ways[1][1], x(b));
+    assert.deepEqual(both.map((w) => Math.round(w.here[0])), [x(a), x(b)], 'each fades from the place on the map');
     assert.ok(west ? ways[0][1] < 0 && ways[1][0] > map.w : ways[0][1] > map.w && ways[1][0] < 0, JSON.stringify(ways));
   }
 });

@@ -77,6 +77,7 @@ export function legend() {
 // under the map on a narrow one and beside it on a wide one; over(): what stands over its lower edge. onPhoto: called when
 // a picture has come
 const PINS = 6, WIDE = 620;
+let offs = 0;                            // lines off the map so far: each has a colour of its own, by number
 // Where an element stands in its page, whatever moves it just now as it comes in
 function placeOf(el) { let x = 0, y = 0; for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x0: x, y0: y, x1: x + el.offsetWidth, y1: y + el.offsetHeight }; }
 export function worldArt({ from = null, to = [], trips = [], start = [], words = () => null, over = () => null, onPhoto = null } = {}) {
@@ -84,7 +85,16 @@ export function worldArt({ from = null, to = [], trips = [], start = [], words =
   const svg = s('svg', { class: 'world-art', 'aria-hidden': 'true', focusable: 'false' }), land = s('g', { class: 'wa-land' }), routes = s('g'), stems = s('g'), marks = s('g');
   for (const [id, d] of Object.entries(WORLD.countries)) land.append(s('path', { d, class: lit.some((x) => x.id === id) ? 'on' : null }));
   const wait = (n, ms = 0) => `--wait:${Math.min(n, 8) * 120 + ms}ms`;
-  const line = (d, n) => { for (const cls of ['wa-glow', 'wa-line']) routes.append(s('path', { class: cls, d, pathLength: 1, style: wait(n) })); };
+  // A line that goes off the map dissolves on its way, so none ends in the open sea
+  const line = ({ d, here, off }, n) => {
+    const id = off && `wa-off-${++offs}`;
+    if (off) {
+      const g = s('linearGradient', { id, class: 'wa-off', gradientUnits: 'userSpaceOnUse', x1: here[0], y1: here[1], x2: off[0], y2: off[1] });
+      g.append(s('stop', { offset: 0.25 }), s('stop', { offset: 0.9, 'stop-opacity': 0 }));
+      routes.append(g);
+    }
+    for (const cls of ['wa-glow', 'wa-line']) routes.append(s('path', { class: cls, d, pathLength: 1, style: `${wait(n)}${off ? `;stroke:url(#${id})` : ''}` }));
+  };
   const dot = (p, n, cls = '') => marks.append(s('circle', { class: `wa-dot ${cls}`, cx: p[0].toFixed(1), cy: p[1].toFixed(1), style: wait(n, home && !cls ? 620 : 0) }));
   const pins = [];
   const pin = (p, { name, pic, label = name, go = null }, n) => {

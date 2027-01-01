@@ -2424,6 +2424,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .wa-land path { fill: #1b5040; stroke: #35755f; stroke-width: 0.7; vector-effect: non-scaling-stroke; }
 .wa-land .on { fill: #b99c52; stroke: var(--gold-2); stroke-width: 1; }
 .wa-line, .wa-glow, .wa-stem { fill: none; stroke: var(--gold); stroke-width: calc(2px * var(--k, 1)); stroke-linecap: round; }
+.wa-off stop { stop-color: var(--gold); }
 .wa-glow { stroke: #ffe9b0; stroke-width: calc(8px * var(--k, 1)); opacity: 0.16; }
 .wa-dot { r: calc(4.5px * var(--k, 1)); fill: var(--gold); stroke: #fff; stroke-width: calc(2px * var(--k, 1)); }
 .wa-dot.from { fill: #fff; }
