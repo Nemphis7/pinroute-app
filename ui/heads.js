@@ -12,11 +12,11 @@ export function headsOfFare(trip, { adults, children }) {
 }
 
 // The number to keep with a pick saved now, { heads }. `was`: the same pick as it stood before. At the same price it keeps
-// its number when only its booked mark or its notes changed (a confirmation number typed later); saved again just as it
+// its number when only its booked mark or its notes changed (a confirmation number or the last day to cancel typed later); saved again just as it
 // was (looked up again, or booked anew for everyone) it is for the travellers of now, as at another price. `kept`: it moved
 // here as it was (another date, a card picked), so it was not looked up again. A booking whose price is taken out is still for
 // those it was made for.
-const NOTES = ['note', 'confirmation'];
+const NOTES = ['note', 'confirmation', 'free_cancel_until'];
 export function headsFor(trip, x, was, kept = false) {
   const same = !!was && (was.price ?? null) === (x.price ?? null) && (x.price == null || was.currency === x.currency);
   const marked = same && (!!was.booked !== !!x.booked || NOTES.some((k) => (was[k] || '') !== (x[k] || '')));

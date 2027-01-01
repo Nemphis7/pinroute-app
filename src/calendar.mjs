@@ -13,6 +13,10 @@ import { schedule, legs, addDays, stayKey } from './trips.mjs';
 import { airport, placeKey } from './geo.mjs';
 import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
+import { cancelDay } from '../ui/cancel.js';   // pure too
+import { ASK_DATES } from '../ui/note.js';   // pure too
+import { ownStay } from '../ui/todo.js';   // pure too
+import { stays as tripStays } from './hotels.mjs';
 import { plainLetters } from './letters.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
 import { flightTimes, clock24, daysOnWay } from '../ui/flightline.js';   // pure: no screen and no imports
@@ -174,7 +178,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const here = (picks[s.place] || []).filter((p) => p.status !== 'skip');
     const desc = [
       `Stop ${rows.filter((r) => r.nights && r.i <= s.i).length} of ${rows.filter((r) => r.nights).length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,   // places passed through are no stops to count, as in the planner
-      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note))) ? `. ${hotel.note}` : ''}${open(hotel.link, hotel.booked) ? `\n${hotel.link}` : ''}` : null,
+      hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note) || hotel.note.includes(ASK_DATES))) ? `. ${hotel.note}` : ''}${open(hotel.link, hotel.booked) ? `\n${hotel.link}` : ''}` : null,
       here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why && !(share && REF.test(p.why)) ? `: ${p.why}` : ''}`).join('\n')}` : null,
     ].filter(Boolean).join('\n\n');
     if (s.nights) list.push({
@@ -210,13 +214,13 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
 
   // The last day a booked hotel can be cancelled free of charge, also one left on old dates: its booking still stands. Only for
   // the traveller: whoever reads the shared page can't cancel it
-  for (const [key, b] of share || trip.undated ? [] : Object.entries(stays)) {
-    if (!b?.booked || !b.free_cancel_until) continue;
-    const [, place, from, to] = key.split('|');
+  for (const st of share || trip.undated ? [] : tripStays(trip)) {
+    const b = st.chosen ? { ...st.chosen, checkin: st.checkin, checkout: st.checkout } : st.stale, c = b?.booked && !ownStay(b) ? cancelDay(b, trip.start) : null;
+    if (!c) continue;
     list.push({
-      uid: uid(trip.id, `cancel|${key}`), allDay: true, start: b.free_cancel_until, end: null, sort: `${b.free_cancel_until}T00`,
+      uid: uid(trip.id, `cancel|${st.place}|${b.checkin}|${b.checkout}`), allDay: true, start: c.day, end: null, sort: `${c.day}T00`,
       summary: `⏳ Last day to cancel free: ${b.name}`, location: null,
-      description: [`Free cancellation of ${b.name} in ${place} (${from} to ${to}) ends on this day, as saved with the booking. Check the exact time with the hotel or the site it was booked on.`, b.link].filter(Boolean).join('\n'), url: b.link || null,
+      description: `Free cancellation of ${b.name} in ${st.place} (${b.checkin} to ${b.checkout}) ends on this day, as saved with the booking. Check the exact time with the hotel or the site it was booked on.`,
     });
   }
 

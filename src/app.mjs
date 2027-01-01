@@ -172,9 +172,9 @@ export function fromNote(v, today = new Date().toISOString().slice(0, 10)) {
 // A booked hotel whose free cancellation ends within a week, when the trip is opened: the last chance to change their mind for
 // nothing. One left on old dates counts too, since that booking still stands
 export function cancelNote(v, today = new Date().toISOString().slice(0, 10)) {
-  const soon = v.trip.undated ? [] : (v.stays || []).flatMap((st) => [st.chosen, st.stale].filter((x) => x?.booked && cancelDay(x, today)?.soon).map((x) => ({ x, ...cancelDay(x, today), place: st.place, old: x === st.stale })));
+  const soon = v.trip.undated ? [] : (v.stays || []).flatMap((st) => [st.chosen, st.stale].filter((x) => x?.booked && !ownStay(x) && cancelDay(x, today)?.soon).map((x) => ({ x, ...cancelDay(x, today), place: st.place, old: x === st.stale })));
   if (!soon.length) return '';
-  return ` Free cancellation ends soon: ${soon.sort((a, b) => a.left - b.left).map((c) => `${c.x.name} in ${c.place} ${c.left ? `on ${c.day} (${c.left === 1 ? 'tomorrow' : `in ${c.left} days`})` : 'today'}${c.old ? `, booked for the old dates ${c.x.checkin} to ${c.x.checkout}` : ''}`).join('; ')}. Say so once, so they can still change or cancel it with the hotel for nothing; Got a Plan does not do that.`;
+  return ` Free cancellation ends soon: ${soon.sort((a, b) => a.left - b.left).map((c) => `${c.x.name} in ${c.place} on ${c.day} (${c.left ? (c.left === 1 ? 'tomorrow' : `in ${c.left} days`) : 'today'})${c.old ? `, booked for the old dates ${c.x.checkin} to ${c.x.checkout}` : ''}`).join('; ')}. Say so once, so they can still change or cancel it with the hotel for nothing; Got a Plan does not do that.`;
 }
 
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
@@ -519,7 +519,7 @@ export function movedNote(v) {
         : `the ${l.stale.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => {
       const own = ownStay(s.stale), booked = s.stale.booked && !own;
-      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${booked && s.stale.free_cancel_until ? `, ${cancelUntil(s.stale)}` : ''}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
+      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${booked && cancelUntil(s.stale) ? `, ${cancelUntil(s.stale)}` : ''}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
     }),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),

@@ -42,6 +42,7 @@ test('the words follow the day: until, tomorrow, today, ended', () => {
     ['Free cancellation until 3 May', false], ['Free cancellation until 3 May', true], ['Free cancellation ends tomorrow', true], ['Free cancellation ends today', true], ['Free cancellation ended 3 May', false]]);
   assert.equal(cancelUntil(x), 'free cancellation until 3 May');
   assert.deepEqual([cancelDay({}, '2027-05-03'), cancelText(null, '2027-05-03'), cancelUntil({})], [null, null, null]);
+  for (const bad of ['soon', 7, '2027-99-99']) assert.deepEqual([cancelDay({ free_cancel_until: bad }, '2027-05-03'), cancelUntil({ free_cancel_until: bad })], [null, null]);
 });
 
 test('the day stays with the hotel until it is another one, another stay, or taken off', async () => {
@@ -70,6 +71,40 @@ test('an option keeps the day of its rate when it is picked', async () => {
   await call('choose_stay', { trip_id: id, stay_key: lisbon, name: 'Casa Amora', price: 420, currency: 'EUR' });
   assert.equal((await chosen(id)).chosen.free_cancel_until, day);
   await call('delete_trip', { trip_id: id });
+});
+
+test('the day goes with its rate, and typed alone it changes nothing about the price', async () => {
+  const { id, lisbon, porto } = await portugal(), day = addDays(START, -2);
+  await call('save_stay_options', { trip_id: id, stay_key: lisbon, options: [{ name: 'Casa Amora', price: 420, currency: 'EUR', free_cancel_until: day }, { name: 'Casa Amora', price: 350, currency: 'EUR', note: 'Non-refundable' }] });
+  await call('choose_stay', { trip_id: id, stay_key: lisbon, name: 'Casa Amora', price: 350, currency: 'EUR' });
+  assert.equal((await chosen(id)).chosen.free_cancel_until, undefined, 'the cheaper rate can\'t be cancelled');
+  // Booked for two, then someone joins: the day saved on its own is no new price for three
+  await call('choose_stay', { trip_id: id, stay_key: porto, name: 'Torel', price: 300, currency: 'EUR', booked: true });
+  await call('update_trip', { trip_id: id, adults: 3 });
+  await call('choose_stay', { trip_id: id, stay_key: porto, name: 'Torel', price: 300, currency: 'EUR', booked: true, free_cancel_until: day });
+  const c = (await chosen(id, 1)).chosen;
+  assert.deepEqual([c.heads, c.free_cancel_until], [2, day]);
+  await call('delete_trip', { trip_id: id });
+});
+
+test('a trip without dates, a place of their own, a name with a | and a damaged day', async () => {
+  await call('plan_new_trip', { reset: true, country: 'Italy', adults: 2, min_nights: 4, max_nights: 4, focus: [{ country: 'Italy', area: 'Rome', airports: ['FCO', 'CIA'] }] });
+  const u = (await call('start_trip_without_flights', {})).structuredContent;
+  assert.equal(u.trip.undated, true);
+  const r = await call('choose_stay', { trip_id: u.trip.id, stay_key: u.stays[0].key, name: 'Casa Roma', free_cancel_until: addDays(START, -3) });
+  assert.match(r.content[0].text, /is not kept: the trip has no dates yet/);
+  assert.equal(r.structuredContent.stays[0].chosen.free_cancel_until, undefined);
+  await call('delete_trip', { trip_id: u.trip.id });
+  const { trip, stays } = (await call('create_trip', { name: 'Huts', start: START, adults: 1, stops: [{ place: 'Wanderhof | Oberdorf', nights: 2 }, { place: 'Porto', nights: 1 }] })).structuredContent, day = addDays(START, -3);
+  await call('choose_stay', { trip_id: trip.id, stay_key: stays[0].key, name: 'Hut', booked: true, free_cancel_until: day });
+  await call('choose_stay', { trip_id: trip.id, stay_key: stays[1].key, name: 'With Ana', booked: true, source: 'Own place', free_cancel_until: day });
+  const t = store.getTrip(store.LOCAL, trip.id), events = (x) => tripEvents(x, {}).events.filter((e) => e.summary.startsWith('⏳'));
+  assert.deepEqual(events(t).map((e) => e.description.split(' ends on')[0]), [`Free cancellation of Hut in Wanderhof | Oberdorf (${START} to ${addDays(START, 2)})`]);
+  const bad = store.putTrip(store.LOCAL, { ...t, stays: { ...t.stays, [stays[0].key]: { ...t.stays[stays[0].key], free_cancel_until: 'soon' } } });
+  assert.deepEqual(events(bad), []);
+  await call('open_planner', { trip_id: trip.id });
+  await call('set_nights', { trip_id: trip.id, stop: 0, nights: 3 });
+  await call('delete_trip', { trip_id: trip.id });
 });
 
 test('the calendar has the day of a booked hotel, also one left on old dates; the shared page does not', async () => {
@@ -105,7 +140,7 @@ test('opening the trip in the last week says so once; deleting it and moved date
   assert.match(await opened(), new RegExp(`Casa Amora in Lisbon on ${day} \\(in 3 days\\), booked for the old dates ${start} to ${addDays(start, 3)}`));
   assert.ok((await call('delete_trip', { trip_id: id })).content[0].text.includes(`[free cancellation until ${dm(day)}]`));
   const v = (left) => ({ trip: {}, stays: [{ place: 'Porto', chosen: { name: 'Torel', booked: true, free_cancel_until: addDays(TODAY, left) }, stale: null }] });
-  assert.match(cancelNote(v(0)), /Torel in Porto today\./);
+  assert.ok(cancelNote(v(0)).includes(`Torel in Porto on ${TODAY} (today).`));
   assert.match(cancelNote(v(1)), /\(tomorrow\)/);
   assert.deepEqual([cancelNote(v(-1)), cancelNote(v(8)), cancelNote({ ...v(2), trip: { undated: true } })], ['', '', '']);
 });
@@ -150,6 +185,26 @@ test('the planner shows the day on the cards and the hotel, and keeps one typed 
   assert.equal(await pill.count(), 0);
   const d = (await chosen(id)).chosen;
   assert.deepEqual([d.free_cancel_until, d.booked, d.note, d.price], [undefined, true, 'Confirmation HX 7731', 420]);
+  // The dates move: kept for the new ones, its note says the old day, and the shared page says none of it; booked again, it is gone
+  await call('choose_stay', { trip_id: id, stay_key: lisbon, name: 'Casa Amora', price: 420, currency: 'EUR', booked: true, note: 'Sea view', free_cancel_until: day });
+  await call('set_nights', { trip_id: id, stop: 0, nights: 4 });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await page.reload();
+  await page.evaluate(([u, a]) => window.startHost(u, a, 'light', { inline: [390, 420], full: [390, 844], tool: 'open_planner' }), [srv.url, { trip_id: id }]);
+  await f.locator('#app[data-screen]').waitFor();
+  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
+  const row = f.locator('.ch-row', { hasText: 'Casa Amora' });
+  assert.match(await row.textContent(), new RegExp(`free cancellation until ${dm(day)}`));
+  await row.locator('.ch-fix').click();
+  await row.waitFor({ state: 'detached' });
+  const kept = (await chosen(id)).chosen;
+  assert.match(kept.note, new RegExp(`^Booked for .+, paid €420, free cancellation until ${dm(day)}: ask them for the new dates, Sea view$`));
+  assert.equal(kept.free_cancel_until, undefined);
+  assert.ok(!tripEvents(store.getTrip(store.LOCAL, id), {}, { share: true }).events.some((e) => /Booked for|cancel/i.test(e.description)));
+  await f.locator('.row[data-stop="0"]').click();
+  await stay.getByRole('button', { name: 'Mark booked' }).click();
+  await stay.locator('.bform').waitFor();
+  assert.equal((await chosen(id)).chosen.note, 'Sea view');
   await page.close();
   await call('delete_trip', { trip_id: id });
 });

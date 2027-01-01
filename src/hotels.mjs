@@ -428,7 +428,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const own = { photo, ...(lat != null && lon != null && { lat, lon }) };
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
     // The day free cancellation ends belongs to these dates: kept for the same hotel, never taken from the old ones
-    const until = t.undated ? null : free_cancel_until !== undefined ? free_cancel_until : (before?.name === name ? before : card)?.free_cancel_until;
+    // A card's day goes with its rate: the same hotel at another price can have other terms
+    const rates = (t.stayOptions?.[stay_key] || []).filter((o) => o.name === name), rate = price == null ? (rates.length === 1 ? rates[0] : null) : rates.find((o) => o.price === price);
+    const until = (t.undated ? null : free_cancel_until !== undefined ? free_cancel_until : (before?.name === name ? before : rate)?.free_cancel_until) || null;
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     // Read the trip again after the wait: what another call saved while the link was made (a flight marked booked,
     // a night added, another stop's hotel) must not be written over with the older copy
@@ -442,7 +444,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const kept = Object.fromEntries(Object.entries(now.stays || {}).filter(([k]) => k === stay_key || stayPlace(k) !== s.place || others.has(k) || nowList.some((x) => x.key === k)));
     // How many its price is for: those who travelled when it was looked up, before the wait, or, for one kept for new dates or
     // picked from its card, those it was found for
-    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, pick = { ...total, booked: !!booked, note };
+    const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, pick = { ...total, booked: !!booked, note, free_cancel_until: until };
     const heads = before?.name === name ? headsFor(t, pick, before) : headsFor(t, pick, st?.name === name ? st : card, true);
     kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...(until && { free_cancel_until: until }), ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
@@ -450,7 +452,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
     const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
       ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
-    return viewResult(store.putTrip(owner, { ...now, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${until ? ` It has ${cancelUntil({ free_cancel_until: until })}${booked ? ', also in the trip\'s calendar' : ''}.` : ''}${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(now) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(now)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    return viewResult(store.putTrip(owner, { ...now, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${until ? ` It has ${cancelUntil({ free_cancel_until: until })}${booked ? ', also in the trip\'s calendar' : ''}.` : t.undated && free_cancel_until ? ' The last day of free cancellation is not kept: the trip has no dates yet.' : ''}${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(now) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(now)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {

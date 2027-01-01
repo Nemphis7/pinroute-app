@@ -40,7 +40,7 @@ import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
-import { noteRest, refOf, withRef, bookedAt, offList, offLine } from './note.js';
+import { ASK_DATES, noteRest, refOf, withRef, bookedAt, offList, offLine } from './note.js';
 import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
 import { cancelDay, cancelText, cancelUntil } from './cancel.js';
 import { wayWord, chosenWord, waysOf, legWord, legNoun, accessWord, farPort } from './rides.js';
@@ -735,14 +735,14 @@ function changes() {
 const newDayFor = (a) => a.moved.to;
 // The same hotel on the new dates: not booked, with the meals its rate includes. A stay as long as before keeps its
 // price, so the trip's total does not lose the hotel; with more or fewer nights the old total no longer fits and goes.
-const OLD_PRICE = 'Price from the earlier dates, check it', ASK_DATES = 'ask them for the new dates';
+const OLD_PRICE = 'Price from the earlier dates, check it';
 const keepStay = (st) => {
   const o = st.stale, was = days(o.checkin, o.checkout), own = ownStay(o);
   const same = o.price != null && !!o.currency && was === st.nights;
   // The traveller reads on the hotel that a kept price is the one saved for the earlier dates
   // A booking stays with its number and what was paid, under the days it was made for, until the hotel has changed it
   const ref = o.booked && !own ? refOf(o.note) : null, rest = o.booked && !own ? noteRest(o.note) : o.note;
-  const old = [ref ? `Confirmation ${ref}` : null, o.booked && !own ? `booked for ${span(o.checkin, o.checkout)}${!same && o.price > 0 ? `, paid ${paidMoney(o.price, o.currency)}` : ''}: ${ASK_DATES}` : null, o.booked && !own ? cancelUntil(o) : null, rest].filter(Boolean).join(', ').replace(/^b/, 'B').slice(0, 160);
+  const old = [ref ? `Confirmation ${ref}` : null, o.booked && !own ? `booked for ${span(o.checkin, o.checkout)}${!same && o.price > 0 ? `, paid ${paidMoney(o.price, o.currency)}` : ''}${cancelUntil(o) ? `, ${cancelUntil(o)}` : ''}: ${ASK_DATES}` : null, rest].filter(Boolean).join(', ').replace(/^b/, 'B').slice(0, 160);
   const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : old;
   const priced = same ? ` Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.`
     : o.price != null && was !== st.nights ? ` Its price was for ${nightsTxt(was)} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : '';
