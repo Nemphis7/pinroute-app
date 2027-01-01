@@ -60,7 +60,7 @@
 ["Masaka","Masaka","EBB","Central",0,"c","Town on the road to the southwest, a stop for Lake Nabugabo and the Ssese ferry.",["Visit Lake Nabugabo","Stop at the Equator line in Kayabwe on the way from Kampala"],[-0.34,31.73]],
 ["Lake_Nabugabo","Lake Nabugabo","EBB","Central",0,"s","Sandy lake separated from Lake Victoria, a weekend swimming spot.",["Swim and relax on the beach","Look for birds"],[-0.37,31.9]],
 ["Kasubi_Tombs","Kasubi Tombs","EBB","Central",0,"s","Thatched royal tombs of the Buganda kings on a Kampala hill.",["Tour the Muzibu Azaala Mpanga","Learn about Buganda culture"],[0.33,32.56]],
-["Gulu","Gulu",null,"Northern",0,"c","The main town in the north, a base for Murchison and Kidepo trips.",["Browse Gulu Main Market","Visit Fort Patiko, Samuel Baker's fort of 1872","See art and dance at the TAKS centre"],[2.77,32.3]],
+["Gulu","Gulu","EBB","Northern",0,"c","The main town in the north, a base for Murchison and Kidepo trips.",["Browse Gulu Main Market","Visit Fort Patiko, Samuel Baker's fort of 1872","See art and dance at the TAKS centre"],[2.77,32.3]],
 ["Lake_Albert_(Africa)","Lake Albert",null,"Western",0,"s","Rift Valley lake with fishing villages below steep escarpments.",["Boat on the lake","Visit Butiaba town"],[1.7,30.9]],
 ["Semuliki_National_Park","Semuliki","EBB","Western",0,"s","Lowland tropical forest at the Congo edge with hot springs and many birds.",["Walk to the Sempaya hot springs","Birdwatch for Central African species"],[0.85,30.1]],
 ["Buhoma","Buhoma","KHX","Western",0,"c","Village at the northern entrance of Bwindi, the base for gorilla treks.",["Walk to the Munyaga waterfall","Visit the Batwa community"],[-0.99,29.62]]
@@ -135,7 +135,7 @@
 ["Cap_Skirring","Cap Skirring","CSK","Casamance",0,"c","Casamance beach resort with palm-lined sands and a laid-back feel.",["Relax on the beach","Visit local villages","Take a boat trip to Carabane island"],[12.39,-16.75]],
 ["Île_de_Carabane","Carabane","CSK","Casamance",1,"s","Island village in the Casamance estuary with colonial-era ruins.",["Visit the old church","Fish or walk the beach"],[12.55,-16.68]],
 ["Niokolo-Koba_National_Park","Niokolo-Koba",null,"Tambacounda",0,"s","Large savanna park in the east with elephants, hippos and chimpanzees.",["Go on a safari drive","Cruise the Gambia river"],[13.1,-12.8]],
-["Tambacounda","Tambacounda",null,"Tambacounda",0,"c","Eastern transport hub and gateway to Niokolo-Koba.",["Visit the market","Plan a park trip"],[13.77,-13.67]],
+["Tambacounda","Tambacounda","DSS","Tambacounda",0,"c","Eastern transport hub and gateway to Niokolo-Koba.",["Visit the market","Plan a park trip"],[13.77,-13.67]],
 ["Kédougou","Kédougou",null,"Kédougou",0,"c","Southeastern town in hill country, close to waterfalls and Bassari villages.",["Visit Dindéfélo Falls","Meet the Bassari people"],[12.56,-12.18]],
 ["Bandia_Reserve","Bandia Reserve","DSS","Thiès",0,"s","Reserve near Dakar with giraffes, rhinos and zebras in a bush setting.",["Drive past giraffes and rhinos","Look for crocodiles"],[14.58,-17]],
 ["African_Renaissance_Monument","African Renaissance Monument","DSS","Dakar",0,"s","Huge bronze statue on a hill above Dakar, with views over the city.",["Climb to the viewing area","See the view of the Atlantic"],[14.72,-17.5]],

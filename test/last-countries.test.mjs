@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { curatedPlaces, resolvePlace } from '../src/geo.mjs';
+import { curatedPlaces, nearestAirport, resolvePlace } from '../src/geo.mjs';
 import { legs } from '../src/trips.mjs';
 
 // The leg between two places on a country's own list, as a trip without flights home has it
 const leg = (cc, a, b) => {
-  const stop = (name) => { const p = curatedPlaces(cc).find((x) => x.name === name); assert.ok(p, `${cc} lists ${name}`); return { ...resolvePlace(p.name, p.iata, p), nights: 2 }; };
+  const stop = (name) => { const p = curatedPlaces(cc).find((x) => x.name === name); assert.ok(p, `${cc} lists ${name}`); return { ...resolvePlace(p.name, p.iata, { ...p, land: cc }), nights: 2 }; };
   return legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [stop(a), stop(b)] }).find((x) => x.kind !== 'out' && x.kind !== 'home');
 };
 const all = (mode, pairs) => { for (const [cc, a, b] of pairs) assert.equal(leg(cc, a, b).mode, mode, `${cc} ${a} to ${b}`); };
@@ -30,3 +30,25 @@ test('sand and mud tracks take their time, and the main roads beside them do not
     const l = leg(cc, a, b); assert.ok(l.mode === 'road' && l.minutes >= from && l.minutes <= to, `${a} to ${b}: ${l.mode}, ${l.minutes} minutes`);
   }
 });
+
+test('a place without an airport nearby is not sent to one in the next country', () => {
+  assert.equal(nearestAirport(curatedPlaces('UG').find((x) => x.name === 'Kidepo Valley'), 'UG'), null);
+  for (const [cc, name, code] of [['UG', 'Gulu', 'EBB'], ['PR', 'Isla de Mona', 'BQN']]) assert.equal(curatedPlaces(cc).find((x) => x.name === name).iata, code, name);
+  all('road', [['UG', 'Entebbe', 'Kidepo Valley'], ['UG', 'Queen Elizabeth NP', 'Kidepo Valley']]);
+});
+
+test('places that changed their name are found by the old one', () => {
+  for (const [old, now] of [['Jalal-Abad', 'Manas'], ['Karahunj', 'Zorats Karer'], ['Maputo Special Reserve', 'Maputo National Park'], ['Al Areen Wildlife Park', 'Al Areen']]) {
+    const was = resolvePlace(old), is = resolvePlace(now);
+    assert.ok(was.iata && was.lat === is.lat && was.lon === is.lon, `${old} is ${now}`);
+  }
+});
+
+test('a plane-only pair stays inside its islands', () => {
+  all('ferry', [['CV', 'Praia', 'Maio']]);
+  const at = (cc, name) => { const p = curatedPlaces(cc).find((x) => x.name === name); return { ...resolvePlace(p.name, p.iata, { ...p, land: cc }), nights: 2 }; };
+  const l = legs({ start: '2027-06-01', home: null, adults: 2, children: [], stops: [at('BZ', 'Punta Gorda'), at('HN', 'San Pedro Sula')] }).find((x) => x.kind !== 'out' && x.kind !== 'home');
+  assert.notEqual(l.mode, 'flight');
+});
+
+test('two neighbours on the same tracks count the way in once', () => assert.ok(leg('BW', 'Moremi Game Reserve', 'Savuti').minutes < 300));

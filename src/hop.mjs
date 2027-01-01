@@ -237,6 +237,7 @@ export const sameIsland = (a, b) => { const x = a.travel?.isle, i = bigIsland(a)
 // Then Cape Verde (Sao Vicente with Santo Antao, Sao Nicolau, Sal, Boa Vista, Maio, Santiago, Fogo with Brava); Fiji's Viti Levu,
 // Vanua Levu and Kadavu; Belize's northern cayes and its south; and Eleuthera, Andros, Bimini, Cat Island, San Salvador and Long
 // Island in the Bahamas; and Roatan and San Pedro Sula in Honduras (the ferry leaves from La Ceiba)
+const MAIO = [15.1, -23.27, 15.35, -23.05], SANTIAGO = [14.88, -23.82, 15.36, -23.4], ROATAN = [16.25, -86.65, 16.5, -86.2], SAN_PEDRO_SULA = [15.3, -88.3, 15.7, -87.8];
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
   [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
   [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
@@ -246,12 +247,18 @@ const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.
   [24.98, -77.57, 25.1, -77.25], [23.4, -76.1, 23.75, -75.6], [25.8, -77.95, 27.0, -76.95], [26.4, -79.05, 26.8, -78.1],
   [3.8, 73.3, 4.8, 73.75], [4.85, 72.7, 6.0, 73.15], [5.2, 73.3, 5.7, 73.65], [2.7, 73.35, 3.15, 73.65], [2.6, 72.8, 3.05, 73.1],
   [25.96, 56.0, 26.5, 56.6], [22.4, 56.9, 24.0, 59.9], [-4.82, 55.35, -4.55, 55.56], [-3.75, 55.17, -3.69, 55.24], [-3.84, 55.63, -3.77, 55.7],
-  [16.75, -25.4, 17.25, -24.8], [16.45, -24.45, 16.7, -24.0], [16.55, -23.05, 16.9, -22.85], [15.95, -23.0, 16.25, -22.65], [15.1, -23.27, 15.35, -23.05], [14.88, -23.82, 15.36, -23.4], [14.77, -24.78, 15.08, -24.27],
+  [16.75, -25.4, 17.25, -24.8], [16.45, -24.45, 16.7, -24.0], [16.55, -23.05, 16.9, -22.85], [15.95, -23.0, 16.25, -22.65], MAIO, SANTIAGO, [14.77, -24.78, 15.08, -24.27],
   [-18.35, 177.25, -17.25, 178.75], [-17.05, 178.45, -16.1, 180], [-19.2, 177.9, -18.85, 178.5],
   [17.7, -88.05, 18.15, -87.8], [16.0, -88.95, 17.05, -88.2],
   [24.6, -76.85, 25.6, -76.1], [23.6, -78.5, 25.25, -77.62], [25.65, -79.35, 25.85, -79.2], [24.1, -75.75, 24.75, -75.25], [23.9, -74.6, 24.2, -74.4], [22.8, -75.4, 23.7, -74.8],
-  [16.25, -86.65, 16.5, -86.2], [15.3, -88.3, 15.7, -87.8]];
+  ROATAN, SAN_PEDRO_SULA];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
+// Any two of them, but for Maio and Santiago, which a ferry of two hours joins, and San Pedro Sula, which is mainland: only Roatan counts there
+const planeApart = (a, b) => {
+  const pair = [planeIsland(a), planeIsland(b)].map((i) => PLANE_APART[i]);
+  if (!pair[0] || !pair[1] || pair[0] === pair[1] || (pair.includes(MAIO) && pair.includes(SANTIAGO))) return false;
+  return !pair.includes(SAN_PEDRO_SULA) || pair.includes(ROATAN);
+};
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
 const FINLAND = [[59.75, 21, 63.6, 28.5]], ESTONIA = [[57.5, 21.7, 59.72, 28.2]];
@@ -389,7 +396,7 @@ export function flownThen(a, b, dist) {
 // across the border between the two, so a flight with a change of planes counts like one without
 export function hopMode(a, b, dist, road = null, shut = false) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road, nonstop(a, b), LONG_DRIVE));
-  if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
+  if (planeApart(a, b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
   if (acrossStrait(a, b) || ((onIsle(a) || onIsle(b)) && !sameIsland(a, b))) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
   if (!far && (railOnly(a) || railOnly(b))) return 'train';

@@ -47,8 +47,8 @@ const SMALL = [45, 55], ANYWHERE = 54, GOING = 10, NEAR_KM = 80, POINTS = 20;
 // Georgia; the north of Laos; Mustang with Manang, and Langtang, in Nepal; the mountains behind Nizwa in Oman; the Albanian Alps;
 // the serpentine above Kotor; the Eastern Carpathians; the Georgian Military Road; Namibia's gravel
 // roads through the Namib, Damaraland and Kaokoland; and in Saudi Arabia the mountains behind Jazan, the road from Taif to Abha,
-// and the one from AlUla to Tabuk
-const HIGH = [[[4.35, -75.7, 5.3, -74.2], [30, 33]], [[34.3, 71.9, 35.25, 72.7], [55, 45]], [[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 32.35, 77.45], [36, 20]], [[31.4, 76.9, 33.4, 79.6], [16, 20]], [[42.55, 42.05, 43.35, 43.25], [26, 18]], [[42.1, 45.2, 42.7, 46], [12, 16]], [[41.5, 42, 41.8, 42.85], [23, 60]], [[42.35, 43.25, 43.3, 44.45], [26, 60]], [[19.0, 101.2, 21.3, 102.9], [40, 24]], [[19.0, 102.9, 20.7, 104.3], [40, 24]], [[28.35, 83.4, 29.4, 84.5], [14, 12]], [[28.0, 85.15, 28.35, 85.8], [20, 14]], [[23.1, 57.0, 23.35, 57.6], [25, 35]], [[42.25, 19.4, 42.6, 20.2], [30, 30]], [[42.37, 18.805, 42.46, 18.91], [14, 25]], [[42.0, 44.5, 42.75, 44.75], [44, 50]], [[-25.5, 15.0, -23.2, 16.6], [46, 52]], [[-21.3, 13.6, -19.5, 15.1], [52, 56]], [[-18.9, 12.0, -16.9, 14.0], [45, 50]], [[47.0, 24.3, 48.0, 25.9], [50, 46]], [[16.8, 42.6, 17.75, 43.6], [42, 42]], [[18.3, 41.0, 21.2, 42.6], [62, 56]], [[26.4, 36.0, 28.6, 38.5], [66, 60]]];
+// and the one from AlUla to Tabuk. The good road between Paro and Thimphu is quicker than the rest of Bhutan
+const HIGH = [[[4.35, -75.7, 5.3, -74.2], [30, 33]], [[34.3, 71.9, 35.25, 72.7], [55, 45]], [[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 32.35, 77.45], [36, 20]], [[31.4, 76.9, 33.4, 79.6], [16, 20]], [[42.55, 42.05, 43.35, 43.25], [26, 18]], [[42.1, 45.2, 42.7, 46], [12, 16]], [[41.5, 42, 41.8, 42.85], [23, 60]], [[42.35, 43.25, 43.3, 44.45], [26, 60]], [[19.0, 101.2, 21.3, 102.9], [40, 24]], [[19.0, 102.9, 20.7, 104.3], [40, 24]], [[28.35, 83.4, 29.4, 84.5], [14, 12]], [[28.0, 85.15, 28.35, 85.8], [20, 14]], [[23.1, 57.0, 23.35, 57.6], [25, 35]], [[42.25, 19.4, 42.6, 20.2], [30, 30]], [[42.37, 18.805, 42.46, 18.91], [14, 25]], [[42.0, 44.5, 42.75, 44.75], [44, 50]], [[-25.5, 15.0, -23.2, 16.6], [46, 52]], [[-21.3, 13.6, -19.5, 15.1], [52, 56]], [[-18.9, 12.0, -16.9, 14.0], [45, 50]], [[47.0, 24.3, 48.0, 25.9], [50, 46]], [[27.4, 89.38, 27.5, 89.68], [32, 32]], [[16.8, 42.45, 17.75, 43.6], [42, 42]], [[18.3, 41.0, 21.2, 42.6], [62, 56]], [[26.4, 36.0, 28.6, 38.5], [66, 60]]];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 const speedOf = (cc) => (cc ? SPEED[cc] || SMALL : [ANYWHERE, ANYWHERE]);
 const highUp = (lat, lon) => HIGH.find(([[s, w, n, e]]) => lat >= s && lat <= n && lon >= w && lon <= e)?.[1];
@@ -95,11 +95,15 @@ const FAR_ROUND = 5, ROUND_KM = 500, TUNNEL = 60, FOLKESTONE = { lat: 51.09, lon
 // last stretch of track to Semuc Champey. Then the sand, mud and mountain tracks to the Tsingy and Andringitra in Madagascar; to Moremi,
 // Savuti, Kubu Island, Tsodilo, Gcwihaba and the Central Kalahari in Botswana; to Zambia's Lower Zambezi, Busanga, Bangweulu and
 // North Luangwa; to Matusadona, Mana Pools and Binga in Zimbabwe; to Wadi Disah and the Edge of the World; to Lalibela, Kel-Suu,
-// Buhoma, Mgahinga, Pomene and Niassa; and into Casamance, for the two borders of The Gambia
+// Buhoma, Mgahinga, Pomene and Niassa; and into Casamance, for the two borders of The Gambia. Where both ends of a drive under
+// 200 km have such a way in (Moremi and Savuti), only the longer one counts, as the tracks are largely the same
 const WAY_IN = [[[57.85, 21.7, 58.75, 23.42], 50], [[55.25, 20.9, 55.72, 21.12], 25], [[15.48, -90.02, 15.58, -89.9], 75],
-  [[-19.24, 44.7, -19.04, 44.9], 270], [[-22.3, 46.8, -22.1, 47.0], 100], [[-19.3, 23.3, -19.1, 23.5], 160], [[-18.67, 23.97, -18.47, 24.17], 125], [[-21.0, 25.7, -20.8, 25.9], 95], [[-18.85, 21.64, -18.65, 21.84], 45], [[-20.1, 21.3, -19.9, 21.5], 150], [[-21.5, 23.7, -21.3, 23.9], 90], [[-15.73, 29.5, -15.53, 29.7], 110], [[-14.2, 25.7, -14.0, 25.9], 210], [[-12.05, 30.14, -11.85, 30.34], 210], [[-12.0, 31.9, -11.8, 32.1], 250], [[-16.91, 28.35, -16.71, 28.55], 230], [[-15.9, 29.25, -15.7, 29.45], 140], [[-17.72, 27.23, -17.52, 27.43], 150], [[27.53, 36.45, 27.73, 36.65], 75], [[24.85, 45.89, 25.05, 46.09], 40], [[11.93, 38.94, 12.13, 39.14], 180], [[40.54, 76.31, 40.74, 76.51], 100], [[-1.09, 29.52, -0.89, 29.72], 90], [[-1.48, 29.55, -1.28, 29.75], 40], [[-23.0, 35.45, -22.8, 35.65], 60], [[-12.3, 37.5, -12.1, 37.7], 170], [[12.3, -16.85, 13.06, -15.3], 130]];
+  [[-19.24, 44.7, -19.04, 44.9], 270], [[-22.3, 46.8, -22.1, 47.0], 100], [[-19.3, 23.3, -19.1, 23.5], 160], [[-18.67, 23.97, -18.47, 24.17], 125], [[-21.0, 25.7, -20.8, 25.9], 95], [[-18.85, 21.64, -18.65, 21.84], 45], [[-20.1, 21.3, -19.9, 21.5], 150], [[-21.5, 23.7, -21.3, 23.9], 90], [[-15.73, 29.5, -15.53, 29.7], 110], [[-14.2, 25.7, -14.0, 25.9], 210], [[-12.05, 30.14, -11.85, 30.34], 210], [[-12.0, 31.9, -11.8, 32.1], 250], [[-16.91, 28.35, -16.71, 28.55], 230], [[-15.9, 29.25, -15.7, 29.45], 140], [[-17.72, 27.23, -17.52, 27.43], 150], [[27.53, 36.45, 27.73, 36.65], 75], [[24.85, 45.89, 25.05, 46.09], 40], [[11.93, 38.94, 12.13, 39.14], 180], [[40.54, 76.31, 40.74, 76.51], 100], [[-1.09, 29.52, -0.89, 29.72], 90], [[-1.48, 29.55, -1.28, 29.75], 40], [[-23.0, 35.45, -22.8, 35.65], 60], [[-12.3, 37.5, -12.1, 37.7], 170], [[12.3, -16.85, 13.06, -14.5], 130]];
 const within = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
-const wayIn = (a, b) => WAY_IN.reduce((m, [box, min]) => m + (within(a, box) !== within(b, box) ? min : 0), 0);
+const wayIn = (a, b, dist) => {
+  const all = WAY_IN.filter(([box]) => within(a, box) !== within(b, box)).map(([, min]) => min);
+  return dist < 200 ? Math.max(0, ...all) : all.reduce((m, min) => m + min, 0);
+};
 export function driveMinutes(dist, a = null, b = null, through = []) {
   if (dist == null) return null;
   const five = (min) => Math.round(min / 5) * 5;
@@ -117,7 +121,7 @@ export function driveMinutes(dist, a = null, b = null, through = []) {
   }
   // The way over land is counted from cell to cell, which alone makes it up to a cell (15 km) and a tenth longer than a straight line
   const way = landWay(a, b, through, Math.max(FAR_ROUND, ROUND_KM / Math.max(1, dist))), road = way == null ? dist : Math.max(dist, (way - 15) / 1.08);
-  return five(GOING + wayIn(a, b) + Math.min(road, NEAR_KM) * perKm[0] + Math.max(0, road - NEAR_KM) * perKm[1]);
+  return five(GOING + wayIn(a, b, dist) + Math.min(road, NEAR_KM) * perKm[0] + Math.max(0, road - NEAR_KM) * perKm[1]);
 }
 // listed(), remembered per place
 const STAND = new Map();
