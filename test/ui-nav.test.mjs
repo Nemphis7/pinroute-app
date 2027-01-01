@@ -182,9 +182,10 @@ test('on the start screen a trip has the picture of its own kind: a city for Par
     const [a, b] = await art.evaluateAll((l) => l.map((x) => x.innerHTML.replace(/sc\d+/g, '')));
     assert.notEqual(a, b);
     await page.close();
-    // The trip's own page asks the same question
+    // The trip's own card asks the same question, where no stop is on a map: with one on it the map is its picture
+    for (const place of ['Playa Nowhere', 'Mount Nowhere']) ids.push(await make(place));
     const hero = async (id) => { const h = await openHost({ trip_id: id }, [1100, 800]); await h.f.locator('#hero-art svg').first().waitFor(); const art = await h.f.locator('#hero-art svg').first().innerHTML(); await h.page.close(); return art.replace(/sc\d+/g, ''); };
-    assert.notEqual(await hero(ids[0]), await hero(ids[1]));
+    assert.notEqual(await hero(ids[2]), await hero(ids[3]));
   } finally { for (const id of ids) await client.callTool({ name: 'delete_trip', arguments: { trip_id: id } }); }
 });
 

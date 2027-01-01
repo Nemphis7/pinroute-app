@@ -146,6 +146,8 @@ test('one trip and no draft: the start screen names it, with what is still open,
   r = await tool('open_planner');
   assert.equal(r.structuredContent.sole, undefined);
   assert.doesNotMatch(r.content[0].text, /directly/);
+  // Where each of its places is comes along, for the world on the start screen
+  for (const x of r.structuredContent.trips) { assert.equal(x.at.length, x.places.length); assert.ok(x.at.every(([lon, lat]) => lon > 97 && lon < 106 && lat > 5 && lat < 21), `${x.name}: ${JSON.stringify(x.at)}`); }
   await call('delete_trip', { trip_id: two.trip.id });
 });
 

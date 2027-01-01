@@ -4,14 +4,14 @@
 import WORLD from 'pinroute:world';
 import { DESTS, destById, seasonFit, fitLabel, bestMonthsText } from '../src/discover.mjs';
 import { h, s } from './dom.js';
-import { onWorld, hop, worldBox, spread } from './globe.js';
+import { onWorld, hop, worldBox, spread, farApart } from './globe.js';
 import { wantPhoto } from './photo.js';
 
 // What stands for a country in a picture: the place it is known by, in Got a Plan's own photo of it
 export const faceOf = (id) => { const f = WORLD.face[id]; return f ? { name: f[0], lat: f[1], lon: f[2], kind: 'place' } : null; };
 
-// The first of a list of countries that lie well apart on the map, so a pin each finds room
-export const farApart = (dests, { most = 6, least = 110 } = {}) => dests.reduce((l, d) => { const p = WORLD.at[d.id]; return l.length < most && p && l.every((o) => Math.hypot(WORLD.at[o.id][0] - p[0], WORLD.at[o.id][1] - p[1]) >= least) ? [...l, d] : l; }, []);
+// Some of a list of countries, far enough from each other that a pin each finds room on the map
+export const someApart = (dests) => farApart(dests.filter((d) => WORLD.at[d.id]), (d) => WORLD.at[d.id]);
 
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 export const SCALE = [[3, 'Great'], [2, 'Good'], [1, 'Mixed'], [0, 'Off season']];

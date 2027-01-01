@@ -12,11 +12,11 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /
 const skip = !chromium && 'Playwright not installed';
 
 let srv, client, browser, tripId, hostJs;
-async function openHost(width, full) {
+async function openHost(width, full, id = tripId) {
   const p = await browser.newPage({ viewport: { width: Math.max(width, full[0]) + 20, height: 1000 } });
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.goto(`${srv.base}/__host`);
-  await p.evaluate(([u, id, inl, fu]) => window.startHost(u, { trip_id: id }, 'light', { inline: inl, full: fu }), [srv.url, tripId, [width, 600], full]);
+  await p.evaluate(([u, id, inl, fu]) => window.startHost(u, { trip_id: id }, 'light', { inline: inl, full: fu }), [srv.url, id, [width, 600], full]);
   await p.frameLocator('#planner').locator('#strip .seg').first().waitFor();
   return p;
 }
@@ -43,17 +43,26 @@ test('the nights strip: each segment grows with its nights', { skip }, async () 
   await p.close();
 });
 
-test('on a phone the strip names the picked stop under it; wide, the segments carry the names', { skip }, async () => {
-  const p = await openHost(390, [390, 780]);
-  const f = p.frameLocator('#planner');
-  const first = THAILAND_TRIP.stops[0];
-  assert.match(await f.locator('#strip .strip-cap').textContent(), new RegExp(`^1 · ${first.place} · ${first.nights} night`));
+test('the strip marks the stop the card is about: where its part is too short for a name it alone is named, in full; with room every stop is', { skip }, async () => {
+  const about = async (place, stops) => {
+    const id = (await client.callTool({ name: 'create_trip', arguments: { ...THAILAND_TRIP, name: 'Strip', stops } })).structuredContent.trip.id;
+    await client.callTool({ name: 'save_local_picks', arguments: { trip_id: id, place, picks: [{ name: 'Cheow Lan Lake', kind: 'view', why: 'Limestone cliffs over the water.', lat: 8.97, lon: 98.82, source_url: 'https://en.wikipedia.org/wiki/Cheow_Lan_Lake' }] } });
+    return id;
+  };
+  // What is read on the strip: each name that shows, whether all of it does, and the stop marked
+  const read = (f) => f.locator('#strip .seg').evaluateAll((els) => els.map((e) => [e, e.querySelector('b')]).filter(([, b]) => getComputedStyle(b).visibility === 'visible')
+    .map(([e, b]) => ({ name: b.textContent, whole: b.scrollWidth <= b.clientWidth + 1, on: e.classList.contains('on') })));
+  const many = await about('Khao Sok', THAILAND_TRIP.stops), p = await openHost(390, [390, 780], many), f = p.frameLocator('#planner');
+  assert.deepEqual(await read(f), [{ name: 'Khao Sok', whole: true, on: true }], 'one night of fourteen');
+  const box = await f.locator('#strip .seg.on b').boundingBox();
+  assert.ok(box.x >= 0 && box.x + box.width <= 390, 'inside the card');
   await p.close();
-  const w = await openHost(760, [1600, 800]);
-  await w.frameLocator('#planner').getByRole('button', { name: 'Open planner' }).click();
-  await w.frameLocator('#planner').locator('#app[data-layout="app"]').waitFor();
-  assert.equal(await w.frameLocator('#planner').locator('#strip .strip-cap').count(), 0, 'every segment has room for its name');
-  await w.close();
+  const few = await about('Khao Sok', [{ place: 'Bangkok', nights: 3 }, { place: 'Khao Sok', nights: 2 }, { place: 'Krabi', nights: 4 }]);
+  for (const width of [390, 760]) {
+    const w = await openHost(width, [1100, 800], few);
+    assert.deepEqual(await read(w.frameLocator('#planner')), [{ name: 'Bangkok', whole: true, on: false }, { name: 'Khao Sok', whole: true, on: true }, { name: 'Krabi', whole: true, on: false }], `${width}`);
+    await w.close();
+  }
 });
 
 test('the card: the next step names places, and it sits beside Open planner at the bottom', { skip }, async () => {

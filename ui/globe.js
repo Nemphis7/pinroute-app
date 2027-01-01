@@ -30,6 +30,9 @@ export function worldBox(points, { w, h, foot = 0, left = 0, least = 330, pad = 
   return { x: b.x - (bw - b.w) / 2 - (w - fw) * k, y: b.y - (bh - b.h) / 2, w: w * k, h: h * k };
 }
 
+// The first of a list that lie well apart on the map, each at least so many map units from those before it
+export const farApart = (list, at, { most = 6, least = 110 } = {}) => list.reduce((l, x) => (l.length < most && l.every((o) => Math.hypot(at(o)[0] - at(x)[0], at(o)[1] - at(x)[1]) >= least) ? [...l, x] : l), []);
+
 // The pins on it, each a round photo (r its radius) in the middle at x, y with a name of lw by lh pixels under it. Those that
 // would cover one another, or reach past the picture's edge or over its words (taken: boxes { x0, y0, x1, y1 }), move apart
 // as little as they can; one that still finds no room is left out, the last ones first. Returns where each one's middle

@@ -27,9 +27,8 @@ import { priceCalendar, tilePrices } from './pricecal.js';
 import { BAG_ASK, sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
-// A country's postcard, from what it is known for
-// A country's picture: the photo of the place it is known by, drawn only where there are no photos. Each one shown goes on
-// the page's "Photo credits"
+// A country's picture: the photo of the place it is known by, or where there are no photos a drawn one from what it is known
+// for. Each one shown goes on the page's "Photo credits"
 let pics = [], credits = null;
 function destArt(d, w, hgt, { sky, ...o } = {}) {
   const q = faceOf(d.id), none = () => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });

@@ -50,7 +50,8 @@ test('nothing found yet: the card shows the map of the route and no photo row', 
   const [p, f] = await open();
   assert.ok(await f.locator('#card-map').isVisible());
   assert.ok(await f.locator('#see').isHidden());
-  assert.equal(await f.locator('.side .mini-map').count(), 0, 'one map on the card, not two');
+  assert.equal(await f.locator('#app svg.map').count(), 1, 'one map on the card, not two');
+  assert.equal(await f.locator('#strip .seg.on').count(), 0, 'about the whole route, so no stop is marked');
   await p.close();
 });
 
@@ -189,14 +190,14 @@ test('arrivals play once: a tap on a photo, on Keep or on a stop leaves the rest
   // On the card: once while the strip still comes in, then with everything in place; past the save, which draws again
   for (const [phone, tiles, soon, later] of [[true, false, 'Alfama', 'Belém Tower'], [false, true, 'LX Factory', 'Graça']]) {
     const [p, f] = await open({ phone, tiles }), tile = (name) => f.locator('#see').getByRole('button', { name: `I want to see ${name}` });
-    assert.equal(await animation(f.locator('#strip .seg')), 'grow', 'the strip arrives when the card opens');
-    await watch(f, '#strip .seg');
+    assert.equal(await animation(f.locator('#strip .seg i')), 'grow', 'the strip arrives when the card opens');
+    await watch(f, '#strip .seg i');
     await tile(soon).evaluate((e) => e.click());
     assert.ok(await until(p, () => kept(soon)), 'saved');
     if (tiles) await f.locator('#card-map .stage.live .lm-place').first().waitFor();
     await p.waitForTimeout(2200);
     assert.ok((await seen(f)).fell < 0.01, 'one that is coming in goes on, it does not start again');
-    await watch(f, tiles ? '#strip .seg, #card-map .lm-place i' : '#strip .seg, #card-map .pin-s');
+    await watch(f, tiles ? '#strip .seg i, #card-map .lm-place i' : '#strip .seg i, #card-map .pin-s');
     await tile(later).click();
     assert.ok(await until(p, () => kept(later)), 'saved');
     await p.waitForTimeout(500);

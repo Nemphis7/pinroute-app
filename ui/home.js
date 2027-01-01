@@ -8,7 +8,7 @@ import { startWay, startCountry, continueDraft, startFromWords, startPrompt, isS
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene } from './scene.js';
 import { picture, creditsBox } from './photo.js';
-import { worldArt, faceOf, farApart } from './world.js';
+import { worldArt, faceOf, someApart } from './world.js';
 import { saveRow } from './account.js';
 import { findDest, nightsWanted, atBest, MONTHS } from '../src/discover.mjs';
 
@@ -42,7 +42,7 @@ const soon = () => (Number(today().slice(5, 7)) + 1) % 12;
 function onMap(v, { go: to = false, ...o } = {}) {
   const pics = faces(v.trips), trips = v.trips.slice(0, 12).map((t) => ({ at: (t.at || []).filter(Boolean), name: t.name, pic: pics.get(t.id)[0], go: to && (() => openTrip(t.id)) })).filter((t) => t.at.length);
   const set = trips.length || !v.draft ? [] : [v.draft.country, ...v.draft.compare].filter(Boolean).slice(0, v.draft.country ? 1 : 8).map((n) => findDest(n)?.id).filter(Boolean);
-  const start = trips.length || set.length ? [] : farApart(atBest(soon())).map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && (() => startCountry(d.id)) }));
+  const start = trips.length || set.length ? [] : someApart(atBest(soon())).map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && (() => startCountry(d.id)) }));
   return { start: start.length > 0, pics: [...trips.map((t) => t.pic), ...[...set, ...start.map((x) => x.id)].map(faceOf)].filter(Boolean),
     key: JSON.stringify([trips.map((t) => [t.name, t.at]), set, start.map((x) => x.id)]), make: (onPhoto) => worldArt({ trips, to: set, start, onPhoto, ...o }) };
 }
