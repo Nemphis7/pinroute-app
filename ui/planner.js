@@ -1,12 +1,12 @@
 // The Got a Plan planner, shown inside Claude. Three screens share one view:
 //   the start screen (home.js): a new trip from the traveller's words (or set up by hand) and the traveller's trips;
 //   the new-trip planner (newtrip.js): When → Where → Flights, or Country → Best time and flights;
-//   a trip (this file): in the chat a compact card with the nights strip, how much is settled, a small map and one
-//   action; full screen the route on the left and the selected stop or leg on the right (one pane on phones).
+//   a trip (this file): in the chat a compact card with the nights strip, a small map and the next step; full screen the
+//   whole trip day by day beside the map (below it on phones), and from there a stop's or a leg's own page.
 // It talks to the Got a Plan server through the host (callServerTool), asks Claude, on the traveller's own plan, for the
 // work that needs a model (sendMessage), and tells Claude what changed (updateModelContext).
 import { applyDocumentTheme, applyHostStyleVariables, applyHostFonts } from '@modelcontextprotocol/ext-apps';
-import { CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Play, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
+import { CalendarPlus, Plane, Ship, Car, Footprints, MapPin, Check, Plus, Minus, ExternalLink, ChevronLeft, ChevronRight, Maximize2, MessageSquare, Route, BedDouble, Sparkles, PartyPopper, Ticket, ArrowRight, CircleCheck, Bus, TrainFront, CarTaxiFront, MapPinPlus, Shuffle, Pin, PinOff, RotateCcw, Coffee, Star, Waves, Baby, Moon, ShieldCheck, SprayCan, CalendarClock, UtensilsCrossed, House, CircleParking, Accessibility } from 'lucide';
 import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
@@ -26,9 +26,9 @@ const whoTravels = () => { const kids = V.trip.children || []; return `${plural(
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
-import { stageEl, updateStage, watchStage, stopPlay, playing, playRoute, cityLive } from './stage.js';
+import { stageEl, updateStage, watchStage, stopPlay, playing, cityLive } from './stage.js';
 import { moveBar } from './tripbar.js';
-import { initFollow, look, goTo, stay, fits } from './follow.js';
+import { initFollow, look, goTo, stay, fits, holdPlace } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { flightTimes, hhmmOf, clock24 } from './flightline.js';
@@ -77,7 +77,7 @@ const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.i
 // Each screen and layout has its own frame, built once; renders fill it, so scroll positions and focus stay put.
 function frame(kind, build) {
   const el = $('screen');
-  if (el.dataset.kind !== kind) { el.dataset.kind = kind; el.replaceChildren(...build()); arrivals.clear(); }
+  if (el.dataset.kind !== kind) { el.dataset.kind = kind; delete el.dataset.shows; el.replaceChildren(...build()); arrivals.clear(); }
   return el;
 }
 // Arrivals play once. What an element shows is rebuilt on every redraw, so its new children go on from --since, the time
@@ -107,7 +107,7 @@ const tripFrame = () => [h('main', { id: 'panes', class: 'panes' },
   h('div', { id: 'panel', class: 'panel' },
     h('header', { class: 'trip-head', id: 'hero' }, h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow' }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })), h('div', { id: 'side', class: 'side' })),
     h('div', { id: 'progress', class: 'progress' }), h('div', { id: 'strip' }),
-    h('nav', { id: 'list', class: 'list', 'aria-label': 'Your trip, day by day' }), h('p', { id: 'status', class: 'meta', hidden: true }),
+    h('section', { id: 'list', class: 'list', 'aria-label': 'Your trip, day by day' }), h('p', { id: 'status', class: 'meta', hidden: true }),
     h('section', { id: 'detail', class: 'detail' })),
   stageEl(), builderMapEl())];
 const pageEl = () => $(narrow() ? 'screen' : 'panel');       // what scrolls
@@ -117,7 +117,7 @@ let focused = null;                      // { name, place, lonlat }
 function focusPick(p, place, date, index) {
   stopPlay();
   // On the trip's page a card tapped is a card read: the map goes to it, and the list stays where it is
-  if (onTrip()) { if (p) { at = { key: ['spot', index, date, p.name].join('|'), kind: 'spot', stop: index, date, name: p.name, slot: p.slot }; dayOn = { place, date }; } focused = null; stay(); return; }
+  if (onTrip()) { if (p) setAt(markEl(['spot', index, date, p.name].join('|'))); focused = null; stay(); return; }
   focused = p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
   if (focused && date) dayOn = { place, date };
   if (focused && sel?.auto) sel = { kind: 'stop', index: sel.index };        // a stop shown only because it comes first is picked by a tap on one of its plans
@@ -133,20 +133,30 @@ function stayPins(st) {
 // What the map is about. On the trip's page that is what is being read there: a ride, a stop, one of its days or a place
 // planned on it, each a mark of the page (ui/follow.js); at its top, and for the ways from and to home, the whole route.
 // On the page of a stop or a leg it is that one
-let at = null;                           // { key, kind, stop, date, name, slot, leg }
+let at = null;                           // { key, kind, stop, date, name, slot, leg, nth: the day of the trip chosen, where that has no mark of its own }
 const onTrip = () => pane === 'list' && !builderOn() && !choosing();
 const between = (key) => { const l = legByKey(key); return !!l && l.after >= 0 && l.after < V.stops.length - 1; };
 function mapSel() {
   if (!onTrip()) return sel?.kind === 'budget' || sel?.auto ? null : sel;
   return !at ? null : at.kind === 'leg' ? (between(at.leg) ? { kind: 'leg', key: at.leg } : null) : V.stops[at.stop] ? { kind: 'stop', index: at.stop } : null;
 }
-function readAt(el) {
+const markEl = (key) => $('list')?.querySelector(`[data-mark="${CSS.escape(key)}"]`) || null;
+function setAt(el, nth = null) {
   const d = el?.dataset;
-  at = d ? { key: d.mark, kind: d.kind, stop: Number(d.in), date: d.day, name: d.plan, slot: d.slot, leg: d.leg } : null;
-  dayOn = at && (at.kind === 'day' || at.kind === 'spot') ? { place: V.stops[at.stop].place, date: at.date } : null;
+  at = d ? { key: d.mark, kind: d.kind, stop: Number(d.in), date: d.day, name: d.plan, slot: d.slot, leg: d.leg, nth } : null;
+  dayOn = at && (at.kind === 'day' || at.kind === 'spot') ? { place: V.stops[at.stop]?.place, date: at.date } : null;
+}
+function readAt(el, nth) {
+  setAt(el, nth);
   focused = null;
   nowRead();
   paintStage();
+}
+// After a redraw: a plan that went to another day, or off it, leaves the map on its day, or at its stop
+function keepAt() {
+  if (!at) return;
+  const el = markEl(at.key);
+  setAt(el || markEl(`day|${at.stop}|${at.date}`) || markEl(`stop|${at.stop}`), el && at.nth);
 }
 // What the map shows stands out in the list
 function nowRead() { for (const el of $('list')?.querySelectorAll('[data-mark]') || []) el.classList.toggle('now', el.dataset.mark === at?.key); }
@@ -175,7 +185,8 @@ function stagePlaces() {
   const card = onTrip() && at?.kind === 'spot' ? now?.stops.find((p) => p.name === at.name) : null;
   return { places, focus: focused, days: onTrip() ? [] : days.map(dayChip), day: now?.date || null, nth: now ? tripDay(now.date) : 0, way: now ? now.stops.map((p) => p.lonlat) : null, now: card?.on, spot: card?.lonlat, slot: onTrip() && at ? (at.kind === 'day' ? 'morning' : at.slot) : null, onDay: showDay, onPlace: placeTapped };
 }
-const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pinTapped, bar: onTrip() ? barParts() : null, onHover: (i, on, k) => link(i, on, k), picOf: stopQ, ...stagePlaces() });
+// The bar needs a page of its own to move. A host without full screen shows the planner in one tall frame: there the trip is played instead
+const paintStage = () => updateStage({ V, M: MAP, sel: mapSel(), settled, onPick: pinTapped, bar: MAP && onTrip() && layout() === 'app' ? barParts() : null, film: layout() === 'stacked', onHover: (i, on, k) => link(i, on, k), picOf: stopQ, ...stagePlaces() });
 // On the trip's page a stop or a ride tapped on the map is where the list goes, and the map with it; elsewhere it opens
 function pinTapped(to) {
   const el = onTrip() && document.getElementById(to.kind === 'leg' ? `row-leg-${to.key}` : `row-stop-${to.index}`);
@@ -226,16 +237,21 @@ function placeTapped(name) {
 }
 // The traveller's own hand on the list ends "Play your days", as one on the map does
 const endDays = () => { if (playing() === 'days') stopPlay(); };
-let handAt = -Infinity;                  // when the traveller last moved the list themselves
+let handAt = -Infinity, pressed = false;      // when the traveller last did something here, and whether a finger or the mouse is down
+for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'keydown']) window.addEventListener(type, (e) => {
+  if (type !== 'keydown') pressed = type === 'pointerdown' || (type === 'pointermove' && e.buttons > 0);
+  if (type !== 'pointermove' || pressed) handAt = performance.now();
+}, { capture: true, passive: true });
 // The assistant fills a stop's days: the list and the map go there, so the trip is seen to grow stop by stop, unless the
-// traveller is reading somewhere else
+// traveller is busy on the page: a plan, a menu or a dialog is open, a box is being typed in
+const busyHere = () => pressed || performance.now() - handAt < 6000 || !!document.querySelector('#list .plan-item.open, .menu, #overlay > :not(.closing)') || !!document.activeElement?.matches('input:not([type="checkbox"]), textarea, select');
 function seeFilled(empty) {
   const x = V.stops.find((s) => empty.includes(s.place) && V.picks[s.place]?.length), el = x && onTrip() && document.getElementById(`row-stop-${x.index}`);
-  if (el && performance.now() - handAt > 6000) { readAt(el); goTo(el); }
+  if (el && !busyHere()) { readAt(el); goTo(el); }
 }
 initFollow({ phone: () => narrow(), hand: () => { handAt = performance.now(); endDays(); }, moved: moveBar, nth: tripDay, days: () => tripDay(V.trip.end),
-  at: () => (onTrip() ? at?.key : dayOn?.date) || null,
-  read: (el) => { endDays(); if (onTrip()) readAt(el); else showDay(el?.dataset.day || null, { read: true }); },
+  at: () => (onTrip() ? at?.key : dayOn?.date) || null, shown: () => (at ? at.nth ?? tripDay(at.date) : 0),
+  read: (el, nth) => { endDays(); if (onTrip()) readAt(el, nth); else showDay(el?.dataset.day || null, { read: true }); },
   on: () => (screen !== 'trip' || !V || layout() !== 'app' || builderOn() || choosing() || playing() === 'trip' || lay.map === 'hidden' ? null
     : pane === 'list' ? 'trip' : cityLive() && sel?.kind === 'stop' && !(narrow() && lay.map === 'large') ? 'stop' : null) });
 // The postcard's picture changes only with what it shows, so it isn't drawn again on every render
@@ -259,7 +275,7 @@ function render() {
   root.dataset.screen = screen;
   root.dataset.narrow = String(L !== 'card' && narrow());
   root.dataset.pane = pane;
-  root.dataset.map = lay.map;
+  root.dataset.map = screen === 'trip' && L !== 'card' && !builderOn() && !(choosing() ? ROUTES : MAP) ? 'none' : lay.map;      // none of its places is on a map: the page has the room
   root.dataset.build = String(screen === 'trip' && L !== 'card' && builderOn());
   root.dataset.choose = String(screen === 'trip' && L !== 'card' && !builderOn() && !!V && choosing());
   // While a leg shows fares, the map beside it makes room for them
@@ -439,7 +455,7 @@ function renderTrip(L) {
     $('open-row').replaceChildren(h('div', { class: 'acts' }, h('button', { onclick: () => openAt(null) }, icon(Maximize2), 'Open planner'), pinButton()));
   }
   if (L === 'card') { fillTripCard(); return; }
-  const page = L === 'app' ? pageEl() : null;
+  const page = L === 'app' ? pageEl() : null, held = page && page.dataset.shows === pageKey() && onTrip() ? holdPlace() : null;
   if (builderOn()) {
     $('list').replaceChildren(...builderList());
     updateBuilderMap();
@@ -456,7 +472,7 @@ function renderTrip(L) {
       $('list').replaceChildren(...[narrow() ? saveRow(V.account, V.trip.id) : null, ...listView()].filter(Boolean));
       det.replaceChildren();                       // one page at a time: what isn't on screen is not drawn, nor asks for its photos
       arrivals.delete('detail');
-      if (at && !$('list').querySelector(`[data-mark="${CSS.escape(at.key)}"]`)) at = null;         // moved to another day, or gone
+      keepAt();
       nowRead();
     } else {
       $('list').replaceChildren();
@@ -467,18 +483,28 @@ function renderTrip(L) {
     }
     paintStage();
   }
+  held?.();
   if (page) turnPage(page);
   if (!builderOn() && !choosing()) { holdPart(); look(); }
 }
-// Another page opens at its top (a stop, a leg, the map a route is built on, a route to compare). The days come back where
-// they were, and those of a trip under way open on today
+// Another page opens at its top (a stop, a leg, the map a route is built on, a route to compare). Back from it, the days are
+// where they were. On a page built anew (opened again from the chat or Home, the phone turned) they come back to what the
+// map is on, and once a day a trip under way opens on today
+const pageKey = () => `${V.trip.id}|${builderOn() ? 'build' : choosing() ? `routes${narrow() && pane === 'detail' ? shownOption().id : ''}` : pane}`;
+let openedOn = '';                       // the trip and the day its days were last opened on
 function turnPage(page) {
-  const was = page.dataset.shows, shows = `${V.trip.id}|${builderOn() ? 'build' : choosing() ? `routes${narrow() && pane === 'detail' ? shownOption().id : ''}` : pane}`;
+  const was = page.dataset.shows, shows = pageKey();
+  delete $(narrow() ? 'panel' : 'screen').dataset.shows;              // the one that scrolls when the phone is turned
   if (was === shows) return;
   page.dataset.shows = shows;
-  const same = was?.startsWith(`${V.trip.id}|`);
-  page.scrollTop = onTrip() && same ? listAt : 0;
-  if (onTrip() && !same) toToday();
+  const now = `${V.trip.id}|${realToday()}`, again = openedOn === now, back = onTrip() && again && was?.startsWith(`${V.trip.id}|`);
+  page.scrollTop = back ? listAt : 0;
+  if (!onTrip() || back) return;
+  openedOn = now;
+  const el = again && at && markEl(at.key);
+  if (el) { goTo(el, { jump: true }); return; }
+  if (at) readAt(null);
+  if (!again) toToday();
 }
 
 // A trip started from a flight is one stop (or two) until its route is planned; a short trip, or one the traveller
@@ -762,7 +788,7 @@ function listView() {
   }
   return [changesBlock(), cheaperBlock(), !past && unplanned() ? planCallout() : null, past || unplanned() ? null : fillAll(), allowTip(!!V.firstTrip, { compact: true }),
     h('ol', { class: 'rail', onkeydown: moveWithKeys }, rows),
-    h('section', { class: 'trip-more', 'aria-label': 'More for this trip' }, h('h3', { text: 'More for this trip' }), past ? null : tasteCard({ folded: true }), budgetRow(V, false, () => pick({ kind: 'budget' })),
+    h('section', { class: 'trip-more', 'aria-label': 'More for this trip' }, h('h2', { text: 'More for this trip' }), past ? null : tasteCard({ folded: true }), budgetRow(V, () => pick({ kind: 'budget' })),
       unplanned() ? null : h('button', { class: 'build-entry', id: 'build-open', onclick: startBuilder }, icon(MapPinPlus), h('span', { class: 'main' }, h('b', { text: 'Change the route on the map' }), h('span', { class: 'small', text: 'Tap places to add, move or take out stops' }))),
       past || unplanned() || settledShort() ? null : redoEntry(),
       creditsBox('trip'))].filter(Boolean);
@@ -772,14 +798,14 @@ const tripMore = () => (unplanned() || over() ? [] : [{ icon: MapPinPlus, label:
 
 // Stops with nothing found yet: one tap, and the assistant fills the days of all of them, stop after stop. What the
 // traveller likes is asked right there; the rest of their wishes waits at the end of the page
-const toFill = () => V.stops.filter((x) => x.nights > 0 && !V.picks[x.place]?.length).filter((x, i, all) => all.findIndex((y) => y.place === x.place) === i);
+const toFill = () => V.stops.filter((x) => x.nights > 0 && x.depart > today() && !V.picks[x.place]?.length).filter((x, i, all) => all.findIndex((y) => y.place === x.place) === i);
 const untouched = () => !V.stops.some((x) => V.picks[x.place]?.length);
 let asked = null;                        // { trip, places }: the stops it was last asked to fill
 function fillAll() {
   const list = toFill();
   if (waiting.fill && asked?.trip === V.trip.id) {
-    const n = asked.places.length, done = asked.places.filter((p) => V.picks[p]?.length).length;
-    return h('section', { class: 'fill-all busy', role: 'status' }, h('div', { class: 'fill-t' }, h('b', { text: 'Filling your days' }), h('span', { class: 'small', text: done ? `${asked.places[done - 1]} is on your map, ${asked.places[done]} is next.` : 'Your assistant reads up on what travellers recommend. Each stop appears here and on the map as soon as it is found.' })),
+    const n = asked.places.length, open = asked.places.filter((p) => !V.picks[p]?.length), done = n - open.length, last = open.length > 3 ? [...open.slice(0, 2), `${open.length - 2} more`] : open;
+    return h('section', { class: 'fill-all busy', role: 'status' }, h('div', { class: 'fill-t' }, h('b', { text: 'Filling your days' }), h('span', { class: 'small', text: done ? `${done} of ${plural(n, 'stop')} ${done === 1 ? 'is' : 'are'} on your map.${last.length ? ` Still to come: ${listed(last)}.` : ''}` : 'Your assistant reads up on what travellers recommend. Each stop appears here and on the map as soon as it is found.' })),
       h('div', { class: 'fill-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round((100 * Math.max(done, 0.12)) / n)}%` })));
   }
   if (!list.length || (list.length < 2 && !untouched())) return null;
@@ -971,7 +997,7 @@ function redoEntry() {
     h('button', { class: 'build-entry redo-entry', id: 'redo-open', onclick: openRedo }, icon(RotateCcw), h('span', { class: 'main' },
       h('b', { text: 'Redo route planning' }),
       h('span', { class: 'small', text: waiting.routes ? 'Your assistant is suggesting routes; they appear here once saved.' : n ? `Pick another of your ${n} routes, ask your assistant for new ones, or start over` : 'Ask your assistant for new routes, or start over on the map' }))),
-    answerBlock('routes', { poll: refresh }));
+    routesAsked?.trip === V.trip.id ? null : answerBlock('routes', { poll: refresh }));
 }
 // The comparison takes the screen: a map being built makes way for it, with what was changed there saved
 function compareRoutes() {
@@ -981,10 +1007,11 @@ function compareRoutes() {
 }
 // The routes as the assistant saved them, to tell new ones by: their days, and which one is the route now, change with the trip
 const routesSaved = () => JSON.stringify((V.options || []).map((o) => [o.name, o.why, o.stops.map((x) => [x.place, x.nights])]));
-// On the map the route list, where these routes are asked for and answered, is out of sight: said above the map instead
+// Where these routes are asked for stands at the end of a long page, or behind the map a route is built on: that they are
+// on their way, and an answer in words, is said on top
 let routesAsked = null;            // { trip, at }: the trip, and the answer it had before this was asked
 function routesNote() {
-  if (!builderOn() || routesAsked?.trip !== V.trip.id) return null;
+  if (!(builderOn() || onTrip()) || routesAsked?.trip !== V.trip.id) return null;
   if (waiting.routes) return h('p', { class: 'small skel-line', role: 'status' }, h('span', { class: 'spark' }, icon(Sparkles)), 'Your assistant is suggesting routes; they appear here once saved.');
   return (answers[answerKey('routes')]?.at || '') > routesAsked.at ? answerBlock('routes', { poll: refresh }) : null;
 }
@@ -1067,6 +1094,8 @@ const listed = (xs) => (xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')}
 const keptText = (gone) => `This takes ${listed(gone)} off your route. Got a Plan keeps ${gone.length === 1 ? 'it' : 'them'} saved, so ${gone.length === 1 ? 'it shows' : 'they show'} again if you switch back.${gone.some((x) => x.includes('marked booked')) ? ' Anything you booked still needs changing or cancelling with the hotel or company.' : ''}`;
 
 const redo = { note: '' };
+// The top of the trip's page, where it says that the routes are on their way
+const toTop = () => { if (!onTrip()) return; if (layout() === 'app') pageEl().scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' }); else $('app').scrollIntoView?.({ block: 'start' }); };
 function openRedo() {
   redo.note = '';
   const opt = (id, ic, title, sub, run) => h('button', { class: 'cal-opt', id, onclick: run },
@@ -1079,7 +1108,7 @@ function openRedo() {
         h('p', { class: 'meta', text: `Your ${V.trip.ticket ? 'flights, ' : ''}dates (${span(V.trip.start, V.trip.end)}) and ${travellers(V.trip.adults, V.trip.children)} stay as they are. Only the stops change.` }),
         h('div', { class: 'cal-opts' },
           n ? opt('redo-options', Shuffle, `Pick from your ${n} route options`, current ? `Route ${current.id} is your route now. Compare them on the map.` : 'Compare them side by side on the map.', () => { closeDialog(); compareRoutes(); }) : null,
-          opt('redo-ask', MessageSquare, 'Ask your assistant for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); }),
+          opt('redo-ask', MessageSquare, 'Ask your assistant for new routes', 'Two or three fresh ideas to compare. Add a wish below if you like.', () => { const note = redo.note.trim(); closeDialog(); askRoutes(note); toTop(); }),
           opt('redo-map', MapPinPlus, 'Start over on the map', 'Clear the stops in between and tap places to build it again.', startOver)),
         h('label', { class: 'field', for: 'redo-note' }, h('span', { text: 'Anything different this time? (optional, for your assistant)' }),
           h('textarea', { id: 'redo-note', rows: 2, maxlength: 300, placeholder: 'e.g. more beach days, fewer drives, an island or two', value: redo.note, oninput: (e) => { redo.note = e.target.value; } })),
@@ -1116,9 +1145,10 @@ const stopQ = (x) => ({ name: x.place, lat: x.lat, lon: x.lon, hint: x.region ||
 const stopArt = (x, fine = false) => picture(stopQ(x), { small: true, fine, onPhoto: creditsSoon });
 // "Photo credits" at the end of a page: who took the photos on it and under what licence. On the trip's page those of the
 // stops (and of a leg's end that is no stop, such as the city the trip flies home to) and of the places on its days; under
-// a stop's days, of its places
+// a stop's days, of its places; on a leg's page, of its two ends
 const planned = (x) => (V.picks[x.place] || []).filter((p) => p.status !== 'skip').map((p) => pickQ(x, p));
-const creditsOf = (what) => (what === 'trip' ? [...V.stops.map(stopQ), ...V.legs.flatMap((l) => [l.fromName, l.toName]).filter((n) => n && !V.stops.some((x) => x.place === n)).map((name) => ({ name, kind: 'stop' })), ...V.stops.flatMap(planned)] : planned(V.stops[what] || { place: '' }));
+const legEnds = (l) => (l ? [[V.stops[l.after], l.fromName], [V.stops[l.after + 1], l.toName]].map(([x, name]) => (x ? stopQ(x) : { name, kind: 'stop' })) : []);
+const creditsOf = (what) => (String(what).startsWith('leg|') ? legEnds(legByKey(what.slice(4))) : what === 'trip' ? [...V.stops.map(stopQ), ...V.legs.flatMap((l) => [l.fromName, l.toName]).filter((n) => n && !V.stops.some((x) => x.place === n)).map((name) => ({ name, kind: 'stop' })), ...V.stops.flatMap(planned)] : planned(V.stops[what] || { place: '' }));
 const creditsBox = (what) => h('div', { class: 'pic-credits-box', 'data-of': what }, creditsFor(creditsOf(what)));
 let creditsTimer = null;
 function creditsSoon() {
@@ -1130,12 +1160,12 @@ function creditsSoon() {
 function stopRow(x) {
   const st = stayOf(x), where = x.nights && st?.chosen?.name;
   const when = x.nights ? `${span(x.arrive, x.depart)} · ${nightsTxt(x.nights)}` : x.index === V.stops.length - 1 && V.legs.some((l) => l.kind === 'home') ? `${day(x.arrive)} · departure` : day(x.arrive);
-  return h('li', { class: `rl rl-stop${x.nights ? '' : ' pass'}` }, h('button', { class: 'row stop', 'data-stop': x.index, id: `row-stop-${x.index}`, 'data-mark': `stop|${x.index}`, 'data-kind': 'stop', 'data-in': x.index, 'data-day': x.arrive, onclick: () => pick({ kind: 'stop', index: x.index }),
+  return h('li', { class: `rl rl-stop${x.nights ? '' : ' pass'}` }, h('h2', { class: 'rl-h' }, h('button', { class: 'row stop', 'data-stop': x.index, id: `row-stop-${x.index}`, 'data-mark': `stop|${x.index}`, 'data-kind': 'stop', 'data-in': x.index, 'data-day': x.arrive, onclick: () => pick({ kind: 'stop', index: x.index }),
     onmouseenter: () => link(x.index, true), onmouseleave: () => link(x.index, false) },
     h('span', { class: 'row-pic' }, stopArt(x, true)),
     h('span', { class: 'badge-n', text: String(x.index + 1) }),
     h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: when }), where ? h('span', { class: 'sub stay-at' }, icon(BedDouble), where) : null),
-    icon(ChevronRight)), stopDays(x, { filling: !!waiting.fill, asked: untouched() && toFill().length === 1 && !unplanned() }));
+    icon(ChevronRight))), stopDays(x, { filling: !!waiting.fill, asked: untouched() && toFill().length === 1 && !unplanned() }));
 }
 
 // The ride into the town the flight home leaves from arrives after it, or with too little time to change
@@ -1316,8 +1346,8 @@ function guideRow() {
   if (nx && cur && nx.leg?.key === cur.key) return null;       // only its booking is left, and that is on screen
   if (!nx) {
     return h('div', { class: 'guide done' }, h('span', { class: 'guide-ic' }, icon(PartyPopper)),
-      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Watch the trip on the map, or keep adding local picks.` })),
-      h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: playRoute }, icon(Play), 'Play your trip'),
+      h('div', { class: 'guide-t' }, h('b', { text: 'Your whole route is settled' }), h('span', { class: 'small', text: `${allSet()}. Look at it day by day, or keep adding local picks.` })),
+      h('div', { class: 'acts' }, h('button', { class: 'primary', onclick: toDays }, icon(Route), 'See your whole trip'),
         ns ? h('button', { onclick: () => pick({ kind: 'stop', index: ns.index }) }, `Next stop: ${ns.place}`) : null));
   }
   const w = todoWords(nx);
@@ -1615,7 +1645,8 @@ function legDetail(l) {
     h('p', { class: 'meta', text: `${l.mode === 'flight' ? 'Flights' : 'Ferries, buses and trains'} are searched for a day. Add your dates when you know them, and this leg gets its search.` }),
     h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip, detailsSaved) }, icon(CalendarPlus), 'Add dates')))]
     : l.mode === 'flight' ? [...flightBlock(l), overlandButton(l)] : [...transferBlock(l)]),
-  l.overland || l.canFly ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName}.`) }, icon(Plane), 'Fly this one instead')) : null].filter(Boolean);
+  l.overland || l.canFly ? h('div', { class: 'acts' }, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('save_transport_options', { trip_id: V.trip.id, leg_key: l.key, overland: false }, `the traveller will fly ${l.fromName} → ${l.toName}.`) }, icon(Plane), 'Fly this one instead')) : null,
+  creditsBox(`leg|${l.key}`)].filter(Boolean);
 }
 // A flight from or to a stop far from its airport, one no road reaches, or an island: the ride to the airport is part of the day.
 // A tour planned at that stop on the same day is named, since both rarely fit.

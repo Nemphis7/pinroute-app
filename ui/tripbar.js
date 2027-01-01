@@ -4,7 +4,7 @@
 import { h } from './dom.js';
 import { spring, project, tracker, reduced } from './motion.js';
 
-const B = { el: null, count: 0, parts: [], point: 0, key: '', drag: null, rest: null, ctx: null };
+const B = { el: null, count: 0, parts: [], point: 0, key: '', drag: null, rest: null, goal: 0, ctx: null };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // ctx: { seek(point), settle(day or 0) }: the list goes to a point on the line, or to a day for good (0: the whole trip)
@@ -32,8 +32,11 @@ export function setBar(parts) {
 }
 
 const dayAt = (point) => (point <= 0 ? 0 : clamp(Math.floor(point + 0.02) + 1, 1, B.count));
-// Where the list is, said by the list itself while nobody holds the bar
-export function moveBar(point) { if (!B.drag && !B.rest) show(point); }
+// Where a day begins. The first one stands a hair after the start of the line, which is the whole trip
+const startOf = (day) => (day ? Math.max(0.03, day - 1) : 0);
+// Where the list is, said by the list itself while nobody holds the bar. day: the one it rests on, which the list may be
+// too short to scroll to
+export function moveBar(point, day = null) { if (!B.drag && !B.rest) show(day === null || dayAt(point) === day ? point : startOf(day)); }
 function show(point) {
   B.point = point;
   const day = dayAt(point), at = clamp(point / (B.count || 1), 0, 1);
@@ -87,12 +90,13 @@ function up(e) {
 // The knob settles on a day (0: the whole trip), at the speed the finger had, and the list with it
 function land(day, velocity = 0) {
   stop();
-  const goal = Math.max(0, day - 1);
-  if (reduced() || Math.abs(goal - B.point) < 0.01) { show(goal); B.ctx.settle(day); return; }
+  const goal = startOf(B.goal = day);
+  if (reduced() || Math.abs(goal - B.point) < 0.01) { to(goal); B.ctx.settle(day); return; }
   B.rest = spring({ from: B.point * 100, to: goal * 100, velocity: velocity * 100, response: 0.38, onFrame: (v) => to(clamp(v / 100, 0, B.count)), onDone: () => { B.rest = null; B.ctx.settle(day); } });
 }
+// Each press counts from the day the knob is on its way to, so three quick ones are three days
 function keys(e) {
-  const day = dayAt(B.point), part = B.parts.findIndex((c) => day >= c.from && day <= c.to), start = B.parts[part]?.from;
+  const day = B.rest ? B.goal : dayAt(B.point), part = B.parts.findIndex((c) => day >= c.from && day <= c.to), start = B.parts[part]?.from;
   const next = { ArrowRight: day + 1, ArrowUp: day + 1, ArrowLeft: day - 1, ArrowDown: day - 1, Home: 0, End: B.count,
     PageUp: B.parts[part + 1]?.from ?? B.count, PageDown: day > start ? start : B.parts[part - 1]?.from ?? 0 }[e.key];
   if (next === undefined) return;

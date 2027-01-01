@@ -6,8 +6,9 @@ import { dayRead } from './city.js';
 import { pointAt, scrollFor } from './scrub.js';
 import { reduced } from './motion.js';
 
-// The planner's hooks: { on(): 'trip', 'stop' or null, phone(), at(): what the map shows, read(el or null), hand(), nth(date):
-// which day of the trip it is, days(): how many there are, moved(point): where on the line of days the trip's page is }
+// The planner's hooks: { on(): 'trip', 'stop' or null, phone(), at(): what the map shows, shown(): on which day of the trip (0:
+// all of it), read(el or null, day when one was chosen), hand(), nth(date): which day of the trip it is, days(): how many
+// there are, moved(point, day): where on the line of days the trip's page is, and the day it rests on, if on one }
 let C = null;
 let frame = 0, timer = 0;
 let hold = 0, rest = null;     // a day chosen another way than by reading: until when the list is on the way to it, and where the list rests
@@ -29,7 +30,7 @@ export function initFollow(ctx) {
   document.addEventListener('scrollend', (e) => {
     if (!own(e)) return;
     if (halt) rest = e.target.scrollTop;
-    if (rest === null || Math.abs(e.target.scrollTop - rest) < MOVED) { hold = 0; halt = false; }
+    if (rest === null || Math.abs(e.target.scrollTop - rest) < MOVED) { hold = 0; halt = false; look(); }
   }, { capture: true, passive: true });
   // The traveller's own hand on the list, not on the map over it
   const hand = (e) => {
@@ -68,8 +69,7 @@ export function look(read = false) {
     if (was !== docked) stage.classList.toggle('docked', docked);
   } else {
     if (was) stage.classList.remove('docked');
-    const l = lines(p);
-    C.moved(pointAt(page.scrollTop, l));
+    C.moved(pointAt(page.scrollTop, lines(p)), rest !== null && performance.now() >= hold && Math.abs(page.scrollTop - rest) < MOVED ? C.shown() : null);
   }
   // A chosen day stays the one shown until the list is moved on, also a short one or one of the last, which can't get to the top
   if (!read) return;
@@ -101,14 +101,15 @@ export function seek(point) {
   hold = 0; halt = false; rest = null;
   p.page.scrollTo({ top: scrollFor(point, lines(p)), behavior: 'auto' });
 }
-// Let go on a day: that one is shown, also when the list is too short to get there. 0 is the whole trip
+// Let go on a day: that one is shown, also when the list is too short to get there. 0 is the whole trip. A day that has
+// nothing of its own on the page is one at the place they are in by then
 export function settle(n) {
   const p = parts();
   if (p.on !== 'trip' || !p.plan) return;
-  const el = n ? marksOf(p).find((m) => C.nth(m.dataset.day) >= n) || marksOf(p).at(-1) : null;
+  const marks = n ? marksOf(p) : [], el = marks.find((m) => C.nth(m.dataset.day) === n) || marks.filter((m) => C.nth(m.dataset.day) < n).at(-1) || null;
   clearTimeout(timer); next = undefined;
   hold = 0; rest = p.page.scrollTop;
-  if (keyOf(el) !== C.at()) C.read(el);
+  if (keyOf(el) !== C.at() || n !== C.shown()) C.read(el, n);
 }
 
 // The list goes to a day, or to one plan in it, below the map where that sits on top
@@ -119,7 +120,28 @@ export function goTo(target, { jump = false } = {}) {
   const top = page.scrollTop + box(el).top - box(page).top - (C.phone() && (on === 'trip' || fits()) ? stage.offsetHeight : 0) - 12;
   hold = performance.now() + TRAVEL; halt = false;
   rest = Math.max(0, Math.min(top, page.scrollHeight - page.clientHeight));
+  if (Math.abs(rest - page.scrollTop) < 1) { hold = 0; look(); return; }       // there already
   page.scrollTo({ top: rest, behavior: jump || reduced() ? 'auto' : 'smooth' });
+}
+// A redraw may put more on the trip's page above what is on screen, or less: a stop's days come in from the assistant, a
+// plan goes to another day. What was tapped, else the first thing on screen, stays where it is; when that is gone, what
+// stood above it. Called before the redraw, this gives what to do after it. At the top of the page there is nothing to hold
+export function holdPlace() {
+  const { stage, page } = parts(), marks = [...document.querySelectorAll('#list [data-mark]')].map((el) => ({ el, key: keyOf(el), top: box(el).top }));
+  if (!page || !marks.length || page.scrollTop < 8 || performance.now() < hold) return () => {};
+  const v = box(page), edge = v.top + (C.phone() ? stage?.offsetHeight || 0 : 0), i = marks.findIndex((m) => m.top >= edge), first = i < 0 ? marks.length - 1 : i;
+  if (!i) return () => {};
+  const tapped = marks.find((m) => m.top >= edge && m.top < v.bottom && m.el.contains(document.activeElement));
+  const order = [tapped, ...marks.slice(0, first + 1).reverse(), ...marks.slice(first + 1)].filter(Boolean);
+  return () => {
+    for (const m of order) {
+      const el = document.querySelector(`#list [data-mark="${CSS.escape(m.key)}"]`), was = page.scrollTop;
+      if (!el) continue;
+      const by = box(el).top - m.top;
+      if (Math.abs(by) >= 1) { page.scrollTop = was + by; if (rest !== null) rest += page.scrollTop - was; }
+      return;
+    }
+  };
 }
 // The map shows something else than what is being read (a plan tapped in the list, all days, a day played) and the list
 // stays where it is: that holds until the list is moved on

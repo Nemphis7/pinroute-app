@@ -86,10 +86,10 @@ ownPlace.open = (stayKey, name = '') => { openForm(`own|${stayKey}`, { name }); 
 ownPlace.isOpen = (stayKey) => formOpen(`own|${stayKey}`);
 
 // The row above the route that opens the budget
-export function budgetRow(V, on, onOpen) {
+export function budgetRow(V, onOpen) {
   const b = V.budget;
   const sub = b?.totals?.length ? `${totalText(b)}${eachText(b)}` : 'Nothing priced yet';
-  return h('button', { class: `build-entry budget-entry${on ? ' sel' : ''}`, id: 'budget-open', 'aria-current': on ? 'true' : null, onclick: onOpen },
+  return h('button', { class: 'build-entry budget-entry', id: 'budget-open', onclick: onOpen },
     icon(Wallet), h('span', { class: 'main' }, h('b', { text: 'Budget & bookings' }), h('span', { class: 'small', text: sub })), icon(ChevronRight));
 }
 

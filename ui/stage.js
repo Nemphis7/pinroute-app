@@ -51,6 +51,7 @@ export function stageEl() {
 // days: the picked stop's days to choose from, [{ date, top, text, name }]; day: the one shown; way: its places in order,
 // [lon, lat]; onDay(date or null); onPlace(name): a place on the map was tapped
 // bar: the stops as parts of the bar along the bottom (tripbar.js), on the page of the whole trip; there the map goes with
+// (film: where there is no bar, a button plays the trip instead)
 // what is read: slot, the part of the day, gives the light; now, the plan being read, whose pin grows, and spot, where it
 // is, up close; nth: which day of the trip that is
 // picOf(stop): its photo
@@ -61,7 +62,7 @@ export function updateStage(o) {
   // From the planner to the chat card or back: the camera starts afresh, wherever the traveller left it, and a trip being
   // played stops; so do the days of a city when the map goes to another
   if (still !== S.el.classList.contains('still')) { if (S.o) stopPlay(); S.target = null; S.liveSel = ''; }
-  else if (S.playing && (o.V.trip.id !== S.V.trip.id || (S.byDay && o.city?.place !== S.o.city?.place))) stopPlay();
+  else if (S.playing && (o.V.trip.id !== S.V.trip.id || (!S.byDay && !o.film) || (S.byDay && o.city?.place !== S.o.city?.place))) stopPlay();
   S.el.classList.toggle('still', still);
   S.el.classList.toggle('town', !!o.city && !!o.places?.length);
   S.el.classList.toggle('one-day', !!o.city && !!o.day);
@@ -75,9 +76,7 @@ export function updateStage(o) {
   S.el.classList.toggle('has-bar', !still && !!o.bar);
   dayStrip(o);
   playName();
-  S.fit.hidden = !o.M;
   if (!o.M) {                                                                  // nothing to show, or to fly over
-    S.play.hidden = true;
     if (S.live) dropLive();
     S.wrap.replaceChildren(); S.svg = null; S.key = ''; S.vb = S.target = null;
     return;
@@ -136,7 +135,7 @@ export function watchStage(el) {
 }
 function dropLive() {
   S.live?.destroy();
-  S.live = null; S.liveOn = false; S.liveSel = '';
+  S.live = null; S.liveOn = false; S.liveSel = ''; S.rose.style.rotate = '';
   S.el.classList.remove('live', 'docked'); S.liveEl.replaceChildren(); S.target = null;
   playName();
   if (S.o?.M) flyTo(boxFor(S.o.sel), 0);
@@ -158,7 +157,7 @@ function ensureLive() {
     fresh: () => performance.now() - S.since < HOLD,
     onLost: () => dropLive(),
     onReady: () => { S.liveOn = true; S.el.classList.add('live'); playName(); S.live.update(S.o); S.live.credit(!!S.o.still); S.liveSel = aimKey(S.o); aim(S.o, arriveAt(S.o)); },
-    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.el.classList.remove('live', 'docked', 'held'); playName(); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
+    onFail: () => { S.liveOn = false; S.liveDead = true; S.live = null; S.rose.style.rotate = ''; S.el.classList.remove('live', 'docked', 'held'); playName(); S.liveEl.replaceChildren(); S.target = null; if (S.o) flyTo(boxFor(S.o.sel), 0); },
   }, S.M.lonlat);
   if (!S.live) S.liveDead = true;
 }
@@ -185,13 +184,14 @@ function dayStrip(o) {
     if (on) S.days.scrollTo({ left: b.offsetLeft - (S.days.clientWidth - b.offsetWidth) / 2, behavior: reduced() ? 'auto' : 'smooth' });      // the strip alone scrolls, not the page
   }
 }
-// In a city with days the button plays those, day by day; on the route it plays the trip, stop by stop
+// In a city with days the button plays those, day by day. The route is played, stop by stop, only where no bar goes to any
+// day of it (o.film). On the trip's page the bar does that, and goes back to the whole route too
 function playName() {
   const one = S.o?.city?.one && S.o.city.place;
   S.fit.title = one ? `All of ${one}` : 'Whole route';
   S.fit.ariaLabel = one ? `Show all of ${one}` : 'Show the whole route';
-  S.fit.hidden = S.play.hidden = !!S.o?.bar;              // on the trip's page the bar goes to any day, and to the whole route
-  if (!S.o?.bar) S.play.hidden = !!S.o?.ghosts || (!!S.o?.city?.one && !inDays());       // routes compared are for looking at; one place and no days yet: nowhere to fly to
+  S.fit.hidden = !S.o?.M || !!S.o.bar;
+  S.play.hidden = S.fit.hidden || !!S.o.ghosts || (!inDays() && (!S.o.film || !!one));       // routes compared are for looking at; one place and no days yet: nowhere to fly to
   if (S.playing) return;
   S.play.title = S.play.ariaLabel = S.play.lastChild.textContent = inDays() ? 'Play your days' : 'Play your trip';
 }
@@ -498,13 +498,6 @@ async function playDays() {
   }
   stopPlay();
   S.o.onDay?.(null, { played: true });
-}
-// "Play your trip" from the plan: the whole route, also while the map shows a stop's city; in a trip to one place, its days
-export function playRoute() {
-  stopPlay();
-  if (S.o?.city?.one && inDays()) { playDays(); return; }
-  if (S.o?.day) S.o.onDay?.(null, { played: true });
-  playTrip();
 }
 async function playTrip() {
   const { V } = S;

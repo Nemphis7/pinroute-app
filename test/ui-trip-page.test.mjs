@@ -45,16 +45,18 @@ after(async () => { await browser?.close(); await client?.close(); srv?.server.c
 
 const STYLE = { version: 8, sources: { land: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[-179, -80], [179, -80], [179, 80], [-179, 80], [-179, -80]]] } } } },
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#cdddd8' } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': '#f4f1e8' } }] };
-async function open(id, { phone = false, still = true } = {}) {
+async function open(id, { phone = false, still = true, modes } = {}) {
   const [w, h] = phone ? [390, 780] : [1280, 860];
   const p = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: phone, reducedMotion: still ? 'reduce' : 'no-preference' });
   p.on('pageerror', (e) => { console.error('page error:', e.message); p.failed = e.message; });
+  p.photos = '';                                     // the names photos were looked up for
+  p.on('request', (r) => { const b = r.postData() || ''; if (b.includes('"place_photos"')) p.photos += b; });
   await p.route('https://tiles.openfreemap.org/**', (r) => r.fulfill({ json: STYLE, headers: { 'access-control-allow-origin': '*' } }));
   await p.goto(`${srv.base}/__host`);
-  await p.evaluate(([u, t, o]) => window.startHost(u, { trip_id: t }, 'light', o), [srv.url, id, phone ? { inline: [w, 700], full: [w, h] } : { inline: [760, 700], full: [w, h] }]);
+  await p.evaluate(([u, t, o]) => window.startHost(u, { trip_id: t }, 'light', o), [srv.url, id, { inline: modes ? [w, 1600] : [phone ? w : 760, 700], full: [w, h], modes }]);
   const f = p.frameLocator('#planner');
-  await f.getByRole('button', { name: 'Open planner' }).click();
-  await f.locator('#app[data-layout="app"] .stage.live:not(.bm)').waitFor();
+  if (!modes) await f.getByRole('button', { name: 'Open planner' }).click();
+  await f.locator(`#app[data-layout="${modes ? 'stacked' : 'app'}"] .stage.live:not(.bm)`).waitFor();
   return [p, f, phone ? '#screen' : '#panel'];
 }
 const view = (f) => f.locator('.stage-live').evaluate((e) => ({ zoom: e.__map.getZoom(), pitch: Math.round(e.__map.getPitch()), at: e.__map.getCenter().toArray() }));
@@ -76,7 +78,7 @@ const read = async (p, f, page, sel) => {
 test('the whole trip is one page, day by day, with a part of the bar for every stop', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f] = await open(await trip('Spain by train'));
-  assert.deepEqual(await f.locator('#list .rail > li > .row').evaluateAll((l) => l.map((e) => e.querySelector('.place')?.textContent || e.querySelector('.main > span').textContent)),
+  assert.deepEqual(await f.locator('#list .rail .row').evaluateAll((l) => l.map((e) => e.querySelector('.place')?.textContent || e.querySelector('.main > span').textContent)),
     ['Flight to Seville', 'Seville', 'Train to Granada', 'Granada', 'Train to Madrid', 'Madrid', 'Flight home'], 'the way there, every stop, the rides, the way home');
   const days = await f.locator('#list .pday-date').allTextContents(), nums = days.map((x) => Number(x.split(' ')[1]));
   assert.ok(nums.every((n, i) => !i || n >= nums[i - 1]) && nums[0] === 1 && nums.at(-1) >= 9, `the days are counted through the trip: ${days}`);
@@ -139,6 +141,26 @@ test('the bar goes to any day: dragged, tapped or by the arrow keys, and the lis
   assert.ok(await until(p, async () => (await bar(f)).says === 'Day 4 · Granada'), `the next stop: ${(await bar(f)).says}`);
   await f.locator('.trip-bar').press('Home');
   assert.ok(await until(p, async () => (await bar(f)).says === 'Whole trip' && (await top(f, page)) === 0));
+  // from the whole trip the first day is one press away, and quick presses all count
+  await f.locator('.trip-bar').press('ArrowRight');
+  assert.ok(await until(p, async () => (await bar(f)).says === 'Day 1 · Seville' && /^leg\|/.test(await now(f))), `the day they set off: ${(await bar(f)).says}, ${await now(f)}`);
+  for (let i = 0; i < 3; i++) await p.keyboard.press('ArrowRight');
+  await p.waitForTimeout(900);
+  assert.equal((await bar(f)).says, 'Day 4 · Granada', 'three more days');
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
+test('a day with nothing on it is one at the place they are in by then', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open(await trip('Vienna and Prague', { see: {}, stops: [{ place: 'Vienna', nights: 4 }, { place: 'Prague', nights: 3 }] }));
+  await f.locator('.trip-bar').focus();
+  const say = async (presses) => { for (let i = 0; i < presses; i++) await p.keyboard.press('ArrowRight'); await p.waitForTimeout(600); return [(await bar(f)).says, (await now(f)).split('|').slice(0, 2).join('|')]; };
+  assert.deepEqual(await say(3), ['Day 3 · Vienna', 'stop|0']);
+  assert.ok(await until(p, async () => { const v = await view(f); return v.zoom > 9 && near(v.at, [16.37, 48.21], 0.3); }), `the map is in Vienna, not on the way on: ${JSON.stringify(await view(f))}`);
+  assert.deepEqual(await say(1), ['Day 4 · Vienna', 'stop|0']);
+  assert.match((await say(1)).join(), /^Day 5 · Prague,leg\|/, 'the day they move on');
+  assert.deepEqual(await say(1), ['Day 6 · Prague', 'stop|1']);
   assert.equal(p.failed, undefined);
   await p.close();
 });
@@ -146,6 +168,7 @@ test('the bar goes to any day: dragged, tapped or by the arrow keys, and the lis
 test('a plan is kept, moved and taken out on its card, and the page stays where it is', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const id = await trip('Madrid and more');
+  await call('save_activity', { trip_id: id, place: 'Madrid', name: 'Dinner with Anna', date: addDays(START, 46), time: '20:00' });
   const [p, f, page] = await open(id), card = (name) => f.locator(`#list .plan-item[data-plan="${name}"]`);
   await card('Prado').scrollIntoViewIfNeeded();
   assert.match(await card('Prado').locator('.when').textContent(), /Suggested/);
@@ -161,8 +184,14 @@ test('a plan is kept, moved and taken out on its card, and the page stays where 
   assert.ok(await until(p, async () => (await card('Prado').getAttribute('data-day')) === addDays(START, 48)), `moved from ${from}`);
   assert.equal((await call('get_local_picks', { place: 'Madrid' })).picks.find((x) => x.name === 'Prado').date, addDays(START, 48), 'and saved');
   await card('Retiro').locator('.pi-main').click();
+  const left = await card('Retiro').getAttribute('data-day');
   await card('Retiro').getByRole('button', { name: 'Remove' }).click();
   assert.ok(await until(p, async () => (await card('Retiro').count()) === 0));
+  await p.waitForTimeout(300);
+  assert.equal(await now(f), `day|2|${left}`, 'the map is on its day still');
+  assert.ok((await view(f)).zoom > 10, `and in the city: ${(await view(f)).zoom}`);
+  assert.equal(await card('Dinner with Anna').count(), 1);
+  assert.ok(/Alhambra/.test(p.photos) && !/Anna/.test(p.photos), 'no photo is looked up for what they called a booking of their own');
   assert.equal(p.failed, undefined);
   await p.close();
 });
@@ -189,7 +218,7 @@ test('a pin takes the list to it; a stop opens its own page and gives the list b
 test('one tap has the days of every stop filled, and the trip is seen to grow stop by stop', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const id = await trip('Italy', { see: {}, stops: BARE });
-  const [p, f] = await open(id);
+  const [p, f] = await open(id, { phone: true });
   const all = f.locator('.fill-all');
   assert.match(await all.textContent(), /Rome, Florence and Venice/);
   await all.getByRole('button', { name: 'Culture' }).click();
@@ -202,10 +231,61 @@ test('one tap has the days of every stop filled, and the trip is seen to grow st
   await call('save_local_picks', { trip_id: id, place: 'Rome', picks: [thing('Pantheon', 41.8986, 12.4769), thing('Trastevere', 41.8867, 12.4692)] });
   await f.locator('#list [data-plan="Pantheon"]').waitFor({ timeout: 15000 });
   assert.ok(await until(p, async () => (await now(f)) === 'stop|0' && near((await view(f)).at, [12.473, 41.893])), 'the map is there when a stop fills');
-  assert.match(await f.locator('.fill-all.busy').textContent(), /Rome is on your map, Florence is next/);
-  for (const [place, lat, lon] of [['Florence', 43.7731, 11.256], ['Venice', 45.4341, 12.3388]]) await call('save_local_picks', { trip_id: id, place, picks: [thing(`${place} square`, lat, lon)] });
+  assert.match(await f.locator('.fill-all.busy').textContent(), /1 of 3 stops is on your map\. Still to come: Florence and Venice\./);
+  // Read on to the last stop: what comes in above it moves nothing, and the map stays there
+  await read(p, f, '#screen', '#row-stop-2');
+  const fill = (place, lat, lon) => call('save_local_picks', { trip_id: id, place, picks: [thing(`${place} square`, lat, lon)] }), row = async () => (await box(f.locator('#row-stop-2'))).top, was = await row();
+  await fill('Florence', 43.7731, 11.256);
+  const busy = setInterval(() => f.locator('#screen').evaluate((e) => e.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))).catch(() => {}), 1000);      // still reading there
+  await f.locator('#list [data-plan="Florence square"]').waitFor({ state: 'attached', timeout: 15000 });
+  clearInterval(busy);
+  await p.waitForTimeout(400);
+  assert.ok(Math.abs((await row()) - was) < 2, `Venice stays where it is: ${was} and ${await row()}`);
+  assert.equal(await now(f), 'stop|2');
+  await fill('Venice', 45.4341, 12.3388);
   assert.ok(await until(p, async () => (await all.count()) === 0) || await until(p, async () => (await all.count()) === 0), 'done, and the block is gone');
   assert.equal(await f.locator('#list .fill').count(), 0);
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
+test('opened again, from the chat or from Home, or with the phone turned, the list is where the map is', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f, page] = await open(await trip('Spain once more'), { phone: true }), card = f.locator('#list [data-plan="Alhambra"]');
+  const there = async (what) => {
+    assert.ok(await until(p, async () => /\|Alhambra$/.test(await now(f))), `${what}: ${await now(f)}`);
+    const c = await box(card), m = await box(f.locator('.stage:not(.bm)')), beside = m.left > c.right - 1;
+    assert.ok(c.top >= (beside ? 0 : m.bottom - 2) && c.top < (beside ? 200 : m.bottom + 80), `${what}: the card is in sight, at ${c.top} with the map to ${m.bottom}`);
+  };
+  await read(p, f, page, '[data-plan="Alhambra"]');
+  await there('read');
+  await f.getByRole('button', { name: 'Back to chat' }).click();
+  await f.getByRole('button', { name: 'Open planner' }).click();
+  await card.waitFor();
+  await there('from the chat');
+  await f.locator('#tabs').getByRole('button', { name: 'Home' }).click();
+  await f.locator('.home').waitFor();
+  await f.locator('#tabs').getByRole('button', { name: 'Planner' }).click();
+  await f.locator('#trips-menu [role=menuitem]', { hasText: 'Spain once more' }).click();
+  await card.waitFor();
+  await there('from Home');
+  const turn = (w, h) => p.evaluate((s) => { const e = document.getElementById('planner').style; e.width = `${s[0]}px`; e.height = `${s[1]}px`; }, [w, h]);
+  await p.setViewportSize({ width: 860, height: 780 });
+  await turn(860, 430);
+  await f.locator('#app[data-narrow="false"]').waitFor();
+  await there('turned');
+  await turn(390, 780);
+  await f.locator('#app[data-narrow="true"]').waitFor();
+  await there('and back');
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
+test('only a host without full screen, whose page has no bar, plays the trip', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open(await trip('Spain by train'), { modes: ['inline'] });
+  assert.equal(await f.getByRole('button', { name: 'Play your trip' }).count(), 1);
+  assert.equal(await f.locator('.trip-bar').isVisible(), false);
   assert.equal(p.failed, undefined);
   await p.close();
 });
@@ -247,6 +327,7 @@ for (const phone of [false, true]) test(`with the keyboard, ${phone ? 'on a phon
   await f.locator('#list .row.leg').nth(1).press('Enter');
   await f.locator('.detail h2').waitFor();
   assert.match(await on(), /Seville → Granada|Granada → /);
+  assert.equal(await f.getByRole('button', { name: 'Play your trip' }).count(), 0, 'no film of it: any day is a tap away');
   await (phone ? f.locator('#bar').getByRole('button', { name: 'Back', exact: true }) : f.getByRole('button', { name: 'All days' })).press('Enter');
   await f.locator('#row-stop-1').waitFor();
   assert.equal(await on(), leg);

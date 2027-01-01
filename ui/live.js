@@ -209,7 +209,6 @@ export function createLive(host, cb, start = []) {
       const node = el('button', 'lm-place'); node.type = 'button'; node.tabIndex = -1; node.append(el('i'), el('b', null, q.name));      // the list beside the map has them all for the keyboard
       node.addEventListener('click', (e) => { e.stopPropagation(); cb.onPlace?.(e.pointerType === 'mouse' || !e.detail || e.target.closest('.lm-ph') ? q.name : under(e)); });
       L.places.push({ id, name: q.name, node, dot: node.firstChild, tag: node.lastChild, marker: new maplibregl.Marker({ element: node, anchor: 'center' }).setLngLat(q.lonlat).addTo(map) });
-      if (q.pic) photo(node, q.pic);
     }
     // Wanted ones stand out; in the chat card each carries the number of its photo
     for (const m of L.places) {
@@ -217,6 +216,7 @@ export function createLive(host, cb, start = []) {
       m.n = q.n || 0;
       m.node.classList.toggle('want', !!q.want); m.node.classList.toggle('n', !!q.n);
       for (const k of ['label', 'stay', 'home', 'faint']) m.node.classList.toggle(k, !!q[k]);
+      if (q.pic && !o.still && !m.asked) { m.asked = true; photo(m.node, q.pic); }      // in the chat its number leads to its photo under the map
       if (q.home) m.dot.replaceChildren(icon(BedDouble)); else m.dot.textContent = q.n ? String(q.n) : '';
       m.node.ariaLabel = q.n ? `${q.n}, ${q.name}` : q.name;
       // A place taking its number for a day drops in again, one after the other, as the way reaches it
@@ -361,9 +361,10 @@ export function createLive(host, cb, start = []) {
   }
 
   // Photos that would lie on each other give way to their number: the one being read or picked is first, then the day's in
-  // their order. Gives the room each one takes, laid out and not as drawn while it comes down
+  // their order. Gives the room each one takes, laid out and not as drawn while it comes down. None on the card in the chat
   function photos() {
     const out = new Map(), kept = [], has = (m, ...names) => names.some((k) => m.node.classList.contains(k));
+    if (L.o?.still) { for (const m of [...L.places, ...L.markers]) m.node.classList.toggle('bare', has(m, 'photo')); return out; }
     const rank = (m) => (has(m, 'now', 'focus', 'sel', 'play') ? -1 : m.n || m.nums?.[0] || 50);
     for (const m of [...L.places, ...L.markers].filter((q) => has(q, 'photo') && !has(q, 'faint')).sort((a, b) => rank(a) - rank(b))) {
       const r = m.node.getBoundingClientRect(), css = getComputedStyle(m.node), w = parseFloat(css.getPropertyValue('--ph')) || 0;

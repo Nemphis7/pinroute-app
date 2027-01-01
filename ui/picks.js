@@ -114,6 +114,7 @@ export function picksSection(x) {
   ];
   const then = [
     plan,
+    days ? null : C.credits?.(x),
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
     V.activities?.search ? tourLinks(x, t) : null,
@@ -424,7 +425,7 @@ function dayList(x, days, { shown = null, trip = false, other = [] } = {}) {
     if (trip && !slots.length && last && (i === last || !i)) return null;
     return h('li', { class: `pday${d.date === shown ? ' on' : ''}${slots.length ? '' : ' free'}`, 'data-day': d.date, 'aria-current': d.date === now ? 'date' : null, style: `--delay:${Math.min(i, 8) * 60}ms` },
       h('div', { class: 'pday-head', ...mark('day', d.date) },
-        h('h4', { class: 'pday-date', text: `Day ${nth(d.date)}` }),
+        h(trip ? 'h3' : 'h4', { class: 'pday-date', text: `Day ${nth(d.date)}` }),
         h('span', { class: 'pday-when', text: [dayNo(d.date) ? null : day(d.date), d.tag, slots.length ? null : 'nothing planned'].filter(Boolean).join(' · ') }),
         d.date === now ? h('span', { class: 'pday-now', text: 'Today' }) : null,
         !slots.length && trip ? h('button', { class: 'ghost icon pday-add', 'aria-label': `Find something for day ${nth(d.date)} in ${x.place}`, title: `What to do in ${x.place}`, onclick: () => C.openSee?.(x) }, icon(Plus)) : null),
@@ -436,23 +437,27 @@ function dayList(x, days, { shown = null, trip = false, other = [] } = {}) {
 // has been asked for every stop at once; asked: the page offers that already
 export function stopDays(x, { filling = false, asked = false } = {}) {
   if (!x.nights) return null;
-  const { days, picks, outings, other } = planOf(x);
-  if (filling || waiting[`picks|${x.place}`]) { if (!picks.length) return h('div', { class: 'fill wait' }, C.skeleton(`Your assistant is looking for things to do in ${x.place}`, 2)); }
+  const { days, picks, outings, other } = planOf(x), past = x.depart <= C.today();
+  if ((filling && !past) || waiting[`picks|${x.place}`]) { if (!picks.length) return h('div', { class: 'fill wait' }, C.skeleton(`Your assistant is looking for things to do in ${x.place}`, 2)); }
   if (days) return dayList(x, days, { trip: true, other });
-  if (asked) return null;
+  if (asked || past) return null;                           // a place already left has nothing to fill
   const sorted = picks.length > 0;                          // all skipped: nothing is on the days, and nothing is left to decide
   return h('div', { class: 'fill' },
     h('button', { class: 'fill-go', onclick: () => (sorted ? C.openSee?.(x) : C.askPicks(x)) }, icon(Sparkles), h('span', { class: 'fill-t' }, h('b', { text: sorted ? `Nothing kept in ${x.place}` : `Fill your days in ${x.place}` }),
-      h('span', { class: 'small', text: sorted ? 'Look again at what was found' : `Your assistant finds what to see${outings.length ? ' around your bookings' : ''}, you keep what you like` }))));
+      h('span', { class: 'small', text: sorted ? 'Look again at what was found' : `Your assistant finds what to see${outings.length ? ' around your bookings' : ''}, you keep what you like` }))),
+    sorted ? null : answerBlock(`picks|${x.place}`, { poll: C.refresh }));
 }
 // The number a plan has on the city map, on its icon; planner.css shows it only while that map is there
 const mapNo = (n) => (n ? h('i', { class: 'pi-n', 'aria-hidden': 'true', text: String(n) }) : null);
 
-// A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed
+// A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed. Only one of
+// a place found for the traveller has a photo: what they called a booking of their own is theirs, and no photo is looked up
+// for it
 function ticketItem(x, p, at, n, mark) {
+  const of = (C.view().picks[x.place] || []).find((q) => q.status !== 'skip' && lc(q.name) === lc(p.name));
   return h('div', { class: 'plan-item k-ticket', 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
     h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
-      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, fine: true, onPhoto: C.creditsSoon }), mapNo(n)),
+      h('span', { class: 'pi-pic' }, of ? picture(pickQ(x, of), { small: true, fine: true, onPhoto: C.creditsSoon }) : h('span', { class: 'pic' }, h('span', { class: 'pic-none', 'aria-hidden': 'true' }, icon(Ticket))), mapNo(n)),
       h('span', { class: 'pick-t' }, h('span', { class: 'when', text: [at && SLOT[p.slot], p.time].filter(Boolean).join(' · ') || 'Ticket' }), h('span', { class: 'pname', text: p.name }),
         h('span', { class: 'kind', text: [p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') }),
         p.clash ? h('span', { class: 'kind shut', text: `Your flight ${p.clash.lands ? `lands at ${p.clash.lands}` : `leaves at ${p.clash.leaves}`}${p.clash.date !== p.date ? ` on ${day(p.clash.date)}` : ''}` }) : null),

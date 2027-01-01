@@ -527,7 +527,7 @@ test('a trip that is over is a keepsake: nothing to settle, no questions, no new
     assert.match(await text(f.locator('.next')), /Nothing left to settle/);
     await f.getByRole('button', { name: 'Open planner' }).click();
     await f.locator('.row.leg').first().waitFor({ state: 'attached' });
-    for (const gone of ['.pring', '.plabel', '.pchip', '.fill-all', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
+    for (const gone of ['.pring', '.plabel', '.pchip', '.fill-all', '.fill-go', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
     await f.locator('.row.stop').first().click();
     await f.locator('.detail .stay').waitFor();
     assert.equal(await f.locator('.detail .stay .pill.todo').count(), 0);
