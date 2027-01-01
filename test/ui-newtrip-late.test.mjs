@@ -125,11 +125,12 @@ test('Next while the server is busy: back on its step with the message, and the 
 test('an airport that was not saved goes from the list again', { skip }, async () => {
   await openWhen('when', { home_airports: ['FRA'] });
   await frame().locator('.token', { hasText: 'FRA' }).waitFor();
-  // Long enough for a busy machine to see the airport before it goes again
-  slow = (n) => (n === 'plan_new_trip' ? wait(1500).then(() => false) : null);
+  let fail; const seen = new Promise((r) => { fail = () => r(false); });   // the save fails once the airport was on the screen, however slow the machine
+  slow = (n) => (n === 'plan_new_trip' ? seen : null);
   await frame().locator('#w-air').fill('Munich');
   await frame().getByRole('option', { name: /MUC/ }).click();
   await frame().locator('.token', { hasText: 'MUC' }).waitFor();
+  fail();
   await until('it says so', async () => (await error()) !== '');
   assert.deepEqual(await frame().locator('.token b').allTextContents(), ['FRA']);
 });
