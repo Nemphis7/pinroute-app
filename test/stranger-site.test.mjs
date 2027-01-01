@@ -1,7 +1,7 @@
 // What strangers tripped over on the website and the shared trip page (stranger test, December 2026)
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, connect, addDays, START } from './helpers.mjs';
+import { startServer, connect, START } from './helpers.mjs';
 
 const PUB = 'https://gotaplan.example';
 let srv;

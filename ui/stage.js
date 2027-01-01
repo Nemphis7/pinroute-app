@@ -369,9 +369,9 @@ function boxFor(sel) {
   if (!l || !legPath(l)) return fullBox();
   return bbox([M.points[l.after], M.points[l.after + 1]], 0.5, 0.2);
 }
-// The box grown to the stage's shape, so nothing asked for is cut off
-function fitAspect(b) {
-  const r = S.el.getBoundingClientRect(), A = r.width && r.height ? r.width / r.height : 1;
+// The box grown to the stage's (or the map builder's) shape, so nothing asked for is cut off
+export function fitAspect(b, el = S.el) {
+  const r = el.getBoundingClientRect(), A = r.width && r.height ? r.width / r.height : 1;
   let { x, y, w, h: hh } = b;
   if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
   return { x, y, w, h: hh };

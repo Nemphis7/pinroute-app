@@ -348,6 +348,16 @@ async function calendarCall(action) {
   } catch (e) { D.err = e.message || String(e); }
   D.busy = false; render();
 }
+// The buttons under the calendar and under the shared page: both use the trip's one secret link
+function linkButtons() {
+  const busy = D.busy || D.widget === 'sending';
+  return [
+    D.links ? h('button', { class: 'ghost', disabled: busy, onclick: () => calendarCall('new') }, 'New link') : null,
+    D.links ? h('button', { class: 'ghost', disabled: busy, onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
+    h('span', { class: 'grow' }),
+    h('button', { class: 'primary', onclick: close }, 'Done'),
+  ].filter(Boolean);
+}
 function calendarDialog() {
   const L = D.links, t = D.trip;
   const open = async (url, what) => {
@@ -369,12 +379,7 @@ function calendarDialog() {
     L ? widgetPart(t, L) : null,
     D.off ? h('p', { class: 'note', text: 'The calendar link is off. Calendars that subscribed to it stop updating.' }) : null,
     !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making your calendar link…' }) : null,
-  ], [
-    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('new') }, 'New link') : null,
-    L ? h('button', { class: 'ghost', disabled: D.busy || D.widget === 'sending', onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
-    h('span', { class: 'grow' }),
-    h('button', { class: 'primary', onclick: close }, 'Done'),
-  ].filter(Boolean));
+  ], linkButtons());
 }
 
 // ---------------------------------------------------------------- the trip as a page to share or print
@@ -403,12 +408,7 @@ function shareDialog() {
     L ? h('p', { class: 'small', text: 'Anyone with this link can see the trip; it follows your changes. It is the same link as the trip\'s calendar, so turning it off or making a new one does both.' }) : null,
     D.off ? h('p', { class: 'note', text: 'The link is off. The page and the trip\'s calendar no longer open.' }) : null,
     !L && !D.off && D.busy ? h('p', { class: 'meta busy', text: 'Making the link…' }) : null,
-  ], [
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('new') }, 'New link') : null,
-    L ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('stop') }, 'Turn off') : D.off ? h('button', { class: 'ghost', disabled: D.busy, onclick: () => calendarCall('get') }, 'Turn on again') : null,
-    h('span', { class: 'grow' }),
-    h('button', { class: 'primary', onclick: close }, 'Done'),
-  ].filter(Boolean));
+  ], linkButtons());
 }
 
 // The trip on the phone's Home Screen. Only Claude's phone app can make a real widget (Home Screen widgets, in beta for
