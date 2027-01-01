@@ -43,12 +43,12 @@ async function planner(id, { phone = true, theme = 'light', now, stop = 0, card 
   if (card) return [p, f];
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('#app[data-layout="app"]').waitFor();
-  if (phone || stop) await f.locator('#list .row.stop').nth(stop).click();
+  await f.locator('#list .row.stop').nth(stop).click();
   await f.locator('.plan .days').waitFor();
   return [p, f];
 }
-// What each day on the screen holds: ["Day 1 …", …] as text
-const shownDays = (f) => f.locator('.plan .pday').evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.slot')].map((s) => `${s.querySelector('.slot-l').textContent}: ${[...s.querySelectorAll('.pname')].map((n) => n.textContent).join(', ')}`).join(' | ')));
+// What each day on the screen holds: ["morning: A | evening: B", …] as text
+const shownDays = (f) => f.locator('.plan .pday').evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.slot')].map((s) => `${/s-(\w+)/.exec(s.className)[1]}: ${[...s.querySelectorAll('.pname')].map((n) => n.textContent).join(', ')}`).join(' | ')));
 
 const TOKYO = [pick('Senso-ji', 'other', 35.7148, 139.7967), pick('Meiji Shrine', 'other', 35.6764, 139.6993), pick('Shinjuku Gyoen', 'other', 35.6852, 139.7100), pick('Yanaka Ginza', 'shop', 35.7277, 139.7661),
   pick('Tokyo National Museum', 'other', 35.7189, 139.7765), pick('Shibuya Sky', 'view', 35.6585, 139.7022), pick('Tsukiji Outer Market', 'shop', 35.6655, 139.7707), pick('Kamakura', 'activity', 35.3192, 139.5467, { day_trip: true })];
@@ -78,7 +78,7 @@ test('on the screen: one sight moved, the rest stays, and "Let Got a Plan place 
   await item.locator('.pi-main').click();
   await item.getByRole('button', { name: new RegExp(`^Day ${to + 1} `) }).click();
   await f.locator('.plan .pday').nth(to).locator('.pname', { hasText: "St. Peter's" }).waitFor();
-  const without = (days) => days.map((d) => d.replace(/(, )?St\. Peter's Basilica(, )?/, (m, a, b) => (a && b ? ', ' : '')));
+  const without = (days) => days.map((d) => d.replace(/(, )?St\. Peter's Basilica(, )?/, (m, a, b) => (a && b ? ', ' : '')).split(' | ').filter((l) => !l.endsWith(': ')).join(' | '));
   assert.deepEqual(without(await shownDays(f)), without(first));
   await item.locator('.pi-main').click();
   await item.getByRole('button', { name: 'Let Got a Plan place it' }).click();
@@ -86,7 +86,7 @@ test('on the screen: one sight moved, the rest stays, and "Let Got a Plan place 
   assert.deepEqual(await shownDays(f), first);
   // the assistant reads the same days
   const said = (await call('get_local_picks', { place: 'Rome' })).content[0].text;
-  first.forEach((d, i) => { for (const line of d.split(' | ')) for (const name of line.split(': ')[1].split(', ').filter(Boolean)) assert.match(said, new RegExp(`${addDays(START, i)}[^/]*${name}`)); });
+  first.forEach((d, i) => { for (const line of d.split(' | ')) for (const name of (line.split(': ')[1] || '').split(', ').filter(Boolean)) assert.match(said, new RegExp(`${addDays(START, i)}[^/]*${name}`)); });
   await p.close();
 });
 
@@ -125,7 +125,9 @@ test('the word "Other" is on no card and in no day; the part of town stands alon
   await p.close();
   const [q, g] = await planner(id);
   assert.equal((await g.locator('.dcard.front .dtags').innerText()).trim(), 'Kita');
-  assert.match(await g.locator('.plan .plan-item', { hasText: 'Kinkaku-ji' }).locator('.kind').innerText(), /^Suggested · Kita$/);
+  const temple = g.locator('.plan .plan-item', { hasText: 'Kinkaku-ji' });
+  assert.match(await temple.locator('.when').innerText(), /^(Morning|Afternoon) · Suggested$/);
+  assert.equal(await temple.locator('.kind').innerText(), 'Kita');
   assert.doesNotMatch(await g.locator('.plan').first().innerText(), /Other/);
   await q.close();
 });
@@ -209,7 +211,7 @@ test('on the screen and in the reply a booked ticket and its sight are one plan'
   const [p, f] = await planner(id);
   const item = f.locator('.plan .plan-item', { hasText: 'Louvre Museum' });
   assert.equal(await item.count(), 1);
-  assert.match((await item.innerText()).replace(/\s+/g, ' '), /Louvre Museum 09:30 · Booked · €44/);
+  assert.match((await item.innerText()).replace(/\s+/g, ' '), /Morning · 09:30 Louvre Museum Booked · €44/);
   assert.equal(await f.locator('.plan .pday').nth(2).locator('.plan-item', { hasText: 'Louvre Museum' }).count(), 1);
   assert.match(await f.locator('.plan .block-head .small').first().innerText(), /2 plans/);
   await p.close();
@@ -325,8 +327,10 @@ test('the days of driving on say so, with how long: on the chips and in the repl
   assert.ok(said.includes(`(Arrive, ${time(legs[0])} drive from Las Vegas)`), said);
   assert.ok(said.includes(`(Leave for Bryce Canyon, ${time(legs[1])} drive)`), said);
   const [p, f] = await planner(id, { stop: 1 });
-  assert.deepEqual(await f.locator('.plan .daytag').allInnerTexts(), [`Arrive · ${time(legs[0])} drive from Las Vegas`, `Leave for Bryce Canyon · ${time(legs[1])} drive`]);
-  assert.ok(await f.locator('.plan .daytag').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().right <= e.closest('.pday').getBoundingClientRect().right && e.scrollWidth <= e.clientWidth + 1)), 'inside its day');
+  const heads = await f.locator('.plan .pday-when').allInnerTexts();
+  assert.ok(heads[0].includes(` · Arrive · ${time(legs[0])} drive from Las Vegas`), heads[0]);
+  assert.ok(heads.at(-1).includes(` · Leave for Bryce Canyon · ${time(legs[1])} drive`), heads.at(-1));
+  assert.ok(await f.locator('.plan .pday-when').evaluateAll((els) => els.every((e) => e.getBoundingClientRect().right <= e.closest('.pday').getBoundingClientRect().right && e.scrollWidth <= e.clientWidth + 1)), 'inside its day');
   await p.close();
   // no word of a drive where they don't drive, and an hour that is known comes first
   const x = { index: 1, place: 'Rome', ...FIVE }, tags = (leg) => stopPlan({ trip: {}, stops: [{ index: 0, place: 'Naples', nights: 1, arrive: '2027-04-16', depart: FIVE.arrive }, x], picks: { Rome: ROME }, legs: [{ after: 0, minutes: 140, fromName: 'Naples', ...leg }] }, x).days[0].tag;

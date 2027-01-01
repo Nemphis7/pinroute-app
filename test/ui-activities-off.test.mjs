@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, toTrip } from './helpers.mjs';
 import { fakeAmadeus } from './fake-amadeus.mjs';
 
 let chromium = null;
@@ -40,6 +40,7 @@ test('with Amadeus off the stop offers tour search links, not a tour list', { sk
   assert.equal(await frame().getByText('No tours found').count(), 0);
   assert.equal(await frame().getByRole('button', { name: 'Tour links for Koh Lanta' }).count(), 0, 'no button to tap first: the links load when the stop opens');
   // another stop gets its own links the same way
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Ao Nang' }).click();
   await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).waitFor();
   assert.equal(am.calls.length, 0, 'nothing reached Amadeus');
@@ -63,6 +64,7 @@ test('a look-up that failed is made again when the stop or the leg is opened aga
     const until = async (ok, what) => { for (let i = 0; i < 60 && !ok(); i++) await p2.waitForTimeout(50); assert.ok(ok(), what); };
     await stop.click();
     await until(() => asked.find_activities, 'the tour sites are looked up');
+    await toTrip(f);
     await leg.click();
     await f.locator('.note.warn', { hasText: 'did not work' }).or(f.locator('#detail .note.warn')).first().waitFor();
     assert.equal(await sites.count(), 0, 'no booking sites while the server is away');
@@ -72,8 +74,10 @@ test('a look-up that failed is made again when the stop or the leg is opened aga
     await p2.waitForTimeout(200);
     assert.equal(asked.find_transport, rides, 'asked once for the leg while it stays open');
     down = false;
+    await toTrip(f);
     await stop.click();
     await tours.waitFor();
+    await toTrip(f);
     await leg.click();
     await sites.first().waitFor();
     assert.equal(await f.locator('#detail .note.warn').count(), 0, 'and the message is gone');

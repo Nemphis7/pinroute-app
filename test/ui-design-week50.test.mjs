@@ -80,7 +80,7 @@ test('the progress chips open the first thing still to do of their kind', { skip
   assert.equal(await f.locator('button.pchip[aria-label^="Hotels chosen"]').count(), 1, 'no hotel chosen yet, so the chip is a button');
   await f.locator('button.pchip[aria-label^="Flights chosen"]').click();
   const firstFlight = (await client.callTool({ name: 'open_planner', arguments: { trip_id: tripId } })).structuredContent.legs.find((l) => l.mode === 'flight');
-  assert.equal(await f.locator('.row.leg[aria-current="true"]').getAttribute('data-leg'), firstFlight.key, 'the first flight not chosen yet');
+  assert.equal(await f.locator('.leg-hero h2').textContent(), `${firstFlight.fromName} → ${firstFlight.toName}`, 'the first flight not chosen yet');
   await p.close();
   // On a phone the chips stay under the banner; the hotel chip opens the first stop without a hotel
   const m = await openHost(390, [390, 780]);
@@ -91,6 +91,6 @@ test('the progress chips open the first thing still to do of their kind', { skip
   await g.locator('button.pchip[aria-label^="Hotels chosen"]').click();
   await g.locator('#detail').waitFor({ state: 'visible' });
   assert.equal(await g.locator('.detail h2').first().textContent(), THAILAND_TRIP.stops[0].place);
-  assert.equal(await g.locator('.row.stop[aria-current="true"]').getAttribute('data-stop'), '0', 'the first stop without a hotel is picked');
+  assert.match(await g.locator('.stop-hero').textContent(), /Stop 1 of /, 'the first stop without a hotel');
   await m.close();
 });

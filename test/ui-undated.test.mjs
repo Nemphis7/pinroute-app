@@ -58,11 +58,11 @@ test('a place and no dates: days first, numbered days, then Add dates', { skip }
   for (const [theme, phone] of [['light', false], ['dark', false], ['light', true], ['dark', true]]) {
     const p = await openHost('open_planner', { trip_id: id }, { theme, phone }), g = p.frameLocator('#planner');
     await g.getByRole('button', { name: 'Open planner' }).click();
-    if (phone) await g.locator('.row.stop', { hasText: 'Rome' }).click();
+    await g.locator('.row.stop', { hasText: 'Rome' }).click();
     await g.locator('.plan .pday').first().waitFor();
     assert.equal(await g.locator('.plan .pday').count(), 5);
     assert.deepEqual(await g.locator('.plan .pday-date').allInnerTexts().then((l) => l.map((t) => t.replace(/\s+/g, ' ').trim().toUpperCase())), ['DAY 1', 'DAY 2', 'DAY 3', 'DAY 4', 'DAY 5']);
-    assert.equal(await g.locator('.plan .daytag').count(), 0, 'no arrival or leaving day yet');
+    assert.equal(await g.locator('.plan .pday-when', { hasText: /Arrive|Leave/ }).count(), 0, 'no arrival or leaving day yet');
     const stay = g.locator('.block.stay');
     await stay.getByRole('button', { name: 'Add dates' }).waitFor();
     assert.equal(await stay.getByRole('button', { name: /Booking\.com/ }).count(), 0);
@@ -83,8 +83,9 @@ test('a place and no dates: days first, numbered days, then Add dates', { skip }
   await g.locator('#ed-start').fill(addDays(START, 60));
   await g.getByRole('button', { name: 'Save' }).click();
   await g.locator('#trip-cal').waitFor();
+  await g.locator('.row.stop', { hasText: 'Rome' }).click();
   await g.locator('.block.stay').getByRole('button', { name: /Booking\.com/ }).waitFor();
-  assert.equal(await g.locator('.plan .daytag').count(), 2, 'with dates the stay has its arrival and leaving day');
+  assert.equal(await g.locator('.plan .pday-when', { hasText: /Arrive|Leave/ }).count(), 2, 'with dates the stay has its arrival and leaving day');
   const v = (await call('open_planner', { trip_id: id })).structuredContent;
   assert.ok(!v.trip.undated);
   assert.equal(v.trip.start, addDays(START, 60));
@@ -99,7 +100,7 @@ test('sights fill the days as suggestions before anything is kept, and one tap k
   for (const phone of [false, true]) {
     const p = await openHost('open_planner', { trip_id: id }, { phone }), g = p.frameLocator('#planner');
     await g.getByRole('button', { name: 'Open planner' }).click();
-    if (phone) await g.locator('.row.stop', { hasText: 'Lisbon' }).click();
+    await g.locator('.row.stop', { hasText: 'Lisbon' }).click();
     await g.locator('.plan .pday').first().waitFor();
     assert.equal(await g.locator('.plan .pday').count(), 3);
     assert.equal(await g.locator('.plan .plan-item.suggested').count(), 3, 'every sight is in a day at once; the place to eat waits for them');

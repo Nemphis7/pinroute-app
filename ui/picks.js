@@ -2,11 +2,11 @@
 // skip (a swipe, the two round buttons, or the arrow keys), and the ones kept arranged into the days of the stay:
 // morning, afternoon and evening, the arrival day from the afternoon, the leaving day a morning. A pick the traveller
 // moves to another day or part of the day stays there (plan_local_picks); the rest follow Got a Plan's arrangement.
-import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, MapPin, Luggage, Trash2 } from 'lucide';
+import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkles, MessageSquare, CalendarDays, Plus, Utensils, Wine, Umbrella, Mountain, Compass, BedDouble, ShoppingBag, Trash2 } from 'lucide';
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
-import { h, icon, day, dayNo, span, money, fromPrice } from './dom.js';
+import { h, icon, day, dayNo, days as between, span, money, fromPrice } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
@@ -114,6 +114,7 @@ export function picksSection(x) {
   ];
   const then = [
     plan,
+    days ? null : C.credits?.(x),
     eatReady ? eatBlock(x, ui.busy, researching) : null,
     skipped.length ? skippedBlock(x, skipped) : null,
     V.activities?.search ? tourLinks(x, t) : null,
@@ -159,11 +160,12 @@ function deckBlock(x, queue, total) {
     C.view().activities?.search && !C.tourState(x).list && C.tourState(x).state !== 'loading' ? h('div', { class: 'acts deck-more' }, toursBtn(x, C.tourState(x))) : null);
 }
 
+// What to ask a pick's photo by: its own name and place on the map, near its stop when it has none of its own
+export const pickQ = (x, p) => ({ name: p.name, lat: p.lat ?? x.lat, lon: p.lon ?? x.lon, wiki: p.wiki, hint: x.place, kind: 'todo' });
 // The picture on a card: a tour's own photo from its supplier, else a real photo of the place or thing (ui/photo.js),
 // found by its own position when it has one, else near the stop it is at. With none, a plain tile.
 function poster(x, it, front = true) {
-  // name: the pick's own; near the stop when the pick has no position of its own
-  const q = { name: it.name, lat: it.p?.lat ?? x.lat, lon: it.p?.lon ?? x.lon, wiki: it.p?.wiki, hint: x.place, kind: 'todo' };
+  const q = pickQ(x, { ...it.p, name: it.name });
   if (it.type === 'tour' && it.a.image) {
     return h('div', { class: 'poster' }, h('img', { src: it.a.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', draggable: 'false',
       onerror: (e) => e.currentTarget.replaceWith(picture(q, { credit: front })) }));
@@ -393,8 +395,7 @@ function doneBlock(x, kept, skipped) {
 function daysBlock(x, days, kept, open = [], left = [], closedOut = [], other = []) {
   const items = days.flatMap((d) => SLOTS.flatMap((s) => d.slots[s]));
   const placed = items.filter((p) => !p.suggested).length;
-  // Each day's places as the city map numbers them, and the day it shows
-  const all = C.view().picks[x.place] || [], nos = days.map((d) => new Map(dayStops(d, all).map((p) => [p.name, p.n]))), shown = C.day?.(x) || null;
+  const shown = C.day?.(x) || null;                         // the day the city map shows
   // At a relaxed pace the days hold one or two ideas each, and the rest stays on the cards; so does one that is closed on
   // the days with room
   const over = left.length - closedOut.length;
@@ -407,53 +408,90 @@ function daysBlock(x, days, kept, open = [], left = [], closedOut = [], other = 
     open.length ? h('div', { class: 'acts suggest-acts' },
       h('button', { id: 'keep-all', class: kept.length ? 'ghost' : '', disabled: ui.busy, onclick: () => choose(x, open.map((p) => ({ name: p.name, status: 'keep' })), `the traveller kept all ${open.length} suggestions for ${x.place}: ${open.map((p) => p.name).join(', ')}.`) }, icon(Check), open.length === 1 ? 'Keep the suggestion' : `Keep all ${open.length} suggestions`),
       h('span', { class: calm ? 'small calm' : 'small', text: `${calm || 'A first plan from what was found.'} Keep or skip each one ${calm ? 'there' : 'on the cards'}, or tap one here.` })) : calm ? h('p', { class: 'small calm', text: calm }) : null,
-    h('ol', { class: 'days' }, days.map((d, i) => h('li', { class: `pday${d.date === shown ? ' on' : ''}`, 'data-day': d.date, 'aria-current': d.date === C.today() ? 'date' : null, style: `--delay:${i * 60}ms` },
-      dayNo(d.date) ? h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: 'Day' }), h('b', { text: String(dayNo(d.date)) }))
-        : h('div', { class: 'pday-date' }, h('span', { class: 'wd', text: day(d.date).split(' ')[0] }), h('b', { text: String(Number(d.date.slice(8))) }), h('span', { class: 'mo', text: day(d.date).split(' ').at(-1) })),
-      h('div', { class: 'pday-body' },
-        dayNo(d.date) && !d.tag ? null : h('div', { class: 'pday-head' }, dayNo(d.date) ? null : h('b', { text: `Day ${i + 1}` }),
-          d.tag ? h('span', { class: `daytag${i ? ' out' : ''}` }, icon(i ? Luggage : C.arriveIcon?.(x) || MapPin), d.tag) : null,
-          d.date === C.today() ? h('span', { class: 'daytag', text: 'Today' }) : null),
-        SLOTS.filter((s) => d.open.includes(s) || d.slots[s].length).map((s) => h('div', { class: `slot s-${s}${d.slots[s].length ? '' : ' empty'}` },
-          h('span', { class: 'slot-l' }, icon(SLOT_ICON[s]), SLOT[s]),
-          d.slots[s].length ? h('div', { class: 'slot-items' }, d.slots[s].map((p) => planItem(x, p, days, d.date, nos[i].get(p.name), other)))
-            : h('span', { class: 'slot-free', text: d.open.includes(s) ? 'Free time' : '' }))))))));
+    dayList(x, days, { shown, other }),
+    C.credits?.(x));
+}
+
+// The day of the trip: the same number on the trip's page, on the stop's and on the buttons that move a plan
+const nth = (date) => dayNo(date) || between(C.view().trip.start, date) + 1;
+// The days of a stop, one under the other: a heading, then what is planned as photo cards in the order of the day. Shown on
+// the stop's page and, with trip, on the page of the whole trip, where each heading and card is also a mark the map
+// follows (ui/follow.js), and the days they arrive, leave or are on the way show only with something on them, as the ride
+// has its own row
+function dayList(x, days, { shown = null, trip = false, other = [] } = {}) {
+  const all = C.view().picks[x.place] || [], last = days.length - 1, now = C.today?.();
+  const mark = (kind, date, more = {}) => (trip ? { 'data-mark': [kind, x.index, date, more['data-plan']].filter((v) => v != null).join('|'), 'data-kind': kind, 'data-in': x.index, 'data-day': date } : {});
+  return h('ol', { class: 'days' }, days.map((d, i) => {
+    const slots = SLOTS.filter((s) => d.slots[s].length), nos = new Map(dayStops(d, all).map((p) => [p.name, p.n]));
+    if (trip && !slots.length && (!d.parts.length || (last && (i === last || !i)))) return null;
+    return h('li', { class: `pday${d.date === shown ? ' on' : ''}${slots.length ? '' : ' free'}`, 'data-day': d.date, 'aria-current': d.date === now ? 'date' : null, style: `--delay:${Math.min(i, 8) * 60}ms` },
+      h('div', { class: 'pday-head', ...mark('day', d.date) },
+        h(trip ? 'h3' : 'h4', { class: 'pday-date', text: `Day ${nth(d.date)}` }),
+        h('span', { class: 'pday-when', text: [dayNo(d.date) ? null : day(d.date), d.tag, slots.length || !d.parts.length ? null : 'nothing planned'].filter(Boolean).join(' · ') }),
+        d.date === now ? h('span', { class: 'pday-now', text: 'Today' }) : null,
+        !slots.length && trip ? h('button', { class: 'ghost icon pday-add', 'aria-label': `Find something for day ${nth(d.date)} in ${x.place}`, title: `What to do in ${x.place}`, onclick: () => C.openSee?.(x) }, icon(Plus)) : null),
+      slots.map((s) => h('div', { class: `slot s-${s}` }, d.slots[s].map((p) => planItem(x, p, days, d.date, nos.get(p.name), trip && mark('spot', d.date, { 'data-plan': p.name }), other)))));
+  }));
+}
+
+// On the trip's page: the days of a stop, or, with nothing found there yet, the way to fill them. filling: the assistant
+// has been asked for every stop at once; asked: the page offers that already
+export function stopDays(x, { filling = false, asked = false } = {}) {
+  if (!x.nights) return null;
+  const { days, picks, outings, other } = planOf(x), past = x.depart <= C.today();
+  if ((filling && !past) || waiting[`picks|${x.place}`]) { if (!picks.length) return h('div', { class: 'fill wait' }, C.skeleton(`Your assistant is looking for things to do in ${x.place}`, 2)); }
+  if (days) return dayList(x, days, { trip: true, other });
+  if (asked || past) return null;                           // a place already left has nothing to fill
+  const sorted = picks.length > 0;                          // all skipped: nothing is on the days, and nothing is left to decide
+  return h('div', { class: 'fill' },
+    h('button', { class: 'fill-go', onclick: () => (sorted ? C.openSee?.(x) : C.askPicks(x)) }, icon(Sparkles), h('span', { class: 'fill-t' }, h('b', { text: sorted ? `Nothing kept in ${x.place}` : `Fill your days in ${x.place}` }),
+      h('span', { class: 'small', text: sorted ? 'Look again at what was found' : `Your assistant finds what to see${outings.length ? ' around your bookings' : ''}, you keep what you like` }))),
+    sorted ? null : answerBlock(`picks|${x.place}`, { poll: C.refresh }));
 }
 // The number a plan has on the city map, on its icon; planner.css shows it only while that map is there
 const mapNo = (n) => (n ? h('i', { class: 'pi-n', 'aria-hidden': 'true', text: String(n) }) : null);
 
-// A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed
-function ticketItem(p, n) {
-  return h('div', { class: 'plan-item k-ticket', 'data-plan': p.name },
+// A tour or ticket saved for a day: it shows where it happens, and opens Budget & bookings, where it is managed. Only one of
+// a place found for the traveller has a photo: what they called a booking of their own is theirs, and no photo is looked up
+// for it
+function ticketItem(x, p, at, n, mark) {
+  const of = (C.view().picks[x.place] || []).find((q) => q.status !== 'skip' && lc(q.name) === lc(p.name));
+  return h('div', { class: 'plan-item k-ticket', 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
     h('button', { class: 'pi-main', onclick: () => C.openBudget?.() },
-      h('span', { class: 'kind-ic' }, icon(Ticket), mapNo(n)),
-      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [p.time || null, p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') }),
+      h('span', { class: 'pi-pic' }, of ? picture(pickQ(x, of), { small: true, fine: true, onPhoto: C.creditsSoon }) : h('span', { class: 'pic' }, h('span', { class: 'pic-none', 'aria-hidden': 'true' }, icon(Ticket))), mapNo(n)),
+      h('span', { class: 'pick-t' }, h('span', { class: 'when', text: [at && SLOT[p.slot], p.time].filter(Boolean).join(' · ') || 'Ticket' }), h('span', { class: 'pname', text: p.name }),
+        h('span', { class: 'kind', text: [p.booked ? 'Booked' : 'Planned', p.price === 0 ? 'Included' : p.price != null ? money(p.price, p.currency) : null, p.covers?.length ? `your ${p.covers[0]}` : null].filter(Boolean).join(' · ') }),
         p.clash ? h('span', { class: 'kind shut', text: `Your flight ${p.clash.lands ? `lands at ${p.clash.lands}` : `leaves at ${p.clash.leaves}`}${p.clash.date !== p.date ? ` on ${day(p.clash.date)}` : ''}` }) : null),
       p.booked ? h('span', { class: 'tick-dot', title: 'Booked' }, icon(Check)) : null));
 }
 function ticketsBlock(x, list) {
   return h('section', { class: 'block plan' },
     h('div', { class: 'block-head' }, h('h3', { text: `Booked and planned in ${x.place}` })),
-    h('div', { class: 'slot-items' }, list.map((a) => ticketItem(a))));
+    h('div', { class: 'slot-items' }, list.map((a) => ticketItem(x, a))));
 }
 
-function planItem(x, p, days, at, n, other = []) {
-  if (p.fixed) return ticketItem(p, n);
+// One plan as a card: its photo, the part of the day, the name and why it is worth it. A tap opens what can be done with
+// it, right there; a suggestion is kept with one tap on its check
+function planItem(x, p, days, at, n, mark, other = []) {
+  if (p.fixed) return ticketItem(x, p, at, n, mark);
   const kind = KIND[p.kind] ? p.kind : 'other';
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
-  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name },
-    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at); C.render(); } },
-      h('span', { class: 'kind-ic' }, icon(KIND_ICON[kind]), mapNo(n)),
-      h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: p.name }),
-        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.suggested ? 'Suggested' : null, p.wholeDay ? 'Morning and afternoon' : null, p.area, fromPrice(p.price_from, p.currency, C.view().budget?.adults > 1)].filter(Boolean).join(' · ') }),
+  return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
+    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at, x.index); C.render(); if (!open) C.reveal?.(document.querySelector('.plan-item.open')); } },
+      h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, fine: true, onPhoto: C.creditsSoon }), mapNo(n)),
+      h('span', { class: 'pick-t' },
+        h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),
+        h('span', { class: 'pname', text: p.name }),
+        p.why ? h('span', { class: 'why', text: p.why }) : null,
+        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.area, fromPrice(p.price_from, p.currency, C.view().budget?.adults > 1)].filter(Boolean).join(' · ') }),
         p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
+    p.suggested && !open ? h('button', { class: 'pi-keep', 'aria-label': `Keep ${p.name}`, title: 'Keep', disabled: ui.busy, onclick: () => choose(x, [{ name: p.name, status: 'keep' }], `the traveller kept ${p.name} in ${x.place}.`) }, icon(Check)) : null,
     open ? h('div', { class: 'pi-edit' },
       at ? h('span', { class: 'small', text: 'Move to' }) : null,
-      at ? h('div', { class: 'chips' }, [...days, ...other].map((d, i) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
-        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `${i < days.length ? `Day ${i + 1} · ${day(d.date).split(' ')[0]}` : day(d.date)}${isClosed(p, d.date) ? ' · closed' : ''}`))) : null,
+      at ? h('div', { class: 'chips' }, [...days, ...other].map((d) => h('button', { class: `chip${d.date === at ? ' on' : ''}`, 'aria-pressed': String(d.date === at),
+        onclick: () => move(x, p, d.date, d.open.includes(p.slot) ? p.slot : d.open[0] || p.slot, p.suggested) }, dayNo(d.date) ? day(d.date) : `Day ${nth(d.date)} · ${day(d.date).split(' ')[0]}${isClosed(p, d.date) ? ' · closed' : ''}`))) : null,
       at ? h('div', { class: 'chips' }, SLOTS.map((s) => h('button', { class: `chip${p.slot === s ? ' on' : ''}`, 'aria-pressed': String(p.slot === s),
         onclick: () => move(x, p, at, s, p.suggested) }, icon(SLOT_ICON[s]), SLOT[s]))) : null,
       h('div', { class: 'acts' },

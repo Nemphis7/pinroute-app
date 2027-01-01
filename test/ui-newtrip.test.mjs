@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, addDays, START } from './helpers.mjs';
+import { startServer, connect, addDays, START, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -267,6 +267,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
   assert.equal(trip.ticket.source, 'LetsFG');
   await frame().locator('.row.leg').last().click();
   assert.match(await frame().locator('.ticket').textContent(), /In the return fare/);
+  await toTrip(frame());
   await frame().getByRole('button', { name: 'Ask your assistant for route options' }).click();
   await page.waitForFunction(() => /^Plan the route for my Got a Plan trip/.test(window.__messages.at(-1).content[0].text));
   assert.match(await lastMessage(), new RegExp(`trip_id "${trip.id}".*Suggest 2 or 3 routes.*each at a relaxed pace with the stops.*suggest_routes.*keeps Bangkok first and ends in Bangkok, uses all 14 nights.*end with a stay of a night or more in Bangkok.*plan the train, not a flight`));
@@ -302,7 +303,7 @@ test('plans a trip with the best fare, then Claude plans the route', { skip }, a
 });
 
 test('I know where: a country, its best months with fares, then the flights of one month', { skip }, async () => {
-  await frame().getByRole('button', { name: 'Home' }).click();
+  await frame().getByRole('button', { name: 'Home', exact: true }).click();
   await frame().locator('.home').waitFor();
   await frame().getByRole('button', { name: /I know where/ }).click();
   await frame().locator('#c-q').fill('jap');

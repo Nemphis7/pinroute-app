@@ -44,11 +44,15 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
+// The stop's page, opened from the trip's
+const toStop = async (place) => { await frame().locator('.row.stop', { hasText: place }).first().click(); await frame().getByText('Where to stay').first().waitFor(); };
+
 test('a weekend in one city has no route to plan: its hotel and days come first', { skip }, async () => {
   await open(await fromFare(2));
   assert.equal(await frame().locator('.callout').count(), 0, 'no "route options" callout');
   assert.equal(await frame().locator('.routes-head').count(), 0, 'no route picker');
-  await frame().getByText('Where to stay').first().waitFor();
+  await frame().getByRole('button', { name: 'Fill my days' }).waitFor();
+  await toStop('Lisbon');
   assert.doesNotMatch(await frame().locator('.pring').textContent(), /Route to plan/);
 });
 
@@ -57,8 +61,8 @@ test('a week in one city offers "Just Lisbon", and one tap settles the route', {
   // an unrouted trip opens on the map, which has the one-tap answer too
   await frame().locator('#app[data-build="true"]').waitFor();
   await frame().locator('#stay-put').click();
-  await frame().getByText('Where to stay').first().waitFor();
-  assert.equal(await frame().locator('.callout').count(), 0);
+  await frame().locator('.callout').waitFor({ state: 'detached' });
+  await toStop('Lisbon');
 });
 
 test('route options saved while the untouched map is open take its place', { skip }, async () => {
@@ -84,15 +88,17 @@ test('a one-stop option can be kept, and a train hop reads Train in the preview'
   assert.doesNotMatch(await frame().locator('.opt-stops').textContent(), /Drive/);
   await frame().getByRole('button', { name: /One base/ }).first().click();
   await frame().getByRole('button', { name: 'Keep this route' }).click();
-  await frame().getByText('Where to stay').first().waitFor();
+  await toStop('Lisbon');
 });
 
-test('a trip from home by train opens on the first place to stay, with its two train legs listed', { skip }, async () => {
+test('a trip from home by train has its two train legs listed around the place to stay', { skip }, async () => {
   const MUC = { place: 'Munich', nights: 0, lat: 48.1351, lon: 11.582 };
   const t = await call('create_trip', { name: 'Vienna weekend', start: START, adults: 2, stops: [MUC, { place: 'Vienna', nights: 2, airport: 'VIE', lat: 48.2082, lon: 16.3738 }, MUC] });
   await open(t.trip.id);
+  assert.deepEqual(await frame().locator('.row.leg .main > span:first-child').allTextContents(), ['Train to Vienna', 'Train to Munich']);
+  await frame().locator('.row.stop', { hasText: 'Vienna' }).click();
+  assert.equal(await frame().locator('.stop-hero h2').textContent(), 'Vienna');
   await frame().getByText('Things to do in Vienna').first().waitFor();
-  assert.equal(await frame().getByText(/Train · /).count(), 2);
 });
 
 test('a weekend flight search is one line once fares are in, and Edit search opens the whole card', { skip }, async () => {

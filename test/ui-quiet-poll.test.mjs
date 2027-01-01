@@ -7,7 +7,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -58,6 +58,7 @@ test('while the planner waits for Claude, a look that finds nothing new leaves t
 });
 
 test('while the route builder waits for Claude\'s places, a look that finds the same places leaves the map as it is', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('#build-open').click();
   await frame().locator('#app[data-build="true"]').waitFor();
   await frame().locator('.bm .cand').first().waitFor();

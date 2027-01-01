@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, START, addDays } from './helpers.mjs';
+import { startServer, connect, START, addDays, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -128,11 +128,13 @@ test('the live map: numbered pins as on the photos, the wanted one marked, let g
   await f.locator('#card-map .stage.live').waitFor();
   const pins = f.locator('#card-map .lm-place');
   assert.deepEqual((await pins.locator('i').allTextContents()).sort(), ['1', '2', '3']);
-  // every pin sits on the card's map, and where its place is: Alfama north and east of Belém
+  // every pin sits on the card's map, and where its place is, however the map is turned
   const box = await f.locator('#card-map').boundingBox(), at = async (n) => { const b = await pins.filter({ hasText: n }).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
   assert.ok(await until(p, async () => { for (const n of ['Alfama', 'Belém Tower', 'LX Factory']) { const [x, y] = await at(n); if (x < box.x || x > box.x + box.width || y < box.y || y > box.y + box.height) return false; } return true; }), 'all in view');
-  const [alfama, belem] = [await at('Alfama'), await at('Belém Tower')];
-  assert.ok(alfama[0] > belem[0] + 40 && alfama[1] < belem[1], 'each on its own place');
+  for (const [n, lat, lon] of [['Alfama', 38.7118, -9.13], ['Belém Tower', 38.6916, -9.216]]) {
+    const off = async () => { const [x, y] = await at(n), to = await f.locator('#card-map .stage-live').evaluate((e, c) => { const r = e.getBoundingClientRect(), q = e.__map.project(c); return [r.left + q.x, r.top + q.y]; }, [lon, lat]); return Math.hypot(x - to[0], y - to[1]); };
+    assert.ok(await until(p, async () => (await off()) < 40), `${n} on its own place: ${Math.round(await off())} px off`);
+  }
   const tile = f.locator('#see').getByRole('button', { name: 'I want to see Belém Tower' });
   await tile.click();
   assert.deepEqual(await f.locator('#card-map .lm-place.want b').allTextContents(), ['Belém Tower']);
@@ -205,19 +207,20 @@ test('arrivals play once: a tap on a photo, on Keep or on a stop leaves the rest
     const [p, f] = await open({ phone });
     await f.getByRole('button', { name: 'Open planner' }).click();
     await f.locator('#panes').waitFor();
-    await f.locator('#strip .seg').nth(1).click();
+    await f.locator('.row.stop').nth(1).click();
     await f.locator('#detail .pday').first().waitFor();
     assert.equal(await animation(f.locator('#detail .pday')), 'rise', 'the days arrive with their stop');
     await p.waitForTimeout(2200);
-    await watch(f, '#strip .seg, .stage .pin-s, #detail > *, #detail .content, #detail .pday, #detail .guide');
+    await watch(f, '.stage .pin-s, #detail > *, #detail .content, #detail .pday, #detail .guide');
     await f.locator('#detail .round.yes').click();
     await p.waitForTimeout(900);
     const { fell, arrivals } = await seen(f);
     assert.equal(fell, 0, 'the page stays as it is while one thing on it is kept');
     assert.ok(!arrivals.some((a) => /grow|ring|drop/.test(a)), arrivals.join());
-    // Another stop: its page comes in, the strip and the pins on the map are there already
-    await watch(f, '#strip .seg, .stage .pin-s');
-    await f.locator('#strip .seg').nth(0).click();
+    // Back to the trip and to another stop: its page comes in, the pins on the map are there already
+    await watch(f, '.stage .pin-s');
+    await toTrip(f);
+    await f.locator('.row.stop').nth(0).click();
     assert.ok(await until(p, async () => /Porto/.test(await f.locator('#detail').textContent())));
     await p.waitForTimeout(500);
     assert.equal((await seen(f)).fell, 0);

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
-import { startServer, connect, THAILAND_TRIP, START, LAST_DAY, KBV_BKK, shortDay, addDays } from './helpers.mjs';
+import { startServer, connect, THAILAND_TRIP, START, LAST_DAY, KBV_BKK, shortDay, addDays, toTrip } from './helpers.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -20,7 +20,7 @@ async function openHost(opts) {
   p.on('pageerror', (e) => console.error('page error:', e.message));
   await p.goto(`${srv.base}/__host`);
   await p.evaluate(([u, id, o]) => window.startHost(u, { trip_id: id }, 'light', o), [srv.url, tripId, opts]);
-  await p.frameLocator('#planner').locator('#strip .seg').first().waitFor();
+  await p.frameLocator('#planner').locator('#strip .seg, .row.stop').first().waitFor();
   return p;
 }
 
@@ -62,20 +62,23 @@ test('in the chat: a trip card with the nights strip, the next step, a map and t
   assert.ok(await frame().locator('#panes').isHidden());
 });
 
-test('opens full screen: the route on the left, the selected stop on the right', { skip }, async () => {
+test('opens full screen: the whole trip, every stop and ride, beside its map', { skip }, async () => {
   await frame().getByRole('button', { name: 'Open planner' }).click();
   await frame().locator('#app[data-layout="app"]').waitFor();
   assert.deepEqual(await page.evaluate(() => window.__modes), ['fullscreen']);
   assert.equal(await frame().locator('.row.stop').count(), 8);
   assert.equal(await frame().locator('.row.leg').count(), 9, 'out, seven between stops, home');
-  assert.match(await leg(KBV_BKK).textContent(), new RegExp(`KBV → BKK · ${shortDay(LAST_DAY)}.*To choose`));
+  assert.match(await leg(KBV_BKK).textContent(), new RegExp(`^Flight to Bangkok${shortDay(LAST_DAY)} · KBV → BKK.*To choose$`));
   assert.match(await frame().locator('.row.leg', { hasText: 'Ferry' }).first().textContent(), /To choose/);
-  assert.equal(await frame().locator('.detail h2').textContent(), 'Bangkok', 'a trip still ahead opens at its first stop');
+  assert.ok(await frame().locator('#detail').isHidden(), 'one page at a time: no stop is open yet');
+  assert.deepEqual(await frame().locator('.tb-part b').allTextContents(), (await frame().locator('.row.stop').evaluateAll((l) => l.filter((e) => /\d nights?/.test(e.textContent)).map((e) => e.querySelector('.place').textContent))), 'the bar has a part for every stay');
   assert.equal(await frame().locator('.aside-map svg.map .pin').count(), 7, 'Bangkok twice, one pin');
 });
 
 test('changes nights in place, moves the dates, and tells Claude', { skip }, async () => {
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
+  assert.equal(await frame().locator('.detail h2').textContent(), 'Koh Lanta');
+  assert.ok(await frame().locator('.list').isHidden(), 'the stop takes the place of the trip');
   await frame().getByRole('button', { name: 'One night more' }).click();
   await frame().locator('.stepper .val', { hasText: '4 nights' }).waitFor();
   assert.equal((await server()).stops[LANTA].nights, 4);
@@ -87,6 +90,7 @@ test('changes nights in place, moves the dates, and tells Claude', { skip }, asy
 });
 
 test('shows fares for a flight leg and saves the choice as a ticket', { skip }, async () => {
+  await toTrip(frame());
   await leg(KBV_BKK).click();
   await frame().getByRole('button', { name: 'Find flights' }).click();
   await frame().locator('.fare').first().waitFor();
@@ -108,25 +112,31 @@ test('shows fares for a flight leg and saves the choice as a ticket', { skip }, 
   await frame().locator('.fare').first().getByRole('button', { name: 'Choose' }).click();
   await frame().locator('.ticket').waitFor();
   assert.match(await frame().locator('.ticket').textContent(), /KBV.*BKK.*€\d+.*for 2/);
+  await toTrip(frame());
   assert.match(await leg(KBV_BKK).textContent(), /Chosen/);
   assert.match(await lastContext(), new RegExp(`chose .* for Ao Nang → Bangkok on ${LAST_DAY}`));
   assert.match(await frame().locator('#status').textContent(), /1 of 4 flights chosen/);
 });
 
 test('marks the flight booked, then removes it', { skip }, async () => {
+  await leg(KBV_BKK).click();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
-  assert.match(await leg(KBV_BKK).textContent(), /Booked/);
   assert.equal((await server()).legs.find((l) => l.key === KBV_BKK).booked, true);
+  await toTrip(frame());
+  assert.match(await leg(KBV_BKK).textContent(), /Booked/);
+  await leg(KBV_BKK).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).waitFor();
   await frame().getByRole('button', { name: 'Remove' }).click();
   await frame().getByRole('button', { name: 'Find flights' }).waitFor();
   assert.equal((await server()).legs.find((l) => l.key === KBV_BKK).chosen, null);
+  await toTrip(frame());
   assert.match(await leg(KBV_BKK).textContent(), /To choose/);
 });
 
 test('a flight leg has one Find flights button: Got a Plan searches and Claude searches the flight sites too', { skip }, async () => {
+  await toTrip(frame());
   await leg(OUT).click();
   const acts = await frame().locator('.detail .acts').first().locator('button').allTextContents();
   assert.deepEqual(acts.map((t) => t.trim()), ['Find flights']);
@@ -143,6 +153,7 @@ test('a flight leg has one Find flights button: Got a Plan searches and Claude s
 });
 
 test('asks Claude for local picks and shows them once saved', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const before = await page.evaluate(() => window.__messages.length);   // the flight ask before it is already there
   await frame().getByRole('button', { name: 'Ask your assistant for local picks' }).click();
@@ -155,11 +166,10 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
   await tapRefresh(researching);
   await frame().locator('.pickdeck .dcard.front', { hasText: 'Time for Lime' }).waitFor();
   assert.match(await frame().locator('.pickdeck h3').textContent(), /Pick what you like in Koh Lanta/);
-  assert.match(await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).textContent(), /1$/, 'the route shows how many picks');
   await frame().getByRole('button', { name: 'Source · reddit.com' }).click();
   await page.waitForFunction(() => window.__links.includes('https://www.reddit.com/r/Thailand/'));
   // Kept: it leaves the deck and lands on an evening of the stay
-  await frame().getByRole('button', { name: 'Keep Time for Lime' }).click();
+  await frame().locator('.pickdeck').getByRole('button', { name: 'Keep Time for Lime' }).click();
   // (it stood in that evening as a suggestion before, so wait for the kept one, and for the card to have flown out)
   await frame().locator('.plan .s-evening .plan-item:not(.suggested)', { hasText: 'Time for Lime' }).waitFor();
   await frame().locator('.pickdeck').waitFor({ state: 'detached' });
@@ -181,6 +191,7 @@ test('asks Claude for local picks and shows them once saved', { skip }, async ()
 });
 
 test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved, marked booked and removed', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const stay = frame().locator('.detail .stay');
   assert.match(await stay.textContent(), /Where to stay.*To choose.*3 nights/);
@@ -214,6 +225,7 @@ test('a stop\'s hotel: a Booking.com search for its nights, Claude\'s pick saved
 });
 
 test('a stop\'s hotel: saved options show as cards, Choose picks one and the way back brings the cards again', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const stay = frame().locator('.detail .stay');
   const key = (await server()).stays.find((x) => x.place === 'Koh Lanta').key;
@@ -262,6 +274,7 @@ test('a stop\'s hotel: saved options show as cards, Choose picks one and the way
 });
 
 test('a stop\'s hotel: chips for what matters filter the Booking.com search and go into what Claude is asked', { skip }, async () => {
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   const stay = frame().locator('.detail .stay');
   const prefs = stay.locator('.hprefs');
@@ -290,15 +303,18 @@ test('a stop\'s hotel: chips for what matters filter the Booking.com search and 
 
 test('flags a chosen flight whose date moved, and clears it', { skip }, async () => {
   await client.callTool({ name: 'choose_flight', arguments: { trip_id: tripId, leg_key: KBV_BKK, summary: 'Thai AirAsia, 11:40 KBV → 12:55 DMK', price: 138, currency: 'EUR', source: 'LetsFG' } });
+  await toTrip(frame());
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   await frame().getByRole('button', { name: 'One night more' }).click();
   await frame().locator('.stepper .val', { hasText: '4 nights' }).waitFor();
   const moved = `leg|KBV|BKK|${addDays(LAST_DAY, 1)}`;
+  await toTrip(frame());
   assert.match(await leg(moved).textContent(), /Date moved/);
   await leg(moved).click();
   assert.match(await frame().locator('.detail .note.warn').textContent(), new RegExp(`chosen for ${shortDay(LAST_DAY)}, before the dates moved: Thai AirAsia`));
   await frame().getByRole('button', { name: 'Remove it' }).click();
   await frame().locator('.detail .note.warn').waitFor({ state: 'detached' });
+  await toTrip(frame());
   assert.match(await leg(moved).textContent(), /To choose/);
   await frame().locator('.row.stop', { hasText: 'Koh Lanta' }).click();
   await frame().getByRole('button', { name: 'One night fewer' }).click();
@@ -307,6 +323,7 @@ test('flags a chosen flight whose date moved, and clears it', { skip }, async ()
 
 test('a ferry: searches 12Go for its day, Claude saves the ways to go, the traveller picks one and books it', { skip }, async () => {
   const ferry = (await server()).legs.find((l) => l.fromName === 'Koh Phi Phi' && l.toName === 'Koh Lanta');
+  await toTrip(frame());
   await leg(ferry.key).click();
   assert.match(await frame().locator('.detail .meta').first().textContent(), /^Ferry · .* · \d+ km in a straight line$/);
   // Got a Plan's own search gives the booking sites for the leg's day straight away
@@ -333,15 +350,16 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   await cards.first().getByRole('button', { name: 'Choose' }).click();
   await frame().locator('.ride-ticket').waitFor();
   assert.match(await frame().locator('.ride-ticket').textContent(), /09:00 → 10:30.*Ferry · Phi Phi Cruiser · Tonsai pier → Saladan pier · book on 12Go/s);
-  assert.match(await leg(ferry.key).textContent(), /Chosen/);
   await frame().getByRole('button', { name: 'Book on 12Go' }).waitFor();
   await frame().getByRole('button', { name: 'Mark booked', exact: true }).click();
   await frame().getByRole('button', { name: 'Booked', exact: true }).waitFor();
+  await toTrip(frame());
   assert.match(await leg(ferry.key).textContent(), /Booked/);
   assert.match(await frame().locator('#status').textContent(), /1 of 5 ferries and rides chosen/);
 });
 
 test('the open planner follows what Claude saves in the chat', { skip }, async () => {
+  await toTrip(frame());
   const sok = (await server()).stops.find((x) => x.place === 'Khao Sok');
   await client.callTool({ name: 'set_nights', arguments: { trip_id: tripId, stop: sok.index, nights: sok.nights + 1 } });
   await frame().locator('.row.stop', { hasText: 'Khao Sok' }).locator('.sub', { hasText: `${sok.nights + 1} nights` }).waitFor({ timeout: 25000 });
@@ -349,16 +367,19 @@ test('the open planner follows what Claude saves in the chat', { skip }, async (
   await frame().locator('.row.stop', { hasText: 'Khao Sok' }).locator('.sub', { hasText: `${sok.nights} night` }).waitFor({ timeout: 25000 });
 });
 
-test('moves along the route with the arrow keys', { skip }, async () => {
-  await frame().locator('.row.stop', { hasText: 'Khao Sok' }).click();
+test('moves along the route with the arrow keys, and Enter opens the one it is on', { skip }, async () => {
+  const on = () => frame().locator('body').evaluate(() => document.activeElement?.closest('.row')?.textContent || '');
   await frame().locator('.row.stop', { hasText: 'Khao Sok' }).press('ArrowDown');
-  // Each key press re-renders the detail: wait for the heading rather than reading it at once
-  await frame().locator('.detail h2', { hasText: /^Khao Sok → Khao Lak$/ }).waitFor();
+  assert.match(await on(), /to Khao Lak/, 'the ride after it');
   await page.keyboard.press('ArrowDown');
-  await frame().locator('.detail h2', { hasText: /^Khao Lak$/ }).waitFor({ timeout: 5000 });
+  assert.match(await on(), /^\d*Khao Lak/, `then the next stop: ${await on()}`);
+  await frame().locator('.trip-bar[aria-valuetext$="Khao Lak"]').waitFor();
+  await page.keyboard.press('Enter');
+  await frame().locator('.detail h2', { hasText: /^Khao Lak$/ }).waitFor();
 });
 
 test('back to chat returns to the card', { skip }, async () => {
+  await toTrip(frame());
   await frame().getByRole('button', { name: 'Back to chat' }).click();
   await frame().locator('#app[data-layout="card"]').waitFor();
   assert.deepEqual(await page.evaluate(() => window.__modes), ['fullscreen', 'inline']);
@@ -391,10 +412,10 @@ test('a host without full screen shows the planner in place, one pane at a time'
   assert.equal(await f.locator('#app').getAttribute('data-layout'), 'stacked');
   assert.ok(await f.locator('.list').isVisible());
   await f.locator('.row.stop', { hasText: 'Koh Lanta' }).click();
-  await f.getByRole('button', { name: 'Route', exact: true }).waitFor();
+  await f.locator('.detail').waitFor();
   assert.ok(await f.locator('.list').isHidden());
   assert.equal(await f.locator('.detail h2').textContent(), 'Koh Lanta');
-  await f.getByRole('button', { name: 'Route', exact: true }).click();
+  await toTrip(f);
   assert.ok(await f.locator('.list').isVisible());
   await p.close();
 });

@@ -10,7 +10,7 @@ import { offList, offLine } from './note.js';
 import { dealPP, dealPPeur, withBag } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
-const M = { open: false };                      // the trip menu
+const M = { open: false, lift: 0 };             // the trip menu, and how far it is moved up to show whole
 const close = () => { D.kind = null; render(); };
 // Opens a page in the browser; a host that refuses says so in its own words, which are not for the traveller
 const openPage = (url) => app.openLink({ url, own: true }).catch(() => ({ isError: true })).then((r) => { if (r?.isError) throw new Error('The page did not open. Try again.'); });
@@ -29,8 +29,19 @@ const menuButton = () => document.getElementById('trip-menu');
 const closeMenu = () => { M.open = false; render(); menuButton()?.focus(); };
 function toggleMenu() {
   if (M.open) { closeMenu(); return; }
-  M.open = M.fresh = true; render(); M.fresh = false;
-  document.querySelector('.trip-menu [role="menuitem"]')?.focus();
+  M.open = M.fresh = true; M.lift = 0; render(); M.fresh = false;
+  liftMenu();
+  document.querySelector('.trip-menu [role="menuitem"]')?.focus({ preventScroll: true });
+}
+// The trip's header stands below the map on a phone, so its menu can run into the tabs at the bottom: it then opens over
+// its button, only as far up as it must
+function liftMenu() {
+  const menu = document.querySelector('.trip-menu .menu'), page = menu?.closest('#screen, #panel');
+  if (!page) return;
+  const tabs = document.querySelector('.tabs'), top = menuButton().getBoundingClientRect().bottom + 4, view = page.getBoundingClientRect();
+  const end = Math.min(view.bottom, innerHeight, tabs?.offsetHeight ? tabs.getBoundingClientRect().top : Infinity) - 8;
+  M.lift = Math.round(Math.max(0, Math.min(top + menu.offsetHeight - end, top - view.top - 8)));
+  menu.style.setProperty('--lift', `${M.lift}px`);
 }
 // more: extra items from the planner, [{ icon, label, run }], listed first; edited(result): once its details are saved
 export function tripMenu(trip, more = [], edited) {
@@ -39,7 +50,7 @@ export function tripMenu(trip, more = [], edited) {
     trip.undated ? h('button', { class: 'ghost', id: 'trip-dates', title: 'Give the trip its dates: hotels and your calendar need them', onclick: () => openEdit(trip, edited) }, icon(CalendarPlus), 'Add dates')
       : h('button', { class: 'ghost', id: 'trip-cal', 'aria-label': 'Add to calendar', title: 'Add this trip to Apple, Google or another calendar app', onclick: () => openCalendar(trip) }, icon(CalendarPlus), 'Add to calendar'),
     h('button', { class: 'ghost', id: 'trip-menu', 'aria-haspopup': 'menu', 'aria-expanded': String(M.open), onclick: toggleMenu }, icon(MoreHorizontal), 'Trip'),
-    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, role: 'menu', 'aria-label': 'Trip', onkeydown: (e) => menuKeys(e, closeMenu) },
+    M.open ? h('div', { class: `menu right${M.fresh ? ' opening' : ''}`, style: `--lift:${M.lift}px`, role: 'menu', 'aria-label': 'Trip', onkeydown: (e) => menuKeys(e, closeMenu) },
       ...more.map((x) => item(x.icon, x.label, x.run)),
       item(Pencil, 'Rename and details…', () => openEdit(trip, edited)),
       trip.undated ? item(CalendarPlus, 'Add dates…', () => openEdit(trip, edited)) : item(CalendarPlus, 'Add to calendar…', () => openCalendar(trip)),

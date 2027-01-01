@@ -89,7 +89,7 @@ test('a look at the server that set off before a tap does not undo the tap', { s
   assert.equal(await top(), 'Sight number 1');
   const look = hold('open_planner'), kept = hold('plan_local_picks');
   await nextLook(); await look.answered;
-  await frame().getByRole('button', { name: 'Keep Sight number 1' }).click(); await kept.answered;
+  await frame().locator('.pickdeck').getByRole('button', { name: 'Keep Sight number 1' }).click(); await kept.answered;
   await until('the next card is up', async () => (await top()) === 'Sight number 2');
   look.go(); await settled();
   assert.equal(await top(), 'Sight number 2', 'the look knew nothing of the tap');
@@ -127,10 +127,12 @@ test('an answer about the trip that was left stays away from the one on the scre
   await nextLook(); await look.answered;
   await openOther('Japan with friends');
   look.go(); await settled();
+  await frame().locator('#row-stop-0').click();
   await more(); await until('one night more in Tokyo', async () => (await nightsAt(b)) === 5);
   assert.equal(await nightsAt(a), 4, 'Lisbon keeps its nights');
   await openOther('Portugal in spring');
   const saved = hold('set_nights');
+  await frame().locator('#row-stop-0').click();
   await more(); await saved.answered;
   await openOther('Japan with friends');
   saved.go(); await settled();

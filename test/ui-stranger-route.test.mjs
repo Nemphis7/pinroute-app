@@ -131,12 +131,13 @@ test('a night that would move a booked flight is refused in plain words, with th
   assert.deepEqual((await view(id)).stops.map((x) => x.nights), [3, 2, 4]);
   assert.equal(legOf(await view(id), 1).booked, true, 'the flight stays on its day');
   // Refused again, then on to another page: the reason goes with the page it was about
-  await f.locator('[data-stop="2"]').first().click();
-  await f.locator('[data-stop="0"]').first().click();
+  const to = async (i) => { await f.getByRole('button', { name: 'All days' }).click(); await err.waitFor({ state: 'hidden' }); await f.locator(`#row-stop-${i}`).click(); };
+  await to(2);
+  await to(0);
   await f.getByRole('button', { name: 'One night more' }).click();
   await err.filter({ hasText: 'This would move' }).waitFor();
-  await f.locator('[data-stop="2"]').first().click();
-  await err.waitFor({ state: 'hidden' });
+  await to(2);
+  assert.equal(await err.isVisible(), false);
   await p.close();
 });
 
@@ -154,9 +155,9 @@ test('everyone who travels is in the requests, and a booked hotel kept for new d
   await call('set_nights', { trip_id: id, stop: 1, nights: 4 });
   await p.close();
   const [q, g] = await open(id);
-  await g.locator('[data-stop="1"]').first().click();
   await g.locator('#changes-box, .changes').first().getByRole('button', { name: /^Keep it for / }).click();
   await heard(q, /kept Hotel Oasia in Aarhus for the new dates/);
+  await g.locator('#row-stop-1').click();
   const kept = (await view(id)).stays.find((x) => x.place === 'Aarhus').chosen;
   assert.match(kept.note, /^Confirmation 4481\.223, booked for .+, paid €412\.50: ask them for the new dates, free cancellation until 1 May$/);
   assert.equal(kept.booked, false);

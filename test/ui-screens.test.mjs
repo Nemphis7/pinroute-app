@@ -89,14 +89,13 @@ test('a trip whose places are on no map shows none, not the map of the trip befo
     await frame().locator('#trips-menu [role=menuitem]', { hasText: name }).click();
     await frame().locator('#name', { hasText: name }).waitFor();
   };
-  const map = () => inPage(() => ({ places: window.__pinroute.map?.points?.length || 0, play: !document.querySelector('.stage-ctl [aria-label="Play your trip"]')?.hidden, whole: !document.querySelector('.stage-ctl [title="Whole route"]')?.hidden }));
-  assert.equal((await map()).places, 2);
-  assert.ok((await map()).play && (await map()).whole);
+  const map = () => inPage(() => ({ places: window.__pinroute.map?.points?.length || 0, shown: !!document.querySelector('.stage:not(.bm)').offsetWidth, room: document.getElementById('panel').offsetWidth === document.getElementById('panes').offsetWidth }));
+  assert.deepEqual(await map(), { places: 2, shown: true, room: false });
   await go('Nowhere');
-  assert.deepEqual([(await map()).places, (await map()).play, (await map()).whole], [0, false, false]);
+  assert.deepEqual(await map(), { places: 0, shown: false, room: true }, 'the page has the room instead');
   assert.equal(await frame().locator('.stage', { hasText: 'Xqzzt' }).count(), 0, 'its stops stand nowhere on it');
   await go('Portugal');
-  assert.deepEqual([(await map()).places, (await map()).play, (await map()).whole], [2, true, true], 'and the map is back with the trip it belongs to');
+  assert.deepEqual(await map(), { places: 2, shown: true, room: false }, 'and the map is back with the trip it belongs to');
 });
 
 test('a link the host does not open says so, and the words go once one opens', { skip, timeout }, async () => {
