@@ -125,7 +125,8 @@ test('Next while the server is busy: back on its step with the message, and the 
 test('an airport that was not saved goes from the list again', { skip }, async () => {
   await openWhen('when', { home_airports: ['FRA'] });
   await frame().locator('.token', { hasText: 'FRA' }).waitFor();
-  slow = (n) => (n === 'plan_new_trip' ? wait(300).then(() => false) : null);
+  // Long enough for a busy machine to see the airport before it goes again
+  slow = (n) => (n === 'plan_new_trip' ? wait(1500).then(() => false) : null);
   await frame().locator('#w-air').fill('Munich');
   await frame().getByRole('option', { name: /MUC/ }).click();
   await frame().locator('.token', { hasText: 'MUC' }).waitFor();
