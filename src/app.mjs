@@ -5,7 +5,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool, registerAppResource, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
-import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces, onMap } from './geo.mjs';
+import { airport, findAirports, airportsNear, airportsInReach, reachOf, countryAirports, cityAirports, resolvePlace, km, curatedPhoto, countryOf, curatedPlaces, onMap, countryName } from './geo.mjs';
 import { plainLetters } from './letters.mjs';
 import * as store from './store.mjs';
 import { schedule, stopsNamed, nameOnTrip, noStopAt, legs, legRoute, legDay, hopRoute, endDate, movedKeys, leftOver, ownDrive, withoutLeg, settle, carryHops, TIGHT_KM, HOME_NEAR_KM, thereOf, setTravel, fitNights } from './trips.mjs';
@@ -398,6 +398,18 @@ export function thereNote(t) {
 // a short trip is one place, so it is asked neither stay-or-roam nor the pace, and with flights not how it gets around;
 // how full its days should be is saved when they say it ("not too much"), without a question.
 // Food comes last in planning, and hotels are asked about place by place once they come up (hotel_link).
+// Official travel advice can change by the day, so none is kept here: whenever a country joins the plan, the assistant is told
+// to look up today's. `codes`: the countries (ISO), `home`: the one the traveller sets off from, which needs no advice
+export function adviceNote(codes, home = null) {
+  const names = [...new Set(codes)].filter((cc) => cc && cc !== home).map(countryName).filter(Boolean);
+  if (!names.length) return '';
+  return ` Travel advice: look up what the government of the traveller's own country says today about travelling to ${andList(names)}. If it advises against going to any part of the plan, tell them in one line, with the link, before you go on. If it doesn't, say nothing about it; if you can't look it up, tell them to check it themselves.`;
+}
+// The same for a trip: the countries of its stops, but for those it was in before
+const tripAdvice = (t, was = null) => {
+  const codes = (x) => (x?.stops || []).map(landCode), before = codes(was);
+  return adviceNote(codes(t).filter((cc) => !before.includes(cc)), countryOf(t.home));
+};
 export function pictureNote(t) {
   const short = isShortTrip(t);
   const moving = t.stops.filter((x) => x.nights > 0).length > 1, roams = !short && t.style !== 'base', there = thereOf(t), flies = there === 'fly';
@@ -1032,7 +1044,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const resolved = resolveStops(stops, null, { home: home_airport?.toUpperCase() });
     const trip = store.putTrip(owner, setTravel({ id: store.newId('trp'), name, start, adults, ...(children?.length && { children }), ...(home_airport ? flownFrom({}, home_airport.toUpperCase()) : { home: null }), stops: resolved, choices: {}, ...(target ? { budget: Math.round(target), budgetCurrency: (budget_currency || 'EUR').toUpperCase() } : {}), ...(pace && { pace }), ...(wishes?.trim() && { wishes: wishes.trim() }), created: new Date().toISOString() }, { there: getting_there, around: getting_around, selfDrive: self_drive || undefined }));
     const missing = resolved.filter((s) => !s.iata).map((s) => s.place);
-    const r = viewResult(trip, undefined, true, pastNote(trip) + thereNote(trip) + pictureNote(trip) + placedNote(stops, resolved));
+    const r = viewResult(trip, undefined, true, pastNote(trip) + thereNote(trip) + pictureNote(trip) + placedNote(stops, resolved) + tripAdvice(trip));
     if (missing.length) r.content[0].text += ` No airport found for: ${missing.join(', ')}; give "airport" for those stops to get flight legs.`;
     // An airport found from the name alone can be the wrong one with that name (Antigua in Guatemala, not Antigua and Barbuda)
     const guessed = resolved.filter((x, i) => x.iata && !x.placeId && !stops[i].airport && !(x.iata === trip.home && !x.nights) && !(Number.isFinite(stops[i].lat) && Number.isFinite(stops[i].lon))).map((x) => `${x.place} (${x.iata})`);
@@ -1144,7 +1156,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const party = joined ? partyNote(v, t) : '';
     // Other dates or places: a busy holiday the trip now runs into, or a season asked for that it no longer catches
     const season = start || stops ? seasonNote(dated ? null : t, saved) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) + tripAdvice(saved, t) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
     return withSeason(party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r, season);
   }));
 
@@ -1987,7 +1999,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       return d;
     }, freshDraft);
     if (bad) return fail(bad);
-    return draftResult(dr);
+    const r = draftResult(dr);
+    if (a.country || a.compare?.length) r.content[0].text += adviceNote([...new Set([dr.country, ...dr.compare])].map((id) => destById(id)?.cc), countryOf(dr.homes[0]));
+    return r;
   }
 
   // Fares for one window: departures spread over it, each with the trip length in the middle of the range
