@@ -190,17 +190,28 @@ const NOTNAME = /^(i|we|a|an|the|my|our|us|one|two|three|four|five|six|seven|eig
 // A capital at the start of a sentence says nothing by itself: "Old towns, the coast and good food." names no place.
 // There, a word that describes or is something to do is not a name; any other word still is ("Sicily road trip").
 const OPENER = /^(old|quiet|small|big|little|good|great|nice|lovely|beautiful|pretty|local|historic|ancient|sandy|wild|hidden|charming|cheap|cosy|cozy|lots|plenty|mostly|mainly|also|just|only|maybe|ideally|preferably|something|somewhere|nothing|everything|hiking|walking|trekking|swimming|snorkell?ing|diving|surfing|cycling|biking|skiing|sailing|kayaking|eating|shopping|relaxing|sightseeing|camping|climbing|exploring|food|wine|museums?|beaches|mountains|nature|culture|history|temples|markets|nightlife|street|art|architecture|villages|towns|cities|budget|flying|driving|leaving|travelling|traveling|ideal|best|preferably|must|want|would|could|can|should|let|lets|please|thanks|hello|dear|there|then|after|before|about|around|ideally|probably|possibly|perhaps|not|more|less|few|many|all|both|each|every|any|its|his|her|their|what|where|when|which|how|who|why|they|she|you|open)$/i;
+const PARTICLE = /^(de|do|da|dos|del|di|du)$/;
 export function placeNames(words) {
   const text = String(words || ''), found = [...text.matchAll(/[\p{L}\p{N}'-]+/gu)], toks = found.map((m) => m[0]), out = [];
   const opens = (i) => i === 0 || /[.!?;:\n…]\s*$/.test(text.slice(found[i - 1].index + toks[i - 1].length, found[i].index));
-  const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !(opens(i) && OPENER.test(w)) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !/^(from|leaving|departing)$/i.test(toks[i - 1] || '') && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''));
+  const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !(opens(i) && OPENER.test(w)) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !/^(from|leaving|departing)$/i.test(toks[i - 1] || '') && !(i > 1 && /^(from|leaving)$/i.test(toks[i - 2] || ''))
+    && !(i > 2 && PARTICLE.test(toks[i - 1]) && /^(from|leaving)$/i.test(toks[i - 3]));      // from Rio de Janeiro
+  // The words of one name have a space between them (Lake Como, Costa Brava); a comma starts the next one. A short first
+  // word is part of the name after it: St. Louis, La Paz, Da Nang
+  const gap = (i) => text.slice(found[i].index + toks[i].length, found[i + 1]?.index ?? text.length);
+  const leads = (i) => i + 1 < toks.length && ok(toks[i + 1], i + 1) && (/^(St|Ste|Mt)$/.test(toks[i]) ? /^\.? ?$/ : /^(El|La|Le|Lo|Al|Ko|Da|Ho|Rio)$/.test(toks[i]) ? /^ $/ : /^\b$/).test(gap(i));
   for (let i = 0; i < toks.length; i++) {
-    if (!ok(toks[i], i)) continue;
+    if (!ok(toks[i], i) && !leads(i)) continue;
     let name = toks[i];
-    while (i + 1 < toks.length && ok(toks[i + 1], i + 1)) name += ` ${toks[++i]}`;   // Lake Como, Costa Brava
-    if (!out.includes(name)) out.push(name);
+    if (!ok(toks[i], i)) name += `${gap(i) || ' '}${toks[++i]}`;
+    for (;;) {
+      const at = PARTICLE.test(toks[i + 1] || '') && gap(i) === ' ' ? i + 2 : i + 1;   // Rio de Janeiro, Playa del Carmen
+      if (at >= toks.length || !ok(toks[at], at) || !/^[ \t-]+$/.test(gap(at - 1)) || !/^[ \t-]+$/.test(gap(i))) break;
+      name += ` ${toks.slice(i + 1, at + 1).join(' ')}`; i = at;
+    }
+    if (!out.includes(name) && !destByName(name)) out.push(name);
   }
-  return out.slice(0, 3);
+  return out.slice(0, 6);
 }
 export function departureName(words) {
   const m = String(words || '').match(/(\S+ )?\b(?:from|leaving|departing)\s+(\p{Lu}[\p{L}'.-]+(?:\s+\p{Lu}[\p{L}'.-]+)?)/u);

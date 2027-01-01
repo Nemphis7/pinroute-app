@@ -177,6 +177,8 @@ const CURRENCY_OF = { 'United Kingdom': 'GBP', 'United States': 'USD', Canada: '
   Thailand: 'THB', India: 'INR', 'South Korea': 'KRW', Mexico: 'MXN', Brazil: 'BRL', 'South Africa': 'ZAR', 'United Arab Emirates': 'AED', Turkey: 'TRY' };
 // A budget saved without a currency (before currencies were pinned) was in euros.
 export const draftCurrency = (draft, homeCountry) => draft?.budgetCurrency || (draft?.budget ? 'EUR' : CURRENCY_OF[homeCountry] || 'EUR');
+// The same for a trip without a price or a budget yet: by the airport they fly from, else by where the trip starts
+export const tripCurrency = (homeCountry, firstCountry) => CURRENCY_OF[homeCountry] || (homeCountry ? 'EUR' : CURRENCY_OF[firstCountry] || 'EUR');
 // The draft's budget in euros, the unit the rough costs are in; 0 (no verdict) for a currency that is not priced
 export const budgetEur = (draft, homeCountry) => (draft?.budget ? toEur(draft.budget, draftCurrency(draft, homeCountry)) ?? 0 : 0);
 // The trip length wanted, as it is said: "10–14 nights", "14 nights", "1 night"

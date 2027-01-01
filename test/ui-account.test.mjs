@@ -82,7 +82,7 @@ async function signIn(page, email = 'ben@example.com') {
 test('the start screen offers to keep the trips, and saving happens on the sign-in page, not in the planner', { skip }, async () => {
   const token = await anonToken(srv.base);
   const { page, f } = await open(token, 'open_planner', {});
-  const row = f.locator('.keep');
+  const row = f.locator('.keep-trips');
   assert.match(await row.textContent(), /plans you don't use for a year are deleted/);
   await row.getByRole('button', { name: 'Save to an account' }).click();
   const dlg = f.getByRole('dialog', { name: 'Save to an account' });
@@ -97,7 +97,7 @@ test('the start screen offers to keep the trips, and saving happens on the sign-
   await dlg.getByText('Saved to your account').waitFor();
   await dlg.getByRole('button', { name: 'Done' }).click();
   await dlg.waitFor({ state: 'detached' });
-  assert.equal(await f.locator('.keep').count(), 0, 'no offer once saved');
+  assert.equal(await f.locator('.keep-trips').count(), 0, 'no offer once saved');
   await page.close();
 });
 

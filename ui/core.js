@@ -2,6 +2,7 @@
 // calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
 import { linkKind } from './linkkind.js';
+import { h, day } from './dom.js';
 import { track } from './late.js';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
@@ -11,8 +12,11 @@ export const app = new App({ name: 'Got a Plan planner', version: '0.8.2' }, { a
 // A tool's error is written for the assistant, and a failed call carries the protocol's own words ("MCP error -32602"). The
 // traveller reads only the plain sentences of it: the ones that name a tool, an id or a field are left out.
 const RAW = /MCP|-32\d{3}|[a-z]_[a-z]|\w\|\w|undefined|not a function|JSON|Failed to fetch/;
+// A change refused because it would move a booked flight (movesRefusal in src/app.mjs), as the traveller sees it
+const MOVES = /^That would move (.+), booked by the traveller\./, MOVED = /the flight (.+?) on (\d{4}-\d\d-\d\d), which would move to (\d{4}-\d\d-\d\d)/g;
 export function plain(text) {
-  const t = String(text || '');
+  const t = String(text || ''), moves = MOVES.exec(t);
+  if (moves) return `This would move your booked flight ${[...moves[1].matchAll(MOVED)].map((m) => `${m[1]} from ${day(m[2])} to ${day(m[3])}`).join(' and ')}. Change it with the airline first, then tap Booked on that flight here to take the mark off, and try again.`;
   if (/-32602|validation error/i.test(t)) return 'Something you entered does not fit there. Check it and try again.';
   if (/^No trip with id/.test(t)) return 'This trip is no longer there. Home shows the trips you have.';
   return t.split(/(?<=[.!?])\s+/).filter((x) => x && !RAW.test(x)).join(' ') || 'That did not work. Try again in a moment.';
@@ -62,7 +66,17 @@ export const narrow = () => layout() === 'stacked' || window.innerWidth < 720;
 
 export const textOf = (r) => (r?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
-export function showError(msg) { const el = $('error'); if (el) { el.textContent = msg; el.hidden = !msg; } }
+// way: { label, run, holds }, another way to get there, offered with the reason it did not work. holds: whether both still fit
+// the trip, asked when a plan comes in (stillSaid): once the route is another one, they leave the screen
+let offered = null;
+export const stillSaid = () => { if (offered && !offered.holds()) showError(''); };
+export function showError(msg, way = null) {
+  offered = msg ? way : null;
+  const el = $('error');
+  if (!el) return;
+  el.textContent = msg; el.hidden = !msg;
+  if (msg && way) el.append(' ', h('button', { class: 'link', onclick: way.run }, way.label));
+}
 
 export async function call(name, args = {}) {
   const r = await app.callServerTool({ name, arguments: args });

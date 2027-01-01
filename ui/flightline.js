@@ -75,5 +75,12 @@ export function hardChanges(summary, leg) {
     return [{ place: to && from && to !== from ? `${to} and ${from}` : to || from, wait, arr, dep, night: wait >= SHORT }];
   });
 }
+// How many days after it leaves a ride gets there, from its times in minutes of the day: by how long it takes where that is
+// known (a night train the next morning, a jeep tour of 50 hours two days on), else the next day when the clock went round
+export function daysOnWay(dep, arr, minutes = null) {
+  if (dep == null) return 0;
+  if (!minutes) return arr != null && arr <= dep ? 1 : 0;
+  return Math.max(0, arr != null ? Math.round((dep + minutes - arr) / 1440) : Math.floor((dep + minutes) / 1440));
+}
 // A time in minutes of the day as a clock: 555 → "09:15"
 export const hhmmOf = (m) => (m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`);

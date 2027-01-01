@@ -5,7 +5,8 @@ import { MoreHorizontal, Pencil, Trash2, Plane, X, MessageSquare, ArrowRight, Ca
 import { app, inClaude, call, render, show, tell, ask, waiting, nav, CHAT_NOTE } from './core.js';
 import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
-import { h, icon, day, dmy, money, nightsTxt, days, plural, travellers, today, isEnter } from './dom.js';
+import { h, icon, day, dmy, money, nightsTxt, days, plural, whoGoes, today, isEnter } from './dom.js';
+import { offList, offLine } from './note.js';
 import { dealPP, dealPPeur } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
@@ -226,16 +227,18 @@ function confirmDialog() {
   return box(D.title, [h('p', { class: 'meta', text: D.text }), D.more?.()],
     [h('button', { class: 'ghost', id: 'dlg-keep', onclick: close }, 'Keep'), h('button', { class: 'danger', disabled: D.busy, onclick: go }, D.busy ? 'Working…' : D.action)]);
 }
+// What is marked booked and still ahead, each with its day and number, under what this does to it
+export const bookedRows = (booked, line) => h('section', { class: 'still-booked', 'aria-labelledby': 'still-booked' },
+  h('h3', { id: 'still-booked', text: 'Still booked' }),
+  h('p', { class: 'meta', text: line }),
+  h('ul', {}, booked.map((b) => h('li', {}, h('b', { text: b.name }), h('span', { class: 'small', text: [b.date && `${day(b.date)}${b.until ? ` to ${day(b.until)}` : ''}`, b.note].filter(Boolean).join(' · ') })))));
 // trip.bookings: what is marked booked on it and still ahead (src/stillbooked.mjs), named before the numbers are gone
 export function openDelete(trip, after) {
   const booked = trip.bookings || [];
   openConfirm({
     title: `Delete "${trip.name}"?`,
     text: 'Its route, the flights chosen for it and the bookings marked go for good. Local picks for its places stay.',
-    more: () => (booked.length ? h('section', { class: 'still-booked', 'aria-labelledby': 'still-booked' },
-      h('h3', { id: 'still-booked', text: 'Still booked' }),
-      h('p', { class: 'meta', text: 'Deleting the trip cancels none of these. If you are not going, cancel them where you booked.' }),
-      h('ul', {}, booked.map((b) => h('li', {}, h('b', { text: b.name }), h('span', { class: 'small', text: [b.date && `${day(b.date)}${b.until ? ` to ${day(b.until)}` : ''}`, b.note].filter(Boolean).join(' · ') }))))) : null),
+    more: () => (booked.length ? bookedRows(booked, 'Deleting the trip cancels none of these. If you are not going, cancel them where you booked.') : null),
     action: 'Delete trip',
     run: async () => {
       const r = await call('delete_trip', { trip_id: trip.id }), note = r?.structuredContent?.note;
@@ -269,11 +272,11 @@ function faresDialog() {
     busy(true);
     try {
       const r = await call('set_trip_fare', { trip_id: t.id, deal_id: x.id });
-      const season = r?.structuredContent?.season;
+      const season = r?.structuredContent?.season, gone = offList(t.bookings, r?.structuredContent?.trip?.bookings);
       if (season) delete r.structuredContent.season;
       D.kind = null;
       show(r);
-      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).${season ? ` ${season}` : ''}`);
+      tell(`the traveller moved the trip "${t.name}" to the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return} (${x.airline}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}).${season ? ` ${season}` : ''}${offLine(gone)}`);
     } catch (e) { D.err = e.message || String(e); }
     busy(false);
   };
@@ -287,7 +290,7 @@ function faresDialog() {
   const askClaude = () => {
     const since = new Date().toISOString();
     const own = D.flights.own !== false;           // Got a Plan's own fare search, or the traveller's flight sites when it is off
-    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from}${t.alsoFrom?.length ? ` (or ${t.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too)` : ''} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${travellers(t.adults, t.children)}. ${own
+    ask('fares', `Find other return flights for my Got a Plan trip "${t.name}": from ${k.from}${t.alsoFrom?.length ? ` (or ${t.alsoFrom.map((a) => a.code).join(' or ')}, where I can leave from too)` : ''} to ${k.to}, around ${day(k.depart)} and back around ${day(k.return)} (a few days either way is fine), for ${whoGoes(t)}. ${own
       ? 'Search only with Got a Plan\'s own scan_flight_deals (live airline fares), which saves the fares it finds; don\'t use other flight tools or sites.'
       : `Search with ${searchWith('Kiwi.com, Expedia, eDreams or lastminute.com, whichever are connected')} and save the best fares with Got a Plan's save_flight_deals for country "${t.countryId}", each with its source and booking link. ${inClaude() ? 'If I have none of them connected' : 'If you have no flight search'}, say so.`} Then I can pick one in the planner's Change flights.`,
       { own, poll: async () => loadFares(true), done: () => (D.fares || []).some((x) => x.at > since) || D.kind !== 'fares', tries: 75 });
