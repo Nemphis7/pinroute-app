@@ -221,6 +221,26 @@ test('a trip under way opens on today', { skip }, async (t) => {
   await p.close();
 });
 
+for (const phone of [false, true]) test(`with the keyboard, ${phone ? 'on a phone' : 'on a computer'}: a stop opens with the focus on its name, and the way back leads to its row`, { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f] = await open(await trip('Spain by train'), { phone }), on = () => f.locator('body').evaluate(() => document.activeElement?.id || document.activeElement?.textContent);
+  await f.locator('#row-stop-1').press('Enter');
+  await f.locator('.detail h2').waitFor();
+  assert.equal(await on(), 'Granada');
+  await f.locator('#bar').getByRole('button', { name: 'Back', exact: true }).press('Enter');
+  await f.locator('#row-stop-1').waitFor();
+  assert.equal(await on(), 'row-stop-1');
+  const leg = await f.locator('#list .row.leg').nth(1).getAttribute('id');
+  await f.locator('#list .row.leg').nth(1).press('Enter');
+  await f.locator('.detail h2').waitFor();
+  assert.equal(await on(), await f.locator('.detail h2').textContent());
+  await (phone ? f.locator('#bar').getByRole('button', { name: 'Back', exact: true }) : f.getByRole('button', { name: 'All days' })).press('Enter');
+  await f.locator('#row-stop-1').waitFor();
+  assert.equal(await on(), leg);
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
 test('how the trip is set up waits at the end of the page, and in its menu', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f] = await open(await trip('Spain by train'));

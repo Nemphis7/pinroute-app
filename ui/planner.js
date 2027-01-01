@@ -107,7 +107,7 @@ const tripFrame = () => [h('main', { id: 'panes', class: 'panes' },
     h('header', { class: 'trip-head', id: 'hero' }, h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow' }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })), h('div', { id: 'side', class: 'side' })),
     h('div', { id: 'progress', class: 'progress' }), h('div', { id: 'strip' }),
     h('nav', { id: 'list', class: 'list', 'aria-label': 'Your trip, day by day' }), h('p', { id: 'status', class: 'meta', hidden: true }),
-    h('section', { id: 'detail', class: 'detail', 'aria-live': 'polite' })),
+    h('section', { id: 'detail', class: 'detail' })),
   stageEl(), builderMapEl())];
 const pageEl = () => $(narrow() ? 'screen' : 'panel');       // what scrolls
 // A plan item the traveller tapped, shown on the map: the kept picks of the picked stop that have a position are small
@@ -251,7 +251,7 @@ function render() {
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
-  const root = $('app');
+  const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane;
   root.dataset.layout = L;
   root.dataset.screen = screen;
   root.dataset.narrow = String(L !== 'card' && narrow());
@@ -302,8 +302,9 @@ function render() {
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
-  if (f && f !== document.activeElement && (mark?.id || dialog || shown)) {
-    f.focus({ preventScroll: ui.away || (!dialog && !!shown) });
+  else if (turned && mark && (!f || f.disabled)) f = pageStart();
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned)) {
+    f.focus({ preventScroll: ui.away || turned || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -313,6 +314,14 @@ onRender(render);
 holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
 
 const toDays = () => { pane = 'list'; render(); };
+// Where the focus goes when what had it is gone with its page: the title of the stop or leg that opened, or, back on the
+// trip's page, the row it was opened from
+function pageStart() {
+  if (pane === 'list') return sel && document.getElementById(sel.kind === 'leg' ? `row-leg-${sel.key}` : sel.kind === 'stop' ? `row-stop-${sel.index}` : 'budget-open');
+  const title = $('detail')?.querySelector('h2');
+  if (title) title.tabIndex = -1;
+  return title;
+}
 // Full screen and in hosts without it: Back, Home, Planner, New trip and the way back to the chat (nav.js). On a phone
 // full screen, Home, Planner and New trip are tabs along the bottom.
 function bar(L) {

@@ -1092,7 +1092,8 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .detail > *, .detail .block { min-width: 0; }
 /* A next step lands on the section it is about: a little room above it, and its heading takes the focus */
 [data-part] { scroll-margin-top: var(--s-3); }
-[data-part] h3:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+[data-part] h3:focus-visible, .detail h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.stop-hero h2:focus-visible { outline-color: #fff; }
 .fresults { gap: var(--s-4); }
 .fresults .eyebrow, .quotes .eyebrow { font-size: 11px; line-height: 16px; font-weight: var(--medium); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
 
