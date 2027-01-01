@@ -24,6 +24,8 @@ const RAIL = {
     // Islands whose railways don't link the places a traveller goes between: the Balearics (Mallorca's only line runs
     // Palma to Inca), Corsica, Sardinia and Cyprus (a few lines, none a traveller crosses the island on), Bornholm (none)
     out: [[30, -2, 37.3, 24], [36, 19.5, 46, 24], [51.4, -10.6, 55.4, -5.4], [38.5, 1, 40.2, 4.5], [41.3, 8.5, 43.1, 9.6], [38.8, 8.1, 41.3, 9.9], [34.4, 32, 35.8, 34.8], [54.98, 14.65, 55.32, 15.2],
+      // north-west Romania, whose lines are far slower than the road, and Lithuania and the north of Serbia, whose own lines are below
+      [46, 21.85, 48, 24], [54.42, 22.6, 56.5, 24.01], [55.2, 20.9, 56.5, 22.7], [53.9, 23.5, 54.42, 24.01], [46, 19.3, 46.19, 20.3],
       // Croatia's coast from Zadar to Dubrovnik, and inland Bosnia: no line a traveller rides along it, the bus and the road are the way;
       // nor along the coast of Albania
       [42, 15.2, 45.25, 19.5], [39.6, 18.9, 42, 19.5]],
@@ -48,7 +50,8 @@ const RAIL_LINES = [
   { id: 'beijing-xian', max: 950, stops: [[39.9, 116.4, 30], [34.27, 108.95, 30]] },
   { id: 'hainan', max: 320, stops: [[20.0, 110.3, 25], [19.6, 110.75, 15], [19.2, 110.52, 20], [18.8, 110.4, 20], [18.5, 110.03, 15], [18.27, 109.5, 30]] },   // the fast line down the east coast, Haikou to Sanya
   { id: 'yunnan', max: 500, stops: [[25.04, 102.71, 30], [25.69, 100.16, 25], [26.87, 100.23, 20], [27.83, 99.7, 15]] },
-  { id: 'laos', max: 420, stops: [[17.97, 102.64, 15], [18.93, 102.45, 12], [19.89, 102.14, 15], [20.69, 101.99, 15], [21.19, 101.68, 12]] },
+  { id: 'laos', max: 420, stops: [[17.97, 102.64, 20], [18.93, 102.45, 12], [19.89, 102.14, 25], [20.69, 101.99, 15], [21.19, 101.68, 12]] },
+  { id: 'laos-namtha', max: 420, stops: [[17.97, 102.64, 20], [18.93, 102.45, 12], [19.89, 102.14, 25], [20.95, 101.4, 12]] },   // by Na Teuy, a short ride from Luang Namtha
   { id: 'malaysia-west', max: 350, stops: [[5.41, 100.33, 15], [4.85, 100.74, 10], [4.6, 101.08, 12], [3.14, 101.69, 15], [1.49, 103.74, 15]] },
   { id: 'malaysia-east', max: 350, stops: [[3.14, 101.69, 15], [3.81, 103.33, 15], [5.33, 103.14, 15], [6.13, 102.24, 15]] },
   { id: 'turkey', max: 500, stops: [[41.01, 28.98, 20], [39.93, 32.86, 25], [37.87, 32.49, 20], [39.78, 30.52, 15]] },
@@ -65,6 +68,36 @@ const RAIL_LINES = [
   { id: 'oslo-stavanger', max: 260, stops: [[59.91, 10.75, 20], [58.15, 7.99, 15], [58.97, 5.73, 15]] },
   { id: 'nairobi-mombasa', max: 500, stops: [[-1.29, 36.82, 25], [-4.03, 39.62, 20]] },
   { id: 'nairobi-voi', max: 320, stops: [[-1.29, 36.82, 25], [-3.36, 38.6, 12]] },       // the station at the gate of Tsavo East
+  { id: 'georgia', max: 300, stops: [[41.72, 44.79, 20], [41.99, 41.77, 8], [41.82, 41.78, 8], [41.65, 41.64, 12]] },   // Tbilisi to the coast; Kutaisi's stations lie outside the city
+  { id: 'uzbekistan', max: 620, stops: [[41.3, 69.24, 20], [39.65, 66.96, 15], [39.77, 64.42, 15], [41.46, 60.5, 20]] },   // Tashkent, Samarkand, Bukhara, Khiva and Urgench
+  { id: 'fergana', max: 300, stops: [[41.3, 69.24, 20], [40.53, 70.94, 15], [40.47, 71.72, 20], [40.78, 72.34, 15]] },
+  { id: 'turku', max: 450, stops: [[60.17, 24.94, 12], [60.45, 22.27, 12]] },
+  { id: 'lapland', max: 450, stops: [[60.17, 24.94, 12], [61.0, 24.46, 12], [61.5, 23.76, 12], [65.01, 25.47, 12], [65.74, 24.56, 12], [66.5, 25.73, 12]] },
+  { id: 'vaasa', max: 450, stops: [[60.17, 24.94, 12], [61.0, 24.46, 12], [61.5, 23.76, 12], [63.1, 21.62, 12]] },
+  { id: 'jyvaskyla', max: 450, stops: [[60.17, 24.94, 12], [61.0, 24.46, 12], [61.5, 23.76, 12], [62.24, 25.75, 12], [62.89, 27.68, 12]] },
+  { id: 'karelia', max: 450, stops: [[60.17, 24.94, 12], [60.98, 25.66, 12], [61.06, 28.19, 12], [61.87, 28.88, 12], [62.6, 29.76, 12]] },
+  { id: 'savo', max: 450, stops: [[60.17, 24.94, 12], [60.98, 25.66, 12], [62.89, 27.68, 12], [64.23, 27.73, 12], [65.01, 25.47, 12]] },
+  { id: 'turku-tampere', max: 300, stops: [[60.45, 22.27, 12], [61.5, 23.76, 12]] },
+  { id: 'pori', max: 300, stops: [[61.5, 23.76, 12], [61.49, 21.8, 12]] },
+  { id: 'hanko', max: 300, stops: [[60.17, 24.94, 12], [59.82, 22.97, 12]] },
+  { id: 'narva', max: 220, stops: [[59.44, 24.75, 12], [59.35, 26.36, 10], [59.38, 28.2, 10]] },
+  { id: 'tartu', max: 220, stops: [[59.44, 24.75, 12], [58.38, 26.72, 10], [57.78, 26.05, 10]] },
+  { id: 'viljandi', max: 220, stops: [[59.44, 24.75, 12], [58.36, 25.59, 10]] },
+  { id: 'paldiski', max: 220, stops: [[59.44, 24.75, 12], [59.35, 24.05, 10]] },
+  { id: 'jurmala', max: 60, stops: [[56.95, 24.11, 10], [56.97, 23.77, 8], [56.94, 23.47, 8]] },
+  { id: 'vidzeme', max: 160, stops: [[56.95, 24.11, 10], [57.15, 24.85, 6], [57.31, 25.27, 6], [57.54, 25.42, 6]] },
+  { id: 'jelgava', max: 60, stops: [[56.95, 24.11, 10], [56.65, 23.71, 8]] },
+  { id: 'daugavpils', max: 260, stops: [[56.95, 24.11, 10], [55.87, 26.53, 10]] },
+  { id: 'rezekne', max: 260, stops: [[56.95, 24.11, 10], [56.51, 27.33, 8]] },
+  { id: 'vilnius-klaipeda', max: 320, stops: [[54.69, 25.28, 10], [55.29, 23.97, 6], [55.93, 23.31, 8], [55.91, 21.85, 5], [55.71, 21.13, 10]] },
+  { id: 'vilnius-kaunas', max: 120, stops: [[54.69, 25.28, 10], [54.9, 23.9, 5]] },
+  { id: 'kaunas-siauliai', max: 160, stops: [[54.9, 23.9, 5], [55.29, 23.97, 6], [55.93, 23.31, 8]] },
+  { id: 'trakai', max: 40, stops: [[54.69, 25.28, 10], [54.65, 24.93, 5]] },
+  { id: 'brasov', max: 180, stops: [[44.44, 26.09, 15], [45.355, 25.55, 7], [45.655, 25.6, 10]] },
+  { id: 'constanta', max: 230, stops: [[44.44, 26.09, 15], [44.17, 28.64, 7]] },          // not Mamaia, which has no station
+  { id: 'serbia', max: 200, stops: [[44.8, 20.46, 12], [45.2, 19.93, 4], [45.26, 19.84, 5], [46.1, 19.66, 8]] },
+  { id: 'montenegro', max: 120, stops: [[42.1, 19.1, 7], [42.245, 19.09, 4], [42.44, 19.26, 10], [42.82, 19.52, 6]] },
+  { id: 'sarajevo-mostar', max: 120, stops: [[43.86, 18.41, 12], [43.34, 17.81, 7]] },
   { id: 'valparaiso', max: 30, stops: [[-33.04, -71.62, 4], [-33.02, -71.55, 4]] },
 ];
 const lineStops = (p) => (has(p) ? RAIL_LINES.flatMap((l) => l.stops.flatMap(([lat, lon, r], i) => (near(p, { lat, lon }, r) ? [[l.id, i]] : []))) : []);
@@ -185,14 +218,18 @@ export const sameIsland = (a, b) => { const x = a.travel?.isle, i = bigIsland(a)
 // Puerto Rico, the two sides of the Red Sea (Hurghada to Luxor, and the south of Sinai), the Azores (Sao Miguel, Santa Maria, Terceira,
 // Graciosa, Flores; Pico, Faial and Sao Jorge have a ferry between them), Penang and Langkawi, and San Andres and Providencia.
 // Then Mauritius and Reunion; Barbados, St Lucia, St Vincent and Grenada (Martinique and Dominica have a ferry to St Lucia);
-// Aruba, Curacao and Bonaire; Sao Tome and Principe; and Nassau, Exuma, Abaco and Grand Bahama
+// Aruba, Curacao and Bonaire; Sao Tome and Principe; and Nassau, Exuma, Abaco and Grand Bahama; and the
+// Maldives' atolls with an airport of their own: Kaafu with Male, Raa and Baa, Lhaviyani, Meemu, Dhaalu; Oman's Musandam
+// and the rest of Oman, with the Emirates between them; and Mahe, Bird Island and Denis Island in the Seychelles
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
   [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
   [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
   [5.2, 100.15, 5.5, 100.4], [6.2, 99.6, 6.5, 99.95], [12.45, -81.75, 12.65, -81.65], [13.3, -81.42, 13.42, -81.33],
   [-20.55, 57.28, -19.97, 57.83], [-21.42, 55.2, -20.85, 55.86], [13.04, -59.66, 13.34, -59.41], [13.7, -61.09, 14.12, -60.87], [13.11, -61.29, 13.39, -61.11], [11.97, -61.81, 12.24, -61.57],
   [12.4, -70.07, 12.63, -69.86], [12.03, -69.17, 12.4, -68.73], [12.02, -68.42, 12.32, -68.19], [0, 6.45, 0.42, 6.78], [1.52, 7.3, 1.72, 7.47],
-  [24.98, -77.57, 25.1, -77.25], [23.4, -76.1, 23.75, -75.6], [25.8, -77.95, 27.0, -76.95], [26.4, -79.05, 26.8, -78.1]];
+  [24.98, -77.57, 25.1, -77.25], [23.4, -76.1, 23.75, -75.6], [25.8, -77.95, 27.0, -76.95], [26.4, -79.05, 26.8, -78.1],
+  [3.8, 73.3, 4.8, 73.75], [4.85, 72.7, 6.0, 73.15], [5.2, 73.3, 5.7, 73.65], [2.7, 73.35, 3.15, 73.65], [2.6, 72.8, 3.05, 73.1],
+  [25.96, 56.0, 26.5, 56.6], [22.4, 56.9, 24.0, 59.9], [-4.82, 55.35, -4.55, 55.56], [-3.75, 55.17, -3.69, 55.24], [-3.84, 55.63, -3.77, 55.7]];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
