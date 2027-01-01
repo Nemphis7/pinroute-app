@@ -90,6 +90,12 @@ export const closedText = (p) => { const l = closedDays(p).sort((a, b) => ((a + 
 // The minutes in "HH:MM" (a time said in words works too: "20:15 LIS"), or null
 const mins = (t) => { const m = /([01]?\d|2[0-3])[:.]([0-5]\d)/.exec(String(t || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 const hhmm = (t) => { const m = mins(t); return m == null ? null : `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
+// A time of day the way people type it into a box, as "HH:MM": "2:30 PM", "9am", "9.30", "14h30", "1430". null when it can't be
+// read; "9" alone could be either half of the day
+export function typedTime(text) {
+  const m = /^(\d{1,2})[:.h ]?([0-5]\d)$/i.exec(clock24(String(text ?? '').trim()));
+  return m && m[1] < 24 ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+}
 // The latest a part of the day can still start after landing (ready = landing + the way to the hotel), and the earliest
 // the leaving day's parts can end before the way to the airport or station begins
 const START_BY = { morning: 600, afternoon: 930, evening: 1290 }, END_AT = { morning: 630, afternoon: 900, evening: 1200 };

@@ -38,7 +38,7 @@ export function openSave(account, { route = false, reopen } = {}) {
 }
 
 const site = (url) => { try { return new URL(url).host; } catch { return 'Got a Plan'; } };
-const open = () => app.openLink({ url: A.url }).then((r) => { if (r?.isError) throw new Error('refused'); }).catch(() => { A.err = 'The page did not open. Ask your assistant to save your Got a Plan trips: it gives you the link.'; render(); });
+const open = () => app.openLink({ url: A.url, own: true }).then((r) => { if (r?.isError) throw new Error('refused'); }).catch(() => { A.err = 'The page did not open. Ask your assistant to save your Got a Plan trips: it gives you the link.'; render(); });
 const saved = (n) => { stopWatch(); A.trips = n ?? null; A.step = 'done'; A.err = ''; A.busy = false; tell(`the traveller saved their Got a Plan plans to their account${n != null ? ` (${n} trip${n === 1 ? '' : 's'} in it now)` : ''}.`); };
 
 // Asks for the link and opens the sign-in page. The page opens straight from the tap where the host allows it

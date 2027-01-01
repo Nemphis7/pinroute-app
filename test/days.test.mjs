@@ -2,13 +2,19 @@
 // day staying there.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planDays, stopPlan, thingsOn, movedPick, SLOTS } from '../ui/days.js';
+import { planDays, stopPlan, thingsOn, movedPick, typedTime, SLOTS } from '../ui/days.js';
 
 const stop = { arrive: '2027-06-19', depart: '2027-06-22', nights: 3 };
 const pick = (name, kind, extra = {}) => ({ name, kind, why: 'x', source_url: 'https://example.com', status: 'keep', ...extra });
 const where = (days) => Object.fromEntries(days.flatMap((d) => ['morning', 'afternoon', 'evening'].flatMap((s) => d.slots[s].map((p) => [p.name, `${d.date} ${s}`]))));
 // Put on another day by the traveller, as the store and the planner keep it
 const moved = (p, date, slot) => movedPick({ ...p, date, slot }, p, '2027-01-02');
+
+test('a time of day is read the way people type it; what could be two times, or none, is not guessed', () => {
+  for (const [t, want] of [['14:30', '14:30'], ['2:30 PM', '14:30'], ['2:30pm', '14:30'], ['2.30 p.m.', '14:30'], ['2:30 p. m.', '14:30'], ['9am', '09:00'], ['9 AM', '09:00'], ['9:00', '09:00'], ['9.30', '09:30'], ['14.30', '14:30'], ['14h30', '14:30'],
+    ['1430', '14:30'], ['930', '09:30'], ['12:30 am', '00:30'], ['12 pm', '12:00'], ['00:15', '00:15'], ['14:30 PM', '14:30'], ['14:30 am', '14:30'], [' 8:05 ', '08:05']]) assert.equal(typedTime(t), want, t);
+  for (const t of ['', null, undefined, '9', '14', '25:99', '24:00', '9:60', 'evening', '9-10', '14:30–16:00', '2:3 PM', '12345']) assert.equal(typedTime(t), null, String(t));
+});
 
 test('a day per date of the stay: the arrival from the afternoon, the leaving day a morning', () => {
   const days = planDays(stop, [], { next: 'Favignana' });

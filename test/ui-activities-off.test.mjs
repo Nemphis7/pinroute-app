@@ -44,3 +44,38 @@ test('with Amadeus off the stop offers tour search links, not a tour list', { sk
   await frame().getByRole('button', { name: 'Tours on GetYourGuide' }).waitFor();
   assert.equal(am.calls.length, 0, 'nothing reached Amadeus');
 });
+
+test('a look-up that failed is made again when the stop or the leg is opened again, and the booking links are back', { skip }, async () => {
+  const p2 = await browser.newPage({ viewport: { width: 1200, height: 1700 } }), f = p2.frameLocator('#planner'), asked = { find_activities: 0, find_transport: 0 };
+  let down = true;
+  await p2.route(srv.url, (route) => {
+    const name = JSON.parse(route.request().postData() || '{}').params?.name;
+    if (!(name in asked)) return route.continue();
+    asked[name] += 1;
+    return down ? route.abort() : route.continue();
+  });
+  try {
+    await p2.goto(`${srv.base}/__host`);
+    await p2.evaluate(([u, id]) => window.startHost(u, { trip_id: id }, 'light', { inline: [760, 400], full: [1100, 900] }), [srv.url, tripId]);
+    await f.getByRole('button', { name: 'Open planner' }).click();
+    const stop = f.locator('.row.stop', { hasText: 'Koh Lanta' }), leg = f.locator('.rl-leg:not(.fly) .row.leg').first();
+    const tours = f.getByRole('button', { name: 'Tours on GetYourGuide' }), sites = f.locator('.acts.sites button');
+    const until = async (ok, what) => { for (let i = 0; i < 60 && !ok(); i++) await p2.waitForTimeout(50); assert.ok(ok(), what); };
+    await stop.click();
+    await until(() => asked.find_activities, 'the tour sites are looked up');
+    await leg.click();
+    await f.locator('.note.warn', { hasText: 'did not work' }).or(f.locator('#detail .note.warn')).first().waitFor();
+    assert.equal(await sites.count(), 0, 'no booking sites while the server is away');
+    // Redraws on the open leg ask nothing: a server that is down is left alone
+    const rides = asked.find_transport;
+    await f.locator('#detail').evaluate(() => window.dispatchEvent(new Event('resize')));
+    await p2.waitForTimeout(200);
+    assert.equal(asked.find_transport, rides, 'asked once for the leg while it stays open');
+    down = false;
+    await stop.click();
+    await tours.waitFor();
+    await leg.click();
+    await sites.first().waitFor();
+    assert.equal(await f.locator('#detail .note.warn').count(), 0, 'and the message is gone');
+  } finally { await p2.close(); }
+});
