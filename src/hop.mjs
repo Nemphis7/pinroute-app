@@ -236,7 +236,7 @@ export const sameIsland = (a, b) => { const x = a.travel?.isle, i = bigIsland(a)
 // and the rest of Oman, with the Emirates between them; and Mahe, Bird Island and Denis Island in the Seychelles.
 // Then Cape Verde (Sao Vicente with Santo Antao, Sao Nicolau, Sal, Boa Vista, Maio, Santiago, Fogo with Brava); Fiji's Viti Levu,
 // Vanua Levu and Kadavu; Belize's northern cayes and its south; and Eleuthera, Andros, Bimini, Cat Island, San Salvador and Long
-// Island in the Bahamas
+// Island in the Bahamas; and Roatan and San Pedro Sula in Honduras (the ferry leaves from La Ceiba)
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
   [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
   [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
@@ -249,7 +249,8 @@ const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.
   [16.75, -25.4, 17.25, -24.8], [16.45, -24.45, 16.7, -24.0], [16.55, -23.05, 16.9, -22.85], [15.95, -23.0, 16.25, -22.65], [15.1, -23.27, 15.35, -23.05], [14.88, -23.82, 15.36, -23.4], [14.77, -24.78, 15.08, -24.27],
   [-18.35, 177.25, -17.25, 178.75], [-17.05, 178.45, -16.1, 180], [-19.2, 177.9, -18.85, 178.5],
   [17.7, -88.05, 18.15, -87.8], [16.0, -88.95, 17.05, -88.2],
-  [24.6, -76.85, 25.6, -76.1], [23.6, -78.5, 25.25, -77.62], [25.65, -79.35, 25.85, -79.2], [24.1, -75.75, 24.75, -75.25], [23.9, -74.6, 24.2, -74.4], [22.8, -75.4, 23.7, -74.8]];
+  [24.6, -76.85, 25.6, -76.1], [23.6, -78.5, 25.25, -77.62], [25.65, -79.35, 25.85, -79.2], [24.1, -75.75, 24.75, -75.25], [23.9, -74.6, 24.2, -74.4], [22.8, -75.4, 23.7, -74.8],
+  [16.25, -86.65, 16.5, -86.2], [15.3, -88.3, 15.7, -87.8]];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
@@ -348,9 +349,9 @@ const travels = (p) => (p.travel?.air != null ? p.travel : MIDDLING);
 const LINKED = 0.25, LINKED_ABROAD = 0.5;
 export const NONSTOP = ['ADBNAV', 'AKYRGN', 'AQPCUZ', 'BBAPMC', 'BGOKRS', 'BKKNST', 'BNKSYD', 'BOGNVA', 'BWAPHH', 'CUZPEM', 'DAVPTY', 'FTEUSH', 'HBXMAA', 'HJRVNS', 'JNBUTT', 'KNOPDG', 'KULTGG', 'LPBUYU', 'LPQPKZ', 'MIDTGZ',
   'BEGLJU', 'BEGOHD', 'BUDGHV', 'CNXLPQ', 'CUZLPB', 'GUAMGA', 'LJUTGD', 'SJJZAG',
-  'CSKDSS', 'DSSZIG', 'GDQLLI', 'HREKAB', 'KABVFA', 'LPBRBQ'];
+  'CSKDSS', 'DSSZIG', 'GDQLLI', 'HREKAB', 'KABVFA', 'LPBRBQ', 'BEFMGA'];
 export const CHANGES = ['AGAERH', 'DBVPUY', 'ERHRAK', 'ERHTNG', 'HAVHOG', 'HBEHRG', 'HBELXR', 'LHEMUX', 'LPBSRE', 'SUBYIA',
-  'BKKKOS', 'BUDSJJ', 'BZESAL', 'CNXVTE', 'DBVSOF', 'EVNGYD', 'EVNKUT', 'GDNRIX', 'SPUTIA', 'BSZIKG', 'GILLHE', 'BUTGLU', 'BUTYON', 'GLUYON', 'EBBKSE', 'EBBPAF'];
+  'BKKKOS', 'BUDSJJ', 'BZESAL', 'CNXVTE', 'DBVSOF', 'EVNGYD', 'EVNKUT', 'GDNRIX', 'SPUTIA', 'BSZIKG', 'GILLHE', 'BUTGLU', 'BUTYON', 'GLUYON', 'EBBKSE', 'EBBPAF', 'MVDSTY', 'MVDRVY', 'ASUPMG'];
 function nonstop(a, b) {
   const x = travels(a), y = travels(b), pair = a.iata < b.iata ? a.iata + b.iata : b.iata + a.iata;
   if (!x.cc || !y.cc || NONSTOP.includes(pair)) return true;

@@ -16,17 +16,17 @@ test('railways of Israel, Saudi Arabia, Azerbaijan, Bangladesh and Myanmar are k
 ]));
 
 test('where no train runs or few planes go, it stays a drive', () => all('road', [
-  ['IL', 'Jerusalem', 'Masada'], ['LU', 'Luxembourg City', 'Schengen'], ['AZ', 'Baku', 'Sheki'], ['BD', 'Chattogram', 'Bandarban'], ['KG', 'Bishkek', 'Karakol'], ['BT', 'Paro', 'Trongsa'], ['UG', 'Entebbe', 'Queen Elizabeth NP'],
+  ['IL', 'Jerusalem', 'Masada'], ['LU', 'Luxembourg City', 'Schengen'], ['AZ', 'Baku', 'Sheki'], ['BD', 'Chattogram', 'Bandarban'], ['KG', 'Bishkek', 'Karakol'], ['BT', 'Paro', 'Trongsa'], ['UG', 'Entebbe', 'Queen Elizabeth NP'], ['UY', 'Montevideo', 'Salto'],
 ]));
 
 test('islands with an airport of their own are flown to, and neighbours with a boat are not', () => {
-  all('flight', [['CV', 'Santa Maria', 'Sal Rei'], ['CV', 'Praia', 'Fogo'], ['BS', 'Nassau', 'Bimini'], ['FJ', 'Nadi', 'Kadavu'], ['FJ', 'Nadi', 'Savusavu'], ['BZ', 'San Pedro', 'Placencia'], ['SN', 'Dakar', 'Ziguinchor'], ['BO', 'La Paz', 'Rurrenabaque']]);
+  all('flight', [['CV', 'Santa Maria', 'Sal Rei'], ['CV', 'Praia', 'Fogo'], ['BS', 'Nassau', 'Bimini'], ['FJ', 'Nadi', 'Kadavu'], ['FJ', 'Nadi', 'Savusavu'], ['BZ', 'San Pedro', 'Placencia'], ['SN', 'Dakar', 'Ziguinchor'], ['BO', 'La Paz', 'Rurrenabaque'], ['HN', 'San Pedro Sula', 'Roatán'], ['NI', 'Managua', 'Corn Islands']]);
   all('ferry', [['CV', 'Mindelo', 'Santo Antão'], ['CV', 'Fogo', 'Brava'], ['BZ', 'Belize City', 'Caye Caulker'], ['ZW', 'Kariba Town', 'Matusadona']]);
 });
 
 test('sand and mud tracks take their time, and the main roads beside them do not', () => {
   for (const [cc, a, b, from, to] of [['MG', 'Morondava', 'Tsingy de Bemaraha', 440, 640], ['BW', 'Maun', 'Moremi Game Reserve', 220, 310], ['ZW', 'Harare', 'Mana Pools', 350, 480], ['ZM', 'Kafue National Park', 'Busanga Plains', 260, 380],
-    ['BT', 'Thimphu', 'Punakha', 120, 190], ['BZ', 'Belize City', 'Dangriga', 95, 135], ['AM', 'Yerevan', 'Khor Virap', 30, 60], ['QA', 'Doha', 'Al Zubarah', 55, 90], ['BW', 'Gaborone', 'Jwaneng', 75, 125]]) {
+    ['BT', 'Thimphu', 'Punakha', 120, 190], ['BZ', 'Belize City', 'Dangriga', 95, 135], ['AM', 'Yerevan', 'Khor Virap', 30, 60], ['QA', 'Doha', 'Al Zubarah', 55, 90], ['BW', 'Gaborone', 'Jwaneng', 75, 125], ['SV', 'San Salvador', 'Santa Ana', 45, 75], ['NI', 'Managua', 'Granada', 40, 65]]) {
     const l = leg(cc, a, b); assert.ok(l.mode === 'road' && l.minutes >= from && l.minutes <= to, `${a} to ${b}: ${l.mode}, ${l.minutes} minutes`);
   }
 });

@@ -539,6 +539,10 @@ export const EVENTS = {
   496: [{ from: '07-11', to: '07-15', name: 'Naadam', as: 'Naadam', words: ['naadam'], busy: 'Mongolia’s great festival: hotels in Ulaanbaatar, ger camps and domestic flights fill up months ahead' }],
   104: [{ from: '04-13', to: '04-17', name: 'Thingyan', as: 'Thingyan', words: ['thingyan', 'water festival'], busy: 'Myanmar’s New Year water festival: offices and many shops close, and flights and buses fill up' }],
   288: [{ from: '12-15', to: '01-03', name: 'December in Ghana', as: 'December in Ghana', words: ['detty december', 'december in ghana'], busy: 'festivals and family visits push up fares to Ghana and fill hotels in Accra' }],
+  858: [{ from: '12-26', to: '01-15', name: 'Summer high season on the coast', busy: 'hotels and rentals on Uruguay’s coast, above all in Punta del Este, fill up and are at their dearest' }],
+  600: [{ from: '12-05', to: '12-08', name: 'Caacupé pilgrimage', as: 'the pilgrimage to Caacupé', words: ['caacup'], busy: 'huge crowds walk to Caacupé for 8 December, and the roads east of Asunción are restricted' }],
+  340: [{ from: '10-01', to: '10-07', name: 'Semana Morazánica', as: 'Semana Morazánica', words: ['morazanica', 'morazánica'], busy: 'Honduras’s October holiday week: beaches, the Bay Islands and Copán fill up with Honduran families' }],
+  222: [{ from: '08-01', to: '08-06', name: 'August festivals', busy: 'El Salvador’s holiday week: beaches and lakes fill up, and many offices and shops close' }],
 };
 // The days of an event around the year of `iso`, as pairs of ISO dates; one that runs over New Year has two: the one
 // ending in that year and the one starting in it

@@ -92,7 +92,7 @@ test('every place\'s airport is one the app knows, and near the place', () => {
 });
 
 // Airports whose flights stopped, with no other near enough to take their place: these places keep the one they had
-const NO_FLIGHTS_NOW = ['KSD', 'LUD', 'CYO', 'GBB', 'CJL', 'TCB', 'SNW', 'ENO', 'AGT'];
+const NO_FLIGHTS_NOW = ['CYO', 'KSD', 'LUD'];
 test('every place\'s airport has flights today', () => {
   const flown = new Map(JSON.parse(readFileSync(new URL('../src/data/airports.json', import.meta.url), 'utf8')).a.map((r) => [r[0], !!r[7]]));
   for (const cc of COUNTRIES) for (const p of curatedPlaces(cc)) if (p.iata && !NO_FLIGHTS_NOW.includes(p.iata)) assert.ok(flown.get(p.iata), `${p.name} (${cc}): nobody flies to ${p.iata} any more`);
