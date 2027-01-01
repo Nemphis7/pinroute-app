@@ -2,12 +2,12 @@
 // Nothing is shown unless one of them is switched on (see partners.mjs) and the trip's home airport tells where the
 // traveller's own SIM is at home; Got a Plan never assumes it.
 import { z } from 'zod';
+import { text } from './fields.mjs';
 import { schedule } from './trips.mjs';
 import { airport } from './geo.mjs';
 import { countryOf } from './transport.mjs';
 import { esimOffers, withKind } from './partners.mjs';
 
-const text = (t) => ({ type: 'text', text: t });
 export const esimOn = (env = process.env) => withKind('esim', env).length > 0;
 export const homeCountry = (trip) => (trip.home ? airport(trip.home)?.country || null : null);
 

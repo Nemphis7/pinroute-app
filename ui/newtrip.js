@@ -23,7 +23,7 @@ import { allowTip } from './allowtip.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { climatePanel } from './climate.js';
 import { priceCalendar, tilePrices } from './pricecal.js';
-import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, searchWith, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
+import { sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
 
 // A country's postcard, from what it is known for
@@ -52,7 +52,6 @@ export function takeNew(sc) {
   N.flights = sc.flights || {};
   setOwnSearch(N.flights.own);
 }
-export const newState = N;
 
 // ---------------------------------------------------------------- saving the draft
 const ARGS = { from: 'free_from', until: 'free_until', minNights: 'min_nights', maxNights: 'max_nights', adults: 'adults', children: 'children', budget: 'budget', budgetCurrency: 'budget_currency',

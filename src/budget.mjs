@@ -4,7 +4,8 @@
 // follows every change.
 import { z } from 'zod';
 import { webLink } from './links.mjs';
-import { schedule, stopsNamed, noStopAt } from './trips.mjs';
+import { DATE, CURRENCY, fail } from './fields.mjs';
+import { schedule, stopsNamed, noStopAt, addDays } from './trips.mjs';
 import { ownStay } from '../ui/todo.js';   // pure: no screen
 import { headsFor, otherHeads } from '../ui/heads.js';   // pure too
 import { ticketsOf, movedPick, slotAt } from '../ui/days.js';   // pure too
@@ -17,12 +18,6 @@ export function convert(amount, from, to) {
   return a && b ? (amount / a) * b : null;
 }
 
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
-const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
-const text = (t) => ({ type: 'text', text: t });
-const fail = (msg) => ({ isError: true, content: [text(msg)] });
-
 // Every list of a trip has an end, as all of it is sent with each view
 const MAX_ACTIVITIES = 100;
 // An activity is kept per trip by its place and name, so the same tour on two trips is booked on each
@@ -33,7 +28,6 @@ export const activityKey = (place, name) => `${place}|${String(name).trim().toLo
 // the stay's new dates and `to`, the day to move it to, so the planner and Claude can offer it in one tap (the
 // calendar leaves it out until then). A place visited twice: the visit it was saved for, else the one nearest the old day.
 const dayNo = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 864e5);
-const plusDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
 // Which day of its stay an activity is on, counted from the day of arriving (0), and which visit of the place (0 the
 // first); kept with the activity, so both are still known after the dates moved. `at`: the place's stays, in route order
 export function dayOfStay(at, date) {
@@ -44,8 +38,8 @@ export function dayOfStay(at, date) {
 // a stay now too short for it: the nearest whole day (not the day of arriving or leaving when the stay has two nights or more)
 export function newDay(a, stay) {
   const { arrive, depart } = stay, n = dayNo(depart) - dayNo(arrive);
-  if (Number.isInteger(a.nth) && a.nth >= 0 && a.nth <= n) return plusDays(arrive, a.nth);
-  const lo = n >= 2 ? plusDays(arrive, 1) : arrive, hi = n >= 2 ? plusDays(depart, -1) : depart;
+  if (Number.isInteger(a.nth) && a.nth >= 0 && a.nth <= n) return addDays(arrive, a.nth);
+  const lo = n >= 2 ? addDays(arrive, 1) : arrive, hi = n >= 2 ? addDays(depart, -1) : depart;
   return Number.isInteger(a.nth) ? hi : a.date < lo ? lo : a.date > hi ? hi : a.date;
 }
 export function outings(trip) {
@@ -70,7 +64,7 @@ export function outings(trip) {
     // At a place visited twice, a day that slid into the other visit is left alone: the day it was saved for is not in this stay
     const visits = rows.filter((s) => s.place === a.place && s.nights > 0);
     if (Number.isInteger(a.visit) && visits[a.visit] && visits[a.visit] !== stay) return null;
-    return { arrive: stay.arrive, depart: stay.depart, was: a.nth + 1, now: now + 1, to: plusDays(stay.arrive, a.nth) };
+    return { arrive: stay.arrive, depart: stay.depart, was: a.nth + 1, now: now + 1, to: addDays(stay.arrive, a.nth) };
   };
   return Object.entries(trip.activities || {})
     .filter(([, a]) => places.has(a.place))

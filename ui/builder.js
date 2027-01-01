@@ -5,11 +5,12 @@
 // and the places Claude suggested for the trip (save_route_ideas). Every change is saved with update_trip after a
 // short pause, so the open planner, the chat and the calendar follow.
 import { Plane, Ship, Car, TrainFront, Plus, Minus, X, ArrowUp, ArrowDown, Search, ZoomIn, ZoomOut, Expand, Undo2, Check, Sparkles, Shuffle, MapPinPlus, LoaderCircle } from 'lucide';
-import { app, call, render, tell, ask, waiting, showError, ui } from './core.js';
+import { call, render, tell, ask, waiting, showError, ui } from './core.js';
 import { h, s, icon, nightsTxt, plural, span, day, isEnter, listed, whoGoes } from './dom.js';
 import { offList, offLine } from './note.js';
 import { stopNow } from './late.js';
 import { tracker } from './motion.js';
+import { fitAspect } from './stage.js';
 import { picture, wantPhoto, creditEl, creditText, creditsFor } from './photo.js';
 import { hopMode } from '../src/hop.mjs';
 import { routeFromMusts, withHome, shortestOrder, travelled, richness, nightsFor, nearPins, mustRoom, reachable, wayBack } from './musts.js';
@@ -589,7 +590,7 @@ export function builderMapEl() {
     B.tip, B.card = h('div', { class: 'bm-card', hidden: true, role: 'dialog', 'aria-label': 'About this place' }));
   B.card.addEventListener('click', (e) => e.stopPropagation());
   wireGestures();
-  window.addEventListener('resize', () => { if (B.on && B.vb) apply(fitAspect(B.vb)); });
+  window.addEventListener('resize', () => { if (B.on && B.vb) apply(fitAspect(B.vb, B.el)); });
   return B.el;
 }
 
@@ -799,13 +800,7 @@ function fullBox(all) {
   const w = Math.max(x1 - x0, B.M.w * 0.25) * 1.3, hh = Math.max(y1 - y0, B.M.h * 0.25) * 1.3;
   return { x: (x0 + x1) / 2 - w / 2, y: (y0 + y1) / 2 - hh / 2, w, h: hh };
 }
-function fitAspect(b) {
-  const r = B.el.getBoundingClientRect(), A = r.width && r.height ? r.width / r.height : 1;
-  let { x, y, w, h: hh } = b;
-  if (w / hh < A) { const nw = hh * A; x -= (nw - w) / 2; w = nw; } else { const nh = w / A; y -= (nh - hh) / 2; hh = nh; }
-  return { x, y, w, h: hh };
-}
-function fit(all) { apply(fitAspect(fullBox(all ?? true))); }
+function fit(all) { apply(fitAspect(fullBox(all ?? true), B.el)); }
 function apply(v) {
   B.vb = v;
   if (!B.svg) return;
@@ -886,6 +881,3 @@ function focusStop(i) {
   const [px, py] = pt(x), v = B.vb;
   if (px < v.x + v.w * 0.1 || px > v.x + v.w * 0.9 || py < v.y + v.h * 0.1 || py > v.y + v.h * 0.9) apply({ ...v, x: px - v.w / 2, y: py - v.h / 2 });
 }
-
-// For tests and screenshots
-export const builderState = () => B;
