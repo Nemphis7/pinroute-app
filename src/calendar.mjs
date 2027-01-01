@@ -3,6 +3,7 @@
 //   for it and the local picks there
 // - each flight, ferry and drive: at its times when the chosen flight (or the leg's note) has them, else all day
 // - each kept tour or activity that has a date
+// - the last day a booked hotel can be cancelled free of charge, where it is saved
 // A flight between two airports whose time zones are known is set in UTC (tz.mjs); every other time is "floating": 21:10 is 21:10
 // wherever the phone is, which is how tickets give them (local at each airport).
 // A trip gets a secret link (calendar_link): calendar apps subscribe to it and pick up changes by themselves.
@@ -205,6 +206,18 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
         url: open(a.link, a.booked),
       });
     }
+  }
+
+  // The last day a booked hotel can be cancelled free of charge, also one left on old dates: its booking still stands. Only for
+  // the traveller: whoever reads the shared page can't cancel it
+  for (const [key, b] of share || trip.undated ? [] : Object.entries(stays)) {
+    if (!b?.booked || !b.free_cancel_until) continue;
+    const [, place, from, to] = key.split('|');
+    list.push({
+      uid: uid(trip.id, `cancel|${key}`), allDay: true, start: b.free_cancel_until, end: null, sort: `${b.free_cancel_until}T00`,
+      summary: `⏳ Last day to cancel free: ${b.name}`, location: null,
+      description: [`Free cancellation of ${b.name} in ${place} (${from} to ${to}) ends on this day, as saved with the booking. Check the exact time with the hotel or the site it was booked on.`, b.link].filter(Boolean).join('\n'), url: b.link || null,
+    });
   }
 
   let before = null;      // the leg before this one, for the order within a day

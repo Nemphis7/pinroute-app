@@ -15,6 +15,7 @@ import { landOf } from './land.mjs';
 import { hotelAlternatives, withKind } from './partners.mjs';
 import { isSight, isOwn, OWN_PLACE } from '../ui/todo.js';   // pure: no screen
 import { headsOf, headsFor } from '../ui/heads.js';   // pure too
+import { cancelUntil } from '../ui/cancel.js';   // pure too
 import { savedPartnerLinks, programmeOf } from './savedlinks.mjs';
 
 const template = (env) => {
@@ -382,6 +383,9 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     return `${cur} ${price} for all ${s.nights} nights${t.rooms > 1 ? ` and ${t.rooms} rooms` : ''}, ${cur} ${Math.round(price / s.nights)} a night`;
   };
 
+  // Free cancellation ends before the stay does: a later day is a slip, such as the wrong year
+  const lateCancel = (t, s, day, name) => (day && !t.undated && day > s.checkin ? `Free cancellation of ${name} can't end on ${day}, after the check-in on ${s.checkin}. Check the day with the rate or the booking.` : null);
+
   server.registerTool('choose_stay', {
     title: 'Choose a hotel for a stop',
     description: 'Saves the hotel or other place to stay the traveller picked for one stop of a trip, identified by stay_key from the trip\'s stays, with its name, price and booking link, such as a place the traveller found through the stop\'s Booking.com search from hotel_link. Booking itself happens on Booking.com or the hotel\'s own site; set booked when the traveller says it is booked.',
@@ -395,19 +399,22 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. Booking.com'),
       booked: z.boolean().optional().describe('True once the traveller says it is booked; left out, it is saved as not booked'),
       meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
-      note: z.string().max(160).optional().describe('e.g. a booking reference, free cancellation until, what the stay includes'),
+      note: z.string().max(160).optional().describe('e.g. a booking reference, what the stay includes'),
+      free_cancel_until: DATE.nullable().optional().describe('Last day it can be cancelled free of charge, as the rate or the booking says; null takes it off, left out the day saved for this hotel stays'),
       photo: PHOTO.optional().describe('Address of its main photo, exactly as Booking.com\'s hotel search returned it (photo_url); a hotel picked from the saved options keeps theirs'),
       lat: z.number().min(-90).max(90).optional().describe('Its latitude, as the hotel search returned it; the planner then shows it on the map'),
       lon: z.number().min(-180).max(180).optional().describe('Its longitude, as the hotel search returned it'),
     },
     annotations: { title: 'Choose a hotel for a stop', readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, meals, note, photo, lat, lon }) => {
+  }, mine(async ({ trip_id, stay_key, name, price, currency, link, source, booked, meals, note, free_cancel_until, photo, lat, lon }) => {
     const t = store.getTrip(owner, trip_id);
     if (!t) return noTrip(trip_id);
     const list = stays(t, env);
     const s = list.find((x) => x.key === stay_key);
     if (!s) return fail(`Trip ${trip_id} has no stay ${stay_key}. Its stays are: ${list.map((x) => x.key).join(', ') || 'none'}.`);
     if (price != null && !currency) return fail('Give the currency with the price.');
+    const late = lateCancel(t, s, free_cancel_until, name);
+    if (late) return fail(late);
     // The hotel saved for the old dates, kept for the new ones: its page opens on the new dates, not the old
     const st = s.stale, redated = !!(st?.link && link && [st.link, tagHotelLink(st.link, env), st.plink].includes(link)) && redateLink(st.link, st, s);
     if (redated) link = redated;
@@ -420,6 +427,8 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const card = [...(t.stayOptions?.[stay_key] || []), ...(before ? [before] : [])].find((o) => o.name === name);
     const own = { photo, ...(lat != null && lon != null && { lat, lon }) };
     const seen = Object.fromEntries(['photo', 'lat', 'lon', 'area'].map((k) => [k, own[k] ?? card?.[k]]).filter(([, x]) => x != null));
+    // The day free cancellation ends belongs to these dates: kept for the same hotel, never taken from the old ones
+    const until = t.undated ? null : free_cancel_until !== undefined ? free_cancel_until : (before?.name === name ? before : card)?.free_cancel_until;
     const [made] = again ? [{ url: before.plink, partner: before.partner }] : await savedPartnerLinks([raw], 'hotel', env);
     // Read the trip again after the wait: what another call saved while the link was made (a flight marked booked,
     // a night added, another stop's hotel) must not be written over with the older copy
@@ -435,13 +444,13 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     // picked from its card, those it was found for
     const total = { price: price ?? null, currency: currency ? currency.toUpperCase() : null }, pick = { ...total, booked: !!booked, note };
     const heads = before?.name === name ? headsFor(t, pick, before) : headsFor(t, pick, st?.name === name ? st : card, true);
-    kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...seen, at: new Date().toISOString() };
+    kept[stay_key] = { name, ...total, ...heads, link: raw, ...(made.partner && made.url !== raw ? { plink: made.url, partner: made.partner } : made.partner === true ? { partner: true } : {}), source: source || null, booked: !!booked, meals: meals || null, note: note || null, ...(until && { free_cancel_until: until }), ...seen, at: new Date().toISOString() };
     const cost = price != null ? ` (${priceSaid(price, currency, t, s)})` : '';
     // The very total saved for a stay of another length, carried over after the nights changed
     const was = st ? nightsOf(st.checkin, st.checkout) : null;
     const carried = price > 0 && st?.name === name && st.price === price && st.currency === currency.toUpperCase() && was !== s.nights
       ? ` That is the price saved for ${was} night${was === 1 ? '' : 's'}, and this stay has ${s.nights} now: look up the total for ${s.nights === 1 ? 'that night' : `all ${s.nights}`} and save it again.` : '';
-    return viewResult(store.putTrip(owner, { ...now, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(now) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(now)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
+    return viewResult(store.putTrip(owner, { ...now, stays: kept }), `Saved for ${s.place}, ${s.checkin} to ${s.checkout}: ${name}${cost}${meals ? `, ${MEALS[meals].toLowerCase()}` : ''}${booked ? ', booked' : ''}.${until ? ` It has ${cancelUntil({ free_cancel_until: until })}${booked ? ', also in the trip\'s calendar' : ''}.` : ''}${carried}${booked && price == null && !isOwn(source) ? ` No price is saved with it, so it is missing from the cost: ask what they paid. A place of their own (friends, their flat) has none: save it with source "${OWN_PLACE}".` : ''}${price > 0 && heads.heads && heads.heads !== headsOf(now) ? ` That is still the price for ${heads.heads}: where the hotel confirmed it for ${headsOf(now)}, save it once more just as it is.` : ''}${redated && redated !== st.link ? ' Its link now opens on these dates.' : ''}`);
   }));
 
   server.registerTool('save_stay_options', {
@@ -460,6 +469,7 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
         currency: CURRENCY.optional().describe('The 3-letter currency code the price is in, such as EUR or USD; required when price is given'),
         meals: MEAL.optional().describe(`The meals the rate includes: ${Object.entries(MEALS).map(([k, v]) => `${k}: ${v}`).join(', ')}`),
         note: z.string().max(160).optional().describe('Why it fits: area, pool, free cancellation'),
+        free_cancel_until: DATE.optional().describe('Last day it can be cancelled free of charge, when the rate found says so; never guessed'),
         area: z.string().max(60).optional().describe('Part of town it is in, such as "Le Marais"'),
         photo: PHOTO.optional().describe('Address of its main photo, exactly as Booking.com\'s hotel search returned it (photo_url); never one made up'),
         lat: z.number().min(-90).max(90).optional().describe('Its latitude, as the hotel search returned it; the planner then shows it on the map'),
@@ -474,8 +484,10 @@ export function registerHotelTools(server, { env, owner, store, mine, noTrip, vi
     const s = list.find((x) => x.key === stay_key);
     if (!s) return fail(`Trip ${trip_id} has no stay ${stay_key}. Its stays are: ${list.map((x) => x.key).join(', ') || 'none'}.`);
     if (options.some((o) => o.price != null && !o.currency)) return fail('Give the currency with each price.');
+    const late = options.map((o) => lateCancel(t, s, o.free_cancel_until, o.name)).find(Boolean);
+    if (late) return fail(late);
     const at = new Date().toISOString();
-    const clean = options.map(({ currency, ...o }) => ({ ...o, ...(currency && { currency: currency.toUpperCase() }), ...((o.lat == null || o.lon == null) && { lat: undefined, lon: undefined }), heads: headsOf(t), saved: at }));
+    const clean = options.map(({ currency, ...o }) => ({ ...o, ...(currency && { currency: currency.toUpperCase() }), ...((o.lat == null || o.lon == null) && { lat: undefined, lon: undefined }), ...(t.undated && { free_cancel_until: undefined }), heads: headsOf(t), saved: at }));
     // Options of stops whose dates moved are dropped
     const kept = Object.fromEntries(Object.entries(t.stayOptions || {}).filter(([k]) => list.some((x) => x.key === k)));
     kept[stay_key] = clean;

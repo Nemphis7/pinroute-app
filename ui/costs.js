@@ -103,22 +103,25 @@ export function budgetRow(V, on, onOpen) {
 // A booked leg, hotel or activity: its confirmation and price paid, or the form to add them.
 // item: { ref, price, currency } as saved; onSave({ ref, paid, date, time }) saves what was changed in the form: ref is left
 // out when it wasn't and '' when it was cleared, paid is {}, { price: null } for a price cleared, or { price, currency }.
+// until: for a hotel, the last day it can be cancelled for nothing ('' while none is saved), no later than lastDay.
 // own: a place of their own, which needs neither, so nothing is called missing. when: { date, time, min, max } for a tour,
 // whose day and time can be changed too, also before it is booked (planned: only those)
 export function bookingInfo(key, item, onSave, own = false, when = null, planned = false) {
   const f = forms[key];
-  const open = () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || usual, ...(when && { date: when.date || '', time: when.time || '' }) }); render(); };
+  const open = () => { openForm(key, { ref: item.ref || '', price: typedAmount(item.price, item.currency), currency: item.currency || usual, ...(item.until != null && { until: item.until }), ...(when && { date: when.date || '', time: when.time || '' }) }); render(); };
   if (f?.open) {
+    if (item.until != null && f.until === undefined) f.until = f.was.until = item.until;      // opened by "Mark booked"
     if (when && f.date === undefined) Object.assign(f, { date: when.date || '', time: when.time || '' });      // opened by "Mark booked"
     return h('div', { class: 'bform', role: 'group', 'aria-label': planned ? 'Day and time' : 'Booking details' },
-      planned ? null : h('p', { class: 'small', text: 'Keep the confirmation number and what you paid. Both are optional; the price counts in the trip\'s budget.' }),
+      planned ? null : h('p', { class: 'small', text: `Keep the confirmation number and what you paid. ${item.until == null ? 'Both are' : 'All of it is'} optional; the price counts in the trip\'s budget.` }),
       when ? h('div', { class: 'bform-row' },
         input(key, 'date', 'Day', { type: 'date', min: when.min, max: when.max }),
         input(key, 'time', 'Time', { placeholder: '09:00', maxlength: '12' })) : null,
       planned ? null : h('div', { class: 'bform-row' },
         input(key, 'ref', 'Confirmation number', { maxlength: '60', autocomplete: 'off' }),
         input(key, 'price', 'Price paid', { inputmode: 'decimal' }),
-        input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' })),
+        input(key, 'currency', 'Currency', { maxlength: '3', class: 'cur' }),
+        item.until == null ? null : input(key, 'until', 'Free cancellation until', { type: 'date', max: item.lastDay })),
       h('div', { class: 'acts' },
         h('button', { class: 'primary', disabled: ui.busy, onclick: async () => {
           const ref = String(f.ref || '').trim(), paid = planned ? { price: null } : priceOf(key, cur(f.currency) || item.currency || usual);
@@ -128,10 +131,11 @@ export function bookingInfo(key, item, onSave, own = false, when = null, planned
           // A saved day or time can be changed, not taken out: emptied, nothing would change without a word
           if (when?.time && !time) return unread(key, 'time', 'The time can be changed, not taken out. Type the new one.');
           if (when?.date && !f.date) return unread(key, 'date', 'The day can be changed, not taken out. Pick the new one.');
+          if (f.until && item.lastDay && f.until > item.lastDay) return unread(key, 'until', `This is after your check-in on ${day(item.lastDay)}. Check the day.`);
           const { price, currency } = paid, typed = (x, name) => String(x?.[name] ?? '').trim(), changed = (name) => typed(f, name) !== typed(f.was, name);
           // Saved with nothing changed, the price goes as it stands: it holds for everyone who travels now (headsFor)
-          const sum = !planned && (changed('price') || (price != null && (changed('currency') || (!changed('ref') && !(when && ((f.date && f.date !== when.date) || (time && time !== typedTime(when.time))))))));
-          const r = await onSave({ ...(!planned && changed('ref') && { ref }), paid: !sum ? {} : price == null ? { price } : { price, currency },
+          const sum = !planned && (changed('price') || (price != null && (changed('currency') || (!changed('ref') && !changed('until') && !(when && ((f.date && f.date !== when.date) || (time && time !== typedTime(when.time))))))));
+          const r = await onSave({ ...(!planned && changed('ref') && { ref }), ...(!planned && item.until != null && changed('until') && { until: f.until || '' }), paid: !sum ? {} : price == null ? { price } : { price, currency },
             ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== typedTime(when.time) && { time }) }) });
           if (r) { closeForm(key); render(); }
         } }, icon(Check), planned ? 'Save' : 'Save details'),

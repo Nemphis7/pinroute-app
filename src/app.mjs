@@ -26,6 +26,7 @@ import { richness } from '../ui/musts.js';   // pure: no screen and no imports o
 import { stopPlan, flightClash, thingsOn, isThing, isClosed, closedText, ticketsOf, CALM, SLOTS, WEEKDAYS } from '../ui/days.js';   // pure too: the planner's own day plan for a stay
 import { tripKind } from './kind.mjs';
 import { todoList, ownStay } from '../ui/todo.js';  // pure too: what is still to settle, most urgent first; a place of their own
+import { cancelDay, cancelUntil } from '../ui/cancel.js';  // pure too: the last day a hotel can be cancelled for nothing
 import { headsOf, headsOfFare, headsFor, otherHeads } from '../ui/heads.js';   // pure too: how many a saved price is for
 import { ownFlights, sameFlight } from './ownfare.mjs';
 import { chosenWord, legNoun, accessWord } from '../ui/rides.js';   // and what a ride is called
@@ -166,6 +167,14 @@ export function fromNote(v, today = new Date().toISOString().slice(0, 10)) {
   if (!also.length || !returnOpen(v.trip, v.legs) || out.date < today) return '';
   if (c) return ` ${c.basis ? 'Cheaper from another airport they can leave from' : 'A fare from another airport they can leave from, the only one saved for these flights'}: ${c.city} (${c.from}) for the trip's own dates, ${cash(c.pp, c.currency)} a person${c.source ? ` on ${siteById(c.source)?.name || c.source}` : ''}${c.saves ? `, ${cash(c.saves, c.currency)} less` : ''} (deal id ${c.id}). Mention it once; set_trip_fare puts the trip on it.`;
   return out.chosen ? '' : ` They can also leave from ${andList(also.map((a) => `${a.city} (${a.code})`))}: search fares from there too, and save the ones found with save_flight_deals. (Only from ${out.from} after all: update_trip with home_airport ${out.from} drops the others.)`;
+}
+
+// A booked hotel whose free cancellation ends within a week, when the trip is opened: the last chance to change their mind for
+// nothing. One left on old dates counts too, since that booking still stands
+export function cancelNote(v, today = new Date().toISOString().slice(0, 10)) {
+  const soon = v.trip.undated ? [] : (v.stays || []).flatMap((st) => [st.chosen, st.stale].filter((x) => x?.booked && cancelDay(x, today)?.soon).map((x) => ({ x, ...cancelDay(x, today), place: st.place, old: x === st.stale })));
+  if (!soon.length) return '';
+  return ` Free cancellation ends soon: ${soon.sort((a, b) => a.left - b.left).map((c) => `${c.x.name} in ${c.place} ${c.left ? `on ${c.day} (${c.left === 1 ? 'tomorrow' : `in ${c.left} days`})` : 'today'}${c.old ? `, booked for the old dates ${c.x.checkin} to ${c.x.checkout}` : ''}`).join('; ')}. Say so once, so they can still change or cancel it with the hotel for nothing; Got a Plan does not do that.`;
 }
 
 // What the traveller has not decided yet, worked out when asked: flights and rides not chosen, stays without a hotel,
@@ -510,7 +519,7 @@ export function movedNote(v) {
         : `the ${l.stale.ride ? chosenWord(l, l.stale).toLowerCase() : legNoun(l)} ${l.fromName} → ${l.toName} (${was(l.stale.date, l.stale.booked)}; choose_transport with same_ride keeps it on ${l.date})` })),
     ...(v.stays || []).filter((s) => s.stale).map((s) => {
       const own = ownStay(s.stale), booked = s.stale.booked && !own;
-      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
+      return { booked, text: `${s.stale.name} in ${s.place} (${was(`${s.stale.checkin} to ${s.stale.checkout}`, booked)}${booked && s.stale.free_cancel_until ? `, ${cancelUntil(s.stale)}` : ''}${otherLength(s)}${own ? '; their own place: if it is free on the new dates, choose_stay with booked true and source "Own place" keeps it' : ''})` };
     }),
     ...(v.outings || []).filter((a) => a.moved).map((a) => ({ booked: a.booked, activity: true,
       text: `${a.name} in ${a.place} (${was(a.date, a.booked)}; the stay is now ${a.moved.arrive} to ${a.moved.depart}, and ${a.moved.to} is ${Number.isInteger(a.nth) && a.moved.to === addDays(a.moved.arrive, a.nth) ? 'the same day of the stay' : 'the nearest day in it'}: save_activity with that date moves it)` })),
@@ -829,7 +838,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   };
 
   // Said when a trip is opened: what is still to decide, and a flight price that has got old
-  const openNotes = (trip) => { const v = tripView(trip); return stillOpen(v, undefined, allDeals()) + fromNote(v) + oldFareNote(v); };
+  const openNotes = (trip) => { const v = tripView(trip); return stillOpen(v, undefined, allDeals()) + fromNote(v) + oldFareNote(v) + cancelNote(v); };
   // The season line (seasonNote) goes in the reply for the assistant and, as `season`, to the planner: a reply to the
   // planner's own call is not read by the model, so the planner passes it on with its next word to the assistant
   const withSeason = (r, season) => (season ? { ...r, structuredContent: { ...r.structuredContent, season: season.trim() } } : r);
