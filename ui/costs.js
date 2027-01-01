@@ -3,7 +3,7 @@
 // activities saved on the trip, and the small "booked it" form that keeps a confirmation number and the price paid.
 // The server works the totals out (src/budget.mjs); this file only shows them and saves what the traveller types.
 import { Wallet, Plane, BedDouble, Ticket, Check, ExternalLink, Plus, ChevronRight, Receipt } from 'lucide';
-import { h, icon, day, money, plural, isEnter } from './dom.js';
+import { h, icon, day, money, plural, isEnter, pageTitle } from './dom.js';
 import { headsNote } from './heads.js';
 import { ui, render } from './core.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
@@ -138,7 +138,7 @@ export function budgetDetail(V, ctx) {
   // What is over needs no pick any more, so only what the trip's list still has counts; without dates nothing is over
   const missing = ['flight', 'transfer', 'hotel'].map((kind) => [b.lines.filter((x) => x.kind === kind && x.state === 'open' && (!ctx.due || ctx.due.has(x.key))).length, kind]).filter(([n]) => n).map(([n, kind]) => plural(n, kind));
   const head = h('div', { class: 'dhead budget-head' },
-    h('span', { class: 'eyebrow', text: 'Budget & bookings' }),
+    pageTitle('Budget & bookings', { class: 'eyebrow' }),
     b.totals.length > 1 ? mixedTotals(b) : b.totals.length
       ? h('div', { class: 'btotals' }, b.totals.map((t) => h('div', { class: 'btotal' },
         h('b', { text: money(t.total, t.currency) }),

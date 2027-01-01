@@ -124,7 +124,8 @@ test('nights that leave a booking on its old day say so in the open stop, with t
     await nights(f, 'One night more', 3);
     assert.equal(await late().innerText(), '2 bookings on old dates');
     assert.deepEqual(await plus(f), unbooked, `${where}: the nights are where they are without it, for the next tap`);
-    const thumb = await late().evaluate((b) => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [-21, 21].every((d) => b.contains(document.elementFromPoint(x, y + d))); });
+    // In view first: a tap while the page still comes in makes Playwright scroll the nights up to the bar
+    const thumb = await late().evaluate((b) => { b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [-21, 21].every((d) => b.contains(document.elementFromPoint(x, y + d))); });
     assert.ok(thumb, `${where}: 44 px high for a thumb`);
     await nights(f, 'One night fewer', 2);
     assert.equal(await late().count(), 0, `${where}: taken back, nothing is left on an old date`);

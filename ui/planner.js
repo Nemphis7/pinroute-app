@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, call, go, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
+import { h, s, icon, pageTitle, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, clock, today as realToday, plural, travellers, agesOf, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -316,12 +316,7 @@ holdKeys(() => (airMapOpen() ? closeAirMap() : closeDialog()));
 const toDays = () => { pane = 'list'; render(); };
 // Where the focus goes when what had it is gone with its page: the title of the stop or leg that opened, or, back on the
 // trip's page, the row it was opened from
-function pageStart() {
-  if (pane === 'list') return sel && document.getElementById(sel.kind === 'leg' ? `row-leg-${sel.key}` : sel.kind === 'stop' ? `row-stop-${sel.index}` : 'budget-open');
-  const title = $('detail')?.querySelector('h2');
-  if (title) title.tabIndex = -1;
-  return title;
-}
+const pageStart = () => (pane !== 'list' ? $('page-t') : sel && $(sel.kind === 'leg' ? `row-leg-${sel.key}` : sel.kind === 'stop' ? `row-stop-${sel.index}` : 'budget-open'));
 // Full screen and in hosts without it: Back, Home, Planner, New trip and the way back to the chat (nav.js). On a phone
 // full screen, Home, Planner and New trip are tabs along the bottom.
 function bar(L) {
@@ -1018,7 +1013,7 @@ function routesList(shown) {
 }
 function routeDetail(o) {
   const body = [
-    h('div', { class: 'dhead' }, h('span', { class: 'small', text: `Route ${o.id} of ${V.options.length}` }), h('h2', { text: o.name }),
+    h('div', { class: 'dhead' }, h('span', { class: 'small', text: `Route ${o.id} of ${V.options.length}` }), pageTitle(o.name),
       o.why ? h('p', { class: 'meta', text: o.why }) : null),
     h('ol', { class: 'opt-stops' }, o.stops.map((x, i) => {
       const l = o.legs.find((m) => m.after === i - 1 && m.kind !== 'out');
@@ -1207,7 +1202,7 @@ function stopDetail(x) {
       h('div', { class: 'sh-art' }, picture(stopQ(x), { onPhoto: (ph) => { creditsSoon(); if (ph.credit) heroCredit.replaceChildren(creditEl(ph.credit)); } })), h('div', { class: 'hero-shade' }),
       h('div', { class: 'sh-text' },
         leftBooked() || h('span', { class: 'eyebrow', text: eyebrow }),
-        h('h2', { text: x.place }),
+        pageTitle(x.place),
         h('p', { class: 'meta', text: x.nights ? `${day(x.arrive)} to ${day(x.depart)}` : `Arrive ${day(x.arrive)}` })),
       h('div', { class: 'stepper', role: 'group', 'aria-label': `Nights in ${x.place}` },
         h('button', { class: 'icon', 'aria-label': 'One night fewer', disabled: ui.busy || x.nights === 0, onclick: () => setNights(x, x.nights - 1) }, icon(Minus)),
@@ -1608,7 +1603,7 @@ function legDetail(l) {
       h('span', { class: 'lh-end' }, h('span', { class: 'lh-art' }, b ? stopArt(b) : picture({ name: l.toName, kind: 'stop' }, { small: true, onPhoto: creditsSoon })), h('b', { text: l.mode === 'flight' ? l.to : '' }), h('span', { class: 'small', text: l.toName }))),
     h('div', { class: 'lh-text' },
       st.text ? h('span', { class: `pill ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null,
-      h('h2', { text: `${l.fromName} → ${l.toName}` }), h('p', { class: 'meta', text: what }))),
+      pageTitle(`${l.fromName} → ${l.toName}`), h('p', { class: 'meta', text: what }))),
   l.tight || l.clash ? tightNote(l) : null,
   l.access ? accessNote(l) : null,
   // No dates yet: a flight, ferry or train is searched for a day, so the leg says what opens the search
