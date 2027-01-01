@@ -1388,7 +1388,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
     const theirs = t.marks?.[other?.key]?.note ?? null;      // the same reference on both is corrected or taken out on both
-    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: (note != null && theirs === (was?.note ?? null) ? note : theirs ?? note) || null, ...(booked && { mode: other.mode }), at };
+    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), ...(!booked && { paid: undefined }), booked, note: (note != null && theirs === (was?.note ?? null) ? note : theirs ?? note) || null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
     return viewResult(store.putTrip(owner, booked ? next : transport.ridesForAll(next)), `${transport.legText(t, leg)} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${transport.legText(t, other)}, the other flight of the same return fare` : ''}.`);
@@ -2584,6 +2584,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (!t) return noTrip(trip_id);
     const x = fareById(draftOf(), deal_id), no = noFare(x, deal_id);
     if (no) return fail(no);
+    // A flight there or back that is booked stays: another fare over it would carry its booked mark and reference
+    const held = legs(t).filter((l) => l.mode === 'flight' && (l.kind === 'out' || l.kind === 'home') && t.marks?.[l.key]?.booked)
+      .map((l) => `the flight ${l.from} → ${l.to} on ${l.date}${t.marks[l.key].note ? ` (${t.marks[l.key].note})` : ''}`);
+    if (held.length) return fail(`Nothing changed: the traveller has booked ${held.join(' and ')}. If that booking was cancelled or changed, mark the flight not booked (mark_leg) and choose the fare again. Flights booked instead go in with add_booked_flight.`);
     const fit = fitDated(t, (y) => fitToFare(y, x));
     if (fit.error) return fail(fit.error);
     fit.commit();
