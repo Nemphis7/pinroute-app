@@ -1,12 +1,13 @@
 // The start screen: the two ways to plan a new trip, the draft to carry on with, and the trips, the one under way
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
-import { go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
+import { cardFoot, go, setMode, nav, canFull, isFull, render, call, show, app, tell } from './core.js';
 import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { ordered } from './nav.js';
 import { startWay, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
+import { worldArt } from './world.js';
 import { saveRow } from './account.js';
 import { destById, nightsWanted } from '../src/discover.mjs';
 
@@ -24,6 +25,9 @@ const when = (t) => {
 const openTrip = (id) => go('open_planner', { trip_id: id });
 const reload = async () => show(await call('open_planner', {}));
 
+// The world with the trips on it: each one's places as a line of gold dots, the one under way or next drawn first
+const worldOf = (trips, foot = cardFoot) => ({ key: JSON.stringify(trips.map((t) => t.at)), make: () => worldArt({ trips: trips.slice(0, 12).map((t) => (t.at || []).filter(Boolean)).filter((l) => l.length), foot }) });
+
 export function homeCard() {
   const v = H.view, lead = v.trips[0] && v.trips[0].state !== 'done' ? v.trips[0] : null;
   return {
@@ -31,8 +35,7 @@ export function homeCard() {
     sub: v.trips.length ? plural(v.trips.length, 'trip') : 'No trips yet',
     status: lead ? `${lead.name} · ${when(lead)}` : v.draft ? `New trip in progress${v.draft.datesSet === false ? '' : ` · free ${span(v.draft.from, v.draft.until)}`}` : 'Tell your assistant where you want to go, and Got a Plan plans the trip with you.',
     eyebrow: lead ? when(lead) : null,
-    art: { seed: lead ? lead.name : 'Got a Plan', kind: 'island', sky: 'golden' },
-    side: null,
+    art: worldOf(v.trips),
     actions: [
       h('button', { class: 'primary', onclick: () => (canFull() && !isFull() ? setMode('fullscreen') : render()) }, icon(Maximize2), 'Open Got a Plan'),
       h('button', { onclick: startPrompt }, 'Plan a new trip'),

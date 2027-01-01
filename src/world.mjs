@@ -1,6 +1,7 @@
 // The world map for the new-trip screens, drawn once at build time and bundled into the planner: every country
 // (Natural Earth 1:110m, public domain, via world-atlas) projected to a fixed frame, keyed by its ISO numeric code,
-// plus where each of Got a Plan's countries sits, so small islands too small for this scale still get a dot.
+// plus where each of Got a Plan's countries sits, so small islands too small for this scale still get a dot, and the scale
+// and the middle it was drawn with, for any other place (ui/globe.js).
 import { createRequire } from 'node:module';
 import { feature } from 'topojson-client';
 import { geoNaturalEarth1, geoPath } from 'd3-geo';
@@ -17,5 +18,5 @@ export function worldMap(dests = [], { w = 960, h = 470 } = {}) {
     if (d && f.id) countries[f.id] = (countries[f.id] || '') + d;
   }
   const at = Object.fromEntries(dests.map((x) => [x.id, proj([x.lon, x.lat]).map(Math.round)]));
-  return { w, h, countries, at };
+  return { w, h, countries, at, k: proj.scale(), t: proj.translate() };
 }

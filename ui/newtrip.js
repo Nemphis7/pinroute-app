@@ -10,12 +10,12 @@ import {
   addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealTotal, perPerson, bagWords, withBag, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
+import { cardFoot, inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
 import { wholeBox, pressedAt, afterPress } from './hold.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
-import { worldSvg, legend } from './world.js';
+import { worldSvg, worldArt, legend } from './world.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
@@ -159,6 +159,8 @@ export function newCard() {
   const d = N.d, target = d.way === 'where' ? destById(d.country) : null;
   const sub = [target && d.step !== 'flights' ? null : d.datesSet === false ? 'No dates yet' : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children),
     N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ');
+  // On the map: the country, or those compared, or, while only the months are known, the three best for them
+  const lit = target ? [target.id] : d.compare.length ? d.compare : d.step === 'where' ? rankDests(d, home()).slice(0, 3).map((r) => r.d.id) : [];
   let status;
   if (d.step === 'flights') {
     const best = bestDeal(rowsFor());
@@ -170,9 +172,8 @@ export function newCard() {
   return {
     title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
     eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time and flights' : 'New trip',
-    art: target ? { seed: target.name, kind: kindOfTags(target.tags), sky: 'golden' } : { seed: 'New trip', kind: 'beach', sky: 'tropic' },
+    art: { key: JSON.stringify([lit, N.d.homes]), make: () => worldArt({ from: home() && [home().lon, home().lat], to: lit, foot: cardFoot }) },
     tip: allowTip(firstFares(), { compact: true }),
-    side: worldSvg(target ? { mode: 'pick', target: target.id, mini: true } : { months: months(), compare: d.compare, regions: d.regions, mini: true }),
   };
 }
 

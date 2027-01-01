@@ -44,6 +44,8 @@ app.openLink = ({ kind: given, own, ...params } = {}) => {
   return opened;
 };
 export const $ = (id) => document.getElementById(id);
+// How much of the picture on a card in the chat its words take, from below
+export const cardFoot = () => { const el = $('hero-foot'); return el ? el.parentElement.clientHeight - el.offsetTop : 0; };
 // scope: what the screen shows, as the start of the keys its answers are kept under ("<trip id>|", "new|")
 export const ui = { ctx: {}, busy: false, scope: '', away: false };   // away: the card is out of sight, far up the chat
 
