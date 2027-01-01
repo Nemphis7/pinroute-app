@@ -383,7 +383,8 @@ export function createLive(host, cb, start = []) {
     const w = host.clientWidth || 600, h = host.clientHeight || 600, low = h < 340, half = h < 230 ? round / 2 : round, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
     const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 + (tall && 22) : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
     const foot = ['.trip-bar', '.stage-days'].map((q) => stage?.querySelector(q)).find((e) => e?.offsetHeight);
-    return { top: (low ? 20 + (tall > 60 ? tall : Math.min(tall, 30)) : 64 + tall) + half, bottom: (foot ? h - foot.offsetTop + 12 : (low ? 36 : 44) + lip) + half, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
+    const over = tall > 60 || (h >= 230 && !L.o?.still) ? tall : Math.min(tall, 30);      // a very low map, or the one in the chat without photos: its places come first
+    return { top: (low ? 20 : 64) + over + half, bottom: (foot ? h - foot.offsetTop + 12 : (low ? 36 : 44) + lip) + half, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }
   // The camera with some places in view, not closer than max, leaning and turned that much. In a city it leaves room for
   // the photos over its places, and more for the one of the place that is read about
