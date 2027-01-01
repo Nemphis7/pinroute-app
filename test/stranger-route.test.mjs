@@ -38,6 +38,7 @@ test('a night train gets there the next morning: on its leg, in the calendar and
   // One night, spent on the way: they come and go on the same day
   const one = planDays({ place: 'Chiang Mai', arrive: l.date, nights: 1 }, [], { onWay: 1, departs: '18:40', arriveAt: '07:15', arriveBy: 'train', leaveAt: '18:00', leaveBy: 'ground', next: 'Pai' });
   assert.equal(one.at(-1).tag, 'Arrive · arrives 07:15 · Leave for Pai · departs 18:00');
+  assert.equal(planDays({ place: 'Chiang Mai', arrive: l.date, nights: 1 }, [], { onWay: 1, arriveAt: '07:15', arriveBy: 'train', next: 'Pai' }).at(-1).tag, 'Arrive · arrives 07:15 · Leave for Pai');
 });
 
 test('a night bus saved with its departure and how long it takes ends the next morning in the calendar too', async () => {
@@ -71,8 +72,11 @@ test('a sight on the last day of a stay stays in it when a night is swapped with
   await call('save_local_picks', { trip_id: id, place: 'Leuven', picks: ['Town hall', 'Market'].map((name, i) => ({ name, kind: 'view', why: 'The view', source: 'blog', source_url: `https://blog.example/l${i}` })) });
   await call('plan_local_picks', { place: 'Leuven', choices: [{ name: 'Town hall', status: 'keep', date: addDays(START, 5) }, { name: 'Market', status: 'keep', date: addDays(START, 2) }] });
   const swap = async (nights) => Object.fromEntries((await call('set_nights', { trip_id: id, stop: 0, nights, swap_with_next: true })).structuredContent.picks.Leuven.map((p) => [p.name, p.date]));
-  assert.deepEqual(await swap(3), { 'Town hall': addDays(START, 5), Market: addDays(START, 3) }, 'the first day is gone, so its sight is on the new first day');
-  assert.equal((await swap(2))['Town hall'], addDays(START, 5));
+  const before = { 'Town hall': addDays(START, 5), Market: addDays(START, 2) };
+  assert.deepEqual([await swap(3), await swap(2)], [before, before]);
+  // A night less and back again too
+  const nights = async (n) => (await call('set_nights', { trip_id: id, stop: 1, nights: n })).structuredContent.picks.Leuven.find((p) => p.name === 'Town hall').date;
+  assert.deepEqual([await nights(2), await nights(3)], [addDays(START, 5), addDays(START, 5)]);
 });
 
 test('the map offers places in every country the route goes through, and in none it only starts from', () => {

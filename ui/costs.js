@@ -130,9 +130,9 @@ export function bookingInfo(key, item, onSave, own = false, when = null, planned
           if (when?.date && !f.date) return unread(key, 'date', 'The day can be changed, not taken out. Pick the new one.');
           const { price, currency } = paid, typed = (x, name) => String(x?.[name] ?? '').trim(), changed = (name) => typed(f, name) !== typed(f.was, name);
           // Saved with nothing changed, the price goes as it stands: it holds for everyone who travels now (headsFor)
-          const sum = !planned && (changed('price') || (price != null && (changed('currency') || !changed('ref'))));
+          const sum = !planned && (changed('price') || (price != null && (changed('currency') || (!changed('ref') && !(when && ((f.date && f.date !== when.date) || (time && time !== typedTime(when.time))))))));
           const r = await onSave({ ...(!planned && changed('ref') && { ref }), paid: !sum ? {} : price == null ? { price } : { price, currency },
-            ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== when.time && { time }) }) });
+            ...(when && { ...(f.date && f.date !== when.date && { date: f.date }), ...(time && time !== typedTime(when.time) && { time }) }) });
           if (r) { closeForm(key); render(); }
         } }, icon(Check), planned ? 'Save' : 'Save details'),
         h('button', { class: 'ghost', onclick: () => { closeForm(key); render(); } }, 'Not now')));

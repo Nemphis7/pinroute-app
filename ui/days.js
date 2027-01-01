@@ -301,7 +301,7 @@ export function planDays(stop, picks = [], { next = null, fixed = [], own = null
     if (lands != null) { const ready = lands + (arriveBy === 'flight' ? FLIGHT_IN : GROUND_IN); open = SLOTS.filter((s) => ready <= START_BY[s]); }
     if (leaves != null) { const by = leaves - (leaveBy === 'flight' ? FLIGHT_OUT : GROUND_OUT); open = (lands != null ? open : SLOTS).filter((s) => by >= END_AT[s]); }
     // One night that is spent on the way: they arrive and leave on the same day, and its heading says both
-    const at = i === first ? hhmm(arriveAt) : null, off = i === n ? hhmm(leaveAt) : null, last = i === n && (i !== first || off);
+    const at = i === first ? hhmm(arriveAt) : null, off = i === n ? hhmm(leaveAt) : null, last = i === n;
     const comes = at ? `Arrive · ${arriveBy === 'flight' ? 'lands' : 'arrives'} ${at}` : `Arrive${driveIn ? ` · ${driveIn}` : ''}`;
     const goes = `${next ? `Leave for ${next}` : 'Leave'}${off ? ` · ${leaveBy === 'flight' ? 'flight' : 'departs'} ${off}` : driveOut ? ` · ${driveOut}` : ''}`;
     const tag = whole && !at && !off && !(i === first ? driveIn : i === n ? driveOut : null) ? null : i < first ? `On the way${departs && !i ? ` · leaves ${departs}` : ''}`

@@ -1032,8 +1032,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   }));
 
   // A trip saved with other dates or nights. The days its stays' picks were put on go along with each stay, so a sight on the
-  // second day stays on the second day; where only the day of arriving moved (nights swapped with the stop before), it keeps
-  // its date. Never outside the stay. Its day is kept per person and place, not with the trip: a day another trip of theirs is
+  // second day stays on the second day. Where the stay still begins or ends on the same day (a night less, or one swapped with
+  // the stop before) it keeps its date, so taking the change back brings everything back. Its day is kept per person and place, not with the trip: a day another trip of theirs is
   // there on stays as it is. A place visited more or fewer times than before keeps its days, and so does a ticket, which is
   // for one day (the changes to sort name it)
   function putMoved(was, next) {
@@ -1047,8 +1047,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       store.shiftPicks(owner, place, (date) => {
         const i = on(from, date);
         if (i < 0 || on(others, date) >= 0) return date;
-        const { arrive, depart } = to[i], day = from[i].depart === depart ? date : addDays(date, diffDays(from[i].arrive, arrive));
-        return day < arrive ? arrive : day > depart ? depart : day;
+        const { arrive, depart } = to[i], day = addDays(date, diffDays(from[i].arrive, arrive));
+        return from[i].arrive === arrive || from[i].depart === depart ? date : day > depart ? depart : day;
       });
     }
     return saved;

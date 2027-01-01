@@ -187,6 +187,7 @@ test('a ticket\'s day and time can be changed, booked or not, and a time that ca
   const from = addDays(START, 120), v = await call('create_trip', { name: 'Prague days', start: from, adults: 2, home_airport: 'JFK', stops: [{ place: 'Prague', nights: 4, airport: 'PRG' }] }), id = v.trip.id;
   await call('save_activity', { trip_id: id, place: 'Prague', name: 'Castle tour', date: addDays(from, 1), time: '10:00', price: 61.5, currency: 'EUR', booked: true, confirmation: 'PC-77' });
   await call('save_activity', { trip_id: id, place: 'Prague', name: 'River cruise' });
+  await call('update_trip', { trip_id: id, adults: 3 });
   const [p, f] = await open(id, { phone: true });
   await f.locator('#budget-open').click();
   const castle = f.locator('[data-act="Prague|Castle tour"]'), cruise = f.locator('[data-act="Prague|River cruise"]');
@@ -202,6 +203,9 @@ test('a ticket\'s day and time can be changed, booked or not, and a time that ca
   await castle.getByLabel('Time').pressSequentially('2.30 p.m.');
   await castle.getByRole('button', { name: 'Save details' }).click();
   await castle.getByText(`${shortDay(addDays(from, 2))} 14:30`).waitFor();
+  // Another day is not another price: what was paid for two stays the price for two
+  assert.match(await text(castle), /Saved for 2 travellers; the trip has 3/);
+  assert.equal((await view(id)).outings.find((a) => a.name === 'Castle tour').price, 61.5);
   await cruise.getByRole('button', { name: 'Set a day' }).click();
   await cruise.locator('input[type="date"]').fill(addDays(from, 3));
   await cruise.getByRole('button', { name: 'Save', exact: true }).click();

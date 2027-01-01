@@ -1900,7 +1900,7 @@ async function save(name, args, told, other = null) {
     if (season) delete r.structuredContent.season;
     take(r);
     showError('');
-    if (told) { const line = `${told}${season ? ` ${season}` : ''}${ROUTE_CALLS.has(name) ? offLine(offList(was, V.trip.bookings)) : ''}`; if (batch) batch.push(line); else tell(line); }      // not waited for: a host slow to take it would keep every button off
+    if (told) { const line = `${told}${season ? ` ${season}` : ''}${ROUTE_CALLS.has(name) ? offLine(offList(was, r.structuredContent?.trip?.bookings || was)) : ''}`; if (batch) batch.push(line); else tell(line); }      // not waited for: a host slow to take it would keep every button off
     return r;
   } catch (e) { const why = e.message || String(e); showError(why, other?.(why)); return null; }
   finally { ui.busy = false; render(); }
@@ -1912,7 +1912,7 @@ function setNights(x, n) {
   const go = async () => {
     const at = V.trip.id === id ? stopNow(was, x.index, V.stops) : -1;      // the assistant can change the route while the question stands
     if (at < 0) { showError(`The route has changed since, so ${x.place} was left as it is.`); return null; }
-    return save('set_nights', { trip_id: id, stop: at, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => swapNight(V.stops[at], n, why));
+    return save('set_nights', { trip_id: id, stop: at, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => (V.trip.id === id && V.stops[at] ? swapNight(V.stops[at], n, why) : null));
   };
   if (!c?.booked || ownStay(c)) return go();
   openConfirm({ title: `No night in ${x.place}?`, text: `${c.name} leaves your route with the last night. Add the night again and it is back.`,
