@@ -4,7 +4,7 @@
 // then save the fares with save_flight_deals. Each country then shows every site's best fare side by side.
 import { Check, Plus, Plug, TrendingDown, ExternalLink } from 'lucide';
 import { SITES, siteById, siteOf } from '../src/sites.mjs';
-import { dealPP, dealPPeur, toEur, addDays, diffDays, nightsWanted } from '../src/discover.mjs';
+import { barePP, dealPP, dealPPeur, toEur, addDays, diffDays, nightsWanted } from '../src/discover.mjs';
 import { app, inClaude } from './core.js';
 import { h, icon, money, day, plural, agesOf } from './dom.js';
 
@@ -110,9 +110,9 @@ export function siteCompare(list, { active, pick, currency = 'EUR' }) {
       return h('button', { class: `sc-row${i === 0 ? ' sc-win' : ''}${active === k ? ' sc-picked' : ''}`, 'aria-pressed': String(active === k), onclick: () => pick(k) },
         mark(site?.id, site?.name || k),
         h('span', { class: 'sc-who' }, h('b', {}, h('span', { class: 'sc-name', text: site?.name || k }), i === 0 && save > 0 ? h('span', { class: 'pill done' }, icon(TrendingDown), `${money(save, cur)} less`) : null),
-          h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline, priced(x) && String(x.currency || 'EUR').toUpperCase() !== cur ? `${money(dealPP(x), x.currency)} on the site` : null].filter(Boolean).join(' · ') })),
+          h('span', { class: 'small', text: [x.place, `${day(x.depart)} → ${day(x.return)}`, x.airline, priced(x) && String(x.currency || 'EUR').toUpperCase() !== cur ? `${money(barePP(x), x.currency)} on the site` : null].filter(Boolean).join(' · ') })),
         h('span', { class: 'sc-bar' }, h('i', { style: `--w:${!priced(x) || hi === lo ? 100 : Math.max(12, Math.round(100 - (60 * (conv(x) - lo)) / (hi - lo)))}%` })),
-        h('b', { class: 'sc-price', title: priced(x) && x.currency !== cur ? `${money(dealPP(x), x.currency)} on the site` : null, text: priced(x) ? money(conv(x), cur) : money(dealPP(x), x.currency) }));
+        h('b', { class: 'sc-price', title: priced(x) && x.currency !== cur ? `${money(barePP(x), x.currency)} on the site` : null, text: priced(x) ? money(conv(x), cur) : money(dealPP(x), x.currency) }));
     }));
 }
 
@@ -197,11 +197,14 @@ export function sitesMessage(dr, { countries, homes, nearby = [], stops, exact =
     'If a search on a site returns an error, try it once more, then skip that search and go on. A site is failed only when none of its searches gave a result: after three searches in a row that still error after the retry (a no-flights answer is not an error), stop searching that site. A site that gave fares is "searched", with a note saying how many searches errored; one that errored on some searches and found no fares is "no_fares" with that note. One site failing never stops the others.',
     fixed.length && !exact ? `Keep to about ${countries.reduce((n, c) => n + c.pairs.length, 0) + 4} searches per exact-date site in all: the date pairs listed, then a few other airports with what is left. Many searches in one run make those sites time out or rate-limit.` : null,
     `Then save ${exact ? 'each country\'s cheapest fares from each site, up to 5 per site' : 'each country\'s fares from each site for the planner\'s price calendar: the cheapest fare for each day you can leave, up to 15 per site, so the calendar has a price under as many days as possible'}, with Got a Plan's save_flight_deals: source exactly ${names.map((n) => `"${n}"`).join(' / ')}, price the total for all travellers both ways, the fare's currency, the airline, out and back with flight numbers and times (${EACH_FLIGHT}), stops, bags the checked bags included per traveller (0 when only a cabin bag is included) and hours the longest journey time either way, when the site shows them, and link the site's booking link.`,
+    dr.suitcase ? BAG_ASK : null,
     `Report each site (${ids.join(', ')}) once, in sites, on the last save call for that site, when all its searches for every country are done: searched (with a note if some searches errored), no_fares, not_connected if you don't have that connector, or failed with a short note, even with no fares. Save earlier fares without sites. Reporting a site is what tells the planner it is finished, so never report one before it is.`,
     'The planner shows the fares as cards, cheapest first, each with its Book button, and refreshes itself. Don\'t list the fares or compare them in the chat: one short line on the best deal is enough.',
   );
   return lines.filter(Boolean).join('\n');
 }
+// For travellers who bring a suitcase: what a fare has to say so the prices can be compared with it counted in
+export const BAG_ASK = 'Each traveller brings a suitcase to check in: give bags for every fare you can (0 when only a cabin bag is included), and for a fare without a checked bag also bag_price, what adding one costs per traveller both ways, when the site or the airline states it. Never guess it: Got a Plan counts a rough amount in where it is missing.';
 // Outside Claude: the same search asked of the assistant in its own way, naming no site and no connector
 export function assistantMessage(dr, { countries, homes, nearby = [], stops, exact = null, currency = dr.budgetCurrency || 'EUR' }) {
   const stopTxt = stops == null ? '' : stops === 0 ? ', direct flights only' : ', at most one change each way';
@@ -216,6 +219,7 @@ export function assistantMessage(dr, { countries, homes, nearby = [], stops, exa
     exact ? `Search exactly these dates: out ${exact[0][0]}, back ${exact[0][1]} (${diffDays(exact[0][0], exact[0][1])} nights), the traveller picked them on the planner's price calendar.`
       : 'Spread the searches over the days I could leave, so the planner\'s price calendar has a price under several of them, then look closer at the cheapest dates.',
     `Save each country's fares (up to 15, the cheapest for each leaving day) with save_flight_deals: source the name of the site or airline the fare is from, price the total for all travellers both ways with adults ${dr.adults}${(dr.children || []).filter((a) => a >= 2).length ? ` and children ${dr.children.filter((a) => a >= 2).length}` : ''}, the fare's currency, the airline, out and back with flight numbers and times (${EACH_FLIGHT}), stops, and link the booking link when you have one. Leave sites out.`,
+    dr.suitcase ? BAG_ASK : null,
     'If you have no way to search flights, say so in one line: the planner has a Trip.com search and can plan the trip without flights.',
     'The planner shows the fares as cards, cheapest first, and refreshes itself. Don\'t list the fares in the chat: one short line on the best deal is enough.',
   ].filter(Boolean).join('\n');
