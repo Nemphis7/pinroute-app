@@ -134,7 +134,7 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .strip { margin-top: var(--s-4); }
 .segs { position: relative; display: flex; gap: 4px; height: 34px; }
 .seg {
-  flex: 1 1 0; min-width: 20px; padding: 0; min-height: 0; border: 0; border-radius: var(--r-3); background: var(--paper-3);
+  flex: 1 1 0; min-width: var(--least, 20px); padding: 0; min-height: 0; border: 0; border-radius: var(--r-3); background: var(--paper-3);
   color: var(--ink-2); font-size: 12px; justify-content: center; gap: var(--s-1); overflow: hidden; white-space: nowrap;
   container-type: inline-size;
 }
@@ -173,13 +173,13 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 .hero-art svg { animation: drift 24s ease-in-out infinite alternate; transform-origin: 60% 70%; }
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translateX(-1.5%); } }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(12 18 28 / 0.62), rgb(12 18 28 / 0.18) 55%, rgb(12 18 28 / 0) 85%); }
-.hero .titles { gap: 2px; align-self: end; }
+.hero .titles { gap: 2px; align-self: end; grid-template-columns: minmax(0, 1fr); }
 .hero h1 { overflow-wrap: anywhere; }   /* a long name without spaces wraps inside the header, which no longer clips */
 .hero .meta { text-wrap: balance; }
 .nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
 .hero h1 { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.01em; text-shadow: 0 1px 12px rgb(0 0 0 / 0.35); }
 .hero .meta { color: rgb(255 255 255 / 0.9); text-shadow: 0 1px 6px rgb(0 0 0 / 0.4); }
-.hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
+.hero .eyebrow, .stop-hero .eyebrow { display: inline-block; width: max-content; max-width: 100%; overflow-wrap: anywhere; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 13px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
   letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 .hero .side { align-self: stretch; align-items: flex-start; }
 .hero .side > button, .hero .side .trip-menu > button { color: #fff; background: rgb(255 255 255 / 0.16); border-color: rgb(255 255 255 / 0.3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -188,6 +188,8 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 #app[data-layout="card"] .side .map { width: 176px; border-radius: 0; }
 #app[data-layout="card"] .side .world.mini { border-radius: var(--r-1); border: 2px solid rgb(255 255 255 / 0.7); box-shadow: var(--sh-3); background: color-mix(in srgb, var(--accent) 12%, var(--paper)); }
 #app[data-screen="trip"] #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* On the card the line is there only during the trip and the day before: today's flight, ride or tour, and what comes next */
+#app[data-screen="trip"] #status.now-line { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--ink); font-weight: var(--medium); }
 #app[data-layout="card"] #status { margin-top: var(--s-3); }
 #app[data-layout="card"] { padding: var(--s-2); }
 
@@ -537,7 +539,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .dp { display: grid; gap: 2px; justify-items: start; text-align: left; padding: var(--s-2) var(--s-3); }
 .dp b { font-weight: var(--medium); }
 .dp[aria-pressed="true"] { color: var(--ink); }
-.months { display: grid; gap: var(--s-2); }
+.months { display: grid; gap: var(--s-2); container-type: inline-size; }
 .mgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-1); }
 .mcell { display: grid; grid-template-rows: 72px auto auto 14px; justify-items: center; gap: var(--s-1); padding: var(--s-2) 2px; min-height: 0; min-width: 0; border-color: var(--line); font-variant-numeric: tabular-nums; }
 .mcell.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -545,7 +547,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .mbar span { width: 100%; border-radius: 4px 4px 0 0; }
 .mbar.wG span { background: var(--q3); } .mbar.wo span { background: var(--q2); } .mbar.wx span { background: var(--q1); }
 .mlbl { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.mprice { font-size: 11px; line-height: 16px; color: var(--ink); min-height: 16px; }
+.mprice { white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--ink); min-height: 16px; }
 .mdeal { font-size: 10px; line-height: 14px; color: var(--accent); }
 .mcell.save { border-style: dashed; border-color: color-mix(in srgb, var(--good, #23824a) 55%, var(--line-2)); }
 .mcell.save .mprice { color: var(--good, #23824a); font-weight: var(--medium); }
@@ -556,6 +558,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .off-ic { display: inline-grid; place-items: center; color: var(--good, #23824a); }
 .offseason .link { margin-left: auto; }
 #app[data-narrow="true"] .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* Beside the map on a tablet twelve tiles are too narrow for a price such as CA$780 */
+@container (max-width: 640px) { .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .months.chosen .mcell { grid-template-rows: 32px auto auto 14px; }
 .months.chosen .mbar { height: 32px; }
 /* above the flights the months are drawn again with every sort, filter and day tapped: the bars grow once, on the Best time view */
@@ -2253,6 +2257,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .taste-sum .small { overflow-wrap: anywhere; }
 .bm .cand.fit .dot { stroke: var(--accent); stroke-width: 3.5; }
 .bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--accent); }
+.bm .cand.fit:is(:hover, :focus-visible) .ring, .bm .cand.must:is(:hover, :focus-visible) .ring { stroke: var(--sun); }
 .pc-fit { color: var(--accent); font-weight: var(--semibold); margin: 0; }
 .bm .cand.must .dot { fill: var(--accent); stroke: var(--accent); }
 .bl-musts { display: grid; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft);

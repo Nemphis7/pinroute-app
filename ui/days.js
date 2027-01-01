@@ -135,7 +135,7 @@ function clashAt(a, x, V) {
   return null;
 }
 // How long a leg on the ground takes, in minutes: the ride picked for it when its length is known, else the leg's own time
-const rideTime = (l) => (!l || l.mode === 'flight' ? null : l.rides?.find((o) => o.mode === l.chosen?.ride && (!o.depart || String(l.chosen.summary).includes(o.depart)))?.minutes ?? l.minutes ?? null);
+export const rideTime = (l) => (!l || l.mode === 'flight' ? null : l.rides?.find((o) => o.mode === l.chosen?.ride && (!o.depart || String(l.chosen.summary).includes(o.depart)))?.minutes ?? l.minutes ?? null);
 export const driveTime = (m) => (m == null ? '' : m < 60 ? `about ${m} min` : `about ${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`);
 // "about 3 h 30 drive" for a leg they drive, else null
 const driveOf = (l) => (l?.mode === 'road' && (l.selfDrive || l.chosen?.ride === 'drive') && rideTime(l) ? `${driveTime(rideTime(l))} drive` : null);

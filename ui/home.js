@@ -9,6 +9,7 @@ import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { saveRow } from './account.js';
 import { destById, nightsWanted } from '../src/discover.mjs';
+import { startsIn } from './today.js';
 
 const H = { view: null, words: '' };
 export function takeHome(sc) { H.view = { ...sc, trips: ordered(sc.trips) }; }
@@ -18,8 +19,8 @@ const when = (t) => {
   if (t.state === 'now') return t.here ? `Under way · today in ${t.here}` : 'Under way';
   if (t.state === 'done') return 'Done';
   if (t.undated) return 'No dates yet';
-  const n = days(today(), t.start);
-  return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
+  const now = today();
+  return t.leaves && now > t.leaves ? 'On the way' : startsIn(now, t.leaves || t.start);
 };
 const openTrip = (id) => go('open_planner', { trip_id: id });
 const reload = async () => show(await call('open_planner', {}));
