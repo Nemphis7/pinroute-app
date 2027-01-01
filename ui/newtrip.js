@@ -311,11 +311,12 @@ async function beginFromWords(text) {
     // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
     if (r && b.fields.ground && b.dated && b.fields.country) {
       let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined, self_drive: b.fields.drive || undefined });
+      const advice = adviceOf(t);
       // "by train" alone: the way there and back is by train or bus
       if (t && b.fields.there) t = (await go('update_trip', { trip_id: t.structuredContent.trip.id, getting_there: b.fields.there })) || t;
       if (t) {
         N.wish = null;
-        tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.`);
+        tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.${advice}`);
         return t;
       }
     }
@@ -1039,11 +1040,14 @@ function noFlightLine(rows) {
   const only = onlyCountry(rows);
   return only ? h('p', { class: 'small own-line' }, 'No flight needed? ', h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)) : null;
 }
+// The line on official travel advice a new trip comes with (adviceNote in src/app.mjs): the assistant reads it in what the planner tells it
+const adviceOf = (r) => (r?.structuredContent?.advice ? ` ${r.structuredContent.advice}` : '');
 async function startWithout(c) {
   const said = saidGround();
   let r = await start(() => go('start_trip_without_flights', { country: c.id, ...(said.ground && said.drive && { self_drive: true }) }));
+  const advice = adviceOf(r);
   if (r && said.ground && said.there) r = (await go('update_trip', { trip_id: r.structuredContent.trip.id, getting_there: said.there })) || r;
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.${advice}`);
 }
 // Flights later: they will fly, so the airport they typed goes onto the trip and the flights there and back stay on its
 // list, still to choose. Without an airport yet, the trip asks for it first (ui/todo.js)
@@ -1056,7 +1060,7 @@ async function startLater(c) {
   const on = !!r?.structuredContent.legs.some((l) => l.kind === 'out');
   tell(`the traveller started the trip "${name}" (trip_id "${id}") in ${c.name} and adds the flights later. ${on
     ? `The flights from ${from} and back are on its route, still to choose${more.length ? `; they can also leave from ${more.join(', ')}` : ''}.`
-    : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.`);
+    : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.${adviceOf(made)}`);
 }
 // Their own words said by car, by train or no flights: the trip without a fare comes first, the search stays below it
 const saidGround = () => (N.d.wishes ? readBrief(N.d.wishes, today()).fields : {});
@@ -1071,7 +1075,7 @@ const ownTrip = {
   mode: 'trip',
   save: async (args) => {
     const r = await start(() => go('add_booked_flight', args));
-    if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from flights they booked themselves: ${args.out.from} → ${args.out.to} on ${args.out.date}, home ${args.back.from} → ${args.back.to} on ${args.back.date}. Both are marked booked. Its route is one stop so far.`);
+    if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from flights they booked themselves: ${args.out.from} → ${args.out.to} on ${args.out.date}, home ${args.back.from} → ${args.back.to} on ${args.back.date}. Both are marked booked. Its route is one stop so far.${adviceOf(r)}`);
     return r;
   },
   ask: (words, key) => {
@@ -1083,7 +1087,7 @@ const ownTrip = {
 
 async function startFrom(d, x) {
   const r = await start(() => go('start_trip_from_flight', { deal_id: x.id }));
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.${adviceOf(r)}`);
 }
 
 // ---------------------------------------------------------------- Country (I know where)
