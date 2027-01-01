@@ -13,6 +13,7 @@ const FILES = {
   'Krabi_beach.jpg': { lic: 'CC BY 2.0', by: 'Tom' },
   'Paid.jpg': { lic: 'CC BY-NC 2.0', by: 'Nina' },
   'Bangkok_skyline.jpg': { lic: 'CC0', by: 'Lek' },
+  'Great_Ocean_Road_sign.jpg': { lic: 'CC0', by: 'Lek' }, 'Bay_landsat_7.jpg': { lic: 'CC0', by: 'Lek' }, 'Signal_Hill.jpg': { lic: 'CC0', by: 'Lek' }, 'Hollywood_sign_(848).jpg': { lic: 'CC0', by: 'Lek' }, 'Sentinel_Dome.jpg': { lic: 'CC0', by: 'Lek' },
 };
 // What the stand-in knows: Wikipedia's search and titles, Commons' file details, Wikidata's picture
 function world({ busy = () => false } = {}) {
@@ -39,6 +40,12 @@ function world({ busy = () => false } = {}) {
       'Secret Bar Bangkok': [page('Secret Bar', 1, { file: 'Paid.jpg', lat: 13.75, lon: 100.5 })],
       'Bangkok Kitchen': [page('Bangkok', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5 })],
       'Ubud Monkey Forest': [page('Ubud', 1, { file: 'Krabi_beach.jpg', lat: -8.5, lon: 115.26 }), page('Ubud Monkey Forest', 2, { file: 'Wat_Pho.jpg', lat: -8.52, lon: 115.26 })],
+      Taichung: [page('Taichung International Airport', 1, { file: 'Krabi_beach.jpg', lat: 24.26, lon: 120.62 })],
+      'Great Ocean Road': [page('Great Ocean Road', 1, { file: 'Great_Ocean_Road_sign.jpg', lat: -38.68, lon: 143.39 })],
+      'Blue Bay': [page('Blue Bay', 1, { file: 'Bay_landsat_7.jpg', lat: -20.44, lon: 57.71 })],
+      'Signal Hill': [page('Signal Hill', 1, { file: 'Signal_Hill.jpg', lat: -33.92, lon: 18.4 })],
+      'Hollywood Sign': [page('Hollywood Sign', 1, { file: 'Hollywood_sign_(848).jpg', lat: 34.13, lon: -118.32 })],
+      'Sentinel Dome': [page('Sentinel Dome', 1, { file: 'Sentinel_Dome.jpg', lat: 37.72, lon: -119.58 })],
       'Mons Klint': [page('Møns Klint', 1, { file: 'Krabi_beach.jpg', lat: 54.963, lon: 12.55 })],
       Mercury: [page('Mercury', 1, { file: 'Krabi_beach.jpg', lat: 13.75, lon: 100.5, disambiguation: true })],
     };
@@ -88,6 +95,15 @@ test('a thing in a town does not get the town\'s photo, and the article with its
   assert.equal((await w.photos.find({ name: 'Ubud Monkey Forest', lat: -8.52, lon: 115.26, hint: 'Ubud' })).credit.by, 'Mali');
 });
 
+test('a road sign, a picture from space and the airport of a town are no photo of the place', async () => {
+  const w = world();
+  assert.equal(await w.photos.find({ name: 'Great Ocean Road', lat: -38.68, lon: 143.39 }), null);
+  assert.equal(await w.photos.find({ name: 'Blue Bay', lat: -20.44, lon: 57.71 }), null);
+  assert.equal(await w.photos.find({ name: 'Taichung', lat: 24.15, lon: 120.67 }), null);
+  for (const [name, lat, lon] of [['Signal Hill', -33.92, 18.4], ['Sentinel Dome', 37.72, -119.58], ['Hollywood Sign', 34.13, -118.32]])
+    assert.equal((await w.photos.find({ name, lat, lon }))?.credit.by, 'Lek', `${name}: only reads like one, or is a sign`);
+});
+
 test('a refusal or an error from Wikimedia is never kept as "no photo"', async () => {
   // an error about the question itself (a bad title) is an answer: no photo, and nobody else is held up
   const bad = new Map();
@@ -95,7 +111,8 @@ test('a refusal or an error from Wikimedia is never kept as "no photo"', async (
     fetchImpl: async () => new Response(JSON.stringify({ error: { code: 'invalidtitle' } }), { status: 200, headers: { 'content-type': 'application/json' } }) });
   assert.equal(await one.find({ name: 'Wat Pho', lat: 13.75, lon: 100.49 }), null);
   assert.equal(bad.size, 1);
-  for (const answer of [() => new Response('Forbidden', { status: 403 }), () => new Response(JSON.stringify({ error: { code: 'ratelimited' } }), { status: 200, headers: { 'content-type': 'application/json' } })]) {
+  for (const answer of [() => new Response('Forbidden', { status: 403 }), () => new Response(JSON.stringify({ error: { code: 'ratelimited' } }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    () => new Response(JSON.stringify({ error: { code: 'cirrussearch-too-busy-error' } }), { status: 200, headers: { 'content-type': 'application/json' } })]) {
     const kept = new Map();
     const store = { getShared: (k) => kept.get(k) || null, putShared: (k, data) => kept.set(k, { data, updated: new Date().toISOString() }) };
     const photos = makePhotos({ store, env: { PLACE_PHOTOS_GAP_MS: '0' }, fetchImpl: async () => answer() });
@@ -216,7 +233,7 @@ test('the planner gets photo addresses on this server, and the server passes the
     res.writeHead(200, { 'Content-Type': 'application/json', Connection: 'close' });
     const self = `http://127.0.0.1:${fake.address().port}`;
     if (q.prop === 'imageinfo') return res.end(JSON.stringify({ query: { pages: [{ imageinfo: [{ thumburl: `${self}/img/500px-Hoi_An.jpg`, extmetadata: { LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: 'Linh' } } }] }] } }));
-    return res.end(JSON.stringify({ query: { pages: q.gsrsearch === 'Hoi An' ? [page('Hoi An', 1, { file: 'Hoi_An.jpg', lat: 15.88, lon: 108.33 })] : [] } }));
+    return res.end(JSON.stringify({ query: { pages: q.gsrsearch === 'Cam Kim' ? [page('Cam Kim', 1, { file: 'Hoi_An.jpg', lat: 15.88, lon: 108.33 })] : [] } }));
   });
   await new Promise((r) => fake.listen(0, '127.0.0.1', r));
   const api = `http://127.0.0.1:${fake.address().port}`;
@@ -224,7 +241,7 @@ test('the planner gets photo addresses on this server, and the server passes the
   const srv = await startServer(null, { PUBLIC_URL: 'https://plan.example', PLACE_PHOTOS: 'on', PLACE_PHOTOS_GAP_MS: '0', WIKIPEDIA_API_URL: `${api}/w`, COMMONS_API_URL: `${api}/c`, WIKIDATA_API_URL: `${api}/d`, WIKIMEDIA_IMAGE_URLS: `${api}/img/` });
   try {
     const client = await connect(srv.url);
-    const r = await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Hoi An', lat: 15.88, lon: 108.34 }, { name: 'Nowhere at all', lat: 0, lon: 0 }] } });
+    const r = await client.callTool({ name: 'place_photos', arguments: { places: [{ name: 'Cam Kim', lat: 15.88, lon: 108.34 }, { name: 'Nowhere at all', lat: 0, lon: 0 }] } });
     const [hoian, none] = r.structuredContent.photos;
     assert.equal(none, null);
     assert.deepEqual(r.structuredContent.later, []);
