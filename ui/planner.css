@@ -140,9 +140,11 @@ kbd { font: inherit; font-size: 11px; line-height: 16px; padding: 0 var(--s-1); 
 @keyframes drift { from { transform: scale(1.02); } to { transform: scale(1.1) translateX(-1.5%); } }
 .hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgb(12 18 28 / 0.62), rgb(12 18 28 / 0.18) 55%, rgb(12 18 28 / 0) 85%); }
 .nw { white-space: nowrap; }                       /* "· 23 / nights" never ends on a lone word */
-.stop-hero .eyebrow { display: inline-block; width: max-content; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
+.stop-hero .eyebrow { display: inline-block; width: max-content; max-width: 100%; overflow-wrap: anywhere; padding: 2px 10px; margin-bottom: var(--s-1); border-radius: 13px; font-size: 11px; line-height: 18px; font-weight: var(--medium);
   letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 #app[data-screen="trip"] #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* On the card the line is there only during the trip and the day before: today's flight, ride or tour, and what comes next */
+#app[data-screen="trip"] #status.now-line { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; color: var(--ink); font-weight: var(--medium); }
 #app[data-layout="card"] #status { margin-top: var(--s-3); }
 #app[data-layout="card"] { padding: var(--s-2); }
 
@@ -478,7 +480,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .dp { display: grid; gap: 2px; justify-items: start; text-align: left; padding: var(--s-2) var(--s-3); }
 .dp b { font-weight: var(--medium); }
 .dp[aria-pressed="true"] { color: var(--ink); }
-.months { display: grid; gap: var(--s-2); }
+.months { display: grid; gap: var(--s-2); container-type: inline-size; }
 .mgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s-1); }
 .mcell { display: grid; grid-template-rows: 72px auto auto 14px; justify-items: center; gap: var(--s-1); padding: var(--s-2) 2px; min-height: 0; min-width: 0; border-color: var(--line); font-variant-numeric: tabular-nums; }
 .mcell.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -486,7 +488,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .mbar span { width: 100%; border-radius: 4px 4px 0 0; }
 .mbar.wG span { background: var(--q3); } .mbar.wo span { background: var(--q2); } .mbar.wx span { background: var(--q1); }
 .mlbl { font-size: 12px; line-height: 16px; color: var(--ink-2); }
-.mprice { font-size: 11px; line-height: 16px; color: var(--ink); min-height: 16px; }
+.mprice { white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--ink); min-height: 16px; }
 .mdeal { font-size: 10px; line-height: 14px; color: var(--accent); }
 .mcell.save { border-style: dashed; border-color: color-mix(in srgb, var(--good, #23824a) 55%, var(--line-2)); }
 .mcell.save .mprice { color: var(--good, #23824a); font-weight: var(--medium); }
@@ -497,6 +499,8 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .off-ic { display: inline-grid; place-items: center; color: var(--good, #23824a); }
 .offseason .link { margin-left: auto; }
 #app[data-narrow="true"] .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* Beside the map on a tablet twelve tiles are too narrow for a price such as CA$780 */
+@container (max-width: 640px) { .mgrid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .months.chosen .mcell { grid-template-rows: 32px auto auto 14px; }
 .months.chosen .mbar { height: 32px; }
 /* above the flights the months are drawn again with every sort, filter and day tapped: the bars grow once, on the Best time view */
@@ -1029,6 +1033,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 [data-part] { scroll-margin-top: var(--s-3); }
 [data-part] h3:focus-visible, #page-t:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .stop-hero #page-t:focus-visible { outline: 2px solid #fff; }
+#page-t { overflow-wrap: anywhere; }
 .fresults { gap: var(--s-4); }
 .fresults .eyebrow, .quotes .eyebrow { font-size: 11px; line-height: 16px; font-weight: var(--medium); letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
 
@@ -1775,13 +1780,14 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .card-map-open:hover { background: none; }
 .card-map-open:not(:disabled):active { transform: none; background: rgb(255 255 255 / 0.08); }
 .hero-foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; display: grid; gap: var(--s-2); padding: 0 var(--s-4) var(--s-3); pointer-events: none; }
-.hero .titles { gap: 1px; }
+.hero .titles { gap: 1px; grid-template-columns: minmax(0, 1fr); }
 .hero.low .titles { width: fit-content; max-width: 320px; }             /* on a wide card the world stands beside them */
 .hero h1 { font-size: 25px; line-height: 30px; font-weight: var(--semibold); letter-spacing: -0.022em; overflow-wrap: anywhere; text-wrap: balance; }
 .hero .meta { color: rgb(255 255 255 / 0.86); font-size: 13px; line-height: 18px; text-wrap: balance; }
-.hero .eyebrow { font-size: 13px; line-height: 18px; font-weight: var(--semibold); color: var(--gold-2); }
+.hero .eyebrow { font-size: 13px; line-height: 18px; font-weight: var(--semibold); color: var(--gold-2); overflow-wrap: anywhere; }
 /* The stops as the line the planner's bar has: a part each, as long as its nights; gold where the map is */
 .segs { position: relative; display: flex; gap: 3px; margin-inline: -2px; }
+.segs.many { gap: 2px; } .segs.many .seg { padding-inline: 0; }
 .seg { flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; align-content: start; gap: 7px; padding: 12px 2px 0; border: 0; border-radius: 8px; background: none; color: rgb(244 239 227 / 0.78); text-align: left; overflow: hidden; container-type: inline-size; pointer-events: auto; }
 .seg i { display: block; height: 5px; border-radius: 3px; background: rgb(244 239 227 / 0.3); transition: background-color var(--fast) var(--ease); transform-origin: left; }
 .seg b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 12px/16px var(--font); }
@@ -2309,6 +2315,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .taste-sum .small { overflow-wrap: anywhere; }
 .bm .cand.fit .dot { stroke: var(--gold-2); stroke-width: 3.5; }
 .bm .cand.fit .ring, .bm .cand.must .ring { stroke: var(--gold); }
+.bm .cand:is(.fit, .must):is(:hover, :focus-visible) .ring { stroke: #fff; stroke-width: 4; }
 .pc-fit { color: var(--accent); font-weight: var(--semibold); margin: 0; }
 .bm .cand.must .dot { fill: var(--gold); stroke: var(--gold); }
 .bl-musts { display: grid; gap: var(--s-2); margin: 0 0 var(--s-3); padding: var(--s-3); border-radius: var(--r-1); background: var(--accent-soft);
@@ -2440,3 +2447,4 @@ button.wa-pin:active .wa-ph { transform: scale(0.94); transition-duration: 80ms;
 @keyframes wa-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
 @keyframes wa-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .wa-line, .wa-glow, .wa-dot, .wa-stem, .wa-ph, .wa-pin b { animation: none; } button.wa-pin:is(:hover, :active) .wa-ph { transform: none; } }
+#body :is(h1, h2)[tabindex="-1"]:focus { outline: none; }   /* where the keyboard starts on a new step, nothing to press */

@@ -2,7 +2,7 @@
 // first. In the chat it is a small card; full screen it is Got a Plan's home.
 import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, MessageSquare, MapPin, Route } from 'lucide';
 import { cardWords, go, setMode, nav, canFull, isFull, narrow, render, call, show, app, tell } from './core.js';
-import { h, icon, span, days, today, plural, nightsTxt, isEnter } from './dom.js';
+import { h, icon, span, spanYear, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { ordered } from './nav.js';
 import { startWay, startCountry, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
@@ -11,6 +11,7 @@ import { picture, creditsBox } from './photo.js';
 import { worldArt, faceOf, someApart } from './world.js';
 import { saveRow } from './account.js';
 import { findDest, nightsWanted, atBest, MONTHS } from '../src/discover.mjs';
+import { startsIn } from './today.js';
 
 const H = { view: null, words: '' };
 export function takeHome(sc) { H.view = { ...sc, trips: ordered(sc.trips) }; }
@@ -20,8 +21,8 @@ const when = (t) => {
   if (t.state === 'now') return t.here ? `Under way · today in ${t.here}` : 'Under way';
   if (t.state === 'done') return 'Done';
   if (t.undated) return 'No dates yet';
-  const n = days(today(), t.start);
-  return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
+  const now = today();
+  return t.leaves && now > t.leaves ? 'On the way' : startsIn(now, t.leaves || t.start);
 };
 const openTrip = (id) => go('open_planner', { trip_id: id });
 const reload = async () => show(await call('open_planner', {}));
@@ -109,7 +110,7 @@ export function homeScreen(fresh = true) {
         h('span', { class: 'tile-art' }, tileArt(t, pics.get(t.id), onPhoto)), h('span', { class: 'hero-shade' }),
         h('span', { class: `state ${t.state === 'now' ? 'done' : 'todo'}`, text: when(t) }),
         h('span', { class: 'main' }, h('span', { class: 'place', text: t.name }),
-          h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${span(t.start, t.end)} · ${nightsTxt(days(t.start, t.end))}` }),
+          h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${spanYear(t.start, t.end, today())} · ${nightsTxt(days(t.start, t.end))}` }),
           h('span', { class: 'sub places', text: `${t.places.join(', ')}${t.stops > t.places.length ? '…' : ''}` }))),
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),

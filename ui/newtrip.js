@@ -264,7 +264,7 @@ function promptStep() {
       h('div', { class: 'prompt-acts' },
         h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
-    waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    waiting.start ? h('p', { class: 'note busy', role: 'status', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
     ownLine(),
     ownPanel('new', ownTrip),
@@ -287,7 +287,7 @@ async function askStart(text) {
 function startAnswer() {
   if (N.d.step === 'prompt' || N.startSince == null) return null;
   const here = (answers[answerKey('start')]?.at || '') > N.startSince;
-  return [waiting.start && !here ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+  return [waiting.start && !here ? h('p', { class: 'note busy', role: 'status', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     here ? answerBlock('start', { poll: refresh }) : null];
 }
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
@@ -320,11 +320,12 @@ async function beginFromWords(text) {
     // By car, by train or no flights, with a country and dates read: nothing to search, so the trip starts right here
     if (r && b.fields.ground && b.dated && b.fields.country) {
       let t = await go('start_trip_without_flights', { country: b.fields.country, centre: b.open || undefined, self_drive: b.fields.drive || undefined });
+      const advice = adviceOf(t);
       // "by train" alone: the way there and back is by train or bus
       if (t && b.fields.there) t = (await go('update_trip', { trip_id: t.structuredContent.trip.id, getting_there: b.fields.there })) || t;
       if (t) {
         N.wish = null;
-        tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.`);
+        tell(`the traveller started the trip "${t.structuredContent.trip.name}" (trip_id "${t.structuredContent.trip.id}") from their words "${text}": the planner read ${b.understood.join(', ')} and, as they need no flight, made the trip at once. Don't ask for an airport. If the words name the town they start from, add it as a 0-night first and last stop with update_trip so the drives or trains to and from home show; set any region or town they named as a stop or focus.${advice}`);
         return t;
       }
     }
@@ -929,6 +930,9 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
   const priced = toEur(1, x.currency) != null;
   const bf = cost && priced && budgetFit(cost, budgetEur(N.d, home()?.country));
   const site = siteOf(x.source), book = bookOn(x);
+  // A fare home from another airport, from a site that gave no link: a return search would show other flights, so each way has its own
+  const apart = !book.url && !!x.back_from && x.back_from !== x.to, kids = x.children || 0;
+  const oneWay = (from, to, on) => h('button', { class: 'book', onclick: () => openFlightLink({ from, to, depart: on, adults: x.adults, children: kids }) }, icon(ExternalLink), `${from} → ${to} on Trip.com`);
   return h('article', { class: `fare-card${lead ? ' fc-lead' : ''}${cheapest ? ' fc-win' : ''}${picked ? ' fc-picked' : ''}${x.fits ? '' : ' outside'}`, 'data-deal': x.id },
     h('header', { class: 'fc-head' }, siteMark(site, x.source), h('span', { class: 'fc-site', text: x.source }),
       cheapest ? h('span', { class: 'pill done', text: 'Cheapest' }) : dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
@@ -942,8 +946,9 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     fareFacts(d, x),
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${rough(cost.total)}, with about ${rough(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
+    apart ? h('p', { class: 'small', text: `Home from another airport: look for this fare on ${x.source} as a multi-city trip, or see each way on Trip.com.` }) : null,
     h('div', { class: 'acts' },
-      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
+      apart ? [oneWay(x.from, x.to, x.depart), oneWay(x.back_from, x.from, x.return)] : h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: kids })) },
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }
@@ -1055,11 +1060,14 @@ function noFlightLine(rows) {
   const only = onlyCountry(rows);
   return only ? h('p', { class: 'small own-line' }, 'No flight needed? ', h('button', { class: 'link', disabled: ui.busy, onclick: () => startWithout(only.d) }, `Plan ${only.d.name} without flights`)) : null;
 }
+// The line on official travel advice a new trip comes with (adviceNote in src/app.mjs): the assistant reads it in what the planner tells it
+const adviceOf = (r) => (r?.structuredContent?.advice ? ` ${r.structuredContent.advice}` : '');
 async function startWithout(c) {
   const said = saidGround();
   let r = await start(() => go('start_trip_without_flights', { country: c.id, ...(said.ground && said.drive && { self_drive: true }) }));
+  const advice = adviceOf(r);
   if (r && said.ground && said.there) r = (await go('update_trip', { trip_id: r.structuredContent.trip.id, getting_there: said.there })) || r;
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${c.name} without any flight: they get there themselves. Its route is one stop so far unless it is a short trip. Don't ask for an airport.${advice}`);
 }
 // Flights later: they will fly, so the airport they typed goes onto the trip and the flights there and back stay on its
 // list, still to choose. Without an airport yet, the trip asks for it first (ui/todo.js)
@@ -1072,7 +1080,7 @@ async function startLater(c) {
   const on = !!r?.structuredContent.legs.some((l) => l.kind === 'out');
   tell(`the traveller started the trip "${name}" (trip_id "${id}") in ${c.name} and adds the flights later. ${on
     ? `The flights from ${from} and back are on its route, still to choose${more.length ? `; they can also leave from ${more.join(', ')}` : ''}.`
-    : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.`);
+    : `They fly${from ? ` from ${from}` : ', but from where is not known yet: ask when flights come up'} (update_trip with getting_there "fly" and home_airport puts the flights on its route).`} Its route is one stop so far unless it is a short trip. Plan the trip first, and look for fares when they ask.${adviceOf(made)}`);
 }
 // Their own words said by car, by train or no flights: the trip without a fare comes first, the search stays below it
 const saidGround = () => (N.d.wishes ? readBrief(N.d.wishes, today()).fields : {});
@@ -1087,7 +1095,7 @@ const ownTrip = {
   mode: 'trip',
   save: async (args) => {
     const r = await start(() => go('add_booked_flight', args));
-    if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from flights they booked themselves: ${args.out.from} → ${args.out.to} on ${args.out.date}, home ${args.back.from} → ${args.back.to} on ${args.back.date}. Both are marked booked. Its route is one stop so far.`);
+    if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from flights they booked themselves: ${args.out.from} → ${args.out.to} on ${args.out.date}, home ${args.back.from} → ${args.back.to} on ${args.back.date}. Both are marked booked. Its route is one stop so far.${adviceOf(r)}`);
     return r;
   },
   ask: (words, key) => {
@@ -1099,7 +1107,7 @@ const ownTrip = {
 
 async function startFrom(d, x) {
   const r = await start(() => go('start_trip_from_flight', { deal_id: x.id }));
-  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.`);
+  if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") from the fare ${x.from} → ${x.to} on ${x.depart}, back ${x.return}, ${money(x.price, x.currency)} for ${x.adults + (x.children || 0)}. Its route is one stop so far.${adviceOf(r)}`);
 }
 
 // ---------------------------------------------------------------- Country (I know where)
@@ -1142,6 +1150,9 @@ async function startUndated(d, where) {
     await go('open_planner', { trip_id: made.trip });
     return null;
   });
+  // They fly from an airport they have named: it goes along, so the flights are on the list once the trip has dates
+  const from = N.homes[0]?.code;
+  if (r && from && !saidGround().ground) await go('update_trip', { trip_id: r.structuredContent.trip.id, home_airport: from });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
 const W = { G: [100, 'Good'], o: [55, 'Mixed'], x: [22, 'Poor'] };

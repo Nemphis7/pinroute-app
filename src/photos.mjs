@@ -11,8 +11,10 @@ import * as db from './store.mjs';
 import { notePhoto } from './stats.mjs';
 
 const FREE = /^(cc[- ]by(-sa)?[- ]\d|cc0|public domain|pd[- ]|cc[- ]by(-sa)?$)/i;
-// A lead picture that is a map, a flag, a coat of arms or several pictures in one is no photo of the place
-const NOT_A_PHOTO = /map|flag|logo|locator|coat|seal|diagram|montage|collage|infobox|banner/i;
+// A lead picture that is a map, a flag, a coat of arms, several pictures in one (in any of the languages Commons names them in), a
+// road or name sign (unless the place is one: the Hollywood Sign), or a picture from space is no photo of the place
+const NOT_A_PHOTO = /map|flag|logo|locator|coat|seal|emblem|diagram|montage|montagem|montaje|collage|kollage|composite|infobox|banner|satellite|landsat|sentinel-?\d|(?<![a-z])(?:nasa|sts-?\d+|iss\d+)(?![a-z])/i;
+const A_SIGN = /road ?sign|[ _-]sign(?![a-z])/i;
 const DAY = 864e5;
 const strip = (h) => String(h || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/\s+/g, ' ').trim();
 const plain = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s*\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -83,13 +85,13 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     if (!res.ok) return null;
     let d;
     try { d = await res.json(); } catch { throw new Error('busy'); }
-    if (d?.error) { if (/^(ratelimited|maxlag|readonly|internal_api_error)/.test(d.error.code || '')) throw new Error('busy'); return null; }
+    if (d?.error) { if (/^(ratelimited|maxlag|readonly|internal_api_error|cirrussearch-too-busy)/.test(d.error.code || '')) throw new Error('busy'); return null; }
     return d;
   }
 
   // The file's licence, author and a 500 px copy; null when it may not be shown or is no photo
-  async function fileInfo(file) {
-    if (!file || !/\.jpe?g$/i.test(file) || NOT_A_PHOTO.test(file)) return null;
+  async function fileInfo(file, name = '') {
+    if (!file || !/\.jpe?g$/i.test(file) || NOT_A_PHOTO.test(file) || (A_SIGN.test(file) && !/\bsigns?\b/i.test(name))) return null;
     const d = await ask(commons, { action: 'query', prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '500', iiextmetadatafilter: 'LicenseShortName|Artist|Credit|NonFree', titles: `File:${file}` });
     const ii = d?.query?.pages?.[0]?.imageinfo?.[0], em = ii?.extmetadata;
     const lic = strip(em?.LicenseShortName?.value);
@@ -114,7 +116,7 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
   const usable = (p) => p && !p.missing && !p.invalid && !('disambiguation' in (p.pageprops || {}));
   const far = (p, at, reach) => { const c = p.coordinates?.[0]; return c && located(at) ? km(at, c) > reach : null; };   // null: cannot tell
   async function photoOfPage(p) {
-    return (await fileInfo(p.pageimage)) || (await fileInfo(await wikidataFile(p.pageprops?.wikibase_item)));
+    return (await fileInfo(p.pageimage, p.title)) || (await fileInfo(await wikidataFile(p.pageprops?.wikibase_item), p.title));
   }
 
   async function lookup({ name, lat, lon, wiki: title, hint }) {
@@ -130,8 +132,10 @@ export function makePhotos({ store, env = process.env, fetchImpl = fetch, now = 
     const d = await ask(wiki, { action: 'query', generator: 'search', gsrsearch: hint && !named(name).includes(named(hint)) ? `${name} ${hint}` : name, gsrlimit: '6', gsrnamespace: '0', ...pageProps });
     // Not the article of the town it is in ("Bangkok" for "Bangkok Kitchen"); the article with the very name first
     const town = (p) => hint && named(p.title) !== named(name) && words(p.title).every((w) => words(hint).includes(w));
+    // Nor the airport that carries the town's name ("Taichung International Airport" for Taichung)
+    const field = (p) => /\bairport\b/i.test(p.title) && !/\bairport\b/i.test(name);
     const exact = (p) => (named(p.title) === named(name) ? 0 : 1);
-    const pages = (d?.query?.pages || []).filter((p) => usable(p) && far(p, at, 80) === false && namesPlace(p.title, name) && !town(p)).sort((a, b) => exact(a) - exact(b) || a.index - b.index);
+    const pages = (d?.query?.pages || []).filter((p) => usable(p) && far(p, at, 80) === false && namesPlace(p.title, name) && !town(p) && !field(p)).sort((a, b) => exact(a) - exact(b) || a.index - b.index);
     for (const p of pages.slice(0, 2)) { const ph = await photoOfPage(p); if (ph) return ph; }
     return null;
   }

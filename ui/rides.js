@@ -23,8 +23,9 @@ export function waysOf(l) {
 // The word for a leg on the ground: "Bus", "Bus or train", "Ferry"; "Road" where all that is known is that it is one
 export function legWord(l) {
   if (l.chosen?.ride) return chosenWord(l);
+  if (l.selfDrive) return 'Drive';
   const words = [...new Set(waysOf(l).map((w) => wayWord((l.rides || []).find((o) => o.mode === w), l)))];
-  return words.map((w, i) => (i ? w.toLowerCase() : w)).join(' or ') || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : l.selfDrive ? 'Drive' : 'Road');
+  return words.map((w, i) => (i ? w.toLowerCase() : w)).join(' or ') || (l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road');
 }
 // The same inside a sentence, where "road" is no word for something that can be booked or taken: "your bus", "the next ride"
 export const legNoun = (l) => { const w = legWord(l); return w === 'Road' ? 'ride' : w.toLowerCase(); };
