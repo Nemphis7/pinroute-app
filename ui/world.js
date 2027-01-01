@@ -4,7 +4,14 @@
 import WORLD from 'pinroute:world';
 import { DESTS, destById, seasonFit, fitLabel, bestMonthsText } from '../src/discover.mjs';
 import { h, s } from './dom.js';
-import { onWorld, hop, worldBox } from './globe.js';
+import { onWorld, hop, worldBox, spread } from './globe.js';
+import { wantPhoto } from './photo.js';
+
+// What stands for a country in a picture: the place it is known by, in Got a Plan's own photo of it
+export const faceOf = (id) => { const f = WORLD.face[id]; return f ? { name: f[0], lat: f[1], lon: f[2], kind: 'place' } : null; };
+
+// The first of a list of countries that lie well apart on the map, so a pin each finds room
+export const farApart = (dests, { most = 6, least = 110 } = {}) => dests.reduce((l, d) => { const p = WORLD.at[d.id]; return l.length < most && p && l.every((o) => Math.hypot(WORLD.at[o.id][0] - p[0], WORLD.at[o.id][1] - p[1]) >= least) ? [...l, d] : l; }, []);
 
 const level = (f) => (f >= 0.85 ? 3 : f >= 0.6 ? 2 : f >= 0.4 ? 1 : 0);
 export const SCALE = [[3, 'Great'], [2, 'Good'], [1, 'Mixed'], [0, 'Off season']];
@@ -61,39 +68,67 @@ export function legend() {
     h('span', {}, h('i', { class: 'sw cmp' }), 'Comparing'));
 }
 
-// The world behind the name on a card in the chat and on the start page: the evening map the route is drawn on, with gold
-// for where it goes. to: countries of Got a Plan's list, lit and named, with a flight to each from `from` ([lon, lat]);
-// trips: the places of each trip in order ([lon, lat]), as a line of dots. foot(): how much of it has words on it, from below
-export function worldArt({ from = null, to = [], trips = [], foot = () => 0 } = {}) {
-  const at = (p) => onWorld(WORLD, p), lit = to.map(destById).filter((d) => d && WORLD.at[d.id]), start = from && at(from), ways = trips.map((l) => l.map(at));
-  const svg = s('svg', { class: 'world-art', 'aria-hidden': 'true', focusable: 'false' }), land = s('g', { class: 'wa-land' }), routes = s('g'), marks = s('g');
+// The world as a picture, behind the name on a card in the chat and on the start page: the evening map the route is drawn
+// on, with gold for where it goes and a photo of every place on it.
+//   to: countries of Got a Plan's list, lit, with a flight to each from `from` ([lon, lat])
+//   trips: [{ at: its places in order ([lon, lat]), name, pic, go }], each a line of dots with a pin at its first place
+//   start: countries to begin with, [{ id, label, go }], a pin each
+// go: what a tap on the pin does; without one it is only to look at. words(): the element with the words on the picture,
+// under the map on a narrow one and beside it on a wide one; over(): what stands over its lower edge. onPhoto: called when
+// a picture has come
+const PINS = 6, WIDE = 620;
+// Where an element stands in its page, whatever moves it just now as it comes in
+function placeOf(el) { let x = 0, y = 0; for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x0: x, y0: y, x1: x + el.offsetWidth, y1: y + el.offsetHeight }; }
+export function worldArt({ from = null, to = [], trips = [], start = [], words = () => null, over = () => null, onPhoto = null } = {}) {
+  const at = (p) => onWorld(WORLD, p), lit = to.map(destById).filter((d) => d && WORLD.at[d.id]), home = from && at(from), ways = trips.map((t) => t.at.map(at));
+  const svg = s('svg', { class: 'world-art', 'aria-hidden': 'true', focusable: 'false' }), land = s('g', { class: 'wa-land' }), routes = s('g'), stems = s('g'), marks = s('g');
   for (const [id, d] of Object.entries(WORLD.countries)) land.append(s('path', { d, class: lit.some((x) => x.id === id) ? 'on' : null }));
-  let n = 0;
-  const wait = (ms = 0) => `--wait:${Math.min(n, 8) * 140 + ms}ms`;
-  const line = (d) => { for (const cls of ['wa-glow', 'wa-line']) routes.append(s('path', { class: cls, d, pathLength: 1, style: wait() })); };
-  const dot = (p, cls = '') => marks.append(s('circle', { class: `wa-dot ${cls}`, cx: p[0].toFixed(1), cy: p[1].toFixed(1), style: wait(start ? 620 : 0) }));
-  if (start) dot(start, 'from');
-  for (const d of lit) {
+  const wait = (n, ms = 0) => `--wait:${Math.min(n, 8) * 120 + ms}ms`;
+  const line = (d, n) => { for (const cls of ['wa-glow', 'wa-line']) routes.append(s('path', { class: cls, d, pathLength: 1, style: wait(n) })); };
+  const dot = (p, n, cls = '') => marks.append(s('circle', { class: `wa-dot ${cls}`, cx: p[0].toFixed(1), cy: p[1].toFixed(1), style: wait(n, home && !cls ? 620 : 0) }));
+  const pins = [];
+  const pin = (p, { name, pic, label = name, go = null }, n) => {
+    if (pins.length >= PINS) return;
+    const ph = h('span', { class: 'wa-ph' }), el = h(go ? 'button' : 'span', { class: 'wa-pin', style: wait(n, home ? 700 : ways.length ? 300 : 120), 'aria-label': go && label, onclick: go }, ph, h('b', { text: name }));
+    if (pic) wantPhoto(pic, (x) => { if (x) { ph.append(h('img', { src: x.photo, alt: '', draggable: 'false', referrerpolicy: 'no-referrer' })); onPhoto?.(x); } else el.classList.add('bare'); }); else el.classList.add('bare');
+    pins.push({ p, el });
+  };
+  if (home) dot(home, 0, 'from');
+  lit.forEach((d, n) => {
     const p = WORLD.at[d.id];
-    if (start) line(hop(start, p));
-    dot(p);
-    marks.append(s('text', { class: 'wa-name', x: p[0], y: p[1], 'text-anchor': 'middle', style: wait(start ? 700 : 0) }, d.name));
-    n += 1;
-  }
-  for (const w of ways) {
-    for (let i = 1; i < w.length; i++) if (Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) > 1) line(hop(w[i - 1], w[i]));
-    w.forEach((p, i) => { if (!w.slice(0, i).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) dot(p); });
-    n += 1;
-  }
-  svg.append(land, routes, marks);
-  // Dots, lines and names keep their size on screen whatever part of the world is shown: --k map units a pixel
-  const points = [start, ...lit.map((d) => WORLD.at[d.id]), ...ways.flat()].filter(Boolean), box = h('div', { class: 'world-box' }, svg);
+    if (home) line(hop(home, p), n);
+    dot(p, n);
+    pin(p, { name: d.name, pic: faceOf(d.id) }, n);
+  });
+  ways.forEach((w, n) => {
+    for (let i = 1; i < w.length; i++) if (Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) > 1) line(hop(w[i - 1], w[i]), n);
+    w.forEach((p, i) => { if (!w.slice(0, i).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) dot(p, n); });
+    if (w.length) pin(w[0], trips[n], n);
+  });
+  start.forEach((x, n) => { const d = destById(x.id); if (d) pin(WORLD.at[d.id], { name: d.name, pic: faceOf(d.id), ...x }, n); });
+  svg.append(land, routes, stems, marks);
+  // Dots, lines and pins keep their size on screen whatever part of the world is shown: --k map units a pixel
+  const points = [home, ...lit.map((d) => WORLD.at[d.id]), ...ways.flat(), ...start.map((x) => WORLD.at[x.id])].filter(Boolean), box = h('div', { class: 'world-box' }, svg, h('div', { class: 'wa-shade' }), pins.map((x) => x.el));
   new ResizeObserver(([e]) => {
     const { width: w, height: hgt } = e.contentRect;
     if (!w || !hgt) return;
-    const b = worldBox(points, { w, h: hgt, foot: foot() });
+    const o = placeOf(box), wide = w >= WIDE, [said, edge] = [words(), over()].map((el) => { const t = el && placeOf(el); return t ? { x0: t.x0 - o.x0, y0: t.y0 - o.y0, x1: t.x1 - o.x0, y1: t.y1 - o.y0 } : null; });
+    box.classList.toggle('wide', wide);
+    const foot = Math.max(0, ...[wide ? null : said, edge].filter(Boolean).map((t) => hgt - t.y0)), b = worldBox(points, { w, h: hgt, foot, left: wide && said ? said.x1 + 12 : 0 }), k = b.w / w;
     svg.setAttribute('viewBox', [b.x, b.y, b.w, b.h].map((v) => v.toFixed(1)).join(' '));
-    svg.style.setProperty('--k', (b.w / w).toFixed(4));
+    svg.style.setProperty('--k', k.toFixed(4));
+    for (const { el } of pins) el.hidden = false;
+    const put = spread(pins.map(({ p, el }) => { const name = el.lastChild, r = el.firstChild.offsetWidth / 2; return { x: (p[0] - b.x) / k, y: (p[1] - b.y) / k, r, lw: name.offsetWidth, lh: name.offsetHeight + 3 }; }), { w, h: hgt, taken: [said, edge].filter(Boolean) });
+    stems.replaceChildren();
+    pins.forEach(({ p, el }, i) => {
+      el.hidden = !put[i];
+      if (!put[i]) return;
+      // One that had to go up has its name on top, so the photo stays next to its place
+      const name = el.lastChild.offsetHeight + 3, up = (p[1] - b.y) / k - put[i].y > name, top = put[i].y + (up ? name : 0), x = b.x + put[i].x * k, y = b.y + top * k;
+      el.classList.toggle('up', up);
+      el.style.translate = `${put[i].x.toFixed(1)}px ${top.toFixed(1)}px`;
+      if (Math.hypot(x - p[0], y - p[1]) > 4 * k) stems.append(s('path', { class: 'wa-stem', d: `M${p[0]},${p[1]} L${x.toFixed(1)},${y.toFixed(1)}`, style: `--wait:${el.style.getPropertyValue('--wait')}` }));
+    });
   }).observe(box);
   return box;
 }

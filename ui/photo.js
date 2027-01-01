@@ -73,19 +73,20 @@ const none = () => h('span', { class: 'pic-none', 'aria-hidden': 'true' }, icon(
 // q: { name, lat, lon, wiki, hint } and, for a place that came with its photo, { photo, thumb, credit }.
 // small: the pin-sized copy; fine: a small picture that is still too large for that copy, so it stays sharp. credit: the
 // photographer's line over the picture (a small picture names them on hover, and the trip's photo credits list them).
-export function picture(q, { small = false, fine = false, credit = false, onPhoto = null } = {}) {
+// others: places to show instead, in this order, where the first has no photo; none: what to show when no one has
+export function picture(q, { small = false, fine = false, credit = false, onPhoto = null, others = [], none: last = null } = {}) {
   const box = h('span', { class: `pic${small ? ' pic-s' : ''}` }, none());
+  const look = (p) => { const have = photoOf(p); if (have !== undefined) show(have); else wantPhoto(p, show); };
   const show = (ph) => {
-    if (!ph) return;
+    if (!ph) { if (others.length) { [q, ...others] = others; look(q); } else if (last) { box.classList.add('in'); box.replaceChildren(last()); } return; }
     const img = h('img', { src: small && !fine ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', referrerpolicy: 'no-referrer', title: ph.credit ? creditText(ph.credit) : null });
-    img.addEventListener('error', () => box.replaceChildren(none()), { once: true });
+    img.addEventListener('error', () => box.replaceChildren((last || none)()), { once: true });
     if (loaded.has(img.src)) box.classList.add('in');
     else img.addEventListener('load', () => { loaded.add(img.src); box.classList.add('in'); }, { once: true });
     box.replaceChildren(...[img, credit && ph.credit ? creditEl(ph.credit, 'pic-credit') : null].filter(Boolean));
     onPhoto?.(ph);
   };
-  const have = photoOf(q);
-  if (have !== undefined) show(have); else wantPhoto(q, show);
+  look(q);
   return box;
 }
 
@@ -99,4 +100,11 @@ export function creditsFor(list, open) {
   return h('details', { class: 'pic-credits small', open: open ?? chosen ?? (rows.length <= 6 && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches) },
     h('summary', { onclick: (e) => { chosen = !e.currentTarget.parentElement.open; } }, 'Photo credits'),   // the click comes before the list opens or closes
     h('ul', {}, rows.map(([q, ph]) => h('li', {}, `${q.name}: `, creditEl(ph.credit, 'pic-by')))));
+}
+// The same as a box that fills itself: soon() once a picture has come; list() is read anew then
+export function creditsBox(list, open) {
+  const fill = () => box.replaceChildren(...[creditsFor(list(), open)].filter(Boolean)), box = h('div', { class: 'pic-credits-box' });
+  let timer = null;
+  fill();
+  return { box, soon: () => { clearTimeout(timer); timer = setTimeout(fill, 80); } };
 }

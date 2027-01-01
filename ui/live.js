@@ -390,7 +390,7 @@ export function createLive(host, cb, start = [], town = null) {
   // stand over their places, half of which needs room beside the buttons too; round: half the photo that lies on a stop
   function pad(tall = 0, round = 0) {
     const foot0 = cb.foot?.();                             // the card in the chat: its name and stops stand over the lower part, and nothing else
-    if (foot0) return { top: 24 + round + (tall && L.places.some((m) => m.n && m.node.classList.contains('want')) ? 44 : 6), bottom: foot0 + 12 + round, left: 34, right: 34 };
+    if (foot0) return { top: 24 + round + (tall && L.places.some((m) => m.n && m.node.classList.contains('want')) ? 44 : 6), bottom: foot0 + 30 + round, left: 34, right: 34 };
     const w = host.clientWidth || 600, h = host.clientHeight || 600, low = h < 340, half = h < 230 ? round / 2 : round, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
     const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 + (tall && 22) : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
     const foot = ['.trip-bar', '.stage-days'].map((q) => stage?.querySelector(q)).find((e) => e?.offsetHeight);

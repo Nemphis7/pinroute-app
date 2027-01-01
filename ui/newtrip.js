@@ -10,12 +10,13 @@ import {
   addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealTotal, perPerson, bagWords, withBag, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
-import { cardFoot, inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
+import { cardWords, inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
 import { wholeBox, pressedAt, afterPress } from './hold.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
-import { worldSvg, worldArt, legend } from './world.js';
+import { worldSvg, worldArt, faceOf, legend } from './world.js';
+import { picture, creditsBox } from './photo.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
@@ -27,7 +28,15 @@ import { BAG_ASK, sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage
 import { siteById } from '../src/sites.mjs';
 
 // A country's postcard, from what it is known for
-const destArt = (d, w = 400, hgt = 200, sky) => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
+// A country's picture: the photo of the place it is known by, drawn only where there are no photos. Each one shown goes on
+// the page's "Photo credits"
+let pics = [], credits = null;
+function destArt(d, w, hgt, { sky, ...o } = {}) {
+  const q = faceOf(d.id), none = () => scene(d.name, kindOfTags(d.tags), { w, h: hgt, sky });
+  if (!q) return none();
+  pics.push(q);
+  return picture(q, { ...o, none, onPhoto: () => credits.soon() });
+}
 
 const N = { view: null, d: null, homes: [], deals: {}, monthly: {}, flights: {}, seq: 0, all: false, sort: 'deal', stops: null, pick: {}, only: null, site: null, dates: {}, scan: {}, q: '', air: { q: '', list: [] }, regionsOpen: false, mapOpen: false, mx: {} };
 const ICON = { city: Building2, culture: Landmark, nature: Trees, beach: Waves, hiking: Mountain, food: Utensils };
@@ -172,7 +181,7 @@ export function newCard() {
   return {
     title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
     eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time and flights' : 'New trip',
-    art: { key: JSON.stringify([lit, N.d.homes]), make: () => worldArt({ from: home() && [home().lon, home().lat], to: lit, foot: cardFoot }) },
+    art: { key: JSON.stringify([lit, N.d.homes]), pics: lit.map(faceOf).filter(Boolean), make: (onPhoto) => worldArt({ from: home() && [home().lon, home().lat], to: lit, words: cardWords, onPhoto }) },
     tip: allowTip(firstFares(), { compact: true }),
   };
 }
@@ -264,7 +273,7 @@ function promptStep() {
 }
 function manualWays() {
   const way = (id, ic, title, flow) => h('button', { class: 'way ghost', title: flow, onclick: () => save({ way: id, step: id === 'where' ? 'country' : 'when' }) }, icon(ic), h('span', { text: title }));
-  return h('span', { class: 'ways' }, h('span', { class: 'small', text: 'Or set it up yourself:' }),
+  return h('span', { class: 'ways' }, h('span', { class: 'small', text: narrow() ? 'Or:' : 'Or set it up yourself:' }),
     way('when', CalendarDays, 'I know when', 'When → Where → Flights'), way('where', Globe, 'I know where', 'Country → Best time and flights'));
 }
 async function askStart(text) {
@@ -344,11 +353,15 @@ export function newScreen() {
   const map = mapPane();
   // On a phone the countries come first and the map sits under them, opened when wanted (picking a country on it stays first)
   N.mapLast = narrow() && step === 'where' ? h('details', { class: 'nt-mapd', open: N.mapOpen, ontoggle: (e) => { N.mapOpen = e.target.open; } }, h('summary', { text: 'See them on the map' }), map) : null;
+  pics = [];
+  credits = creditsBox(() => pics, false);
+  const page = [startAnswer(), body()].flat(Infinity).filter(Boolean), foot = page.findIndex((el) => el.classList?.contains('stepnav'));
+  page.splice(foot < 0 ? page.length : foot, 0, credits.box);          // the footer stays last, as it stands over the page's end
   return h('div', { class: 'nt' },
     allowTip(firstFares()),
     briefLine(),
     mapFirst ? map : null,
-    h('div', { class: 'nt-main', id: 'nt-main' }, startAnswer(), body()),
+    h('div', { class: 'nt-main', id: 'nt-main' }, page),
     mapFirst || narrow() ? null : map);
 }
 
@@ -618,7 +631,7 @@ function destRow({ d, fit, hours, cost }, i, ms) {
   const on = N.d.compare.includes(d.id), [, fl] = fitLabel(fit), bf = budgetFit(cost, budgetEur(N.d, home()?.country));
   return h('li', {}, h('label', { class: `dest${on ? ' on' : ''}` },
     h('input', { type: 'checkbox', checked: on, 'aria-label': `Compare ${d.name}`, onchange: () => toggleCompare(d.id) }),
-    h('span', { class: 'dthumb' }, destArt(d, 160, 160)),
+    h('span', { class: 'dthumb' }, destArt(d, 160, 160, { small: true, fine: true })),
     h('div', { class: 'dbody' },
       h('div', { class: 'dname' }, h('b', { text: d.name }), h('span', { class: 'small', text: d.region }), i < 3 && fit >= 0.6 ? h('span', { class: 'tag', text: 'Top pick' }) : null),
       h('p', { class: 'why', text: d.why }),
@@ -843,7 +856,7 @@ function bestBanner(x, rows) {
   const dl = dealLabel(dealRatio(x.best));
   const bag = bagWords(x.best), notes = fareNotes(x.d, x.best, N.d.wishes).filter(([k, t]) => k === 'warn' || t === bag);
   return h('section', { class: 'banner art' },
-    h('div', { class: 'hero-art' }, destArt(x.d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
+    h('div', { class: 'hero-art' }, destArt(x.d, 900, 220, { sky: 'golden' })), h('div', { class: 'hero-shade' }),
     h('p', { class: 'eyebrow', text: cheapest && dl?.[0] === 'dealx' ? 'Cheapest fare found' : dl?.[0] === 'dealx' ? 'Closest to its usual price' : 'Best deal right now' }),
     h('div', { class: 'bhead' }, h('h3', { text: `${x.d.name} from ${money(dealPP(x.best), x.best.currency)} ${perPerson(x.best)}` }), dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
     h('p', { class: 'meta', text: `${x.wished ? fareNotes(x.d, x.best, N.d.wishes).find(([k]) => k === 'ok')[1] : fitLabel(x.fit)[1]} · ${day(x.best.depart)} → ${day(x.best.return)} · ${x.best.from} → ${x.best.to} · ${x.best.airline} · via ${x.best.source}` }),
@@ -1207,7 +1220,7 @@ function seasonStep() {
     N.scan[`y|${d.id}`]?.error ? h('p', { class: 'note warn', text: N.scan[`y|${d.id}`].error }) : null,
     ...check.map((mo) => N.scan[`m|${mo.ym}`]?.error ? h('p', { class: 'note warn', text: `${MONTHS[mo.m]}: ${N.scan[`m|${mo.ym}`].error}` }) : null),
     best ? h('section', { class: 'banner art' },
-      h('div', { class: 'hero-art' }, destArt(d, 900, 220, 'golden')), h('div', { class: 'hero-shade' }),
+      h('div', { class: 'hero-art' }, destArt(d, 900, 220, { sky: 'golden' })), h('div', { class: 'hero-shade' }),
       h('p', { class: 'eyebrow', text: busy ? 'Cheapest good month so far' : 'Cheapest good month' }),
       h('h3', { text: `${MONTHS[best.m]} ${best.year}: from ${money(dealPP(cheapest(best)), cheapest(best).currency)} ${perPerson(cheapest(best))}` }),
       h('p', { class: 'meta', text: `${W[d.months[best.m]][1]} weather · ${day(cheapest(best).depart)} → ${day(cheapest(best).return)} · ${cheapest(best).airline}` }),
@@ -1279,4 +1292,5 @@ async function quickYear(d) {
 }
 // Used by the start screen
 export const startWay = (way) => inLine(() => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when', fresh: true }));
+export const startCountry = (country) => inLine(() => go('plan_new_trip', { way: 'where', country, step: 'season', fresh: true }));
 export const continueDraft = () => inLine(() => go('plan_new_trip', {}));

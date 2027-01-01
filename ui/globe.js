@@ -16,16 +16,54 @@ export function hop(a, b) {
 const r1 = (n) => Math.round(n * 10) / 10;
 
 // The part of the map to show, { x, y, w, h }: the places with room around them, or the lived-in world while there are none.
-// It takes the shape of a picture w by h whose lower part, foot, has words on it, so the places stand above them. Never
-// closer than least map units across, so the picture stays a map of the world
+// It takes the shape of a picture w by h with words on it, over its lower part (foot pixels) or its left one (left), so the
+// places stand clear of them. Never closer than least map units across, so the picture stays a map of the world
 const WORLD = { x: 130, y: 62, w: 700, h: 300 };
-export function worldBox(points, { w, h, foot = 0, least = 330, pad = 46 }) {
-  const free = Math.max(h - foot, h * 0.3), shape = w / free, xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
+export function worldBox(points, { w, h, foot = 0, left = 0, least = 330, pad = 46 }) {
+  const fw = Math.max(w - left, w * 0.3), fh = Math.max(h - foot, h * 0.3), shape = fw / fh, xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
   let b = WORLD;
   if (points.length) {
     const x0 = Math.min(...xs) - pad, x1 = Math.max(...xs) + pad, y0 = Math.min(...ys) - pad, y1 = Math.max(...ys) + pad, wide = Math.max(least, x1 - x0);
     b = { x: (x0 + x1 - wide) / 2, y: y0, w: wide, h: y1 - y0 };
   }
-  const bw = Math.max(b.w, b.h * shape), bh = bw / shape;
-  return { x: b.x - (bw - b.w) / 2, y: b.y - (bh - b.h) / 2, w: bw, h: (bh * h) / free };
+  const bw = Math.max(b.w, b.h * shape), bh = bw / shape, k = bw / fw;
+  return { x: b.x - (bw - b.w) / 2 - (w - fw) * k, y: b.y - (bh - b.h) / 2, w: w * k, h: h * k };
+}
+
+// The pins on it, each a round photo (r its radius) in the middle at x, y with a name of lw by lh pixels under it. Those that
+// would cover one another, or reach past the picture's edge or over its words (taken: boxes { x0, y0, x1, y1 }), move apart
+// as little as they can; one that still finds no room is left out, the last ones first. Returns where each one's middle
+// goes, or null
+export function spread(pins, { w, h, taken = [], edge = 8, gap = 6 }) {
+  const size = (p) => ({ half: Math.max(p.r, p.lw / 2), up: p.r, down: p.r + p.lh });
+  const box = (p, q) => { const s = size(p); return { x0: q.x - s.half, x1: q.x + s.half, y0: q.y - s.up, y1: q.y + s.down }; };
+  const over = (a, b) => [Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) + gap, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) + gap];
+  const inside = (p, q) => { const s = size(p); return { x: Math.max(edge + s.half, Math.min(w - edge - s.half, q.x)), y: Math.max(edge + s.up, Math.min(h - edge - s.down, q.y)) }; };
+  const keep = pins.map((_, i) => i);
+  while (keep.length) {
+    const at = keep.map((i) => inside(pins[i], pins[i]));
+    let bad = -1;
+    for (let n = 0; n < 240; n++) {
+      bad = -1;
+      for (let a = 0; a < keep.length; a++) {
+        for (const t of taken) {
+          const [dx, dy] = over(box(pins[keep[a]], at[a]), t);
+          if (dx < 0.5 || dy < 0.5) continue;
+          bad = a;
+          if (dx < dy) at[a].x += at[a].x < (t.x0 + t.x1) / 2 ? -dx : dx; else at[a].y += at[a].y < (t.y0 + t.y1) / 2 ? -dy : dy;
+        }
+        for (let b = a + 1; b < keep.length; b++) {
+          const [dx, dy] = over(box(pins[keep[a]], at[a]), box(pins[keep[b]], at[b]));
+          if (dx < 0.5 || dy < 0.5) continue;
+          bad = Math.max(bad, b);
+          if (dx < dy) { const s = at[a].x <= at[b].x ? dx / 2 : -dx / 2; at[a].x -= s; at[b].x += s; }
+          else { const s = at[a].y <= at[b].y ? dy / 2 : -dy / 2; at[a].y -= s; at[b].y += s; }
+        }
+      }
+      keep.forEach((i, a) => { at[a] = inside(pins[i], at[a]); });
+      if (bad < 0) return pins.map((_, i) => at[keep.indexOf(i)] || null);
+    }
+    keep.splice(bad, 1);
+  }
+  return pins.map(() => null);
 }

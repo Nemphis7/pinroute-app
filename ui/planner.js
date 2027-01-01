@@ -25,7 +25,7 @@ import { mayShow, onMixed, onTheWay, stopNow } from './late.js';
 const whoTravels = () => whoGoes(V.trip);
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
 import { scene } from './scene.js';
-import { picture, creditsFor, creditEl } from './photo.js';
+import { picture, creditsFor, creditEl, creditsBox as creditsList } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay, playing, cityLive } from './stage.js';
 import { moveBar } from './tripbar.js';
 import { initFollow, look, goTo, stay, fits, holdPlace, reveal } from './follow.js';
@@ -295,7 +295,7 @@ function render() {
     const body = $('body'), key = screen === 'home' ? 'home' : newKey();
     // A new step cross-fades into place, the step's body only (the bars and the map stay); a redraw of the same step swaps at once, so typing is never held up
     const changed = body.dataset.key !== key, first = !body.dataset.key;
-    const swap = () => { body.replaceChildren(screen === 'home' ? homeScreen() : newScreen()); if (changed) { body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); } };
+    const swap = () => { body.replaceChildren(screen === 'home' ? homeScreen(changed) : newScreen()); if (changed) { body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); } };
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
@@ -359,10 +359,12 @@ function bar(L) {
 }
 
 // The start screen and the new-trip planner in the chat: the world, a title and a line on it, and one main action
+let cardCredits = null;                  // who took the photos on it
 function fillCard(c) {
   frame(`${screen}|card`, cardFrame);
   $('hero').classList.add('low');
-  art(`${screen}|${c.art.key}`, c.art.make);
+  cardCredits = creditsList(() => c.art.pics, false);
+  art(`${screen}|${c.art.key}`, () => c.art.make(() => cardCredits.soon()));
   $('eyebrow').hidden = !c.eyebrow;
   $('eyebrow').textContent = c.eyebrow || '';
   $('name').textContent = c.title;
@@ -370,7 +372,7 @@ function fillCard(c) {
   $('next').hidden = true;
   $('status').textContent = c.status || '';
   $('status').hidden = !c.status;
-  $('card-end').replaceChildren(...[c.tip].filter(Boolean));
+  $('card-end').replaceChildren(...[cardCredits.box, c.tip].filter(Boolean));
   $('open-row').hidden = false;
   const open = () => (canFull() ? setMode('fullscreen') : render());
   $('card-map-open').onclick = open; $('card-map-open').ariaLabel = 'Open the planner';
@@ -387,7 +389,6 @@ export function pinButton() {
 // The trip in the chat: its map, on the whole route or in the town being talked about, and what was found there as photos
 // to tap (see.js): one they want comes up on the map as its photo. The map is for looking: a tap opens it large, and a
 // finger on it still scrolls the chat. On none of the maps, the trip keeps a drawn picture
-const cardMap = () => !!MAP?.lonlat?.some(Boolean);
 function tripCardFrame() {
   const f = cardFrame(), map = f[0].querySelector('#card-map');
   map.append(stageEl());
@@ -396,12 +397,15 @@ function tripCardFrame() {
 }
 function fillTripCard() {
   const f = cardFocus(V), x = f?.x || null, wrap = $('card-map'), only = x ? null : onlyPlace(), on = x || only;       // a trip to one place shows that city from the start
-  wrap.hidden = !cardMap();
+  wrap.hidden = !MAP;
   const open = $('card-map-open');
   open.onclick = () => openAt(x ? { kind: 'stop', index: x.index } : null);
   open.ariaLabel = wrap.hidden ? 'Open the planner' : 'Open the map';
   if (wrap.hidden) art(`trip|${V.trip.id}|${V.trip.name}|${V.trip.kind}`, () => scene(V.trip.name, V.trip.kind || 'island', { sky: 'golden', w: 760, h: 340 })); else art('map', () => '');
   $('strip').replaceChildren(...[V.stops.filter((s) => s.nights > 0).length > 1 ? strip(x) : null].filter(Boolean));
+  // A short stay among many is too narrow for its name: the one the map is about keeps it, and the others give way
+  const name = $('strip').querySelector('.seg.on b');
+  if (name && name.scrollWidth > name.clientWidth + 1) name.closest('.segs').classList.add('one');
   arrive($('strip'), 'strip');
   // Numbered as the photos under it, so a place on the map and its photo are found from each other
   const nth = x ? shown(V, x.place).map((p) => p.name) : [], wanted = (l) => l.map((p) => (p.want ? p : { ...p, pic: null }));
@@ -680,8 +684,8 @@ function askHome(town) {
 function strip(on = null) {
   const stays = V.stops.filter((x) => x.nights > 0), total = stays.reduce((n, x) => n + x.nights, 0) || 1;
   const t = today(), at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
-  return h('div', { class: 'strip' }, h('div', { class: 'segs' }, stays.map((x) => h('button', {
-    class: `seg${on?.index === x.index ? ' on' : ''}`, style: `flex-grow:${x.nights}`,
+  return h('div', { class: 'strip' }, h('div', { class: 'segs' }, stays.map((x, i) => h('button', {
+    class: `seg${on?.index === x.index ? ' on' : ''}`, style: `flex-grow:${x.nights};--x:${(i / Math.max(1, stays.length - 1)).toFixed(2)}`,
     title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`,
     onclick: () => openAt({ kind: 'stop', index: x.index }),
   }, h('i'), h('b', { text: x.place }))), at != null ? h('span', { class: 'today', style: `left:${at}%`, title: 'Today' }) : null));
