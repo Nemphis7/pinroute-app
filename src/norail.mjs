@@ -27,7 +27,7 @@ export const NO_STATION = {
   PT: ['Pena Palace', 'Óbidos', 'Nazaré', 'Peneda-Gerês', 'Serra da Estrela', 'Monsaraz', 'Arrábida', 'Alcobaça', 'Batalha', 'Ponte de Lima', 'Lamego', 'Marvão', 'Elvas', 'Mértola', 'Cabo da Roca', 'Peniche'],
   RO: ['Turda Gorge', 'Turda Salt Mine', 'Săpânța'],
   SE: ['Kullaberg'],
-  SI: ['Triglav National Park', 'Predjama Castle', 'Piran', 'Portorož', 'Bovec', 'Kobarid', 'Soča River', 'Logar Valley', 'Velika Planina', 'Ribčev Laz', 'Idrija', 'Lake Cerknica', 'Kostanjevica na Krki', 'Lendava', 'Kranjska Gora', 'Vršič Pass', 'Lipica', 'Poljane Valley', 'Zelenci Nature Reserve'],
+  SI: ['Triglav National Park', 'Goriška Brda', 'Predjama Castle', 'Piran', 'Portorož', 'Bovec', 'Kobarid', 'Soča River', 'Logar Valley', 'Velika Planina', 'Ribčev Laz', 'Idrija', 'Lake Cerknica', 'Kostanjevica na Krki', 'Lendava', 'Kranjska Gora', 'Vršič Pass', 'Lipica', 'Poljane Valley', 'Zelenci Nature Reserve'],
   SK: ['Spiš Castle', 'Levoča', 'Vlkolínec', 'Malá Fatra', 'Čunovo Water Sports Centre', 'Devín Castle', 'Červený Kláštor', 'Zuberec', 'Banská Štiavnica'],
   TW: ['Yangmingshan', 'Lukang', 'Sun Moon Lake', 'Cingjing Farm', 'Hehuanshan', 'Wulai', 'Daxi Old Street', 'Beipu', 'Puli', 'Fo Guang Shan', 'Sanxiantai', 'Kenting', 'Yehliu Geopark', 'Qingshui Cliff'],
 };

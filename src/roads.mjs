@@ -31,9 +31,9 @@ const SPEED = {
   IN: [42, 53], IQ: [65, 76], IR: [62, 76], IS: [77, 57], IT: [73, 103], JM: [56, 62], JO: [71, 84], JP: [68, 82], KE: [41, 47], KG: [48, 60], KH: [44, 59],
   KP: [62, 72], KR: [70, 83], KW: [71, 81], KZ: [58, 69], LA: [37, 56], LB: [48, 59], LK: [33, 48], LR: [53, 65], LS: [48, 59], LT: [71, 83], LU: [62, 73],
   LV: [65, 72], LY: [80, 90], MA: [61, 70], MD: [54, 65], ME: [56, 58], MG: [37, 47], MK: [59, 73], ML: [59, 70], MM: [57, 65], MN: [46, 60], MR: [63, 74],
-  MT: [51, 72], MU: [58, 60], MV: [40, 50], MW: [60, 70], MX: [73, 74], MY: [45, 74], MZ: [63, 70], NA: [54, 72], NC: [55, 65], NE: [56, 67], NG: [43, 55],
+  MT: [51, 72], MU: [58, 60], MV: [40, 50], MW: [60, 70], MX: [73, 74], MY: [45, 74], MZ: [63, 70], NA: [70, 78], NC: [55, 65], NE: [56, 67], NG: [43, 55],
   NI: [40, 50], NL: [68, 78], NO: [56, 53], NP: [22, 40], NZ: [71, 74], OM: [86, 94], PA: [49, 49], PE: [53, 61], PG: [47, 58], PH: [34, 47], PK: [68, 73],
-  PL: [63, 99], PR: [62, 72], PT: [80, 104], PY: [53, 63], QA: [68, 78], RE: [60, 70], RO: [61, 65], RS: [53, 77], RU: [62, 73], RW: [37, 48], SA: [91, 98],
+  PL: [63, 99], PR: [62, 72], PT: [80, 104], PY: [53, 63], QA: [68, 78], RE: [60, 70], RO: [61, 65], RS: [60, 80], RU: [62, 73], RW: [37, 48], SA: [91, 98],
   SB: [40, 50], SD: [59, 70], SE: [70, 83], SG: [78, 72], SI: [75, 72], SK: [64, 79], SL: [51, 63], SN: [55, 66], SO: [46, 58], SR: [52, 64], SS: [47, 58],
   SV: [48, 56], SY: [59, 70], SZ: [56, 68], TD: [51, 62], TG: [51, 62], TH: [53, 71], TJ: [42, 54], TL: [32, 42], TM: [65, 76], TN: [63, 71], TR: [74, 91],
   TT: [41, 51], TW: [60, 89], TZ: [49, 53], UG: [50, 59], US: [68, 96], UY: [69, 79], UZ: [57, 67], VE: [68, 73], VN: [37, 58], VU: [42, 52], XK: [52, 64],
@@ -45,8 +45,9 @@ const SMALL = [45, 55], ANYWHERE = 54, GOING = 10, NEAR_KM = 80, POINTS = 20;
 // (Islamabad to Skardu takes some 17 hours, not 5); Ladakh; the Kullu valley up to Manali; Lahaul, Spiti and Kinnaur; and the
 // pass of La Linea between Bogota and Colombia's coffee region (seven hours). Then Svaneti, Tusheti, the Goderdzi road and Racha in
 // Georgia; the north of Laos; Mustang with Manang, and Langtang, in Nepal; the mountains behind Nizwa in Oman; the Albanian Alps;
-// the serpentine above Kotor; the strait to Muhu and the Curonian Spit, for the ferry and its wait; and the Eastern Carpathians
-const HIGH = [[[4.35, -75.7, 5.3, -74.2], [30, 33]], [[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 32.35, 77.45], [36, 20]], [[31.4, 76.9, 33.4, 79.6], [16, 20]], [[42.55, 42.05, 43.35, 43.25], [26, 18]], [[42.1, 45.2, 42.7, 46], [12, 16]], [[41.5, 42, 41.8, 42.85], [23, 60]], [[42.35, 43.25, 43.3, 44.45], [26, 60]], [[19.0, 101.2, 21.3, 102.9], [40, 24]], [[19.0, 102.9, 20.7, 104.3], [40, 24]], [[28.1, 83.4, 29.4, 84.5], [14, 12]], [[28.0, 85.15, 28.35, 85.8], [20, 14]], [[23.0, 57.0, 23.35, 57.85], [35, 35]], [[42.25, 19.4, 42.6, 20.2], [30, 30]], [[42.37, 18.805, 42.46, 18.91], [14, 25]], [[58.52, 23.33, 58.66, 23.55], [12, 12]], [[55.25, 20.9, 55.72, 21.12], [32, 45]], [[47.0, 24.3, 48.0, 25.9], [50, 46]]];
+// the serpentine above Kotor; the Eastern Carpathians; the Georgian Military Road; the track to Semuc Champey; and Namibia's gravel
+// roads through the Namib, Damaraland and Kaokoland
+const HIGH = [[[4.35, -75.7, 5.3, -74.2], [30, 33]], [[34.3, 71.2, 37, 73.3], [55, 22]], [[34.3, 73.3, 35.25, 75.6], [55, 10]], [[35.25, 73.3, 37.1, 75.9], [45, 50]], [[33.4, 75.9, 35.7, 79.6], [26, 36]], [[31.4, 76.9, 32.35, 77.45], [36, 20]], [[31.4, 76.9, 33.4, 79.6], [16, 20]], [[42.55, 42.05, 43.35, 43.25], [26, 18]], [[42.1, 45.2, 42.7, 46], [12, 16]], [[41.5, 42, 41.8, 42.85], [23, 60]], [[42.35, 43.25, 43.3, 44.45], [26, 60]], [[19.0, 101.2, 21.3, 102.9], [40, 24]], [[19.0, 102.9, 20.7, 104.3], [40, 24]], [[28.35, 83.4, 29.4, 84.5], [14, 12]], [[28.0, 85.15, 28.35, 85.8], [20, 14]], [[23.1, 57.0, 23.35, 57.6], [25, 35]], [[42.25, 19.4, 42.6, 20.2], [30, 30]], [[42.37, 18.805, 42.46, 18.91], [14, 25]], [[42.0, 44.5, 42.75, 44.75], [44, 50]], [[15.45, -90.12, 15.68, -89.75], [9, 9]], [[-25.5, 15.0, -23.2, 16.6], [46, 52]], [[-21.3, 13.6, -19.5, 15.1], [52, 56]], [[-18.9, 12.0, -16.9, 14.0], [45, 50]], [[47.0, 24.3, 48.0, 25.9], [50, 46]]];
 const has = (p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon);
 const speedOf = (cc) => (cc ? SPEED[cc] || SMALL : [ANYWHERE, ANYWHERE]);
 const highUp = (lat, lon) => HIGH.find(([[s, w, n, e]]) => lat >= s && lat <= n && lon >= w && lon <= e)?.[1];
@@ -89,6 +90,11 @@ function listed(p) {
 // bay (Zagreb to Dubrovnik); else the country under each point of the line, and what the two ends come to where that is the sea.
 // Between Great Britain and the mainland it is the drive to the Channel Tunnel, an hour for the tunnel, and the drive on from there
 const FAR_ROUND = 5, ROUND_KM = 500, TUNNEL = 60, FOLKESTONE = { lat: 51.09, lon: 1.16 }, CALAIS = { lat: 50.94, lon: 1.81 };
+// Car ferries the road rolls onto, with the wait: between what lies in the box and what does not. To Saaremaa and Muhu, and to the
+// Curonian Spit from Klaipeda
+const ROLL_ON = [[[57.85, 21.7, 58.75, 23.42], 50], [[55.25, 20.9, 55.72, 21.12], 25]];
+const within = (p, [s, w, n, e]) => p.lat >= s && p.lat <= n && p.lon >= w && p.lon <= e;
+const ferryWait = (a, b) => ROLL_ON.reduce((m, [box, min]) => m + (within(a, box) !== within(b, box) ? min : 0), 0);
 export function driveMinutes(dist, a = null, b = null, through = []) {
   if (dist == null) return null;
   const five = (min) => Math.round(min / 5) * 5;
@@ -106,7 +112,7 @@ export function driveMinutes(dist, a = null, b = null, through = []) {
   }
   // The way over land is counted from cell to cell, which alone makes it up to a cell (15 km) and a tenth longer than a straight line
   const way = landWay(a, b, through, Math.max(FAR_ROUND, ROUND_KM / Math.max(1, dist))), road = way == null ? dist : Math.max(dist, (way - 15) / 1.08);
-  return five(GOING + Math.min(road, NEAR_KM) * perKm[0] + Math.max(0, road - NEAR_KM) * perKm[1]);
+  return five(GOING + ferryWait(a, b) + Math.min(road, NEAR_KM) * perKm[0] + Math.max(0, road - NEAR_KM) * perKm[1]);
 }
 // listed(), remembered per place
 const STAND = new Map();

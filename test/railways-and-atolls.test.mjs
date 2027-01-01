@@ -24,3 +24,10 @@ test('where no train runs, or the car is far quicker, it stays a drive', () => a
 test('atolls and far corners people fly to are flights', () => all('flight', [['MV', 'Malé', 'Baa Atoll'], ['MV', 'Malé', 'Dhaalu Atoll'], ['OM', 'Muscat', 'Khasab'], ['SC', 'Mahé', 'Bird Island']]));
 
 test('every holiday note is keyed by the number its country is looked up with', () => { for (const k of Object.keys(EVENTS)) assert.equal(String(+k), k); });
+
+test('slow mountains and car ferries count, and the main roads beside them do not', () => {
+  for (const [cc, a, b, from, to] of [['NP', 'Pokhara', 'Begnas Lake', 30, 75], ['NP', 'Pokhara', 'Upper Mustang', 500, 900], ['OM', 'Muscat', 'Nizwa', 90, 120], ['OM', 'Nizwa', 'Jebel Shams', 85, 140], ['EE', 'Tallinn', 'Saaremaa', 190, 245],
+    ['EE', 'Saaremaa', 'Kuressaare', 10, 60], ['LT', 'Klaipėda', 'Nida', 60, 90], ['GE', 'Tbilisi', 'Kazbegi', 150, 200], ['NA', 'Windhoek', 'Sossusvlei', 300, 400], ['NA', 'Windhoek', 'Swakopmund', 200, 255]]) {
+    const l = leg(cc, a, b); assert.ok(l.mode === 'road' && l.minutes >= from && l.minutes <= to, `${a} to ${b}: ${l.mode}, ${l.minutes} minutes`);
+  }
+});
