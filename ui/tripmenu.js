@@ -12,8 +12,14 @@ const D = { kind: null };                       // the open dialog: 'edit', 'hom
 const M = { open: false, lift: 0 };             // the trip menu, and how far it is moved up to show whole
 const close = () => { D.kind = null; render(); };
 // Opens a page in the browser; a host that refuses says so in its own words, which are not for the traveller
-const openPage = (url) => app.openLink({ url }).catch(() => ({ isError: true })).then((r) => { if (r?.isError) throw new Error('The page did not open. Try again.'); });
+const openPage = (url) => app.openLink({ url, own: true }).catch(() => ({ isError: true })).then((r) => { if (r?.isError) throw new Error('The page did not open. Try again.'); });
 const busy = (on) => { D.busy = on; render(); };
+// Where the browser or the host allows no copying, the address is marked for the traveller's own copy. It gets the focus too,
+// and nothing is drawn: a redraw keeps what is marked only in the box that has the focus
+async function copyFrom(id, text) {
+  try { await navigator.clipboard.writeText(text); D.copied = true; render(); }
+  catch { const el = document.getElementById(id); el?.focus(); el?.select(); }
+}
 
 // ---------------------------------------------------------------- the trip menu, in the trip's header
 // It works like the list of trips in the top row (nav.js): opening it goes to its first item, the arrows move through it,
@@ -347,10 +353,7 @@ function calendarDialog() {
   const open = async (url, what) => {
     try { await openPage(url); tell(`the traveller added "${t.name}" (${t.id}) to ${what}.`); } catch (e) { D.err = e.message || String(e); render(); }
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(L.ics); D.copied = true; } catch { document.getElementById('cal-url')?.select(); }
-    render();
-  };
+  const copy = () => copyFrom('cal-url', L.ics);
   const opt = (id, ic, title, sub, url, what) => h('button', { class: 'cal-opt', id, disabled: D.busy, onclick: () => open(url, what) },
     h('span', { class: 'kind-ic' }, icon(ic)), h('span', { class: 'pick-t' }, h('span', { class: 'pname', text: title }), h('span', { class: 'kind', text: sub })));
   return box('Add to your calendar', [
@@ -387,10 +390,7 @@ function shareDialog() {
   const open = async () => {
     try { await openPage(L.page); tell(`the traveller opened the shared page of "${t.name}" (${t.id}).`); } catch (e) { D.err = e.message || String(e); render(); }
   };
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(L.page); D.copied = true; } catch { document.getElementById('share-url')?.select(); }
-    render();
-  };
+  const copy = () => copyFrom('share-url', L.page);
   return box('Share or print', [
     h('p', { class: 'meta', text: `A page of "${t.name}" with the map, the stops, the ways between them and each day: send it to the people you travel with, or print it or save it as a PDF.` }),
     L ? h('div', { class: 'cal-opts' },

@@ -1246,6 +1246,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .answer-text { display: grid; gap: var(--s-2); line-height: 1.5; overflow-wrap: anywhere; }
 .answer-text p, .answer-text ul, .answer-text ol { margin: 0; }
 .answer-text ul, .answer-text ol { padding-left: 1.2em; display: grid; gap: 2px; }
+.answer-text ol { padding-left: 1.8em; list-style: decimal; }
 .answer-links { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .answer-reply { display: flex; gap: var(--s-2); align-items: flex-end; }
 .answer-reply textarea { flex: 1; min-width: 0; resize: vertical; min-height: 38px; font: inherit; padding: var(--s-2) var(--s-3); border-radius: var(--r-1); border: 1px solid var(--line-2); background: var(--paper); color: inherit; }
@@ -1612,11 +1613,14 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .dcard.settled { animation: none; }
 .dcard.front:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .dcard.drag { transition: none; cursor: grabbing; box-shadow: var(--sh-3); }
-.dcard.fly { pointer-events: none; }
+.dcard.fly { pointer-events: none; z-index: 4; }
 /* The cards behind move up a place as the top one is dragged away (--p, 0 to 1, set by the swipe), so the next card
-   is already in place, its text fading in, by the time the top one has gone */
-.deck { --p: 0; }
-.dcard.behind { --at: max(0, calc(var(--d) - var(--p))); transform: translateY(calc(var(--at) * 10px)) scale(calc(1 - var(--at) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
+   is already in place, its text fading in, by the time the top one has gone. Once that one is let go the next is the front
+   card, and goes the rest of the way (--late, down to 0) under it */
+.deck { --p: 0; --late: 0; }
+.deck.dragging .dcard.front:not(.drag) { transform: translateY(calc(var(--late) * 10px)) scale(calc(1 - var(--late) * 0.045)); transform-origin: 50% 100%; }
+.deck.dragging .dcard.front:not(.drag) .dbody { opacity: calc(1 - var(--late) * 1.4); }
+.dcard.behind { --at: max(0, calc(var(--d) - var(--p) + var(--late))); transform: translateY(calc(var(--at) * 10px)) scale(calc(1 - var(--at) * 0.045)); transform-origin: 50% 100%; pointer-events: none; z-index: calc(3 - var(--d)); }
 .deck.dragging .dcard { transition: none; }
 .dcard.behind .dbody { opacity: 0; }
 .dcard.behind[style*="--d:1"] .dbody { opacity: calc(var(--p) * 1.4 - 0.4); }

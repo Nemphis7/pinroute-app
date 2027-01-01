@@ -16,6 +16,9 @@ const read = (note) => {
 };
 export const refOf = (note) => read(note).ref;
 export const noteRest = (note) => read(note).rest || null;
-// The note with this confirmation number, and what else it says kept. most: how long a note may be. Several numbers are
-// joined without a comma, so they are read back as one
-export const withRef = (note, ref, most) => [`Confirmation ${String(ref).split(/\s*[,;·]\s*/).filter(Boolean).join(' + ')}`, noteRest(note)].filter(Boolean).join(', ').slice(0, most);
+// The note with this confirmation number, or with none ('' takes it out), and what else it says kept. most: how long a
+// note may be. Several numbers are joined without a comma, so they are read back as one
+export const withRef = (note, ref, most) => {
+  const n = String(ref || '').split(/\s*[,;·]\s*/).filter(Boolean).join(' + ');
+  return [n && `Confirmation ${n}`, noteRest(note)].filter(Boolean).join(', ').slice(0, most);
+};

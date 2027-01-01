@@ -20,6 +20,7 @@ import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
 import { holdRedraw, leaveBox } from './hold.js';
+import { mayShow, onMixed, onTheWay } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => { const kids = V.trip.children || []; return `${plural(V.trip.adults, 'adult')}${kids.length ? ` and ${plural(kids.length, 'child', 'children')} (${agesOf(kids)})` : ''}`; };
 const kidsArgs = (ages = [], adults = 1) => { const infants = Math.min(adults, ages.filter((a) => a < 2).length), children = Math.min(Math.max(0, 9 - adults), ages.length - infants); return { ...(children && { children }), ...(infants && { infants }) }; };
@@ -246,8 +247,10 @@ function art(key, make) {
 // A trip without dates is never under way or done: for it, today is before every day
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
+let drawnOn = '';       // the day the screen was drawn for
 function render() {
   if (!screen || holdRedraw(render)) return;
+  drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const L = layout();
@@ -851,7 +854,7 @@ let batch = null;
 async function keepAll() {
   batch = [];
   try { for (const c of changes().filter((x) => x.keep)) if (!(await c.run())) break; }
-  finally { const told = batch; batch = null; if (told.length) await tell(told.join(' ')); }   // one note to Claude for all of them
+  finally { const told = batch; batch = null; if (told.length) tell(told.join(' ')); }   // one note to Claude for all of them
   if (!changes().length) celebrate('Every change is sorted');
 }
 async function fixChange(c) {
@@ -1238,9 +1241,9 @@ function lostNight(x) {
 // ---- tours and activities at a stop: search links (the in-app tour search is switched off), booked on GetYourGuide or Klook
 const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
-initSee({ view: () => V, render: () => render(), today });
+initSee({ view: () => V, render: () => render(), today, takePicks });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), takePicks, focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
@@ -1424,7 +1427,7 @@ function hotelBlock(x) {
       c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
       h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
-    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref ? { note: withRef(c.note, d.ref, 160) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref != null && { note: withRef(c.note, d.ref, 160) }), ...d.paid },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
     ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
@@ -1557,7 +1560,7 @@ function prefsWords(st) {
 // A hotel marked booked is asked about first: its confirmation number goes too
 const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
 const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries(st.chosen).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...change }, told);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))) }, told);
 const setStayBooked = async (st, booked) => {
   const r = await saveStay(st, { booked }, `the traveller marked ${st.chosen.name} in ${st.place} as ${booked ? 'booked' : 'not booked yet'}.`);
   if (r && booked && !refOf(st.chosen.note)) { openForm(`stay|${st.key}`, { price: typedAmount(st.chosen.price, st.chosen.currency), currency: st.chosen.currency || 'EUR' }); render(); }
@@ -1647,7 +1650,7 @@ function lastNightAt(a, b) {
 const bookedButton = (l) => h('button', { 'aria-pressed': String(l.booked), disabled: ui.busy, onclick: () => setBooked(l, !l.booked) }, icon(Check), l.booked ? 'Booked' : 'Mark booked');
 // A booked leg's confirmation number and what was paid, or the form to add them
 const legBooking = (l) => (l.booked ? bookingInfo(`leg|${l.key}`, { ref: refOf(l.note), price: l.paid?.price ?? null, currency: l.paid?.currency || l.chosen?.currency || null },
-  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref ? { note: withRef(l.note, d.ref, 120) } : {}), ...(d.price != null ? { price: d.price, currency: d.currency } : {}) },
+  (d) => save('mark_leg', { trip_id: V.trip.id, leg_key: l.key, booked: true, ...(d.ref != null && { note: withRef(l.note, d.ref, 120) }), ...d.paid },
     `the traveller saved the booking details of ${l.fromName} → ${l.toName} on ${l.date}.`)) : null);
 
 
@@ -1912,7 +1915,15 @@ function faresBlock(l, st) {
 }
 
 // ---------------------------------------------------------------- actions
+// A look-up that failed (the tour sites of a stop, the booking sites of a ride) is made again when the traveller opens the
+// stop or leg again. Not at every redraw: that would ask a server that is down over and over.
+function lookAgain(at) {
+  const tour = at?.kind === 'stop' && V.stops[at.index] && tours[tourKey(V.stops[at.index])];
+  if (tour?.state === 'none') tour.state = '';
+  if (at?.kind === 'leg' && rides[at.key]?.state === 'error') delete rides[at.key];
+}
 function pick(next) {
+  lookAgain(next);
   stopPlay();
   if (lay.map === 'large' && !narrow()) lay.map = 'normal';       // a larger map hides the plan: picking something brings it back
   if (onTrip()) dayOn = null;                                    // a stop opens on all of its city
@@ -1927,6 +1938,7 @@ function pick(next) {
 let aim = null;                          // the section just opened: held in place while the rest of the stop is still coming in
 async function openAt(next, part = null) {
   if (next) sel = next;
+  lookAgain(sel);
   pane = next ? 'detail' : 'list';
   aim = null;
   if (canFull() && !isFull()) await setMode('fullscreen');
@@ -1957,7 +1969,7 @@ async function save(name, args, told) {
     if (season) delete r.structuredContent.season;
     take(r);
     showError('');
-    if (told) { const line = season ? `${told} ${season}` : told; if (batch) batch.push(line); else await tell(line); }
+    if (told) { const line = season ? `${told} ${season}` : told; if (batch) batch.push(line); else tell(line); }      // not waited for: a host slow to take it would keep every button off
     return r;
   } catch (e) { showError(e.message || String(e)); return null; }
   finally { ui.busy = false; render(); }
@@ -2102,19 +2114,25 @@ function askEat(x) {
 // Redraws only when something changed, so a refresh in the background leaves the screen as it is
 async function refresh(quiet) {
   try {
-    const was = JSON.stringify(V), id = V.trip.id, empty = V.stops.filter((x) => x.nights && !V.picks[x.place]?.length).map((x) => x.place);
-    take(await call('open_planner', { trip_id: id }));
-    if (JSON.stringify(V) !== was) { render(); if (V.trip.id === id) seeFilled(empty); }
+    const id = V.trip.id, r = await call('open_planner', { trip_id: id }), was = JSON.stringify(V);
+    const empty = V?.trip.id === id ? V.stops.filter((x) => x.nights && !V.picks[x.place]?.length).map((x) => x.place) : [];
+    if (take(r) && JSON.stringify(V) !== was) { render(); seeFilled(empty); }
     return true;
   } catch (e) { if (!quiet) showError(e.message || String(e)); return false; }
 }
+onMixed(() => { if (screen === 'trip') refresh(true); });
 
-function take(r) {
-  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); builderSync(V); }
+// Every plan passes here, and late.js says whether it may be shown. opens: the traveller asked for the trip in it
+function take(r, opens = false) {
+  if (r.structuredContent?.trip && !mayShow(r, screen === 'trip' ? V?.trip.id : null, opens)) return false;
+  if (r.structuredContent?.trip) { V = r.structuredContent; r._meta?.travel?.forEach((t, i) => { if (V.stops[i]) V.stops[i].travel = t; }); formsFor(V.trip.id); if (prefsOpen?.trip_id === V.trip.id) showPrefs(prefsOpen); keepTaps(V); for (const c of onTheWay('plan_local_picks')) lay(V.picks?.[c.place], c.choices); builderSync(V); }
   if (r._meta?.map) MAP = r._meta.map;
-  if (r._meta?.mini) MINI = r._meta.mini;
+  if (r._meta?.map === null) MAP = MINI = null; else if (r._meta?.mini) MINI = r._meta.mini;      // null: this trip's places are on no map, and the last trip's is not theirs
   if (r.structuredContent?.trip) ROUTES = r._meta?.routes || null;
+  return true;
 }
+// The answer to a choice carries the picks of its place, which belong to the place and not to one trip
+function takePicks(place, r) { const list = r.structuredContent?.picks; if (list && V.picks?.[place] && mayShow(r)) V.picks[place] = list; }
 
 // A tool result picks the screen: the start screen, the new-trip planner, or a trip
 function showResult(r) {
@@ -2125,7 +2143,7 @@ function showResult(r) {
   else if (sc.screen === 'new') { takeNew(sc); screen = 'new'; ui.scope = 'new|'; setHere({ name: 'plan_new_trip', args: {} }); }
   else if (sc.trip) {
     if (V?.trip.id !== sc.trip.id) { sel = null; at = null; listAt = 0; pane = 'list'; comparing = false; previewId = null; if (builderOn()) closeBuilder(); }
-    take(r); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
+    take(r, true); screen = 'trip'; ui.scope = `${sc.trip.id}|`; setHere({ name: 'open_planner', args: { trip_id: sc.trip.id } });
   }
   render();
   loadAnswers().then((fresh) => { if (fresh) render(); });
@@ -2138,6 +2156,7 @@ function showResult(r) {
 const LIVE_MS = 15000;
 let live = false, misses = 0, skip = 0;
 async function follow() {
+  if (screen && drawnOn !== realToday()) render();         // left open overnight: "today", what is next and what is late are another day's
   if (live || ui.away || document.visibilityState === 'hidden' || ui.busy || !screen || screen === 'home') return;
   if (skip > 0) { skip -= 1; return; }
   live = true;
@@ -2226,7 +2245,10 @@ function noteShown() {
 app.ontoolresult = async (r) => {
   noteShown();
   if (r.isError) { $('screen').replaceChildren(); showError(plain(textOf(r))); return; }
-  showError(''); showResult(await soleTripFrom(await tripMadeFrom(r)));
+  const now = await soleTripFrom(await tripMadeFrom(r));
+  showError(''); showResult(now);
+  // The plan of a chat opened again is from when the card was made: the look at how it is now sets off at once
+  if (now === r && r.structuredContent?.trip && !ui.away) refresh(true);
 };
 app.onhostcontextchanged = (next) => applyContext(next);
 // A host that names no theme follows the device: light by day, dark at dusk

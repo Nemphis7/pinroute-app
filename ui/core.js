@@ -2,6 +2,7 @@
 // calling Got a Plan's tools through the host, asking Claude for work that needs a model, and telling Claude what changed.
 import { App } from '@modelcontextprotocol/ext-apps';
 import { linkKind } from './linkkind.js';
+import { track } from './late.js';
 
 // Size reports start once the host has answered (see the start in planner.js), so none is sent into a closed channel
 // The planner works in all three modes; the host lists which of them it offers (Claude: inline and full screen, where
@@ -17,20 +18,25 @@ export function plain(text) {
   return t.split(/(?<=[.!?])\s+/).filter((x) => x && !RAW.test(x)).join(' ') || 'That did not work. Try again in a moment.';
 }
 const callTool = app.callServerTool.bind(app);
-app.callServerTool = async (params) => {
+app.callServerTool = (params) => track(params, async () => {
   const r = await callTool(params).catch((e) => { throw new Error(plain(e?.message || e)); });
   return r?.isError ? { ...r, content: [{ type: 'text', text: plain(textOf(r)) }] } : r;
-};
+});
 // Links saved before the server checked them could be anything: only web addresses (and webcal: for calendar
 // subscriptions) are ever opened
 const openWeb = app.openLink.bind(app);
 // A hotel, tour or booking link opened is counted, anonymously: only its kind goes to the server, after the link has
 // opened and without waiting for it. A failed count is never seen.
-app.openLink = ({ kind: given, ...params } = {}) => {
+// A host that opens nothing is answered for here, for every button at once; own: the caller has its own place to say so.
+const NOT_OPENED = 'The page did not open. Try again.';
+app.openLink = ({ kind: given, own, ...params } = {}) => {
   if (!/^(https?|webcal):\/\/[^\s\x00-\x1f\x7f]+$/i.test(String(params?.url || ''))) return Promise.reject(new Error('Got a Plan only opens web links.'));
   // The button knows what it opens; the address is only a fallback (a shortened partner link says nothing)
-  const kind = ['hotel', 'tour', 'flight', 'ground', 'esim'].includes(given) ? given : linkKind(params.url), opened = openWeb(params);
+  const kind = ['hotel', 'tour', 'flight', 'ground', 'esim'].includes(given) ? given : linkKind(params.url);
+  // A host that opens the page but never answers is no refusal (the SDK gives up after a minute: RequestTimeout)
+  const opened = openWeb(params).catch((e) => { if (e?.code === -32001) return {}; throw e; });
   if (kind) Promise.resolve(opened).then((r) => (r?.isError ? null : app.callServerTool({ name: 'note_link_opened', arguments: { kind } }))).catch(() => {});
+  if (!own) Promise.resolve(opened).then((r) => !r?.isError, () => false).then((ok) => { if (!ok) showError(NOT_OPENED); else if ($('error')?.textContent === NOT_OPENED) showError(''); });
   return opened;
 };
 export const $ = (id) => document.getElementById(id);

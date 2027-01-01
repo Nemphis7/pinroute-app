@@ -58,17 +58,17 @@ async function save(place) {
   if (!taps?.size) return;
   (sent[place] ||= new Set()).add(taps);
   delete open[place];
-  let err = null, picks = null;
+  let err = null, got = null;
   try {
     const r = await app.callServerTool({ name: 'plan_local_picks', arguments: { place, choices: [...taps].map(([name, status]) => ({ name, status })) } });
-    if (r.isError) err = textOf(r) || 'Could not save that.'; else picks = r.structuredContent?.picks;
+    if (r.isError) err = textOf(r) || 'Could not save that.'; else got = r;
   } catch (e) { err = e.message || String(e); }
   sent[place].delete(taps);
   showError(err || '');
   const now = C.view();
   if (!now?.picks?.[place]) return;                           // a trip without this place is on screen by now
   if (err) put(now, place, new Map([...taps].map(([name, s]) => [name, s ? null : 'keep'])));
-  else if (picks) now.picks[place] = picks;
+  else if (got) C.takePicks(place, got);
   keepTaps(now);
   if (!err) {
     const list = sights(now, place), yes = list.filter((p) => p.status === 'keep').map((p) => p.name), rest = list.filter((p) => !p.status).map((p) => p.name);

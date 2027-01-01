@@ -75,7 +75,13 @@ export function updateStage(o) {
   S.el.classList.toggle('has-bar', !still && !!o.bar);
   dayStrip(o);
   playName();
-  if (!o.M) { S.wrap.replaceChildren(); S.svg = null; return; }
+  S.fit.hidden = !o.M;
+  if (!o.M) {                                                                  // nothing to show, or to fly over
+    S.play.hidden = true;
+    if (S.live) dropLive();
+    S.wrap.replaceChildren(); S.svg = null; S.key = ''; S.vb = S.target = null;
+    return;
+  }
   const key = JSON.stringify([o.V.trip.id, o.M.w, o.M.h, o.M.points, o.V.stops.map((x) => x.nights), o.V.legs.map((l) => [l.key, o.settled(l)]), (o.ghosts || []).map((g) => g.id)]);
   const fresh = key !== S.key;
   if (fresh) { S.key = key; build(); }
