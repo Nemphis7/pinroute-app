@@ -1394,7 +1394,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     // Both flights of a return fare are bought together: the other one follows, with the same booking reference
     const part = t.choices?.[leg_key]?.part;
     const other = part && all.find((l) => l.key !== leg_key && t.choices?.[l.key]?.part === (part === 'out' ? 'return' : 'out'));
-    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: (t.marks?.[other.key]?.note ?? note) || null, ...(booked && { mode: other.mode }), at };
+    const theirs = t.marks?.[other?.key]?.note ?? null;      // the same reference on both is corrected or taken out on both
+    if (other) marks[other.key] = { ...(t.marks?.[other.key] || {}), booked, note: (note != null && theirs === (was?.note ?? null) ? note : theirs ?? note) || null, ...(booked && { mode: other.mode }), at };
     // No longer booked, a ride at a price per person counts for everyone who travels now
     const next = { ...t, marks };
     return viewResult(store.putTrip(owner, booked ? next : transport.ridesForAll(next)), `${transport.legText(t, leg)} is ${booked ? 'booked' : 'not booked yet'}${note ? ` (${note})` : ''}${other ? `, and so is ${transport.legText(t, other)}, the other flight of the same return fare` : ''}.`);

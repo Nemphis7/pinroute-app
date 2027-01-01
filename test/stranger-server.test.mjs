@@ -421,6 +421,15 @@ test('removing a booked flight takes its booked mark along: the leg is open agai
   await call('add_booked_flight', { trip_id: id, back: { ...HOME, number: 'TK 42' }, price: 9870, currency: 'ZAR' });
 });
 
+test('the reference of a return fare, corrected or taken out on one flight, follows on the other while both say the same', async () => {
+  const id = (await booked()).trip.id, out = leg(await view('open_planner', { trip_id: id }), 'out').key, home = `home|IST|JNB|${HOME.date}`;
+  const mark = async (leg_key, note) => { const v = (await call('mark_leg', { trip_id: id, leg_key, booked: true, note })).structuredContent; return [leg(v, 'out').note, leg(v, 'home').note]; };
+  assert.deepEqual(await mark(out, 'Confirmation WRONG1'), ['Confirmation WRONG1', 'Confirmation WRONG1']);
+  assert.deepEqual(await mark(out, 'Confirmation RIGHT1'), ['Confirmation RIGHT1', 'Confirmation RIGHT1']);
+  assert.deepEqual(await mark(home, 'Confirmation HOME1'), ['Confirmation HOME1', 'Confirmation HOME1']);
+  assert.deepEqual(await mark(out, ''), [null, null]);
+});
+
 // London to Paris by train, with the ways there saved
 async function toParis(options) {
   const v = await view('create_trip', { name: 'Paris', start: START, adults: 2, stops: [{ place: 'London', airport: 'LHR', lat: 51.51, lon: -0.13, nights: 2 }, { place: 'Paris', airport: 'CDG', lat: 48.86, lon: 2.35, nights: 3 }] }), key = v.legs[0].key;

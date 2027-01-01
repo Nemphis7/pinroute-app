@@ -189,6 +189,18 @@ test('a save that fails while its card is still in the air brings the card back 
   assert.equal(await name(), 'Sight 2');
 });
 
+test('Keep and its Undo both fail: the card is undecided again, as on the server', { skip, timeout: 30000 }, async () => {
+  await sights('Nazare');
+  const keep = hold({ fails: true }), undo = hold({ fails: true });
+  await swipe(1);
+  await frame().getByRole('button', { name: 'Undo: Sight 1' }).click();
+  keep.go(); await undo.answered; undo.go();
+  await until('it says so', async () => (await frame().locator('#error').innerText()).trim());
+  await page.waitForTimeout(900);
+  assert.equal(await name(), 'Sight 1');
+  assert.match(await toGo(), /^5 to go/);
+});
+
 test('the arrow keys go on from card to card, and a key held down decides one', { skip, timeout: 30000 }, async () => {
   await sights('Evora');
   hold();                                                        // the first save never comes back

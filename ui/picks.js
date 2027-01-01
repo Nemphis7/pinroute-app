@@ -58,7 +58,9 @@ function picksAt(place) {
 function putBack(place, mine) {
   const list = C.view().picks[place] || [], at = mine.tour ? list.findIndex((p) => lc(p.name) === lc(mine.tour.name)) : -1;
   if (at >= 0) list.splice(at, 1);
-  for (const p of mine.was) { const i = list.findIndex((q) => lc(q.name) === lc(p.name)); if (i >= 0) list[i] = p; }
+  for (const p of mine.was) { const i = list.findIndex((q) => lc(q.name) === lc(p.name)); if (i >= 0) list[i] = { ...p }; }
+  // A later choice on the same pick was made on top of this one: should it fail too, the pick is as it was before both
+  for (const o of held[place]) if (o !== mine) o.was = o.was.map((p) => mine.was.find((q) => lc(q.name) === lc(p.name)) || p);
   mine.choices = []; mine.tour = null;
 }
 
