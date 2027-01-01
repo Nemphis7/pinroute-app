@@ -7,7 +7,7 @@ import { menuKeys } from './keyboard.js';
 import { searchWith } from './sources.js';
 import { h, icon, day, dmy, money, nightsTxt, days, plural, whoGoes, today, isEnter } from './dom.js';
 import { offList, offLine } from './note.js';
-import { dealPP, dealPPeur } from '../src/discover.mjs';
+import { dealPP, dealPPeur, withBag } from '../src/discover.mjs';
 
 const D = { kind: null };                       // the open dialog: 'edit', 'home', 'confirm', 'fares', 'calendar' or 'share'
 const M = { open: false };                      // the trip menu
@@ -258,7 +258,7 @@ export async function openFares(trip) {
 async function loadFares(quiet) {
   try {
     const sc = (await call('plan_new_trip', {})).structuredContent;
-    D.fares = sc.deals?.[D.trip.countryId] || [];
+    D.fares = (sc.deals?.[D.trip.countryId] || []).map((x) => withBag(x, null));   // as the sites sell them, like the trip's own fare they stand beside
     D.flights = sc.flights || {};
   } catch (e) { if (!quiet) D.err = e.message || String(e); D.fares = D.fares || []; }
   render();
