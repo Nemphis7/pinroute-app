@@ -378,10 +378,10 @@ export function createLive(host, cb, start = []) {
   }
   // Room for what lies over the map: its buttons at the top or, on a low one, beside the places; at the bottom the days or
   // the bar of the trip, or the map's credit, over the edge of the page that covers a phone's map. tall: the photos that
-  // stand over their places; round: half the photo that lies on a stop
+  // stand over their places, half of which needs room beside the buttons too; round: half the photo that lies on a stop
   function pad(tall = 0, round = 0) {
     const w = host.clientWidth || 600, h = host.clientHeight || 600, low = h < 340, half = h < 230 ? round / 2 : round, stage = host.closest('.stage'), side = low ? 28 : Math.min(56, w * 0.1);
-    const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
+    const beside = low ? (stage?.querySelector('.stage-ctl')?.offsetWidth || 0) + 24 + (tall && 22) : 0, lip = stage ? parseFloat(getComputedStyle(stage).getPropertyValue('--lip')) || 0 : 0;
     const foot = ['.trip-bar', '.stage-days'].map((q) => stage?.querySelector(q)).find((e) => e?.offsetHeight);
     return { top: (low ? 20 + (tall > 60 ? tall : Math.min(tall, 30)) : 64 + tall) + half, bottom: (foot ? h - foot.offsetTop + 12 : (low ? 36 : 44) + lip) + half, left: side, right: beside < w * 0.45 ? Math.max(side, beside) : side };
   }

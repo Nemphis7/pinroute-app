@@ -218,6 +218,21 @@ for (const phone of [true, false]) test(`a plan opened at the edge of the list c
   await p.close();
 });
 
+test('on a phone the places of a day stand clear of the buttons on the map, with room for the photos over them', { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  // Side by side along the river, so it is the width of the map that they fill
+  const [p, f] = await open(await trip('By the river', { see: { Lisbon: [thing('Belém Tower', 38.6916, -9.216), thing('Jerónimos Monastery', 38.6979, -9.2068), thing('MAAT', 38.6959, -9.1958)] }, keep: ['Lisbon'], stops: [{ place: 'Lisbon', nights: 2 }, { place: 'Porto', nights: 2 }] }), { phone: true });
+  const day = await f.locator('#list .pday').evaluateAll((l) => Number(l.find((e) => e.querySelectorAll('.plan-item').length > 1)?.querySelector('.pday-date').textContent.slice(4)));
+  await f.locator('.trip-bar').focus();
+  for (let i = 0; i < day; i++) await p.keyboard.press('ArrowRight');
+  assert.ok(await until(p, async () => (await now(f)).startsWith('day|0|')), await now(f));
+  const ctl = await box(f.locator('.stage:not(.bm) .stage-ctl')), half = 25;
+  const at = () => f.locator('.lm-place.n').evaluateAll((l) => l.map((e) => { const b = e.getBoundingClientRect(); return Math.round((b.left + b.right) / 2); }));
+  assert.ok(await until(p, async () => { const xs = await at(); return xs.length > 1 && Math.min(...xs) >= half && Math.max(...xs) + half <= ctl.left; }), `${await at()} left of ${ctl.left}`);
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
 test('a pin takes the list to it; a stop opens its own page and gives the list back as it was', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f, page] = await open(await trip('Spain by train'), { phone: true });
