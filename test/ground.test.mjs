@@ -46,7 +46,7 @@ test('Mallorca has no train between its bays, and Cyprus, Corsica and Sardinia n
   for (const [x, y] of [[at(11.15, -60.8, true), at(11.3, -60.55, true)], [at(58.25, 22.5, true), at(58.38, 22.0, true)], [at(-8.5, 119.88, true), at(-8.7, 121.0, true)]]) assert.equal(hopMode(x, y, km(x, y)), 'road', JSON.stringify(y));
   assert.equal(hopMode({ lat: -33.87, lon: 151.2, iata: 'SYD' }, { lat: -25.34, lon: 131.04, iata: 'AYQ' }, 2500), 'flight');
   assert.equal(hopMode({ lat: -0.12, lon: -78.5, iata: 'UIO' }, { lat: -0.74, lon: -90.3, iata: 'GPS', island: true }, 1339), 'flight');
-  assert.equal(hopMode({ lat: 16.6, lon: -22.91, iata: 'SID', island: true }, { lat: 14.93, lon: -23.51, iata: 'RAI', island: true }, 196), 'ferry');
+  assert.equal(hopMode({ lat: 16.6, lon: -22.91, iata: 'SID', island: true }, { lat: 14.93, lon: -23.51, iata: 'RAI', island: true }, 196), 'flight');   // Cape Verde's islands are flown between
   assert.equal(hopMode({ lat: 32.65, lon: -16.91, iata: 'FNC', island: true }, { lat: 32.73, lon: -16.93, iata: 'FNC', island: true }, 12), 'road');
   assert.equal(hopMode({ lat: 41.9, lon: 8.74, iata: 'AJA' }, { lat: 42.7, lon: 9.45, iata: 'BIA' }, 110), 'road');
   assert.equal(hopMode({ lat: 48.85, lon: 2.35, iata: 'CDG' }, { lat: 45.76, lon: 4.84, iata: 'LYS' }, 390), 'train', 'the mainland keeps its trains');

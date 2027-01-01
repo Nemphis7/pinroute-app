@@ -68,6 +68,19 @@ const RAIL_LINES = [
   { id: 'oslo-stavanger', max: 260, stops: [[59.91, 10.75, 20], [58.15, 7.99, 15], [58.97, 5.73, 15]] },
   { id: 'nairobi-mombasa', max: 500, stops: [[-1.29, 36.82, 25], [-4.03, 39.62, 20]] },
   { id: 'nairobi-voi', max: 320, stops: [[-1.29, 36.82, 25], [-3.36, 38.6, 12]] },       // the station at the gate of Tsavo East
+  { id: 'israel', max: 200, stops: [[32.93, 35.08, 6], [32.81, 34.99, 9], [32.32, 34.87, 8], [32.08, 34.8, 9], [31.67, 34.6, 7], [31.24, 34.8, 9]] },   // Acre down the coast to Beersheba; none run on the Sabbath
+  { id: 'jerusalem', max: 200, stops: [[32.93, 35.08, 6], [32.81, 34.99, 9], [32.32, 34.87, 8], [32.08, 34.8, 9], [31.79, 35.2, 8]] },
+  { id: 'haramain', max: 400, stops: [[21.42, 39.83, 15], [21.54, 39.17, 20], [24.47, 39.61, 20]] },                     // Mecca, Jeddah, Medina
+  { id: 'saudi-east', max: 420, stops: [[24.71, 46.68, 20], [25.37, 49.6, 20], [26.4, 50.14, 20]] },                     // Riyadh, Hofuf, Dammam
+  { id: 'saudi-north', max: 620, stops: [[24.71, 46.68, 20], [26.33, 43.97, 25], [27.52, 41.7, 20]] },                   // Riyadh, Buraydah, Hail
+  { id: 'baku-ganja', max: 320, stops: [[40.37, 49.84, 15], [40.68, 46.36, 12]] },
+  { id: 'ganja-gabala', max: 200, stops: [[40.68, 46.36, 12], [40.98, 47.85, 10]] },
+  { id: 'dhaka-sylhet', max: 220, stops: [[23.78, 90.4, 12], [24.31, 91.73, 8], [24.9, 91.87, 8]] },                     // by way of Srimangal
+  { id: 'dhaka-coxsbazar', max: 250, stops: [[23.78, 90.4, 12], [22.35, 91.8, 12], [21.43, 91.98, 8]] },                 // by way of Chattogram; Dhaka to the beach is flown
+  { id: 'dhaka-khulna', max: 200, stops: [[23.78, 90.4, 12], [22.82, 89.55, 10]] },
+  { id: 'dhaka-rajshahi', max: 220, stops: [[23.78, 90.4, 12], [24.37, 88.6, 10]] },
+  { id: 'yangon-naypyidaw', max: 360, stops: [[16.8, 96.15, 15], [19.75, 96.1, 20]] },
+  { id: 'yangon-mawlamyine', max: 220, stops: [[16.8, 96.15, 15], [16.5, 97.63, 10]] },
   { id: 'georgia', max: 300, stops: [[41.72, 44.79, 20], [41.99, 41.77, 8], [41.82, 41.78, 8], [41.65, 41.64, 12]] },   // Tbilisi to the coast; Kutaisi's stations lie outside the city
   { id: 'uzbekistan', max: 620, stops: [[41.3, 69.24, 20], [39.65, 66.96, 15], [39.77, 64.42, 15], [41.46, 60.5, 20]] },   // Tashkent, Samarkand, Bukhara, Khiva and Urgench
   { id: 'fergana', max: 300, stops: [[41.3, 69.24, 20], [40.53, 70.94, 15], [40.47, 71.72, 20], [40.78, 72.34, 15]] },
@@ -220,7 +233,11 @@ export const sameIsland = (a, b) => { const x = a.travel?.isle, i = bigIsland(a)
 // Then Mauritius and Reunion; Barbados, St Lucia, St Vincent and Grenada (Martinique and Dominica have a ferry to St Lucia);
 // Aruba, Curacao and Bonaire; Sao Tome and Principe; and Nassau, Exuma, Abaco and Grand Bahama; and the
 // Maldives' atolls with an airport of their own: Kaafu with Male, Raa and Baa, Lhaviyani, Meemu, Dhaalu; Oman's Musandam
-// and the rest of Oman, with the Emirates between them; and Mahe, Bird Island and Denis Island in the Seychelles
+// and the rest of Oman, with the Emirates between them; and Mahe, Bird Island and Denis Island in the Seychelles.
+// Then Cape Verde (Sao Vicente with Santo Antao, Sao Nicolau, Sal, Boa Vista, Maio, Santiago, Fogo with Brava); Fiji's Viti Levu,
+// Vanua Levu and Kadavu; Belize's northern cayes and its south; and Eleuthera, Andros, Bimini, Cat Island, San Salvador and Long
+// Island in the Bahamas; and Roatan and San Pedro Sula in Honduras (the ferry leaves from La Ceiba)
+const MAIO = [15.1, -23.27, 15.35, -23.05], SANTIAGO = [14.88, -23.82, 15.36, -23.4], ROATAN = [16.25, -86.65, 16.5, -86.2], SAN_PEDRO_SULA = [15.3, -88.3, 15.7, -87.8];
 const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.95], [18.9, -156.1, 20.3, -154.8], [21.8, -159.85, 22.25, -159.25], [21.05, -157.35, 21.25, -156.7],
   [17.5, -74.5, 20.1, -68.3], [17.9, -67.3, 18.55, -65.2], [22, 31.5, 27.65, 35.6], [27.7, 33.4, 29.2, 34.9],
   [37.65, -25.95, 37.95, -25.1], [36.9, -25.25, 37.05, -24.95], [38.6, -27.45, 38.85, -27.0], [38.98, -28.1, 39.12, -27.9], [39.35, -31.35, 39.75, -31.05], [38.35, -28.9, 38.77, -27.7],
@@ -229,8 +246,19 @@ const PLANE_APART = [[21.2, -158.35, 21.75, -157.6], [20.5, -156.7, 21.05, -155.
   [12.4, -70.07, 12.63, -69.86], [12.03, -69.17, 12.4, -68.73], [12.02, -68.42, 12.32, -68.19], [0, 6.45, 0.42, 6.78], [1.52, 7.3, 1.72, 7.47],
   [24.98, -77.57, 25.1, -77.25], [23.4, -76.1, 23.75, -75.6], [25.8, -77.95, 27.0, -76.95], [26.4, -79.05, 26.8, -78.1],
   [3.8, 73.3, 4.8, 73.75], [4.85, 72.7, 6.0, 73.15], [5.2, 73.3, 5.7, 73.65], [2.7, 73.35, 3.15, 73.65], [2.6, 72.8, 3.05, 73.1],
-  [25.96, 56.0, 26.5, 56.6], [22.4, 56.9, 24.0, 59.9], [-4.82, 55.35, -4.55, 55.56], [-3.75, 55.17, -3.69, 55.24], [-3.84, 55.63, -3.77, 55.7]];
+  [25.96, 56.0, 26.5, 56.6], [22.4, 56.9, 24.0, 59.9], [-4.82, 55.35, -4.55, 55.56], [-3.75, 55.17, -3.69, 55.24], [-3.84, 55.63, -3.77, 55.7],
+  [16.75, -25.4, 17.25, -24.8], [16.45, -24.45, 16.7, -24.0], [16.55, -23.05, 16.9, -22.85], [15.95, -23.0, 16.25, -22.65], MAIO, SANTIAGO, [14.77, -24.78, 15.08, -24.27],
+  [-18.35, 177.25, -17.25, 178.75], [-17.05, 178.45, -16.1, 180], [-19.2, 177.9, -18.85, 178.5],
+  [17.7, -88.05, 18.15, -87.8], [16.0, -88.95, 17.05, -88.2],
+  [24.6, -76.85, 25.6, -76.1], [23.6, -78.5, 25.25, -77.62], [25.65, -79.35, 25.85, -79.2], [24.1, -75.75, 24.75, -75.25], [23.9, -74.6, 24.2, -74.4], [22.8, -75.4, 23.7, -74.8],
+  ROATAN, SAN_PEDRO_SULA];
 const planeIsland = (p) => (has(p) ? PLANE_APART.findIndex((b) => inBox(p, b)) : -1);
+// Any two of them, but for Maio and Santiago, which a ferry of two hours joins, and San Pedro Sula, which is mainland: only Roatan counts there
+const planeApart = (a, b) => {
+  const pair = [planeIsland(a), planeIsland(b)].map((i) => PLANE_APART[i]);
+  if (!pair[0] || !pair[1] || pair[0] === pair[1] || (pair.includes(MAIO) && pair.includes(SANTIAGO))) return false;
+  return !pair.includes(SAN_PEDRO_SULA) || pair.includes(ROATAN);
+};
 // Two coasts with the sea between them, where people take a ferry, or the road round is a long detour: each side is a list
 // of boxes, and no box holds land of the other side. A shorter crossing with a bridge (Copenhagen to Malmö) is not here
 const FINLAND = [[59.75, 21, 63.6, 28.5]], ESTONIA = [[57.5, 21.7, 59.72, 28.2]];
@@ -261,6 +289,8 @@ const SEAS = [
   [[[-48.6, -75.8, -43.6, -71.65]], [[-53.5, -76, -50.6, -70.6]]],
   // Baja California Sur, and the coast of Sinaloa with the Copper Canyon behind it
   [[[22.8, -115, 26.2, -109.36], [26.2, -115, 28, -111.2]], [[22, -109.34, 28.5, -105]]],
+  // Kariba, and Matusadona with Bumi Hills across the lake: a boat of an hour, or a day on tracks
+  [[[-16.62, 28.68, -16.4, 29]], [[-17.1, 28.2, -16.72, 28.62]]],
 ];
 const acrossStrait = (a, b) => has(a) && has(b) && SEAS.some(([x, y]) => (inAny(a, x) && inAny(b, y)) || (inAny(b, x) && inAny(a, y)));
 // Two stops on different big islands, or one on a big island and one off it, have the sea between them, also when neither
@@ -322,12 +352,13 @@ const travels = (p) => (p.travel?.air != null ? p.travel : MIDDLING);
 // LINKED_ABROAD on likely enough. The pairs that gets wrong on ways travellers take are named here, looked up in the timetables
 // in December 2026: NONSTOP have few places and still a plane three times a week or more (Arequipa and Cusco), or one from the
 // airport next door (Kayseri to Izmir, for Cappadocia's own); CHANGES have many and none at all, or one or two a week (Dubrovnik
-// and Pula, Marrakesh and Errachidia). Two codes each, in the order of the alphabet
+// and Pula, Marrakesh and Errachidia), or only small safari planes where nearly everybody drives (Entebbe and Kasese). Two codes each, in the order of the alphabet
 const LINKED = 0.25, LINKED_ABROAD = 0.5;
 export const NONSTOP = ['ADBNAV', 'AKYRGN', 'AQPCUZ', 'BBAPMC', 'BGOKRS', 'BKKNST', 'BNKSYD', 'BOGNVA', 'BWAPHH', 'CUZPEM', 'DAVPTY', 'FTEUSH', 'HBXMAA', 'HJRVNS', 'JNBUTT', 'KNOPDG', 'KULTGG', 'LPBUYU', 'LPQPKZ', 'MIDTGZ',
-  'BEGLJU', 'BEGOHD', 'BUDGHV', 'CNXLPQ', 'CUZLPB', 'GUAMGA', 'LJUTGD', 'SJJZAG'];
+  'BEGLJU', 'BEGOHD', 'BUDGHV', 'CNXLPQ', 'CUZLPB', 'GUAMGA', 'LJUTGD', 'SJJZAG',
+  'CSKDSS', 'DSSZIG', 'GDQLLI', 'HREKAB', 'KABVFA', 'LPBRBQ', 'BEFMGA'];
 export const CHANGES = ['AGAERH', 'DBVPUY', 'ERHRAK', 'ERHTNG', 'HAVHOG', 'HBEHRG', 'HBELXR', 'LHEMUX', 'LPBSRE', 'SUBYIA',
-  'BKKKOS', 'BUDSJJ', 'BZESAL', 'CNXVTE', 'DBVSOF', 'EVNGYD', 'EVNKUT', 'GDNRIX', 'SPUTIA'];
+  'BKKKOS', 'BUDSJJ', 'BZESAL', 'CNXVTE', 'DBVSOF', 'EVNGYD', 'EVNKUT', 'GDNRIX', 'SPUTIA', 'BSZIKG', 'GILLHE', 'BUTGLU', 'BUTYON', 'GLUYON', 'EBBKSE', 'EBBPAF', 'MVDSTY', 'MVDRVY', 'ASUPMG'];
 function nonstop(a, b) {
   const x = travels(a), y = travels(b), pair = a.iata < b.iata ? a.iata + b.iata : b.iata + a.iata;
   if (!x.cc || !y.cc || NONSTOP.includes(pair)) return true;
@@ -365,7 +396,7 @@ export function flownThen(a, b, dist) {
 // across the border between the two, so a flight with a change of planes counts like one without
 export function hopMode(a, b, dist, road = null, shut = false) {
   const far = airports(a, b) && (dist == null || dist >= FLY_KM) && ((landsThere(a) && landsThere(b)) || quicker(a, b, dist, road, nonstop(a, b), LONG_DRIVE));
-  if (planeIsland(a) >= 0 && planeIsland(b) >= 0 && planeIsland(a) !== planeIsland(b)) return 'flight';
+  if (planeApart(a, b)) return 'flight';
   if (airports(a, b) && (noRoad(a) || noRoad(b))) return 'flight';
   if (acrossStrait(a, b) || ((onIsle(a) || onIsle(b)) && !sameIsland(a, b))) return far || byAir(a, b, dist, road) ? 'flight' : 'ferry';
   if (!far && (railOnly(a) || railOnly(b))) return 'train';
