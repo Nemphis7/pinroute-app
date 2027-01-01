@@ -1723,7 +1723,7 @@ function ticket(c, l) {
 // the traveller said the other part goes another way
 const partOnly = (l) => (l.way === 'there' ? V.trip.around === 'public' : V.trip.there === 'train');
 // A train or bus picked for another leg stays picked, and the assistant hears it
-const stillRides = (l) => { const kept = V.legs.filter((x) => x.key !== l.key && x.mode !== 'flight' && x.chosen && !noBooking(x)); return kept.length ? ` Not ${listed(kept.map((x) => `${x.fromName} to ${x.toName}`))}: the ride picked there stays until it is removed.` : ''; };
+const stillRides = (l) => { const kept = V.legs.filter((x) => x.key !== l.key && x.mode !== 'flight' && ((x.chosen && !noBooking(x)) || (x.stale?.ride && !['drive', 'walk'].includes(x.stale.ride)))); return kept.length ? ` Not ${listed(kept.map((x) => `${x.fromName} to ${x.toName}`))}: the ride picked there stays until it is removed.` : ''; };
 const driveMyself = (l) => (partOnly(l)
   ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? `the traveller drives there and back themselves: those legs are now drives, with nothing to book.${stillRides(l)}` : `the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.${stillRides(l)}`)
   : save('update_trip', { trip_id: V.trip.id, self_drive: true }, `the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.${stillRides(l)}`));

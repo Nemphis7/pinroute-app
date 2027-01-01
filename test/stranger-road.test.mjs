@@ -64,6 +64,16 @@ test('the rental car\'s booking is no ticket for the train picked instead, and t
   const car = await call('update_trip', { trip_id: b.trip.id, getting_around: 'car' });
   assert.deepEqual(car.structuredContent.legs.map((x) => !!x.selfDrive), [false, true]);
   assert.match(car.content[0].text, /Not a drive: Edinburgh → Pitlochry keeps the ride picked before/);
+  // The same when the dates move in the same change: the train waits under its old day, and is named as well
+  const c = (await call('create_trip', { name: 'Trains, then later', start: START, adults: 2, getting_around: 'public', stops })).structuredContent;
+  await call('save_transport_options', { trip_id: c.trip.id, leg_key: c.legs[0].key, options: [train] });
+  await call('choose_transport', { trip_id: c.trip.id, leg_key: c.legs[0].key, option: 0 });
+  const later = await call('update_trip', { trip_id: c.trip.id, getting_around: 'car', start: addDays(START, 7) });
+  assert.ok(!later.structuredContent.legs[0].selfDrive);
+  assert.match(later.content[0].text, /Not a drive: Edinburgh → Pitlochry keeps the ride picked before/);
+  // and taking it off, as the note says, makes it a drive
+  const off = await call('clear_flight', { trip_id: c.trip.id, leg_key: later.structuredContent.legs[0].key });
+  assert.equal(!!off.structuredContent.legs[0].selfDrive, true);
 });
 
 test('flying there and driving around, the last short hop to the airport town is a drive too', async () => {

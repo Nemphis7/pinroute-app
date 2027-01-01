@@ -1131,7 +1131,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const lost = stops ? lostPicks(t, next) : [];
     // By car now, and a train or bus picked before stays picked: that leg is no drive until it is taken off
     const driving = travel && (getting_around === 'car' || getting_there === 'car' || self_drive), now = driving ? legs(next) : [];
-    const kept = driving ? legs({ ...next, choices: {} }).filter((l) => l.selfDrive && now.some((x) => x.key === l.key && !x.selfDrive && next.choices?.[l.key]?.ride)) : [];
+    const kept = driving ? legs({ ...next, choices: {} }).filter((l) => l.selfDrive && now.some((x) => x.key === l.key && !x.selfDrive)) : [];
     const keptNote = kept.length ? ` Not a drive: ${andList(kept.map((l) => `${l.fromName} → ${l.toName}`))} ${kept.length === 1 ? 'keeps the ride' : 'keep the rides'} picked before. Ask whether they drive there too; clear_flight takes the ride off and makes it a drive.` : '';
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
     Object.assign(next, forEveryone(next, t));
