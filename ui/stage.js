@@ -249,7 +249,7 @@ function build() {
   grid.append(s('path', { d: 'M48 0 L0 0 0 48', class: 'grid' }));
   defs.append(sea, sh, blur, grid);
   const W = M.w, H = M.h;
-  svg.append(defs, s('rect', { class: 'sea', x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-sea)' }), s('rect', { x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-grid)' }));
+  svg.append(defs, s('rect', { class: 'sea', x: -W, y: -H, width: W * 3, height: H * 3, fill: 'url(#st-sea)' }), s('rect', { x: -W * 3, y: -H, width: W * 7, height: H * 3, fill: 'url(#st-grid)' }));
   // waves: short strokes that bob on the sea
   const waves = s('g', { class: 'waves' });
   let seed = 7;
@@ -264,6 +264,16 @@ function build() {
     const names = s('g', { class: 'cnames' });
     for (const [n, x, y] of M.names) names.append(s('text', { x, y, 'text-anchor': 'middle', class: 'cname' }, n.toUpperCase()));
     svg.append(names);
+  }
+  // The land is known only so far to either side (src/map.mjs): on a wide card it fades out there, not at a line
+  if (o.still) {
+    const big = Math.max(W, H), soft = big * 0.45, out = big * 1.2;
+    for (const [id, x, clear, gone] of [['st-west', -out - 8, 1, 0.1], ['st-east', W + out - soft, 0, 0.9]]) {
+      const g = s('linearGradient', { id }), stops = [s('stop', { offset: clear, class: 'sea-1', 'stop-opacity': 0 }), s('stop', { offset: gone, class: 'sea-1' })];
+      g.append(...(clear < gone ? stops : stops.reverse()));
+      defs.append(g);
+      svg.append(s('rect', { x, y: -H, width: soft + 8, height: H * 3, fill: `url(#${id})` }));
+    }
   }
   // cloud shadows drifting across
   const clouds = s('g', { class: 'clouds', filter: 'url(#st-blur)' });

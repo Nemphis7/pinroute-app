@@ -1861,7 +1861,7 @@ button, .row, .dest, .fare, .mcell, .route-opt, .pick, .am-row, .tile > .row.tri
 @media (hover: none) {
   button.primary:hover, button.next:hover, .tile > .row.trip:hover, .picks .pick:hover, .dest:hover, .mcell:hover, .fare:hover, .route-opt:hover,
   button.round.no:hover, button.round.yes:hover { transform: none; }
-  .tile > .row.trip:hover .tile-art svg.scene, .row:hover:not(.sel):not(.hl) .thumb, .dest:hover:not(.on) .dthumb { transform: none; }
+  .tile > .row.trip:hover .tile-art :is(svg.scene, img), .row:hover:not(.sel):not(.hl) .thumb, .dest:hover:not(.on) .dthumb { transform: none; }
   .fare:hover .fpl { animation: none; }
   .tile > .row.trip:hover { box-shadow: var(--sh-2); }
 }
@@ -1905,7 +1905,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
   .stepnav { background: var(--paper); }
   .stage-btn, .stage-cap, .stage-days { background: var(--paper); }
   .stop-hero .stepper, .tile .row-acts .icon,
-  .stop-hero .eyebrow, .home-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
+  .stop-hero .eyebrow, .banner.art .eyebrow, .banner.art .badge, .tile .state { background: rgb(0 0 0 / 0.5); }
 }
 .acts .leg-sites { flex-basis: 100%; margin: 0; }
 
@@ -2257,7 +2257,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .lm-place.label:hover { z-index: 5; }
 /* The town is in the heading; its places are what the map is for, and on a day the numbers are theirs. Zoomed out to the
    whole country the route is back, on top of them */
-.stage.still.town .stage-live:not([data-near="far"]) .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
+.stage.still.town .stage-svg .pin:not(.sel), .stage.still.town .stage-live:not([data-near="far"]) .lm-pin, .stage.town .stage-live[data-near="city"] .lm-pin, .stage.one-day .stage-live:not([data-near="far"]) .lm-pin { visibility: hidden; }
 .stage .stage-live[data-near="far"] .lm-place.lm-place { z-index: 0; }
 
 /* ---- a city's map (stage.js, city.js): the days along the bottom as leaves of a calendar, and a day's places numbered in
