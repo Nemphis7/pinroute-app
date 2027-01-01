@@ -247,6 +247,8 @@ function removeStop(i, named = []) {
     const to = B.total != null && x.nights ? B.stops[Math.max(0, i - 1)] : null;
     if (to) { to.nights += x.nights; B.note = `${nightsTxt(x.nights)} from ${x.place} ${x.nights === 1 ? 'goes' : 'go'} to ${to.place}, which has ${to.nights} now.`; }
   }, null);
+  // The button went with its stop: the keyboard goes on at the one that took its place
+  if (document.activeElement === document.body) document.getElementById(`bs-name-${Math.min(i, B.stops.length - 1)}`)?.focus({ preventScroll: true });
   tellLater();
 }
 function move(i, by) {
@@ -388,8 +390,11 @@ function mustPool() {
 // The kind of place picked in the filter (Beaches, Culture, the traveller's own "Waterfalls"), or every place when none is
 const lc = (w) => String(w).toLowerCase();
 const ofKind = (p) => !B.filter || (p.kinds || []).some((k) => lc(k) === lc(B.filter));
+const NEAR_KM = 250;
 function mustCandidates(pool = mustPool()) {
-  return pool.filter(ofKind).sort((a, b) => richness(b) - richness(a)).slice(0, 12);
+  // A trip to one part of a country (Scotland): what is near its stops comes before the rest of the country
+  const at = B.trip?.area ? B.stops.filter((x) => x.nights > 0 && has(x)) : [], far = (p) => (at.length && !at.some((x) => km(x, p) <= NEAR_KM) ? 1 : 0);
+  return pool.filter(ofKind).sort((a, b) => far(a) - far(b) || richness(b) - richness(a)).slice(0, 12);
 }
 function toggleMust(p) {
   if (B.musts.has(p.id)) B.musts.delete(p.id); else B.musts.add(p.id);
@@ -479,17 +484,17 @@ function stopRow(x, i) {
   const on = B.sel === i, fixed = !movable(i);
   const why = B.fixedEnds && (i === 0 || i === B.stops.length - 1) ? (i === 0 ? 'Your flight lands here' : 'Your flight home leaves here') : null;
   return h('li', { class: `bl-stop${on ? ' sel' : ''}`, 'data-bstop': i },
-    h('button', { class: 'bl-name', 'aria-pressed': String(on), onclick: () => { B.sel = on ? null : i; render(); focusStop(i); } },
+    h('button', { class: 'bl-name', id: `bs-name-${i}`, 'aria-pressed': String(on), onclick: () => { B.sel = on ? null : i; render(); focusStop(i); } },
       h('span', { class: 'badge-n', text: String(i + 1) }),
       h('span', { class: 'main' }, h('span', { class: 'place', text: x.place }), h('span', { class: 'sub', text: [why, B.trip.start ? whenOf(x, i) : x.nights ? nightsTxt(x.nights) : null].filter(Boolean).join(' · ') || 'Where the trip ends' }))),
     h('div', { class: 'stepper sm', role: 'group', 'aria-label': `Nights in ${x.place}` },
-      h('button', { class: 'icon', 'aria-label': `One night fewer in ${x.place}`, disabled: x.nights === 0, onclick: () => nights(i, -1) }, icon(Minus)),
+      h('button', { class: 'icon', id: `bs-less-${i}`, 'aria-label': `One night fewer in ${x.place}`, disabled: x.nights === 0, onclick: () => nights(i, -1) }, icon(Minus)),
       h('span', { class: 'val', text: String(x.nights) }),
-      h('button', { class: 'icon', 'aria-label': `One night more in ${x.place}`, disabled: x.nights >= 60, onclick: () => nights(i, 1) }, icon(Plus))),
+      h('button', { class: 'icon', id: `bs-more-${i}`, 'aria-label': `One night more in ${x.place}`, disabled: x.nights >= 60, onclick: () => nights(i, 1) }, icon(Plus))),
     on ? h('div', { class: 'bl-tools' },
-      h('button', { class: 'ghost', disabled: fixed || !movable(i - 1), onclick: () => move(i, -1) }, icon(ArrowUp), 'Earlier'),
-      h('button', { class: 'ghost', disabled: fixed || !movable(i + 1), onclick: () => move(i, 1) }, icon(ArrowDown), 'Later'),
-      h('button', { class: 'ghost danger', disabled: fixed || B.stops.length < 2, onclick: () => askFirst(i, 'stop', removeStop) }, icon(X), 'Remove')) : null);
+      h('button', { class: 'ghost', id: 'bs-up', disabled: fixed || !movable(i - 1), onclick: () => move(i, -1) }, icon(ArrowUp), 'Earlier'),
+      h('button', { class: 'ghost', id: 'bs-down', disabled: fixed || !movable(i + 1), onclick: () => move(i, 1) }, icon(ArrowDown), 'Later'),
+      h('button', { class: 'ghost danger', id: 'bs-remove', disabled: fixed || B.stops.length < 2, onclick: () => askFirst(i, 'stop', removeStop) }, icon(X), 'Remove')) : null);
 }
 // The way back to the airport falls on the morning of the flight home: say so when it is long
 function backWarning() {
@@ -498,13 +503,15 @@ function backWarning() {
   if (d == null || by === 'flight' || (by !== 'ferry' && d < 150)) return null;
   return h('p', { class: 'note warn', role: 'status', text: `The way back to ${last.place} is about ${d < 10 ? Math.max(1, Math.round(d)) : Math.round(d / 10) * 10} km${by === 'ferry' ? ' by sea' : ''}, on the morning of your flight home.` });
 }
+// The kilometres are in a straight line: near enough in the air and at sea, far off on a road or a railway
 function legRow(l) {
   return h('li', { class: `bl-leg m-${l.mode}`, 'aria-label': `${MODE_WORD[l.mode]} from ${l.a.place} to ${l.b.place}` },
-    icon(MODE_IC[l.mode]), h('span', { text: `${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road'}${l.km != null ? ` · ${l.km.toLocaleString('en-GB')} km` : ''}` }));
+    icon(MODE_IC[l.mode]), h('span', { text: `${l.mode === 'flight' ? 'Flight' : l.mode === 'ferry' ? 'Ferry' : l.mode === 'train' ? 'Train' : 'Road'}${l.km != null && ['flight', 'ferry'].includes(l.mode) ? ` · ${l.km.toLocaleString('en-GB')} km` : ''}` }));
 }
 
 // A place that isn't a pin: typed, found among the pins or the cities with airports
 let findT = 0;
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.defaultPrevented && B.on && B.card && !B.card.hidden && !document.querySelector('#overlay > :not(.closing) [role="dialog"]')) { e.preventDefault(); B.shut?.(false); } });
 // Tell Claude what the traveller has in mind; the places it saves show up as pins next to the ones to tap
 function wishBox() {
   const send = (e) => {
@@ -772,6 +779,7 @@ function card(focus) {
   const had = !!p.photo;                            // a photo that arrives while the card is open brings its credit
   B.card.setAttribute('aria-label', p.name);
   B.card.onkeydown = (e) => { if (e.key === 'Escape') { e.stopPropagation(); shut(true); } };
+  B.shut = shut;       // Escape closes it from the rest of the planner too
   B.card.replaceChildren(
     h('div', { class: 'pc-art' }, picture({ ...p, kind: 'place' }, { onPhoto: (ph) => { if (!had && ph.credit && B.card.querySelector('.pc-body') && shownCard === p && !B.card.querySelector('.pc-credit')) B.card.querySelector('.pc-body').append(creditEl(ph.credit)); } }),
       h('button', { class: 'pc-x', 'aria-label': 'Close', onclick: () => shut(true) }, icon(X))),

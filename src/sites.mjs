@@ -28,9 +28,11 @@ export function siteOf(source) {
 }
 
 // A site's own search page for a return trip, for a fare saved without a booking link (Expedia's connector gives none):
-// the Book button then opens the same search on that site. Null for a site without such a page.
+// the Book button then opens the same search on that site. Null for a site without such a page, and for a fare home from
+// another airport on the sites whose page only takes a return between the same two: it would show other flights.
 export function searchLink(site, { from, to, back_from, depart, return: ret, adults = 1, children = 0 }) {
   const home = back_from || to;
+  if (home !== to && site !== 'expedia') return null;
   const us = (iso) => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`;
   switch (site) {
     case 'expedia':

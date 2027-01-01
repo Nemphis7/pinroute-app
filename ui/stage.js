@@ -489,7 +489,7 @@ async function playDays() {
   const run = S.playing = ++S.runs, days = S.o.days.filter((d) => d.stops);
   S.byDay = true;
   S.el.classList.add('playing', 'by-day');
-  S.play.replaceChildren(icon(Pause), h('span', { text: 'Pause' }));
+  pauseName();
   for (const d of days) {
     S.o.onDay?.(d.date, { played: true });
     await wait(2000 + Math.min(d.stops, 5) * 450);
@@ -499,11 +499,12 @@ async function playDays() {
   stopPlay();
   S.o.onDay?.(null, { played: true });
 }
+const pauseName = () => { S.play.replaceChildren(icon(Pause), h('span', { text: 'Pause' })); S.play.title = S.play.ariaLabel = 'Pause'; };
 async function playTrip() {
   const { V } = S;
   const run = S.playing = ++S.runs;
   S.el.classList.add('playing');
-  S.play.replaceChildren(icon(Pause), h('span', { text: 'Pause' }));
+  pauseName();
   const stops = V.stops.filter((x, i) => S.M.points[i]);
   await (S.liveOn ? S.live.full(900) : flyTo(fullBox(), 900));
   for (let n = 0; n < stops.length; n++) {

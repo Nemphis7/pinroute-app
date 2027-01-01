@@ -529,8 +529,9 @@ test('a trip that is over is a keepsake: nothing to settle, no questions, no new
     await f.locator('.row.leg').first().waitFor({ state: 'attached' });
     for (const gone of ['.pring', '.plabel', '.pchip', '.fill-all', '.fill-go', '.taste', '#redo-open', '.row.leg .state', '.up-badge', '.guide']) assert.equal(await f.locator(gone).filter({ visible: true }).count(), 0, gone);
     await f.locator('.row.stop').first().click();
-    await f.locator('.detail .stay').waitFor();
-    assert.equal(await f.locator('.detail .stay .pill.todo').count(), 0);
+    await f.locator('.detail #page-t', { hasText: PORTUGAL[0].place }).waitFor();
+    assert.equal(await f.locator('.detail .stay').count(), 0, 'no hotel to look for, as none was saved');
+    assert.equal(await f.getByRole('button', { name: /Find hotels|I have a place/ }).count(), 0);
     await toTrip(f);
     await f.locator('.trip-menu > button').last().click();
     assert.equal(await f.getByText('Redo route planning').count(), 0);

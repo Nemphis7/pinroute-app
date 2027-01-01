@@ -11,7 +11,7 @@ import { searchWith } from './sources.js';
 import { allowTip } from './allowtip.js';
 import { app, ui, inClaude, $, onRender, onShow, canFull, isFull, canPip, isPip, layout, narrow, lay, plain, textOf, showError, stillSaid, call, setMode, setHere, tell, ask, lookNow, waiting, answers, answerKey, loadAnswers } from './core.js';
 import { answerBlock } from './answer.js';
-import { h, s, icon, pageTitle, day, dayNo, longDay, span, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
+import { h, s, icon, pageTitle, day, dayNo, longDay, span, spanYear, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
 import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
@@ -34,7 +34,8 @@ import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts,
 import { flightTimes, hhmmOf, clock24, daysOnWay } from './flightline.js';
 import { ownLink, ownPanel } from './ownflight.js';
 import { initPicks, picksSection, stopDays, daysOnMap, openPlan, pickQ } from './picks.js';
-import { driveTime } from './days.js';
+import { driveTime, rideTime } from './days.js';
+import { goesAt, todayLine, tripWhen } from './today.js';
 import { initTaste, tasteCard, likeChips } from './taste.js';
 import { todoList, tripProgress, tripOver, noBooking, ownStay, isOwn, OWN_PLACE, wayThere } from './todo.js';
 import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
@@ -69,7 +70,7 @@ const rides = {};          // ground leg key → { state, who, sites, error }: w
 const MODE = { flight: Plane, ferry: Ship, train: TrainFront, road: Car };
 // A ferry or road leg by the ride saved for it: a bus, a train, a speedboat...
 const RIDE = { ferry: Ship, speedboat: Ship, bus: Bus, minivan: Bus, train: TrainFront, taxi: CarTaxiFront, combined: Bus, drive: Car, walk: Footprints, flight: Plane };
-const legIcon = (l) => (l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
+const legIcon = (l) => (l.selfDrive ? MODE.road : l.mode !== 'flight' && RIDE[waysOf(l)[0]]) || MODE[l.mode] || Plane;
 const legByKey = (k) => V.legs.find((l) => l.key === k);
 const route = (k) => String(k).split('|').slice(0, 3).join('|');          // a leg without its date
 const isSel = (kind, id) => sel && sel.kind === kind && (kind === 'stop' ? sel.index === id : sel.key === id);
@@ -265,11 +266,24 @@ function art(key, make) {
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
 let drawnOn = '';       // the day the screen was drawn for
+// Whether any of it shows, in the window and in every part around it that scrolls
+function visible(el) {
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const q = p.getBoundingClientRect();
+    if (r.bottom <= q.top || r.top >= q.bottom) return false;
+  }
+  return r.bottom > 0 && r.top < window.innerHeight;
+}
+let heldMark = null;                     // the control that had the focus when a save turned it off
 function render() {
   if (!screen || holdRedraw(render)) return;
   drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  const at = document.activeElement, mark = markOf(at), from = mark ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
+  // A press turns its button off while it saves, which takes the focus away: it is back once the button is on again
+  const at = document.activeElement, mark = markOf(at) || (at === document.body ? heldMark : null), from = mark && at !== document.body ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
+  const inView = mark && at !== document.body ? visible(at) : false;
   const L = layout();
   const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane;
   root.dataset.layout = L;
@@ -296,7 +310,14 @@ function render() {
     const body = $('body'), key = screen === 'home' ? 'home' : newKey();
     // A new step cross-fades into place, the step's body only (the bars and the map stay); a redraw of the same step swaps at once, so typing is never held up
     const changed = body.dataset.key !== key, first = !body.dataset.key;
-    const swap = () => { body.replaceChildren(screen === 'home' ? homeScreen() : newScreen()); if (changed) { body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); } };
+    const swap = () => {
+      body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
+      if (!changed) return;
+      body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' });
+      // What was pressed is gone with the old step: the keyboard goes on from the heading of the new one
+      const head = !first && mark && document.activeElement === document.body && body.querySelector('h1, h2');
+      if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+    };
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
@@ -323,10 +344,16 @@ function render() {
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
   else if (turned && mark && (!f || f.disabled)) f = pageStart();
-  if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned)) {
-    // What had the focus comes back into view with it, unless the page had been scrolled on from it: then the page stays put
-    const passed = !dialog && mark && (from < 0 || from > window.innerHeight);
-    f.focus({ preventScroll: ui.away || turned || passed || (!dialog && !!shown) });
+  // A button just pressed can be off now (the first stop can't go earlier): the focus stays beside it
+  heldMark = f?.disabled && ui.busy ? mark : null;
+  if (heldMark) f = null;
+  if (f?.disabled) f = f.parentElement?.querySelector('button:not(:disabled)') || null;
+  // (a card of the deck moves on by itself, picks.js: only buttons, links and a step's heading are found by their name)
+  const heading = ['h1', 'h2'].includes(mark?.tag);
+  if (f && heading) f.setAttribute('tabindex', '-1');
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
+    // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put
+    f.focus({ preventScroll: ui.away || turned || !inView || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -433,12 +460,13 @@ function renderTrip(L) {
   $('name').textContent = V.trip.name;
   const total = days(V.trip.start, V.trip.end);
   $('eyebrow').hidden = false;
-  $('eyebrow').textContent = tripWhen();
-  $('sub').replaceChildren(...[V.trip.undated ? plural(total + 1, 'day') : span(V.trip.start, V.trip.end), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i, all) => [i ? ' ' : '', h('span', { class: 'nw', text: i < all.length - 1 ? `${x} ·` : x })]));   // each part stays on one line, and a line never starts with the dot
+  $('eyebrow').textContent = tripWhen(V, today(), L === 'card');
+  $('sub').replaceChildren(...[V.trip.undated ? plural(total + 1, 'day') : spanYear(V.trip.start, V.trip.end, realToday()), travellers(V.trip.adults, V.trip.children), nightsTxt(total)].flatMap((x, i, all) => [i ? ' ' : '', h('span', { class: 'nw', text: i < all.length - 1 ? `${x} ·` : x })]));   // each part stays on one line, and a line never starts with the dot
   const st = $('status');
   // The card keeps to a few facts: the name, the dates, where the traveller is today, the next step and the nights
-  st.textContent = (card ? [nowAndNext()] : [tally()]).filter(Boolean).join('\n');
+  st.textContent = (card ? [todayLine(V, today())] : [tally()]).filter(Boolean).join('\n');
   st.hidden = !st.textContent;
+  st.classList.toggle('now-line', card);
   const ring = card ? [] : progress();
   $('progress').hidden = !ring.length;
   $('progress').replaceChildren(...ring);
@@ -446,6 +474,7 @@ function renderTrip(L) {
   $('side').replaceChildren(...(card ? [cardMap() ? null : h('div', { class: 'mini-map' }, mapSvg({ mini: true }))] : [narrow() ? null : saveButton(V.account, V.trip.id), tripMenu(V.trip, tripMore(), detailsSaved)]).filter(Boolean));
   // The nights: a strip on the card in the chat, the bar on the map in the planner. One place has no route to show: the card keeps its room for the place itself
   $('strip').replaceChildren(...[card && V.stops.filter((x) => x.nights > 0).length > 1 ? strip() : null].filter(Boolean), ...[card ? allowTip(!!V.firstTrip, { compact: true }) : routesNote()].filter(Boolean));   // their first trip: allow Got a Plan for the whole chat
+  todayOnStrip();
   arrive($('strip'), 'strip');
   if (card) {
     const nx = nextCard();
@@ -481,6 +510,8 @@ function renderTrip(L) {
       if (fresh) arrivals.delete('guide');           // comes in with its stop or leg
       det.replaceChildren(...detailView());
       if (fresh && page) page.scrollTop = 0;
+      // Shown in place, in a frame that scrolls as a whole: a stop opens on its name, not where the list had been read to
+      else if (fresh && det.getBoundingClientRect().top < 0) det.scrollIntoView({ block: 'start' });
     }
     paintStage();
   }
@@ -526,16 +557,6 @@ function startingPoint() {
   return { kind: 'stop', index: here ? here.index : first && V.stops.length > 1 ? first.index : 0, auto: !here && V.stops.length > 1 };
 }
 
-// During the trip: where the traveller is today and the next hop
-function nowAndNext() {
-  const t = today();
-  const here = V.stops.find((x) => x.arrive <= t && t < x.depart);
-  if (!here) return null;
-  const next = V.legs.find((l) => l.after === here.index);
-  const what = next ? `${next.mode === 'flight' ? 'flight' : legNoun(next)} to ${next.toName}, ${day(next.date)}` : null;
-  return `Today in ${here.place}${what ? ` · Next: ${what}` : ''}`;
-}
-
 // What the ground legs are, in words: "trains", "ferries and buses", "train", "rides" where it is only known that they go
 // by road. A ride picked for a leg says what it really is (the train to Machu Picchu on a leg Got a Plan drew as a road)
 const legKind = (l) => { const [m = l.mode, or] = waysOf(l); return or ? 'ride' : m === 'speedboat' ? 'ferry' : m === 'minivan' ? 'bus' : ['ferry', 'train', 'bus'].includes(m) ? m : 'ride'; };
@@ -557,14 +578,6 @@ function tally() {
   return [parts.join(' · '), cost].filter(Boolean).join('\n');
 }
 
-function tripWhen() {
-  if (V.trip.undated) return 'No dates yet';
-  const t = today();
-  if (over()) return 'Trip done';      // the day they travel home is still the trip
-  if (t >= V.trip.start) { const here = V.stops.find((x) => x.arrive <= t && t < x.depart); return here ? `Under way · today in ${here.place}` : 'Under way'; }
-  const n = days(t, V.trip.start);
-  return n <= 1 ? 'Starts tomorrow' : n < 14 ? `Starts in ${n} days` : n < 60 ? `Starts in ${Math.round(n / 7)} weeks` : `Starts in ${Math.round(n / 30)} months`;
-}
 // Settled is chosen, for a flight and a ride alike (todo.js); a drive has nothing to choose, and a ride that arrives too
 // late for the flight home is to change
 const settled = (l) => !l.clash && !!(l.chosen || l.booked || (l.mode !== 'flight' && noBooking(l)));
@@ -671,15 +684,19 @@ let lastCap = null;                      // the strip's caption last shown, so a
 function strip() {
   const stays = V.stops.filter((x) => x.nights > 0);
   const total = stays.reduce((n, x) => n + x.nights, 0) || 1;
+  // The stop whose places are shown under it, else the one picked
+  const focus = [cardFocus(V)?.x].find((x) => x?.nights > 0), on = (x) => (focus ? focus.index === x.index : isSel('stop', x.index));
   const segs = stays.map((x) => h('button', {
-    class: 'seg', style: `flex-grow:${x.nights}`, 'aria-pressed': String(isSel('stop', x.index)),
+    class: 'seg', style: `flex-grow:${x.nights}`, 'aria-pressed': String(on(x)),
     title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`,
     onclick: () => openAt({ kind: 'stop', index: x.index }),
   }, h('span', { class: 'no', text: String(x.index + 1) }), h('span', { class: 'nm', text: x.place })));
+  // Every stop keeps a part wide enough for its number, and all of them stay inside the row however many there are
+  const gap = stays.length > 12 ? 2 : 4, least = `min(20px, (100% - ${(stays.length - 1) * gap}px) / ${stays.length})`;
   const t = today();
   const at = t >= V.trip.start && t < V.trip.end ? ((days(V.trip.start, t) + 0.5) / total) * 100 : null;
   // On a phone the segments are too short for names: one line under them names the picked stop (or the first)
-  const cs = sel?.kind === 'leg' ? null : stays.find((x) => isSel('stop', x.index)) || stays[0];   // a leg picked: no stop to name
+  const cs = !focus && sel?.kind === 'leg' ? null : stays.find(on) || stays[0];   // a leg picked: no stop to name
   const capText = cs ? `${cs.index + 1} · ${cs.place} · ${nightsTxt(cs.nights)}` : '';
   // Only where some segment is too short for its name (about 68 px, as the stylesheet's container rule)
   const room = Math.max(0, (window.innerWidth || 0) - 32);
@@ -687,9 +704,19 @@ function strip() {
   const cap = cs && short ? h('span', { class: `strip-cap${capText !== lastCap && lastCap != null ? ' swap' : ''}`, 'aria-hidden': 'true', text: capText }) : null;
   lastCap = capText;
   return h('div', { class: 'strip' },
-    h('div', { class: 'segs' }, segs, at != null ? h('span', { class: 'today', style: `left:${at}%` }) : null),
+    h('div', { class: 'segs', style: `gap:${gap}px;--least:${least}` }, segs, at != null ? h('span', { class: 'today', style: `left:${at}%` }) : null),
     h('div', { class: 'ends' }, h('span', { text: day(V.trip.start) }), cap, h('span', { text: V.trip.undated ? `Day ${total + 1}` : day(V.trip.end) }),
       at != null && at > 12 && at < 88 ? h('span', { class: 'today-label', style: `left:${at}%`, text: 'Today' }) : null));
+}
+// Short stays are drawn wider than their nights, so the line for today is put on its own stop once the parts have their size
+function todayOnStrip() {
+  const line = document.querySelector('#strip .today'), t = today();
+  const stays = V.stops.filter((x) => x.nights > 0), i = stays.findIndex((x) => x.arrive <= t && t < x.depart), seg = document.querySelectorAll('#strip .seg')[i];
+  if (!line || !seg?.offsetWidth) return;
+  const left = `${Math.round(seg.offsetLeft + (seg.offsetWidth * (days(stays[i].arrive, t) + 0.5)) / stays[i].nights)}px`;
+  line.style.left = left;
+  const label = document.querySelector('#strip .today-label');
+  if (label) label.style.left = left;
 }
 
 // ---------------------------------------------------------------- the map
@@ -873,7 +900,9 @@ const keepStay = (st) => {
   // A booking stays with its number and what was paid, under the days it was made for, until the hotel has changed it
   const ref = o.booked && !own ? refOf(o.note) : null, rest = o.booked && !own ? noteRest(o.note) : o.note;
   const old = [ref ? `Confirmation ${ref}` : null, o.booked && !own ? `booked for ${span(o.checkin, o.checkout)}${!same && o.price > 0 ? `, paid ${paidMoney(o.price, o.currency)}` : ''}${cancelUntil(o) ? `, ${cancelUntil(o)}` : ''}: ${ASK_DATES}` : null, rest].filter(Boolean).join(', ').replace(/^b/, 'B').slice(0, 160);
-  const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : old;
+  // A price for another number of nights goes, and the hotel says so
+  const was1 = !same && !o.booked && !own && o.price > 0 && o.currency ? `${paidMoney(o.price, o.currency)} was for ${nightsTxt(was)}, check the new price` : null;
+  const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : [was1 ? old.replace(PRICE_SAID, '').replace(/^ · /, '') : old, was1].filter(Boolean).join(' · ').slice(0, 160);
   const priced = same ? ` Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.`
     : o.price != null && was !== st.nights ? ` Its price was for ${nightsTxt(was)} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : '';
   return save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, name: o.name, ...(same ? { price: o.price, currency: o.currency } : {}), ...(o.link ? { link: o.link } : {}), ...(o.source ? { source: o.source } : {}), ...(o.meals ? { meals: o.meals } : {}), ...(note ? { note } : {}), ...(own && { booked: true }) },
@@ -915,7 +944,7 @@ function changesBlock() {
     h('div', { class: 'ch-head' }, h('span', { class: 'ch-ic' }, icon(CalendarClock)),
       h('div', { class: 'ch-t' }, h('b', { id: 'changes-t', tabindex: '-1', text: `${list.length} change${list.length === 1 ? '' : 's'} to sort` }),
         h('span', { class: 'small', text: `${list.every((c) => c.shifted) ? `Your dates moved, so ${list.length === 1 ? 'this is' : 'these are'} on another day of the stay.` : `Your dates moved, so ${list.length === 1 ? 'this was' : 'these were'} saved for the old ones.`}${list.some((c) => c.booked) ? ' A booking also needs changing with the company.' : ''}` }))),
-    list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep all ${list.filter((c) => c.keep).length} on the new dates`) : null,
+    list.filter((c) => c.keep).length >= 2 ? h('button', { class: 'ch-fix ch-all', disabled: ui.busy, onclick: keepAll }, `Keep ${list.filter((c) => c.keep).length === 2 ? 'both' : `all ${list.filter((c) => c.keep).length}`} on the new dates`) : null,
     h('ul', { class: 'ch-list' }, list.map((c) => h('li', { class: `ch-row${c.booked ? ' booked' : ''}`, 'data-change': c.id },
       h('button', { class: 'ch-open', onclick: () => pick(c.open) }, h('span', { class: 'ch-kind' }, icon(c.ic)),
         h('span', { class: 'ch-main' }, h('span', { class: 'ch-name', text: c.title }), h('span', { class: 'small', text: c.sub }))),
@@ -1187,7 +1216,7 @@ const clashText = (l) => `Arrives ${l.clash.arrives}${l.clash.nextDay ? ' the ne
 function legState(l) {
   if (l.clash) return { text: l.clash.late ? 'Too late' : 'Too tight', tone: 'warn' };
   if (l.booked) return { text: 'Booked', tone: 'done' };
-  if (over() && !l.chosen && !(l.mode !== 'flight' && l.selfDrive)) return { text: '', tone: '' };      // nothing is to do on a trip that is over
+  if ((over() || (l.leaves || l.date) < today()) && !l.chosen && !(l.mode !== 'flight' && l.selfDrive)) return { text: '', tone: '' };      // nothing is to do for a day that is over
   if (l.mode !== 'flight') return l.chosen ? { text: 'Chosen', tone: 'done' } : l.stale ? { text: 'Date moved', tone: 'warn' } : l.selfDrive ? { text: 'By car', tone: 'done' } : { text: 'To choose', tone: 'todo' };
   if (l.chosen) return { text: 'Chosen', tone: 'done' };
   if (l.stale) return { text: 'Date moved', tone: 'warn' };
@@ -1196,7 +1225,7 @@ function legState(l) {
 // A ride on the trip's page: where it goes, then when and how
 const legName = (l) => { const w = l.mode === 'flight' ? 'Flight' : legWord(l), how = w === 'Road' ? 'Ride' : w; return l.kind === 'home' ? `${how} home` : `${how} to ${l.toName}`; };
 // A line too long for the list breaks before the day or the drive's time, not inside them
-const legWhen = (l) => [h('span', { class: 'nw', text: day((l.mode === 'flight' && l.leaves) || l.date) }), l.mode === 'flight' ? `${l.from} → ${l.to}` : null, l.selfDrive && l.minutes ? h('span', { class: 'nw', text: driveTime(l.minutes) }) : null,
+const legWhen = (l) => [h('span', { class: 'nw', text: [day((l.mode === 'flight' && l.leaves) || l.date), goesAt(l)].filter(Boolean).join(', ') }), l.mode === 'flight' ? `${l.from} → ${l.to}` : null, l.selfDrive && l.minutes ? h('span', { class: 'nw', text: driveTime(l.minutes) }) : null,
   ...(l.access || []).map((x) => (x.side === 'from' ? `${accessWord(x)} to ${x.code} first` : `then ${accessWord(x)} to ${x.place}`))].filter(Boolean).flatMap((w, i) => (i ? [' · ', w] : [w]));
 
 function legRow(l) {
@@ -1206,7 +1235,7 @@ function legRow(l) {
     h('span', { class: 'leg-ic' }, icon(legIcon(l))),
     h('span', { class: 'main' }, h('span', { text: legName(l) }), h('span', { class: 'sub' }, ...legWhen(l)),
       l.clash ? h('span', { class: 'sub warn', text: clashText(l) }) : null),
-    up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : null,
+    up ? h('span', { class: 'up-badge', 'aria-hidden': 'true', text: 'Next' }) : !V.trip.undated && (l.leaves || l.date) === today() ? h('span', { class: 'pday-now', text: 'Today' }) : null,
     st.text ? h('span', { class: `state ${st.tone}` }, st.tone === 'done' ? icon(Check) : null, st.text) : null));
 }
 
@@ -1387,6 +1416,13 @@ function detailsSaved(r) {
   const now = headsOf(V.trip), old = now === was ? [] : V.budget.lines.filter((x) => x.heads);
   if (old.length) toast(`Now ${plural(now, 'traveller')}`, { text: `${plural(old.length, 'price')} ${old.length === 1 ? 'is' : 'are'} for ${old.every((x) => x.heads === old[0].heads) ? plural(old[0].heads, 'traveller') : 'another number of travellers'}`, label: 'See', icon: ArrowRight, go: () => openAt({ kind: 'budget' }) });
 }
+// What a press changed, for a screen reader: one line that stays on the page, since a whole part read out again says too much
+const saidEl = h('p', { class: 'sr-only', role: 'status', id: 'said' });
+function say(text) {
+  if (!saidEl.isConnected) document.body.append(saidEl);
+  saidEl.textContent = '';
+  setTimeout(() => { saidEl.textContent = text; }, 60);      // the same words twice are read twice
+}
 let toastTimer = 0;
 function toast(what, next = {}) {
   if (screen !== 'trip') return;                    // a save that lands after the traveller left the trip
@@ -1426,7 +1462,7 @@ const stayOf = (x) => (V.stays || []).find((st) => st.stop === x.index) || null;
 function stayState(st) {
   if (st.chosen?.booked) return { text: ownStay(st.chosen) ? 'Settled' : 'Booked', tone: 'done' };
   if (st.chosen) return { text: 'Chosen', tone: 'done' };
-  if (over()) return { text: '', tone: '' };
+  if (over() || st.checkout <= today()) return { text: '', tone: '' };
   if (st.stale) return { text: 'Dates moved', tone: 'warn' };
   return { text: 'To choose', tone: 'todo' };
 }
@@ -1451,6 +1487,8 @@ function hotelBlock(x) {
     areasBlock(st),
     h('p', { class: 'meta', text: `Hotels are searched for exact nights. Add your dates when you know them, and ${x.place} gets its hotel search.` }),
     h('div', { class: 'acts' }, h('button', { onclick: () => openEdit(V.trip, detailsSaved) }, icon(CalendarPlus), 'Add dates')));
+  // Left already, and no hotel was saved for it: nothing to ask any more
+  if (st.checkout <= today() && !st.chosen && !st.stale) return null;
   const also = loadAlso(st);
   const state = stayState(st), c = st.chosen, key = `stay|${st.key}`, own = ownStay(c);
   const more = noteRest(c?.note), renaming = own && ownPlace.isOpen(key);
@@ -1622,7 +1660,10 @@ function prefsWords(st) {
 // A hotel marked booked is asked about first: its confirmation number goes too
 const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
 const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...(change.free_cancel_until !== undefined && { free_cancel_until: change.free_cancel_until }) }, told);
+// A new price answers what the note said about the old one; its confirmation number stays
+const PRICE_SAID = /(?:^| · )(?:Price from the earlier dates, check it|[^·]+ was for \d+ nights?, check the new price)/g;
+const withoutOldPrice = (note) => withRef((noteRest(note) || '').replace(PRICE_SAID, '').replace(/^ · /, ''), refOf(note), 160);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change, ...(change.price > 0 && (change.note ?? st.chosen.note) && { note: withoutOldPrice(change.note ?? st.chosen.note) }) }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...(change.free_cancel_until !== undefined && { free_cancel_until: change.free_cancel_until }) }, told);
 const setStayBooked = async (st, booked) => {
   // Booked for the new dates now: what the note said to ask for is done
   const note = booked && st.chosen.note?.includes(ASK_DATES) ? st.chosen.note.replace(new RegExp(`(?:^|, )booked for [^:]+: ${ASK_DATES}`, 'i'), '').replace(/^(?:, | · )/, '') : null;
@@ -1666,7 +1707,7 @@ function legDetail(l) {
   return parts;
 }
 function legParts(l) {
-  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${legWord(l).replace(/^(Road|Drive)$/, l.chosen ? '$1' : 'By road')} · ${longDay(l.date)}${l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : l.km ? ` · ${l.km} km in a straight line` : ''}`;
+  const what = l.mode === 'flight' ? `Flight · ${l.leaves ? `leaves ${longDay(l.leaves)}, lands ${longDay(l.date)}` : longDay(l.date)} · ${l.from} → ${l.to}` : `${legWord(l).replace(/^(Road|Drive)$/, l.chosen ? '$1' : 'By road')} · ${longDay(l.date)}${l.selfDrive && l.minutes ? ` · ${driveTime(l.minutes)}` : l.chosen && rideTime(l) ? ` · ${driveTime(rideTime(l))}` : l.km ? ` · ${l.km} km in a straight line` : ''}`;
   const a = l.after >= 0 ? V.stops[l.after] : null, b = V.stops[l.after + 1] || null;
   const st = legState(l);
   return [h('div', { class: `dhead leg-hero m-${l.mode}` },
@@ -1845,18 +1886,32 @@ function ticket(c, l) {
 // Driving from a leg: the whole trip by car, or only its part of the trip (the way there and back, or getting around) when
 // the traveller said the other part goes another way
 const partOnly = (l) => (l.way === 'there' ? V.trip.around === 'public' : V.trip.there === 'train');
+// A train or bus picked for another leg stays picked, and the assistant hears it
+const stillRides = (l) => { const kept = V.legs.filter((x) => x.key !== l.key && x.mode !== 'flight' && ((x.chosen && !noBooking(x)) || (x.stale?.ride && !['drive', 'walk'].includes(x.stale.ride)))); return kept.length ? ` Not ${listed(kept.map((x) => `${x.fromName} to ${x.toName}`))}: the ride picked there stays until it is removed.` : ''; };
 const driveMyself = (l) => (partOnly(l)
-  ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? 'the traveller drives there and back themselves: those legs are now drives, with nothing to book.' : 'the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.')
-  : save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.'));
+  ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? `the traveller drives there and back themselves: those legs are now drives, with nothing to book.${stillRides(l)}` : `the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.${stillRides(l)}`)
+  : save('update_trip', { trip_id: V.trip.id, self_drive: true }, `the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.${stillRides(l)}`));
 const notDriving = (l) => (l.way === 'there' && V.trip.around !== 'car'
   ? save('update_trip', { trip_id: V.trip.id, getting_there: 'none' }, 'the traveller is not driving there and back after all, so those legs are trains, buses or flights to book again.')
   : save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.'));
 // Driving yourself (own or rental car): the drive and its time, nothing to book
 function selfDriveBlock(l) {
   // The kilometres known are in a straight line, so the time is what is said
+  // Giving up the car is about the whole trip, or the way there and back, and the button says so; one stretch can go by train or
+  // bus while the car stays (a way picked for it takes the drive's place, legs in trips.mjs)
+  const drives = V.legs.filter((x) => x.selfDrive && !x.chosen).length, key = `route|${l.key}`, list = l.rides || [];
   return [h('div', { class: 'note drive-self' }, `You drive this one${l.minutes ? `: ${driveTime(l.minutes)} on the road, more with stops` : ''}. Nothing to book.`),
-    h('div', { class: 'acts' }, h('button', { class: 'ghost', disabled: ui.busy, onclick: () => notDriving(l) }, 'Not driving myself'))];
+    list.length ? waysBlock(l, list) : null,
+    waiting[key] ? skeleton(`Your assistant is looking for trains and buses from ${l.fromName} to ${l.toName}`, 2) : null,
+    answerBlock(key, { poll: refresh }),
+    h('div', { class: 'acts' },
+      drives > 1 && !waiting[key] && !list.length ? h('button', { class: 'ghost', onclick: () => askRides(l) }, icon(Sparkles), 'Train or bus for this one') : null,
+      h('button', { class: 'ghost', disabled: ui.busy, onclick: () => notDriving(l) }, drives > 1 ? (l.way === 'there' && V.trip.around !== 'car' ? 'Not driving there and back' : 'Not driving on this trip') : 'Not driving myself'))].filter(Boolean);
 }
+// The ways the assistant found for a leg, to pick from
+const waysBlock = (l, list) => h('section', { class: 'block rides' },
+  h('div', { class: 'block-head' }, h('h3', { text: `Ways to get there (${list.length})` }), h('span', { class: 'small', text: `Usual times and prices; ${list.some((o) => o.book) ? `check them on ${list.find((o) => o.book).book.site} for ${day(l.date)}` : 'nothing to book'}` })),
+  h('ul', { class: 'picks' }, list.map((o, i) => rideCard(l, o, i))));
 // A site's button promises what its link does: the search on that day, the route, or only the site itself
 const siteLabel = (x, l) => (!x.sells ? `Routes on ${x.site}` : x.opens === 'day' ? `Search ${x.site} for ${day(l.date)}` : x.opens === 'route' ? `This route on ${x.site}` : `Open ${x.site}`);
 function transferBlock(l) {
@@ -1876,9 +1931,7 @@ function transferBlock(l) {
       c.link ? h('button', { class: l.booked ? '' : 'primary', onclick: () => app.openLink({ kind: 'ground', url: c.link }) }, icon(ExternalLink), `Book on ${c.source || 'the booking site'}`) : null,
       bookedButton(l),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearFlight(l, 'ride') }, 'Remove')) : null,
-    list.length ? h('section', { class: 'block rides' },
-      h('div', { class: 'block-head' }, h('h3', { text: `Ways to get there (${list.length})` }), h('span', { class: 'small', text: `Usual times and prices; ${list.some((o) => o.book) ? `check them on ${list.find((o) => o.book).book.site} for ${day(l.date)}` : 'nothing to book'}` })),
-      h('ul', { class: 'picks' }, list.map((o, i) => rideCard(l, o, i)))) : null,
+    list.length ? waysBlock(l, list) : null,
     waiting[key] ? skeleton(`Your assistant is working out the ferries, buses and trains from ${l.fromName} to ${l.toName}`, 2) : null,
     answerBlock(key, { poll: refresh }),
     r?.state === 'error' ? h('p', { class: 'note warn', text: r.error }) : null,
@@ -2061,7 +2114,10 @@ function setNights(x, n) {
   const go = async () => {
     const at = V.trip.id === id ? stopNow(was, x.index, V.stops) : -1;      // the assistant can change the route while the question stands
     if (at < 0) { showError(`The route has changed since, so ${x.place} was left as it is.`); return null; }
-    return save('set_nights', { trip_id: id, stop: at, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => (V.trip.id === id && V.stops[at] ? swapNight(V.stops[at], n, why) : null));
+    const r = await save('set_nights', { trip_id: id, stop: at, nights: n }, `the traveller changed ${x.place} to ${nightsTxt(n)}; the later dates moved with it.`, (why) => (V.trip.id === id && V.stops[at] ? swapNight(V.stops[at], n, why) : null));
+    const y = r && V.trip.id === id ? V.stops[at] : null;
+    if (y?.place === x.place) say(`${y.place}: ${nightsTxt(y.nights)}${y.nights ? `, ${span(y.arrive, y.depart)}` : ''}. The trip ends ${day(V.trip.end)}.`);
+    return r;
   };
   if (!c?.booked || ownStay(c)) return go();
   openConfirm({ title: `No night in ${x.place}?`, text: `${c.name} leaves your route with the last night. Add the night again and it is back.`,

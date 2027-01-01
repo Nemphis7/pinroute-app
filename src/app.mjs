@@ -607,6 +607,8 @@ const shortDate = (iso) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', mo
 const cityOf = (a) => String(a?.city || a?.code || '').replace(/\s*\(.*\)\s*$/, '');      // "Hanoi (Soc Son)" → "Hanoi"
 const hhmm = (iso) => String(iso || '').slice(11, 16);
 const flightNos = (b) => b.flights.map((x) => x.number).filter((n) => !/^XX/.test(n)).join(', ');
+// The day a flight out leaves when that is before the trip's first day, the day it lands: from the trip's fare, else the flight chosen
+const outLeaves = (trip, l, chosen) => (l.kind !== 'out' ? null : trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null);
 // "(+1)" after a flight's line when it lands a day or more after it leaves, as on a flight chosen for a leg: the
 // planner's fare cards and ticket, the calendar and the night-ride note read it
 const laterDay = (departs, arrives) => { const n = diffDays(String(departs).slice(0, 10), String(arrives).slice(0, 10)); return n > 0 ? ` (+${n})` : ''; };
@@ -768,7 +770,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       const from = moved.get(l.key), old = from ? [from, choices[from] || noted(marks[from])] : null;
       const rides = l.mode === 'flight' ? null : transport.shownRides(trip, l.key);
       // The flight out leaves the day before it lands on a night flight: the day to be at the airport, beside the trip's first day
-      const leaves = l.kind === 'out' && trip.ticket?.depart && trip.ticket.depart < l.date && (trip.ticket.arrive || l.date) === l.date ? trip.ticket.depart : l.kind === 'out' && chosen?.leaves && chosen.leaves < l.date ? chosen.leaves : null;   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
+      const leaves = outLeaves(trip, l, chosen);   // only while the ticket still lands on this leg's day: a ticket for older dates isn't a night flight
       // A flight out chosen for the trip's first day that lands later: the first night at the first stop is spent in the air
       const late = l.kind === 'out' && chosen && !leaves && !chosen.part && !chosen.own ? landsLater(chosen, l) : 0;
       // A flight between two stops over midnight lands after the day the next stay starts
@@ -866,6 +868,8 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
   const booked = (t) => { try { return stillBooked(t); } catch (e) { console.error(`Trip ${t.id}: its bookings cannot be read (${e.message}).`); return []; } };
   const bookingsOf = (t) => { const bookings = booked(t); return bookings.length ? { bookings } : {}; };
 
+  const leavesOf = (t) => { try { const l = legs(t).find((x) => x.kind === 'out'), leaves = l && outLeaves(t, l, t.choices?.[l.key]); return leaves ? { leaves } : {}; } catch { return {}; } };
+
   // The start screen: the trips (the one under way first, then what's ahead, then the rest) and the new-trip draft
   function homeResult() {
     const today = new Date().toISOString().slice(0, 10);
@@ -876,7 +880,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places: [...new Set(t.stops.map((x) => x.place))].slice(0, 5), country: t.country ? destById(t.country)?.name || null : null,
         ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null,
           // The start screen goes by the traveller's own day, up to a day off this one: the stops around today, to say where they are
-          near: rows.filter((x) => x.arrive <= by(1) && by(-1) < x.depart).map((x) => ({ place: x.place, arrive: x.arrive, depart: x.depart })) }), ...bookingsOf(t) };
+          near: rows.filter((x) => x.arrive <= by(1) && by(-1) < x.depart).map((x) => ({ place: x.place, arrive: x.arrive, depart: x.depart })), ...leavesOf(t) }), ...bookingsOf(t) };
     });
     const order = { now: 0, ahead: 1, done: 2 };
     trips.sort((a, b) => order[a.state] - order[b.state] || (a.state === 'done' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start)));
@@ -1152,6 +1156,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
+    // By car now, and a train or bus picked before stays picked: that leg is no drive until it is taken off
+    const driving = travel && (getting_around === 'car' || getting_there === 'car' || self_drive), now = driving ? legs(next) : [];
+    const kept = driving ? legs({ ...next, choices: {} }).filter((l) => l.selfDrive && now.some((x) => x.key === l.key && !x.selfDrive)) : [];
+    const keptNote = kept.length ? ` Not a drive: ${andList(kept.map((l) => `${l.fromName} → ${l.toName}`))} ${kept.length === 1 ? 'keeps the ride' : 'keep the rides'} picked before. Ask whether they drive there too; clear_flight takes the ride off and makes it a drive.` : '';
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
     Object.assign(next, forEveryone(next, t));
     dated?.commit();
@@ -1162,7 +1170,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const party = joined ? partyNote(v, t) : '';
     // Other dates or places: a busy holiday the trip now runs into, or a season asked for that it no longer catches
     const season = (start || stops ? seasonNote(dated ? null : t, saved) : '') + (stops ? tripAdvice(saved, t) : '');
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + keptNote + (travel ? thereNote(saved) : '') + party + season);
     return withSeason(party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r, season);
   }));
 
@@ -2840,7 +2848,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (depart < earliest()) return fail(`The flight leaves on ${depart}, which has passed.`);
     if (back && back < depart) return fail('The return date is before the departure date.');
     const url = await tp.flightLink({ from, to, depart, ret: back, adults: adults || 1, children, infants, ...(travellerCurrency() && { currency: travellerCurrency() }) }, { env });
-    return { content: [text(url)], structuredContent: { url, partner: tp.linksOn(env) } };
+    // A search takes nine seats: a baby on a lap needs none, one without a free lap does
+    const grown = adults || 1, seats = grown + (children || 0) + Math.max(0, (infants || 0) - grown), over = seats - 9;
+    return { content: [text(url + (over > 0 ? `\nA search takes 9 seats at most, so ${plural(over, 'child', 'children')} of this group ${over === 1 ? 'is' : 'are'} not in it: the price is for 9. Say so, and make a second link for the rest, with an adult in it.` : ''))], structuredContent: { url, partner: tp.linksOn(env) } };
   }));
 
   // ---- hotels per stop: a Booking.com search for each stop's dates, and the stay the traveller picked

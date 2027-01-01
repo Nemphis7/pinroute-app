@@ -255,7 +255,7 @@ function promptStep() {
       h('div', { class: 'prompt-acts' },
         h('button', { id: 'words-go', class: 'primary', disabled: !text.trim() || !!waiting.start, 'aria-disabled': starting ? 'true' : null, 'aria-busy': starting ? 'true' : null, onclick: send }, icon(Sparkles), waiting.start ? 'Your assistant is on it…' : 'Plan it with AI'),
         manualWays())),
-    waiting.start ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+    waiting.start ? h('p', { class: 'note busy', role: 'status', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     answerBlock('start', { poll: refresh }),
     ownLine(),
     ownPanel('new', ownTrip),
@@ -278,7 +278,7 @@ async function askStart(text) {
 function startAnswer() {
   if (N.d.step === 'prompt' || N.startSince == null) return null;
   const here = (answers[answerKey('start')]?.at || '') > N.startSince;
-  return [waiting.start && !here ? h('p', { class: 'note busy', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
+  return [waiting.start && !here ? h('p', { class: 'note busy', role: 'status', text: 'Your assistant is setting up your trip from your words; the planner moves on by itself.' }) : null,
     here ? answerBlock('start', { poll: refresh }) : null];
 }
 // From the start screen. What the words clearly say (a month, a length, a country, who travels, a budget) is read here and
@@ -917,6 +917,9 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
   const priced = toEur(1, x.currency) != null;
   const bf = cost && priced && budgetFit(cost, budgetEur(N.d, home()?.country));
   const site = siteOf(x.source), book = bookOn(x);
+  // A fare home from another airport, from a site that gave no link: a return search would show other flights, so each way has its own
+  const apart = !book.url && !!x.back_from && x.back_from !== x.to, kids = x.children || 0;
+  const oneWay = (from, to, on) => h('button', { class: 'book', onclick: () => openFlightLink({ from, to, depart: on, adults: x.adults, children: kids }) }, icon(ExternalLink), `${from} → ${to} on Trip.com`);
   return h('article', { class: `fare-card${lead ? ' fc-lead' : ''}${cheapest ? ' fc-win' : ''}${picked ? ' fc-picked' : ''}${x.fits ? '' : ' outside'}`, 'data-deal': x.id },
     h('header', { class: 'fc-head' }, siteMark(site, x.source), h('span', { class: 'fc-site', text: x.source }),
       cheapest ? h('span', { class: 'pill done', text: 'Cheapest' }) : dl ? h('span', { class: `badge ${dl[0]}`, text: dl[1] }) : null),
@@ -930,8 +933,9 @@ function fareCard(d, x, { lead = false, cheapest = false, picked = false, place 
     fareFacts(d, x),
     bf ? h('p', { class: `small bud ${bf[0]}`, text: `${bf[1]}: about ${rough(cost.total)}, with about ${rough(cost.ground)} on the ground` }) : null,
     h('p', { class: 'small fc-when', text: x.recent ? 'A recent price, check it before booking' : `Checked ${checkedAt(x.at)}` }),
+    apart ? h('p', { class: 'small', text: `Home from another airport: look for this fare on ${x.source} as a multi-city trip, or see each way on Trip.com.` }) : null,
     h('div', { class: 'acts' },
-      h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: x.children || 0 })) },
+      apart ? [oneWay(x.from, x.to, x.depart), oneWay(x.back_from, x.from, x.return)] : h('button', { class: 'primary book', onclick: () => (book.url ? app.openLink({ kind: 'flight', url: book.url }).catch(() => {}) : openFlightLink({ from: x.from, to: x.to, depart: x.depart, return: x.return, adults: x.adults, children: kids })) },
         icon(ExternalLink), book.label),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => startFrom(d, x) }, `Plan ${d.name} with it`, icon(ArrowRight))));
 }
@@ -1133,6 +1137,9 @@ async function startUndated(d, where) {
     await go('open_planner', { trip_id: made.trip });
     return null;
   });
+  // They fly from an airport they have named: it goes along, so the flights are on the list once the trip has dates
+  const from = N.homes[0]?.code;
+  if (r && from && !saidGround().ground) await go('update_trip', { trip_id: r.structuredContent.trip.id, home_airport: from });
   if (r) tell(`the traveller started the trip "${r.structuredContent.trip.name}" (trip_id "${r.structuredContent.trip.id}") in ${where} without dates: its days are numbered, Day 1 to Day ${r.structuredContent.stops.reduce((n, x) => n + x.nights, 0) + 1}. Don't ask for dates or an airport. Save the well-known sights and a few places to eat for ${r.structuredContent.stops[0].place} with save_local_picks, so the days fill.`);
 }
 const W = { G: [100, 'Good'], o: [55, 'Mixed'], x: [22, 'Poor'] };
