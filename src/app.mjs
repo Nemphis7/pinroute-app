@@ -2591,6 +2591,9 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const fit = fitDated(t, (y) => fitToFare(y, x));
     if (fit.error) return fail(fit.error);
     fit.commit();
+    // A mark or a reference left on these days by an earlier booking is not this fare's
+    const flown = new Set(legs(fit.trip).filter((l) => l.kind === 'out' || l.kind === 'home').map((l) => l.key));
+    fit.trip.marks = Object.fromEntries(Object.entries(fit.trip.marks || {}).filter(([k]) => !flown.has(k)));
     // Starting routes saved before they were retired are fitted to the old flights, so they go
     const kept = t.options?.filter((o) => !o.starter);
     const saved = store.putTrip(owner, { ...fit.trip, country: t.country || x.country, ...(t.options ? { options: kept?.length ? kept : undefined } : {}) });

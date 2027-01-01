@@ -79,9 +79,10 @@ export function tripBudget({ legs = [], stays = [], outings: acts = [], adults =
   const lines = [];
   // A price found for another number of travellers than the trip has now says for how many (`heads`)
   const forOther = (x) => (x?.price > 0 && otherHeads(x, adults) ? { heads: x.heads } : {});
-  // A return fare is one price, on the flight out. What was paid typed on the flight home instead, or the same sum on both, is that price
+  // A return fare is one price, on the flight out. What was paid typed on the flight home instead, or the same sum on both, is that price.
+  // Only for a flight home known to be in the fare (price 0): one booked by itself has no price, and its own cost
   const half = (part) => legs.find((l) => (l.chosen || l.stale)?.part === part), there = half('out'), back = half('return');
-  const once = there && back?.paid && (!there.paid || (there.paid.price === back.paid.price && there.paid.currency === back.paid.currency));
+  const once = there && back?.paid && (back.chosen || back.stale).price === 0 && (!there.paid || (there.paid.price === back.paid.price && there.paid.currency === back.paid.currency));
   for (const l of legs) {
     const c = l.chosen || l.stale, paid = once && l === there ? back.paid : once && l === back ? null : l.paid, moved = !l.chosen && !!l.stale;
     const inFare = !paid && c?.part === 'return';                 // the flight home of a return fare: priced on the way out
