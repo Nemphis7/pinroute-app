@@ -44,6 +44,7 @@ import { applyFilters, sortFares, dedupe, facets } from './flightfilter.mjs';
 import { makeCache } from './cache.mjs';
 import { createHash } from 'node:crypto';
 import { webLink } from './links.mjs';
+import { DATE, CURRENCY, text, fail } from './fields.mjs';
 import { saveLink, SAVE_TTL } from './oauth.mjs';
 import { publicUrl } from './auth.mjs';
 import { registerEsimTool, esimOn, homeCountry } from './esim.mjs';
@@ -55,7 +56,6 @@ import { stillBooked, calledOffNote } from './stillbooked.mjs';
 // Fare look-ups answered in the last minutes, for everyone on this server: asking again is free
 const liveCache = makeCache(2000), recentCache = makeCache(4000);
 const LIVE_TTL = 20 * 60_000, RECENT_TTL = 3 * 3600_000;   // live fares move; Aviasales's recent prices are days old anyway
-export const _clearFareCache = () => { liveCache.clear(); recentCache.clear(); };
 const keyOf = (secret) => createHash('sha256').update(String(secret || '')).digest('hex').slice(0, 12);   // which account, never the key
 
 export const VERSION = '0.8.2';
@@ -63,15 +63,10 @@ export const PLANNER_URI = 'ui://pinroute/planner';
 // Photo lookups of everyone together are counted under this name, which is nobody's
 const PHOTOS_ALL = 'all:photos';
 
-const realDate = (s) => { const d = new Date(`${s}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
-const DATE = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'a date as YYYY-MM-DD').refine(realDate, 'not a calendar date');
 const IATA = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter airport or city code');
-const CURRENCY = z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code');
 
 // The draft's free days, as the traveller said them, or as Got a Plan's placeholder until they say when
 const freeText = (dr) => (dr.datesSet === false ? `no dates from the traveller yet (Got a Plan's placeholder window ${dr.from} to ${dr.until}; ask them when they can travel before relying on it)` : `free ${dr.from} to ${dr.until}${dr.until < earliest() ? ' (these days have passed; ask them when they can travel now)' : ''}`);
-const text = (t) => ({ type: 'text', text: t });
-const fail = (msg) => ({ isError: true, content: [text(msg)] });
 // The earliest date anyone on Earth can still be on: today in UTC minus one day
 const earliest = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
 // A trip saved with dates that are already over, most often a day and month heard without its year ("from 14 November")
@@ -585,7 +580,6 @@ export function nightsNote(before = [], after = [], left = []) {
   return changes.length ? ` To fit the flights the route changed: ${changes.join('; ')}. Tell the traveller in one line; set_nights with swap_with_next moves a night to the next stay and keeps the flight dates.` : '';
 }
 
-const eur = (n) => `€${Math.round(n).toLocaleString('en-GB')}`;
 // An amount in its own currency (£147, US$589, €118), never assumed to be euros
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cash = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
@@ -687,7 +681,6 @@ const INSTRUCTIONS_TEXT = 'Got a Plan Trip Planner plans holidays and multi-stop
 export const instructions = (env = process.env) => INSTRUCTIONS_TEXT.replace('OWN_FLIGHTS', ownSearchOn(env)
   ? 'live airline fares with a Trip.com search to compare (search_flights, scan_flight_deals)'
   : 'a Trip.com search for any flight (flight_link), fares found with any flight search kept per country to compare (save_flight_deals)');
-export const INSTRUCTIONS = instructions({});
 
 // The brand icon on the connector, from the server's own address (PNG first: not every client draws SVG)
 // Where the planner may load images from: the tour photos' host, this server's own address for the place photos, and
@@ -1017,7 +1010,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       stops: z.array(stopSchema).min(1).max(20).describe('The places in travel order, with the nights at each; a last stop with 0 nights is where the trip ends'),
       self_drive: z.boolean().optional().describe(SELF_DRIVE_TEXT),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency'),
-      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
+      budget_currency: CURRENCY.optional().describe('The currency the budget is in, such as USD or GBP; euros when left out'),
       pace: PACE.optional().describe(PACE_TEXT),
       getting_there: THERE.optional().describe(THERE_TEXT),
       getting_around: AROUND.optional().describe(AROUND_TEXT),
@@ -1052,7 +1045,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       route_done: z.boolean().optional().describe('The route is settled as it is, for example one city for a weekend: the planner stops asking for route options'),
       keep_route: z.boolean().optional().describe('With stops: keep the route being replaced as a route option ("Your previous route"), so the traveller can go back to it with choose_route'),
       budget: z.number().min(0).max(1e9).optional().describe('What the whole trip may cost, all travellers, in budget_currency; 0 for none'),
-      budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
+      budget_currency: CURRENCY.optional().describe('The currency the budget is in, such as USD or GBP; the budget\'s current one (euros for a new budget) when left out'),
       self_drive: z.boolean().optional().describe(`The short form for a car both ways, there and around. ${SELF_DRIVE_TEXT}; false when they don't after all`),
       style: z.enum(['base', 'around', 'none']).optional().describe('What the trip is: "base" to stay in one place, "around" to travel around; "none" clears it. Set it only when the traveller said so'),
       interests: z.array(z.string().min(1).max(40)).max(16).optional().describe('What the traveller wants to do on this trip, in their words ("temples", "hiking", "street food"); an empty list clears them. Local picks are looked for from these'),
@@ -1325,7 +1318,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
       leg_key: z.string().max(80).describe('Leg key from the trip\'s legs, such as "leg|LIS|OPO|2027-05-10"; flights out and home start with out| and home|'),
       summary: z.string().min(1).max(200).describe('One line: airline, flight numbers, times'),
       price: z.number().nonnegative().max(1e9).describe('Total for all travellers'),
-      currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').describe('Currency of price, a 3-letter code such as USD or EUR'),
+      currency: CURRENCY.describe('Currency of price, a 3-letter code such as USD or EUR'),
       link: webLink().optional().describe('Booking link for this flight, when there is one'),
       source: z.string().max(40).optional().describe('Where the offer was found, e.g. the airline or booking site'),
     },
@@ -1755,7 +1748,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     }
     return out;
   }
-  function draftResult(dr, line) {
+  function draftResult(dr) {
     const homes = homesOf(dr);
     const ranked = rankDests(dr, homes[0]);
     const months = windowMonths(dr.from, dr.until);
@@ -1787,7 +1780,6 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const best = Object.entries(deals).map(([id, l]) => [id, dealsFor(l, dr)[0]]).filter(([, x]) => x);
     const target = dr.country ? destById(dr.country) : null;
     const lines = [
-      line,
       `New-trip draft (${dr.way === 'where' ? 'I know where' : dr.way === 'prompt' ? 'from the traveller\'s words' : 'I know when'}, at ${dr.step}): ${freeText(dr)}, ${nightsWanted(dr.minNights, dr.maxNights)}, ${whoText(dr.adults, dr.children || [])}${dr.budget ? `, budget ${cash(dr.budget, draftCurrency(dr, airport(dr.homes[0])?.country))}` : ''}, from ${dr.homes.join(', ') || 'no airport yet'}.`,
       target ? `Country: ${target.name}, best ${bestMonthsText(target)}.` : `Best matches for ${months.map((m) => MONTHS[m]).join(' and ')}: ${view.top.slice(0, 6).map((t) => `${t.name} (${t.fit.toLowerCase()}${t.hours ? `, about ${t.hours} h` : ''})`).join(', ')}.`,
       dr.wishes ? `The traveller's wishes: "${dr.wishes}"` : null,
@@ -1837,7 +1829,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     adults: z.number().int().min(1).max(9).optional().describe('Number of adults travelling; children go in children by age'),
     children: AGES.optional().describe('The ages of the children travelling, one each'),
     budget: z.number().min(0).max(1e9).optional().describe('Budget for the whole trip, all travellers, flights included, in budget_currency; 0 for none'),
-    budget_currency: z.string().regex(/^[A-Za-z]{3}$/, 'a 3-letter currency code').optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
+    budget_currency: CURRENCY.optional().describe('The currency the budget is in, such as USD or GBP; when left out, the currency of the country the traveller flies from (euros where that is not a currency Got a Plan prices)'),
     home_airports: z.array(IATA).max(6).optional().describe('Airports the traveller can fly from, the main one first: only ones they named for this trip. A town they leave from is its own or its nearest airport, never their country\'s biggest instead; the planner offers the others within reach, in any country, by distance (find_airports lists them). Left out when they didn\'t say, the planner asks them'),
     regions: z.array(z.enum(REGIONS)).max(12).optional().describe('Parts of the world the traveller is drawn to, from the fixed list'),
     interests: z.array(z.enum(INTERESTS)).max(6).optional().describe('What the traveller wants from the trip, from the fixed list'),

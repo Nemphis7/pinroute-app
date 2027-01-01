@@ -1,7 +1,7 @@
 // What strangers ran into on the way from the start screen to a route (the walk of 26 December 2026), on a phone unless
 // said otherwise. Each test sets up its own trip or draft; what the assistant would save is saved by the test.
 // Skipped where Playwright is missing.
-import { test, before, after, afterEach } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';

@@ -3,14 +3,13 @@
 // it off in the planner does both. The page holds what the calendar holds, minus booking confirmation numbers, and is
 // kept out of search engines (src/server.mjs sends noindex, and robots.txt lets crawlers in to read it).
 import { createHash } from 'node:crypto';
-import { page } from './pages.mjs';
+import { page, esc } from './pages.mjs';
 import { tripEvents } from './calendar.mjs';
 import { tripMap } from './map.mjs';
 import { schedule } from './trips.mjs';
 import { isWebLink } from './links.mjs';
 import { publicUrl } from './auth.mjs';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const day = (iso) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 const short = (iso) => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 

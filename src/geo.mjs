@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { creditOk } from './credit.mjs';
 import { plainLetters } from './letters.mjs';
-import { onBigIsland, sameIsland } from './hop.mjs';
+import { km, onBigIsland, sameIsland } from './hop.mjs';
 import { isleOf } from './isles.mjs';
 
 const load = (f) => JSON.parse(readFileSync(new URL(`./data/${f}`, import.meta.url), 'utf8'));
@@ -355,13 +355,7 @@ export function nearestAirport(p, land = null) {
 }
 
 // Great-circle distance in km
-export function km(a, b) {
-  if (a?.lat == null || b?.lat == null) return null;
-  const R = 6371, rad = (d) => (d * Math.PI) / 180;
-  const dLat = rad(b.lat - a.lat), dLon = rad(b.lon - a.lon);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
-}
+export { km };
 
 // How well an airport is linked inside its own country, so that the product of two airports' numbers says how likely a flight
 // without a change is between them: the airports each one flies to there, against all such links of the country. 0.25 and more

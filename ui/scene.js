@@ -62,7 +62,6 @@ export function scene(seed, kind = 'nature', opts = {}) {
   const sea = lin(`${id}w`, P.sea[0], P.sea[1]);
   const glow = s('radialGradient', { id: `${id}g` });
   glow.append(s('stop', { offset: 0, 'stop-color': P.glow, 'stop-opacity': 0.9 }), s('stop', { offset: 1, 'stop-color': P.glow, 'stop-opacity': 0 }));
-  const mist = lin(`${id}m`, '#ffffff', '#ffffff');
   defs.append(glow);
   svg.append(defs, s('rect', { width: W, height: H, fill: sky }));
 
