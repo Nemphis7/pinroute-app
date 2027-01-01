@@ -478,7 +478,7 @@ function planItem(x, p, days, at, n, mark, other = []) {
   const key = `${x.place}|${lc(p.name)}`;
   const open = editing === key;
   return h('div', { class: `plan-item k-${kind}${open ? ' open' : ''}${p.suggested ? ' suggested' : ''}`, 'data-plan': p.name, 'data-slot': p.slot || null, ...(mark || {}) },
-    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at, x.index); C.render(); } },
+    h('button', { class: 'pi-main', 'aria-expanded': String(open), onclick: () => { editing = open ? null : key; C.focusPick?.(open ? null : p, x.place, at, x.index); C.render(); if (!open) C.reveal?.(document.querySelector('.plan-item.open')); } },
       h('span', { class: 'pi-pic' }, picture(pickQ(x, p), { small: true, fine: true, onPhoto: C.creditsSoon }), mapNo(n)),
       h('span', { class: 'pick-t' },
         h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),

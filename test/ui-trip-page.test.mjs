@@ -197,6 +197,27 @@ test('a plan is kept, moved and taken out on its card, and the page stays where 
   await p.close();
 });
 
+for (const phone of [true, false]) test(`a plan opened at the edge of the list comes into view whole${phone ? ', on a phone' : ', on a computer'}`, { skip }, async (t) => {
+  if (skip) return t.skip(skip);
+  const [p, f, page] = await open(await trip(`Spain at the edge ${phone}`), { phone }), card = f.locator('#list .plan-item[data-plan="Albaicín"]');
+  const room = await f.locator(page).evaluate((e, map) => { const b = e.getBoundingClientRect(); return { top: b.top + (map ? document.querySelector('.stage:not(.bm)').offsetHeight : 0), bottom: b.bottom }; }, phone);
+  // by hand, until the card begins at this line of the screen
+  const put = async (line) => { await card.evaluate((e, [q, y]) => { const s = document.querySelector(q); s.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 10 })); s.scrollTop += e.getBoundingClientRect().top - y; }, [page, line]); await p.waitForTimeout(500); };
+  const whole = async () => { const c = await box(card); return c.top >= room.top && c.bottom <= room.bottom; };
+  for (const [where, line, y] of [['its last part is below the screen', room.bottom - 50, 20], ['its name is out of sight above', room.top - 50, 80]]) {
+    await put(line);
+    assert.equal(await whole(), false);
+    await card.locator('.pi-main').click({ position: { x: 120, y } });
+    assert.equal(await card.locator('.pi-edit').isVisible(), true);
+    assert.ok(await until(p, whole), `${where}: ${JSON.stringify([await box(card), room])}`);
+    assert.match(await now(f), /^spot\|1\|.*Albaicín$/, 'and it is what the map shows');
+    await card.locator('.pi-main').click();
+    await card.locator('.pi-edit').waitFor({ state: 'detached' });
+  }
+  assert.equal(p.failed, undefined);
+  await p.close();
+});
+
 test('a pin takes the list to it; a stop opens its own page and gives the list back as it was', { skip }, async (t) => {
   if (skip) return t.skip(skip);
   const [p, f, page] = await open(await trip('Spain by train'), { phone: true });

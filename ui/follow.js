@@ -14,6 +14,7 @@ let frame = 0, timer = 0;
 let hold = 0, rest = null;     // a day chosen another way than by reading: until when the list is on the way to it, and where the list rests
 let halt = false;              // the list was stopped on its way: it rests where it comes to a stop
 let next, since = 0;           // what is at eye level that the map doesn't show yet, and since when
+let tapped = null;             // the mark of the trip's page that was tapped last
 const REST = 90, SLOW = 320;   // ms before the map sets off for it: once the list rests, or while it moves on slowly; a quick scroll past five days is one flight
 const TRAVEL = 1200;           // ms the list may take to get to a picked day; no day it passes counts as read
 const STOP = 200;              // ms it may take to stop on its way
@@ -40,6 +41,8 @@ export function initFollow(ctx) {
     C.hand();
   };
   for (const ev of ['wheel', 'touchmove', 'keydown']) document.addEventListener(ev, hand, { capture: true, passive: true });
+  // A button tapped does not get the focus in every browser, so what was tapped is kept here. A key pressed on it counts too
+  document.addEventListener('click', (e) => { tapped = keyOf(e.target.closest?.('#list [data-mark]')); }, { capture: true });
 }
 
 const box = (e) => e.getBoundingClientRect();
@@ -123,16 +126,28 @@ export function goTo(target, { jump = false } = {}) {
   if (Math.abs(rest - page.scrollTop) < 1) { hold = 0; look(); return; }       // there already
   page.scrollTo({ top: rest, behavior: jump || reduced() ? 'auto' : 'smooth' });
 }
+// A plan opened in the list grows downwards, maybe out of sight, and the one tapped may lie half under the map: it comes
+// into view, from its name on
+export function reveal(el) {
+  const { on, stage, page } = parts(), max = page ? page.scrollHeight - page.clientHeight : 0;
+  if (!el || max < 1) return;
+  const v = box(page), b = box(el), high = b.top - (v.top + over(on, stage) + 12), low = b.bottom - (v.bottom - 12);
+  const to = Math.max(0, Math.min(max, page.scrollTop + (high < 0 ? high : Math.min(high, Math.max(0, low)))));
+  if (Math.abs(to - page.scrollTop) < 1) return;
+  clearTimeout(timer); next = undefined;
+  hold = performance.now() + TRAVEL; halt = false; rest = to;
+  page.scrollTo({ top: to, behavior: reduced() ? 'auto' : 'smooth' });
+}
 // A redraw may put more on the trip's page above what is on screen, or less: a stop's days come in from the assistant, a
 // plan goes to another day. What was tapped, else the first thing on screen, stays where it is; when that is gone, what
 // stood above it. Called before the redraw, this gives what to do after it. At the top of the page there is nothing to hold
 export function holdPlace() {
-  const { stage, page } = parts(), marks = [...document.querySelectorAll('#list [data-mark]')].map((el) => ({ el, key: keyOf(el), top: box(el).top }));
+  const { stage, page } = parts(), marks = [...document.querySelectorAll('#list [data-mark]')].map((el) => ({ el, key: keyOf(el), top: box(el).top, low: box(el).bottom }));
   if (!page || !marks.length || page.scrollTop < 8 || performance.now() < hold) return () => {};
   const v = box(page), edge = v.top + (C.phone() ? stage?.offsetHeight || 0 : 0), i = marks.findIndex((m) => m.top >= edge), first = i < 0 ? marks.length - 1 : i;
   if (!i) return () => {};
-  const tapped = marks.find((m) => m.top >= edge && m.top < v.bottom && m.el.contains(document.activeElement));
-  const order = [tapped, ...marks.slice(0, first + 1).reverse(), ...marks.slice(first + 1)].filter(Boolean);
+  const hit = marks.find((m) => m.key === tapped && m.low > edge && m.top < v.bottom);
+  const order = [hit, ...marks.slice(0, first + 1).reverse(), ...marks.slice(first + 1)].filter(Boolean);
   return () => {
     for (const m of order) {
       const el = document.querySelector(`#list [data-mark="${CSS.escape(m.key)}"]`), was = page.scrollTop;

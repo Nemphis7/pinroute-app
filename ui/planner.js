@@ -28,7 +28,7 @@ import { scene } from './scene.js';
 import { picture, creditsFor, creditEl } from './photo.js';
 import { stageEl, updateStage, watchStage, stopPlay, playing, cityLive } from './stage.js';
 import { moveBar } from './tripbar.js';
-import { initFollow, look, goTo, stay, fits, holdPlace } from './follow.js';
+import { initFollow, look, goTo, stay, fits, holdPlace, reveal } from './follow.js';
 import { builderOn, builderIdle, openBuilder, closeBuilder, builderList, builderMapEl, updateBuilderMap, builderSync } from './builder.js';
 import { filtered, filterBar, quotes, dateStrip, searching, fareCard, standouts, clearFilters } from './fares.js';
 import { flightTimes, hhmmOf, clock24, daysOnWay } from './flightline.js';
@@ -116,7 +116,7 @@ const pageEl = () => $(narrow() ? 'screen' : 'panel');       // what scrolls
 let focused = null;                      // { name, place, lonlat }
 function focusPick(p, place, date, index) {
   stopPlay();
-  // On the trip's page a card tapped is a card read: the map goes to it, and the list stays where it is
+  // On the trip's page a card tapped is a card read: the map goes to it, and the list stays there
   if (onTrip()) { if (p) setAt(markEl(['spot', index, date, p.name].join('|'))); focused = null; stay(); return; }
   focused = p && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: p.name, place, lonlat: [p.lon, p.lat] } : null;
   if (focused && date) dayOn = { place, date };
@@ -1288,7 +1288,7 @@ const tourKey = (x) => `${V.trip.id}|${x.index}|${x.place}`;
 initTaste({ view: () => V, save, render: () => render(), askEat, setPrice: (price) => setHotelPrefs({ ...asPrefs(V.hotels?.prefs), price }) });
 initSee({ view: () => V, render: () => render(), today, takePicks });
 initWhere({ view: () => V, render: () => render(), save: (...a) => save(...a), open: (index) => openAt({ kind: 'stop', index }), find: (st) => askStay(V.stops[st.stop], st) });
-initPicks({ view: () => V, render: () => render(), takePicks, focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
+initPicks({ view: () => V, render: () => render(), reveal, takePicks, focusPick, today, day: (x) => (dayOn?.place === x.place ? dayOn.date : null), openSee: (x) => openAt({ kind: 'stop', index: x.index }, 'see'), creditsSoon, credits: (x) => creditsBox(x.index), refresh, askPicks, findTours, skeleton, openBudget: () => pick({ kind: 'budget' }), tourState: (x) => tours[tourKey(x)] || (tours[tourKey(x)] = {}) });
 
 // With the tour search off, the search links are all there is: they load by themselves when a stop opens, once per
 // stop, so the first tour link is on screen as soon as a route is chosen. A failed look-up shows nothing.
