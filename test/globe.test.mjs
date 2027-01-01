@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { onWorld, hop, worldBox, spread, farApart } from '../ui/globe.js';
+import { onWorld, hop, hops, worldBox, spread, farApart } from '../ui/globe.js';
 import { worldMap } from '../src/world.mjs';
 import { curatedPlaces } from '../src/geo.mjs';
 import { DESTS, atBest } from '../src/discover.mjs';
@@ -23,6 +23,18 @@ test('a flight goes from one place to the other and bends up, more the further i
   const nums = (d) => d.match(/-?[\d.]+/g).map(Number), near = nums(hop([100, 200], [140, 200])), far = nums(hop([100, 200], [700, 220]));
   assert.deepEqual([near[0], near[1], near[4], near[5]], [100, 200, 140, 200]);
   assert.ok(near[3] < 200 && far[3] < near[3] && far[3] >= 210 - 90);
+});
+
+test('a flight that is shorter over the Pacific leaves the map on one side and comes back in on the other', () => {
+  const map = worldMap(DESTS), la = [-118.4, 33.9], tokyo = [139.8, 35.6], paris = [2.5, 49], x = (p) => Math.round(onWorld(map, p)[0]);
+  const ends = (d) => { const n = d.match(/-?[\d.]+/g).map(Number); return [Math.round(n[0]), Math.round(n.at(-2))]; };
+  assert.deepEqual(hops(map, la, paris).map(ends), [[x(la), x(paris)]]);
+  for (const [a, b] of [[la, tokyo], [tokyo, la]]) {
+    const ways = hops(map, a, b).map(ends), west = a === la;
+    assert.equal(ways.length, 2);
+    assert.equal(ways[0][0], x(a)); assert.equal(ways[1][1], x(b));
+    assert.ok(west ? ways[0][1] < 0 && ways[1][0] > map.w : ways[0][1] > map.w && ways[1][0] < 0, JSON.stringify(ways));
+  }
 });
 
 test('the picture has every place in it, clear of the words below or beside them, in the shape it is shown in', () => {

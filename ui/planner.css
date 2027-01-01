@@ -610,7 +610,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .tile .place { font-size: 20px; line-height: 25px; font-weight: 640; letter-spacing: -0.018em; color: #fff; white-space: normal; }
 .tile .sub { color: rgb(255 255 255 / 0.92); font-size: 13px; line-height: 18px; }
 .tile .sub.places { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(255 255 255 / 0.78); }
-.tile .state { position: absolute; top: var(--s-3); left: var(--s-3); padding: 2px 10px; border-radius: 999px; font-weight: var(--medium); color: #fff; background: rgb(255 255 255 / 0.2); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
+.tile .state { position: absolute; top: var(--s-3); left: var(--s-3); padding: 2px 10px; border-radius: 999px; font-weight: var(--medium); color: #fff; background: rgb(7 27 21 / 0.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid rgb(255 255 255 / 0.25); }
 .tile .state.done { background: var(--sun); border-color: transparent; color: var(--on-sun); }
 .tile .row-acts { position: absolute; top: var(--s-2); right: var(--s-2); opacity: 0; transition: opacity var(--fast) var(--ease); }
 .tile:hover .row-acts, .tile:focus-within .row-acts { opacity: 1; }
@@ -1769,9 +1769,9 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 .hero .hero-art { z-index: 0; }
 .card-map { position: absolute; inset: 0; }
 .card-map .stage { position: absolute; inset: 0; height: auto; margin: 0; border-radius: 0; box-shadow: none; }
-.stage.still .stage-ctl, .stage.still .stage-cap { display: none; }
-/* Darker where the name is. The real map has the same under its pins, so they stay bright */
-.hero { --shade: linear-gradient(to top, rgb(7 27 21 / 0.94) 0, rgb(7 27 21 / 0.86) 84px, rgb(7 27 21 / 0.52) 142px, rgb(7 27 21 / 0) 196px); }
+.stage.still .stage-ctl, .stage.still .stage-cap, .stage:not(.still) .st-side { display: none; }
+/* Darker where the words are (--foot: how far up they reach). The real map has the same under its pins, so they stay bright */
+.hero { --shade: linear-gradient(to top, rgb(7 27 21 / 0.94) 0, rgb(7 27 21 / 0.86) calc(var(--foot, 132px) - 48px), rgb(7 27 21 / 0.52) calc(var(--foot, 132px) + 10px), rgb(7 27 21 / 0) calc(var(--foot, 132px) + 64px)); }
 .hero .hero-shade { z-index: 1; pointer-events: none; background: var(--shade); transition: opacity 400ms var(--ease); }
 .hero:has(.stage.live) .hero-shade { opacity: 0; }
 .stage.still .maplibregl-canvas-container::after { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--shade); }
@@ -1788,7 +1788,7 @@ button.next.warn:hover { background: linear-gradient(100deg, color-mix(in srgb, 
 /* The stops as the line the planner's bar has: a part each, as long as its nights; gold where the map is */
 .segs { position: relative; display: flex; gap: 3px; margin-inline: -2px; }
 .segs.many { gap: 2px; } .segs.many .seg { padding-inline: 0; }
-.seg { flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; align-content: start; gap: 7px; padding: 12px 2px 0; border: 0; border-radius: 8px; background: none; color: rgb(244 239 227 / 0.78); text-align: left; overflow: hidden; container-type: inline-size; pointer-events: auto; }
+.seg { flex: 1 1 0; min-width: min(24px, calc(100% / var(--of) - 3px)); min-height: 44px; display: grid; align-content: start; gap: 7px; padding: 12px 2px 0; border: 0; border-radius: 8px; background: none; color: rgb(244 239 227 / 0.78); text-align: left; overflow: hidden; container-type: inline-size; pointer-events: auto; }
 .seg i { display: block; height: 5px; border-radius: 3px; background: rgb(244 239 227 / 0.3); transition: background-color var(--fast) var(--ease); transform-origin: left; }
 .seg b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--semibold) 12px/16px var(--font); }
 .seg:hover { background: none; color: #fff; }

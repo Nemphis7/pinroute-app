@@ -4,7 +4,7 @@
 import WORLD from 'pinroute:world';
 import { DESTS, destById, seasonFit, fitLabel, bestMonthsText } from '../src/discover.mjs';
 import { h, s } from './dom.js';
-import { onWorld, hop, worldBox, spread, farApart } from './globe.js';
+import { onWorld, hops, worldBox, spread, farApart } from './globe.js';
 import { wantPhoto } from './photo.js';
 
 // What stands for a country in a picture: the place it is known by, in Got a Plan's own photo of it
@@ -96,12 +96,12 @@ export function worldArt({ from = null, to = [], trips = [], start = [], words =
   if (home) dot(home, 0, 'from');
   lit.forEach((d, n) => {
     const p = WORLD.at[d.id];
-    if (home) line(hop(home, p), n);
+    if (home) for (const way of hops(WORLD, from, [d.lon, d.lat])) line(way, n);
     dot(p, n);
     pin(p, { name: d.name, pic: faceOf(d.id) }, n);
   });
   ways.forEach((w, n) => {
-    for (let i = 1; i < w.length; i++) if (Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) > 1) line(hop(w[i - 1], w[i]), n);
+    for (let i = 1; i < w.length; i++) if (Math.hypot(w[i][0] - w[i - 1][0], w[i][1] - w[i - 1][1]) > 1) for (const way of hops(WORLD, trips[n].at[i - 1], trips[n].at[i])) line(way, n);
     w.forEach((p, i) => { if (!w.slice(0, i).some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 3)) dot(p, n); });
     if (w.length) pin(w[0], trips[n], n);
   });

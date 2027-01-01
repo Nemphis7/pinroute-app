@@ -82,6 +82,7 @@ export function homeScreen(fresh = true) {
   credits = creditsBox(() => shown, false);
   const onPhoto = () => credits.soon(), world = heroArt(v, fresh);
   shown.push(...world.pics, ...(dc ? [faceOf(dc.id)] : []));
+  credits.fill();                       // those that came before: the world stays through a redraw, and says nothing anew
   return h('div', { class: 'home', style: `--since:${Math.round(performance.now() - H.at)}ms` },
     h('header', { class: 'home-hero' }, world.el,
       h('div', { class: 'home-hero-t' },
@@ -111,7 +112,7 @@ export function homeScreen(fresh = true) {
         h('span', { class: `state ${t.state === 'now' ? 'done' : 'todo'}`, text: when(t) }),
         h('span', { class: 'main' }, h('span', { class: 'place', text: t.name }),
           h('span', { class: 'sub', text: t.undated ? `${plural(days(t.start, t.end) + 1, 'day')} · ${nightsTxt(days(t.start, t.end))}` : `${spanYear(t.start, t.end, today())} · ${nightsTxt(days(t.start, t.end))}` }),
-          h('span', { class: 'sub places', text: `${t.places.join(', ')}${t.stops > t.places.length ? '…' : ''}` }))),
+          h('span', { class: 'sub places', text: `${t.places.join(', ')}${t.more ? '…' : ''}` }))),
       h('span', { class: 'row-acts' },
         h('button', { class: 'ghost icon', 'aria-label': `Rename ${t.name}`, title: 'Rename', onclick: () => openEdit({ id: t.id, name: t.name }, reload) }, icon(Pencil)),
         h('button', { class: 'ghost icon', 'aria-label': `Delete ${t.name}`, title: 'Delete', onclick: () => openDelete(t, reload) }, icon(Trash2))))))

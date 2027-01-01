@@ -93,10 +93,15 @@ function arrive(el, name, what = '') {
 }
 // A card in the chat is one picture first: the trip's own map, or the world while there is no trip yet, with the name on it
 // and, for a trip, its stops. A tap on it opens the planner; below it, what to choose now
-const cardFrame = () => [
-  h('header', { class: 'hero', id: 'hero' }, h('div', { class: 'hero-art', id: 'hero-art' }), h('div', { id: 'card-map', class: 'card-map', hidden: true }), h('div', { class: 'hero-shade' }),
-    h('button', { id: 'card-map-open', class: 'card-map-open', 'aria-label': 'Open the map' }),
-    h('div', { class: 'hero-foot', id: 'hero-foot' }, h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow', hidden: true }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })), h('div', { id: 'strip' }))),
+const cardHero = () => {
+  const foot = h('div', { class: 'hero-foot', id: 'hero-foot' }, h('div', { class: 'titles' }, h('p', { id: 'eyebrow', class: 'eyebrow', hidden: true }), h('h1', { id: 'name' }), h('p', { id: 'sub', class: 'meta' })), h('div', { id: 'strip' }));
+  const hero = h('header', { class: 'hero', id: 'hero' }, h('div', { class: 'hero-art', id: 'hero-art' }), h('div', { id: 'card-map', class: 'card-map', hidden: true }), h('div', { class: 'hero-shade' }),
+    h('button', { id: 'card-map-open', class: 'card-map-open', 'aria-label': 'Open the map' }), foot);
+  // The picture is darker as far up as the words on it reach: a long name takes more lines
+  new ResizeObserver(() => hero.style.setProperty('--foot', `${foot.offsetHeight}px`)).observe(foot);
+  return hero;
+};
+const cardFrame = () => [cardHero(),
   h('p', { id: 'status', class: 'meta', hidden: true }), h('div', { id: 'see', class: 'see-wrap', hidden: true }),
   // The card's two actions sit together at the bottom: the next step and Open planner
   h('div', { class: 'card-foot' }, h('div', { id: 'next', class: 'next-wrap', hidden: true }), h('div', { id: 'open-row', class: 'open-row', hidden: true })),
@@ -284,7 +289,7 @@ function render() {
   const at = document.activeElement, mark = markOf(at) || (at === document.body ? heldMark : null), from = mark && at !== document.body ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
   const inView = mark && at !== document.body ? visible(at) : false;
   const L = layout();
-  const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane;
+  const root = $('app'), turned = screen === 'trip' && root.dataset.pane !== pane, moved = L !== 'card' && !!root.dataset.screen && root.dataset.screen !== screen;
   root.dataset.layout = L;
   root.dataset.screen = screen;
   root.dataset.narrow = String(L !== 'card' && narrow());
@@ -342,17 +347,18 @@ function render() {
   let f = findMark(mark);
   if (dialog && !dialog.contains(f)) f = dialog.querySelector('[data-focus]') || dialog.querySelector('input:not([type="checkbox"]), #dlg-keep') || dialog.querySelector('#am-close, #dlg-close');
   else if (!dialog && shown) { f = findMark(opener); opener = null; }
+  else if (moved && mark && !f) f = $('screen').querySelector('h1, h2');     // another screen: on from its heading
   else if (turned && mark && (!f || f.disabled)) f = pageStart();
   // A button just pressed can be off now (the first stop can't go earlier): the focus stays beside it
   heldMark = f?.disabled && ui.busy ? mark : null;
   if (heldMark) f = null;
   if (f?.disabled) f = f.parentElement?.querySelector('button:not(:disabled)') || null;
   // (a card of the deck moves on by itself, picks.js: only buttons, links and a step's heading are found by their name)
-  const heading = ['h1', 'h2'].includes(mark?.tag);
+  const heading = /^H[12]$/.test(f?.tagName);
   if (f && heading) f.setAttribute('tabindex', '-1');
   if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
     // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put
-    f.focus({ preventScroll: ui.away || turned || !inView || (!dialog && !!shown) });
+    f.focus({ preventScroll: ui.away || turned || moved || !inView || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -696,7 +702,7 @@ function askHome(town) {
 // on: the stop the map shows, whose part is gold; while the trip is under way a knob stands at today
 function strip(on = null) {
   const stays = V.stops.filter((x) => x.nights > 0), t = today();
-  return h('div', { class: 'strip' }, h('div', { class: `segs${stays.length > 12 ? ' many' : ''}` }, stays.map((x, i) => h('button', {
+  return h('div', { class: 'strip' }, h('div', { class: `segs${stays.length > 12 ? ' many' : ''}`, style: `--of:${stays.length}` }, stays.map((x, i) => h('button', {
     class: `seg${on?.index === x.index ? ' on' : ''}`, style: `flex-grow:${x.nights};--x:${(i / Math.max(1, stays.length - 1)).toFixed(2)}`,
     title: `${x.place} · ${nightsTxt(x.nights)} · ${span(x.arrive, x.depart)}`, 'aria-label': `${x.place}, ${nightsTxt(x.nights)}, ${span(x.arrive, x.depart)}`, 'aria-current': on?.index === x.index ? 'true' : null,
     onclick: () => openAt({ kind: 'stop', index: x.index }),

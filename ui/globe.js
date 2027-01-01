@@ -14,6 +14,12 @@ export function hop(a, b) {
   return `M${a.map(r1)} Q${r1((a[0] + b[0]) / 2)},${r1((a[1] + b[1]) / 2 - up)} ${b.map(r1)}`;
 }
 const r1 = (n) => Math.round(n * 10) / 10;
+// The ways over the map from one place to another ([lon, lat]): one that is shorter over the Pacific leaves the map on its
+// one side and comes back in on the other
+export function hops(map, a, b) {
+  const far = b[0] - a[0], turn = Math.abs(far) > 180 ? Math.sign(far) * 360 : 0, at = ([lon, lat], by = 0) => onWorld(map, [lon + by, lat]);
+  return turn ? [hop(at(a), at(b, -turn)), hop(at(a, turn), at(b))] : [hop(at(a), at(b))];
+}
 
 // The part of the map to show, { x, y, w, h }: the places with room around them, or the lived-in world while there are none.
 // It takes the shape of a picture w by h with words on it, over its lower part (foot pixels) or its left one (left), so the

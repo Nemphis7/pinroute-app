@@ -157,7 +157,7 @@ test('a map hidden on the route does not hide the builder\'s map', { skip }, asy
 test('with the map larger a stop tapped on it is looked at there, and the list is at that stop when it comes back', { skip }, async () => {
   const { page, f } = await open(1400, 900, thai);
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Larger map"]').click();
-  await f.locator('.stage-svg .pin').nth(5).dispatchEvent('click');
+  await f.locator('.stage-svg .pin[data-stop="5"]').dispatchEvent('click');
   assert.equal(await f.locator('#app').getAttribute('data-map'), 'large', 'the map stays as large');
   await f.locator('.trip-bar[aria-valuetext="Day 10 · Koh Lanta"]').waitFor();
   await f.locator('.stage:not(.bm) .stage-btn[aria-label="Smaller map"]').click();
@@ -170,13 +170,13 @@ test('a stop tapped on the map stays the one shown when the list takes its time 
   const { page, f } = await open(1400, 900, thai);
   // Two seconds on its way, in small steps
   await f.locator('#panel').evaluate((e) => { const to = e.scrollTo.bind(e); e.scrollTo = ({ top }) => { const from = e.scrollTop; let n = 0; const t = setInterval(() => { n += 1; to({ top: from + ((top - from) * n) / 40, behavior: 'instant' }); if (n === 40) { clearInterval(t); window.__there = true; } }, 50); }; });
-  await f.locator('.stage-svg .pin').nth(5).dispatchEvent('click');
+  await f.locator('.stage-svg .pin[data-stop="6"]').dispatchEvent('click');
   await f.locator('#panel').evaluate(() => new Promise((ok) => { const t = setInterval(() => { if (window.__there) { clearInterval(t); setTimeout(ok, 700); } }, 50); }));
-  assert.equal(await f.locator('.trip-bar').getAttribute('aria-valuetext'), 'Day 10 · Koh Lanta');
+  assert.equal(await f.locator('.trip-bar').getAttribute('aria-valuetext'), 'Day 13 · Ao Nang');
   // Moved on by hand it is read again
   const list = await box(f.locator('#panel'));
-  await page.mouse.move(list.x + list.w / 2, list.y + list.h / 2); await page.mouse.wheel(0, 900);
-  await f.locator('.trip-bar:not([aria-valuetext="Day 10 · Koh Lanta"])').waitFor();
+  await page.mouse.move(list.x + list.w / 2, list.y + list.h / 2); await page.mouse.wheel(0, -900);
+  await f.locator('.trip-bar:not([aria-valuetext="Day 13 · Ao Nang"])').waitFor();
   await page.close();
 });
 

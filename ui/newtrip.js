@@ -356,6 +356,7 @@ export function newScreen() {
   pics = [];
   credits = creditsBox(() => pics, false);
   const page = [startAnswer(), body()].flat(Infinity).filter(Boolean), foot = page.findIndex((el) => el.classList?.contains('stepnav'));
+  credits.fill();
   page.splice(foot < 0 ? page.length : foot, 0, credits.box);          // the footer stays last, as it stands over the page's end
   return h('div', { class: 'nt' },
     allowTip(firstFares()),

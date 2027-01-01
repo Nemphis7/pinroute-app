@@ -70,6 +70,7 @@ test('a first visit: the card in the chat shows countries at their best on the w
     // The whole picture leads to the planner
     await f.getByRole('button', { name: 'Open the planner' }).click();
     await f.locator('#app[data-layout="app"] .home').waitFor();
+    await f.locator('.home details.pic-credits[open]').waitFor();      // opened once, it stays open
     await p.close();
   }
 });
@@ -86,6 +87,7 @@ test('a first visit, full screen: a tap on a country starts a trip there, and Ba
   await f.locator('#app[data-layout="app"] #nt-main').waitFor();
   const d = (await call('plan_new_trip')).draft;
   assert.deepEqual([d.way, d.country, d.step], ['where', findDest(name).id, 'season']);
+  assert.match(await f.locator(':focus').evaluate((e) => e.tagName), /^H[12]$/, 'the keyboard goes on from the heading');
   assert.match(await f.locator('#nt-main, .nt-head').first().innerText(), new RegExp(name));
   await f.locator('#bar').getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('.home').waitFor();
@@ -148,6 +150,16 @@ test('a trip\'s card: the route first, then into the town it is about; the next 
     await f.locator('#card-map .stage.live').waitFor();
     assert.equal(await f.locator('#card-map .stage.arriving').count(), 0);
     assert.ok((await zoom(f)) > 11, 'it opens in the town');
+    await p.close();
+  } finally { await call('delete_trip', { trip_id: id }); }
+});
+
+test('a long name on a trip\'s card: the picture is dark as far up as the words reach', { skip }, async () => {
+  const id = await trip('Our silver wedding anniversary trip through Portugal and Spain with grandparents', [['Porto', 3], ['Sintra', 2]]);
+  try {
+    const [p, f] = await open({ trip_id: id });
+    const high = () => f.locator('#hero').evaluate((e) => [getComputedStyle(e).getPropertyValue('--foot'), `${document.querySelector('#hero-foot').offsetHeight}px`]);
+    assert.ok(await until(p, async () => { const [dark, words] = await high(); return dark === words && parseInt(words, 10) > 180; }), JSON.stringify(await high()));
     await p.close();
   } finally { await call('delete_trip', { trip_id: id }); }
 });

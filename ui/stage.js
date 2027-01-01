@@ -266,13 +266,13 @@ function build() {
     svg.append(names);
   }
   // The land is known only so far to either side (src/map.mjs): on a wide card it fades out there, not at a line
-  if (o.still) {
+  {
     const big = Math.max(W, H), soft = big * 0.45, out = big * 1.2;
     for (const [id, x, clear, gone] of [['st-west', -out - 8, 1, 0.1], ['st-east', W + out - soft, 0, 0.9]]) {
       const g = s('linearGradient', { id }), stops = [s('stop', { offset: clear, class: 'sea-1', 'stop-opacity': 0 }), s('stop', { offset: gone, class: 'sea-1' })];
       g.append(...(clear < gone ? stops : stops.reverse()));
       defs.append(g);
-      svg.append(s('rect', { x, y: -H, width: soft + 8, height: H * 3, fill: `url(#${id})` }));
+      svg.append(s('rect', { class: 'st-side', x, y: -H, width: soft + 8, height: H * 3, fill: `url(#${id})` }));
     }
   }
   // cloud shadows drifting across

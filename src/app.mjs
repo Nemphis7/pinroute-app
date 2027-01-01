@@ -877,9 +877,11 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const today = new Date().toISOString().slice(0, 10);
     const trips = store.listTrips(owner).map((t) => {
       const end = endDate(t);
-      const rows = schedule(t), places = [...new Set(t.stops.map((x) => x.place))].slice(0, 5);
+      const rows = schedule(t), stays = t.stops.filter((x) => x.nights > 0);
+      // Home, where a trip by car or train begins and ends, is none of the places it goes to
+      const names = [...new Set((stays.length ? stays : t.stops).map((x) => x.place))], places = names.slice(0, 5);
       const here = rows.find((x) => x.arrive <= today && today < x.depart), by = (n) => addDays(today, n);
-      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places, at: places.map((p) => lonLat(t.stops.find((x) => x.place === p))), country: t.country ? destById(t.country)?.name || null : null,
+      return { id: t.id, name: t.name, start: t.start, end, adults: t.adults, children: t.children || [], stops: t.stops.length, kind: tripKind(t.stops), places, ...(names.length > 5 && { more: true }), at: places.map((p) => lonLat(t.stops.find((x) => x.place === p))), country: t.country ? destById(t.country)?.name || null : null,
         ...(t.undated ? { undated: true, state: 'ahead', here: null } : { state: t.start <= today && today <= end ? 'now' : t.start > today ? 'ahead' : 'done', here: here ? here.place : null,
           // The start screen goes by the traveller's own day, up to a day off this one: the stops around today, to say where they are
           near: rows.filter((x) => x.arrive <= by(1) && by(-1) < x.depart).map((x) => ({ place: x.place, arrive: x.arrive, depart: x.depart })), ...leavesOf(t) }), ...bookingsOf(t) };

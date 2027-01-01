@@ -97,7 +97,7 @@ let chosen;                             // the traveller opened or closed a cred
 export function creditsFor(list, open) {
   const rows = list.map((q) => [q, photoOf(q)]).filter(([, ph], i, a) => ph?.credit && a.findIndex(([, o]) => o?.photo === ph.photo) === i);
   if (!rows.length) return null;
-  return h('details', { class: 'pic-credits small', open: open ?? chosen ?? (rows.length <= 6 && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches) },
+  return h('details', { class: 'pic-credits small', open: chosen ?? open ?? (rows.length <= 6 && typeof matchMedia === 'function' && matchMedia('(hover: none)').matches) },
     h('summary', { onclick: (e) => { chosen = !e.currentTarget.parentElement.open; } }, 'Photo credits'),   // the click comes before the list opens or closes
     h('ul', {}, rows.map(([q, ph]) => h('li', {}, `${q.name}: `, creditEl(ph.credit, 'pic-by')))));
 }
@@ -106,5 +106,5 @@ export function creditsBox(list, open) {
   const fill = () => box.replaceChildren(...[creditsFor(list(), open)].filter(Boolean)), box = h('div', { class: 'pic-credits-box' });
   let timer = null;
   fill();
-  return { box, soon: () => { clearTimeout(timer); timer = setTimeout(fill, 80); } };
+  return { box, fill, soon: () => { clearTimeout(timer); timer = setTimeout(fill, 80); } };
 }
