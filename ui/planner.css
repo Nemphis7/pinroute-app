@@ -1234,7 +1234,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .fend { display: grid; justify-items: start; }
 .fend.r { justify-items: end; }
 .fend b { font-size: 20px; line-height: 24px; font-weight: var(--semibold); letter-spacing: -0.01em; }
-.fend .plus, .troute .plus { font-size: 10px; font-weight: var(--semibold); color: var(--sun-ink); margin-left: 1px; vertical-align: super; line-height: 0; }
+.fend .plus, .troute .plus, .kind .plus, .tsum .plus { font-size: 10px; font-weight: var(--semibold); color: var(--sun-ink); margin-left: 1px; vertical-align: super; line-height: 0; }
 .fcode { font-size: 12px; line-height: 16px; color: var(--ink-3); letter-spacing: 0.04em; }
 .fpath { display: grid; justify-items: center; gap: 3px; min-width: 0; }
 .fdur { font-size: 11px; line-height: 14px; color: var(--ink-2); }
@@ -2032,12 +2032,12 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 .btotals.mixed .bmix { font-size: 26px; line-height: 32px; font-weight: var(--semibold); letter-spacing: -0.015em; margin-bottom: var(--s-1); }
 
 /* Keeping what was planned (ui/account.js): a quiet row on the start screen, a button in the trip's header, one sheet */
-.keep { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-1); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--sh-1); }
+.keep-trips { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3); border-radius: var(--r-1); background: var(--paper); border: 1px solid var(--line); box-shadow: var(--sh-1); }
 .keep-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .keep-t { flex: 1; min-width: 0; }
 .keep-t b { font-weight: var(--semibold); }
 .keep-t p { margin: 2px 0 0; }
-@media (max-width: 640px) { .keep { flex-wrap: wrap; } .keep > button { flex: 1 1 100%; justify-content: center; } }
+@media (max-width: 640px) { .keep-trips { flex-wrap: wrap; } .keep-trips > button { flex: 1 1 100%; justify-content: center; } }
 .hero .side > button.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .hero .side > button.primary:hover { background: color-mix(in srgb, var(--accent) 88%, #000); }
 .saved-mark { justify-self: center; display: grid; place-items: center; width: 56px; height: 56px; margin-top: var(--s-2); border-radius: 50%; background: var(--good); color: #fff; animation: pop 360ms var(--spring) both; }

@@ -41,3 +41,11 @@ export function mayShow(r, on = null, opens = false) {
   if (c) shown = c.at;
   return true;
 }
+
+// A question or an offer about a stop can stand on the screen while the assistant changes the route. Where stop i of the
+// route it was about (was) is now: the same visit of the same place with the nights it had, else -1
+export function stopNow(was, i, now) {
+  const { place, nights } = was[i], at = (list) => list.flatMap((x, k) => (x.place === place ? [k] : []));
+  const a = at(was), b = at(now), k = b[a.indexOf(i)];
+  return a.length === b.length && now[k]?.nights === nights ? k : -1;
+}

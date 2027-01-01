@@ -45,10 +45,14 @@ async function open(tool, args, full = false) {
   if (full) { await frame().getByRole('button', { name: 'Open planner' }).click(); await frame().locator('#app[data-layout="app"]').waitFor(); }
   await page.waitForTimeout(500);
 }
-// Minutes pass, in steps: each look is answered before the next one is due
+// Minutes pass, in steps: each look is answered before the next one is due. The clock stands still between the steps, or the
+// real seconds a slow machine takes would count too and let one look more in
 async function pass(minutes, looks = ['open_planner', 'planner_answers', 'plan_new_trip']) {
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 200));
+  await page.waitForTimeout(25);
   const from = calls.length;
   for (let s = 0; s < minutes * 60; s += 5) { await page.clock.runFor(5000); await page.waitForTimeout(25); }
+  await page.clock.resume();
   return calls.slice(from).filter((n) => looks.includes(n)).length;
 }
 const scrolledAway = (away) => page.evaluate((px) => { (document.getElementById('spacer') || document.body.insertAdjacentElement('afterbegin', Object.assign(document.createElement('div'), { id: 'spacer' }))).style.height = `${px}px`; scrollTo(0, 0); }, away ? 9000 : 0);

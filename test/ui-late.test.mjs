@@ -152,3 +152,59 @@ test('a tap on a fresh card before its first look is answered counts', { skip },
   await until('one night more', async () => /5/.test(await nights()));
   assert.equal(await nightsAt(id), 5);
 });
+
+// What is booked, when answers come late or the assistant changes it meanwhile: a booking is only called gone when it is
+const S = (place, nights, airport, more = {}) => ({ place, nights, airport, ...more });
+const COIMBRA = S('Coimbra', 2, 'OPO', { lat: 40.21, lon: -8.43 });
+const made = async (name, stops) => (await tool('create_trip', { name, start: START, adults: 2, stops })).structuredContent;
+const told = () => page.evaluate(() => window.__context.map((c) => c.content?.[0]?.text || ''));
+const GONE = /no longer on the route/;
+
+test('another trip opened while a night is being saved: its bookings are not mixed up with the ones of the first', { skip }, async () => {
+  const v = await made('Booked in Porto', [S('Lisbon', 3, 'LIS'), S('Porto', 3, 'OPO')]);
+  await tool('choose_stay', { trip_id: v.trip.id, stay_key: v.stays[1].key, name: 'Casa Porto', booked: true, note: 'Confirmation HX71' });
+  await made('Nothing booked', [S('Tokyo', 4, 'NRT'), S('Kyoto', 3, 'KIX')]);
+  await open(v.trip.id); await frame().locator('#row-stop-0').click();
+  const h = hold('set_nights');
+  await more(); await h.answered; await openOther('Nothing booked'); h.go();
+  await until('the assistant heard of the night', async () => (await told()).some((t) => /changed Lisbon to 4 nights/.test(t)));
+  assert.deepEqual((await told()).filter((t) => GONE.test(t)), []);
+  // A refused night has no offer for the trip on the screen now
+  const a = await made('Flight booked', [S('Lisbon', 2, 'LIS'), S('Évora', 3, 'LIS', { lat: 38.57, lon: -7.91 }), S('Ponta Delgada', 4, 'PDL')]);
+  await tool('mark_leg', { trip_id: a.trip.id, leg_key: a.legs.find((l) => l.after === 1).key, booked: true });
+  await open(a.trip.id); await frame().locator('#row-stop-0').click();
+  const no = hold('set_nights');
+  await more(); await no.answered; await openOther('Nothing booked'); no.go();
+  await frame().locator('#error', { hasText: 'This would move your booked flight' }).waitFor();
+  assert.equal(await frame().locator('#error button').count(), 0);
+});
+
+test('two moves on the map, the second while the first is being saved: the booked train that left is still named', { skip }, async () => {
+  const v = await made('Two moves', [S('Lisbon', 3, 'LIS'), COIMBRA, S('Porto', 3, 'OPO'), S('Faro', 2, 'FAO')]);
+  await tool('mark_leg', { trip_id: v.trip.id, leg_key: v.legs.find((l) => l.after === 0).key, booked: true, note: 'Confirmation CP-4' });
+  await open(v.trip.id); await frame().locator('#build-open').click();
+  await frame().locator('.bl-stop', { hasText: 'Coimbra' }).locator('.bl-name').click();
+  const later = frame().locator('.bl-tools').getByRole('button', { name: 'Later' }), h = hold('update_trip');
+  await later.click(); await page.clock.runFor(750); await h.answered;
+  await later.click(); h.go(); await settled();
+  await page.clock.runFor(4000);
+  await frame().locator('.bl-route .note', { hasText: 'off your route now: Train Lisbon → Coimbra' }).waitFor();
+  await until('the last word to the assistant names it', async () => { const t = (await told()).at(-1); return /Faro \(2 nights\) → Coimbra/.test(t) && /Train Lisbon → Coimbra.*CP-4/.test(t); });
+});
+
+test('a booking the assistant adds a number to while the map is open is not called gone; one it adds is known', { skip }, async () => {
+  const v = await made('Map open', [S('Lisbon', 3, 'LIS'), COIMBRA, S('Porto', 3, 'OPO')]), id = v.trip.id, stay = { trip_id: id, stay_key: v.stays[0].key, name: 'Casa Amora', booked: true };
+  await tool('choose_stay', stay);
+  await open(id); await frame().locator('#build-open').click();
+  await tool('choose_stay', { ...stay, note: 'Confirmation HX71' });
+  await tool('mark_leg', { trip_id: id, leg_key: v.legs.find((l) => l.after === 0).key, booked: true, note: 'Confirmation CP-4' });
+  await nextLook(); await settled();
+  await frame().locator('.bl-stop', { hasText: 'Porto' }).getByRole('button', { name: 'One night more' }).click();
+  await page.clock.runFor(4000); await settled();
+  await frame().locator('.bl-save', { hasText: 'Saved' }).waitFor();
+  assert.deepEqual([(await told()).filter((t) => GONE.test(t)), await frame().locator('.bl-route .note').allInnerTexts()], [[], []]);
+  await frame().locator('.bl-stop', { hasText: 'Coimbra' }).locator('.bl-name').click();
+  await frame().locator('.bl-tools').getByRole('button', { name: 'Later' }).click();
+  await page.clock.runFor(4000);
+  await frame().locator('.bl-route .note', { hasText: 'off your route now: Train Lisbon → Coimbra' }).waitFor();
+});

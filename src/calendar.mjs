@@ -14,8 +14,8 @@ import { landOf } from './land.mjs';
 import { chosenWord } from '../ui/rides.js';   // pure: no screen
 import { plainLetters } from './letters.mjs';
 import { zoneOf, utcFrom } from './tz.mjs';
-import { flightTimes, clock24 } from '../ui/flightline.js';   // pure: no screen and no imports
-import { ridesForAll } from './transport.mjs';
+import { flightTimes, clock24, daysOnWay } from '../ui/flightline.js';   // pure: no screen and no imports
+import { ridesForAll, rideMinutes } from './transport.mjs';
 
 export const newCalendarToken = () => randomBytes(18).toString('base64url');
 export const TOKEN = /^[A-Za-z0-9_-]{20,40}$/;
@@ -78,7 +78,7 @@ function daysOn(h, from, to, date) {
   const zs = [zoneOf(from), zoneOf(to)];
   if (zs[0] && zs[1]) {
     const left = utcFrom(at(date, hAndM(h.dep)), zs[0]);
-    let n = 0;
+    let n = -1;
     while (n < 2 && utcFrom(at(addDays(date, n), hAndM(h.arr)), zs[1]) <= left) n += 1;
     return n;
   }
@@ -100,6 +100,8 @@ export function landsOn(date, hops, leg = {}) {
   });
   return addDays(date, day);
 }
+// The day a ride that leaves on `date` gets there; `minutes` is how long it takes, where that is known (rideMinutes)
+export const rideEnds = (date, t, minutes = null) => (t ? addDays(date, t.plus ?? daysOnWay(inMin(t.dep), t.arr && inMin(t.arr), minutes)) : date);
 // When something ends that starts on `day`: at the time given, or `hours` later when only its start is known. Past midnight
 // ("22:00–01:00", a night market at 23:30) that is the next day
 function endOf(day, { dep, arr, plus }, hours) {
@@ -121,7 +123,7 @@ function event(lines, { uid: id, dtstamp, start, end, allDay, summary, location,
 }
 
 const placeLine = (s) => { const c = landOf(s); return c && !String(s.place).toLowerCase().includes(c.toLowerCase()) ? `${s.place}, ${c}` : s.place; };
-const money = (n, cur) => (n == null ? '' : `${cur || ''} ${Math.round(n).toLocaleString('en-GB')}`.trim());
+const money = (n, cur) => (n == null ? '' : `${cur || ''} ${n.toLocaleString('en-GB', Number.isInteger(n) ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim());
 const airportLine = (code) => { const a = airport(code); return a ? `${a.name}${/airport/i.test(a.name) ? '' : ' Airport'} (${a.code}), ${a.city}` : code; };
 // A flight's end on the shared page: the town, and where its airport is another town's, that airport and the town
 const plain = (x) => plainLetters(String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase());
@@ -170,7 +172,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     const hotel = stays[stayKey(s)] || null;
     const here = (picks[s.place] || []).filter((p) => p.status !== 'skip');
     const desc = [
-      `Stop ${s.i + 1} of ${rows.length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,
+      `Stop ${rows.filter((r) => r.nights && r.i <= s.i).length} of ${rows.filter((r) => r.nights).length} on "${trip.name}": ${s.nights} night${s.nights === 1 ? '' : 's'}.`,   // places passed through are no stops to count, as in the planner
       hotel ? `Hotel: ${hotel.name}${hotel.price != null ? `, ${money(hotel.price, hotel.currency)}` : ''}${hotel.booked ? ' (booked)' : ' (not booked yet)'}${hotel.note && !(share && (hotel.booked || REF.test(hotel.note))) ? `. ${hotel.note}` : ''}${open(hotel.link, hotel.booked) ? `\n${hotel.link}` : ''}` : null,
       here.length ? `Local picks:\n${here.slice(0, 12).map((p) => `• ${p.name}${p.area ? ` (${p.area})` : ''}${p.why && !(share && REF.test(p.why)) ? `: ${p.why}` : ''}`).join('\n')}` : null,
     ].filter(Boolean).join('\n\n');
@@ -186,7 +188,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       list.push({
         uid: uid(trip.id, `pick|${s.place}|${p.name.toLowerCase()}`), allDay: !t, start: t ? at(p.date, t.dep) : p.date, end: t ? endOf(p.date, t, 2) : null, sort: t ? `${p.date}T${hm(t.dep)}` : `${p.date}T00`,
         summary: `🎟️ ${p.name}`, location: [p.area, placeLine(s)].filter(Boolean).join(', '),
-        description: [share && REF.test(p.why || '') ? null : p.why, p.price_from != null ? `From ${money(p.price_from, p.currency)}` : null, p.book_url ? `Book${p.partner ? ' (affiliate link · Anzeige)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
+        description: [share && REF.test(p.why || '') ? null : p.why, p.price_from != null ? (p.price_from > 0 ? `From ${money(p.price_from, p.currency)} each` : 'Free') : null, p.book_url ? `Book${p.partner ? ' (affiliate link · Anzeige)' : ''}: ${p.book_url}` : null, p.source_url && p.source_url !== p.book_url ? `Source: ${p.source_url}` : null].filter(Boolean).join('\n'),
         url: p.book_url || p.source_url || null,
       });
     }
@@ -205,6 +207,7 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
     }
   }
 
+  let before = null;      // the leg before this one, for the order within a day
   for (const l of legs(trip)) {
     const chosen = choices[l.key] || null, mark = marks[l.key] || {};
     // The flight out leaves on the fare's departure day; the trip itself starts the day it lands
@@ -216,9 +219,12 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       start = at(day, t.dep);
       if (t.arr) {
         const hops = f ? f.hops : [{ dep: inMin(t.dep), arr: inMin(t.arr), plus: t.plus }];
-        const lands = hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l.mode === 'flight' ? l : {});
+        const lands = l.mode !== 'flight' ? rideEnds(day, t, rideMinutes(trip, l.key)) : hops.at(-1).plus == null && l.kind === 'out' && trip.ticket?.arrive > day ? trip.ticket.arrive : landsOn(day, hops, l);
         fin = at(lands, t.arr);
-      } else fin = endOf(day, t, l.mode === 'flight' ? 2 : 1);
+      } else {
+        const mins = l.mode === 'flight' ? null : rideMinutes(trip, l.key), end = mins && inMin(t.dep) + mins;      // how long the ride takes, when that was saved with it
+        fin = end ? at(addDays(day, Math.floor(end / 1440)), hAndM(end % 1440)) : endOf(day, t, l.mode === 'flight' ? 2 : 1);
+      }
     }
     // A flight with both airports' time zones known is set in UTC, so it shows at the right moments wherever the calendar is read
     const zf = l.mode === 'flight' && t?.arr ? [zoneOf(airport(l.from)), zoneOf(airport(l.to))] : null;
@@ -240,7 +246,9 @@ export function tripEvents(trip, picks = {}, { share = false } = {}) {
       t ? (utc && utc[0] && !share ? 'Times in the title are local at each end; the calendar shows it in your own time zone.' : 'Times are local at each end.') : null,
       free ? null : open(chosen?.link, mark.booked),
     ].filter(Boolean).join('\n');
-    const sort = t ? `${day}T${hm(t.dep)}` : `${day}T00a`;
+    // Without a time it stands first on its day, unless the leg before it is on that day too: the drive on from a flight
+    const sort = t ? `${day}T${hm(t.dep)}` : before?.day === day ? `${before.sort}n` : `${day}T00a`;
+    before = { day, sort };
     const stay = share && rows.slice(l.after + 1).find((s) => s.nights);
     if (stay && stay.arrive === day) { const card = list.find((e) => e.stop === stay.i); if (card.sort < sort) card.sort = `${sort}z`; }
     list.push({

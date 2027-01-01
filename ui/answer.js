@@ -29,7 +29,7 @@ export function prose(text) {
   return out;
 }
 
-const when = (iso) => { try { return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch { return ''; } };
+const when = (iso) => { try { return new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' }).format(new Date(iso)); } catch { return ''; } };
 const drafts = {};
 const opened = new Set();                 // the answers the traveller unfolded: Claude's text is long, the plan is what they work on
 const FOLD = 160;                         // a text this short is never folded; a longer one folds only if it really needs more than a few lines
