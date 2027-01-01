@@ -27,13 +27,15 @@ const BRIDGES = [
 // Mountains and canyons without a road over them, that people drive a long way round: the Southern Alps from Arthur's Pass to
 // Haast Pass, and on to Milford Sound; the highlands of Iceland, open to few cars and only in summer; the Grand Canyon from
 // Hoover Dam to Marble Canyon; the Alps behind Nice, which the motorway goes round by Aix; the Pantanal south of Porto Jofre, where the
-// Transpantaneira ends; and the sea between Cayo Guillermo and Cayo Santa Maria, each on a causeway of its own
+// Transpantaneira ends; and the sea between Cayo Guillermo and Cayo Santa Maria, each on a causeway of its own; and South Ossetia, whose border is shut;
+// and Volcan Baru in Panama, between Boquete and Cerro Punta
 const WALLS = [
   [-43.05, 171.5, -43.35, 170.75], [-43.35, 170.75, -43.6, 170.15], [-43.6, 170.15, -44.03, 169.45], [-44.2, 169.15, -44.4, 168.75], [-44.4, 168.75, -44.05, 168.45], [-44.4, 168.75, -44.7, 168.2], [-44.7, 168.2, -45.35, 168.15],
   [64.55, -20.6, 64.8, -18.8], [64.8, -18.8, 64.7, -17.9], [64.7, -17.9, 64.45, -17], [64.45, -17, 64.5, -15.5],
   [36.15, -114.55, 36.15, -111.95], [36.15, -111.95, 36.75, -111.85],
   [44.1, 7.75, 44.25, 7.1], [44.25, 7.1, 44.3, 6.5], [44.3, 6.5, 43.8, 5.85],
   [-17.45, -58.4, -17.45, -55], [22.45, -78.85, 22.75, -78.85],
+  [42.75, 44.35, 42.15, 44.35], [42.15, 44.35, 42.15, 43.55], [42.15, 43.55, 42.75, 43.55], [8.65, -82.5, 9.1, -82.5],
 ];
 const BRIDGE = 255;
 // Names the map has in another form

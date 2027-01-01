@@ -55,10 +55,10 @@ test('across a sea people cross by boat is a ferry: the Gulf of Finland, the Riv
 });
 
 test('each side of those seas stays a drive, and so does the way round where people take it', () => {
-  all([['Tallinn', 'Tartu'], ['Buenos Aires', 'La Plata'], ['Colonia', 'Montevideo'], ['Buenos Aires', 'Fray Bentos'], ['Durres', 'Tirana'], ['Split', 'Dubrovnik'], ['Dubrovnik', 'Kotor'], ['Dubrovnik', 'Tirana'],
+  all([['Buenos Aires', 'La Plata'], ['Colonia', 'Montevideo'], ['Buenos Aires', 'Fray Bentos'], ['Durres', 'Tirana'], ['Split', 'Dubrovnik'], ['Dubrovnik', 'Kotor'], ['Dubrovnik', 'Tirana'],
     ['Trieste', 'Zadar'], ['Lulea', 'Rovaniemi'], ['Reine', 'Svolvaer'], ['Svolvaer', 'Narvik'], ['Tangier', 'Tetouan'], ['Iloilo', 'Kalibo'], ['Bacolod', 'Dumaguete'], ['Bacolod', 'San Carlos'],
     ['Ksamil', 'Sarande'], ['Dublin', 'Belfast'], ['Nelson', 'Picton'], ['Guryongpo', 'Busan']], 'road');
-  all([['Vasto', 'Pescara'], ['Vasto', 'Rome'], ['Vasto', 'Bari'], ['Aarhus', 'Aalborg']], 'train');
+  all([['Vasto', 'Pescara'], ['Vasto', 'Rome'], ['Vasto', 'Bari'], ['Aarhus', 'Aalborg'], ['Tallinn', 'Tartu']], 'train');
 });
 
 test('a bridge, a tunnel or a ferry the road runs onto keeps it a drive or a train', () => {

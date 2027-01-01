@@ -140,6 +140,17 @@ test('the flight home of a return fare counts once, on the way out', () => {
   assert.equal(b.lines[1].inFare, true);
 });
 
+test('what was paid for a return fare counts once, whichever of its flights it was typed on', () => {
+  const paid = (price) => ({ price, currency: 'EUR' });
+  const sum = (out, home) => tripBudget({ adults: 2, legs: [
+    { key: 'o', mode: 'flight', from: 'FRA', to: 'BKK', booked: true, chosen: { price: 2800, currency: 'EUR', part: 'out' }, ...(out && { paid: paid(out) }) },
+    { key: 'h', mode: 'flight', from: 'BKK', to: 'FRA', booked: true, chosen: { price: 0, currency: 'EUR', part: 'return' }, ...(home && { paid: paid(home) }) }] });
+  for (const [out, home, total] of [[null, 2700, 2700], [2700, null, 2700], [2700, 2700, 2700], [1400, 1300, 2700]]) {
+    const b = sum(out, home);
+    assert.deepEqual([b.totals[0].total, b.totals[0].booked, b.unpriced], [total, total, 0], `${out} out, ${home} home`);
+  }
+});
+
 test('a leg by their own car has nothing to pay: not "in the return fare", not a pick without a price', () => {
   const b = tripBudget({ adults: 2, legs: [
     { key: 'a', mode: 'road', fromName: 'Köln', toName: 'Paris', date: START, selfDrive: true },
