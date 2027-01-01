@@ -1129,6 +1129,10 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     if (budget_currency && target === undefined && next.budget) next.budgetCurrency = budget_currency.toUpperCase();
     if (target !== undefined) { if (target > 0) { next.budget = Math.round(target); next.budgetCurrency = (budget_currency || next.budgetCurrency || 'EUR').toUpperCase(); } else { delete next.budget; delete next.budgetCurrency; } }
     const lost = stops ? lostPicks(t, next) : [];
+    // By car now, and a train or bus picked before stays picked: that leg is no drive until it is taken off
+    const driving = travel && (getting_around === 'car' || getting_there === 'car' || self_drive), now = driving ? legs(next) : [];
+    const kept = driving ? legs({ ...next, choices: {} }).filter((l) => l.selfDrive && now.some((x) => x.key === l.key && !x.selfDrive && next.choices?.[l.key]?.ride)) : [];
+    const keptNote = kept.length ? ` Not a drive: ${andList(kept.map((l) => `${l.fromName} → ${l.toName}`))} ${kept.length === 1 ? 'keeps the ride' : 'keep the rides'} picked before. Ask whether they drive there too; clear_flight takes the ride off and makes it a drive.` : '';
     const joined = next.adults !== t.adults || (next.children?.length || 0) !== (t.children?.length || 0);
     Object.assign(next, forEveryone(next, t));
     dated?.commit();
@@ -1139,7 +1143,7 @@ export function buildServer({ owner = store.LOCAL, env = process.env, account = 
     const party = joined ? partyNote(v, t) : '';
     // Other dates or places: a busy holiday the trip now runs into, or a season asked for that it no longer catches
     const season = start || stops ? seasonNote(dated ? null : t, saved) : '';
-    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + (travel ? thereNote(saved) : '') + party + season);
+    const r = viewResult(saved, gone.dropped.length ? `${summary(v)}${accessNote(v)}${droppedNote(gone)}` : undefined, true, (start ? pastNote(saved) : '') + (stops ? spelledNote(stops, next.stops) + namesakeNote(stops, next.stops) + placedNote(stops, next.stops) + pinnedNote(stops, next.stops, saved) : '') + lostNote(lost) + keptNote + (travel ? thereNote(saved) : '') + party + season);
     return withSeason(party ? { ...r, structuredContent: { ...r.structuredContent, party: party.trim() } } : r, season);
   }));
 

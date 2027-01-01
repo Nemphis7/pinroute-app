@@ -192,14 +192,24 @@ function art(key, make) {
 const today = () => (V?.trip?.undated ? '0000-01-01' : realToday());
 let opener = null;      // the control that had focus when the dialog opened
 let drawnOn = '';       // the day the screen was drawn for
+// Whether any of it shows, in the window and in every part around it that scrolls
+function visible(el) {
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+    const q = p.getBoundingClientRect();
+    if (r.bottom <= q.top || r.top >= q.bottom) return false;
+  }
+  return r.bottom > 0 && r.top < window.innerHeight;
+}
 let heldMark = null;                     // the control that had the focus when a save turned it off
 function render() {
   if (!screen || holdRedraw(render)) return;
   drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
-  let stepped = false;
   // A press turns its button off while it saves, which takes the focus away: it is back once the button is on again
   const at = document.activeElement, mark = markOf(at) || (at === document.body ? heldMark : null), from = mark && at !== document.body ? at.getBoundingClientRect().top : 0, caret = at?.selectionStart, end = at?.selectionEnd;
+  const inView = mark && at !== document.body ? visible(at) : false;
   const L = layout();
   const root = $('app');
   root.dataset.layout = L;
@@ -228,8 +238,14 @@ function render() {
     const body = $('body'), key = screen === 'home' ? 'home' : newKey();
     // A new step cross-fades into place, the step's body only (the bars and the map stay); a redraw of the same step swaps at once, so typing is never held up
     const changed = body.dataset.key !== key, first = !body.dataset.key;
-    stepped = changed && !first;
-    const swap = () => { body.replaceChildren(screen === 'home' ? homeScreen() : newScreen()); if (changed) { body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' }); } };
+    const swap = () => {
+      body.replaceChildren(screen === 'home' ? homeScreen() : newScreen());
+      if (!changed) return;
+      body.scrollTop = 0; if (L === 'stacked') $('app').scrollIntoView?.({ block: 'start' });
+      // What was pressed is gone with the old step: the keyboard goes on from the heading of the new one
+      const head = !first && mark && document.activeElement === document.body && body.querySelector('h1, h2');
+      if (head) { head.setAttribute('tabindex', '-1'); head.focus({ preventScroll: true }); }
+    };
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
@@ -259,11 +275,12 @@ function render() {
   heldMark = f?.disabled && ui.busy ? mark : null;
   if (heldMark) f = null;
   if (f?.disabled) f = f.parentElement?.querySelector('button:not(:disabled)') || null;
-  // A new step starts at its heading, when what was pressed is gone with the old one
-  if (!f && !heldMark && mark && stepped) { f = $('body')?.querySelector('h1, h2'); f?.setAttribute('tabindex', '-1'); }
-  // (a card of the deck moves on by itself, picks.js: only buttons and links are found by their name)
-  if (f && f !== document.activeElement && (mark?.id || dialog || shown || stepped || ['button', 'a', 'summary'].includes(mark?.tag))) {
-    f.focus({ preventScroll: ui.away || !mark?.id || (!dialog && !!shown) });
+  // (a card of the deck moves on by itself, picks.js: only buttons, links and a step's heading are found by their name)
+  const heading = ['h1', 'h2'].includes(mark?.tag);
+  if (f && heading) f.setAttribute('tabindex', '-1');
+  if (f && f !== document.activeElement && (mark?.id || dialog || shown || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
+    // Never scrolls back to a control they have scrolled away from
+    f.focus({ preventScroll: ui.away || !inView || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
@@ -1705,9 +1722,11 @@ function ticket(c, l) {
 // Driving from a leg: the whole trip by car, or only its part of the trip (the way there and back, or getting around) when
 // the traveller said the other part goes another way
 const partOnly = (l) => (l.way === 'there' ? V.trip.around === 'public' : V.trip.there === 'train');
+// A train or bus picked for another leg stays picked, and the assistant hears it
+const stillRides = (l) => { const kept = V.legs.filter((x) => x.key !== l.key && x.mode !== 'flight' && x.chosen && !noBooking(x)); return kept.length ? ` Not ${listed(kept.map((x) => `${x.fromName} to ${x.toName}`))}: the ride picked there stays until it is removed.` : ''; };
 const driveMyself = (l) => (partOnly(l)
-  ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? 'the traveller drives there and back themselves: those legs are now drives, with nothing to book.' : 'the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.')
-  : save('update_trip', { trip_id: V.trip.id, self_drive: true }, 'the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.'));
+  ? save('update_trip', { trip_id: V.trip.id, ...(l.way === 'there' ? { getting_there: 'car' } : { getting_around: 'car' }) }, l.way === 'there' ? `the traveller drives there and back themselves: those legs are now drives, with nothing to book.${stillRides(l)}` : `the traveller gets around by car (own or rental) once there: every leg between the places they stay that a car can make is now a drive, with nothing to book.${stillRides(l)}`)
+  : save('update_trip', { trip_id: V.trip.id, self_drive: true }, `the traveller drives themselves on this trip (own or rental car): every leg a car can make is now a drive, with nothing to book.${stillRides(l)}`));
 const notDriving = (l) => (l.way === 'there' && V.trip.around !== 'car'
   ? save('update_trip', { trip_id: V.trip.id, getting_there: 'none' }, 'the traveller is not driving there and back after all, so those legs are trains, buses or flights to book again.')
   : save('update_trip', { trip_id: V.trip.id, self_drive: false }, 'the traveller is not driving themselves on this trip after all, so its legs are trains, buses or flights to book again.'));

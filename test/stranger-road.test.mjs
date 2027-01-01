@@ -49,15 +49,38 @@ test('by rental car, a train picked for one stretch takes the place of that driv
   }
 });
 
+test('the rental car\'s booking is no ticket for the train picked instead, and trains picked before the car stay and are named', async () => {
+  const stops = [['Edinburgh', 2, 55.9533, -3.1883], ['Pitlochry', 2, 56.7019, -3.7297], ['Glasgow', 2, 55.8642, -4.2518]].map(([place, nights, lat, lon]) => ({ place, nights, lat, lon }));
+  const train = { mode: 'train', operator: 'ScotRail', depart: '11:40', arrive: '13:30', minutes: 110, price: 20, currency: 'GBP' };
+  const a = (await call('create_trip', { name: 'Rental', start: START, adults: 2, getting_around: 'car', stops })).structuredContent, key = a.legs[0].key;
+  await call('mark_leg', { trip_id: a.trip.id, leg_key: key, booked: true, note: 'Sixt ABC123', price: 200, currency: 'GBP' });
+  await call('save_transport_options', { trip_id: a.trip.id, leg_key: key, options: [train] });
+  const r = await call('choose_transport', { trip_id: a.trip.id, leg_key: key, option: 0 }), l = r.structuredContent.legs[0];
+  assert.deepEqual([legWord(l), !!l.booked, l.note || null, l.paid || null], ['Train', false, null, null]);
+  assert.match(r.content[0].text, /marked booked as a drive \(Sixt ABC123, .*200\).* so the new ride is not booked/);
+  const b = (await call('create_trip', { name: 'Trains first', start: START, adults: 2, getting_around: 'public', stops })).structuredContent;
+  await call('save_transport_options', { trip_id: b.trip.id, leg_key: b.legs[0].key, options: [train] });
+  await call('choose_transport', { trip_id: b.trip.id, leg_key: b.legs[0].key, option: 0 });
+  const car = await call('update_trip', { trip_id: b.trip.id, getting_around: 'car' });
+  assert.deepEqual(car.structuredContent.legs.map((x) => !!x.selfDrive), [false, true]);
+  assert.match(car.content[0].text, /Not a drive: Edinburgh → Pitlochry keeps the ride picked before/);
+});
+
 test('flying there and driving around, the last short hop to the airport town is a drive too', async () => {
   const stops = [['Cape Town', 3, 'CPT', -33.9249, 18.4241], ['Addo', 2, null, -33.4836, 25.7496], ['Port Elizabeth', 0, 'PLZ', -33.9608, 25.6022]].map(([place, nights, airport, lat, lon]) => ({ place, nights, ...(airport && { airport }), lat, lon }));
   const v = (await call('create_trip', { name: 'Garden Route', start: START, adults: 2, getting_there: 'fly', getting_around: 'car', stops })).structuredContent, l = v.legs.at(-1);
   assert.deepEqual([l.mode, !!l.selfDrive, l.toName], ['road', true, 'Port Elizabeth']);
+  // Back in the town they set out from it is the way home, not a drive in the rental car
+  const round = [['Munich', 0, 'MUC', 48.1374, 11.5755], ['Vienna', 3, 'VIE', 48.2082, 16.3738], ['Salzburg', 2, 'SZG', 47.8095, 13.055], ['Munich', 0, 'MUC', 48.1374, 11.5755]].map(([place, nights, airport, lat, lon]) => ({ place, nights, airport, lat, lon }));
+  const home = (await call('create_trip', { name: 'Austria', start: START, adults: 2, getting_there: 'fly', getting_around: 'car', stops: round })).structuredContent.legs.at(-1);
+  assert.ok(!home.selfDrive, JSON.stringify(home));
 });
 
 test('a country with an \'s is no town, and where the route starts is one once they said where they fly from', () => {
   assert.deepEqual(placeNames("Family of four from Warsaw. Two weeks along South Africa's Garden Route, from Cape Town to Port Elizabeth, flying home from there."), ['Garden Route', 'Cape Town', 'Port Elizabeth']);
   assert.deepEqual(placeNames('Italy’s Amalfi Coast and Rome'), ['Amalfi Coast', 'Rome']);
+  assert.deepEqual([placeNames("New Zealand's South Island"), placeNames("The Czech Republic's old towns")], [[], []]);
+  assert.deepEqual(placeNames('Flying from Berlin. My parents fly from Hamburg to Rome'), ['Rome']);
   assert.deepEqual(placeNames('A week in Portugal from Munich, or from Vienna to Lisbon'), ['Lisbon']);
 });
 
@@ -79,6 +102,7 @@ test('what a trip says about today: the flight, the train, the tour and what com
   assert.equal(tripWhen(long, '2027-03-09'), 'On the way');
   // Their own car, and no dates yet
   assert.equal(todayLine({ ...v, legs: [leg('ground', 'road', '2027-03-14', 'Lisbon', 'Seville', null, { selfDrive: true })] }, '2027-03-14'), 'Today: drive to Seville');
+  assert.equal(todayLine({ ...v, legs: [leg('ground', 'road', '2027-03-14', 'Lisbon', 'Seville', null, { chosen: { ride: 'walk', summary: 'Walk' } })] }, '2027-03-14'), 'Today: walk to Seville');
   assert.deepEqual([tripWhen({ ...v, trip: { ...v.trip, undated: true } }, '2027-03-12'), todayLine({ ...v, trip: { ...v.trip, undated: true } }, '2027-03-12')], ['No dates yet', null]);
   assert.deepEqual(['2027-03-10', '2027-03-09', '2027-02-20', '2026-12-10'].map((d) => startsIn(d, '2027-03-10')), ['Starts today', 'Starts tomorrow', 'Starts in 3 weeks', 'Starts in 3 months']);
 });

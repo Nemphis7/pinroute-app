@@ -317,7 +317,7 @@ export function legs(trip) {
     const route = `leg|${a.iata || a.place}|${b.iata || b.place}`;
     const key = keys[i];
     // (a last hop too short to fly, on a trip they fly to, only brings them to the airport)
-    const toAirport = trip.there === 'fly' && i > 0 && dist != null && dist < FLY_THERE_KM;
+    const toAirport = trip.there === 'fly' && i > 0 && dist != null && dist < FLY_THERE_KM && !(!rows[0].nights && samePlace(rows[0].place, b.place));
     const way = own && ((i === 0 && !a.nights) || (i === rows.length - 2 && !b.nights && !toAirport)) ? 'there' : 'around';
     const car = way === 'there' ? carThere(trip) : carAround(trip);
     // How the traveller set this hop (trip.modes, by hop): true moved a long leg Got a Plan would fly to the ground (train,

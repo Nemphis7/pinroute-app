@@ -193,12 +193,12 @@ const OPENER = /^(old|quiet|small|big|little|good|great|nice|lovely|beautiful|pr
 const PARTICLE = /^(de|do|da|dos|del|di|du)$/;
 export function placeNames(words) {
   // "South Africa's Garden Route": the country's name ends at the 's, or its first word would read as a place
-  const text = String(words || '').replace(/((?:\p{Lu}\p{L}+ ){0,2}\p{Lu}\p{L}+)['’]s\b/gu, (all, n) => (n.split(' ').some((_, k, a) => destByName(a.slice(k).join(' '))) ? `${n},` : all)), found = [...text.matchAll(/[\p{L}\p{N}'-]+/gu)], toks = found.map((m) => m[0]), out = [];
+  const text = String(words || '').replace(/((?:\p{Lu}\p{L}+ ){0,2}\p{Lu}\p{L}+)['’]s\b/gu, (all, n) => { const w = n.split(' '), k = w.findIndex((_, i) => destByName(w.slice(i).join(' '))); return k < 0 ? all : `${w.slice(0, k).join(' ')}, `; }), found = [...text.matchAll(/[\p{L}\p{N}'-]+/gu)], toks = found.map((m) => m[0]), out = [];
   const opens = (i) => i === 0 || /[.!?;:\n…]\s*$/.test(text.slice(found[i - 1].index + toks[i - 1].length, found[i].index));
   // Where they set out from is no place of the trip: "from Munich", "from Rio de Janeiro". Once that is said, a later "from
   // Cape Town to Port Elizabeth" is the route itself
   const away = toks.map((w, i) => i).filter((i) => /^(from|leaving|departing)$/i.test(toks[i]) && /^\p{Lu}/u.test(toks[i + 1] || ''));
-  const route = (i) => away.indexOf(i) > 0 && !/^or$/i.test(toks[i - 1] || '') && toks.slice(i + 2, i + 5).some((w) => w === 'to');
+  const route = (i) => away.indexOf(i) > 0 && !/^(or|fly|flies|flying|leave|leaves|leaving|depart|departs|departing)$/i.test(toks[i - 1] || '') && toks.slice(i + 2, i + 5).some((w) => w === 'to');
   const sets = (i) => away.includes(i) && !route(i);
   const ok = (w, i) => /^\p{Lu}\p{Ll}{2,}$/u.test(w) && !(opens(i) && OPENER.test(w)) && !NOTNAME.test(w) && !MONTHS.includes(w) && !MON.includes(w) && !destByName(w) && !sets(i - 1) && !(i > 1 && sets(i - 2))
     && !(i > 2 && PARTICLE.test(toks[i - 1]) && sets(i - 3));      // from Rio de Janeiro
@@ -215,7 +215,7 @@ export function placeNames(words) {
       if (at >= toks.length || !ok(toks[at], at) || !/^[ \t-]+$/.test(gap(at - 1)) || !/^[ \t-]+$/.test(gap(i))) break;
       name += ` ${toks.slice(i + 1, at + 1).join(' ')}`; i = at;
     }
-    if (!out.includes(name) && !destByName(name)) out.push(name);
+    if (!out.includes(name) && !destByName(name) && !/^(North|South|East|West|Central)$/.test(name)) out.push(name);
   }
   return out.slice(0, 6);
 }

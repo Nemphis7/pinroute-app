@@ -2354,3 +2354,4 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 /* A host without full screen: the frame is as tall as the planner, so a dialog keeps its own height and opens near what was pressed (--dlg-at, planner.js) */
 #app[data-layout="stacked"] .am-wrap { align-items: start; padding-top: var(--dlg-at, 16px); }
 #app[data-layout="stacked"] .am-box { height: auto; max-height: min(calc(100% - 16px), 720px); border-radius: var(--r-1); }
+#body :is(h1, h2)[tabindex="-1"]:focus { outline: none; }   /* where the keyboard starts on a new step, nothing to press */

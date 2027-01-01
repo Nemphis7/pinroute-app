@@ -24,9 +24,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-async function open(args, { phone = false, card = false, now, tool, dark = false, size = [1280, 860] } = {}) {
+async function open(args, { phone = false, card = false, now, tool, reducedMotion, dark = false, size = [1280, 860] } = {}) {
   const [w, tall] = phone ? [390, 844] : size;
-  const p = await browser.newPage({ viewport: { width: w, height: tall }, hasTouch: phone, colorScheme: dark ? 'dark' : 'light', deviceScaleFactor: SHOTS ? 2 : 1 });
+  const p = await browser.newPage({ viewport: { width: w, height: tall }, hasTouch: phone, colorScheme: dark ? 'dark' : 'light', reducedMotion, deviceScaleFactor: SHOTS ? 2 : 1 });
   p.setDefaultTimeout(15000);
   p.on('pageerror', (e) => console.error('page error:', e.message));
   if (now) await p.clock.setFixedTime(now);
@@ -131,6 +131,35 @@ test('the keyboard keeps its place: nights on a stop, and moving and removing st
   await f.locator('.bl-stop', { hasText: 'Verona' }).waitFor({ state: 'detached' });
   assert.equal(await focus(f), 'bs-name-0', 'on the stop that took its place');
   await p.close();
+});
+
+test('a redraw never scrolls back to a button they have scrolled away from, and a new step starts at its heading', { skip }, async () => {
+  const names = ['Turin', 'Milan', 'Verona', 'Venice', 'Bologna', 'Florence', 'Siena', 'Perugia', 'Rome', 'Naples'];
+  const { trip } = await call('create_trip', { name: 'Long list', start: START, adults: 2, stops: names.map((n, i) => S(n, 2, 45 - i * 0.45, 7.7 + i * 0.7)) });
+  const [p, f] = await open({ trip_id: trip.id });
+  await f.locator('#build-open').click();
+  await f.locator('#bs-more-0').click();
+  await f.locator('.bl-stop[data-bstop="0"] .val', { hasText: '3' }).waitFor();
+  await p.waitForTimeout(1200);                                  // the map saves a moment after the press
+  await f.locator('.bl-stop').last().scrollIntoViewIfNeeded();
+  const top = () => f.locator('.bl-stop').first().evaluate((e) => Math.round(e.getBoundingClientRect().top));
+  const was = await top();
+  await call('update_trip', { trip_id: trip.id, name: 'Long list again' });
+  await f.locator('#name', { hasText: 'Long list again' }).waitFor({ state: 'attached', timeout: 30000 });
+  await p.waitForTimeout(200);
+  assert.ok(Math.abs((await top()) - was) <= 40, `${was} to ${await top()}`);
+  await p.close();
+  for (const reducedMotion of ['no-preference', 'reduce']) {
+    await call('plan_new_trip', { reset: true, adults: 2 });
+    const [q, g] = await open({}, { tool: 'plan_new_trip', reducedMotion });
+    const start = g.getByRole('button', { name: /I know when/ }).first();
+    await start.focus();
+    await q.keyboard.press('Enter');
+    await until(() => g.locator('body').evaluate(() => ['H1', 'H2'].includes(document.activeElement?.tagName)), true);
+    await q.waitForTimeout(500);
+    assert.ok(await g.locator('body').evaluate(() => ['H1', 'H2'].includes(document.activeElement?.tagName)), `still there after a redraw (${reducedMotion})`);
+    await q.close();
+  }
 });
 
 test('a fare home from another airport opens a search for each way, and planning the days first keeps the airport', { skip }, async () => {

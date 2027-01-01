@@ -4,7 +4,7 @@
 import { day, days } from './dom.js';
 import { flightTimes } from './flightline.js';
 import { legNoun } from './rides.js';
-import { noBooking, tripOver } from './todo.js';
+import { tripOver } from './todo.js';
 
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const setsOff = (l) => l.leaves || l.date;
@@ -34,7 +34,7 @@ function goesAt(l) {
 }
 function legWords(l) {
   if (l.mode === 'flight') return l.kind === 'home' ? `flight home from ${l.fromName}` : `flight to ${l.toName}`;
-  return noBooking(l) ? `drive to ${l.toName}` : `${legNoun(l)} to ${l.toName}`;
+  return `${legNoun(l)} to ${l.toName}`;
 }
 // Today's flight, ride and booked tours by the clock, then the next thing on another day: "Today 08:30: Sintra day trip ·
 // Next: bus to Seville, Sun 14 Mar". Where they are is in the badge (tripWhen).
