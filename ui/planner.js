@@ -885,7 +885,7 @@ function routesNote() {
   return (answers[answerKey('routes')]?.at || '') > routesAsked.at ? answerBlock('routes', { poll: refresh }) : null;
 }
 function askRoutes(note = '') {
-  if (typeof note !== 'string') note = '';   // as in askPlan
+  if (typeof note !== 'string') note = '';   // a handler given straight to onclick would hand over the click
   const id = V.trip.id, had = routesSaved();
   routesAsked = { trip: id, at: answers[answerKey('routes')]?.at || '' };
   const first = V.stops[0].place, last = V.stops.at(-1).place, now = V.stops.map((x) => `${x.place} (${x.nights})`).join(' → ');

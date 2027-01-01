@@ -1459,7 +1459,7 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .build-entry .main { display: grid; }
 @media (prefers-reduced-motion: reduce) { .bm .bleg.new .route, .bm .bstop.new .pz, .bm .bleg.new .leg-badge .pz, .bl-stop { animation: none; } }
 
-/* New trip: the cheapest window from each departure day, as a strip of bars (taller is cheaper) */
+/* New trip: the cheaper of two quotes, and the cheapest cell of the price table (win) */
 .win { flex: 0 0 auto; display: grid; justify-items: center; gap: 2px; min-width: 52px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--r-0); background: var(--paper); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .win b { font-size: 12px; color: var(--ink); }
 .win .wd { font-size: 11px; }
