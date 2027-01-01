@@ -49,16 +49,16 @@
 ["Hanmer_Springs","Hanmer Springs","CHC","Canterbury",0,"c","An alpine village with thermal pools and forest walks, about 90 minutes from Christchurch.",["Soak in the thermal pools","Mountain bike the forest","Walk Conical Hill"],[-42.52,172.83]]
 ],
 "FJ": [
-["Malolo_Island","Malolo Island","NAN","Western Division",1,"s","The largest of the Mamanuca group, with reef-fringed beaches and small villages.",["Snorkel the house reef","Visit Malolo village","Dive the nearby reefs"],[-17.78,177.19]],
+["Malolo_Island","Malolo Island","NAN","Western Division",1,"c","The largest of the Mamanuca group, with reef-fringed beaches and small villages.",["Snorkel the house reef","Visit Yaro or Solevu village","Hike up Mt Uluisilo to the old American fort"],[-17.78,177.19]],
 ["Beqa_Island","Beqa Island","SUV","Central Division",1,"s","A reef-ringed island south of Viti Levu, home to shark dives and fire-walking tradition.",["Dive with bull sharks","See a fire-walking show","Snorkel the barrier reef"],[-18.4,178.1]],
-["Navala","Navala","NAN","Western Division",0,"s","A highland village where every house is a traditional thatched bure.",["Walk through the bure village","Join a kava ceremony","Swim in the Ba River"],[-17.62,177.78]],
+["Navala","Navala","NAN","Western Division",0,"s","A highland village with Fiji's largest group of traditional thatched bure houses.",["Walk through the bure village","Join a kava ceremony","Swim in the Ba River"],[-17.658,177.813]],
 ["Koroyanitu_National_Heritage_Park","Koroyanitu Park","NAN","Western Division",0,"s","A highland park with waterfalls, forest walks and Fijian village stays.",["Hike to Savuione Falls","Walk Mt Evans range","Stay in Abaca village"],[-17.66,177.57]],
 ["Colo-I-Suva_Forest_Park","Colo-i-Suva","SUV","Central Division",0,"s","A rainforest park above Suva with swimming holes and birdlife.",["Swim in the forest pools","Walk the jungle trails","Watch for tropical birds"],[-18.07,178.5]],
-["Rakiraki","Rakiraki","NAN","Western Division",0,"c","A north coast town on Viti Levu, a base for diving and the Nananu-i-Ra islands.",["Dive the Bligh Water reefs","Visit Ra's sugar mill","Take a boat to Nananu-i-Ra"],[-17.37,178.17]],
-["Nananu-i-Ra","Nananu-i-Ra","NAN","Western Division",1,"s","A small island off Rakiraki known for wind sports, quiet beaches and cheap stays.",["Kitesurf in the windy season","Snorkel the shallow reefs","Walk the island ridge"],[-17.28,178.22]],
-["Labasa","Labasa","LBS","Northern Division",1,"c","The main town of Vanua Levu's north, with a sugar mill and Hindu temples.",["Visit the Shri Sanatan temple","Walk the Waiqele hot springs","Take a market tour"],[-16.43,179.38]],
+["Rakiraki","Rakiraki","NAN","Western Division",0,"c","A north coast town on Viti Levu, a base for diving and the Nananu-i-Ra islands.",["Dive the Bligh Water reefs","Take a boat to Nananu-i-Ra"],[-17.37,178.17]],
+["Nananu-i-Ra","Nananu-i-Ra","NAN","Western Division",1,"c","A small island off Rakiraki known for wind sports, quiet beaches and cheap stays.",["Kitesurf in the windy season","Snorkel the shallow reefs","Walk the island ridge"],[-17.28,178.22]],
+["Labasa","Labasa","LBS","Northern Division",1,"c","The main town of Vanua Levu's north, with a sugar mill and Hindu temples.",["See the cobra-shaped rock at Naag Mandir temple","Visit the Waiqele hot springs","Browse the Labasa market"],[-16.43,179.38]],
 ["Vatulele","Vatulele Island","NAN","Western Division",1,"s","A quiet island south of Viti Levu with ancient red prawn pools and tapa weaving.",["See the red prawn pools","Watch tapa making","Snorkel the walled reef"],[-18.52,177.6]],
 ["Natadola_Beach","Natadola Beach","NAN","Western Division",0,"s","A long white sand bay on the Coral Coast with calm turquoise water.",["Swim and snorkel off the beach","Ride horses on the sand","Book a catamaran day trip"],[-18.09,177.32]],
-["Waya_Island","Waya Island","NAN","Western Division",1,"s","A volcanic island at the south of the Yasawas with hill walks and village visits.",["Hike to the peak viewpoint","Join a village kava evening","Swim at Sharks Bay beach"],[-17.27,177.12]]
+["Waya_Island","Waya Island","NAN","Western Division",1,"c","A volcanic island at the south of the Yasawas with hill walks and village visits.",["Hike to the peak viewpoint with a guide","Join a village kava evening","Snorkel with reef sharks"],[-17.27,177.12]]
 ]
 }

@@ -21,7 +21,7 @@ export const NO_STATION = {
   JP: ['Shirakawa-go', 'Kumano Kodo'],
   KR: ['DMZ', 'Seoraksan', 'Sokcho', 'Haeinsa', 'Tongyeong', 'Damyang', 'Buyeo', 'Hahoe Village', 'Bulguksa'],
   LT: ['Curonian Spit', 'Nida', 'Hill of Crosses', 'Palanga', 'Žemaitija National Park', 'Druskininkai', 'Pažaislis Monastery', 'Ventė Cape'],
-  LU: ['Vianden', 'Echternach', 'Müllerthal', 'Remich', 'Bourscheid Castle', 'Esch-sur-Sûre', 'Grevenmacher', 'Mondorf-les-Bains', 'Larochette', 'Beaufort Castle'],
+  LU: ['Vianden', 'Echternach', 'Müllerthal', 'Remich', 'Bourscheid Castle', 'Esch-sur-Sûre', 'Grevenmacher', 'Mondorf-les-Bains', 'Larochette', 'Beaufort Castle', 'Schengen'],
   NL: ['Kinderdijk', 'Keukenhof', 'Giethoorn', 'Hoge Veluwe', 'Wadden Sea', 'Delta Works', 'Efteling', 'Volendam', 'Bourtange'],
   PL: ['Tatra National Park', 'Ojców National Park', 'Pieniny', 'Bieszczady', 'Masuria', 'Kazimierz Dolny', 'Elbląg Canal', 'Białowieża Forest'],
   PT: ['Pena Palace', 'Óbidos', 'Nazaré', 'Peneda-Gerês', 'Serra da Estrela', 'Monsaraz', 'Arrábida', 'Alcobaça', 'Batalha', 'Ponte de Lima', 'Lamego', 'Marvão', 'Elvas', 'Mértola', 'Cabo da Roca', 'Peniche'],
