@@ -27,6 +27,7 @@
   "JMO": [1,0,"Pokhara"],
   "JUI": [1,0,"island flights from Norddeich"],
   "JUM": [2,0,"Nepalgunj, Surkhet"],
+  "KAB": [2,0,"fastjet: Harare, and Victoria Falls by way of Hwange"],
   "KUD": [2,0,"Kota Kinabalu, Sandakan (rural air service)"],
   "KYD": [1,0,"Daily Air from Taitung"],
   "LBW": [2,0,"Tarakan, Nunukan"],
@@ -54,6 +55,7 @@
   "USJ": [2,0,"summer-only flights (Almaty, Astana) for Lake Alakol; estimate"],
   "UZR": [2,0,"summer-only flights for Lake Alakol; estimate"],
   "WRY": [2,0,"Loganair inter-isles"],
+  "ZIG": [1,0,"reopened 1 May 2026: Transair from Dakar (DSS)"],
   "ZZH": [6,0,"opened 6 Dec 2026: Shenzhen, Changchun, Chengdu, Guilin, Harbin, Haikou (Shandong transport dept)"]
 },
 "none": {
