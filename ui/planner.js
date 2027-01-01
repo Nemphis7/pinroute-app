@@ -41,8 +41,9 @@ import { initSee, cardFocus, seeRow, shown, keepTaps } from './see.js';
 import { initWhere, whereRow, findHotels, areaPicked, areaPins, hotelPins, nearText, optionArgs } from './where.js';
 import { typedAmount } from './amount.js';
 import { budgetRow, budgetDetail, bookingInfo, costLine, formsFor, openForm, openKept, ownPlace } from './costs.js';
-import { noteRest, refOf, withRef, bookedAt, offList, offLine } from './note.js';
+import { ASK_DATES, noteRest, refOf, withRef, bookedAt, offList, offLine } from './note.js';
 import { headsOf, forHeads, otherHeads, headsNote } from './heads.js';
+import { cancelDay, cancelText, cancelUntil } from './cancel.js';
 import { wayWord, chosenWord, waysOf, legWord, legNoun, accessWord, farPort } from './rides.js';
 import { siteById } from '../src/sites.mjs';
 import { SHORT_TRIP_NIGHTS, returnOpen } from '../src/discover.mjs';
@@ -840,7 +841,7 @@ function changes() {
     if (!st.stale || st.chosen) continue;
     const own = ownStay(st.stale), booked = st.stale.booked && !own;      // friends or their flat: nothing was booked there
     out.push({ id: `stay|${st.key}`, date: st.checkin, ic: own ? House : BedDouble, booked, title: `${st.stale.name}, ${st.place}`,
-      sub: `${was(span(st.stale.checkin, st.stale.checkout), booked)} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
+      sub: `${was(span(st.stale.checkin, st.stale.checkout), booked)}${booked && cancelDay(st.stale, today())?.left >= 0 ? `, ${cancelUntil(st.stale)}` : ''} · now ${span(st.checkin, st.checkout)}`, fix: `Keep it for ${span(st.checkin, st.checkout)}`, keep: true,
       open: { kind: 'stop', index: st.stop }, run: () => keepStay(st) });
   }
   for (const a of V.outings || []) {
@@ -864,14 +865,14 @@ function changes() {
 const newDayFor = (a) => a.moved.to;
 // The same hotel on the new dates: not booked, with the meals its rate includes. A stay as long as before keeps its
 // price, so the trip's total does not lose the hotel; with more or fewer nights the old total no longer fits and goes.
-const OLD_PRICE = 'Price from the earlier dates, check it', ASK_DATES = 'ask them for the new dates';
+const OLD_PRICE = 'Price from the earlier dates, check it';
 const keepStay = (st) => {
   const o = st.stale, was = days(o.checkin, o.checkout), own = ownStay(o);
   const same = o.price != null && !!o.currency && was === st.nights;
   // The traveller reads on the hotel that a kept price is the one saved for the earlier dates
   // A booking stays with its number and what was paid, under the days it was made for, until the hotel has changed it
   const ref = o.booked && !own ? refOf(o.note) : null, rest = o.booked && !own ? noteRest(o.note) : o.note;
-  const old = [ref ? `Confirmation ${ref}` : null, o.booked && !own ? `booked for ${span(o.checkin, o.checkout)}${!same && o.price > 0 ? `, paid ${paidMoney(o.price, o.currency)}` : ''}: ${ASK_DATES}` : null, rest].filter(Boolean).join(', ').replace(/^b/, 'B').slice(0, 160);
+  const old = [ref ? `Confirmation ${ref}` : null, o.booked && !own ? `booked for ${span(o.checkin, o.checkout)}${!same && o.price > 0 ? `, paid ${paidMoney(o.price, o.currency)}` : ''}${cancelUntil(o) ? `, ${cancelUntil(o)}` : ''}: ${ASK_DATES}` : null, rest].filter(Boolean).join(', ').replace(/^b/, 'B').slice(0, 160);
   const note = same && !old.includes(OLD_PRICE) ? [old, OLD_PRICE].filter(Boolean).join(' · ').slice(0, 160) : old;
   const priced = same ? ` Its price is kept as it was saved, ${o.currency} ${o.price} for ${nightsTxt(st.nights)}; it is not checked for the new dates.`
     : o.price != null && was !== st.nights ? ` Its price was for ${nightsTxt(was)} and the stay is ${nightsTxt(st.nights)} now, so it has no price until one is found for the new dates.` : '';
@@ -1458,7 +1459,7 @@ function hotelBlock(x) {
     h('div', { class: 'block-head' }, h('h3', { id: 'part-stay', tabindex: '-1', text: 'Where to stay' }),
       state.text ? h('span', { class: `pill ${state.tone}` }, state.tone === 'done' ? icon(Check) : null, state.text) : null,
       h('span', { class: 'small', text: `${day(st.checkin)} to ${day(st.checkout)} · ${nightsTxt(st.nights)}` })),
-    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked && !ownStay(st.stale) ? 'It was marked booked, so change or cancel it with the hotel. ' : ''}Choose a place for the new dates. `,
+    st.stale ? h('div', { class: 'note warn' }, `${st.stale.name} was saved for ${day(st.stale.checkin)} to ${day(st.stale.checkout)}, before the dates moved. ${st.stale.booked && !ownStay(st.stale) ? `It was marked booked, so change or cancel it with the hotel${cancelDay(st.stale, today())?.left >= 0 ? ` (${cancelUntil(st.stale)})` : ''}. ` : ''}Choose a place for the new dates. `,
       h('button', { class: 'link', disabled: ui.busy, onclick: () => clearStay(st, st.stale) }, 'Remove it')) : null,
     // Chosen: the hotel, what can be done with it and its booking stay together; how to look for one is done with
     c ? h('div', { class: 'ticket stay-ticket' },
@@ -1466,6 +1467,7 @@ function hotelBlock(x) {
       h('div', { class: 'tmain' },
         h('p', { class: 'tsum' }, h('span', { class: 'kind-ic' }, icon(own ? House : BedDouble)), c.name),
         c.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[c.meals])) : null,
+        own || over() ? null : cancelPill(c),
         own ? (c.note ? h('p', { class: 'small', text: c.note }) : null)
           : h('p', { class: 'small', text: [c.area, nearText(st, c), c.booked ? more : c.note, c.source && !isOwn(c.source) ? `via ${c.source}` : null].filter(Boolean).join(' · ') || ' ' })),
       own ? null : h('div', { class: 'tside' }, c.price != null ? h('span', { class: 'price', text: money(c.price, c.currency) }) : null,
@@ -1477,7 +1479,7 @@ function hotelBlock(x) {
       c.booked && !c.link ? null : h('button', { class: c.link && !c.booked ? 'primary' : '', onclick: () => app.openLink({ kind: 'hotel', url: c.link || st.link }) }, icon(ExternalLink), c.link ? 'Booking page' : 'Find hotels on Booking.com'),
       h('button', { 'aria-pressed': String(!!c.booked), disabled: ui.busy, onclick: () => setStayBooked(st, !c.booked) }, icon(Check), c.booked ? 'Booked' : 'Mark booked'),
       h('button', { class: 'ghost', disabled: ui.busy, onclick: () => clearStay(st, c) }, 'Choose another hotel')) : null,
-    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency }, (d) => saveStay(st, { ...(d.ref != null && { note: withRef(c.note, d.ref, 160) }), ...d.paid },
+    c?.booked && !renaming ? bookingInfo(key, { ref: refOf(c.note), price: c.price, currency: c.currency, ...(!own && { until: c.free_cancel_until || '', lastDay: st.checkin }) }, (d) => saveStay(st, { ...(d.ref != null && { note: withRef(c.note, d.ref, 160) }), ...d.paid, ...(d.until != null && { free_cancel_until: d.until || null }) },
       `the traveller saved the booking details of ${c.name} in ${st.place}.`), own) : null,
     ...(c ? [] : [areasBlock(st), hotelPrefsEl(st), st.options?.length ? stayOptions(st) : null, ownForm()]),
     waiting[key] ? skeleton(`Your assistant is suggesting where to stay in ${x.place}`, 2) : null,
@@ -1496,6 +1498,13 @@ function areasBlock(st) {
   const line = named && !st.areas?.list.some((a) => a.name === named) ? h('p', { class: 'small area-named' }, icon(MapPin), ` Looking in ${named}. `, h('button', { class: 'link', disabled: ui.busy, onclick: () => save('set_hotel_prefs', { trip_id: V.trip.id, place: st.place, area: null }, `the traveller no longer wants to stay in ${named} in ${st.place}.`) }, 'Look everywhere')) : null;
   return row || line ? h('div', { class: 'see-wrap areas' }, row, line, findHotels(st)) : null;
 }
+// Until when it can be cancelled for nothing: in its last week, once booked, as a warning; once over, only a booked one says so
+function cancelPill(x) {
+  const c = cancelDay(x, today());
+  if (!c || (c.ended && !x.booked)) return null;
+  const text = cancelText(x, today());
+  return c.ended ? h('p', { class: 'small', text }) : h('p', { class: 'meals' }, h('span', { class: `pill ${x.booked && c.soon ? 'warn' : 'done'}` }, icon(x.booked && c.soon ? CalendarClock : ShieldCheck), text));
+}
 // The places Claude saved for a stop, side by side: swipe through them, open one on Booking.com or choose it
 const optScroll = {};      // where each stop's cards were scrolled to, so a re-render keeps them there
 function stayOptions(st) {
@@ -1513,6 +1522,7 @@ function stayOptions(st) {
       h('p', { class: 'small so-meta' }, o.stars ? h('span', { class: 'so-stars', 'aria-label': `${o.stars} stars` }, icon(Star), String(o.stars)) : null,
         o.score != null ? `${o.score.toFixed(1)}${o.reviews ? ` · ${Number(o.reviews).toLocaleString('en-GB')} reviews` : ''}` : null),
       o.meals ? h('p', { class: 'meals' }, h('span', { class: 'pill done' }, icon(UtensilsCrossed), MEAL_WORDS[o.meals])) : null,
+      cancelPill(o),
       o.area || nearText(st, o) ? h('p', { class: 'small', text: [o.area, nearText(st, o)].filter(Boolean).join(' · ') }) : null,
       o.note ? h('p', { class: 'small so-note', text: o.note }) : null,
       h('div', { class: 'so-foot' },
@@ -1612,7 +1622,7 @@ function prefsWords(st) {
 // A hotel marked booked is asked about first: its confirmation number goes too
 const clearStay = (st, c) => (c.booked && !ownStay(c) ? openConfirm({ title: `Take ${c.name} off the trip?`, text: 'It is marked booked. Its confirmation number and the price you paid go too. This does not cancel the booking itself.', action: 'Take it off', run: () => dropStay(st, c) }) : dropStay(st, c));
 const dropStay = (st, c) => save('clear_stay', { trip_id: V.trip.id, stay_key: c === st.stale ? `stay|${st.place}|${st.stale.checkin}|${st.stale.checkout}` : st.key }, `the traveller removed ${c.name} from ${st.place}.`);
-const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))) }, told);
+const saveStay = (st, change, told) => save('choose_stay', { trip_id: V.trip.id, stay_key: st.key, ...Object.fromEntries(Object.entries({ ...st.chosen, ...change }).filter(([k, v]) => v != null && ['name', 'price', 'currency', 'link', 'source', 'meals', 'note', 'booked'].includes(k))), ...(change.free_cancel_until !== undefined && { free_cancel_until: change.free_cancel_until }) }, told);
 const setStayBooked = async (st, booked) => {
   // Booked for the new dates now: what the note said to ask for is done
   const note = booked && st.chosen.note?.includes(ASK_DATES) ? st.chosen.note.replace(new RegExp(`(?:^|, )booked for [^:]+: ${ASK_DATES}`, 'i'), '').replace(/^(?:, | · )/, '') : null;
@@ -1637,7 +1647,7 @@ function askStay(x, st) {
   const open = !wish.length && !st.ownPrefs ? ` I haven't picked what matters to me in a hotel in ${x.place} and leave it to you: unless the chat already says what I want, go by this trip without asking me first, and say in one line what kind of place you looked for; if I then tell you what I want there, save it with set_hotel_prefs (trip_id "${V.trip.id}"; place "${x.place}" when it is for this place only).` : '';
   // Hotels are the one lookup where the traveller's own hotel-search connectors help: they have the places and the prices
   return ask(`stay|${st.key}`,
-    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open}${car}${first} ${area || first || !st.areas?.list.length ? 'Tell me' : 'I haven\'t picked an area, so take the one that suits us best and tell me which, and'} what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay and meals, and its photo and position from the hotel search, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
+    `Where should I stay in ${where} from ${longDay(st.checkin)} to ${longDay(st.checkout)} (${nightsTxt(st.nights)}), ${whoTravels()}?${wants}${trip}${open}${car}${first} ${area || first || !st.areas?.list.length ? 'Tell me' : 'I haven\'t picked an area, so take the one that suits us best and tell me which, and'} what kind of place to look for. ${inClaude() ? 'If I have a hotel-search connector in Claude (Booking.com, Expedia or another), search it for these dates' : 'If you have a hotel search, use it for these dates'} and pick the five places that fit best, with their price for the stay and what meals it includes; otherwise answer from what you know. Save them with Got a Plan's save_stay_options (trip_id "${V.trip.id}", stay_key "${st.key}"), best fit first, each with its Booking.com page link, stars, review score, price for the stay, meals and, where the rate says it, the last day of free cancellation, and its photo and position from the hotel search, so I can compare them as cards in the planner and choose there. Give me Got a Plan's Booking.com search for these dates with hotel_link (trip_id "${V.trip.id}", stop ${st.stop}). If I name the place I picked in the chat instead, save it to Got a Plan with choose_stay (trip_id "${V.trip.id}", stay_key "${st.key}"), with meals when the rate includes any. For flights, tours and getting between places, use only Got a Plan's own tools and what you know.`,
     { poll: refresh, done: () => mark() !== before, own: false });
 }
 
