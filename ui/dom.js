@@ -61,7 +61,15 @@ export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many
 export const travellers = (adults, kids = []) => (kids.length ? `${plural(adults, 'adult')} and ${plural(kids.length, 'child', 'children')}` : plural(adults, 'traveller'));
 // The children's ages in brackets after them: "age 7", "ages 4, 7"
 export const agesOf = (kids) => `${kids.length === 1 ? 'age' : 'ages'} ${kids.join(', ')}`;
+// A trip's travellers for the assistant, with what a hotel, a fare or an outing needs to know: "2 adults and 1 child (age 7)"
+export const whoGoes = ({ adults, children = [] }) => `${plural(adults, 'adult')}${children?.length ? ` and ${plural(children.length, 'child', 'children')} (${agesOf(children)})` : ''}`;
 export const money = (n, c) => new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR', maximumFractionDigits: 0 }).format(n);
+// What was paid, to the cent: "€134.50"; without any, "€134"
+export const paidMoney = (n, c) => (Number.isInteger(n) ? money(n, c) : new Intl.NumberFormat('en-GB', { style: 'currency', currency: c || 'EUR' }).format(n));
+// A ticket's price for one person: "from €14 each", and something that costs nothing is free
+export const fromPrice = (n, c, each = true) => (n == null ? null : n > 0 ? `from ${money(n, c)}${each ? ' each' : ''}` : 'Free');
+// "Peru, Bolivia and Chile"
+export const listed = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0] || '');
 // A stay's nights with what one night costs: "3 nights · €84 a night"; a single night or no price gives the nights only.
 // Hotel sites and budgets think per night, a stay total alone hides that a longer stop costs less each night.
 export const nightsPrice = (n, price, c) => (price > 0 && n > 1 ? `${nightsTxt(n)} · ${money(price / n, c)} a night` : nightsTxt(n));

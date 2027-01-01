@@ -325,7 +325,7 @@ test('a ferry: searches 12Go for its day, Claude saves the ways to go, the trave
   const ferry = (await server()).legs.find((l) => l.fromName === 'Koh Phi Phi' && l.toName === 'Koh Lanta');
   await toTrip(frame());
   await leg(ferry.key).click();
-  assert.match(await frame().locator('.detail .meta').first().textContent(), /^Ferry · .* · about \d+ km/);
+  assert.match(await frame().locator('.detail .meta').first().textContent(), /^Ferry · .* · \d+ km in a straight line$/);
   // Got a Plan's own search gives the booking sites for the leg's day straight away
   await frame().getByRole('button', { name: `Search 12Go for ${shortDay(ferry.date)}` }).click();
   await page.waitForFunction(() => window.__links.some((u) => u.startsWith('https://12go.asia/en/travel/koh-phi-phi/koh-lanta?date=')));

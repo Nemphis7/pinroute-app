@@ -105,7 +105,7 @@ export function eatBlock(x, busy, researching) {
   const t = cur(C.view().trip, of());
   return h('section', { class: 'block eat' },
     h('div', { class: 'block-head' }, h('h3', { text: `Places to eat in ${x.place}` })),
-    h('p', { class: 'meta', text: 'Your assistant looks for places near what you are doing each day. How do you eat?' }),
+    h('p', { class: 'meta', text: 'Your assistant looks for places near what you are doing each day. How do you eat? An allergy, or anything else, you can tell your assistant in the chat.' }),
     h('div', { class: 'chips', role: 'group', 'aria-label': 'How you eat' },
       all(DIETS, t.diet).map((w) => chip(`diet-${slug(w)}`, w, has(t.diet, w), () => setTrip({ diet: toggle(t.diet, w) })))),
     h('div', { class: 'acts' }, h('button', { class: 'primary', disabled: researching || busy || null, onclick: () => C.askEat(x) }, icon(Utensils), 'Find places to eat')));

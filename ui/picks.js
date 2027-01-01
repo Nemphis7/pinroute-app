@@ -6,7 +6,7 @@ import { X, Check, Undo2, Sunrise, Sun, Moon, ExternalLink, Ticket, Star, Sparkl
 import { app, ui, textOf, showError, tell, waiting } from './core.js';
 import { answerBlock } from './answer.js';
 import { adNote } from './newtrip.js';
-import { h, icon, day, dayNo, days as between, span, money } from './dom.js';
+import { h, icon, day, dayNo, days as between, span, money, fromPrice } from './dom.js';
 import { picture } from './photo.js';
 import { spring, project, tracker, tick, reduced } from './motion.js';
 import { SLOTS, stopPlan, closedText, isClosed, movedPick } from './days.js';
@@ -416,17 +416,18 @@ function daysBlock(x, days, kept, open = [], left = [], closedOut = [], other = 
 const nth = (date) => dayNo(date) || between(C.view().trip.start, date) + 1;
 // The days of a stop, one under the other: a heading, then what is planned as photo cards in the order of the day. Shown on
 // the stop's page and, with trip, on the page of the whole trip, where each heading and card is also a mark the map
-// follows (ui/follow.js), and the days they arrive and leave show only with something on them, as the ride has its own row
+// follows (ui/follow.js), and the days they arrive, leave or are on the way show only with something on them, as the ride
+// has its own row
 function dayList(x, days, { shown = null, trip = false, other = [] } = {}) {
   const all = C.view().picks[x.place] || [], last = days.length - 1, now = C.today?.();
   const mark = (kind, date, more = {}) => (trip ? { 'data-mark': [kind, x.index, date, more['data-plan']].filter((v) => v != null).join('|'), 'data-kind': kind, 'data-in': x.index, 'data-day': date } : {});
   return h('ol', { class: 'days' }, days.map((d, i) => {
     const slots = SLOTS.filter((s) => d.slots[s].length), nos = new Map(dayStops(d, all).map((p) => [p.name, p.n]));
-    if (trip && !slots.length && last && (i === last || !i)) return null;
+    if (trip && !slots.length && (!d.parts.length || (last && (i === last || !i)))) return null;
     return h('li', { class: `pday${d.date === shown ? ' on' : ''}${slots.length ? '' : ' free'}`, 'data-day': d.date, 'aria-current': d.date === now ? 'date' : null, style: `--delay:${Math.min(i, 8) * 60}ms` },
       h('div', { class: 'pday-head', ...mark('day', d.date) },
         h(trip ? 'h3' : 'h4', { class: 'pday-date', text: `Day ${nth(d.date)}` }),
-        h('span', { class: 'pday-when', text: [dayNo(d.date) ? null : day(d.date), d.tag, slots.length ? null : 'nothing planned'].filter(Boolean).join(' · ') }),
+        h('span', { class: 'pday-when', text: [dayNo(d.date) ? null : day(d.date), d.tag, slots.length || !d.parts.length ? null : 'nothing planned'].filter(Boolean).join(' · ') }),
         d.date === now ? h('span', { class: 'pday-now', text: 'Today' }) : null,
         !slots.length && trip ? h('button', { class: 'ghost icon pday-add', 'aria-label': `Find something for day ${nth(d.date)} in ${x.place}`, title: `What to do in ${x.place}`, onclick: () => C.openSee?.(x) }, icon(Plus)) : null),
       slots.map((s) => h('div', { class: `slot s-${s}` }, d.slots[s].map((p) => planItem(x, p, days, d.date, nos.get(p.name), trip && mark('spot', d.date, { 'data-plan': p.name }), other)))));
@@ -483,7 +484,7 @@ function planItem(x, p, days, at, n, mark, other = []) {
         h('span', { class: 'when', text: [at && (p.wholeDay ? 'All day' : SLOT[p.slot]), p.suggested ? 'Suggested' : null].filter(Boolean).join(' · ') }),
         h('span', { class: 'pname', text: p.name }),
         p.why ? h('span', { class: 'why', text: p.why }) : null,
-        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.area, p.price_from != null ? `from ${money(p.price_from, p.currency)}` : null].filter(Boolean).join(' · ') }),
+        h('span', { class: 'kind', text: [kind === 'other' ? null : KIND[kind], p.area, fromPrice(p.price_from, p.currency, C.view().budget?.adults > 1)].filter(Boolean).join(' · ') }),
         p.shut ? h('span', { class: 'kind shut', text: `${closedText(p).replace(/^c/, 'C')}` }) : null),
       p.pinned ? h('span', { class: 'pin-dot', title: 'You put it here' }) : null),
     p.suggested && !open ? h('button', { class: 'pi-keep', 'aria-label': `Keep ${p.name}`, title: 'Keep', disabled: ui.busy, onclick: () => choose(x, [{ name: p.name, status: 'keep' }], `the traveller kept ${p.name} in ${x.place}.`) }, icon(Check)) : null,

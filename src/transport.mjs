@@ -104,11 +104,24 @@ export async function withPartnerLinks(sites, ctx = {}) {
   });
 }
 
-// Where a leg's rides are booked, as it is kept with each of them: the best of its searches, on the leg's day and for everyone
+// Whether a ride can be booked on a site: a train company sells its own trains, a ferry site boats, a bus site buses
+const INCA_RAIL = /inca ?rail/i;
+function sellsRide({ site }, { mode, operator }) {
+  if (site === 'PeruRail') return ['train', 'combined'].includes(mode) && !INCA_RAIL.test(operator || '');
+  if (site === 'Inca Rail') return ['train', 'combined'].includes(mode);
+  if (site === 'Ferryhopper') return ['ferry', 'speedboat', 'combined'].includes(mode);
+  if (site === 'Busbud') return ['bus', 'minivan', 'combined'].includes(mode);
+  return true;
+}
+// Where a leg's rides are booked, as it is kept with each of them: for a ride, the best of the leg's searches that sells it,
+// on the leg's day and for everyone
 async function bookingFor(t, l, env) {
-  const [plain] = searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode });
-  const [{ site, url, partner }] = await withPartnerLinks([plain], { env });
-  return { site, url, partner, ...(partner && { search: plain.url }) };
+  const sites = searchSites({ from: l.fromName, to: l.toName, date: l.date, adults: t.adults, children: t.children, country: l.country, toCountry: l.toCountry, mode: l.mode });
+  const links = await withPartnerLinks(sites, { env });
+  return (ride) => {
+    const i = Math.max(0, sites.findIndex((x) => sellsRide(x, ride))), { site, url, partner = false } = links[i];
+    return { site, url, partner, ...(partner && { search: sites[i].url }) };
+  };
 }
 
 // The ground legs of a trip, each with the country it is in and the options saved for it
@@ -152,6 +165,11 @@ export function ridesForAll(trip) {
 
 // The saved options of a leg, on its current date only: options for an earlier date of the same hop are not shown
 export const ridesFor = (trip, key) => trip.rides?.[key]?.options || null;
+// How long the ride chosen for a leg takes, in minutes: saved with it, or as the option it was chosen from says; null when neither does
+export function rideMinutes(trip, key) {
+  const c = trip.choices?.[key];
+  return c?.minutes ?? (c?.ride ? ridesFor(trip, key)?.find((o) => o.mode === c.ride && (!o.depart || String(c.summary).includes(o.depart)))?.minutes : null) ?? null;
+}
 // The same options, and a ride chosen, as the planner and the assistant see them. A drive in the traveller's own car or a
 // walk has nothing to book: no link or booking site, also on ones saved with one. On a trip without dates the days are only
 // stand-ins, so no link opens on one. The plain search kept beside a partner link stays here.
@@ -284,7 +302,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     const again = legOf(t, leg_key);
     if (again.error) return again.error;
     const l2 = again.l;
-    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, ...(!NO_BOOKING.has(o.mode) && { book }) }));
+    const clean = options.map((o) => ({ ...o, currency: o.currency ? o.currency.toUpperCase() : null, ...(!NO_BOOKING.has(o.mode) && { book: book(o) }) }));
     // Options for this hop on another date give way to these
     const rides = withoutLeg(t.rides, legs(t), leg_key);
     rides[leg_key] = { options: clean, names: [l2.fromName, l2.toName], at: new Date().toISOString() };
@@ -311,7 +329,7 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (!o) return fail(list.length ? `Leg ${leg_key} has ${list.length} options, numbered 0 to ${list.length - 1}.` : `No options are saved for ${leg_key} yet: save_transport_options saves them.`);
     const single = o.price != null && o.per_person !== false && o.mode !== 'drive', total = o.price == null ? null : single ? o.price * headsOf(t) : o.price;
     const line = rideLine(o, l);
-    others[leg_key] = { summary: line, ...(o.mode === 'combined' && { word: wayWord(o, l) }), price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, ...(!NO_BOOKING.has(o.mode) && o.book?.search && { search: o.book.search }), source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    others[leg_key] = { summary: line, ...(o.mode === 'combined' && { word: wayWord(o, l) }), ...(o.minutes && { minutes: o.minutes }), price: total, currency: o.currency || null, ...(!NO_BOOKING.has(o.mode) && { heads: headsOf(t), ...(single && { each: o.price }) }), link: NO_BOOKING.has(o.mode) ? null : o.book?.url || null, ...(!NO_BOOKING.has(o.mode) && o.book?.search && { search: o.book.search }), source: NO_BOOKING.has(o.mode) ? null : o.book?.site || null, ride: o.mode, names: [l.fromName, l.toName], at: new Date().toISOString() };
     // Nothing to book for a drive or walk: a booked mark left from before the choice goes
     // So does one that belongs to another ride: its confirmation number and price paid are not this one's. With no ride
     // chosen yet, the choice says which one they booked. The same company, times and places are the same ride, whatever its
@@ -337,9 +355,9 @@ export function registerTransportTools(server, { env, owner, store, mine, noTrip
     if (error) return error;                                                          // its day moved again meanwhile
     if (!t.choices?.[oldKey]) return fail(`The ride chosen for ${l.fromName} → ${l.toName} was removed meanwhile.`);
     const others = withoutLeg(t.choices, legs(t), l.key);
-    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book });
-    const { search, ...rest } = c, linked = c.link && !NO_BOOKING.has(c.ride);
-    others[l.key] = { ...rest, link: linked ? book.url : null, ...(linked && book.search && { search: book.search }), source: c.link ? book.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
+    const fresh = (o) => NO_BOOKING.has(o.mode) ? o : ({ ...o, book: book(o) });
+    const { search, ...rest } = c, linked = c.link && !NO_BOOKING.has(c.ride), shop = book({ mode: c.ride, operator: c.summary });
+    others[l.key] = { ...rest, link: linked ? shop.url : null, ...(linked && shop.search && { search: shop.search }), source: c.link ? shop.site : c.source || null, names: [l.fromName, l.toName], at: new Date().toISOString() };
     const rides = Object.fromEntries(Object.entries(t.rides || {}).filter(([k]) => k !== oldKey));
     const opts = t.rides?.[oldKey]?.options;
     if (t.rides?.[l.key]) rides[l.key] = t.rides[l.key];

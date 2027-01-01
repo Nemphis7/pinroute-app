@@ -19,7 +19,7 @@ const keepLine = (account) => `Without an account, plans you don't use for ${spa
 export function saveRow(account, tripId = null) {
   if (!unsaved(account)) return null;
   const route = !!tripId;
-  return h('div', { class: `keep${route ? ' route' : ''}` },
+  return h('div', { class: `keep-trips${route ? ' route' : ''}` },
     h('span', { class: 'keep-ic' }, icon(CloudUpload)),
     h('div', { class: 'keep-t' }, h('b', { text: route ? 'Keep this route' : 'Keep your trips' }), h('p', { class: 'small', text: `${keepLine(account)} Save ${route ? 'it' : 'them'} with just your email.` })),
     h('button', { id: route ? 'save-route' : 'save-account', class: route ? 'primary' : null, onclick: () => openSave(account, route ? { route, reopen: ['open_planner', { trip_id: tripId }] } : {}) }, route ? 'Save this route' : 'Save to an account'));
