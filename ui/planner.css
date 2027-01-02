@@ -429,8 +429,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .nt-main .nt-hero h2 { font-size: 28px; line-height: 32px; font-weight: 680; letter-spacing: -0.02em; text-wrap: balance; }
 .nt-hero .meta { color: rgb(255 255 255 / 0.92); text-wrap: pretty; }
 /* On a photo the shade under the words is as tall as they are */
-.nt-hero > .hero-art + .nt-hero-t { position: relative; }
-.nt-hero > .hero-art + .nt-hero-t::before { content: ''; position: absolute; z-index: -1; inset: -72px calc(-1 * var(--s-4)) calc(-1 * var(--s-4)); background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.64) calc(100% - 72px), rgb(7 27 21 / 0)); pointer-events: none; }
+.nt-hero > .nt-hero-t, .nt-hero:has(> .hero-art)::before { grid-area: 1 / 1; }
+.nt-hero:has(> .hero-art)::before { content: ''; z-index: -1; margin: -72px calc(-1 * var(--s-4)) calc(-1 * var(--s-4)); background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.64) calc(100% - 72px), rgb(7 27 21 / 0)); pointer-events: none; }
 .nt-face .hero-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(7 27 21 / 0.82), rgb(7 27 21 / 0) 130px); }
 .nt-hero .wa-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.94), rgb(7 27 21 / 0.8) 90px, rgb(7 27 21 / 0) 190px); }
 .nt-hero.low .wa-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.7) 44px, rgb(7 27 21 / 0) 104px); }
@@ -2002,6 +2002,10 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 ::view-transition-group(nt-face) { animation-duration: 340ms; animation-timing-function: var(--ease); overflow: clip; border-radius: 24px; }
 ::view-transition-old(nt-face), ::view-transition-new(nt-face) { width: 100%; height: 100%; object-fit: cover; }
 ::view-transition-old(nt-face):only-child { animation: 120ms var(--ease-in) both fade-out; }
+/* The words on it do not grow with it: the old ones go, then the new ones come */
+.nt-hero:has(> .hero-art > .pic) > .nt-hero-t { view-transition-name: nt-words; }
+::view-transition-old(nt-words) { animation: 90ms var(--ease-in) both fade-out; }
+::view-transition-new(nt-words) { animation: 200ms 100ms var(--ease) both fade-in; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
 .dtools > .refine { display: block; flex: 1; min-width: 0; padding: 0; background: none; }
