@@ -103,7 +103,7 @@ test('an answer that comes in the middle of a press waits for its end: the press
   const rows = frame().locator('.dests li');
   await rows.nth(1).waitFor();
   let answer; slow = (n, a) => (a.compare?.length === 1 ? new Promise((r) => { answer = r; }) : null);
-  await rows.nth(0).locator('.dname').click();
+  await rows.nth(0).locator('label').click();
   await until('the first tick is on its way', () => !!answer);
   await page.mouse.move(...await middle(rows.nth(1).locator('.dname')));
   await page.mouse.down();
@@ -345,7 +345,7 @@ test('one message for two quick taps, and the first words stay in their box unti
   const twice = async (at) => { const [x, y] = await middle(at); await page.mouse.click(x, y); await page.waitForTimeout(100); await page.mouse.click(x, y); };
   await openWhen();
   slow = () => new Promise((r) => setTimeout(r, 200));
-  await frame().locator('#wish').click(); await page.keyboard.type('only Sulawesi');
+  await frame().locator('.wish > summary').click(); await frame().locator('#wish').click(); await page.keyboard.type('only Sulawesi');
   await twice(frame().locator('#wish-go'));
   await until('the wish is sent', async () => (await messages()).length > 0); await page.waitForTimeout(500);
   assert.equal((await messages()).length, 1);

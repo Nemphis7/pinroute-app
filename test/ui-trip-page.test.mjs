@@ -382,7 +382,8 @@ test('how the trip is set up waits at the end of the page, and in its menu', { s
   await f.getByRole('menuitem', { name: /Change the route on the map/ }).click();
   await f.locator('.bm').waitFor();
   assert.equal(await f.locator('#list .rail').isVisible(), false, 'the builder has the page');
-  assert.equal(await f.locator('.trip-head h1').isVisible(), false);
+  const title = await f.locator('.trip-head h1').boundingBox();
+  assert.ok(title.width <= 1 && title.height <= 1, 'the trip\'s title makes room');
   assert.equal(p.failed, undefined);
   await p.close();
 });

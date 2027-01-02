@@ -25,7 +25,7 @@ export function hops(map, a, b) {
 // The part of the map to show, { x, y, w, h }: the places with room around them, or the lived-in world while there are none.
 // It takes the shape of a picture w by h with words on it, over its lower part (foot pixels) or its left one (left), so the
 // places stand clear of them. Never closer than least map units across, so the picture stays a map of the world
-const WORLD = { x: 130, y: 62, w: 700, h: 300 };
+const WORLD = { x: 166, y: 58, w: 794, h: 344 };
 export function worldBox(points, { w, h, foot = 0, left = 0, least = 330, pad = 46 }) {
   const fw = Math.max(w - left, w * 0.3), fh = Math.max(h - foot, h * 0.3), shape = fw / fh, xs = points.map((p) => p[0]), ys = points.map((p) => p[1]);
   let b = WORLD;

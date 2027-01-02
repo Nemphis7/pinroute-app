@@ -49,6 +49,21 @@ export function wantPhoto(q, then) {
   waiting.get(k).push(then);
 }
 
+// Calls then once el is on the screen, or close to it in what scrolls
+const unseen = new Map();
+let watch = null;
+function whenSeen(el, then) {
+  const root = document.querySelector('#app[data-layout="app"] #body');   // null: the page itself scrolls
+  if (!watch || watch.root !== root) {
+    watch?.disconnect(); unseen.clear();
+    watch = new IntersectionObserver((l) => {
+      for (const { target: x, isIntersecting: on } of l) if (on) { watch.unobserve(x); const run = unseen.get(x); unseen.delete(x); run?.(); }
+      for (const x of unseen.keys()) if (!x.isConnected) { watch.unobserve(x); unseen.delete(x); }   // gone with a redraw
+    }, { root, rootMargin: '300px', scrollMargin: '300px' });
+  }
+  unseen.set(el, then); watch.observe(el);
+}
+
 // The Creative Commons page for a licence's short name ('CC BY-SA 3.0', 'CC BY 2.0 at'); null for any other licence
 export function licenceUrl(lic) {
   const t = String(lic || '').trim();
@@ -74,9 +89,10 @@ const none = () => h('span', { class: 'pic-none', 'aria-hidden': 'true' }, icon(
 // small: the pin-sized copy; fine: a small picture that is still too large for that copy, so it stays sharp. credit: the
 // photographer's line over the picture (a small picture names them on hover, and the trip's photo credits list them).
 // others: places to show instead, in this order, where the first has no photo; none: what to show when no one has
-export function picture(q, { small = false, fine = false, credit = false, onPhoto = null, others = [], none: last = null } = {}) {
+// later: asked for once it is about to be seen, for the pictures of a long list
+export function picture(q, { small = false, fine = false, credit = false, onPhoto = null, others = [], none: last = null, later = false } = {}) {
   const box = h('span', { class: `pic${small ? ' pic-s' : ''}` }, none());
-  const look = (p) => { const have = photoOf(p); if (have !== undefined) show(have); else wantPhoto(p, show); };
+  const look = (p) => { const have = photoOf(p), ask = () => wantPhoto(p, show); if (have !== undefined) show(have); else if (later) whenSeen(box, ask); else ask(); };
   const show = (ph) => {
     if (!ph) { if (others.length) { [q, ...others] = others; look(q); } else if (last) { box.classList.add('in'); box.replaceChildren(last()); } return; }
     const img = h('img', { src: small && !fine ? ph.thumb || ph.photo : ph.photo, alt: '', decoding: 'async', loading: 'lazy', draggable: 'false', referrerpolicy: 'no-referrer', title: ph.credit ? creditText(ph.credit) : null });

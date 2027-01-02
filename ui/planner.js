@@ -14,12 +14,12 @@ import { answerBlock } from './answer.js';
 import { h, s, icon, pageTitle, day, dayNo, longDay, span, spanYear, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
-import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
+import { takeNew, newCard, newSteps, newScreen, newKey, growing, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, bookedRows, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
-import { holdRedraw, leaveBox } from './hold.js';
+import { holdRedraw, holdUntil, leaveBox } from './hold.js';
 import { mayShow, onMixed, onTheWay, stopNow } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => whoGoes(V.trip);
@@ -281,8 +281,25 @@ function visible(el) {
   return r.bottom > 0 && r.top < window.innerHeight;
 }
 let heldMark = null;                     // the control that had the focus when a save turned it off
+let coming = null;                       // the step of a new trip on its way in: its key, and how to cut that short
+// Draws a step as it comes in; the redraws that come meanwhile wait until it is there
+function comeIn(draw, then) {
+  const t = document.startViewTransition(draw), own = coming = { key: newKey(), cut: () => t.skipTransition() };
+  t.finished.finally(() => { if (coming === own) coming = null; then?.(); });
+  holdUntil(t.finished);
+}
 function render() {
-  if (!screen || holdRedraw(render)) return;
+  if (!screen) return;
+  if (holdRedraw(render)) {
+    // One that is not to come after all (its save failed) makes way at once
+    if (coming && (screen !== 'new' || coming.key !== newKey())) coming.cut();
+    return;
+  }
+  // A country tapped on the map of the start page: its photo grows into the page it opens
+  if (screen === 'new' && $('app').dataset.screen === 'home' && layout() !== 'card' && growing() && document.startViewTransition && !reduced()) comeIn(drawScreen);
+  else drawScreen();
+}
+function drawScreen() {
   drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   // A press turns its button off while it saves, which takes the focus away: it is back once the button is on again
@@ -325,7 +342,7 @@ function render() {
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
-      document.startViewTransition(swap).finished.finally(() => { body.style.viewTransitionName = ''; });
+      comeIn(swap, () => { body.style.viewTransitionName = ''; });
     } else swap();
   }
   const dialog = airMapDialog() || tripDialog(), overlay = $('overlay'), shown = overlay.querySelector(':scope > :not(.closing)');
@@ -357,8 +374,9 @@ function render() {
   const heading = /^H[12]$/.test(f?.tagName);
   if (f && heading) f.setAttribute('tabindex', '-1');
   if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
-    // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put
-    f.focus({ preventScroll: ui.away || turned || moved || !inView || (!dialog && !!shown) });
+    // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put. So it does
+    // under a country ticked where only part of it shows
+    f.focus({ preventScroll: ui.away || turned || moved || !inView || f.type === 'checkbox' || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }

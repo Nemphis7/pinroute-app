@@ -102,6 +102,7 @@ test('a trip can be deleted from the start screen, after a question', { skip }, 
 
 test('what the traveller has in mind goes to Claude, and the planner follows what Claude sets', { skip }, async () => {
   const { page, f } = await open('plan_new_trip', { way: 'where', step: 'country' });
+  await f.locator('.wish > summary').click();
   await f.locator('#wish').fill('Indonesia, but only Sulawesi');
   await f.getByRole('button', { name: 'Ask your assistant to set this up' }).click();
   await page.waitForFunction(() => window.__messages.length > 0);

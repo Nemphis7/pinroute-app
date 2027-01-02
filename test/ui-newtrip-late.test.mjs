@@ -56,7 +56,7 @@ async function openWhen(at, set = {}) {
   await frame().locator(at === 'when' ? '#w-adults' : '.dests').waitFor();
 }
 const country = (name) => frame().locator('.dests li', { has: page.locator(`b:text-is("${name}")`) });
-const ticked = async () => (await frame().locator('.picked .token b').allTextContents()).sort();   // also those further down than the first twelve
+const ticked = async () => (await frame().locator('.dests li:has(input:checked) .dname b').allTextContents()).sort();   // also those further down than the first twelve
 
 before(async () => {
   if (!chromium) return;
@@ -75,8 +75,8 @@ test('two countries ticked one after the other, the first save slow on its way: 
   await openWhen('where', { compare: ['Thailand'] });
   const [a, b] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 2);
   slow = (n, args, i) => (n === 'plan_new_trip' && i === 1 ? wait(900) : null);
-  await country(a).locator('.dname').click();
-  await country(b).locator('.dname').click();
+  await country(a).locator('label').click();
+  await country(b).locator('label').click();
   assert.deepEqual(await ticked(), ['Thailand', a, b].sort(), 'a tick shows at once');
   await until('both are saved', async () => saves().length === 2);
   await until('all three are on the server', async () => (await draft()).compare.length === 3);
@@ -89,8 +89,8 @@ test('a change that failed goes back at once and says so, and stays away with th
   const [a, b, c] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 3);
   let fail; const both = new Promise((r) => { fail = r; });       // the first one fails only when the second has been made
   slow = (n, args, i) => (n === 'plan_new_trip' && i === 1 ? both.then(() => false) : n === 'plan_new_trip' ? wait(600) : null);
-  await country(a).locator('.dname').click();
-  await country(b).locator('.dname').click();
+  await country(a).locator('label').click();
+  await country(b).locator('label').click();
   fail();
   await until('it says that the first one failed', async () => (await error()) !== '');
   assert.deepEqual(await ticked(), ['Thailand', b].sort(), 'the first one is gone, the second stays');
@@ -98,7 +98,7 @@ test('a change that failed goes back at once and says so, and stays away with th
   assert.deepEqual((await draft()).compare, [id('Thailand'), id(b)], 'and does not bring the first back');
   await wait(300);
   assert.notEqual(await error(), '', 'the second was made before the message came: it does not wipe it');
-  await country(c).locator('.dname').click();
+  await country(c).locator('label').click();
   await until('the next change is saved', async () => (await draft()).compare.length === 3);
   await until('the message goes with it', async () => (await error()) === '');
   assert.deepEqual(await ticked(), ['Thailand', b, c].sort());
@@ -176,6 +176,7 @@ test('a trip started right after a change waits for it, and is not started when 
 test('wishes that could not be saved stay in their box and are not sent to the assistant', { skip }, async () => {
   await openWhen('when');
   slow = (n) => (n === 'plan_new_trip' ? false : null);
+  await frame().locator('.wish > summary').click();
   await frame().locator('#wish').fill('only Sulawesi');
   await frame().locator('#wish-go').click();
   await until('it says so', async () => (await error()) !== '');
@@ -196,7 +197,7 @@ test('Find flights pressed while a country just ticked is still being saved: it 
   await openWhen('where', { compare: ['Thailand'], home_airports: ['FRA'], flight_sites: ['pinroute', 'kiwi'] });
   const [a] = await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents();
   const go = holdSaves(), find = frame().locator('.fs-go');
-  await country(a).locator('.dname').click();
+  await country(a).locator('label').click();
   await frame().locator('.stepnav button.primary').click();
   await find.click();
   assert.equal((await find.textContent()).trim(), 'Searching…', 'the press shows at once');
@@ -289,8 +290,8 @@ test('Start over while changes are still being saved: the ones that have not lef
   const [a, b] = (await frame().locator('.dests li:not(:has(input:checked)) .dname b').allTextContents()).slice(0, 2);
   let go; const gate = new Promise((r) => { go = r; });
   slow = (n, args) => (n === 'plan_new_trip' && !args.reset ? gate : null);
-  await country(a).locator('.dname').click();
-  await country(b).locator('.dname').click();
+  await country(a).locator('label').click();
+  await country(b).locator('label').click();
   await frame().locator('.stepnav button.primary').click();
   await frame().locator('.fs-go').click();
   await startOver();
@@ -310,6 +311,7 @@ test('wishes still being saved when Start over is pressed are not sent to the as
   let go; const gate = new Promise((r) => { go = r; });
   slow = (n, args) => (n === 'plan_new_trip' && !args.reset ? gate : null);
   const sent = () => page.evaluate(() => window.__messages.map((m) => m.content[0].text)), before = (await sent()).length;
+  await frame().locator('.wish > summary').click();
   await frame().locator('#wish').fill('only Sulawesi');
   await frame().locator('#wish-go').click();
   await startOver();
@@ -327,7 +329,7 @@ test('Start over counts as newer than a look on its way and than a change that f
   let late; const answer = new Promise((r) => { late = r; });
   slow = (n, args) => (n === 'look' ? (t) => answer.then(() => t) : n === 'plan_new_trip' && !args.reset ? false : null);
   await call('save_new_trip_draft', { adults: 3 });   // the assistant's change: the look finds something new
-  await country(a).locator('.dname').click();   // not saved: the planner looks what the server has, and that answer is late
+  await country(a).locator('label').click();   // not saved: the planner looks what the server has, and that answer is late
   await until('it says so', async () => (await error()) !== '');
   await until('the look is on its way', () => looks() > n0);
   await wait(200);
@@ -344,8 +346,8 @@ test('Start over counts as newer than a look on its way and than a change that f
   await openWhen('where', { compare: ['Thailand'] });
   let go; const gate = new Promise((r) => { go = r; });
   slow = (n, args) => (n !== 'plan_new_trip' ? null : args.reset ? false : gate);
-  await country(a).locator('.dname').click();
-  await country(b).locator('.dname').click();
+  await country(a).locator('label').click();
+  await country(b).locator('label').click();
   await startOver();
   go();
   await frame().getByRole('dialog').getByRole('button', { name: 'Start over' }).waitFor();   // back from Working…, with the error

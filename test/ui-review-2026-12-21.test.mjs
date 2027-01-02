@@ -28,9 +28,11 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-async function host(tool, args, { phone = false, later = 0 } = {}) {
+async function host(tool, args, { phone = false, later = 0, hold = false } = {}) {
   const p = await browser.newPage(phone ? { viewport: { width: 390, height: 760 }, hasTouch: true } : { viewport: { width: 1160, height: 900 } });
   p.on('pageerror', (e) => console.error('page error:', e.message));
+  // A toast goes after 6.5 seconds: here it waits, as the clicks that follow it can take longer than that on a busy computer
+  if (hold) await p.addInitScript(() => { const wait = window.setTimeout; window.setTimeout = (f, ms, ...rest) => wait(f, ms === 6500 ? 120000 : ms, ...rest); });
   if (later) await p.clock.setFixedTime(new Date(Date.now() + later));     // the planner opened some days after the fares were found
   await p.goto(`${srv.base}/__host`);
   const opts = phone ? { inline: [390, 420], full: [390, 760], tool, context: { platform: 'mobile', safeAreaInsets: { top: 0, right: 0, bottom: 90, left: 0 } } } : { inline: [760, 420], full: [1160, 900], tool };
@@ -64,7 +66,7 @@ test('a dialog opened while a toast shows covers the toast: its Next is not tapp
   const trip = await call('create_trip', { name: 'Islands', start: START, adults: 2, home_airport: 'FRA', stops: [{ place: 'Bangkok', nights: 2 }, { place: 'Koh Samui', nights: 3 }, { place: 'Koh Phangan', nights: 3 }] });
   const ferry = trip.legs.find((l) => l.mode === 'ferry');
   for (const phone of [false, true]) {
-    const [p, f] = await host('open_planner', { trip_id: trip.trip.id }, { phone });
+    const [p, f] = await host('open_planner', { trip_id: trip.trip.id }, { phone, hold: true });
     await f.getByRole('button', { name: 'Open planner' }).click();
     await f.locator('#app[data-layout="app"]').waitFor();
     await f.locator(`.row[data-leg="${ferry.key}"]`).click();

@@ -88,16 +88,19 @@ test('I know when: the days off, the length and the airports, saved as the trave
   assert.match(await frame().locator('.box .meta').textContent(), /^Any 13–16 nights between /);
 });
 
-test('Where: countries ranked for those months, the best four ticked, the map shaded', { skip }, async () => {
+test('Where: countries ranked for those months, the best four ticked and on the map, which is golden where it is good', { skip }, async () => {
   await frame().getByRole('button', { name: 'Next: where is good then' }).click();
-  await frame().locator('.dests').waitFor();
+  await frame().locator('.dest.on').nth(3).waitFor();
   assert.equal(await frame().locator('.dest.on').count(), 4, 'the four best matches are compared to start with');
-  assert.ok(await frame().locator('.world .dest').count() >= 55);
-  assert.equal(await frame().locator('.world .cmp').count(), 4);
+  assert.ok(await frame().locator('.wa-land .go').count() >= 100, 'every country can be tapped on the map');
+  assert.ok(await frame().locator('.wa-land :is(.g3, .g2)').count() >= 10, 'golden where the weather is good then');
+  const pins = () => frame().locator('.wa-pin:not(.gone) b > span').allTextContents(), ticked = () => frame().locator('.dest.on .dname b').allTextContents();
+  assert.deepEqual((await pins()).sort(), (await ticked()).sort(), 'a pin for each country ticked');
   const name = (await frame().locator('.dest:not(.on) .dname b').first().textContent());
   await frame().getByRole('checkbox', { name: `Compare ${name}` }).click();      // clicked, not check(): the list redraws at once
   await frame().locator('.dest.on').nth(4).waitFor();
   assert.equal((await draft()).draft.compare.length, 5);
+  assert.deepEqual((await pins()).sort(), (await ticked()).sort(), 'the fifth has flown onto the map');
   await frame().locator('.refine summary').click();      // narrowing it down sits under Refine, out of the way of the countries
   await frame().getByRole('button', { name: 'Beaches' }).click();
   await frame().locator('.chip[aria-pressed="true"]', { hasText: 'Beaches' }).waitFor();
@@ -314,12 +317,13 @@ test('I know where: a country, its best months with fares, then the flights of o
   await frame().locator('.mgrid').waitFor();
   assert.equal(await frame().locator('.mcell').count(), 12);
   assert.match(await frame().locator('.nt-head h2').textContent(), /When is best for Japan\?/);
-  // the weather by month, from Open-Meteo through the server, one column per month in the order of the fares
-  await frame().locator('.clim .ccol').first().waitFor();
-  assert.equal(await frame().locator('.clim .ccol').count(), 12);
-  assert.deepEqual(await frame().locator('.clim .cmon').allTextContents(), await frame().locator('.mcell .mlbl').allTextContents());
-  assert.match(await frame().locator('.clim .ccol').first().getAttribute('aria-label'), /^\w+: -?\d+° to -?\d+°C, \d+ mm of rain on \d+ days, [\d.]+ hours of sun a day/);
-  assert.equal(await frame().locator('.clim .cfact').count(), 3, 'warmest, driest and sunniest; Japan has no beach tag, so no sea');
+  // the weather by month, from Open-Meteo through the server, drawn in the month to tap and said in its name
+  await frame().locator('.mcell .ccap').first().waitFor();
+  assert.equal(await frame().locator('.mcell .ccap').count(), 12);
+  for (const label of await frame().locator('.mcell').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')))) {
+    assert.match(label, /^[A-Z][a-z]+ \d{4}: [a-z ]+ weather, -?\d+° to -?\d+°C, \d+ mm of rain on \d+ days, [\d.]+ hours of sun a day/);
+  }
+  assert.equal(await frame().locator('.mcell .csea').count(), 0, 'Japan has no beach tag, so no sea');
   // a new trip assumes no airport: Find flights waits for one, and the ones flown from before are a tap away
   assert.equal(await frame().getByRole('button', { name: 'Find flights' }).isDisabled(), true);
   await frame().locator('.chips.used .chip').first().click();
@@ -560,17 +564,18 @@ test('the countries ticked to compare can be cleared at once', { skip }, async (
   const p = await openHost('plan_new_trip', {});
   const f = p.frameLocator('#planner');
   await f.getByRole('button', { name: 'Open planner' }).click();
-  await f.locator('.picked').waitFor();
-  assert.equal(await f.locator('.picked .token').count(), 3);
-  await f.getByRole('button', { name: 'Remove Japan' }).click();
-  await f.locator('.picked .token', { hasText: 'Japan' }).waitFor({ state: 'detached' });
+  await f.locator('.picked', { hasText: '3 of 8 ticked' }).waitFor();
+  const japan = f.getByRole('checkbox', { name: 'Compare Japan' });
+  await japan.click();
+  await f.locator('.picked', { hasText: '2 of 8 ticked' }).waitFor();
+  assert.deepEqual([await japan.count(), await japan.isChecked()], [1, false], 'one unticked stays in the list while the step is open');
   await f.getByRole('button', { name: 'Clear all' }).click();
   await f.locator('.picked').waitFor({ state: 'detached' });
   assert.deepEqual((await draft()).draft.compare, []);
   await p.close();
 });
 
-test('on a phone Where shows the countries first; the map under them stays open while countries are tapped on it', { skip }, async () => {
+test('on a phone the map is the top of Where, and shows what is ticked in the list under it', { skip }, async () => {
   await client.callTool({ name: 'plan_new_trip', arguments: { reset: true, way: 'when', step: 'where', free_from: FROM, free_until: UNTIL, min_nights: 13, max_nights: 16 } });
   const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await p.goto(`${srv.base}/__host`);
@@ -579,13 +584,13 @@ test('on a phone Where shows the countries first; the map under them stays open 
   await f.getByRole('button', { name: 'Open planner' }).click();
   await f.locator('.dests').waitFor();
   const y = (sel) => f.locator(sel).first().evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-  assert.ok((await y('.dests')) < (await y('.nt-mapd')), 'the countries come before the map');
-  assert.equal(await f.locator('.nt-mapd').evaluate((el) => el.open), false, 'the map starts closed');
-  await f.locator('.nt-mapd summary').click();
-  const before = await f.locator('.world .cmp').count();
-  await f.locator('.world .dest:not(.cmp)').first().dispatchEvent('click');
-  await f.locator('.world .cmp').nth(before).waitFor();
-  assert.equal(await f.locator('.nt-mapd').evaluate((el) => el.open), true, 'tapping a country does not close the map');
+  assert.ok((await y('.nt-hero .world-box')) < (await y('.dests')), 'the map comes first');
+  assert.ok((await f.locator('.dests li').nth(1).boundingBox()).y < 700, 'and the first countries are on the screen with it');
+  assert.equal(await f.locator('.wa-land .go').count(), 0, 'it is for looking: a country there is too small for a finger');
+  const pins = f.locator('.wa-pin:not(.gone)'), before = await pins.count(), name = await f.locator('.dest:not(.on) .dname b').first().textContent();
+  await f.getByRole('checkbox', { name: `Compare ${name}` }).click();
+  await pins.nth(before).waitFor({ state: 'attached' });
+  assert.ok((await pins.locator('b > span').allTextContents()).includes(name), 'the one ticked is on the map');
   const box = await f.locator('.refine summary').boundingBox();
   assert.ok(box.height >= 44, 'Refine is a full-size tap target');
   await p.close();
