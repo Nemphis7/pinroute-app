@@ -15,14 +15,14 @@ import { answerBlock } from './answer.js';
 import { h, icon, day, dm, longDay, span, money, nightsTxt, plural, today, travellers, checkedAt, isEnter } from './dom.js';
 import { wholeBox, pressedAt, afterPress } from './hold.js';
 import { readAmount, signFits, typedAmount } from './amount.js';
-import { worldArt, faceOf } from './world.js';
+import { worldArt, faceOf, soon, starters } from './world.js';
 import { picture, creditsBox } from './photo.js';
 import { openAirMap } from './airmap.js';
 import { openConfirm } from './tripmenu.js';
 import { scene, kindOfTags } from './scene.js';
 import { allowTip } from './allowtip.js';
 import { ownLink, ownPanel } from './ownflight.js';
-import { climateOf } from './climate.js';
+import { climateOf, climateRoom } from './climate.js';
 import { priceCalendar, tilePrices } from './pricecal.js';
 import { BAG_ASK, sitePicker, siteIssues, connectHelp, siteCompare, sitesMessage, assistantMessage, viaAssistant, shownSites, pickedSites, connectorsPicked, pairsFor, failedSites, bookOn, siteOf, siteMark, setOwnSearch, ownSearch, defaultSites } from './sources.js';
 import { siteById } from '../src/sites.mjs';
@@ -258,11 +258,13 @@ async function askWishes() {
 // ---------------------------------------------------------------- From the traveller's words (the usual start)
 // The words go to Claude, which fills the draft with save_new_trip_draft; the server then moves the draft on to the
 // first step still open, and the planner follows. "I know when" and "I know where" stay here, small, for setting it up by hand.
+// The lead of the two pages that start from the traveller's words. some: the map over it has countries to begin with
+export const sayIt = (some) => (some ? `Say it the way you would tell a friend, or tap a country that is at its best in ${MONTHS[soon()]}.` : 'Say it the way you would tell a friend. Your assistant fills in the trip, and you pick from there.');
 function promptStep() {
   const text = N.wish ?? N.d.wishes ?? '';
   const send = () => { const t = (N.wish ?? N.d.wishes ?? '').trim(); if (t) startFromWords(t); };
   return [
-    head('Where do you want to go?', 'Say it the way you would tell a friend: where, when, for how long, who is coming. Your assistant fills in the trip and the planner takes you to the next step.'),
+    h('header', { class: 'home-hero' }, theWorld(), h('div', { class: 'home-hero-t' }, h('h2', { text: 'Where do you want to go?' }), h('p', { class: 'meta lead', text: sayIt(!N.d.country && !N.d.compare.length) }))),
     h('section', { class: 'prompt' },
       h('label', { class: 'sr-only', for: 'words', text: 'Describe your trip' }),
       h('textarea', { id: 'words', rows: 3, maxlength: 500, value: text, placeholder: 'I want to go on a trip to Japan in April for two weeks, cities and some hiking…',
@@ -351,17 +353,17 @@ export const startPrompt = () => go('plan_new_trip', { fresh: true });   // as t
 
 // ---------------------------------------------------------------- the screen
 export const newKey = () => `new|${N.d.step}`;
-let drawnStep = null;
+let drawnStep = null, drawnAt = 0;
 export function newScreen() {
   const step = N.d.step;
-  if (step !== drawnStep) { drawnStep = step; N.kept = new Set(); for (const id of Object.keys(wrong)) delete wrong[id]; }
+  if (step !== drawnStep) { drawnStep = step; drawnAt = performance.now(); N.kept = new Set(); for (const id of Object.keys(wrong)) delete wrong[id]; }
   const body = { prompt: promptStep, when: whenStep, where: whereStep, flights: flightsStep, country: countryStep, season: seasonStep }[step] || whenStep;
   pics = [];
   credits = creditsBox(() => pics, false);
   const page = [startAnswer(), body()].flat(Infinity).filter(Boolean), foot = page.findIndex((el) => el.classList?.contains('stepnav')), side = narrow() ? null : beside();
   credits.fill();
   page.splice(foot < 0 ? page.length : foot, 0, credits.box);          // the footer stays last, as it stands over the page's end
-  return h('div', { class: 'nt' },
+  return h('div', { class: `nt${step === 'prompt' ? ' words' : ''}`, style: `--since:${Math.round(performance.now() - drawnAt)}ms` },
     allowTip(firstFares()),
     briefLine(),
     h('div', { class: 'nt-main', id: 'nt-main' }, page),
@@ -376,12 +378,14 @@ const oneCountry = () => (N.d.way === 'where' && ['season', 'flights'].includes(
 function theWorld() {
   const d = N.d, one = d.way === 'where', ranks = d.step === 'when' || d.step === 'where', ms = months();
   const to = one ? [d.country].filter(Boolean) : d.step === 'when' ? [] : d.compare, good = (x) => (d.regions.length && !d.regions.includes(x.region) ? 0 : level(seasonFit(x, ms)));
-  const o = { to, from: home() && [home().lon, home().lat], most: 8, words: () => document.querySelector('.nt-hero-t'), onPhoto: () => credits.soon(),
+  // Before a country is chosen the map has some to begin with, as on the start page
+  const start = (d.step === 'country' || d.step === 'prompt') && !to.length ? starters().map((x) => ({ id: x.id, label: `Plan a trip to ${x.name}`, go: (e) => pickCountry(x.id, e.currentTarget) })) : [];
+  const o = { to, start, from: home() && [home().lon, home().lat], most: 8, words: () => document.querySelector('.nt-hero-t, .home-hero-t'), over: () => document.querySelector('.home-hero + .prompt'), onPhoto: () => credits.soon(),
     glow: ranks && !one ? (id) => { const x = destById(id); return x ? good(x) : 0; } : null,
-    pick: narrow() ? null : d.step === 'country' ? pickCountry : d.step === 'where' ? toggleCompare : null,
+    pick: narrow() ? null : d.step === 'country' || d.step === 'prompt' ? pickCountry : d.step === 'where' ? toggleCompare : null,
     title: (x) => `${x.name} · ${ranks && !one ? fitLabel(seasonFit(x, ms))[1] : `best ${bestMonthsText(x)}`}`,
     say: d.step === 'flights' ? (id) => { const x = rowsFor().find((r) => r.d.id === id)?.best; return x ? money(dealPP(x), x.currency) : ''; } : null };
-  pics.push(...to.map(faceOf).filter(Boolean));
+  pics.push(...[...to, ...start.map((x) => x.id)].map(faceOf).filter(Boolean));
   if (N.world) N.world.set(o); else N.world = worldArt(o);
   return N.world;
 }
@@ -392,13 +396,13 @@ function beside() {
   return h('aside', { class: 'nt-map' },
     c ? h('div', { class: 'nt-face' }, photoOfCountry(c), h('div', { class: 'hero-shade' }), h('b', { text: c.name }), h('span', { text: `Best ${bestMonthsText(c)}` })) : null,
     h('div', { class: `nt-world${c ? ' low' : ''}` }, theWorld()),
-    d.step === 'country' ? h('p', { class: 'small', text: 'Tap a country to choose it.' })
-      : d.step === 'when' || d.step === 'where' ? h('p', { class: 'small', text: `The more golden, the better the weather in ${monthNames()}.${d.step === 'where' ? ' Tap a country to compare it.' : ''}` }) : null);
+    d.step === 'country' ? h('p', { class: 'small', text: `${destById(d.country) ? '' : `At their best in ${MONTHS[soon()]}. `}Tap any country to choose it.` })
+      : d.step === 'where' ? h('p', { class: 'small', text: 'Tap a country to compare it.' }) : null);
 }
 // The step's heading. art: its picture, which carries the heading on a phone; more: a button under the words
-function head(title, lead, { art = null, more = null } = {}) {
+function head(title, lead, { art = null, more = null, low = false } = {}) {
   const words = [h('h2', { text: title }), lead ? h('p', { class: 'meta lead', text: lead }) : null, more];
-  return art && narrow() ? h('header', { class: 'nt-head nt-hero' }, art(), h('div', { class: 'nt-hero-t' }, words)) : h('header', { class: 'nt-head' }, words);
+  return art && narrow() ? h('header', { class: `nt-head nt-hero${low ? ' low' : ''}` }, art(), h('div', { class: 'nt-hero-t' }, words)) : h('header', { class: 'nt-head' }, words);
 }
 
 // What the planner has so far, as one line of small chips under the steps; a tap goes to where it is changed
@@ -657,7 +661,7 @@ function destTile({ d, fit, hours, cost }, top) {
     h('span', { class: 'why', text: knownFor(d) }),
     h('span', { class: 'meta-row' },
       h('span', { class: 'fit', title: fitLabel(fit)[1] }, h('i', { class: `sw g${lv}` }), ['Off season', 'Mixed', 'Good', 'Great'][lv]),
-      hours ? h('span', { text: `${hours} h flight` }) : null,
+      hours ? h('span', { text: `~${hours} h flight` }) : null,
       bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null)));
 }
 // A rough cost in the currency the budget is in
@@ -703,10 +707,11 @@ function flightsStep() {
   const d = N.d, rows = rowsFor();
   const top = bestDeal(rows.slice());
   const scanning = rows.some((x) => N.scan[x.d.id] === 'loading');
-  const c = d.way === 'where' ? destById(d.country) : null, ground = groundFirst(c || onlyCountry(rows)?.d);
+  const c = d.way === 'where' ? destById(d.country) : null, ground = groundFirst(c || onlyCountry(rows)?.d), year = !!c && d.compare.length === 1 && d.compare[0] === c.id;
   return [
-    head(c ? `Best time and flights for ${d.focus?.[c.id]?.area || c.name}` : 'Find a flight deal', `${nightsRange()} nights between ${dm(d.from)} and ${dm(d.until)}, ${travellers(d.adults, d.children)}.${c ? ' Tap another month to change it.' : ''}`, { art: c ? () => photoOfCountry(c) : theWorld }),
-    c && d.compare.length === 1 && d.compare[0] === c.id ? monthGrid(c, { chosen: true }) : null,
+    // What is searched stands in the search card; its button is on a phone's screen from the start, so the picture is low here
+    head(c ? `Best time and flights for ${d.focus?.[c.id]?.area || c.name}` : 'Find a flight deal', year ? 'Tap another month to change your dates.' : null, { art: c ? () => photoOfCountry(c) : theWorld, low: true }),
+    year ? monthGrid(c, { chosen: true }) : null,
     // Once fares are in, the best deal is what the traveller came for: it leads, above the search card, so it is in view
     // at laptop height instead of below the fold
     ground,
@@ -1126,15 +1131,15 @@ async function startFrom(d, x) {
 
 // ---------------------------------------------------------------- Country (I know where)
 function countryStep() {
-  const list = h('div', { class: 'regions', id: 'c-list' }, countryGroups());
+  const d = destById(N.d.country), list = h('div', { class: 'regions', id: 'c-list' }, countryGroups());
   return [
     head('Where do you want to go?', 'Pick a country. Next come its best months and what flights cost.'),
     h('div', { class: 'acwrap' }, icon(Search), h('input', { id: 'c-q', type: 'search', placeholder: 'Vietnam, Japan, Peru…', value: N.q, autocomplete: 'off', 'aria-label': 'Find a country',
       oninput: (e) => { N.q = e.target.value; list.replaceChildren(...countryGroups()); } })),
     wishBox(),
     list,
-    stepNav(null, [destById(N.d.country) ? `Next: best time for ${destById(N.d.country).name}` : 'Next: best time', () => toStep('flights'), !destById(N.d.country)],
-      destById(N.d.country) ? `${destById(N.d.country).name} chosen` : null),
+    // A tap on a country goes on by itself; Next is for the one chosen before
+    d ? stepNav(null, [`Next: best time for ${d.name}`, () => toStep('flights')], `${d.name} chosen`) : null,
   ];
 }
 // By region: on a phone a row each to swipe through, unless a name is looked for
@@ -1146,9 +1151,12 @@ function countryGroups() {
       face(d), h('span', { class: 'small', text: `Best ${bestMonthsText(d)}` }))))));
   return groups.length ? groups : [h('p', { class: 'meta', text: `No country matches. Got a Plan has weather and prices for ${DESTS.length} countries so far.` })];
 }
-// The photo tapped grows into the next step's picture (planner.css, nt-face)
-function pickCountry(id, tile) {
-  if (tile) tile.querySelector('.dthumb').style.viewTransitionName = 'nt-face';
+// The photo on what was tapped grows into the next step's picture (planner.css, nt-face)
+let grows = null;
+export function growFrom(el) { grows = el?.querySelector('.dthumb > :first-child, .wa-ph') || null; if (grows) grows.style.viewTransitionName = 'nt-face'; }
+export const growing = () => !!grows?.isConnected;
+function pickCountry(id, from) {
+  growFrom(from);
   return save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
 }
 
@@ -1211,21 +1219,22 @@ function monthGrid(d, { chosen = false } = {}) {
   const on = (mo) => (chosen ? mo.from <= last && mo.to >= N.d.from : best === mo);
   const priced = ms.filter(cheapest), short = tilePrices(priced.map((mo) => ({ pp: dealPP(cheapest(mo)), currency: cheapest(mo).currency })));
   const seeks = (mo) => N.scan[`m|${mo.ym}`] === 'loading' || N.scan[`y|${d.id}`] === 'loading', fares = priced.length > 0 || ms.some(seeks);
+  const deal = (mo) => { const x = cheapest(mo); return !!x && ['deal3', 'deal2'].includes(dealLabel(dealRatio(x))?.[0]); }, deals = ms.some(deal);
   // Until the numbers are here, and where there are none, a bar: the taller, the better the weather
-  const drawn = (mo) => (chosen ? sky?.warm?.(mo.m) : sky ? sky.draws?.(mo.m) : h('span', { class: 'ctrack wait' })) || h('span', { class: `mbar w${d.months[mo.m]}` }, h('span', { style: `height:${W[d.months[mo.m]][0]}%` }));
+  const drawn = (mo) => (chosen ? sky?.warm?.(mo.m) : sky ? sky.draws?.(mo.m) : climateRoom(d)) || h('span', { class: `mbar w${d.months[mo.m]}` }, h('span', { style: `height:${W[d.months[mo.m]][0]}%` }));
   return h('section', { class: `months${chosen ? ' chosen' : ''}${sky?.since < 1600 ? ' anim' : ''}`, style: sky?.since < 1600 ? `--since:${Math.round(sky.since)}ms` : null, 'aria-label': 'Weather and fares by month', 'aria-busy': sky ? null : 'true' },
     h('div', { class: 'mgrid' }, ms.map((mo, i) => {
-      const c = d.months[mo.m], x = cheapest(mo), dl = x && dealLabel(dealRatio(x)), says = sky?.says?.(mo.m);
+      const c = d.months[mo.m], x = cheapest(mo), says = sky?.says?.(mo.m);
       return h('button', { id: `m-${mo.ym}`, class: `mcell${c === 'G' ? ' good' : ''}${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, style: `--i:${i}`, 'aria-pressed': chosen ? String(on(mo)) : null, title: says,
         'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${[`${W[c][1].toLowerCase()} weather`, says, x && `from ${money(dealPP(x), x.currency)} ${perPerson(x)}`].filter(Boolean).join(', ')}`, onclick: () => pickMonth(d, mo) },
         drawn(mo),
         h('span', { class: 'mlbl', text: MON[mo.m] }),
         fares ? h('span', { class: 'mprice', text: seeks(mo) ? '…' : x ? short.text[priced.indexOf(mo)] : '' }) : null,
-        dl && (dl[0] === 'deal3' || dl[0] === 'deal2') ? h('span', { class: 'mdeal', text: 'Deal' }) : null);
+        deals ? h('span', { class: 'mdeal', text: deal(mo) ? 'Deal' : '' }) : null);
     })),
     priced.length ? h('p', { class: 'small', text: `Under each month, the cheapest return per person${N.d.suitcase ? ' with a suitcase' : ''}${short.currency ? ` in ${short.currency}` : ''} found so far.` }) : null,
     chosen ? null : h('p', { class: 'small mkey' }, [...(sky?.keys || []), ['k-good', 'Good time to go']].map(([k, l]) => h('span', {}, h('i', { class: k }), l))),
-    !chosen && sky?.about ? h('p', { class: 'small mabout', text: sky.about }) : null,
+    chosen || sky?.again ? null : h('p', { class: 'small mabout', text: sky ? sky.about : 'Looking up the weather of the last ten years…' }),
     !chosen && sky?.again ? h('p', { class: 'small mabout' }, 'The weather by month could not be loaded just now. ', h('button', { class: 'link', onclick: sky.again }, 'Try again')) : null,
     off && !chosen ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
       h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),

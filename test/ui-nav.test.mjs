@@ -95,7 +95,8 @@ test('on a phone: Back, the title and the way out on top; Home, Planner and New 
   await f.getByRole('menuitem', { name: /^On the road/ }).click();
   await f.locator('#app[data-screen="trip"]').waitFor();
   assert.equal(await f.locator('.bar-title').textContent(), 'On the road');
-  assert.equal(await f.locator('#name').isHidden(), true, 'the title is not repeated below the bar');
+  const title = await f.locator('#name').boundingBox();
+  assert.ok(title.width <= 1 && title.height <= 1, 'the title is not repeated below the bar');       // it is there for a screen reader only
   await f.getByRole('button', { name: 'Back', exact: true }).click();
   await f.locator('.home').waitFor();
   await page.close();
@@ -199,6 +200,18 @@ test('the start screen goes by the day on the traveller\'s device, like the list
     assert.equal(await f.locator('.trip-li', { hasText: name }).locator('.state').textContent(), said, `day ${day}`);
     const states = await f.locator('.trip-li').evaluateAll((l) => l.map((x) => ['now', 'ahead', 'done'].findIndex((c) => x.classList.contains(c))));
     assert.deepEqual(states, states.slice().sort(), 'the ones under way first, the ones over last');
+    await page.close();
+  }
+});
+
+test('a trip opened from the start page with the keyboard goes on from its title, also on a phone, where only a screen reader has it', { skip }, async () => {
+  for (const size of [[390, 760], [1100, 800]]) {
+    const { page, f } = await openHost({}, size);
+    await f.getByRole('button', { name: 'Open Got a Plan' }).click();
+    await f.locator('.home button.row.trip', { hasText: 'Soon' }).focus();
+    await page.keyboard.press('Enter');
+    await f.locator('#app[data-screen="trip"]').waitFor();
+    await f.locator('#name:focus').waitFor({ state: 'attached' });
     await page.close();
   }
 });

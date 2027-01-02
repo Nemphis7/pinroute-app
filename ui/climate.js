@@ -26,6 +26,9 @@ async function load(key, args) {
   render();
 }
 
+// Room for a month's weather while it is looked up, as tall as it will be: the sea is looked up for a country with beaches
+export const climateRoom = (d) => [h('span', { class: 'ctrack wait' }), h('span', { class: 'cbars' }), d.tags.includes('beach') ? h('span', { class: 'csea', text: '\u00a0' }) : null];
+
 // d: the country; airport: a focus area's airport, if any. Null while it is looked up; { again } when it could not be; else
 // { draws(m), warm(m), says(m) }: a month's weather (0 to 11) to draw, its days' temperature alone, and all of it in words,
 // each null for a month without numbers; keys: what the marks mean; about: where the numbers are from; since: how long ago, in

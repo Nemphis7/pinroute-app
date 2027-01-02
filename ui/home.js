@@ -4,13 +4,13 @@ import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, M
 import { cardWords, go, setMode, nav, canFull, isFull, narrow, render, call, show, app, tell } from './core.js';
 import { h, icon, span, spanYear, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { ordered } from './nav.js';
-import { startWay, startCountry, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
+import { startWay, startCountry, growFrom, sayIt, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene } from './scene.js';
 import { picture, creditsBox } from './photo.js';
-import { worldArt, faceOf, someApart } from './world.js';
+import { worldArt, faceOf, starters } from './world.js';
 import { saveRow } from './account.js';
-import { findDest, nightsWanted, atBest, MONTHS } from '../src/discover.mjs';
+import { findDest, nightsWanted } from '../src/discover.mjs';
 import { startsIn } from './today.js';
 
 const H = { view: null, words: '' };
@@ -38,12 +38,11 @@ function faces(trips) {
   }));
 }
 // What the world shows: the trips, each from its first place on, the one under way or next first; before the first trip the
-// countries of the one being set up, or else some to begin with, at their best two months from now
-const soon = () => (Number(today().slice(5, 7)) + 1) % 12;
+// countries of the one being set up, or else some to begin with
 function onMap(v, { go: to = false, ...o } = {}) {
   const pics = faces(v.trips), trips = v.trips.slice(0, 12).map((t) => ({ at: (t.at || []).filter(Boolean), name: t.name, pic: pics.get(t.id)[0], go: to && (() => openTrip(t.id)) })).filter((t) => t.at.length);
   const set = trips.length || !v.draft ? [] : [v.draft.country, ...v.draft.compare].filter(Boolean).slice(0, v.draft.country ? 1 : 8).map((n) => findDest(n)?.id).filter(Boolean);
-  const start = trips.length || set.length ? [] : someApart(atBest(soon())).map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && (() => startCountry(d.id)) }));
+  const start = trips.length || set.length ? [] : starters().map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && ((e) => { growFrom(e.currentTarget); startCountry(d.id); }) }));
   return { start: start.length > 0, pics: [...trips.map((t) => t.pic), ...[...set, ...start.map((x) => x.id)].map(faceOf)].filter(Boolean),
     key: JSON.stringify([trips.map((t) => [t.name, t.at]), set, start.map((x) => x.id)]), make: (onPhoto) => worldArt({ trips, to: set, start, onPhoto, ...o }) };
 }
@@ -87,7 +86,7 @@ export function homeScreen(fresh = true) {
     h('header', { class: 'home-hero' }, world.el,
       h('div', { class: 'home-hero-t' },
         h('h2', { text: 'Where to next?' }),
-        h('p', { class: 'meta lead', text: world.start ? `Say it the way you would tell a friend, or tap a country that is at its best in ${MONTHS[soon()]}.` : 'Say it the way you would tell a friend. Your assistant fills in the trip, and you pick from there.' }))),
+        h('p', { class: 'meta lead', text: sayIt(world.start) }))),
     h('section', { class: 'prompt' },
       h('label', { class: 'sr-only', for: 'start-words', text: 'Describe your trip' }),
       h('textarea', { id: 'start-words', rows: 2, maxlength: 500, value: H.words,

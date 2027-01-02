@@ -14,12 +14,12 @@ import { answerBlock } from './answer.js';
 import { h, s, icon, pageTitle, day, dayNo, longDay, span, spanYear, days, plusDays, nightsTxt, nightsPrice, money, paidMoney, clock, today as realToday, plural, travellers, whoGoes, listed, setDayOne } from './dom.js';
 import { takeHome, homeCard, homeScreen } from './home.js';
 import { saveButton, saveRow } from './account.js';
-import { takeNew, newCard, newSteps, newScreen, newKey, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
+import { takeNew, newCard, newSteps, newScreen, newKey, growing, commissionNote, adNote, openFlightLink, refresh as refreshNew } from './newtrip.js';
 import { navBar, navTabs } from './nav.js';
 import { airMapDialog, airMapOpen, closeAirMap } from './airmap.js';
 import { tripMenu, tripDialog, openPanel, closeDialog, openConfirm, bookedRows, openEdit, openHome } from './tripmenu.js';
 import { applyInsets, markOf, findMark, holdKeys } from './keyboard.js';
-import { holdRedraw, leaveBox } from './hold.js';
+import { holdRedraw, holdUntil, leaveBox } from './hold.js';
 import { mayShow, onMixed, onTheWay, stopNow } from './late.js';
 // The children for a flight search: under 2 fly on a lap as infants, the rest have a seat
 const whoTravels = () => whoGoes(V.trip);
@@ -283,6 +283,11 @@ function visible(el) {
 let heldMark = null;                     // the control that had the focus when a save turned it off
 function render() {
   if (!screen || holdRedraw(render)) return;
+  // A country tapped on the map of the start page: its photo grows into the page it opens
+  if (screen === 'new' && $('app').dataset.screen === 'home' && layout() !== 'card' && growing() && document.startViewTransition && !reduced()) holdUntil(document.startViewTransition(drawScreen).finished);
+  else drawScreen();
+}
+function drawScreen() {
   drawnOn = realToday();
   if (screen === 'trip' && V?.trip.undated) setDayOne(V.trip.start, V.trip.end); else setDayOne(null);
   // A press turns its button off while it saves, which takes the focus away: it is back once the button is on again
@@ -325,7 +330,9 @@ function render() {
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
-      document.startViewTransition(swap).finished.finally(() => { body.style.viewTransitionName = ''; });
+      const { finished } = document.startViewTransition(swap);
+      finished.finally(() => { body.style.viewTransitionName = ''; });
+      holdUntil(finished);
     } else swap();
   }
   const dialog = airMapDialog() || tripDialog(), overlay = $('overlay'), shown = overlay.querySelector(':scope > :not(.closing)');

@@ -240,7 +240,9 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 #app[data-layout="app"] > .tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-1);
   padding: var(--s-1) var(--s-2) calc(var(--s-1) + var(--safe-bottom, 0px)); border-top: 1px solid var(--line); background: var(--paper); }
 .tabs[hidden] { display: none !important; }
-#app[data-layout="app"][data-narrow="true"][data-screen="trip"] #name { display: none; }   /* the bar above already names the trip */
+/* Where the bar above already names the trip, or the routes of a new one stand in its place, its title is only heard: the
+   keyboard goes on from it when another screen opens */
+#app[data-layout="app"][data-narrow="true"][data-screen="trip"] #name, #app:is([data-build="true"], [data-choose="true"]) .trip-head h1 { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tabs .trips-wrap { position: static; display: grid; }
 .tab.bottom { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 48px; padding: var(--s-1); font-size: 11px; line-height: 14px; }
 .tab.bottom[aria-current="page"] { background: transparent; }
@@ -271,7 +273,7 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 /* The name, the dates and what is next stand over the trip's own page only. Over the map a route is built on and the
    routes compared, which can be all there is of a new trip, its dates and its menu stay */
 #app[data-pane="detail"][data-choose="false"] .panel > :is(.trip-head, #progress, #strip, #status),
-#app:is([data-build="true"], [data-choose="true"]) .panel > :is(#progress, #status), #app:is([data-build="true"], [data-choose="true"]) .trip-head h1 { display: none; }
+#app:is([data-build="true"], [data-choose="true"]) .panel > :is(#progress, #status) { display: none; }
 #app[data-choose="true"] .panel > .list { margin-top: var(--s-4); }
 #app[data-build="true"] .trip-head { margin-bottom: var(--s-4); }
 #app[data-narrow="true"][data-choose="true"][data-pane="detail"] .detail { margin-top: var(--s-2); }
@@ -402,6 +404,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .nt { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 42%); gap: var(--s-6); align-items: start; }
 .nt-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-5); align-content: start; min-width: 0; padding-bottom: var(--s-6); max-width: 720px; }
 .nt > .brief { grid-column: 1 / -1; margin-bottom: 0; }
+/* The first page, where the traveller says it in words, looks as the start page does */
+.nt.words { grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 1040px; margin-inline: auto; }
+.nt.words > .nt-main { max-width: none; }
 .nt-map { position: sticky; top: 0; display: grid; gap: var(--s-3); }
 .nt-map > .small { color: var(--ink-3); }
 .nt-world, .nt-face { position: relative; isolation: isolate; overflow: hidden; border-radius: 24px; color: #fff; box-shadow: var(--sh-2); }
@@ -415,6 +420,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .nt-head { display: grid; gap: var(--s-1); }
 .nt-head .days-first { margin-top: var(--s-2); }
 .nt-hero { position: relative; isolation: isolate; overflow: hidden; align-content: end; min-height: 300px; padding: var(--s-4); border-radius: 24px; color: #fff; box-shadow: var(--sh-2); }
+.nt-hero.low { min-height: 200px; }
 .nt-hero .world-box { z-index: -2; }
 .nt-hero-t { display: grid; gap: 6px; }
 .nt-main .nt-hero h2 { font-size: 28px; line-height: 32px; font-weight: 680; letter-spacing: -0.02em; text-wrap: balance; }
@@ -422,6 +428,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .nt-hero .hero-art::after, .nt-face .hero-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.7) 110px, rgb(7 27 21 / 0) 220px); }
 .nt-face .hero-art::after { background: linear-gradient(to top, rgb(7 27 21 / 0.82), rgb(7 27 21 / 0) 130px); }
 .nt-hero .wa-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.94), rgb(7 27 21 / 0.8) 90px, rgb(7 27 21 / 0) 190px); }
+.nt-hero.low .wa-shade { background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.7) 44px, rgb(7 27 21 / 0) 104px); }
+.nt-hero.low .hero-art::after { background: linear-gradient(to top, rgb(7 27 21 / 0.9), rgb(7 27 21 / 0.66) 84px, rgb(7 27 21 / 0) 168px); }
 .nt-hero button { min-height: 44px; padding: 0 var(--s-4); border: 0; border-radius: 999px; background: #fff; color: #14392c; font-weight: var(--medium); }
 .nt-hero .small { color: rgb(255 255 255 / 0.92); }
 .nt-hero button:focus-visible { outline-color: #fff; }
@@ -451,7 +459,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .dest { position: relative; display: grid; align-content: start; gap: var(--s-1); height: 100%; cursor: pointer; transition: transform var(--fast) var(--ease); }
 .dest input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; min-height: 0; margin: 0; opacity: 0; cursor: pointer; }
 .dest:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: var(--r-1); }
-.dest .why { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; line-height: 18px; }
+.dest .why { margin-top: 2px; line-height: 18px; text-wrap: pretty; }       /* all of it: for some it is a warning */
 .dest.on .dthumb::after { box-shadow: inset 0 0 0 3px var(--gold); }
 .dest.on .see-ok { background: var(--gold); color: #14392c; }
 .tag { padding: 0 8px; border-radius: 999px; background: var(--sun-soft); color: var(--sun-ink); font-size: 12px; line-height: 18px; font-weight: var(--medium); }
@@ -461,7 +469,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .sw { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--sun-edge); }
 .sw.g3 { background: var(--sun); } .sw.g2 { background: color-mix(in srgb, var(--sun) 50%, var(--paper)); } .sw.g1 { background: color-mix(in srgb, var(--sun) 16%, var(--paper)); } .sw.g0 { border-color: var(--line-2); }
 .bud.o, .bud.x { color: var(--warn); }
-.dtools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-3); }
+.dtools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 var(--s-3); margin-block: calc(-1 * var(--s-2)); }
 .picked { display: flex; align-items: center; gap: var(--s-1); margin: 0; }
 
 /* ---- Flights: deals per country */
@@ -517,7 +525,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 .mlbl { font-size: 13px; line-height: 16px; font-weight: var(--medium); color: var(--ink-2); }
 .mcell.good .mlbl { color: var(--ink); }
 .mprice { white-space: nowrap; font-size: 11px; line-height: 14px; color: var(--ink); min-height: 14px; }
-.mdeal { font-size: 10px; line-height: 12px; color: var(--accent); }
+.mdeal { min-height: 12px; font-size: 10px; line-height: 12px; color: var(--accent); }
 .mkey { display: flex; flex-wrap: wrap; gap: 2px var(--s-3); margin-top: var(--s-1); }
 .mkey > span { display: inline-flex; align-items: center; gap: 5px; }
 .mkey i { width: 9px; height: 9px; border-radius: 2px; }
@@ -1426,12 +1434,14 @@ button.cal-opt:hover { border-color: var(--accent); background: color-mix(in srg
 .fc-place { margin: 0; font-size: 12px; line-height: 16px; font-weight: var(--semibold); letter-spacing: 0.02em; color: var(--accent); }
 @media (max-width: 560px) {
   .fsearch { padding: var(--s-3); }
-  .fs-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l e" "v v"; gap: 2px var(--s-2); padding: var(--s-2) var(--s-3) var(--s-3); }
-  .fs-row .fs-label { grid-area: l; align-self: center; }
-  .fs-row .fs-val { grid-area: v; }
-  .fs-row .fs-edit { grid-area: e; min-height: 28px; padding: 2px 8px; }
-  .fs-from { padding-top: var(--s-3); }
-  .fs-from .fs-label { margin-bottom: 4px; }
+  .fs-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: var(--s-2); min-height: 44px; padding: 6px var(--s-1) 6px var(--s-3); }
+  .fs-text { font-size: 14px; line-height: 19px; }
+  .fs-row .fs-edit { padding-inline: 8px; }
+  /* The airports to choose from take the whole width, under their name */
+  .fs-row.fs-from { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "l e" "v v"; gap: 2px var(--s-2); padding: var(--s-3); }
+  .fs-from .fs-label { grid-area: l; align-self: center; margin-bottom: 4px; padding-top: 0; }
+  .fs-from .fs-val { grid-area: v; }
+  .fs-from .fs-edit { grid-area: e; }
 }
 @media (prefers-reduced-transparency: reduce) { .fsearch { box-shadow: none; } }
 .connect { display: grid; gap: var(--s-2); padding: var(--s-3); border-radius: var(--r-2); background: var(--warn-soft); color: var(--ink); }
@@ -1982,7 +1992,7 @@ button.link:not(:disabled):active { transform: none; opacity: 0.6; }
 ::view-transition-old(nt-face), ::view-transition-new(nt-face) { width: 100%; height: 100%; object-fit: cover; }
 @media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
 
-.dtools > .refine { flex: 1; min-width: 0; padding: 0; background: none; }
+.dtools > .refine { display: block; flex: 1; min-width: 0; padding: 0; background: none; }
 .dtools > .refine[open] { flex-basis: 100%; }
 .refine > summary { min-height: 44px; align-items: center; gap: var(--s-2); font-size: 14px; }
 .regions-pick.refine > summary::before { content: none; }

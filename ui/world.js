@@ -1,8 +1,8 @@
 // The world of Got a Plan: the evening map behind the card in the chat, the start page and the steps of a new trip.
 // Countries come pre-drawn (src/world.mjs, at build time); one too small for the map is a dot.
 import WORLD from 'pinroute:world';
-import { DESTS, destById } from '../src/discover.mjs';
-import { h, s } from './dom.js';
+import { DESTS, destById, atBest } from '../src/discover.mjs';
+import { h, s, today } from './dom.js';
 import { onWorld, hops, worldBox, spread, farApart } from './globe.js';
 import { wantPhoto } from './photo.js';
 import { reduced } from './motion.js';
@@ -10,8 +10,10 @@ import { reduced } from './motion.js';
 // What stands for a country in a picture: the place it is known by, in Got a Plan's own photo of it
 export const faceOf = (id) => { const f = WORLD.face[id]; return f ? { name: f[0], lat: f[1], lon: f[2], kind: 'place' } : null; };
 
-// Some of a list of countries, far enough from each other that a pin each finds room on the map
-export const someApart = (dests) => farApart(dests.filter((d) => WORLD.at[d.id]), (d) => WORLD.at[d.id]);
+// Countries to begin with: some of those at their best two months from now (0 to 11), far enough from each other that a
+// pin each finds room on the map
+export const soon = () => (Number(today().slice(5, 7)) + 1) % 12;
+export const starters = () => farApart(atBest(soon()).filter((d) => WORLD.at[d.id]), (d) => WORLD.at[d.id]);
 
 // The world as a picture: gold for where it goes, and a photo of every place on it.
 //   to: countries of Got a Plan's list, lit, with a flight to each from `from` ([lon, lat]); say(id): a word under its name
@@ -127,7 +129,7 @@ export function worldArt(first) {
     const now = performance.now(), pinned = all.filter((t) => t.pin).slice(0, o.most || PINS), fresh = all.filter((t) => t.pin && !things.has(t.key)).map((t) => t.key), nth = (t) => Math.max(0, fresh.indexOf(t.key));
     for (const [map, want, make] of [[things, all, draw], [pins, pinned, pinOf]]) {
       const keys = new Set(want.map((t) => t.key));
-      for (const [key, t] of map) if (!keys.has(key)) { leaving.push(...t.els); map.delete(key); }
+      for (const [key, t] of map) if (!keys.has(key)) { leaving.push(...t.els); map.delete(key); if (t.el) t.el.firstChild.style.viewTransitionName = ''; }
       for (const t of want) if (!map.has(t.key)) map.set(t.key, make(t, nth(t))); else for (const el of map.get(t.key).els) el.style.setProperty('--since', `${Math.round(now - map.get(t.key).at)}ms`);
     }
     for (const t of pinned) pins.get(t.key).said.textContent = t.pin.say || '';
