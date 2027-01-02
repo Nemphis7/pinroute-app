@@ -379,6 +379,9 @@ button.next:hover { background: linear-gradient(100deg, color-mix(in srgb, var(-
 input[aria-invalid="true"] { border-color: var(--warn); }
 .field > span:first-child { font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3); }
+/* Two dates stand side by side where both can be read in full, as on most phones */
+.grid2:has(input[type="date"]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); }
+input[type="date"] { min-width: 0; }
 input[type="date"], input[type="number"], input[type="search"] {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--paper); border: 1px solid var(--line-2); border-radius: var(--r-2);
   min-height: 36px; padding: 6px 10px; width: 100%; font-variant-numeric: tabular-nums;
@@ -627,7 +630,7 @@ details[open] > summary { margin-bottom: var(--s-2); }
 /* ---- a trip started from a flight, before its route is planned */
 .callout { display: grid; gap: var(--s-2); justify-items: start; padding: var(--s-3); margin: 0 0 var(--s-3); border-radius: var(--r-1); background: var(--accent-soft); }
 
-@media (max-width: 340px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 340px) { .grid2.grid2 { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .busy::after { animation: none; } }
 
 /* ---- departure airports on a map */

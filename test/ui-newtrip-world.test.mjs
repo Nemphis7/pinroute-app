@@ -83,6 +83,8 @@ test('one map goes through the steps: gold for the days they are free, a photo f
     const [p, f] = await open({ phone }), golden = f.locator('.wa-land :is(.g3, .g2)'), map = f.locator('.world-box');
     await until('gold on the map', async () => (await golden.count()) > 10);
     await until('all of it in the picture', async () => !(await leftOut(f)));
+    const over = await f.locator('.grid2').evaluateAll((all) => all.flatMap((g) => [...g.querySelectorAll('input')].map((i) => i.getBoundingClientRect().right - g.getBoundingClientRect().right)));
+    assert.ok(Math.max(...over) < 1, `no box runs out of its card: ${over}`);
     assert.equal(await pins(f).count(), 0, 'nothing chosen yet');
     await map.evaluate((el) => { el.mine = true; });
     await f.getByRole('button', { name: 'Next: where is good then' }).click();
