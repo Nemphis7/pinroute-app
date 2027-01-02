@@ -471,7 +471,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .fit { display: inline-flex; align-items: center; gap: 5px; color: var(--ink); font-weight: var(--medium); }
 .fit > span { color: var(--ink-2); font-weight: 400; }
 .fit b { color: var(--ink); font-weight: var(--medium); }
-.dest .meta-row { position: relative; z-index: 3; }        /* over the box to tick, so a mouse gets what its parts say */
+@media (hover: hover) { .dest .meta-row { position: relative; z-index: 3; } }        /* over the box to tick, so a mouse gets what its parts say */
 .likes { display: inline-flex; gap: 6px; }
 .likes svg { display: block; width: 14px; height: 14px; }
 .sw { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--sun-edge); }
