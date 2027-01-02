@@ -719,6 +719,7 @@ button.danger:hover { background: var(--warn-soft); }
 /* ---- what the traveller has in mind */
 .wish > summary { display: flex; align-items: center; gap: var(--s-2); width: fit-content; min-height: 44px; padding: 0; font-size: 14px; font-weight: var(--medium); color: var(--ink-2); list-style: none; }
 .wish > summary::-webkit-details-marker { display: none; }
+.wish:not([open]) { margin-block: calc(-1 * var(--s-2)); }
 .wish > :not(summary) { margin-top: var(--s-2); }
 .wish textarea { background: var(--paper); }
 .bar-row.sub { gap: var(--s-2); }

@@ -173,20 +173,22 @@ export function newCard() {
   const d = N.d, target = d.way === 'where' ? destById(d.country) : null;
   const sub = [target && d.step !== 'flights' ? null : d.datesSet === false ? 'No dates yet' : `Free ${span(d.from, d.until)}`, `${nightsRange()} nights`, travellers(d.adults, d.children),
     N.homes.length ? `from ${N.homes.map((a) => a.code).join(', ')}` : null].filter(Boolean).join(' · ');
-  // On the map: the country, or those compared, or, while only the months are known, the three best for them
+  // On the map: the country, or those compared, or, while only the months are known, the three best for them; before all that
+  // some countries to begin with, as on the card of the start page
   const lit = target ? [target.id] : d.compare.length ? d.compare : d.step === 'where' ? rankDests(d, home()).slice(0, 3).map((r) => r.d.id) : [];
+  const start = lit.length ? [] : starters().map((x) => x.id), blank = d.step === 'prompt' && !target && !d.wishes;
   let status;
   if (d.step === 'flights') {
     const best = bestDeal(rowsFor());
     status = best ? `Best deal: ${best.d.name} from ${money(dealPP(best.best), best.best.currency)} ${perPerson(best.best)}` : `Comparing ${d.compare.map((id) => destById(id)?.name).join(', ')}`;
   } else if (target) status = `Best months for ${target.name}: ${bestMonthsText(target)}`;
   else if (d.step === 'where') status = `Best for ${monthNames()}: ${rankDests(d, home()).slice(0, 3).map((r) => r.d.name).join(', ')}`;
-  else if (d.step === 'prompt') status = d.wishes ? `“${d.wishes}”` : 'Next: tell your assistant where you want to go';
+  else if (d.step === 'prompt') status = d.wishes ? `“${d.wishes}”` : null;
   else status = d.way === 'where' ? 'Next: choose the country' : 'Next: where is good then';
   return {
-    title: target ? `New trip: ${target.name}` : 'New trip', sub, status,
+    title: target ? `New trip: ${target.name}` : lit.length ? 'New trip' : 'Where to next?', sub: blank ? 'Say it here in the chat, the way you would tell a friend.' : sub, status,
     eyebrow: d.step === 'flights' ? 'Flight deals' : d.step === 'where' ? 'Where is good then' : d.step === 'season' ? 'Best time and flights' : 'New trip',
-    art: { key: JSON.stringify([lit, N.d.homes]), pics: lit.map(faceOf).filter(Boolean), make: (onPhoto) => worldArt({ from: home() && [home().lon, home().lat], to: lit, words: cardWords, onPhoto }) },
+    art: { key: JSON.stringify([lit, start, N.d.homes]), pics: [...lit, ...start].map(faceOf).filter(Boolean), make: (onPhoto) => worldArt({ from: lit.length && home() && [home().lon, home().lat], to: lit, start: start.map((id) => ({ id })), words: cardWords, onPhoto }) },
     tip: allowTip(firstFares(), { compact: true }),
   };
 }

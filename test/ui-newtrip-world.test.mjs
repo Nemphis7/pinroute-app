@@ -31,9 +31,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
 
-// The draft's step, or the start page (open_planner), full screen, on a phone or a computer. asked: the places a photo was asked for; gate: a tool's name to a
+// The draft's step, or the start page (open_planner), full screen or as the card in the chat, on a phone or a computer. asked: the places a photo was asked for; gate: a tool's name to a
 // promise its answers wait for
-async function open({ phone = false, tool = 'plan_new_trip', ...more } = {}) {
+async function open({ phone = false, card = false, tool = 'plan_new_trip', ...more } = {}) {
   const [w, h] = phone ? [390, 844] : [1200, 860];
   const p = await browser.newPage({ viewport: { width: w, height: h }, ...more });
   p.asked = []; p.gate = {};
@@ -48,12 +48,27 @@ async function open({ phone = false, tool = 'plan_new_trip', ...more } = {}) {
   await p.goto(`${srv.base}/__host`);
   await p.evaluate(([u, o]) => window.startHost(u, {}, 'light', o), [srv.url, { inline: [Math.min(w, 760), 420], full: [w, h], tool }]);
   const f = p.frameLocator('#planner');
-  await f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ }).click();
-  await f.locator('.nt, .home').waitFor();
+  const full = f.getByRole('button', { name: /^Open (planner|Got a Plan)$/ });
+  await full.waitFor();
+  if (!card) { await full.click(); await f.locator('.nt, .home').waitFor(); }
   return [p, f];
 }
 const pins = (f) => f.locator('.wa-pin:not(.gone)'), onMap = async (f) => (await pins(f).locator('b > span').allTextContents()).sort();
 const ticked = async (f) => (await f.locator('.dest.on .dname b').allTextContents()).sort();
+
+test('the card in the chat of a new trip has some countries to begin with, then the one chosen', { skip }, async () => {
+  await draft({ step: 'prompt' });
+  const [p, f] = await open({ card: true });
+  assert.equal(await f.locator('#name').textContent(), 'Where to next?');
+  await until('countries to begin with', async () => (await pins(f).count()) >= 3);
+  assert.equal(await f.locator('button.wa-pin').count(), 0, 'the whole picture opens the planner');
+  await p.close();
+  await draft({ way: 'where', country: 'Japan', step: 'season' });
+  const [q, g] = await open({ card: true });
+  assert.equal(await g.locator('#name').textContent(), 'New trip: Japan');
+  await until('Japan alone', async () => (await onMap(g)).join() === 'Japan');
+  await q.close();
+});
 
 test('one map goes through the steps: gold for the days they are free, a photo for each country ticked, then its fare', { skip }, async () => {
   for (const phone of [true, false]) {
