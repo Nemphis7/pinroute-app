@@ -160,6 +160,14 @@ test('on a computer a country is chosen on the map as well: one at its best now,
   await r.keyboard.press('Space');
   await until('ticked', async () => (await ticked(e)).includes(near));
   assert.equal(await box(near).evaluate((el) => el === document.activeElement), true);
+  // One that is partly out of sight is ticked where it is: the list does not move under the hand
+  const low = e.locator('.dest:not(.on)').nth(4), name2 = await low.locator('.dname b').textContent(), at = () => e.locator('#body').evaluate((el) => el.scrollTop);
+  await low.evaluate((el) => { const b = document.querySelector('#body'); b.scrollTop += el.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom - 60; });
+  const was = await at(), { x, y } = await low.boundingBox();
+  await r.mouse.click(x + 20, y + 12);
+  await until('ticked', async () => (await ticked(e)).includes(name2));
+  assert.equal(await at(), was);
+  await box(name2).click();
   await box('Japan').click();
   await until('unticked', async () => (await ticked(e)).join() === [cold.name, near].sort().join());
   await r.close();

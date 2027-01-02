@@ -664,7 +664,7 @@ function destTile({ d, fit, hours, cost }, top) {
     face(d, top && fit >= 0.6 ? h('span', { class: 'tag', text: 'Top pick' }) : null, h('span', { class: 'see-ok', 'aria-hidden': 'true' }, icon(on ? Check : Plus))),
     h('span', { class: 'why', text: knownFor(d) }),
     h('span', { class: 'meta-row' },
-      h('span', { class: 'fit', title: fitLabel(fit)[1] }, h('i', { class: `sw g${lv}` }), ['Off season', 'Mixed', 'Good', 'Great'][lv], lv < 2 && d.months.includes('G') ? h('span', { text: ` · best ${bestMonthsText(d)}` }) : null),
+      h('span', { class: 'fit', title: fitLabel(fit)[1] }, h('i', { class: `sw g${lv}` }), h('span', {}, h('b', { text: ['Off season', 'Mixed', 'Good', 'Great'][lv] }), lv < 2 && d.months.includes('G') ? ` · best ${bestMonthsText(d)}` : null)),
       hours ? h('span', { text: `~${hours} h flight` }) : null,
       likes.length ? h('span', { class: 'likes' }, likes.map((t) => h('span', { role: 'img', 'aria-label': INTEREST_NAME[t], title: INTEREST_NAME[t] }, icon(ICON[t])))) : null,
       bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null)));

@@ -374,8 +374,9 @@ function drawScreen() {
   const heading = /^H[12]$/.test(f?.tagName);
   if (f && heading) f.setAttribute('tabindex', '-1');
   if (f && f !== document.activeElement && (mark?.id || dialog || shown || turned || heading || ['button', 'a', 'summary'].includes(mark?.tag))) {
-    // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put
-    f.focus({ preventScroll: ui.away || turned || moved || !inView || (!dialog && !!shown) });
+    // What had the focus comes back into view with it, unless it had been scrolled away from: then the page stays put. So it does
+    // under a country ticked where only part of it shows
+    f.focus({ preventScroll: ui.away || turned || moved || !inView || f.type === 'checkbox' || (!dialog && !!shown) });
     // What was selected stays selected: Tab selects what is in a box, and the next key replaces it. A number box can't tell
     // what it had selected, so all of it is.
     if (f.id && f.id === mark?.id) try { if (caret != null) f.setSelectionRange(caret, end); else if (f.type === 'number') f.select(); } catch { /* not a text field */ }
