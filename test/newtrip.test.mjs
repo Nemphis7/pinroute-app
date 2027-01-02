@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, connect, addDays, START } from './helpers.mjs';
-import { windowMonths, bestMonthsText, dealLabel, findDest, rankDests, monthsToCheck, nextMonths, roughCost, budgetFit } from '../src/discover.mjs';
+import { DESTS, windowMonths, bestMonthsText, knownFor, dealLabel, findDest, rankDests, monthsToCheck, nextMonths, roughCost, budgetFit } from '../src/discover.mjs';
 
 let srv, client;
 before(async () => { srv = await startServer(null, { SEARCH_LIMIT_PER_DAY: '12' }); client = await connect(srv.url); });
@@ -29,6 +29,21 @@ test('the shared rules: months in a window, best months, deal labels, countries 
   assert.equal(nextMonths('2026-11-30')[0].ym, '2026-12', 'a month with no day left to leave is skipped');
   assert.deepEqual([nextMonths('2026-11-30').length, nextMonths('2026-11-30').at(-1).ym], [12, '2027-11'], 'still twelve months on a month\'s last day');
   assert.deepEqual([nextMonths('2026-11-23').length, nextMonths('2026-11-23').at(-1).ym], [12, '2027-10']);
+});
+
+test('what a country is known for leaves out only when it is best, never a warning', () => {
+  const when = /^; (best|driest|dry season)\b/, season = /^[;,]? ?(best|driest|dry season|from|to|in|the|and|early|late|dry|for|weather|spring|summer|autumn|winter|January|February|March|April|May|June|July|August|September|October|November|December|[ ,])+$/;
+  for (const d of DESTS) {
+    const k = knownFor(d);
+    if (k === d.why) continue;
+    const at = d.why.search(/; (best|driest|dry season)/), cut = d.why.slice(at, at + d.why.length - k.length);
+    assert.equal(d.why.slice(0, at) + d.why.slice(at + cut.length), k, d.name);
+    assert.ok(when.test(cut) && season.test(cut), `${d.name}: "${cut}"`);
+    assert.match(k, /^[^;].*\.$/, d.name);
+  }
+  assert.match(knownFor(DESTS.find((d) => d.name === 'Bahamas')), /swimming pigs, hurricane risk late summer\.$/);
+  assert.match(knownFor(DESTS.find((d) => d.name === 'Mauritius')), /cyclone risk January to March\.$/);
+  assert.equal(knownFor(DESTS.find((d) => d.name === 'Denmark')), 'Copenhagen’s design, food and harbour.');
 });
 
 test('ranks countries by the weather in the window, interests and distance, within the regions chosen', () => {

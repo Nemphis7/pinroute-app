@@ -4,6 +4,7 @@
 // by the server (country_weather) and kept.
 import { call, render } from './core.js';
 import { h } from './dom.js';
+import { MONTHS } from '../src/discover.mjs';
 
 const C = { data: {}, shown: {} };           // shown: key → when it was first drawn, so a redraw goes on from there
 
@@ -31,8 +32,8 @@ export const climateRoom = (d) => [h('span', { class: 'ctrack wait' }), h('span'
 
 // d: the country; airport: a focus area's airport, if any. Null while it is looked up; { again } when it could not be; else
 // { draws(m), warm(m), says(m) }: a month's weather (0 to 11) to draw, its days' temperature alone, and all of it in words,
-// each null for a month without numbers; keys: what the marks mean; about: where the numbers are from; since: how long ago, in
-// milliseconds, it was first shown
+// each null for a month without numbers; keys: what the marks mean; peaks: the warmest, driest and sunniest month; about: where
+// the numbers are from; since: how long ago, in milliseconds, it was first shown
 export function climateOf(d, airport) {
   const key = `${d.id}|${airport || ''}`;
   if (C.data[key] === undefined) queueMicrotask(() => load(key, { country: d.id, ...(airport ? { airport } : {}) }));
@@ -44,18 +45,23 @@ export function climateOf(d, airport) {
   const span = Math.max(8, tMax - tMin), lo0 = tMin - span * 0.06, range = span * 1.12, up = (t) => ((t - lo0) / range) * 100;
   const rainMax = Math.max(120, ...all.map((w) => w.rain)), hasSea = all.some((w) => w.sea != null), hasSun = all.some((w) => w.sun != null);
   const bar = (cls, part) => h('i', { class: cls, style: `height:${Math.max(4, Math.min(1, part) * 100).toFixed(1)}%` });
+  const words = (w) => `${deg(w.lo)} to ${deg(w.hi)}C, ${w.rain} mm of rain on ${w.wet} days${w.sun != null ? `, ${w.sun} hours of sun a day` : ''}${w.sea != null ? `, sea ${deg(w.sea)}C` : ''}`;
+  const peak = (what, k, unit, by = 1) => { const [w, m] = c.months.map((x, i) => [x, i]).filter(([x]) => x?.[k] != null).sort(([a], [b]) => by * (b[k] - a[k]))[0]; return `${what} in ${MONTHS[m]} (${unit(w[k])})`; };
+  const peaks = [peak('warmest', 'hi', deg), peak('driest', 'rain', (v) => `${v} mm`, -1), hasSun && peak('sunniest', 'sun', (v) => `${v} h a day`), hasSea && peak('the sea warmest', 'sea', deg)].filter(Boolean).join(', ');
   C.shown[key] ??= performance.now();
+  // A mouse resting on a month gets it in words; the screen reader has them from the button's name
   return {
     since: performance.now() - C.shown[key],
     draws: of((w) => [
-      h('span', { class: 'ctrack', 'aria-hidden': 'true' },
+      h('span', { class: 'ctrack', 'aria-hidden': 'true', title: words(w) },
         h('span', { class: 'ccap', style: `bottom:${up(w.lo).toFixed(1)}%;height:${Math.max(6, up(w.hi) - up(w.lo)).toFixed(1)}%;background:linear-gradient(to top, ${tempColor(w.lo)}, ${tempColor(w.hi)})` },
           h('b', { class: 'chi', text: deg(w.hi) }), h('b', { class: 'clo', text: deg(w.lo) }))),
-      h('span', { class: 'cbars', 'aria-hidden': 'true' }, hasSun ? bar('csun', (w.sun ?? 0) / 13) : null, bar('crain', w.rain / rainMax)),
+      h('span', { class: 'cbars', 'aria-hidden': 'true', title: words(w) }, hasSun ? bar('csun', (w.sun ?? 0) / 13) : null, bar('crain', w.rain / rainMax)),
       hasSea ? h('span', { class: 'csea', 'aria-hidden': 'true', text: w.sea != null ? deg(w.sea) : '–' }) : null]),
-    warm: of((w) => h('span', { class: 'cwarm', 'aria-hidden': 'true', style: `--t:${tempColor(w.hi)}`, text: deg(w.hi) })),
-    says: of((w) => `${deg(w.lo)} to ${deg(w.hi)}C, ${w.rain} mm of rain on ${w.wet} days${w.sun != null ? `, ${w.sun} hours of sun a day` : ''}${w.sea != null ? `, sea ${deg(w.sea)}C` : ''}`),
+    warm: of((w) => h('span', { class: 'cwarm', 'aria-hidden': 'true', title: words(w), style: `--t:${tempColor(w.hi)}`, text: deg(w.hi) })),
+    says: of(words),
     keys: [['k-temp', 'Day and night °C'], hasSun && ['k-sun', 'Sun'], ['k-rain', 'Rain'], hasSea && ['k-sea', 'Sea °C']].filter(Boolean),
+    peaks: `${peaks[0].toUpperCase()}${peaks.slice(1)}.`,
     about: `Averages for ${c.years} around ${v.place || v.airport}, from ${c.source.replace(/ \(.*\)$/, '')}.`,
   };
 }

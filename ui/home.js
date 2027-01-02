@@ -4,7 +4,7 @@ import { CalendarDays, Globe, ArrowRight, Maximize2, Pencil, Trash2, Sparkles, M
 import { cardWords, go, setMode, nav, canFull, isFull, narrow, render, call, show, app, tell } from './core.js';
 import { h, icon, span, spanYear, days, today, plural, nightsTxt, isEnter } from './dom.js';
 import { ordered } from './nav.js';
-import { startWay, startCountry, growFrom, sayIt, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
+import { startWay, startCountry, sayIt, continueDraft, startFromWords, startPrompt, isStarting } from './newtrip.js';
 import { openEdit, openDelete, openConfirm } from './tripmenu.js';
 import { scene } from './scene.js';
 import { picture, creditsBox } from './photo.js';
@@ -42,7 +42,7 @@ function faces(trips) {
 function onMap(v, { go: to = false, ...o } = {}) {
   const pics = faces(v.trips), trips = v.trips.slice(0, 12).map((t) => ({ at: (t.at || []).filter(Boolean), name: t.name, pic: pics.get(t.id)[0], go: to && (() => openTrip(t.id)) })).filter((t) => t.at.length);
   const set = trips.length || !v.draft ? [] : [v.draft.country, ...v.draft.compare].filter(Boolean).slice(0, v.draft.country ? 1 : 8).map((n) => findDest(n)?.id).filter(Boolean);
-  const start = trips.length || set.length ? [] : starters().map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && ((e) => { growFrom(e.currentTarget); startCountry(d.id); }) }));
+  const start = trips.length || set.length ? [] : starters().map((d) => ({ id: d.id, label: `Plan a trip to ${d.name}`, go: to && ((e) => startCountry(d.id, e.currentTarget)) }));
   return { start: start.length > 0, pics: [...trips.map((t) => t.pic), ...[...set, ...start.map((x) => x.id)].map(faceOf)].filter(Boolean),
     key: JSON.stringify([trips.map((t) => [t.name, t.at]), set, start.map((x) => x.id)]), make: (onPhoto) => worldArt({ trips, to: set, start, onPhoto, ...o }) };
 }

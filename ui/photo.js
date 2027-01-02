@@ -59,7 +59,7 @@ function whenSeen(el, then) {
     watch = new IntersectionObserver((l) => {
       for (const { target: x, isIntersecting: on } of l) if (on) { watch.unobserve(x); const run = unseen.get(x); unseen.delete(x); run?.(); }
       for (const x of unseen.keys()) if (!x.isConnected) { watch.unobserve(x); unseen.delete(x); }   // gone with a redraw
-    }, { root, rootMargin: '300px' });
+    }, { root, rootMargin: '300px', scrollMargin: '300px' });
   }
   unseen.set(el, then); watch.observe(el);
 }

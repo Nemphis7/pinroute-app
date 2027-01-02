@@ -33,8 +33,12 @@ const off = (ms = 0) => { until = ms ? Date.now() + ms : 0; due(ms); };
 // What has to be drawn now (the frame went full screen, or turned) ends the typing. On a computer the box has the focus
 // again at once, and the redraw carries it over.
 export const leaveBox = () => { const el = document.activeElement; if (watched(el)) { el.blur(); if (!touch()) el.focus({ preventScroll: true }); } };
-// A step on its way in is drawn again once it has arrived: what its picture grows into would be gone before
-export function holdUntil(arrived) { const way = {}; caught.add(way); arrived.finally(() => { caught.delete(way); due(); }); }
+// A step on its way in is drawn again once it has arrived: what its picture grows into would be gone before. Two seconds at most
+export function holdUntil(arrived) {
+  const way = {}, there = () => { if (caught.delete(way)) due(); };
+  caught.add(way);
+  arrived.finally(there); setTimeout(there, 2000);
+}
 // When the press or key began that is being answered now
 export const pressedAt = () => down;
 // Runs it once no press is down any more: what is pressed must not move away under the hand. A redraw that is due goes first.

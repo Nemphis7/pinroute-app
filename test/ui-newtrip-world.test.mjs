@@ -1,13 +1,13 @@
 // The pictures of a new trip's steps: one world map from first to last, gold where the weather is good, with a photo for
 // every country ticked and its fare under it; countries as photos, the one chosen growing into the next step's picture; and
 // one chart of the year. Runs in the stand-in host with Got a Plan's own photos; skipped where Playwright is missing.
-import { test, before, after } from 'node:test';
+import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import { startServer, connect, START, addDays } from './helpers.mjs';
-import { DESTS } from '../src/discover.mjs';
+import { DESTS, bestMonthsText, windowMonths } from '../src/discover.mjs';
 
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch { /* optional */ }
@@ -30,6 +30,8 @@ before(async () => {
   browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await client?.close(); srv?.server.close(); });
+const errors = [];
+afterEach(() => assert.deepEqual(errors.splice(0), [], 'nothing went wrong in the planner'));
 
 // The draft's step, or the start page (open_planner), full screen or as the card in the chat, on a phone or a computer. asked: the places a photo was asked for; gate: a tool's name to a
 // promise its answers wait for
@@ -37,7 +39,7 @@ async function open({ phone = false, card = false, tool = 'plan_new_trip', ...mo
   const [w, h] = phone ? [390, 844] : [1200, 860];
   const p = await browser.newPage({ viewport: { width: w, height: h }, ...more });
   p.asked = []; p.gate = {};
-  p.on('pageerror', (e) => console.error('page error:', e.message));
+  p.on('pageerror', (e) => errors.push(e.message));
   await p.route('https://places.test/places/**', (r) => r.fulfill({ body: readFileSync(new URL(`../src/data/photos/${r.request().url().split('/places/')[1]}`, import.meta.url)), contentType: 'image/jpeg' }));
   await p.route(srv.url, async (r) => {
     const { name, arguments: a } = JSON.parse(r.request().postData() || '{}').params || {};
@@ -54,6 +56,11 @@ async function open({ phone = false, card = false, tool = 'plan_new_trip', ...mo
   return [p, f];
 }
 const pins = (f) => f.locator('.wa-pin:not(.gone)'), onMap = async (f) => (await pins(f).locator('b > span').allTextContents()).sort();
+// The countries gold or to be tapped that the picture leaves out
+const leftOut = (f) => f.locator('.wa-land').evaluate((g) => {
+  const b = g.closest('.world-box').getBoundingClientRect();
+  return [...g.querySelectorAll('.g3, .g2, .on, .go')].filter((e) => { const r = e.getBoundingClientRect(); return r.right < b.left + 1 || r.left > b.right - 1 || r.bottom < b.top + 1 || r.top > b.bottom - 1; }).length;
+});
 const ticked = async (f) => (await f.locator('.dest.on .dname b').allTextContents()).sort();
 
 test('the card in the chat of a new trip has some countries to begin with, then the one chosen', { skip }, async () => {
@@ -75,6 +82,7 @@ test('one map goes through the steps: gold for the days they are free, a photo f
     await draft({ ...FREE, step: 'when' });
     const [p, f] = await open({ phone }), golden = f.locator('.wa-land :is(.g3, .g2)'), map = f.locator('.world-box');
     await until('gold on the map', async () => (await golden.count()) > 10);
+    await until('all of it in the picture', async () => !(await leftOut(f)));
     assert.equal(await pins(f).count(), 0, 'nothing chosen yet');
     await map.evaluate((el) => { el.mine = true; });
     await f.getByRole('button', { name: 'Next: where is good then' }).click();
@@ -88,10 +96,22 @@ test('one map goes through the steps: gold for the days they are free, a photo f
     await f.getByRole('checkbox', { name: `Compare ${gone}` }).click();
     await until('the one unticked is not', async () => !(await onMap(f)).includes(gone));
     await pins(f).locator('img').nth(3).waitFor({ state: 'attached' });
+    // On its way to another part of the world, in a picture of another height, nothing is stretched or beside its place
+    await map.evaluate((el) => {
+      const svg = el.querySelector('svg'), look = () => requestAnimationFrame(() => setTimeout(() => {
+        const [, , w, hgt] = svg.getAttribute('viewBox').split(' ').map(Number);
+        el.seen = (el.seen || 0) + 1;
+        if (Math.abs((w / hgt) / (el.clientWidth / el.clientHeight) - 1) > 0.01) el.off = (el.off || 0) + 1;
+        look();
+      }));
+      look();
+    });
     // Its fare stands under its name once there is one
     await f.locator('.stepnav button.primary').click();
     await f.locator('.fs-go').waitFor();
     assert.equal(await golden.count(), 0, 'on to the flights');
+    await until('the map has moved', () => map.evaluate((el) => el.seen > 3 && el.querySelector('svg').getAttribute('viewBox') === el.last || ((el.last = el.querySelector('svg').getAttribute('viewBox')), false)));
+    assert.ok(await map.evaluate((el) => (el.off || 0)) <= 1, 'in shape all the way');
     assert.equal(await map.evaluate((el) => !!el.mine), true, 'the same map, not a new one');
     const d = DESTS.find((x) => x.name === name);
     await call('save_flight_deals', { country: name, deals: [{ from: 'FRA', to: d.gw, depart: addDays(START, 3), return: addDays(START, 13), price: 840, currency: 'EUR', adults: 2, airline: 'Test Air', source: 'Test Air', link: 'https://www.example.com/a' }] });
@@ -114,6 +134,10 @@ test('on a computer a country is chosen on the map as well: one at its best now,
   await some.first().click();
   await f.getByRole('heading', { name: `When is best for ${name}?` }).waitFor();
   assert.deepEqual(await onMap(f), [name], 'the others have left the map');
+  await f.locator('.steps .step').first().click();
+  await f.locator('#c-q').waitFor();
+  assert.match(await f.locator('.nt-map .small').textContent(), /^Tap any country/);
+  await until('every country is there to tap', async () => !(await leftOut(f)));
   assert.equal((await call('plan_new_trip')).draft.country, DESTS.find((x) => x.name === name).id);
   await p.close();
   await draft({ ...FREE, step: 'where', compare: ['Japan'] });
@@ -125,6 +149,20 @@ test('on a computer a country is chosen on the map as well: one at its best now,
   await until('ticked from the map', async () => (await ticked(g)).length === before.length + 1);
   assert.deepEqual(await ticked(g), [...before, other].sort(), 'it is in the list too, though it is not among the best');
   await q.close();
+  // Ticked with the keyboard, the next key goes on from there
+  const cold = DESTS.find((d) => d.region === 'Northern Europe' && windowMonths(FREE.free_from, FREE.free_until).every((m) => d.months[m] !== 'G')) || DESTS.find((d) => d.region !== 'Southern Europe' && windowMonths(FREE.free_from, FREE.free_until).every((m) => d.months[m] === 'x'));
+  await draft({ ...FREE, step: 'where', compare: ['Japan', cold.name], regions: ['Southern Europe'] });
+  const [r, e] = await open(), box = (name) => e.getByRole('checkbox', { name: `Compare ${name}` });
+  await until('those outside the region are there to untick', async () => (await ticked(e)).join() === [cold.name, 'Japan'].sort().join());
+  assert.match(await e.locator('.dest', { hasText: cold.name }).locator('.fit').textContent(), new RegExp(`^(Off season|Mixed) · best ${bestMonthsText(cold)}$`), 'when it is better');
+  const near = await e.locator('.dest:not(.on) .dname b').first().textContent();
+  await box(near).focus();
+  await r.keyboard.press('Space');
+  await until('ticked', async () => (await ticked(e)).includes(near));
+  assert.equal(await box(near).evaluate((el) => el === document.activeElement), true);
+  await box('Japan').click();
+  await until('unticked', async () => (await ticked(e)).join() === [cold.name, near].sort().join());
+  await r.close();
 });
 
 test('the photo of the country chosen grows into the next step, and the answer that comes meanwhile does not cut it short', { skip }, async () => {
@@ -147,7 +185,7 @@ test('the photo of the country chosen grows into the next step, and the answer t
     await until('it has arrived', () => f.locator('#app').evaluate(() => window.__moves[0]?.ms > 0));
     const [move] = await f.locator('#app').evaluate(() => window.__moves);
     assert.ok(move.parts.includes('::view-transition-group(nt-face)'), `${move.parts}`);
-    assert.ok(move.ms >= 400, `all of it was shown: ${Math.round(move.ms)} ms`);
+    assert.ok(move.ms >= 320, `all of it was shown: ${Math.round(move.ms)} ms`);
     await f.locator('.mcell .ccap').first().waitFor();       // what came meanwhile is drawn now
     await p.close();
   }
@@ -187,6 +225,9 @@ test('the year is one chart: its months say weather and fare in words, and it is
     const label = await f.locator('.mcell', { hasText: '€450' }).getAttribute('aria-label');
     assert.match(label, new RegExp(`^${month}: [a-z ]+ weather, -?\\d+° to -?\\d+°C, \\d+ mm of rain on \\d+ days, [\\d.]+ hours of sun a day, sea \\d+°C, from €450 per person$`));
     assert.equal(await f.locator('.mcell .csea').count(), 12, 'Vietnam has beaches');
+    assert.equal(await f.locator('.months > .meta').textContent(), 'Tap a month to see its flights.');
+    assert.match(await f.locator('.mabout').textContent(), /^Warmest in [A-Z][a-z]+ \(\d+°\), driest in [A-Z][a-z]+ \(\d+ mm\), sunniest in [A-Z][a-z]+ \([\d.]+ h a day\), the sea warmest in [A-Z][a-z]+ \(\d+°\)\. Averages for /);
+    assert.match(await f.locator('.months').textContent(), /cheapest return per person found so far, of 9–12 nights where there is one\./);
     // The names of the months stand in line, six to a row, whichever of them has a deal
     assert.equal(await f.locator('.mdeal', { hasText: 'Deal' }).count(), 1);
     const rows = await f.locator('.mcell .mlbl').evaluateAll((all) => new Set(all.map((e) => Math.round(e.getBoundingClientRect().top))).size);

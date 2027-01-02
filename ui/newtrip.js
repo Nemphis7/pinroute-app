@@ -7,7 +7,7 @@
 import { ArrowLeft, ArrowRight, MessageSquare, Plane, SlidersHorizontal, Plug, Plus, ExternalLink, X, Building2, Landmark, Trees, Waves, Mountain, Utensils, Search, MapPin, Pencil, RotateCcw, Check, Sparkles, CalendarDays, Globe, PiggyBank } from 'lucide';
 import {
   REGIONS, DESTS, SHORT_TRIP_NIGHTS, INTERESTS, INTEREST_NAME, LENGTHS, MONTHS, MON, destById, windowMonths, seasonFit, fitLabel, rankDests,
-  addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealTotal, perPerson, bagWords, withBag, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, nextMonths, monthsToCheck,
+  addDays, diffDays, nightsWanted, dealPP, dealPPeur, dealTotal, perPerson, bagWords, withBag, dealRatio, dealLabel, dealScore, fareNotes, catchesWish, dealsFor, dealNights, budgetFit, budgetEur, inBudgetCurrency, draftCurrency, toEur, roughCost, bestMonthsText, knownFor, nextMonths, monthsToCheck,
 } from '../src/discover.mjs';
 import { readBrief, briefArgs, leftover, placeNames, departureName } from '../src/brief.mjs';
 import { cardWords, inClaude, app, ui, call, go, render, showError, tell, ask, waiting, narrow, CHAT_NOTE, isFull, answers, answerKey, loadAnswers } from './core.js';
@@ -38,8 +38,6 @@ function destArt(d, w, hgt, { sky, ...o } = {}) {
 }
 // A country to pick from: its photo with its name on it. In a long list the photo comes once it is about to be seen
 const face = (d, ...on) => h('span', { class: 'dthumb' }, destArt(d, 320, 220, { later: true }), h('span', { class: 'hero-shade' }), on, h('span', { class: 'dname' }, h('b', { text: d.name })));
-// What it is known for, without the season that follows it
-const knownFor = (d) => d.why.split(';')[0].replace(/\.$/, '');
 // Pointing at a country in a list lights it on the map beside it
 const lights = (d) => ({ onpointerenter: () => N.world?.hot(d.id, true), onpointerleave: () => N.world?.hot(d.id, false) });
 
@@ -382,7 +380,8 @@ function theWorld() {
   const to = one ? [d.country].filter(Boolean) : d.step === 'when' ? [] : d.compare, good = (x) => (d.regions.length && !d.regions.includes(x.region) ? 0 : level(seasonFit(x, ms)));
   // Before a country is chosen the map has some to begin with, as on the start page
   const start = (d.step === 'country' || d.step === 'prompt') && !to.length ? starters().map((x) => ({ id: x.id, label: `Plan a trip to ${x.name}`, go: (e) => pickCountry(x.id, e.currentTarget) })) : [];
-  const o = { to, start, from: home() && [home().lon, home().lat], most: 8, words: () => document.querySelector('.nt-hero-t, .home-hero-t'), over: () => document.querySelector('.home-hero + .prompt'), onPhoto: () => credits.soon(),
+  // Where they look over the world the whole of it is there; once countries are compared the map comes closer to them
+  const o = { to, start, least: 220, whole: ['prompt', 'when', 'country'].includes(d.step), from: home() && [home().lon, home().lat], most: 8, words: () => document.querySelector('.nt-hero-t, .home-hero-t'), over: () => document.querySelector('.home-hero + .prompt'), onPhoto: () => credits.soon(),
     glow: ranks && !one ? (id) => { const x = destById(id); return x ? good(x) : 0; } : null,
     pick: narrow() ? null : d.step === 'country' || d.step === 'prompt' ? pickCountry : d.step === 'where' ? toggleCompare : null,
     title: (x) => `${x.name} · ${ranks && !one ? fitLabel(seasonFit(x, ms))[1] : `best ${bestMonthsText(x)}`}`,
@@ -629,7 +628,9 @@ function whereStep() {
   const d = N.d, ranked = rankDests(d, home());
   // Twelve to begin with, after those ticked that are not among them; they stay while the step is open, also once unticked
   for (const id of d.compare) N.kept.add(id);
-  const shown = N.all ? ranked : [...ranked.slice(12).filter((r) => N.kept.has(r.d.id)), ...ranked.slice(0, 12)], top = ranked.slice(0, 3).map((r) => r.d.id);
+  // One ticked before its region was left out stays in reach
+  const out = d.regions.length ? rankDests({ ...d, regions: [] }, home()).filter((r) => d.compare.includes(r.d.id) && !d.regions.includes(r.d.region)) : [];
+  const shown = [...out, ...(N.all ? ranked : [...ranked.slice(12).filter((r) => N.kept.has(r.d.id)), ...ranked.slice(0, 12)])], top = ranked.slice(0, 3).map((r) => r.d.id);
   return [
     head('Where is good then?', `Golden is good weather in ${monthNames()}. Tick up to 8 countries to compare their flights.`, { art: theWorld }),
     h('div', { class: 'dtools' },
@@ -654,16 +655,18 @@ function whereStep() {
   ];
 }
 
-// The whole tile is the box to tick. What counts is on one line: the weather then, the flight there, and the budget where they have one
+// The whole tile is the box to tick. What counts is on one line: the weather then, and when it is better; the flight there; what it
+// has of what they want; and the budget where they have one
 function destTile({ d, fit, hours, cost }, top) {
-  const on = N.d.compare.includes(d.id), bf = budgetFit(cost, budgetEur(N.d, home()?.country)), lv = level(fit);
+  const on = N.d.compare.includes(d.id), bf = budgetFit(cost, budgetEur(N.d, home()?.country)), lv = level(fit), likes = N.d.interests.filter((t) => d.tags.includes(t));
   return h('li', {}, h('label', { class: `dest${on ? ' on' : ''}`, ...lights(d) },
-    h('input', { type: 'checkbox', checked: on, 'aria-label': `Compare ${d.name}`, onchange: () => toggleCompare(d.id) }),
+    h('input', { id: `c-${d.id}`, type: 'checkbox', checked: on, 'aria-label': `Compare ${d.name}`, onchange: () => toggleCompare(d.id) }),
     face(d, top && fit >= 0.6 ? h('span', { class: 'tag', text: 'Top pick' }) : null, h('span', { class: 'see-ok', 'aria-hidden': 'true' }, icon(on ? Check : Plus))),
     h('span', { class: 'why', text: knownFor(d) }),
     h('span', { class: 'meta-row' },
-      h('span', { class: 'fit', title: fitLabel(fit)[1] }, h('i', { class: `sw g${lv}` }), ['Off season', 'Mixed', 'Good', 'Great'][lv]),
+      h('span', { class: 'fit', title: fitLabel(fit)[1] }, h('i', { class: `sw g${lv}` }), ['Off season', 'Mixed', 'Good', 'Great'][lv], lv < 2 && d.months.includes('G') ? h('span', { text: ` · best ${bestMonthsText(d)}` }) : null),
       hours ? h('span', { text: `~${hours} h flight` }) : null,
+      likes.length ? h('span', { class: 'likes' }, likes.map((t) => h('span', { role: 'img', 'aria-label': INTEREST_NAME[t], title: INTEREST_NAME[t] }, icon(ICON[t])))) : null,
       bf ? h('span', { class: `bud ${bf[0]}`, title: `Flights about ${rough(cost.flights)} and about ${rough(cost.ground)} on the ground for ${cost.nights} nights`, text: `${bf[1]} · about ${rough(cost.total)}` }) : null)));
 }
 // A rough cost in the currency the budget is in
@@ -748,7 +751,7 @@ function searchCard(rows, scanning) {
   // On a weekend search, once fares are in, the search is one line (the fares are what the traveller came for); Edit opens the whole card again
   if (d.maxNights <= SHORT_TRIP_NIGHTS && !noFrom && !busy && !N.searchOpen && !N.dates.out && !N.dates.back && rows.length && rows.every((r) => r.list.length)) {
     return h('section', { class: 'fsearch fs-sum', 'aria-label': 'Flight search' },
-      h('span', { class: 'fs-text', text: `${N.homes.map((a) => a.code).join(', ')} → ${to.join(', ')} · ${dm(d.from)} – ${dm(d.until)} · ${plural(d.adults, 'traveller')}` }),
+      h('span', { class: 'fs-text', text: `${N.homes.map((a) => a.code).join(', ')} → ${to.join(', ')} · ${dm(d.from)} – ${dm(d.until)} · ${nightsRange()} nights · ${travellers(d.adults, d.children)}` }),
       h('button', { class: 'ghost fs-edit', onclick: () => { N.searchOpen = true; render(); } }, 'Edit search'));
   }
   return h('section', { class: `fsearch${noFrom ? ' needs-from' : ''}`, 'aria-label': 'Flight search' },
@@ -1149,18 +1152,20 @@ function countryGroups() {
   const q = N.q.trim().toLowerCase();
   const list = DESTS.filter((d) => !q || d.name.toLowerCase().includes(q) || d.region.toLowerCase().includes(q));
   const groups = REGIONS.filter((r) => list.some((d) => d.region === r)).map((r) => h('section', { class: 'region' }, h('h3', { text: r }),
-    h('div', { class: `picks-grid${narrow() && !q ? ' see-row' : ''}` }, list.filter((d) => d.region === r).map((d) => h('button', { class: 'dp', 'aria-pressed': String(N.d.country === d.id), onclick: (e) => pickCountry(d.id, e.currentTarget), ...lights(d) },
+    h('div', { class: `picks-grid${narrow() && !q ? ' see-row' : ''}` }, list.filter((d) => d.region === r).map((d) => h('button', { class: 'dp', 'aria-label': `${d.name}, best ${bestMonthsText(d)}`, 'aria-pressed': String(N.d.country === d.id), onclick: (e) => pickCountry(d.id, e.currentTarget), ...lights(d) },
       face(d), h('span', { class: 'small', text: `Best ${bestMonthsText(d)}` }))))));
   return groups.length ? groups : [h('p', { class: 'meta', text: `No country matches. Got a Plan has weather and prices for ${DESTS.length} countries so far.` })];
 }
-// The photo on what was tapped grows into the next step's picture (planner.css, nt-face)
+// The photo on what was tapped grows into the next step's picture (planner.css, nt-face), unless that step does not come
 let grows = null;
-export function growFrom(el) { grows = el?.querySelector('.dthumb > :first-child, .wa-ph') || null; if (grows) grows.style.viewTransitionName = 'nt-face'; }
-export const growing = () => !!grows?.isConnected;
-function pickCountry(id, from) {
-  growFrom(from);
-  return save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`);
+function growFrom(el) {
+  if (grows) grows.style.viewTransitionName = '';
+  grows = el?.querySelector('.dthumb > :first-child, .wa-ph') || null;
+  if (grows) grows.style.viewTransitionName = 'nt-face';
 }
+export const growing = () => !!grows?.isConnected;
+async function growInto(el, run) { growFrom(el); const ok = await run(); if (!ok) growFrom(null); return ok; }
+const pickCountry = (id, from) => growInto(from, () => save({ country: id, step: 'season', way: 'where' }, `the traveller chose ${destById(id)?.name} for a new trip.`));
 
 // ---------------------------------------------------------------- Best time (I know where)
 // Place first: with a place and no dates, the days can be planned before the month is chosen. The trip starts without
@@ -1225,18 +1230,19 @@ function monthGrid(d, { chosen = false } = {}) {
   // Until the numbers are here, and where there are none, a bar: the taller, the better the weather
   const drawn = (mo) => (chosen ? sky?.warm?.(mo.m) : sky ? sky.draws?.(mo.m) : climateRoom(d)) || h('span', { class: `mbar w${d.months[mo.m]}` }, h('span', { style: `height:${W[d.months[mo.m]][0]}%` }));
   return h('section', { class: `months${chosen ? ' chosen' : ''}${sky?.since < 1600 ? ' anim' : ''}`, style: sky?.since < 1600 ? `--since:${Math.round(sky.since)}ms` : null, 'aria-label': 'Weather and fares by month', 'aria-busy': sky ? null : 'true' },
+    chosen ? null : h('p', { class: 'meta', text: 'Tap a month to see its flights.' }),
     h('div', { class: 'mgrid' }, ms.map((mo, i) => {
       const c = d.months[mo.m], x = cheapest(mo), says = sky?.says?.(mo.m);
-      return h('button', { id: `m-${mo.ym}`, class: `mcell${c === 'G' ? ' good' : ''}${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, style: `--i:${i}`, 'aria-pressed': chosen ? String(on(mo)) : null, title: says,
+      return h('button', { id: `m-${mo.ym}`, class: `mcell${c === 'G' ? ' good' : ''}${on(mo) ? ' sel' : ''}${off?.mo === mo ? ' save' : ''}`, style: `--i:${i}`, 'aria-pressed': chosen ? String(on(mo)) : null,
         'aria-label': `${MONTHS[mo.m]} ${mo.year}: ${[`${W[c][1].toLowerCase()} weather`, says, x && `from ${money(dealPP(x), x.currency)} ${perPerson(x)}`].filter(Boolean).join(', ')}`, onclick: () => pickMonth(d, mo) },
         drawn(mo),
         h('span', { class: 'mlbl', text: MON[mo.m] }),
         fares ? h('span', { class: 'mprice', text: seeks(mo) ? '…' : x ? short.text[priced.indexOf(mo)] : '' }) : null,
         deals ? h('span', { class: 'mdeal', text: deal(mo) ? 'Deal' : '' }) : null);
     })),
-    priced.length ? h('p', { class: 'small', text: `Under each month, the cheapest return per person${N.d.suitcase ? ' with a suitcase' : ''}${short.currency ? ` in ${short.currency}` : ''} found so far.` }) : null,
+    priced.length ? h('p', { class: 'small', text: `Under each month, the cheapest return per person${N.d.suitcase ? ' with a suitcase' : ''}${short.currency ? ` in ${short.currency}` : ''} found so far, of ${nightsRange()} nights where there is one.` }) : null,
     chosen ? null : h('p', { class: 'small mkey' }, [...(sky?.keys || []), ['k-good', 'Good time to go']].map(([k, l]) => h('span', {}, h('i', { class: k }), l))),
-    chosen || sky?.again ? null : h('p', { class: 'small mabout', text: sky ? sky.about : 'Looking up the weather of the last ten years…' }),
+    chosen || sky?.again ? null : h('p', { class: 'small mabout' }, sky ? [h('span', { text: sky.peaks }), ` ${sky.about}`] : 'Looking up the weather of the last ten years…'),
     !chosen && sky?.again ? h('p', { class: 'small mabout' }, 'The weather by month could not be loaded just now. ', h('button', { class: 'link', onclick: sky.again }, 'Try again')) : null,
     off && !chosen ? h('p', { class: 'offseason' }, h('span', { class: 'off-ic' }, icon(PiggyBank)),
       h('span', {}, h('b', { text: `${MONTHS[off.mo.m]} saves ${money(off.save, off.x.currency)} per person` }),
@@ -1337,5 +1343,5 @@ async function quickYear(d) {
 }
 // Used by the start screen
 export const startWay = (way) => inLine(() => go('plan_new_trip', { way, step: way === 'where' ? 'country' : 'when', fresh: true }));
-export const startCountry = (country) => inLine(() => go('plan_new_trip', { way: 'where', country, step: 'season', fresh: true }));
+export const startCountry = (country, from) => growInto(from, () => inLine(() => go('plan_new_trip', { way: 'where', country, step: 'season', fresh: true })));
 export const continueDraft = () => inLine(() => go('plan_new_trip', {}));

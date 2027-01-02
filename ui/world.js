@@ -20,6 +20,7 @@ export const starters = () => farApart(atBest(soon()).filter((d) => WORLD.at[d.i
 //   trips: [{ at: its places in order ([lon, lat]), name, pic, go }], each a line of dots with a pin at its first place
 //   start: countries to begin with, [{ id, label, go }], a pin each
 //   glow(id): 3 to 0, how good a country is, shown by how golden it is; pick(id): a click on a country, which title(d) names
+//   whole: the whole world is in the picture, not only the part with the places on it
 // go: what a tap on the pin does; without one it is only to look at. words(): the element with the words on the picture,
 // under the map on a narrow one and beside it on a wide one; over(): what stands over its lower edge. most: how many
 // pins at once. onPhoto: called when a picture has come.
@@ -86,7 +87,7 @@ export function worldArt(first) {
     svg.setAttribute('viewBox', [b.x, b.y, b.w, b.h].map((v) => v.toFixed(2)).join(' '));
     svg.style.setProperty('--k', k.toFixed(4));
     for (const t of pins.values()) {
-      if (t.el.hidden) { t.stem.removeAttribute('d'); continue; }
+      if (t.el.hidden || !t.was) { t.stem.removeAttribute('d'); continue; }
       t.now = t.was.map((v, i) => v + (t.off[i] - v) * e);
       const x = (t.p[0] - b.x) / k + t.now[0], y = (t.p[1] - b.y) / k + t.now[1];
       t.el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
@@ -103,7 +104,7 @@ export function worldArt(first) {
     for (const [id, el] of lands) { const c = [el.localName === 'circle' ? 'isle' : '', lit.has(id) ? 'on' : o.glow ? `g${o.glow(id)}` : '', o.pick && destById(id) ? 'go' : ''].filter(Boolean).join(' '); if (el.getAttribute('class') !== c) el.setAttribute('class', c); }
     for (const el of leaving) { el.classList.add('gone'); setTimeout(() => el.remove(), 160); }
     leaving = [];
-    const foot = Math.max(0, ...[wide ? null : said, edge].filter(Boolean).map((t) => hgt - t.y0)), b = worldBox(all.flatMap((t) => t.all || t.dots), { w, h: hgt, foot, left: wide ? said.x1 + 12 : 0 }), k = b.w / w, list = [...pins.values()];
+    const foot = Math.max(0, ...[wide ? null : said, edge].filter(Boolean).map((t) => hgt - t.y0)), b = worldBox(o.whole ? [] : all.flatMap((t) => t.all || t.dots), { least: o.least, w, h: hgt, foot, left: wide ? said.x1 + 12 : 0 }), k = b.w / w, list = [...pins.values()];
     for (const t of list) t.el.hidden = false;
     const put = spread(list.map(({ p, el }) => { const name = el.lastChild, r = el.firstChild.offsetWidth / 2; return { x: (p[0] - b.x) / k, y: (p[1] - b.y) / k, r, lw: name.offsetWidth, lh: name.offsetHeight + 3 }; }), { w, h: hgt, taken: [said, edge].filter(Boolean) });
     list.forEach((t, i) => {
@@ -117,7 +118,7 @@ export function worldArt(first) {
     });
     cancelAnimationFrame(frame); frame = 0;
     if (!move || !view || reduced()) return show(b, w);
-    const from = view, began = performance.now(), step = (now) => {
+    const tall = view.w * hgt / w, from = { ...view, y: view.y + (view.h - tall) / 2, h: tall }, began = performance.now(), step = (now) => {
       const e = slow(Math.min(1, Math.max(0, now - began) / MOVE));
       frame = e < 1 ? requestAnimationFrame(step) : 0;
       show(Object.fromEntries(Object.entries(b).map(([c, v]) => [c, from[c] + (v - from[c]) * e])), w, e);

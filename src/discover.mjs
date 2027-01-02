@@ -86,6 +86,11 @@ export function bestMonthsText(d) {
   return runs.map(([a, b]) => (a === b ? MON[a] : `${MON[a]}–${MON[b]}`)).join(', ');
 }
 
+// What a country is known for, for a place that says itself when it is best: a clause that says only that is left out. What
+// else comes after it, such as the heat of the summer or a cyclone risk, stays
+const WHEN = new RegExp(`; (?:best|driest|dry season)(?:,? (?:${[...MONTHS, 'spring', 'summer', 'autumn', 'winter', 'from', 'to', 'in', 'the', 'and', 'early', 'late', 'dry', 'for', 'weather'].join('|')})\\b)+`);
+export const knownFor = (d) => d.why.replace(WHEN, '');
+
 // The next twelve months from today: { ym, m, year, from, to }, leaving tomorrow at the earliest. On a month's last
 // day that month has no day left to leave, so the twelve run on one month further.
 export function nextMonths(today) {

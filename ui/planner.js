@@ -281,10 +281,22 @@ function visible(el) {
   return r.bottom > 0 && r.top < window.innerHeight;
 }
 let heldMark = null;                     // the control that had the focus when a save turned it off
+let coming = null;                       // the step of a new trip on its way in: its key, and how to cut that short
+// Draws a step as it comes in; the redraws that come meanwhile wait until it is there
+function comeIn(draw, then) {
+  const t = document.startViewTransition(draw), own = coming = { key: newKey(), cut: () => t.skipTransition() };
+  t.finished.finally(() => { if (coming === own) coming = null; then?.(); });
+  holdUntil(t.finished);
+}
 function render() {
-  if (!screen || holdRedraw(render)) return;
+  if (!screen) return;
+  if (holdRedraw(render)) {
+    // One that is not to come after all (its save failed) makes way at once
+    if (coming && (screen !== 'new' || coming.key !== newKey())) coming.cut();
+    return;
+  }
   // A country tapped on the map of the start page: its photo grows into the page it opens
-  if (screen === 'new' && $('app').dataset.screen === 'home' && layout() !== 'card' && growing() && document.startViewTransition && !reduced()) holdUntil(document.startViewTransition(drawScreen).finished);
+  if (screen === 'new' && $('app').dataset.screen === 'home' && layout() !== 'card' && growing() && document.startViewTransition && !reduced()) comeIn(drawScreen);
   else drawScreen();
 }
 function drawScreen() {
@@ -330,9 +342,7 @@ function drawScreen() {
     if (changed) body.dataset.key = key;
     if (changed && !first && document.startViewTransition && !reduced() && screen === 'new') {
       body.style.viewTransitionName = 'nt-body';
-      const { finished } = document.startViewTransition(swap);
-      finished.finally(() => { body.style.viewTransitionName = ''; });
-      holdUntil(finished);
+      comeIn(swap, () => { body.style.viewTransitionName = ''; });
     } else swap();
   }
   const dialog = airMapDialog() || tripDialog(), overlay = $('overlay'), shown = overlay.querySelector(':scope > :not(.closing)');

@@ -107,6 +107,7 @@ test('a weekend flight search is one line once fares are in, and Edit search ope
   await page.evaluate(([u]) => { document.querySelector('#planner')?.remove(); return window.startHost(u, {}, 'light', { inline: [760, 420], full: [1100, 900], tool: 'plan_new_trip' }); }, [srv.url]);
   await frame().getByRole('button', { name: 'Open planner' }).click();
   await frame().locator('.fsearch.fs-sum').waitFor();
+  assert.match(await frame().locator('.fs-sum .fs-text').textContent(), /^MUC → Portugal · .+ · 2–3 nights · 2 travellers$/);
   assert.equal(await frame().locator('.fs-go').count(), 0);
   await frame().getByRole('button', { name: 'Edit search' }).click();
   await frame().locator('.fs-go').waitFor();
